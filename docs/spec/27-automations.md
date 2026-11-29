@@ -168,8 +168,10 @@ The mockup differs from this spec in two places, and the handoff should follow t
   - Waking is the host's, through pi-durable's `onWake`: it says when the earliest sleep is due and the engine arms
     one timer for it, again after the Mac wakes and at least every hour. The first build had its own `setTimeout`
     clock over the list instead; this replaced it.
-  - Not on pi-durable: the budget check of a run that is a Piopio conversation (every 15 s while one works). Those
-    runs are Build sessions, outside any Harness.
+  - Not on pi-durable: the budget check of a run that is a Piopio conversation. Those runs are Build sessions,
+    outside any Harness. Since 2026-11-29 it runs when the usage ledger records something, not every 15 s, and reads
+    what the run paid for in all: the ledger's rows carry their run (`run`), so its subagents, side conversations and
+    web searches count, not only its own conversation's total (`UsageLedger.runCostUsd`; re-audit 2026-11-25 §5.2).
 - **One set of watchers.** `AgentWatchers` (`watchers.ts`) becomes the automations' watchers: folders and email for
   every automation, whoever runs it. The work runner's routine watching goes.
 - **Webhooks.** The hooks endpoint gains `POST /hooks/a/<automationId>/<token>`. The old URLs (`/hooks/<agentId>/

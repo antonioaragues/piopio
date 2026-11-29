@@ -46,9 +46,11 @@ export class SessionUsage {
 			root = next;
 		}
 		const agent = own.ref.kind === "agent" ? container : undefined;
-		const automation = agent
-			? conversation?.startsWith("run:") ? this.host.automations()?.runOf({ agent, agentRun: conversation.slice(4) })?.run.automation : undefined
-			: (this.host.automations()?.runOf({ conversation: container }) ?? this.host.automations()?.runOf({ conversation: root.ref.id }))?.run.automation;
+		const automations = this.host.automations();
+		const run = agent
+			? conversation?.startsWith("run:") ? automations?.runOf({ agent, agentRun: conversation.slice(4) })?.run : undefined
+			: (automations?.runOf({ conversation: container }) ?? automations?.runOf({ conversation: root.ref.id }))?.run;
+		const automation = run?.automation;
 		const project = root.helper?.project ?? root.projectPath ?? (root.ref.kind === "build" ? root.cwd : undefined);
 		return {
 			key,
@@ -61,6 +63,7 @@ export class SessionUsage {
 			...(project ? { project } : {}),
 			...(agent ? { agent } : {}),
 			...(automation ? { automation } : {}),
+			...(run ? { run: run.id } : {}),
 			place: own.cloud ? "cloud" : "mac",
 		};
 	}

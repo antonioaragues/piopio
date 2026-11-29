@@ -36,15 +36,24 @@ export function fileItems(ref: ContainerRef, files: { sessionFile?: string; agen
 }
 
 /**
- * Every answer a stored conversation paid for: all branches and what a compaction summarized, not only what it shows
- * (the usage ledger's backfill, docs/spec/34 §8.1). Usage and model only; no content.
+ * Every request a stored conversation paid for: all branches, what a compaction summarized and the compaction's own
+ * request, not only what it shows (the usage ledger's backfill, docs/spec/34 §8.1). Usage and model only; no content.
  */
 export function fileAnswers(files: { sessionFile?: string; agentFile?: string }): AssistantItem[] {
 	let messages: PiMessage[] = [];
 	try {
 		if (files.agentFile && existsSync(files.agentFile)) messages = (JSON.parse(readFileSync(files.agentFile, "utf8")) as { messages?: PiMessage[] }).messages ?? [];
 		else if (files.sessionFile && existsSync(files.sessionFile)) {
-			messages = SessionManager.open(files.sessionFile).getEntries().flatMap((e) => (e.type === "message" ? [e.message as unknown as PiMessage] : []));
+			// A compaction's summary was a model request too: its usage, as an answer with no words, in its place.
+			messages = SessionManager.open(files.sessionFile)
+				.getEntries()
+				.flatMap((e) =>
+					e.type === "message"
+						? [e.message as unknown as PiMessage]
+						: e.type === "compaction" && e.usage
+							? [{ role: "assistant", content: [], usage: e.usage, timestamp: Date.parse(e.timestamp) } as unknown as PiMessage]
+							: [],
+				);
 		}
 	} catch {
 		return [];

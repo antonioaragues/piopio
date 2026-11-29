@@ -428,3 +428,48 @@ test("what an event brings is fenced as outside text: an email's sender can't wr
 	expect(fence.exec(texts[0]!)?.[1]).not.toBe(fence.exec(texts[1]!)?.[1]);
 	service.stop();
 });
+
+// Re-audit 2026-11-25 §5.2: a Piopio run's budget was read every 15 s from its own conversation's total, without its
+// subagents, side conversations or web searches. It's checked when the usage ledger records something, by the run's
+// whole cost there.
+test("a Piopio run stops at its budget when what it paid for in all reaches it, without a timer", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-auto-budget-"));
+	const listeners = new Set<() => void>();
+	let ledgerCost = 0;
+	const stopped: string[] = [];
+	let running = true;
+	const service = new Automations({
+		file: join(home, "automations.json"),
+		runsFile: join(home, "automation-runs.json"),
+		log: () => {},
+		agent: () => undefined,
+		project: () => undefined,
+		runAgent: async () => ({ runId: "r", conversationId: "c", status: "done" }),
+		runPiopio: async () => "ses_run",
+		changed: () => {},
+		watchesChanged: () => {},
+		// The conversation alone never reaches the budget: its subagents and searches do.
+		session: async () => ({ running, waiting: false, costUsd: 0.05 }),
+		stopSession: async (id) => void stopped.push(id),
+		runCostUsd: () => ledgerCost,
+		onCostWritten: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
+	});
+	const a = service.add({ runsAs: "piopio", when: "0 9 * * 1", prompt: "Weekly brief", budgetPerRunUsd: 0.5 }, "you");
+	const run = (await service.fire(a.id, "now"))!;
+	expect(listeners.size).toBe(1);
+	ledgerCost = 0.3;
+	for (const l of listeners) l();
+	await new Promise((r) => setTimeout(r, 50));
+	expect(stopped).toEqual([]);
+	expect(service.lastRun(a.id)?.costUsd).toBeCloseTo(0.3);
+	ledgerCost = 0.6;
+	for (const l of listeners) l();
+	await until(() => service.lastRun(a.id)!, (r) => r.status === "failed");
+	expect(stopped).toEqual(["ses_run"]);
+	expect(service.lastRun(a.id)).toMatchObject({ id: run.id, summary: "Stopped at its budget of $0.50" });
+	// Nothing left running: it stops listening.
+	running = false;
+	for (const l of listeners) l();
+	await until(() => listeners.size, (n) => n === 0);
+	service.stop();
+});

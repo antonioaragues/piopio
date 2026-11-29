@@ -90,7 +90,7 @@ export class ModelHub {
 		this.ledger = new UsageLedger(options.home ? join(options.home, "usage.db") : undefined);
 		this.ledger.planOf = (provider, usd) => this.billedToPlan(provider, usd);
 		this.budget = new MonthBudget(options.home ? join(options.home, "budget.json") : undefined, this.ledger);
-		this.ledger.onWrite = () => this.budget.written();
+		this.ledger.onWrite(() => this.budget.written());
 		this.loadVisibility();
 		// What OpenRouter's own model list was cached in before pi's catalog was followed (docs/spec/10 §14).
 		if (options.home) rmSync(join(options.home, "openrouter-models.json"), { force: true });

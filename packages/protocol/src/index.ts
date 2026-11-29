@@ -306,6 +306,8 @@ export const CompactionItem = named("CompactionItem", Type.Object({
 	id: Type.String(),
 	at: Type.String(),
 	summary: Type.String(),
+	/** What making the summary cost (a model request of its own), when the runner reports it: the usage ledger counts it. */
+	usage: Type.Optional(Usage),
 }));
 
 /** A snapshot of the working tree before a turn changed files (Build, docs/spec/05-build §7). */

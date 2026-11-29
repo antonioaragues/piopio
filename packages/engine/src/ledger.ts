@@ -35,9 +35,14 @@ export type LedgerSource = {
 	project?: string;
 	agent?: string;
 	automation?: string;
+	/** The automation's run it belongs to: what that run's budget reads (`runCostUsd`). */
+	run?: string;
 	/** "mac" | "cloud:<id>". */
 	place: string;
 };
+
+/** A request a conversation shows: an answer, or a compaction's summary (no model named: the conversation's). */
+type Paid = Pick<AssistantItem, "id" | "at" | "model"> & { usage: NonNullable<AssistantItem["usage"]> };
 
 export type LedgerRow = {
 	id: string;
@@ -49,6 +54,7 @@ export type LedgerRow = {
 	project?: string;
 	agent?: string;
 	automation?: string;
+	run?: string;
 	provider?: string;
 	route?: string;
 	model?: string;
@@ -68,7 +74,7 @@ type Stored = {
 
 /** Tools that write a file at `path` (pi's and Claude Code's names). */
 const FILE_TOOLS = new Set(["edit", "write", "multi_edit", "Edit", "Write", "MultiEdit"]);
-const COLUMNS = "id, at, place, kind, source, source_kind, project, agent, automation, provider, route, model, role, input, output, cache_read, cache_write, usd, plan";
+const COLUMNS = "id, at, place, kind, source, source_kind, project, agent, automation, provider, route, model, role, input, output, cache_read, cache_write, usd, plan, run";
 const DAY = 86_400_000;
 
 /** Names for what rows point at, read when asked (an agent renamed since keeps its new name). */
@@ -81,8 +87,15 @@ export class UsageLedger {
 	planOf: (provider: string, usd: number) => boolean = () => false;
 	/** What a cost's scope is (a conversation's or an agent's id); unknown and "app" are Piopio's own work. */
 	resolve: (scope: string) => LedgerSource | undefined = () => undefined;
-	/** After a write that added or changed rows (Piopio's monthly budget checks itself). */
-	onWrite: () => void = () => {};
+	private readonly writeListeners = new Set<() => void>();
+	/** Called after a write that added or changed rows: Piopio's monthly budget and automations' budgets check then. */
+	onWrite(listener: () => void): () => void {
+		this.writeListeners.add(listener);
+		return () => this.writeListeners.delete(listener);
+	}
+	private wrote(): void {
+		for (const listener of this.writeListeners) listener();
+	}
 
 	constructor(file = ":memory:") {
 		this.db = new DatabaseSync(file);
@@ -104,6 +117,9 @@ export class UsageLedger {
 		`);
 		// The activity index came after the ledger (2026-11-23), and files written came with v2: read every
 		// conversation again once to fill it.
+		// Rows came without their automation's run until 2026-11-29: the column, for the rows written from then on.
+		if (!(this.db.prepare("PRAGMA table_info(usage_ledger)").all() as { name: string }[]).some((c) => c.name === "run")) this.db.exec("ALTER TABLE usage_ledger ADD COLUMN run TEXT");
+		this.db.exec("CREATE INDEX IF NOT EXISTS usage_ledger_run ON usage_ledger (run) WHERE run IS NOT NULL");
 		if (!this.meta("activity_v2")) {
 			this.db.exec("DELETE FROM ledger_synced");
 			this.setMeta("activity_v2", new Date().toISOString());
@@ -126,14 +142,15 @@ export class UsageLedger {
 	/** Records every finished answer in `items` that reports usage. Returns how many were new. */
 	recordItems(source: LedgerSource, items: readonly TimelineItem[], fromFile = false): number {
 		if (!fromFile) this.recordActivity(source, items);
-		const answers = items.filter((i): i is AssistantItem => i.kind === "assistant" && i.status !== "streaming" && Boolean(i.usage));
+		// Answers, and compactions: making a summary is a model request of its own.
+		const answers = items.flatMap((i): Paid[] => (i.kind === "assistant" && i.status !== "streaming" && i.usage ? [i as Paid] : i.kind === "compaction" && i.usage ? [{ id: i.id, at: i.at, usage: i.usage }] : []));
 		this.db.prepare("INSERT INTO ledger_sources (key, ref, title) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET ref = excluded.ref, title = excluded.title").run(source.key, JSON.stringify(source.ref), source.title);
 		if (!answers.length) return 0;
 		let added = 0;
 		this.transaction(() => {
 			for (const item of answers) if (this.recordAnswer(source, item, fromFile)) added++;
 		});
-		if (added) this.onWrite();
+		if (added) this.wrote();
 		return added;
 	}
 
@@ -193,7 +210,7 @@ export class UsageLedger {
 		return a && b ? (a < b ? a : b) : (a ?? b);
 	}
 
-	private recordAnswer(source: LedgerSource, item: AssistantItem, fromFile: boolean): boolean {
+	private recordAnswer(source: LedgerSource, item: Paid, fromFile: boolean): boolean {
 		const u = item.usage!;
 		const tokens = u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens;
 		// An answer that cost nothing and used nothing (a stopped one, the faux model's) isn't a request worth a row.
@@ -215,6 +232,7 @@ export class UsageLedger {
 			...(source.project ? { project: source.project } : {}),
 			...(source.agent ? { agent: source.agent } : {}),
 			...(source.automation ? { automation: source.automation } : {}),
+			...(source.run ? { run: source.run } : {}),
 			...(provider ? { provider } : {}),
 			...(rest.length ? { model: item.model! } : {}),
 			input: u.inputTokens,
@@ -253,6 +271,14 @@ export class UsageLedger {
 		};
 	}
 
+	/**
+	 * Known USD of everything an automation's run paid for: its conversation's answers, its subagents' and side
+	 * conversations' (they count where their parent does), and its utility, web search and embeddings.
+	 */
+	runCostUsd(run: string): number {
+		return (this.db.prepare("SELECT SUM(usd) usd FROM usage_ledger WHERE run = ?").get(run) as { usd: number | null } | undefined)?.usd ?? 0;
+	}
+
 	/** Known USD of `scope`'s requests outside the turns in `month` ("YYYY-MM", UTC), for an agent's budget. */
 	costMonthUsd(scope: string, month: string): number {
 		// A range on `at` (ISO times sort as text), so the index answers it.
@@ -278,6 +304,7 @@ export class UsageLedger {
 			...(source?.project ? { project: source.project } : {}),
 			...(source?.agent ? { agent: source.agent } : {}),
 			...(source?.automation ? { automation: source.automation } : {}),
+			...(source?.run ? { run: source.run } : {}),
 			...(provider ? { provider } : {}),
 			model: row.model,
 			role: kind === "utility" ? "utility" : kind,
@@ -291,8 +318,8 @@ export class UsageLedger {
 	}
 
 	private insert(r: LedgerRow): boolean {
-		if (!this.db.isTransaction) queueMicrotask(() => this.onWrite());
-		const changes = this.insertRow.run(r.id, r.at, r.place, r.kind, r.source, r.sourceKind, r.project ?? null, r.agent ?? null, r.automation ?? null, r.provider ?? null, r.route ?? null, r.model ?? null, r.role ?? null, r.input, r.output, r.cacheRead, r.cacheWrite, r.usd, r.plan ? 1 : 0).changes;
+		if (!this.db.isTransaction) queueMicrotask(() => this.wrote());
+		const changes = this.insertRow.run(r.id, r.at, r.place, r.kind, r.source, r.sourceKind, r.project ?? null, r.agent ?? null, r.automation ?? null, r.provider ?? null, r.route ?? null, r.model ?? null, r.role ?? null, r.input, r.output, r.cacheRead, r.cacheWrite, r.usd, r.plan ? 1 : 0, r.run ?? null).changes;
 		return Number(changes) > 0;
 	}
 

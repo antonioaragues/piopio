@@ -249,9 +249,9 @@ struct HTMLFile: NSViewRepresentable {
         private func watch(_ urls: [URL], in view: WKWebView) {
             watched = Dictionary(urls.filter(\.isFileURL).map { ($0, Self.modified($0) ?? .distantPast) }, uniquingKeysWith: { a, _ in a })
             watching?.cancel()
+            let files = Array(watched.keys)
             watching = Task { [weak self, weak view] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(1))
+                for await _ in FileWatch.changes(files) {
                     guard let self, let view else { return }
                     // A file saved in two steps (written, then renamed into place) can be missing for a moment.
                     if self.watched.contains(where: { url, seen in Self.modified(url).map { $0 != seen } ?? false }) {

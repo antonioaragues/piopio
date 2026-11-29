@@ -311,6 +311,8 @@ export class Engine {
 			runPiopio: (a, text) => this.sessions.automationConversation(a, text, a.project ? this.projects.get(a.project).path : undefined),
 			session: (id) => this.sessions.sessionState(id),
 			stopSession: (id) => this.sessions.stopSession(id),
+			runCostUsd: (runId) => this.hub.ledger.runCostUsd(runId),
+			onCostWritten: (listener) => this.hub.ledger.onWrite(listener),
 			hookUrl: (id) => (this.hooks?.port ? this.hooks.url("a", id) : undefined),
 			mailboxes: () => this.connectors.mailboxes("agent").length,
 			ready: () => (this.options.faux ? Promise.resolve() : this.secrets.whenConnected(60_000)),

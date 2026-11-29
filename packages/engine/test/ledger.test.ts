@@ -237,3 +237,55 @@ test("an agent's costs for a month are read by range, the month's own and not th
 	expect(ledger.costMonthUsd("nobody", "2026-12")).toBe(0);
 	ledger.close();
 });
+
+// A run's budget reads everything it paid for (re-audit 2026-11-25 §5.2): its rows carry the run.
+test("a run's rows carry the run: its answers, its subagent's and its web searches add up to its cost", () => {
+	const ledger = new UsageLedger();
+	const writes: number[] = [];
+	const stop = ledger.onWrite(() => writes.push(writes.length));
+	const brief: LedgerSource = { ...chat, key: "ses_run", container: "ses_run", ref: { kind: "build", id: "ses_run" }, automation: "aut_1", run: "run_1" };
+	const helper: LedgerSource = { ...brief, key: "ses_sub", container: "ses_sub", ref: { kind: "build", id: "ses_sub" } };
+	ledger.resolve = (scope) => (scope === "ses_run" ? brief : undefined);
+	ledger.recordItems(brief, [answer("a", day(5), 0.1)]);
+	ledger.recordItems(helper, [answer("b", day(5), 0.2)]);
+	ledger.recordCost("web_search", "m", 0.05, "ses_run");
+	ledger.recordItems(chat, [answer("c", day(5), 9)]);
+	expect(ledger.runCostUsd("run_1")).toBeCloseTo(0.35);
+	expect(ledger.runCostUsd("nobody")).toBe(0);
+	expect(writes.length).toBeGreaterThan(0);
+	stop();
+	const before = writes.length;
+	ledger.recordItems(chat, [answer("d", day(6), 1)]);
+	expect(writes.length).toBe(before);
+	ledger.close();
+});
+
+test("a ledger from before runs gets the column, and keeps its rows", async () => {
+	const file = join(mkdtempSync(join(tmpdir(), "piopio-ledger-old-")), "usage.db");
+	const { DatabaseSync } = await import("node:sqlite");
+	const old = new DatabaseSync(file);
+	old.exec("CREATE TABLE usage_ledger (id TEXT PRIMARY KEY, at TEXT NOT NULL, place TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, source_kind TEXT NOT NULL, project TEXT, agent TEXT, automation TEXT, provider TEXT, route TEXT, model TEXT, role TEXT, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, usd REAL, plan INTEGER NOT NULL)");
+	old.prepare("INSERT INTO usage_ledger VALUES ('x', ?, 'mac', 'utility', 'app', 'app', NULL, NULL, NULL, NULL, NULL, 'm', 'utility', 0, 0, 0, 0, 0.4, 0)").run(day(4));
+	old.close();
+	const ledger = new UsageLedger(file);
+	expect(ledger.costSummary()).toMatchObject({ calls: 1, knownUsd: 0.4 });
+	ledger.recordExtra({ at: day(5), scope: "app", kind: "utility", model: "m", usd: 0.1 }, "y");
+	expect(ledger.costSummary().calls).toBe(2);
+	ledger.close();
+});
+
+// Re-audit 2026-11-25 §5.2: making a compaction's summary is a model request, and Overview didn't count it.
+test("a compaction's own request is counted once, seen live or read back from the file", () => {
+	const ledger = new UsageLedger();
+	const usage = { inputTokens: 20_000, outputTokens: 800, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.07 };
+	ledger.recordItems(chat, [{ kind: "compaction", id: "compaction:1", at: day(5), summary: "…", usage }]);
+	expect(ledger.spend({ range: "month" }, {}, now)).toMatchObject({ calls: 1 });
+	expect(ledger.spend({ range: "month" }, {}, now).knownUsd).toBeCloseTo(0.07);
+	// The backfill reads it from the session file as an answer with no words: the same request.
+	ledger.recordItems(chat, [{ kind: "assistant", id: "f9", at: day(5), parts: [], status: "done", usage }], true);
+	expect(ledger.spend({ range: "month" }, {}, now)).toMatchObject({ calls: 1 });
+	// One with no usage (a runner that doesn't say) adds nothing.
+	ledger.recordItems(chat, [{ kind: "compaction", id: "compaction:2", at: day(6), summary: "…" }]);
+	expect(ledger.spend({ range: "month" }, {}, now)).toMatchObject({ calls: 1 });
+	ledger.close();
+});

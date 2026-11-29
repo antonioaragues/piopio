@@ -36,6 +36,10 @@ export type AutomationsHost = {
 	session?(id: string): Promise<{ running: boolean; waiting: boolean; costUsd: number; error?: string } | undefined>;
 	/** Stops a Piopio run's conversation (its budget, or a skip). */
 	stopSession?(id: string): Promise<void>;
+	/** What a run paid for in all, from the usage ledger: its subagents, side conversations and web searches too. */
+	runCostUsd?(runId: string): number;
+	/** Called when the usage ledger records something: a run's cost may have changed. Returns how to stop listening. */
+	onCostWritten?(listener: () => void): () => void;
 	/** How many mailboxes are connected (an email automation needs one to see anything). */
 	mailboxes?(): number;
 	/** A webhook automation's address. */
@@ -85,7 +89,10 @@ export class Automations {
 	private store: Store;
 	private runs: AutomationRun[];
 	private clock?: Promise<AutomationClock | undefined>;
-	private budgetTimer?: NodeJS.Timeout;
+	/** Listening to the usage ledger while a Piopio run works (`watchBudgets`). */
+	private budgetWatch?: () => void;
+	private budgetCheck?: Promise<void>;
+	private budgetAgain = false;
 	private stopped = false;
 	/** Agent runs that settled before `fire` recorded them (a fast run), by "<agent>/<run>". */
 	private readonly early = new Map<string, { id: string; status: "running" | "done" | "failed" | "skipped"; summary?: string; sent: number; costUsd?: number }>();
@@ -326,9 +333,12 @@ export class Automations {
 		if (!s) return;
 		// A turn that ended in an error (the model failed, the run threw) is a failed run, not a done one.
 		const status: RunStatus = s.running ? "running" : s.waiting ? "waiting" : s.error ? "failed" : "done";
-		if (status !== r.status || s.costUsd !== r.costUsd) {
+		// The conversation's own total, or the ledger's for the run if more: that one has its subagents, side
+		// conversations and web searches too.
+		const costUsd = Math.max(s.costUsd, this.host.runCostUsd?.(r.id) ?? 0);
+		if (status !== r.status || costUsd !== r.costUsd) {
 			r.status = status;
-			r.costUsd = s.costUsd;
+			r.costUsd = costUsd;
 			if (status === "failed") r.summary = s.error;
 			this.saveRuns();
 			if (status !== "running") this.host.changed();
@@ -569,8 +579,8 @@ export class Automations {
 
 	async stop(): Promise<void> {
 		this.stopped = true;
-		clearInterval(this.budgetTimer);
-		this.budgetTimer = undefined;
+		this.budgetWatch?.();
+		this.budgetWatch = undefined;
 		const clock = await this.clock;
 		this.clock = undefined;
 		await clock?.close();
@@ -589,18 +599,37 @@ export class Automations {
 		this.host.changed();
 	}
 
-	/** While a Piopio run works, its cost is checked: over its budget, it stops and says so (AU8). */
+	/**
+	 * While a Piopio run works, its cost is checked each time the usage ledger records something (an answer, a web
+	 * search): over its budget, it stops and says so (AU8). No timer: a run that spends nothing has nothing to check.
+	 */
 	private watchBudgets(): void {
-		if (this.budgetTimer || this.stopped || !this.host.session) return;
-		this.budgetTimer = setInterval(() => void this.checkBudgets().catch(() => undefined), 15_000);
-		this.budgetTimer.unref?.();
+		if (this.budgetWatch || this.stopped || !this.host.session || !this.host.onCostWritten) return;
+		this.budgetWatch = this.host.onCostWritten(() => this.scheduleBudgetCheck());
+	}
+
+	/** One check at a time; writes during one ask for one more after it. */
+	private scheduleBudgetCheck(): void {
+		if (this.budgetCheck) {
+			this.budgetAgain = true;
+			return;
+		}
+		this.budgetCheck = this.checkBudgets()
+			.catch(() => undefined)
+			.finally(() => {
+				this.budgetCheck = undefined;
+				if (this.budgetAgain) {
+					this.budgetAgain = false;
+					this.scheduleBudgetCheck();
+				}
+			});
 	}
 
 	private async checkBudgets(): Promise<void> {
 		const live = this.runs.filter((r) => !r.agent && r.conversation && (r.status === "running" || r.status === "waiting"));
 		if (!live.length) {
-			clearInterval(this.budgetTimer);
-			this.budgetTimer = undefined;
+			this.budgetWatch?.();
+			this.budgetWatch = undefined;
 			return;
 		}
 		for (const r of live) {

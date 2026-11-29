@@ -296,6 +296,13 @@ chats, Build, subagents, side conversations, agents' conversations and runs, and
   reads every answer in the file (`fileAnswers`) and every `pi.assistant` entry in an agent's harness
   (`AgentRuntime.answers`). A file's answer has no item id to match what's shown: it's added only when its
   conversation has no row with the same model and token counts.
+- **Compactions (2026-11-29).** Making a summary is a model request of its own: Build's and chats' compaction items
+  carry pi's `usage`, and the ledger counts them as requests, live and from the file (a compaction entry reads back as
+  an answer with no words, so it isn't counted twice). Agents' compactions aren't rows yet: pi-durable adds their usage
+  to the agent's own total (`pi.usage`, so the agent's budget has it) but not to the `pi.compaction` entry, which is
+  what the ledger would read. That belongs in pi-durable.
+- **A run's rows carry the run (2026-11-29):** `run`, the automation run a conversation (or its parent's) belongs to,
+  so a run's budget reads everything it paid for (27).
 - **Checked on real data (2026-11-23),** a copy of the user's data folder: 909 requests since 8 Nov, $11.82. Turns
   match the session files' own sums ($11.6286 vs $11.6263; the difference is a chat's earlier part, which the ledger
   reads), extra costs match `extra_costs` exactly (108 rows, $0.1804), and the agent matches its own month

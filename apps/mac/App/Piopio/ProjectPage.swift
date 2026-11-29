@@ -500,10 +500,7 @@ struct ProjectFileEditor: View {
         .onDisappear { saveNow() }
         .task {
             // Watch the file: conversations add to memory, and you may have it open elsewhere.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                poll()
-            }
+            for await _ in FileWatch.changes([url]) { poll() }
         }
     }
 

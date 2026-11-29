@@ -1,6 +1,6 @@
 /** Maps pi-coding-agent `AgentSessionEvent`s onto the timeline builder. */
 import { sdkUser, type ContentBlock } from "../input.js";
-import { contentText, customText, type PiContentBlock, type PiMessage, type TimelineBuilder } from "@piopio/runtime";
+import { contentText, customText, toUsage, type PiContentBlock, type PiMessage, type PiUsage, type TimelineBuilder } from "@piopio/runtime";
 
 /** A session's messages for `TimelineBuilder.reset`: each user message as its words, with its files as chips. */
 export function sdkMessages(messages: readonly PiMessage[]): PiMessage[] {
@@ -94,8 +94,8 @@ export class SdkEventMapper {
 				break;
 			}
 			case "compaction_end": {
-				const result = event.result as { summary?: string } | undefined;
-				if (result?.summary) b.compaction(`compaction:${Date.now()}`, result.summary);
+				const result = event.result as { summary?: string; usage?: PiUsage } | undefined;
+				if (result?.summary) b.compaction(`compaction:${Date.now()}`, result.summary, toUsage(result.usage));
 				else if (event.errorMessage) b.system(`sys:${Date.now()}`, "warn", `Compaction failed: ${String(event.errorMessage)}`);
 				break;
 			}

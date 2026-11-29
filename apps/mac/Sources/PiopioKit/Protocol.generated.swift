@@ -1483,13 +1483,16 @@ public struct CompactionItem: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var at: String
     public var summary: String
-    public init(id: String, at: String, summary: String) { self.id = id; self.at = at; self.summary = summary }
-    private enum CodingKeys: String, CodingKey { case id, at, summary, kind }
+    /// What making the summary cost (a model request of its own), when the runner reports it: the usage ledger counts it.
+    public var usage: Usage?
+    public init(id: String, at: String, summary: String, usage: Usage? = nil) { self.id = id; self.at = at; self.summary = summary; self.usage = usage }
+    private enum CodingKeys: String, CodingKey { case id, at, summary, usage, kind }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
         self.at = try c.decode(String.self, forKey: .at)
         self.summary = try c.decode(String.self, forKey: .summary)
+        self.usage = try c.decodeIfPresent(Usage.self, forKey: .usage)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -1497,6 +1500,7 @@ public struct CompactionItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(self.id, forKey: .id)
         try c.encode(self.at, forKey: .at)
         try c.encode(self.summary, forKey: .summary)
+        try c.encodeIfPresent(self.usage, forKey: .usage)
     }
 }
 

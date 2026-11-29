@@ -193,8 +193,8 @@ export class TimelineBuilder {
 		this.pending.push({ type: "item.added", item });
 	}
 
-	compaction(id: string, summary: string): void {
-		const item: TimelineItem = { kind: "compaction", id, at: iso(), summary };
+	compaction(id: string, summary: string, usage?: Usage): void {
+		const item: TimelineItem = { kind: "compaction", id, at: iso(), summary, ...(usage ? { usage } : {}) };
 		this.push(item);
 		this.pending.push({ type: "item.added", item });
 	}

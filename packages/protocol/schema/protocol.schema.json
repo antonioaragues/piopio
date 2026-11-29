@@ -1053,6 +1053,34 @@
 						},
 						"summary": {
 							"type": "string"
+						},
+						"usage": {
+							"type": "object",
+							"required": [
+								"inputTokens",
+								"outputTokens",
+								"cacheReadTokens",
+								"cacheWriteTokens",
+								"costUsd"
+							],
+							"properties": {
+								"inputTokens": {
+									"type": "number"
+								},
+								"outputTokens": {
+									"type": "number"
+								},
+								"cacheReadTokens": {
+									"type": "number"
+								},
+								"cacheWriteTokens": {
+									"type": "number"
+								},
+								"costUsd": {
+									"type": "number"
+								}
+							},
+							"title": "Usage"
 						}
 					},
 					"title": "CompactionItem"
@@ -3582,6 +3610,34 @@
 										},
 										"summary": {
 											"type": "string"
+										},
+										"usage": {
+											"type": "object",
+											"required": [
+												"inputTokens",
+												"outputTokens",
+												"cacheReadTokens",
+												"cacheWriteTokens",
+												"costUsd"
+											],
+											"properties": {
+												"inputTokens": {
+													"type": "number"
+												},
+												"outputTokens": {
+													"type": "number"
+												},
+												"cacheReadTokens": {
+													"type": "number"
+												},
+												"cacheWriteTokens": {
+													"type": "number"
+												},
+												"costUsd": {
+													"type": "number"
+												}
+											},
+											"title": "Usage"
 										}
 									},
 									"title": "CompactionItem"
@@ -5660,6 +5716,34 @@
 										},
 										"summary": {
 											"type": "string"
+										},
+										"usage": {
+											"type": "object",
+											"required": [
+												"inputTokens",
+												"outputTokens",
+												"cacheReadTokens",
+												"cacheWriteTokens",
+												"costUsd"
+											],
+											"properties": {
+												"inputTokens": {
+													"type": "number"
+												},
+												"outputTokens": {
+													"type": "number"
+												},
+												"cacheReadTokens": {
+													"type": "number"
+												},
+												"cacheWriteTokens": {
+													"type": "number"
+												},
+												"costUsd": {
+													"type": "number"
+												}
+											},
+											"title": "Usage"
 										}
 									},
 									"title": "CompactionItem"
@@ -7718,6 +7802,34 @@
 										},
 										"summary": {
 											"type": "string"
+										},
+										"usage": {
+											"type": "object",
+											"required": [
+												"inputTokens",
+												"outputTokens",
+												"cacheReadTokens",
+												"cacheWriteTokens",
+												"costUsd"
+											],
+											"properties": {
+												"inputTokens": {
+													"type": "number"
+												},
+												"outputTokens": {
+													"type": "number"
+												},
+												"cacheReadTokens": {
+													"type": "number"
+												},
+												"cacheWriteTokens": {
+													"type": "number"
+												},
+												"costUsd": {
+													"type": "number"
+												}
+											},
+											"title": "Usage"
 										}
 									},
 									"title": "CompactionItem"
@@ -10303,6 +10415,34 @@
 													},
 													"summary": {
 														"type": "string"
+													},
+													"usage": {
+														"type": "object",
+														"required": [
+															"inputTokens",
+															"outputTokens",
+															"cacheReadTokens",
+															"cacheWriteTokens",
+															"costUsd"
+														],
+														"properties": {
+															"inputTokens": {
+																"type": "number"
+															},
+															"outputTokens": {
+																"type": "number"
+															},
+															"cacheReadTokens": {
+																"type": "number"
+															},
+															"cacheWriteTokens": {
+																"type": "number"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														},
+														"title": "Usage"
 													}
 												},
 												"title": "CompactionItem"
@@ -12871,6 +13011,34 @@
 									},
 									"summary": {
 										"type": "string"
+									},
+									"usage": {
+										"type": "object",
+										"required": [
+											"inputTokens",
+											"outputTokens",
+											"cacheReadTokens",
+											"cacheWriteTokens",
+											"costUsd"
+										],
+										"properties": {
+											"inputTokens": {
+												"type": "number"
+											},
+											"outputTokens": {
+												"type": "number"
+											},
+											"cacheReadTokens": {
+												"type": "number"
+											},
+											"cacheWriteTokens": {
+												"type": "number"
+											},
+											"costUsd": {
+												"type": "number"
+											}
+										},
+										"title": "Usage"
 									}
 								},
 								"title": "CompactionItem"
@@ -16158,6 +16326,34 @@
 													},
 													"summary": {
 														"type": "string"
+													},
+													"usage": {
+														"type": "object",
+														"required": [
+															"inputTokens",
+															"outputTokens",
+															"cacheReadTokens",
+															"cacheWriteTokens",
+															"costUsd"
+														],
+														"properties": {
+															"inputTokens": {
+																"type": "number"
+															},
+															"outputTokens": {
+																"type": "number"
+															},
+															"cacheReadTokens": {
+																"type": "number"
+															},
+															"cacheWriteTokens": {
+																"type": "number"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														},
+														"title": "Usage"
 													}
 												},
 												"title": "CompactionItem"
@@ -18236,6 +18432,34 @@
 													},
 													"summary": {
 														"type": "string"
+													},
+													"usage": {
+														"type": "object",
+														"required": [
+															"inputTokens",
+															"outputTokens",
+															"cacheReadTokens",
+															"cacheWriteTokens",
+															"costUsd"
+														],
+														"properties": {
+															"inputTokens": {
+																"type": "number"
+															},
+															"outputTokens": {
+																"type": "number"
+															},
+															"cacheReadTokens": {
+																"type": "number"
+															},
+															"cacheWriteTokens": {
+																"type": "number"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														},
+														"title": "Usage"
 													}
 												},
 												"title": "CompactionItem"
@@ -20294,6 +20518,34 @@
 													},
 													"summary": {
 														"type": "string"
+													},
+													"usage": {
+														"type": "object",
+														"required": [
+															"inputTokens",
+															"outputTokens",
+															"cacheReadTokens",
+															"cacheWriteTokens",
+															"costUsd"
+														],
+														"properties": {
+															"inputTokens": {
+																"type": "number"
+															},
+															"outputTokens": {
+																"type": "number"
+															},
+															"cacheReadTokens": {
+																"type": "number"
+															},
+															"cacheWriteTokens": {
+																"type": "number"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														},
+														"title": "Usage"
 													}
 												},
 												"title": "CompactionItem"
@@ -22879,6 +23131,34 @@
 																},
 																"summary": {
 																	"type": "string"
+																},
+																"usage": {
+																	"type": "object",
+																	"required": [
+																		"inputTokens",
+																		"outputTokens",
+																		"cacheReadTokens",
+																		"cacheWriteTokens",
+																		"costUsd"
+																	],
+																	"properties": {
+																		"inputTokens": {
+																			"type": "number"
+																		},
+																		"outputTokens": {
+																			"type": "number"
+																		},
+																		"cacheReadTokens": {
+																			"type": "number"
+																		},
+																		"cacheWriteTokens": {
+																			"type": "number"
+																		},
+																		"costUsd": {
+																			"type": "number"
+																		}
+																	},
+																	"title": "Usage"
 																}
 															},
 															"title": "CompactionItem"
@@ -28592,6 +28872,34 @@
 									},
 									"summary": {
 										"type": "string"
+									},
+									"usage": {
+										"type": "object",
+										"required": [
+											"inputTokens",
+											"outputTokens",
+											"cacheReadTokens",
+											"cacheWriteTokens",
+											"costUsd"
+										],
+										"properties": {
+											"inputTokens": {
+												"type": "number"
+											},
+											"outputTokens": {
+												"type": "number"
+											},
+											"cacheReadTokens": {
+												"type": "number"
+											},
+											"cacheWriteTokens": {
+												"type": "number"
+											},
+											"costUsd": {
+												"type": "number"
+											}
+										},
+										"title": "Usage"
 									}
 								},
 								"title": "CompactionItem"
@@ -31209,6 +31517,34 @@
 											},
 											"summary": {
 												"type": "string"
+											},
+											"usage": {
+												"type": "object",
+												"required": [
+													"inputTokens",
+													"outputTokens",
+													"cacheReadTokens",
+													"cacheWriteTokens",
+													"costUsd"
+												],
+												"properties": {
+													"inputTokens": {
+														"type": "number"
+													},
+													"outputTokens": {
+														"type": "number"
+													},
+													"cacheReadTokens": {
+														"type": "number"
+													},
+													"cacheWriteTokens": {
+														"type": "number"
+													},
+													"costUsd": {
+														"type": "number"
+													}
+												},
+												"title": "Usage"
 											}
 										},
 										"title": "CompactionItem"
@@ -52634,6 +52970,34 @@
 													},
 													"summary": {
 														"type": "string"
+													},
+													"usage": {
+														"type": "object",
+														"required": [
+															"inputTokens",
+															"outputTokens",
+															"cacheReadTokens",
+															"cacheWriteTokens",
+															"costUsd"
+														],
+														"properties": {
+															"inputTokens": {
+																"type": "number"
+															},
+															"outputTokens": {
+																"type": "number"
+															},
+															"cacheReadTokens": {
+																"type": "number"
+															},
+															"cacheWriteTokens": {
+																"type": "number"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														},
+														"title": "Usage"
 													}
 												},
 												"title": "CompactionItem"
@@ -54712,6 +55076,34 @@
 													},
 													"summary": {
 														"type": "string"
+													},
+													"usage": {
+														"type": "object",
+														"required": [
+															"inputTokens",
+															"outputTokens",
+															"cacheReadTokens",
+															"cacheWriteTokens",
+															"costUsd"
+														],
+														"properties": {
+															"inputTokens": {
+																"type": "number"
+															},
+															"outputTokens": {
+																"type": "number"
+															},
+															"cacheReadTokens": {
+																"type": "number"
+															},
+															"cacheWriteTokens": {
+																"type": "number"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														},
+														"title": "Usage"
 													}
 												},
 												"title": "CompactionItem"
@@ -56770,6 +57162,34 @@
 													},
 													"summary": {
 														"type": "string"
+													},
+													"usage": {
+														"type": "object",
+														"required": [
+															"inputTokens",
+															"outputTokens",
+															"cacheReadTokens",
+															"cacheWriteTokens",
+															"costUsd"
+														],
+														"properties": {
+															"inputTokens": {
+																"type": "number"
+															},
+															"outputTokens": {
+																"type": "number"
+															},
+															"cacheReadTokens": {
+																"type": "number"
+															},
+															"cacheWriteTokens": {
+																"type": "number"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														},
+														"title": "Usage"
 													}
 												},
 												"title": "CompactionItem"
@@ -59355,6 +59775,34 @@
 																},
 																"summary": {
 																	"type": "string"
+																},
+																"usage": {
+																	"type": "object",
+																	"required": [
+																		"inputTokens",
+																		"outputTokens",
+																		"cacheReadTokens",
+																		"cacheWriteTokens",
+																		"costUsd"
+																	],
+																	"properties": {
+																		"inputTokens": {
+																			"type": "number"
+																		},
+																		"outputTokens": {
+																			"type": "number"
+																		},
+																		"cacheReadTokens": {
+																			"type": "number"
+																		},
+																		"cacheWriteTokens": {
+																			"type": "number"
+																		},
+																		"costUsd": {
+																			"type": "number"
+																		}
+																	},
+																	"title": "Usage"
 																}
 															},
 															"title": "CompactionItem"
