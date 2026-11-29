@@ -5,13 +5,24 @@
  * A Build conversation owns at most one pull request, kept on its catalog entry (`pr`, with `prSeen` and
  * `prFailedSha` for what it was already told). Everything this needs from the conversations comes through
  * `PullRequestHost`, which Sessions implements: this file changes entries and asks the host to save them.
+ *
+ * Roadmap PAR7: a conversation can start from an issue (`fromIssue`), and in Act mode the fix loop runs on its own:
+ * a failing check or a comment from the repository's people becomes a `[PR]` follow-up, Piopio pushes what the turn
+ * committed when it ends (a push from the sandbox would wait for the user), and after FIX_LIMIT fixes that didn't
+ * make the checks pass it stops and tells you. Comments from anyone else are only told: on a public repository
+ * they're a stranger's words, not instructions.
  */
 import type { ContainerRef } from "@piopio/protocol";
+import { outsideText } from "@piopio/pi-extensions";
 import type { GitHub, PrStatus } from "../github.js";
 import { git as runGit, status as gitStatus } from "../git.js";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { CatalogEntry } from "./catalog-entry.js";
+import type { Sessions } from "../sessions.js";
+
+/** Fixes in a row the loop makes for failing checks before it stops and tells you. */
+export const FIX_LIMIT = 3;
 
 export interface PullRequestHost {
 	entry(ref: ContainerRef): CatalogEntry;
@@ -29,6 +40,8 @@ export interface PullRequestHost {
 	/** What the conversation's project wants told about its pull request. */
 	prEventsFor(path: string): "off" | "tell" | "act";
 	notify(entry: CatalogEntry, message: string): void;
+	create(params: Parameters<Sessions["create"]>[0]): Promise<ContainerRef>;
+	projectFor(cwd: string): { id: string; path: string } | undefined;
 }
 
 export class PullRequests {
@@ -54,6 +67,32 @@ export class PullRequests {
 		return { cwd, head, base };
 	}
 
+	/**
+	 * Work on an issue (roadmap PAR7): a Build conversation in a worktree of the project, on `issue/<n>-<title>`, whose
+	 * first message is the issue and its comments, framed as text from outside: anyone can write an issue.
+	 */
+	async fromIssue(cwd: string, number: number): Promise<ContainerRef> {
+		const project = this.host.projectFor(cwd);
+		if (!project) throw new EngineError("INVALID", "Add this folder as a project first.");
+		const gh = this.gh();
+		const { owner, name } = await gh.repoOf(project.path);
+		const repo = `${owner}/${name}`;
+		const issue = await gh.issue(repo, number);
+		const slug = issue.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "issue";
+		const ref = await this.host.create({ kind: "build", cwd: project.path, title: `#${number} ${issue.title}`.slice(0, 80), workOn: { kind: "worktree", branch: `issue/${number}-${slug}` } });
+		const entry = this.host.entry(ref);
+		entry.issue = { repo, number, title: issue.title, url: issue.url };
+		this.host.save();
+		this.host.changed(entry);
+		const who = (author: string, trusted: boolean) => `${author}${trusted ? "" : " (not one of the repository's people)"}`;
+		const thread = [`#${number} “${issue.title}”, opened by ${who(issue.author, issue.trusted)}:`, issue.body.trim() || "(no description)", ...issue.thread.map((c) => `${who(c.author, c.trusted)}, ${c.at.slice(0, 10)}:\n${c.body.trim()}`)].join("\n\n");
+		const text = `Work on issue #${number} of ${repo} (${issue.url}): ${issue.title}\n\n${outsideText(thread.slice(0, 30_000), `GitHub issue #${number} and its comments, written by people on GitHub`)}\n\nFind what it needs, make the change on this branch, check it (run the tests if there are any) and commit. Then say what you did and what's left; the user opens the pull request, which closes #${number}.`;
+		this.host.youWrote(ref);
+		await (await this.host.runtime(ref)).submit(text, { whenBusy: "followUp" });
+		this.host.touch(ref);
+		return ref;
+	}
+
 	/** A title and body for the pull request: the utility model's, from the commits and diff, else from the conversation. */
 	async draft(ref: ContainerRef): Promise<{ title: string; body: string; head: string; base: string }> {
 		const entry = this.host.entry(ref);
@@ -71,11 +110,16 @@ export class PullRequests {
 			.catch(() => undefined);
 		try {
 			const json = reply ? (JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "") as { title?: string; body?: string }) : undefined;
-			if (json?.title?.trim()) return { title: json.title.trim().slice(0, 120), body: json.body?.trim() ?? "", head, base };
+			if (json?.title?.trim()) return { title: json.title.trim().slice(0, 120), body: closes(json.body?.trim() ?? ""), head, base };
 		} catch {
 			// The plain draft below.
 		}
-		return { title: entry.title.slice(0, 120), body: [commits, stat ? `\n\`\`\`\n${stat}\n\`\`\`` : ""].filter(Boolean).join("\n"), head, base };
+		return { title: entry.title.slice(0, 120), body: closes([commits, stat ? `\n\`\`\`\n${stat}\n\`\`\`` : ""].filter(Boolean).join("\n")), head, base };
+		// A conversation started from an issue closes it when its pull request merges.
+		function closes(body: string): string {
+			const n = entry.issue?.number;
+			return n && !new RegExp(`\\b(fixes|closes|resolves) #${n}\\b`, "i").test(body) ? `${body}${body ? "\n\n" : ""}Fixes #${n}` : body;
+		}
 	}
 
 	/** Pushes the conversation's branch and opens its pull request; the conversation owns it from then on (G6). */
@@ -139,6 +183,34 @@ export class PullRequests {
 	}
 
 	/**
+	 * The fix loop's push (PAR7): when the conversation's next turn has run and ended, what it committed on the
+	 * pull request's branch goes to GitHub with your sign-in. Only commits: what's left uncommitted stays here.
+	 */
+	private pushWhenDone(entry: CatalogEntry, runtime: Runtime): void {
+		let ran = false;
+		const stop = runtime.onEvents((events) => {
+			for (const e of events) {
+				if (e.type !== "state") continue;
+				if (e.state.status === "running") ran = true;
+				else if (e.state.status === "idle" && ran) {
+					stop();
+					void this.pushFix(entry).catch((error: unknown) => this.host.notify(entry, `Couldn't push the fix to #${entry.pr?.number}: ${(error as Error).message}`));
+					return;
+				}
+			}
+		});
+	}
+
+	private async pushFix(entry: CatalogEntry): Promise<void> {
+		if (!entry.pr || entry.pr.state !== "open") return;
+		const { cwd, head } = await this.branches(entry);
+		const ahead = Number((await runGit(cwd, ["rev-list", "--count", `origin/${head}..${head}`]).catch(() => "0")).trim()) || 0;
+		if (!ahead) return;
+		await this.gh().git(cwd, ["push", "--quiet", "origin", `${head}:${head}`]);
+		this.host.notify(entry, `Pushed ${ahead} commit${ahead === 1 ? "" : "s"} to #${entry.pr.number}`);
+	}
+
+	/**
 	 * PR events go to the conversation that owns the PR (docs/spec/17 §5): new review comments (not bots'), checks that
 	 * started failing on a new head, merged or closed. The project decides: off (the panel only), tell (a
 	 * notification) or act (a `[PR]` follow-up the conversation works on).
@@ -153,30 +225,48 @@ export class PullRequests {
 			const mode = this.host.prEventsFor(entry.projectPath ?? entry.cwd ?? "");
 			const seen = new Set(entry.prSeen ?? []);
 			const fresh = status.comments.filter((c) => !c.bot && !seen.has(c.id));
+			// Act works only on what the repository's own people wrote (PAR7); the rest is told, never acted on.
+			const theirs = fresh.filter((c) => c.trusted);
+			const strangers = fresh.filter((c) => !c.trusted);
 			const failing = status.summary === "failing" && entry.prFailedSha !== status.headSha;
 			entry.prSeen = status.comments.map((c) => c.id);
 			if (failing) entry.prFailedSha = status.headSha;
+			if (status.summary === "passing") delete entry.prFixes;
 			this.host.save();
 			const events: string[] = [];
 			const tell: string[] = [];
-			if (fresh.length) {
-				events.push(`[PR] New review comments on #${status.number}:\n${PullRequests.comments(status, (c) => fresh.includes(c))}\n\nAddress them (or say why not), then commit and push to ${status.head}.`);
+			const pushes = `Commit your changes; when this turn ends Piopio pushes them to ${status.head}, so the pull request updates.`;
+			if (mode === "act" ? theirs.length : fresh.length) {
+				events.push(`[PR] New review comments on #${status.number}:\n${PullRequests.comments(status, (c) => theirs.includes(c))}\n\nAddress them (or say why not). ${pushes}`);
 				tell.push(`${fresh.length} new comment${fresh.length === 1 ? "" : "s"} on #${status.number}`);
 			}
+			if (mode === "act" && strangers.length) tell.push(`${strangers.length} comment${strangers.length === 1 ? "" : "s"} on #${status.number} from people outside the repository, left for you to read`);
 			if (failing) {
-				events.push(`[PR] The checks failed on #${status.number}:\n\n${await this.logs(status).catch(() => "")}\n\nFix it, then commit and push to ${status.head}.`);
-				tell.push(`checks failed on #${status.number}`);
+				const tries = entry.prFixes ?? 0;
+				if (mode === "act" && tries >= FIX_LIMIT) tell.push(`the checks on #${status.number} still fail after ${FIX_LIMIT} fixes, so Piopio stopped trying`);
+				else {
+					if (mode === "act") entry.prFixes = tries + 1;
+					events.push(`[PR] The checks failed on #${status.number}${mode === "act" ? ` (fix ${tries + 1} of ${FIX_LIMIT})` : ""}:\n\n${await this.logs(status).catch(() => "")}\n\nFind the cause and fix it; run the check here if you can. ${pushes}`);
+					tell.push(`checks failed on #${status.number}`);
+				}
+				this.host.save();
 			}
 			if (status.state !== before) {
 				events.push(`[PR] Pull request #${status.number} was ${status.state}.`);
 				tell.push(`#${status.number} was ${status.state}`);
 			}
-			if (!events.length || mode === "off") continue;
+			if (mode === "off" || (!events.length && !tell.length)) continue;
 			if (mode === "tell") {
 				this.host.notify(entry, tell.join("; "));
 				continue;
 			}
-			await (await this.host.runtime(entry.ref)).submit(events.join("\n\n"), { whenBusy: "followUp" }).catch(() => undefined);
+			// Act: what's left to tell (strangers' comments, the loop's stop) goes to you; the events to the conversation.
+			const untold = tell.filter((t) => t.includes("outside the repository") || t.includes("stopped trying"));
+			if (untold.length) this.host.notify(entry, untold.join("; "));
+			if (!events.length) continue;
+			const runtime = await this.host.runtime(entry.ref);
+			this.pushWhenDone(entry, runtime);
+			await runtime.submit(events.join("\n\n"), { whenBusy: "followUp" }).catch(() => undefined);
 			this.host.touch(entry.ref);
 		}
 	}

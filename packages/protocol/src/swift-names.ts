@@ -84,6 +84,7 @@ export const swiftNames: {
 		"git.sync": { params: "GitSyncParams", result: "GitSyncResult" },
 		"github.clone": { params: "GitHubCloneParams", result: "GitHubCloneResult" },
 		"github.repos": { result: "GitHubReposResult" },
+		"github.issues": { params: "GitHubIssuesParams", result: "GitHubIssuesResult" },
 		"github.setToken": { params: "GitHubTokenParams", result: "GitHubLogin" },
 		"github.status": { result: "GitHubStatus" },
 		"home.agenda": { params: "HomeAgendaParams", result: "HomeAgenda" },

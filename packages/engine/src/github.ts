@@ -7,6 +7,10 @@
  * - **G5 Clone** a repository of yours, or any URL.
  * - **G6 Create PR** from a branch: pushed with your token, then opened through the API.
  * - **G7** A PR's state, checks, reviews and comments. **G8** The failing checks' logs (GitHub Actions jobs).
+ * - **Issues** (roadmap PAR7): a repository's open issues, and one with its comments, to work on.
+ *
+ * Who wrote a comment counts (`trusted`): only the repository's owner, members and collaborators are people Piopio
+ * may act for. On a public repository anyone can comment, and a comment is text a stranger wrote.
  *
  * The API and the token can be pointed elsewhere for tests (`api`, `token`).
  */
@@ -27,7 +31,12 @@ export type RepoInfo = { fullName: string; description?: string; private: boolea
 
 export type PullRequest = { repo: string; number: number; url: string; title: string; state: "open" | "closed" | "merged"; draft: boolean; head: string; base: string; headSha: string };
 export type Check = { name: string; status: "queued" | "in_progress" | "completed"; conclusion?: string; url?: string; jobId?: number };
-export type PrComment = { id: string; author: string; bot: boolean; body: string; at: string; url?: string; path?: string; line?: number; kind: "review" | "comment" | "verdict" };
+export type PrComment = { id: string; author: string; bot: boolean; trusted: boolean; body: string; at: string; url?: string; path?: string; line?: number; kind: "review" | "comment" | "verdict" };
+export type IssueInfo = { number: number; title: string; author: string; url: string; labels: string[]; comments: number; updatedAt: string };
+export type Issue = IssueInfo & { body: string; trusted: boolean; thread: { author: string; trusted: boolean; body: string; at: string }[] };
+
+/** The repository's own people: what GitHub's `author_association` calls them. */
+const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 export type PrStatus = PullRequest & { checks: Check[]; summary: "pending" | "passing" | "failing" | "none"; comments: PrComment[] };
 
 type Secrets = { get(name: string, purpose: string): Promise<string | null>; set(name: string, value: string): Promise<void>; delete(name: string): Promise<void> };
@@ -194,7 +203,7 @@ export class GitHub {
 			this.request<{ check_runs: { name: string; status: Check["status"]; conclusion: string | null; html_url?: string; details_url?: string; id: number }[] }>(`/repos/${repo}/commits/${pr.headSha}/check-runs?per_page=100`).catch(() => ({ check_runs: [] })),
 			this.request<{ statuses: { context: string; state: string; target_url?: string }[] }>(`/repos/${repo}/commits/${pr.headSha}/status`).catch(() => ({ statuses: [] })),
 			this.request<RawComment[]>(`/repos/${repo}/pulls/${number}/comments?per_page=100`).catch(() => []),
-			this.request<{ id: number; user: RawUser; body: string; state: string; submitted_at?: string; html_url?: string }[]>(`/repos/${repo}/pulls/${number}/reviews?per_page=100`).catch(() => []),
+			this.request<{ id: number; user: RawUser; body: string; state: string; submitted_at?: string; html_url?: string; author_association?: string }[]>(`/repos/${repo}/pulls/${number}/reviews?per_page=100`).catch(() => []),
 			this.request<RawComment[]>(`/repos/${repo}/issues/${number}/comments?per_page=100`).catch(() => []),
 		]);
 		const checks: Check[] = [
@@ -207,11 +216,31 @@ export class GitHub {
 		const failing = checks.some((c) => c.status === "completed" && c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
 		const summary = !checks.length ? "none" : failing ? "failing" : checks.some((c) => c.status !== "completed") ? "pending" : "passing";
 		const comments: PrComment[] = [
-			...reviewComments.map((c) => ({ id: `rc${c.id}`, author: c.user.login, bot: c.user.type === "Bot", body: c.body, at: c.created_at, ...(c.html_url ? { url: c.html_url } : {}), ...(c.path ? { path: c.path } : {}), ...(c.line ?? c.original_line ? { line: (c.line ?? c.original_line)! } : {}), kind: "review" as const })),
-			...reviews.filter((r) => r.body?.trim() || r.state === "CHANGES_REQUESTED").map((r) => ({ id: `rv${r.id}`, author: r.user.login, bot: r.user.type === "Bot", body: r.body?.trim() || (r.state === "CHANGES_REQUESTED" ? "Requested changes." : ""), at: r.submitted_at ?? "", ...(r.html_url ? { url: r.html_url } : {}), kind: "verdict" as const })),
-			...issueComments.map((c) => ({ id: `ic${c.id}`, author: c.user.login, bot: c.user.type === "Bot", body: c.body, at: c.created_at, ...(c.html_url ? { url: c.html_url } : {}), kind: "comment" as const })),
+			...reviewComments.map((c) => ({ id: `rc${c.id}`, author: c.user.login, bot: c.user.type === "Bot", trusted: TRUSTED.has(c.author_association ?? ""), body: c.body, at: c.created_at, ...(c.html_url ? { url: c.html_url } : {}), ...(c.path ? { path: c.path } : {}), ...(c.line ?? c.original_line ? { line: (c.line ?? c.original_line)! } : {}), kind: "review" as const })),
+			...reviews.filter((r) => r.body?.trim() || r.state === "CHANGES_REQUESTED").map((r) => ({ id: `rv${r.id}`, author: r.user.login, bot: r.user.type === "Bot", trusted: TRUSTED.has(r.author_association ?? ""), body: r.body?.trim() || (r.state === "CHANGES_REQUESTED" ? "Requested changes." : ""), at: r.submitted_at ?? "", ...(r.html_url ? { url: r.html_url } : {}), kind: "verdict" as const })),
+			...issueComments.map((c) => ({ id: `ic${c.id}`, author: c.user.login, bot: c.user.type === "Bot", trusted: TRUSTED.has(c.author_association ?? ""), body: c.body, at: c.created_at, ...(c.html_url ? { url: c.html_url } : {}), kind: "comment" as const })),
 		].sort((a, b) => a.at.localeCompare(b.at));
 		return { ...pr, checks, summary, comments };
+	}
+
+	// ── Issues (PAR7) ──
+
+	/** A repository's open issues, most recently updated first; pull requests (which GitHub lists as issues too) left out. */
+	async issues(repo: string): Promise<IssueInfo[]> {
+		const list = await this.request<RawIssue[]>(`/repos/${repo}/issues?state=open&sort=updated&per_page=50`);
+		return list.filter((i) => !i.pull_request).map(toIssue);
+	}
+
+	/** One issue, with its comments in order. */
+	async issue(repo: string, number: number): Promise<Issue> {
+		const [raw, comments] = await Promise.all([this.request<RawIssue>(`/repos/${repo}/issues/${number}`), this.request<RawComment[]>(`/repos/${repo}/issues/${number}/comments?per_page=100`).catch(() => [])]);
+		if (raw.pull_request) throw new EngineError("INVALID", `#${number} is a pull request, not an issue.`);
+		return {
+			...toIssue(raw),
+			body: raw.body ?? "",
+			trusted: TRUSTED.has(raw.author_association ?? ""),
+			thread: comments.filter((c) => c.user.type !== "Bot").map((c) => ({ author: c.user.login, trusted: TRUSTED.has(c.author_association ?? ""), body: c.body, at: c.created_at })),
+		};
 	}
 
 	// ── G8 ──
@@ -230,7 +259,12 @@ export class GitHub {
 }
 
 type RawUser = { login: string; type?: string };
-type RawComment = { id: number; user: RawUser; body: string; created_at: string; html_url?: string; path?: string; line?: number | null; original_line?: number | null };
+type RawComment = { id: number; user: RawUser; body: string; created_at: string; html_url?: string; path?: string; line?: number | null; original_line?: number | null; author_association?: string };
+type RawIssue = { number: number; title: string; body?: string | null; user: RawUser; html_url: string; labels?: ({ name?: string } | string)[]; comments?: number; updated_at: string; author_association?: string; pull_request?: unknown };
+
+function toIssue(i: RawIssue): IssueInfo {
+	return { number: i.number, title: i.title, author: i.user.login, url: i.html_url, labels: (i.labels ?? []).map((l) => (typeof l === "string" ? l : (l.name ?? ""))).filter(Boolean), comments: i.comments ?? 0, updatedAt: i.updated_at };
+}
 type RawPr = { number: number; html_url: string; title: string; state: "open" | "closed"; merged?: boolean; merged_at?: string | null; draft?: boolean; head: { ref: string; sha: string }; base: { ref: string } };
 
 function toPr(repo: string, pr: RawPr): PullRequest {

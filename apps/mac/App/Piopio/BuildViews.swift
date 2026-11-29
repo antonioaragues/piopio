@@ -109,6 +109,7 @@ struct BuildSessionView: View {
     @State private var creatingPR = false
     /// Review a pull request: its number (05-build "Review by an agent").
     @State private var reviewingPR = false
+    @State private var workingOnIssue = false
     @AppStorage("buildTerminal") private var showTerminal = false
     /// The background command whose tab the drawer shows (TM4), set by its tab or its row in Background (docs/spec/43).
     @State private var drawerProcess: String?
@@ -310,6 +311,7 @@ struct BuildSessionView: View {
         }
         .sheet(isPresented: $creatingPR) { CreatePRSheet(engine: engine, ref: summary.ref) { creatingPR = false } }
         .sheet(isPresented: $reviewingPR) { ReviewPullRequestSheet(session: session) }
+        .sheet(isPresented: $workingOnIssue) { WorkOnIssueSheet(engine: engine, cwd: summary.projectPath ?? summary.cwd ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: .transcriptOffer)) { note in
             guard note.object as? String == summary.ref.id, let kind = note.userInfo?["kind"] as? String, let call = note.userInfo?["call"] as? String else { return }
             if kind == SubagentActionKind.open { openSubagent(call) } else { takeOffer(kind, call: call) }
@@ -512,6 +514,7 @@ struct BuildSessionView: View {
                     if git?.status?.repo == true { Button("Review a Pull Request…") { reviewingPR = true } }
                 }
                 if summary.pr == nil, git?.status?.repo == true { Button("Create Pull Request…") { creatingPR = true } }
+                if !chatLens, git?.status?.repo == true { Button("Work on an Issue…") { workingOnIssue = true } }
                 if let cwd = summary.cwd {
                     Divider()
                     if let editor = Editor.preferred { Button("Open in \(editor.name)") { editor.open(cwd) } }

@@ -764,6 +764,18 @@ final class EngineController {
         return try await client.call("github.repos", Empty(), as: GitHubReposResult.self).repos
     }
 
+    /// The open issues of the project's GitHub repository (roadmap PAR7).
+    func gitHubIssues(cwd: String) async throws -> GitHubIssuesResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("github.issues", GitHubIssuesParams(cwd: cwd), as: GitHubIssuesResult.self)
+    }
+
+    /// A Build conversation for that issue, in a worktree of its own (roadmap PAR7).
+    func workOnIssue(cwd: String, number: Int) async throws -> ContainerRef {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("sessions.fromIssue", SessionsFromIssueParams(cwd: cwd, number: number), as: SessionsFromIssueResult.self).ref
+    }
+
     /// Clones it into ~/Piopio and adds it as a project.
     func clone(_ repo: String) async throws -> ProjectInfo {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }

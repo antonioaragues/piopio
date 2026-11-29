@@ -1120,7 +1120,7 @@ export const PrStatus = named("PrStatus", Type.Object({
 	headSha: Type.String(),
 	summary: PrChecks,
 	checks: Type.Array(Type.Object({ name: Type.String(), status: literals("queued", "in_progress", "completed"), conclusion: Type.Optional(Type.String()), url: Type.Optional(Type.String()), jobId: Type.Optional(Type.Number()) })),
-	comments: Type.Array(Type.Object({ id: Type.String(), author: Type.String(), bot: Type.Boolean(), body: Type.String(), at: Type.String(), url: Type.Optional(Type.String()), path: Type.Optional(Type.String()), line: Type.Optional(Type.Integer()), kind: literals("review", "comment", "verdict") })),
+	comments: Type.Array(Type.Object({ id: Type.String(), author: Type.String(), bot: Type.Boolean(), trusted: Type.Optional(Type.Boolean({ description: "Written by the repository's owner, a member or a collaborator: someone Piopio may act for" })), body: Type.String(), at: Type.String(), url: Type.Optional(Type.String()), path: Type.Optional(Type.String()), line: Type.Optional(Type.Integer()), kind: literals("review", "comment", "verdict") })),
 }));
 export type PrStatus = Static<typeof PrStatus>;
 /** What the project's work branch would bring to its branch (the merge card). */
@@ -2321,6 +2321,16 @@ export const methods = {
 	"github.signOut": { params: Type.Object({}), result: Type.Object({}) },
 	/** Your repositories, most recently updated first (G5). */
 	"github.repos": { params: Type.Object({}), result: Type.Object({ repos: Type.Array(Type.Object({ fullName: Type.String(), description: Type.Optional(Type.String()), private: Type.Boolean(), cloneUrl: Type.String(), updatedAt: Type.String(), defaultBranch: Type.String() })) }) },
+	/** The open issues of the GitHub repository a project's origin points to, most recently updated first (roadmap PAR7). */
+	"github.issues": {
+		params: Type.Object({ cwd: Type.String() }),
+		result: Type.Object({ repo: Type.String(), issues: Type.Array(Type.Object({ number: Type.Integer(), title: Type.String(), author: Type.String(), url: Type.String(), labels: Type.Array(Type.String()), comments: Type.Integer(), updatedAt: Type.String() })) }),
+	},
+	/**
+	 * Work on an issue (roadmap PAR7): a Build conversation in a worktree of the project, on `issue/<number>-<title>`,
+	 * whose first message is the issue with its comments, framed as text from outside. Its pull request says "Fixes #n".
+	 */
+	"sessions.fromIssue": { params: Type.Object({ cwd: Type.String(), number: Type.Integer({ minimum: 1 }) }), result: Type.Object({ ref: ContainerRef }) },
 	/** Clones owner/name (or a URL) into ~/Piopio/<name> or `path`, and adds it as a project (G5). */
 	"github.clone": { params: Type.Object({ repo: Type.String(), path: Type.Optional(Type.String()) }), result: Type.Object({ project: ProjectInfo }) },
 	/** A title and body for this conversation's pull request, from what it did and its diff (G6), and the branches. */
@@ -2638,7 +2648,9 @@ export const SLOW_METHODS = [
 	"git.commit",
 	"git.sync",
 	"github.clone",
+	"github.issues",
 	"github.repos",
+	"sessions.fromIssue",
 	"mcp.probe",
 	"memory.export",
 	"packages.install",

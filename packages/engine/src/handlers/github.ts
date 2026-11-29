@@ -26,6 +26,12 @@ export function githubHandlers(engine: Engine): Handlers<"github"> {
 		"github.repos": async (_params, _call) => {
 			return { repos: await engine.github.repos() } satisfies Result<"github.repos">;
 		},
+		"github.issues": async (params, _call) => {
+			const p = params as Params<"github.issues">;
+			const { owner, name } = await engine.github.repoOf(engine.projects.projectFor(p.cwd)?.path ?? p.cwd);
+			const repo = `${owner}/${name}`;
+			return { repo, issues: await engine.github.issues(repo) } satisfies Result<"github.issues">;
+		},
 		"github.clone": async (params, _call) => {
 			const p = params as Params<"github.clone">;
 			const name = p.repo.replace(/\.git$/, "").split("/").pop() || "repo";

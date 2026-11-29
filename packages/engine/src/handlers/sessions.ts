@@ -229,6 +229,10 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			const p = params as Params<"sessions.processStop">;
 			return (await (await engine.sessions.build(p.ref)).processStop(p.id)) satisfies Result<"sessions.processStop">;
 		},
+		"sessions.fromIssue": async (params, _call) => {
+			const p = params as Params<"sessions.fromIssue">;
+			return { ref: await engine.sessions.prs.fromIssue(p.cwd, p.number) } satisfies Result<"sessions.fromIssue">;
+		},
 		"sessions.review": async (params, _call) => {
 			const p = params as Params<"sessions.review">;
 			return { ref: await engine.sessions.review(p.ref, p.pr) } satisfies Result<"sessions.review">;

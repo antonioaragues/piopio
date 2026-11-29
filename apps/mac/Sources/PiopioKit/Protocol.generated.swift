@@ -2176,6 +2176,31 @@ public struct GitHubCloneResult: Codable, Sendable, Hashable {
     public init(project: ProjectInfo) { self.project = project }
 }
 
+/// The params of `github.issues`.
+/// The open issues of the GitHub repository a project's origin points to, most recently updated first (roadmap PAR7).
+public struct GitHubIssuesParams: Codable, Sendable, Hashable {
+    public var cwd: String
+    public init(cwd: String) { self.cwd = cwd }
+}
+
+/// The result of `github.issues`.
+/// The open issues of the GitHub repository a project's origin points to, most recently updated first (roadmap PAR7).
+public struct GitHubIssuesResult: Codable, Sendable, Hashable {
+    public struct Issue: Codable, Sendable, Hashable {
+        public var number: Int
+        public var title: String
+        public var author: String
+        public var url: String
+        public var labels: [String]
+        public var comments: Int
+        public var updatedAt: String
+        public init(number: Int, title: String, author: String, url: String, labels: [String], comments: Int, updatedAt: String) { self.number = number; self.title = title; self.author = author; self.url = url; self.labels = labels; self.comments = comments; self.updatedAt = updatedAt }
+    }
+    public var repo: String
+    public var issues: [Issue]
+    public init(repo: String, issues: [Issue]) { self.repo = repo; self.issues = issues }
+}
+
 /// The result of `github.setToken`.
 /// A personal access token, checked, then kept in the app's Keychain.
 public struct GitHubLogin: Codable, Sendable, Hashable {
@@ -3539,13 +3564,15 @@ public struct PrStatus: Codable, Sendable, Hashable {
         public var id: String
         public var author: String
         public var bot: Bool
+        /// Written by the repository's owner, a member or a collaborator: someone Piopio may act for
+        public var trusted: Bool?
         public var body: String
         public var at: String
         public var url: String?
         public var path: String?
         public var line: Int?
         public var kind: Kind
-        public init(id: String, author: String, bot: Bool, body: String, at: String, url: String? = nil, path: String? = nil, line: Int? = nil, kind: Kind) { self.id = id; self.author = author; self.bot = bot; self.body = body; self.at = at; self.url = url; self.path = path; self.line = line; self.kind = kind }
+        public init(id: String, author: String, bot: Bool, trusted: Bool? = nil, body: String, at: String, url: String? = nil, path: String? = nil, line: Int? = nil, kind: Kind) { self.id = id; self.author = author; self.bot = bot; self.trusted = trusted; self.body = body; self.at = at; self.url = url; self.path = path; self.line = line; self.kind = kind }
     }
     public var repo: String
     public var number: Int
@@ -4552,6 +4579,23 @@ public struct SessionSummary: Codable, Sendable, Hashable {
 public struct SessionsDecideResult: Codable, Sendable, Hashable {
     public var status: ApprovalStatus
     public init(status: ApprovalStatus) { self.status = status }
+}
+
+/// The params of `sessions.fromIssue`.
+/// Work on an issue (roadmap PAR7): a Build conversation in a worktree of the project, on `issue/<number>-<title>`,
+/// whose first message is the issue with its comments, framed as text from outside. Its pull request says "Fixes #n".
+public struct SessionsFromIssueParams: Codable, Sendable, Hashable {
+    public var cwd: String
+    public var number: Int
+    public init(cwd: String, number: Int) { self.cwd = cwd; self.number = number }
+}
+
+/// The result of `sessions.fromIssue`.
+/// Work on an issue (roadmap PAR7): a Build conversation in a worktree of the project, on `issue/<number>-<title>`,
+/// whose first message is the issue with its comments, framed as text from outside. Its pull request says "Fixes #n".
+public struct SessionsFromIssueResult: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
 }
 
 /// The result of `sessions.processStop`.
@@ -5886,6 +5930,7 @@ public enum ProtocolTypes {
         "git.suggestBranch": SuggestBranchParams.self,
         "git.sync": GitSyncParams.self,
         "github.clone": GitHubCloneParams.self,
+        "github.issues": GitHubIssuesParams.self,
         "github.repos": Empty.self,
         "github.setToken": GitHubTokenParams.self,
         "github.signOut": Empty.self,
@@ -5975,6 +6020,7 @@ public enum ProtocolTypes {
         "sessions.export": ExportParams.self,
         "sessions.finish": FinishParams.self,
         "sessions.fork": ItemParams.self,
+        "sessions.fromIssue": SessionsFromIssueParams.self,
         "sessions.keep": RefParams.self,
         "sessions.list": ListSessionsParams.self,
         "sessions.navigate": NavigateParams.self,
@@ -6112,6 +6158,7 @@ public enum ProtocolTypes {
         "git.suggestBranch": SuggestBranchResult.self,
         "git.sync": GitSyncResult.self,
         "github.clone": GitHubCloneResult.self,
+        "github.issues": GitHubIssuesResult.self,
         "github.repos": GitHubReposResult.self,
         "github.setToken": GitHubLogin.self,
         "github.signOut": Empty.self,
@@ -6201,6 +6248,7 @@ public enum ProtocolTypes {
         "sessions.export": ExportResult.self,
         "sessions.finish": Empty.self,
         "sessions.fork": CreateSessionResult.self,
+        "sessions.fromIssue": SessionsFromIssueResult.self,
         "sessions.keep": Empty.self,
         "sessions.list": ListSessionsResult.self,
         "sessions.navigate": NavigateResult.self,

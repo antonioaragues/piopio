@@ -20,6 +20,7 @@
 			"git.commit",
 			"git.sync",
 			"github.clone",
+			"github.issues",
 			"github.repos",
 			"mcp.probe",
 			"memory.export",
@@ -29,6 +30,7 @@
 			"providers.models",
 			"providers.verifyKey",
 			"sessions.export",
+			"sessions.fromIssue",
 			"stats.export"
 		]
 	},
@@ -43044,6 +43046,127 @@
 				}
 			}
 		},
+		"github.issues.params": {
+			"type": "object",
+			"required": [
+				"cwd"
+			],
+			"properties": {
+				"cwd": {
+					"type": "string"
+				}
+			}
+		},
+		"github.issues.result": {
+			"type": "object",
+			"required": [
+				"repo",
+				"issues"
+			],
+			"properties": {
+				"repo": {
+					"type": "string"
+				},
+				"issues": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"number",
+							"title",
+							"author",
+							"url",
+							"labels",
+							"comments",
+							"updatedAt"
+						],
+						"properties": {
+							"number": {
+								"type": "integer"
+							},
+							"title": {
+								"type": "string"
+							},
+							"author": {
+								"type": "string"
+							},
+							"url": {
+								"type": "string"
+							},
+							"labels": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"comments": {
+								"type": "integer"
+							},
+							"updatedAt": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"sessions.fromIssue.params": {
+			"type": "object",
+			"required": [
+				"cwd",
+				"number"
+			],
+			"properties": {
+				"cwd": {
+					"type": "string"
+				},
+				"number": {
+					"type": "integer",
+					"minimum": 1
+				}
+			}
+		},
+		"sessions.fromIssue.result": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
 		"github.clone.params": {
 			"type": "object",
 			"required": [
@@ -43557,6 +43680,10 @@
 									"bot": {
 										"type": "boolean"
 									},
+									"trusted": {
+										"type": "boolean",
+										"description": "Written by the repository's owner, a member or a collaborator: someone Piopio may act for"
+									},
 									"body": {
 										"type": "string"
 									},
@@ -43783,6 +43910,10 @@
 									},
 									"bot": {
 										"type": "boolean"
+									},
+									"trusted": {
+										"type": "boolean",
+										"description": "Written by the repository's owner, a member or a collaborator: someone Piopio may act for"
 									},
 									"body": {
 										"type": "string"
@@ -45625,6 +45756,10 @@
 									},
 									"bot": {
 										"type": "boolean"
+									},
+									"trusted": {
+										"type": "boolean",
+										"description": "Written by the repository's owner, a member or a collaborator: someone Piopio may act for"
 									},
 									"body": {
 										"type": "string"

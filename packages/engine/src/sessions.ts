@@ -200,6 +200,8 @@ export class Sessions {
 		github: () => this.github,
 		prEventsFor: (path) => this.policy.prEventsFor?.(path) ?? "tell",
 		notify: (entry, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "notify", message }),
+		create: (params) => this.create(params),
+		projectFor: (cwd) => this.policy.projectFor(cwd),
 	});
 	private open = new Map<string, Promise<Runtime>>();
 	private listeners = new Set<CatalogListener>();
@@ -2060,7 +2062,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, learnUndo: _lu, ...rest }: CatalogEntry): SessionSummary {
+function summary({ file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

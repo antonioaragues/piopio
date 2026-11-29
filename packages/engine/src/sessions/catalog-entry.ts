@@ -59,4 +59,8 @@ export type CatalogEntry = SessionSummary & {
 	/** Its pull request's comments already seen, and the head whose failing checks it was told about (docs/spec/17 §5). */
 	prSeen?: string[];
 	prFailedSha?: string;
+	/** The fix loop (roadmap PAR7): fixes sent for failing checks since they last passed. */
+	prFixes?: number;
+	/** The issue this conversation was started from (PAR7): its pull request closes it. */
+	issue?: { repo: string; number: number; title: string; url: string };
 };

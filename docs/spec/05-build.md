@@ -211,8 +211,25 @@ Three modes, set per session (default per project; global default = **Auto-edit*
   (Act). Bots are dropped in code; the collaborators filter and an ignore list are not built yet.
 - Tests: `test/github.test.ts`, against a fake GitHub API and a bare repo standing in for github.com.
 
+### Issues and the fix loop (roadmap PAR7, built 2026-11-29)
+- **Work on an Issue…** in a Build session's ⋯ menu lists the open issues of the project's GitHub repository (pull
+  requests left out), filterable by title, label or number. The one you pick starts a Build conversation in a worktree
+  on `issue/<n>-<title>`, titled "#n Title", whose first message is the issue and its comments, fenced as text from
+  outside (`outsideText`): anyone can open an issue or comment on one, so who isn't one of the repository's people
+  is marked. Its pull request's draft ends with "Fixes #n". (`github.issues`, `sessions.fromIssue`.)
+- **Who counts:** a comment's author is one of the repository's people when GitHub's `author_association` is OWNER,
+  MEMBER or COLLABORATOR (`trusted` on PR comments). In Act, only their comments become `[PR]` follow-ups; anyone
+  else's are a notification ("… from people outside the repository, left for you to read"). Tell is as before.
+- **The loop runs on its own in Act:** a `[PR]` follow-up says to commit; when that turn ends Piopio pushes what it
+  committed to the pull request's branch, with your sign-in, and says so (a push from the sandbox would wait for
+  you). Failing checks on a new head are fixed at most `FIX_LIMIT` (3) times in a row; the fourth is a notification
+  that Piopio stopped trying. Passing checks reset the count. Address comments and Fix CI by hand are as before.
+- **Not built:** the OAuth device flow (G4), which needs Piopio's own GitHub OAuth App (only the owner can register
+  it); posting a review's findings to GitHub (PAR4).
+- Tests: `github.test.ts`, the issues and the loop against the fake API and a bare repository.
+
 ### Later
-- Issues → session ("Work on #42"). PR review mode (agent reviews someone else's PR). Auto-fix loop. GitLab.
+- GitLab.
 
 ### Review by an agent (roadmap PAR4, 2026-11-21)
 - **RV1 Start.** In a Build session's ⋯ menu: **Ask an Agent to Review** reviews this session's changes (since its first

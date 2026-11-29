@@ -321,3 +321,84 @@ struct CloneSheet: View {
         }
     }
 }
+
+/// Work on an issue (roadmap PAR7): the project's open issues; the one you pick starts a Build conversation in a
+/// worktree of its own, on a branch named after it, with the issue and its comments as the first message.
+struct WorkOnIssueSheet: View {
+    let engine: EngineController
+    let cwd: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var issues: [GitHubIssuesResult.Issue]?
+    @State private var repo = ""
+    @State private var picked: Int?
+    @State private var filter = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Work on an issue").font(.system(size: 15, weight: .semibold))
+            Text("Piopio works on it in a worktree of its own, on a branch named after the issue. Its pull request closes the issue.")
+                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            if let issues {
+                if issues.isEmpty {
+                    Text("\(repo) has no open issues.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                } else {
+                    TextField("Filter by title, label or number", text: $filter).textFieldStyle(.roundedBorder)
+                    List(shown(issues), id: \.number) { i in
+                        Button { picked = i.number } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text("#\(i.number)").font(.system(size: 13).monospacedDigit()).foregroundStyle(Color.dsFg3)
+                                    Text(i.title).font(.system(size: 13, weight: picked == i.number ? .semibold : .regular)).lineLimit(1)
+                                }
+                                Text(([i.author] + i.labels + (i.comments > 0 ? ["\(i.comments) comment\(i.comments == 1 ? "" : "s")"] : [])).joined(separator: " · "))
+                                    .font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .frame(height: 260)
+                }
+            } else if error == nil {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Reading the issues…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+            }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+            HStack {
+                if busy { ProgressView().controlSize(.small); Text("Starting…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Start", action: start).keyboardShortcut(.defaultAction).disabled(busy || picked == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
+        .task {
+            do {
+                let result = try await engine.gitHubIssues(cwd: cwd)
+                repo = result.repo
+                issues = result.issues
+            } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
+
+    private func shown(_ all: [GitHubIssuesResult.Issue]) -> [GitHubIssuesResult.Issue] {
+        let f = filter.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased()
+        guard !f.isEmpty else { return all }
+        return all.filter { String($0.number) == f || $0.title.lowercased().contains(f) || $0.labels.contains { $0.lowercased().contains(f) } }
+    }
+
+    private func start() {
+        guard let number = picked, !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let ref = try await engine.workOnIssue(cwd: cwd, number: number)
+                dismiss()
+                NotificationCenter.default.post(name: .selectBuildSession, object: ref.id)
+            } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
+}
