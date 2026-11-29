@@ -334,7 +334,7 @@ test("an agent keeps its reminders and facts true: it sees its automations each 
 	const facts = async () => ((await client.call("memory.list", { provider: "builtin", bank: `${ref.id}/owner`, kinds: ["fact"] })) as { records: { id: string; text: string }[] }).records;
 
 	await client.call("sessions.submit", { ref, input: { text: call("automate", { when: "2030-12-04T09:00", name: "ITV reminder", prompt: "Tell the owner to book the ITV" }) } });
-	await until(() => list(client, { runsAs: ref.id }), (r) => r.length === 1);
+	const [itv] = await until(() => list(client, { runsAs: ref.id }), (r) => r.length === 1);
 	await client.call("sessions.submit", { ref, input: { text: call("remember", { fact: "The ITV expires on 12 December 2026" }) } });
 	const [old] = await until(facts, (r) => r.length === 1);
 
@@ -359,7 +359,10 @@ test("an agent keeps its reminders and facts true: it sees its automations each 
 	// No next-run time in it: that moves on every fire, and the section would be sent again each time (its tool has it).
 	expect(sections["agent-automations"]).not.toContain("Next 2030");
 	await client.call("sessions.submit", { ref, input: { text: call("list_automations", {}) } });
-	await until(items, (xs) => JSON.stringify(xs).includes("Next 2030-12-04 08:00 UTC"));
+	// "09:00" is in this machine's time zone and the tool says UTC, so the expected text comes from the automation.
+	const nextUtc = `Next ${new Date(itv!.next!).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+	expect(nextUtc).toMatch(/^Next 2030-12-0[34] /);
+	await until(items, (xs) => JSON.stringify(xs).includes(nextUtc));
 	// Its facts with their ids come just before the message they're recalled for (docs/spec/38 R3).
 	const said = models.findIndex((m) => m.role === "user" && JSON.stringify(m.content).includes("When does the ITV expire?"));
 	expect(JSON.stringify(models[said - 1]?.content)).toContain(`(${old!.id}) `);
