@@ -109,8 +109,11 @@ the runs found:
   (`disallowedTools`, runtimes/claude-code-env.ts); not re-run yet.
 - **E2 · Antigravity's review in Read only ends at once.** Its one command (`git status; git branch -a; git diff
   main..simplify-total`, in its own `plan` mode) failed with no output, and the turn ended without
-  `report_findings`. Every try failed the same way. *Still open:* it needs a live run to see why Antigravity's plan
-  mode fails the command.
+  `report_findings`. Every try failed the same way. *Cause, found live 2026-11-29:* Read only refuses every command
+  (05 AP3b), and an ACP refusal carries no reason, so the agent saw an empty failure and stopped. *Fixed:* the review
+  prompt says commands are refused and to read files instead (code-review.ts). Antigravity then passed 3 of 3
+  (`results/2026-11-29-e2-prompt*.json`; 142–203 s, the Fix included); Claude Code and Codex still pass with it
+  (`2026-11-29-e2-others.json`), and Claude Code's findings reached Piopio, so E1's fix held on that run.
 - **E3 · Piopio's `bash` runs zsh with `nomatch`.** `grep -rn "total(" --include=*.ts .` failed with "no matches
   found: --include=*.ts" (Claude Code's reviewer, E1's run). The agents write bash. *Cause, found 2026-11-25:* it was
   Claude Code's own Bash tool, which uses your shell (zsh); Piopio's `bash` is /bin/bash. *Fixed:* Claude Code gets a

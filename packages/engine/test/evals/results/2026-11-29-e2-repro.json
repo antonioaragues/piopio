@@ -1,0 +1,46 @@
+{
+	"at": "2026-11-29T19:42:06.491Z",
+	"commit": "f7fe28f (with uncommitted changes)",
+	"engineBuiltAt": "2026-11-29T19:42:04.712Z",
+	"pi": "1.6.0",
+	"agents": {
+		"claude": "2.1.319 (Claude Code)",
+		"codex": "codex-cli 0.170.0",
+		"antigravity": "1.5.13"
+	},
+	"browser": "headless Google Chrome stand-in (browser.mjs)",
+	"budgetUsd": 2,
+	"spentUsd": 0,
+	"passed": "0/1",
+	"results": [
+		{
+			"scenario": "review-fix",
+			"runner": "antigravity-cli:gemini-3.8-flash",
+			"pass": false,
+			"checks": {
+				"the review finished": {
+					"pass": false,
+					"detail": "The review ended without reporting findings."
+				},
+				"a bug at src/cart.ts near the line": {
+					"pass": false,
+					"detail": "no findings"
+				}
+			},
+			"costUsd": 0,
+			"tokens": {
+				"input": 19135,
+				"output": 1721,
+				"cacheRead": 0
+			},
+			"seconds": 22,
+			"approvals": [],
+			"toolCalls": {
+				"bash": 1
+			},
+			"browserCalls": [],
+			"engineLog": "/var/folders/hz/zmf9jdkx6n9f47s1zjw5n80h0000gn/T/piopio-evals/review-fix-antigravity-cli_gemini-3.8-flash-1795981349061.log",
+			"project": "/var/folders/hz/zmf9jdkx6n9f47s1zjw5n80h0000gn/T/piopio-eval-work-DjWNEC"
+		}
+	]
+}

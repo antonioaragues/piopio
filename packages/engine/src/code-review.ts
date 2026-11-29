@@ -23,6 +23,8 @@ export function reviewPrompt(target: string, notes = ""): string {
 		"1. Bugs: code that breaks something or does the wrong thing. Say when it happens: which input, which path.",
 		"2. Risks: security holes, lost or corrupted data, races, missing error handling, changed behaviour other code relies on.",
 		"3. At most three nits, only when they matter (a misleading name, dead code).",
+		"This review runs in Read only: commands (git included) are refused, so read the files with your file tools; the diff",
+		"is already attached, and git adds nothing it doesn't show.",
 		"Read the files around a change before judging it: a diff alone misses callers and context. Don't report style the",
 		"project's formatter decides, or things you can't point at in the code. Fewer, sure findings beat many guesses.",
 		"",

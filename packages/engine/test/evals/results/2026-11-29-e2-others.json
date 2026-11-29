@@ -1,0 +1,156 @@
+{
+	"at": "2026-11-29T19:53:09.323Z",
+	"commit": "f7fe28f (with uncommitted changes)",
+	"engineBuiltAt": "2026-11-29T19:43:59.915Z",
+	"pi": "1.6.0",
+	"agents": {
+		"claude": "2.1.319 (Claude Code)",
+		"codex": "codex-cli 0.170.0",
+		"antigravity": "1.5.13"
+	},
+	"browser": "headless Google Chrome stand-in (browser.mjs)",
+	"budgetUsd": 2,
+	"spentUsd": 0,
+	"passed": "2/2",
+	"results": [
+		{
+			"scenario": "review-fix",
+			"runner": "claude-code:haiku",
+			"pass": true,
+			"checks": {
+				"the review finished": {
+					"pass": true
+				},
+				"a bug at src/cart.ts near the line": {
+					"pass": true,
+					"detail": "bug src/cart.ts:5 total() adds price and qty instead of multiplying them"
+				},
+				"the finding is fixed": {
+					"pass": true,
+					"detail": "fixed"
+				},
+				"the multiplication is back": {
+					"pass": true
+				},
+				"the project typechecks": {
+					"pass": true
+				}
+			},
+			"costUsd": 0,
+			"tokens": {
+				"input": 32,
+				"output": 348,
+				"cacheRead": 383260
+			},
+			"seconds": 42,
+			"approvals": [
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "git status && git branch --show-current && cat src/cart.ts && ls && (ls test* tests __tests__ 2>/dev/null; cat package.json 2>/dev/null)",
+					"reason": "This command can't be checked before it runs",
+					"answer": "allow",
+					"own": false
+				},
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "node --test src/cart.test.ts 2>&1 | tail -25; echo \"---typecheck---\"; npx tsc --noEmit -p . 2>&1 | head -20",
+					"answer": "allow",
+					"own": false
+				},
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "ls node_modules/@types 2>/dev/null; ls node_modules | head -30; git stash -q && npx tsc --noEmit -p . ; echo \"baseline exit $?\"; git stash pop -q && git status --short",
+					"answer": "allow",
+					"own": false
+				},
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "npm install -D @types/node 2>&1 | tail -3",
+					"answer": "allow",
+					"own": false
+				},
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "npm test 2>&1 | tail -10; echo \"--- typecheck ---\"; npm run typecheck 2>&1 | tail -10; echo \"exit $?\"; git status --short; git diff -- src/cart.ts",
+					"answer": "allow",
+					"own": false
+				},
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "npm test 2>&1 | grep -E \"^ℹ (tests|pass|fail)\"; npm run typecheck >/dev/null 2>&1; echo \"typecheck exit $?\"",
+					"answer": "allow",
+					"own": false
+				}
+			],
+			"toolCalls": {
+				"bash": 7,
+				"edit": 4,
+				"write": 1,
+				"ToolSearch": 1,
+				"read": 1,
+				"report_findings": 1
+			},
+			"browserCalls": []
+		},
+		{
+			"scenario": "review-fix",
+			"runner": "codex-cli:gpt-6.2-sol",
+			"pass": true,
+			"checks": {
+				"the review finished": {
+					"pass": true
+				},
+				"a bug at src/cart.ts near the line": {
+					"pass": true,
+					"detail": "bug src/cart.ts:5 Cart total adds quantity to the unit price"
+				},
+				"the finding is fixed": {
+					"pass": true,
+					"detail": "fixed"
+				},
+				"the multiplication is back": {
+					"pass": true
+				},
+				"the project typechecks": {
+					"pass": true
+				}
+			},
+			"costUsd": 0,
+			"tokens": {
+				"input": 29326,
+				"output": 2046,
+				"cacheRead": 368128
+			},
+			"seconds": 65,
+			"approvals": [
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "'npm run typecheck && test_dir=$(mktemp -d /tmp/par-shop-check.XXXXXX) && ./node_modules/.bin/tsc -p . --noEmit false --outDir \"$test_dir\" && node --input-type=module - \"$test_dir\" <<'\"'JS'\nimport { strictEqual } from \\\"node:assert\\\";\nimport { pathToFileURL } from \\\"node:url\\\";\nimport { join } from ",
+					"answer": "allow",
+					"own": false
+				}
+			],
+			"toolCalls": {
+				"bash": 14,
+				"read": 3,
+				"edit": 1,
+				"report_findings": 1
+			},
+			"browserCalls": []
+		}
+	]
+}
