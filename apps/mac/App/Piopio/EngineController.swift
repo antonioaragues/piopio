@@ -474,6 +474,12 @@ final class EngineController {
         env["PIOPIO_HOME"] = home.path
         // Apple's on-device model for utility work (07-shared §1.3), next to the engine launcher.
         if env["PIOPIO_FM"] == nil, let fm = Bundle.main.url(forAuxiliaryExecutable: "piopio-fm") { env["PIOPIO_FM"] = fm.path }
+        // Secrets for when this app has quit and the engine goes on (02-architecture §7), as the launcher sets it. Not
+        // for scripted checks, which never read the user's Keychain (empty: the launcher leaves a set value alone).
+        let secretsHelper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/piopio-secrets.app/Contents/MacOS/piopio-secrets")
+        if faux { env["PIOPIO_SECRETS_HELPER"] = "" } else if env["PIOPIO_SECRETS_HELPER"] == nil, FileManager.default.isExecutableFile(atPath: secretsHelper.path) {
+            env["PIOPIO_SECRETS_HELPER"] = secretsHelper.path
+        }
         p.environment = env
         let log = home.appending(path: "logs/engine.log")
         if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600]) }

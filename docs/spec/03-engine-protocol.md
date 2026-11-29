@@ -96,6 +96,8 @@ The single contract between clients (Mac app, later the iOS app) and engines (Lo
 ### 3.11 Secrets (engine → app, reverse request)
 `secrets.get({name, purpose})` is sent by the engine to the app. The app reads the Keychain and may prompt. `secrets.set` goes the other way during onboarding.
 
+> **Since 2026-11-29:** with no app connected, the engine reads secrets through the `piopio-secrets` helper in Piopio.app instead (read-only, no prompts; 02-architecture §7). `secrets.set`/`secrets.delete` still wait for the app.
+
 ### 3.12 App services (engine → app, reverse requests)
 Things only the Mac app can do, asked for by the engine the same way:
 - `app.tool({name, args, agentId})` → `{result, card?, undo?}`: Apple app tools (06-agents §4.1: EventKit, Contacts, Notes, Music, Shortcuts). The app checks the agent's allowed tool groups and runs the call with the user's permissions. `undo` describes how to reverse a change (06-agents §4.2).

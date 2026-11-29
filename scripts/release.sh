@@ -7,6 +7,7 @@
 # Env (all optional; without them you get an ad-hoc signed DMG for local testing):
 #   PIOPIO_SIGN_IDENTITY        "Developer ID Application: Name (TEAMID)"   (default "-": ad hoc)
 #   PIOPIO_PROVISIONING_PROFILE Developer ID provisioning profile for app.piopio.Piopio (required with an identity)
+#   PIOPIO_SECRETS_PROVISIONING_PROFILE  … for app.piopio.Piopio.secrets, the background engine's secrets helper
 #   PIOPIO_NOTARY_PROFILE       notarytool keychain profile (xcrun notarytool store-credentials)
 #   PIOPIO_BUILD                CFBundleVersion (default: commit count, so it always grows)
 #   PIOPIO_FEED_URL             overrides SPARKLE_FEED_URL from project.yml
@@ -51,21 +52,39 @@ app="$out/Piopio.app"
 # Sparkle.framework (no Team ID), but Node's JIT entitlements still get exercised.
 # A Developer ID build keeps secrets in the data protection keychain (no password prompts): the app gets its own
 # keychain access group, which macOS honors only with a Developer ID provisioning profile for the app's bundle ID.
+# Contents/Helpers/piopio-secrets.app, which reads secrets for a background engine with the app closed, gets the same
+# group under its own bundle ID and profile; without that profile it gets no group, and such an engine waits for the app.
 entitlements="$work/Piopio.entitlements"
 cp "$app_dir/Piopio.entitlements" "$entitlements"
-rm -f "$app/Contents/embedded.provisionprofile"
+helper="$app/Contents/Helpers/piopio-secrets.app"
+helper_entitlements="$work/piopio-secrets.entitlements"
+plutil -create xml1 "$helper_entitlements"
+rm -f "$app/Contents/embedded.provisionprofile" "$helper/Contents/embedded.provisionprofile"
+# provision <bundle> <profile> <entitlements>: checks the profile is this team's for the bundle's ID, embeds it, and
+# gives the bundle the app's keychain access group.
+provision() {
+	local id profile_app_id
+	id="$team.$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist")"
+	security cms -D -i "$2" >"$work/profile.plist"
+	profile_app_id="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$work/profile.plist")"
+	[[ "$profile_app_id" == "$id" ]] || { echo "release: the profile $2 is for $profile_app_id, not $id" >&2; exit 1; }
+	/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $id" \
+		-c "Add :com.apple.developer.team-identifier string $team" \
+		-c "Add :keychain-access-groups array" -c "Add :keychain-access-groups:0 string $group" "$3"
+	cp "$2" "$1/Contents/embedded.provisionprofile"
+}
 if [[ "$identity" != "-" ]]; then
 	profile="${PIOPIO_PROVISIONING_PROFILE:?release: a Developer ID build needs PIOPIO_PROVISIONING_PROFILE (docs/releasing.md)}"
 	team="$(sed -nE 's/.*\(([A-Z0-9]{10})\)$/\1/p' <<<"$identity")"
 	[[ -n "$team" ]] || { echo "release: PIOPIO_SIGN_IDENTITY should end in (TEAMID)" >&2; exit 1; }
-	app_id="$team.$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
-	security cms -D -i "$profile" >"$work/profile.plist"
-	profile_app_id="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$work/profile.plist")"
-	[[ "$profile_app_id" == "$app_id" ]] || { echo "release: the profile is for $profile_app_id, not $app_id" >&2; exit 1; }
-	/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $app_id" \
-		-c "Add :com.apple.developer.team-identifier string $team" \
-		-c "Add :keychain-access-groups array" -c "Add :keychain-access-groups:0 string $app_id" "$entitlements"
-	cp "$profile" "$app/Contents/embedded.provisionprofile"
+	# The group is the app's (apps/mac/App/Keychain.entitlements for development builds).
+	group="$team.$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
+	provision "$app" "$profile" "$entitlements"
+	if [[ -n "${PIOPIO_SECRETS_PROVISIONING_PROFILE:-}" ]]; then
+		provision "$helper" "$PIOPIO_SECRETS_PROVISIONING_PROFILE" "$helper_entitlements"
+	else
+		echo "warning: no PIOPIO_SECRETS_PROVISIONING_PROFILE: with the app closed, the background engine can't read its secrets (docs/releasing.md)" >&2
+	fi
 fi
 
 step "signing with ${identity/#-/ad hoc}"
@@ -75,6 +94,7 @@ sign() { codesign "${flags[@]}" "$@"; }
 sign --options runtime --entitlements "$app_dir/Node.entitlements" "$app/Contents/Helpers/node"
 sign "$app/Contents/MacOS/piopio-engine"
 sign "$app/Contents/MacOS/piopio-fm"
+sign --entitlements "$helper_entitlements" "$helper"
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 sign "$sparkle/Versions/B/XPCServices/Installer.xpc"
 sign --preserve-metadata=entitlements "$sparkle/Versions/B/XPCServices/Downloader.xpc"

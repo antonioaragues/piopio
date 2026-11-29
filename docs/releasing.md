@@ -39,12 +39,13 @@ You need a paid Apple Developer account.
    xcrun notarytool store-credentials piopio-notary --apple-id <you@example.com> --team-id <TEAMID>
    ```
 3. Create a **Developer ID provisioning profile** for `app.piopio.Piopio`: developer.apple.com › Certificates, IDs & Profiles › Profiles › + › Developer ID, pick the App ID and your Developer ID certificate, and download it. A development build signed with your team (see "Development builds" below) registers the App ID first. The profile lets the app use its own keychain access group, so secrets live in the data protection keychain and macOS never asks for a password. Without it, macOS refuses to launch a Developer ID build that claims the group.
+   Make a second one the same way for `app.piopio.Piopio.secrets`. That's `Contents/Helpers/piopio-secrets.app`, which reads secrets for the background engine while the app is closed (docs/spec/02-architecture §7). A team-signed development build registers that App ID too. Without this profile the release still works, but the helper gets no access group, and a background engine waits for the app to read its keys (the script warns).
 4. Release with all three:
    ```bash
-   PIOPIO_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" PIOPIO_PROVISIONING_PROFILE=~/Downloads/Piopio_Developer_ID.provisionprofile PIOPIO_NOTARY_PROFILE=piopio-notary scripts/release.sh 0.1.0
+   PIOPIO_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" PIOPIO_PROVISIONING_PROFILE=~/Downloads/Piopio_Developer_ID.provisionprofile PIOPIO_SECRETS_PROVISIONING_PROFILE=~/Downloads/Piopio_Secrets_Developer_ID.provisionprofile PIOPIO_NOTARY_PROFILE=piopio-notary scripts/release.sh 0.1.0
    ```
 
-The script checks that the profile belongs to the same team and App ID and embeds it as `Contents/embedded.provisionprofile`. It adds `com.apple.application-identifier`, `com.apple.developer.team-identifier` and `keychain-access-groups` (`<TEAMID>.app.piopio.Piopio`) to `Piopio.entitlements`. Then it signs from the inside out with the hardened runtime and a secure timestamp. Order: Node (with `apps/mac/App/Node.entitlements`, JIT for V8 and WebAssembly), the launcher, Sparkle's helpers, then the app. It then builds the DMG, signs it, notarizes it, staples it, and checks it with `spctl`.
+The script checks that each profile belongs to the same team and to its bundle's App ID, and embeds it as that bundle's `Contents/embedded.provisionprofile`. It adds `com.apple.application-identifier`, `com.apple.developer.team-identifier` and `keychain-access-groups` (the app's `<TEAMID>.app.piopio.Piopio`, for both) to their entitlements. Then it signs from the inside out with the hardened runtime and a secure timestamp. Order: Node (with `apps/mac/App/Node.entitlements`, JIT for V8 and WebAssembly), the launcher, `piopio-fm`, `piopio-secrets.app`, Sparkle's helpers, then the app. It then builds the DMG, signs it, notarizes it, staples it, and checks it with `spctl`.
 
 ### 2. Sparkle signing key
 
@@ -82,6 +83,8 @@ scripts/build-app.sh
 ```
 
 It needs your account in Xcode › Settings › Accounts. Xcode then makes the Apple Development certificate and a development profile with the keychain access group (`-allowProvisioningUpdates`). The app then uses the data protection keychain (`Keychain.usesDataProtection`): no prompts, items only on this Mac (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, no iCloud sync, not in backups). Each secret still in the login keychain moves over the first time it's read, with one last prompt. `scripts/setup-signing.sh --remove` goes back to ad hoc.
+
+A team-signed build also signs `piopio-secrets.app` (its own App ID, `app.piopio.Piopio.secrets`, and profile) with the same group, so the background engine reads secrets while the app is closed.
 
 `piopio-cli` can't carry a provisioning profile, so it keeps using the login keychain. Secrets moved to the data protection keychain aren't visible to it; give it its own with `piopio-cli key set openrouter`.
 

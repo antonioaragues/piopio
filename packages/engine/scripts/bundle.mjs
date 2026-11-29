@@ -60,7 +60,9 @@ const common = {
 	// Google's OAuth client secret (docs/spec/12 §2) comes from the environment, so it never sits in git.
 	define: { PI_BUNDLED_NODE: "true", PIOPIO_ENGINE_VERSION: JSON.stringify(version), PIOPIO_GOOGLE_CLIENT_SECRET: JSON.stringify(process.env.PIOPIO_GOOGLE_CLIENT_SECRET ?? "") },
 	// jsonc-parser's default entry is a UMD file whose own `require` calls a bundle can't follow; its ESM build can.
+	// esbuild resolves an alias from the working directory, so that is the engine's (Xcode runs this from apps/mac/App).
 	alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
+	absWorkingDir: engineDir,
 	legalComments: "linked",
 	logLevel: "warning",
 };

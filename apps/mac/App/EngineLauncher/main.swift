@@ -21,6 +21,9 @@ setenv("PIOPIO_HOME", home, 1)
 // Apple's on-device model for utility work (07-shared §1.3): the helper next to this launcher.
 let fm = contents.appending(path: "MacOS/piopio-fm").path
 if env["PIOPIO_FM"] == nil, FileManager.default.isExecutableFile(atPath: fm) { setenv("PIOPIO_FM", fm, 1) }
+// Secrets with no app connected (02-architecture §7): the helper app inside this bundle.
+let secrets = contents.appending(path: "Helpers/piopio-secrets.app/Contents/MacOS/piopio-secrets").path
+if env["PIOPIO_SECRETS_HELPER"] == nil, FileManager.default.isExecutableFile(atPath: secrets) { setenv("PIOPIO_SECRETS_HELPER", secrets, 1) }
 let log = open("\(home)/logs/engine.log", O_WRONLY | O_CREAT | O_APPEND, 0o600)
 if log >= 0 {
     dup2(log, STDOUT_FILENO)

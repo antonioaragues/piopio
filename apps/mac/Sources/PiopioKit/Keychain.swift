@@ -3,7 +3,8 @@ import OSLog
 import Security
 
 /// Generic-password items under service "Piopio", account = secret name (e.g. provider.openrouter.apiKey).
-/// The app owns secrets; the engine asks for them with `secrets.get`.
+/// The app owns secrets; the engine asks for them with `secrets.get`, or, with no app connected, through `piopio-secrets`
+/// (apps/mac/App/SecretsHelper), which reads them with `readWithoutPrompt`.
 ///
 /// Two stores, picked once per process:
 /// - **Data protection keychain** (iOS-style), when the build is signed by the team with a keychain access group:
@@ -51,6 +52,13 @@ public enum Keychain {
         // A missing item isn't remembered: it may be added by another copy of the app.
         if let value { lock.withLock { cache[account] = .some(value) } }
         return value
+    }
+
+    /// The data protection keychain's value, for code that runs with nobody to answer a password prompt (the engine's
+    /// `piopio-secrets`): nil without the access group, and never the login keychain, nor a move out of it.
+    public static func readWithoutPrompt(_ account: String) -> String? {
+        guard usesDataProtection else { return nil }
+        return value(account, dataProtection: true)
     }
 
     public static func write(_ account: String, value: String) throws {

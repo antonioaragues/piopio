@@ -314,7 +314,8 @@ chat and every run, $0.001 of background requests.
 **Fixed from the trial:**
 - **A fire missed while the Mac slept failed.** The engine fires what it missed the moment it starts, before the app
   has connected to unlock the Keychain, so the run failed with "OpenRouter isn't connected". Due fires now wait for a
-  client that can hand over keys, up to a minute (`SecretBroker.whenConnected`, the host's `ready`). On the rebuilt
+  client that can hand over keys, up to a minute (`SecretBroker.whenConnected`, the host's `ready`; since 2026-11-29
+  `whenReadable`, which doesn't wait when the `piopio-secrets` helper can read them, 02-architecture §7). On the rebuilt
   app the same fire waited, then ran.
 - **Piopio's card wasn't drawn.** The engine kept no `details` for `automate`, so in a real conversation with Piopio
   the app fell back to a plain tool card: no Open in Automations, no Undo. `automate` and `change_automation` now carry

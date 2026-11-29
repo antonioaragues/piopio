@@ -134,7 +134,7 @@ After implementing, report: what changed; which pi capabilities were reused; bac
 - `ModelHub` (`packages/engine/src/models.ts`) owns one `InMemoryCredentialStore`, shared by:
   - a pi-ai `createModels()` collection with **only** `openrouterProvider()` registered (plus the faux provider in dev), used by pi-durable `Harness.open({ models })` in `runtimes/space.ts` and `runtimes/agent.ts`, by `sessions.ts` to validate model refs, and by `utility()`;
   - a lazily created `ModelRuntime` for Build sessions (`buildRuntime()`), which has every built-in provider but only ever gets the OpenRouter credential.
-- The key lives in the **app's Keychain** (`provider.openrouter.apiKey`). The engine asks for it with the reverse request `secrets.get` the first time a provider is needed (`ensureCredential`) and keeps it in memory only (`secrets.ts`). `SECRET_BY_PROVIDER` maps only `openrouter`.
+- The key lives in the **app's Keychain** (`provider.openrouter.apiKey`). The engine asks for it with the reverse request `secrets.get` the first time a provider is needed (`ensureCredential`) and keeps it in memory only (`secrets.ts`). `SECRET_BY_PROVIDER` maps only `openrouter`. **Since 2026-11-29:** with the app closed, the helper `piopio-secrets` reads it instead (02-architecture §7).
 - `listModels()` returns OpenRouter's catalog only. `verifyProviderKey()` and `providerUsage()` are OpenRouter-specific (`/api/v1/key`).
 - Model refs are already `{ provider, id }` everywhere (protocol, sessions, agents, the app's per-mode defaults), and each session stores its own model, so FR2/FR3's identity and per-session persistence need no data migration.
 

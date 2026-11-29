@@ -4,12 +4,13 @@ Everything needed to build, run, sign, release and connect Piopio, in one place,
 remembered. Details that already have their own page are linked rather than repeated: [releasing.md](releasing.md),
 [ci.md](ci.md), [backup.md](backup.md).
 
-## Where things stand (2026-11-22)
+## Where things stand (2026-11-29)
 
 | Piece | State | Section |
 |---|---|---|
 | Development tools on this Mac | Done | [1](#1-the-mac) |
 | Dev builds signed with your team (no Keychain prompts) | Done (`Signing.local.xcconfig`) | [3](#3-signing-development-builds) |
+| Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds; releases need a second Developer ID profile | [3](#3-signing-development-builds), [9](#9-releases) |
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
 | Microsoft OAuth app (Outlook) | **Pending**: needs a free Azure account first | [8](#8-microsoft-oauth-app-pending) |
@@ -63,6 +64,20 @@ scripts/setup-signing.sh --remove   # back to ad hoc
 
 The Team ID is at developer.apple.com › Membership. One consequence: `security find-generic-password -s Piopio`
 no longer sees the app's secrets. Read them through the app.
+
+**The background engine's secrets.** With the app closed, the engine reads secrets through
+`Piopio.app/Contents/Helpers/piopio-secrets.app` ([spec 02 §7](spec/02-architecture.md#7-security-model)). It's a
+second target (`piopio-secrets` in `project.yml`) with its own bundle ID, `app.piopio.Piopio.secrets`, and the same
+signing as the app. Xcode registers that App ID and makes its development profile on the first team-signed build.
+The helper only reads. Ad hoc, it has no access group and reads nothing, so the engine waits for the app as before.
+Check a build without reading any secret:
+
+```bash
+<path to Piopio.app>/Contents/Helpers/piopio-secrets.app/Contents/MacOS/piopio-secrets status; echo $?   # 0: can read, 2: can't
+```
+
+The engine finds it through `PIOPIO_SECRETS_HELPER`, which the app and the launcher set. Background mode needs the
+bundled engine, so try it on a Release build or with `PIOPIO_BUNDLE_ENGINE=YES`.
 
 ## 4. Secrets: where each one lives
 
@@ -212,7 +227,7 @@ All in [releasing.md](releasing.md). The one-time steps:
 
 1. Developer ID certificate.
 2. `piopio-notary` notarization profile.
-3. Developer ID provisioning profile.
+3. Developer ID provisioning profiles: one for `app.piopio.Piopio`, one for `app.piopio.Piopio.secrets`.
 4. Sparkle key and feed URL.
 5. The Google secret in the keychain (section 4).
 
@@ -220,7 +235,8 @@ Each release:
 
 ```bash
 PIOPIO_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
-PIOPIO_PROVISIONING_PROFILE=<file>.provisionprofile PIOPIO_NOTARY_PROFILE=piopio-notary \
+PIOPIO_PROVISIONING_PROFILE=<file>.provisionprofile PIOPIO_SECRETS_PROVISIONING_PROFILE=<file>.provisionprofile \
+PIOPIO_NOTARY_PROFILE=piopio-notary \
 PIOPIO_DOWNLOAD_URL_PREFIX=… scripts/release.sh <version>
 ```
 

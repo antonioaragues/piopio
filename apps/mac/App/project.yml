@@ -20,6 +20,9 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "27.0"
+    # The app's and its helpers' version (scripts/release.sh overrides both).
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
 targets:
   Piopio:
     type: application
@@ -55,6 +58,14 @@ targets:
         codeSign: false
         copy:
           destination: executables
+      # The engine's secrets with no app connected (02-architecture §7). An app bundle, so it keeps its own
+      # signature and provisioning profile (codeSign: false: Xcode signs it in its own target).
+      - target: piopio-secrets
+        embed: true
+        codeSign: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     postBuildScripts:
       # Release builds carry the engine and Node (docs/spec/02-architecture §4.1). Debug builds run the repo's
       # engine with the system Node; set PIOPIO_BUNDLE_ENGINE=YES to bundle there too.
@@ -92,8 +103,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.piopio.Piopio
         PRODUCT_NAME: Piopio
-        MARKETING_VERSION: 0.1.0
-        CURRENT_PROJECT_VERSION: 1
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_APP_SANDBOX: NO
         ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -123,6 +132,37 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
+  # Contents/Helpers/piopio-secrets.app: reads secrets for a background engine (apps/mac/App/SecretsHelper/main.swift).
+  # Same signing as the app (Signing.xcconfig): ad hoc, or the team with the app's keychain access group
+  # (Keychain.entitlements), under its own bundle ID and profile.
+  piopio-secrets:
+    type: application
+    platform: macOS
+    sources: [SecretsHelper]
+    dependencies:
+      - package: PiopioPackage
+        product: PiopioKit
+    info:
+      path: SecretsHelper/Info.plist
+      properties:
+        CFBundleDisplayName: Piopio Secrets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Never a Dock icon or a menu bar: the engine runs its executable and reads stdout.
+        LSBackgroundOnly: true
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.piopio.Piopio.secrets
+        PRODUCT_NAME: piopio-secrets
+        # One executable, nothing for previews to load.
+        ENABLE_DEBUG_DYLIB: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         SKIP_INSTALL: YES
 schemes:
   Piopio:

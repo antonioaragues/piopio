@@ -14,6 +14,8 @@
 const ambient = [
 	// Point at the built app's helper.
 	"PIOPIO_FM",
+	// The built app's secrets helper, which would read the real Keychain (`packages/engine/src/secrets.ts`).
+	"PIOPIO_SECRETS_HELPER",
 	// Engine configuration (`packages/engine/src/main.ts`, `paths.ts`, `agent-files.ts`).
 	"PIOPIO_FAUX",
 	"PIOPIO_HOME",

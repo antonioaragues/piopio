@@ -4,6 +4,7 @@
  *   PIOPIO_HOME                 data folder (default ~/Library/Application Support/Piopio)
  *   PIOPIO_FAUX=1               use the scripted echo model instead of OpenRouter
  *   PIOPIO_ALLOW_ENV_SECRETS=1  let OPENROUTER_API_KEY from the environment answer secret requests
+ *   PIOPIO_SECRETS_HELPER       piopio-secrets in Piopio.app, read with no app connected (secrets.ts; the launcher sets it)
  *   PIOPIO_PI_SESSION_DIR / PIOPIO_PI_AGENT_DIR   override pi's folders (tests)
  */
 import { mkdirSync } from "node:fs";

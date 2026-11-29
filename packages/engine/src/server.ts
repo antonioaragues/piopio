@@ -315,7 +315,7 @@ export class Engine {
 			onCostWritten: (listener) => this.hub.ledger.onWrite(listener),
 			hookUrl: (id) => (this.hooks?.port ? this.hooks.url("a", id) : undefined),
 			mailboxes: () => this.connectors.mailboxes("agent").length,
-			ready: () => (this.options.faux ? Promise.resolve() : this.secrets.whenConnected(60_000)),
+			ready: () => (this.options.faux ? Promise.resolve() : this.secrets.whenReadable(60_000)),
 			changed: () => {
 				for (const conn of this.authed) conn.notify("automations.changed", {});
 			},
