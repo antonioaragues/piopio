@@ -10,11 +10,12 @@ remembered. Details that already have their own page are linked rather than repe
 |---|---|---|
 | Development tools on this Mac | Done | [1](#1-the-mac) |
 | Dev builds signed with your team (no Keychain prompts) | Done (`Signing.local.xcconfig`) | [3](#3-signing-development-builds) |
-| Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds; releases need a second Developer ID profile | [3](#3-signing-development-builds), [9](#9-releases) |
+| Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds and on a Developer ID build (2026-11-29: the signed helper read the real key) | [3](#3-signing-development-builds), [9](#9-releases) |
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
 | Microsoft OAuth app (Outlook) | **Pending**: needs a free Azure account first | [8](#8-microsoft-oauth-app-pending) |
-| Developer ID signing and notarization | **Not verified** (needs the paid Apple account set up) | [9](#9-releases) |
+| Developer ID signing | **Done** (2026-11-29): certificate, both App IDs and both profiles; a test release signed and verified | [9](#9-releases) |
+| Notarization | **Not set** (`piopio-notary` profile not stored yet) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Not set** (`SPARKLE_*` empty in `project.yml`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
 
@@ -225,9 +226,16 @@ For Outlook calendar and mail. Microsoft has no review like Google's.
 
 All in [releasing.md](releasing.md). The one-time steps:
 
-1. Developer ID certificate.
-2. `piopio-notary` notarization profile.
-3. Developer ID provisioning profiles: one for `app.piopio.Piopio`, one for `app.piopio.Piopio.secrets`.
+1. Developer ID certificate. **Done 2026-11-29:** "Developer ID Application: Antonio Aragues", made in the portal
+   from a certificate request (Xcode refused it as "Account Holder only" though the membership is an individual one),
+   in the login keychain. It expires on 29 December 2027: renew it before then.
+2. `piopio-notary` notarization profile. **Not done.**
+3. Developer ID provisioning profiles. **Done 2026-11-29:** App IDs `app.piopio.Piopio` ("Piopio") and
+   `app.piopio.Piopio.secrets` ("Piopio Secrets") registered on team `K46S8JRV6S`; profiles "Piopio Developer ID"
+   and "Piopio Secrets Developer ID", downloaded as `~/Downloads/Piopio_Developer_ID.provisionprofile` and
+   `~/Downloads/Piopio_Secrets_Developer_ID.provisionprofile` (keep them; the portal can download them again).
+   Checked with a throwaway `scripts/release.sh 0.0.0`: both bundles signed with their profiles and the access group,
+   `codesign --verify --deep --strict` passes, and the signed `piopio-secrets get` read the real OpenRouter key.
 4. Sparkle key and feed URL.
 5. The Google secret in the keychain (section 4).
 
