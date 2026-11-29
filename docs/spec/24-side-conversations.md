@@ -459,7 +459,7 @@ works can lead to a hand-off, not only a steered one (⌥↩).
   unless you wrote during this turn: a message still queued, or a second message of yours in the run (steered in).
 - **Where the work goes on:**
   - In a **worktree**: what's uncommitted is committed there ("Work in progress on “…”, handed off to a side
-    conversation"), and the side conversation gets a worktree of its own that starts at that commit, on
+    conversation"; signed as Piopio when no git identity is set), and the side conversation gets a worktree of its own that starts at that commit, on
     `side/<title>-<id>`, merging into the parent's base (`Sessions.create`'s `startAt`).
   - In the **project folder** (or a folder without git): the same folder, where the unfinished edits are.
 - **What it starts with:** a copy of this conversation's active branch, cut before the answer that called

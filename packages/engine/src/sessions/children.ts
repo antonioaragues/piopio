@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { ApprovalMode, ContainerRef, ModelRef, WorkOn } from "@piopio/protocol";
 import type { Subagent } from "../custom-subagents.js";
 import { EngineError } from "../models.js";
-import { commit as gitCommit, git as runGit, status as gitStatus } from "../git.js";
+import { git as runGit, status as gitStatus } from "../git.js";
 import { BuildRuntime } from "../runtimes/build.js";
 import { innerOf } from "../runtimes/segments.js";
 import type { TaskResult } from "@piopio/pi-extensions";
@@ -320,7 +320,12 @@ export class Children {
 		if (!title || !remaining) throw new EngineError("INVALID", "Give the work in progress a title and say what's left of it.");
 		let startAt: string | undefined;
 		if (parent.worktree && !parent.worktree.finished && parent.cwd) {
-			if ((await runGit(parent.cwd, ["status", "--porcelain"])).trim()) await gitCommit(parent.cwd, `Work in progress on “${title}”, handed off to a side conversation`);
+			if ((await runGit(parent.cwd, ["status", "--porcelain"])).trim()) {
+				// Piopio makes this commit, not you: with no git identity set (git won't guess one on Linux), it signs as Piopio.
+				const who = (await runGit(parent.cwd, ["config", "user.email"]).catch(() => "")).trim() ? [] : ["-c", "user.name=Piopio", "-c", "user.email=piopio@localhost"];
+				await runGit(parent.cwd, ["add", "-A"]);
+				await runGit(parent.cwd, [...who, "commit", "-q", "-m", `Work in progress on “${title}”, handed off to a side conversation`]);
+			}
 			startAt = (await runGit(parent.cwd, ["rev-parse", "HEAD"])).trim();
 		}
 		const brief = `Carry on with “${title}”. It was handed off to you from “${parent.title}” when the user brought up something else there; that conversation answers it, so leave it alone here.\n\nWhat's left:\n${remaining}`;
