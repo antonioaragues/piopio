@@ -57,10 +57,12 @@ import PiopioKit
             _ = await buildThread.send("Build recovery marker")
             _ = try await settled(engine, ref: build)
             let archive = engine.home.deletingLastPathComponent().appending(path: "recovery.piopiobackup")
-            try await engine.createBackup(at: archive)
+            let password = "recovery check password"
+            try await engine.createBackup(at: archive, password: password)
             try require(engine.status == .ready, "Engine reconnects after offline backup")
-            _ = try BackupArchive.inspect(archive)
-            let previous = try await engine.restoreBackup(from: archive, restorePreferences: false)
+            try require(BackupArchive.isEncrypted(archive), "The backup is one encrypted file")
+            do { _ = try BackupArchive.open(archive, password: "not it"); try require(false, "A wrong password opens nothing") } catch BackupArchive.Failure.wrongPassword { try require(true, "A wrong password opens nothing") }
+            let previous = try await engine.restoreBackup(from: archive, password: password, restorePreferences: false)
             try require(FileManager.default.fileExists(atPath: previous.path), "Restore retains the previous data folder")
             for ref in [chat, inProject, agent, build] {
                 guard let client = engine.client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "restore reconnect") }

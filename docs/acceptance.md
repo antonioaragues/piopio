@@ -139,9 +139,10 @@ the scope of every number is stated.
 
 ## 7 · Backup (30 min)
 
-1. Settings › **Backup & costs** › **Create backup…** into a private folder outside the data folder. Wait for
-   "Backup verified and saved."
-2. Add something identifiable (a chat, an agent fact, a Build session), then **Restore backup…** from that folder.
+1. Settings › **Backup** › **Back Up…** into a folder outside the data folder, with a password. Wait for
+   "Backup encrypted, verified and saved."
+2. Add something identifiable (a chat, an agent fact, a Build session), then **Restore…** from that file: a wrong
+   password says so and changes nothing; the right one restores.
 3. After the restart: the identifiable thing from step 2 is gone (as expected), chats, agent memory/definitions and
    Build history are back, and CLI sessions are not duplicated.
 4. **Show in Finder** on `Piopio-before-restore-<id>`: the previous folder is there, complete.

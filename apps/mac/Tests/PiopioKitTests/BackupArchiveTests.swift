@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import PiopioKit
 
+private let password = "correct horse battery"
+
 @Test func backupRestoresExternalAgentAndSessionWithoutTouchingOriginals() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -16,17 +18,19 @@ import Testing
     try Data("database".utf8).write(to: source.appending(path: "a.sqlite"))
     try Data("secret".utf8).write(to: source.appending(path: "engine.token"))
     let archive = root.appending(path: "backup.piopiobackup"), restored = root.appending(path: "restored")
-    let manifest = try BackupArchive.create(home: source, at: archive)
+    let manifest = try BackupArchive.create(home: source, at: archive, password: password)
     #expect(manifest.relocated.count == 2)
-    #expect(!FileManager.default.fileExists(atPath: archive.appending(path: "data/engine.token").path))
-    try BackupArchive.restore(archive, to: restored)
+    let opened = try BackupArchive.open(archive, password: password)
+    defer { opened.close() }
+    #expect(!FileManager.default.fileExists(atPath: opened.folder.appending(path: "data/engine.token").path))
+    try BackupArchive.restore(opened.folder, to: restored)
     let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: restored.appending(path: "sessions.json"))) as! [[String: Any]]
     #expect((catalog[0]["agentFolder"] as? String)?.hasPrefix(restored.path) == true)
     #expect(catalog[1]["cwd"] as? String == "/external/project")
     #expect(try String(contentsOf: agent.appending(path: "instructions.md"), encoding: .utf8) == "persona")
-    try Data("tampered".utf8).write(to: archive.appending(path: "data/a.sqlite"))
-    #expect(throws: (any Error).self) { try BackupArchive.inspect(archive) }
-    #expect(throws: (any Error).self) { try BackupArchive.restore(archive, to: root.appending(path: "bad")) }
+    try Data("tampered".utf8).write(to: opened.folder.appending(path: "data/a.sqlite"))
+    #expect(throws: (any Error).self) { try BackupArchive.inspect(opened.folder) }
+    #expect(throws: (any Error).self) { try BackupArchive.restore(opened.folder, to: root.appending(path: "bad")) }
     #expect(!FileManager.default.fileExists(atPath: root.appending(path: "bad").path))
 }
 
@@ -35,10 +39,10 @@ import Testing
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     try Data().write(to: root.appending(path: "engine.sock"))
-    #expect(throws: (any Error).self) { try BackupArchive.create(home: root, at: root.appendingPathExtension("backup")) }
+    #expect(throws: (any Error).self) { try BackupArchive.create(home: root, at: root.appendingPathExtension("backup"), password: password) }
     try FileManager.default.removeItem(at: root.appending(path: "engine.sock"))
     try FileManager.default.createSymbolicLink(atPath: root.appending(path: "link").path, withDestinationPath: "/etc/passwd")
-    #expect(throws: (any Error).self) { try BackupArchive.create(home: root, at: root.appendingPathExtension("backup")) }
+    #expect(throws: (any Error).self) { try BackupArchive.create(home: root, at: root.appendingPathExtension("backup"), password: password) }
 }
 
 // Re-audit 2026-11-25: temporary chats (meant to be gone in a day) and the webhook signing key were copied into backups.
@@ -63,8 +67,10 @@ import Testing
     try JSONSerialization.data(withJSONObject: ["conversations": ["t1"], "paths": paths]).write(to: home.appending(path: "backup-exclude.json"))
 
     let archive = root.appending(path: "b.piopiobackup")
-    try BackupArchive.create(home: home, at: archive)
-    let data = archive.appending(path: "data")
+    try BackupArchive.create(home: home, at: archive, password: password)
+    let opened = try BackupArchive.open(archive, password: password)
+    defer { opened.close() }
+    let data = opened.folder.appending(path: "data")
     for gone in ["chats/t1.jsonl", "scratch/t1", "attachments/t1", "hooks.key", "backup-exclude.json"] {
         #expect(!fm.fileExists(atPath: data.appending(path: gone).path), "\(gone) is in the backup")
     }
@@ -73,9 +79,61 @@ import Testing
     #expect(catalog.compactMap { ($0["ref"] as? [String: Any])?["id"] as? String } == ["k1"])
     #expect(!String(decoding: try Data(contentsOf: data.appending(path: "sessions.json")), as: UTF8.self).contains("medical"))
     // The backup still verifies and restores.
-    try BackupArchive.restore(archive, to: root.appending(path: "restored"))
+    try BackupArchive.restore(opened.folder, to: root.appending(path: "restored"))
 
     // An unreadable list fails the backup instead of keeping what was meant to go.
     try Data("{".utf8).write(to: home.appending(path: "backup-exclude.json"))
-    #expect(throws: (any Error).self) { try BackupArchive.create(home: home, at: root.appending(path: "c.piopiobackup")) }
+    #expect(throws: (any Error).self) { try BackupArchive.create(home: home, at: root.appending(path: "c.piopiobackup"), password: password) }
+}
+
+// Re-audit 2026-11-25 §5.2: a backup was a plain folder; anyone with it could read your conversations and memory.
+@Test func aBackupIsOneFileOnlyItsPasswordOpens() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let home = root.appending(path: "home")
+    try fm.createDirectory(at: home.appending(path: "agents/maria-s-taxes"), withIntermediateDirectories: true)
+    try Data("Maria's tax return is due in April".utf8).write(to: home.appending(path: "agents/maria-s-taxes/memory.md"))
+    try JSONSerialization.data(withJSONObject: [["ref": ["kind": "thread", "id": "thr_secret"], "title": "Divorce lawyer"]]).write(to: home.appending(path: "sessions.json"))
+    let archive = root.appending(path: "b.piopiobackup")
+    try BackupArchive.create(home: home, at: archive, password: password)
+
+    #expect(BackupArchive.isEncrypted(archive))
+    let bytes = try Data(contentsOf: archive)
+    for plain in ["tax return", "maria-s-taxes", "Divorce", "thr_secret", "manifest.json"] {
+        #expect(bytes.range(of: Data(plain.utf8)) == nil, "\(plain) is readable in the file")
+    }
+    #expect(throws: BackupArchive.Failure.self) { try BackupArchive.open(archive, password: "not the password") }
+    #expect(throws: BackupArchive.Failure.self) { try BackupArchive.open(archive, password: nil) }
+    let opened = try BackupArchive.open(archive, password: password)
+    _ = try BackupArchive.inspect(opened.folder)
+    let restored = root.appending(path: "restored")
+    try BackupArchive.restore(opened.folder, to: restored)
+    #expect(try String(contentsOf: restored.appending(path: "agents/maria-s-taxes/memory.md"), encoding: .utf8) == "Maria's tax return is due in April")
+    opened.close()
+    #expect(!fm.fileExists(atPath: opened.folder.path), "the decrypted copy stays after close")
+
+    #expect(throws: BackupArchive.Failure.self) { try BackupArchive.create(home: home, at: root.appending(path: "short.piopiobackup"), password: "short") }
+}
+
+@Test func aFolderBackupFromBeforeStillRestores() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let home = root.appending(path: "home")
+    try fm.createDirectory(at: home, withIntermediateDirectories: true)
+    try Data("[]".utf8).write(to: home.appending(path: "sessions.json"))
+    let archive = root.appending(path: "b.piopiobackup")
+    try BackupArchive.create(home: home, at: archive, password: password)
+    // What a backup was before 2026-11-29: the same folder, not sealed.
+    let old = root.appending(path: "old.piopiobackup")
+    let opened = try BackupArchive.open(archive, password: password)
+    try fm.copyItem(at: opened.folder, to: old)
+    opened.close()
+    #expect(!BackupArchive.isEncrypted(old))
+    let again = try BackupArchive.open(old, password: nil)
+    #expect(again.folder == old)
+    try BackupArchive.restore(again.folder, to: root.appending(path: "restored"))
+    again.close()
+    #expect(fm.fileExists(atPath: old.path), "an unencrypted backup isn't removed by close")
 }

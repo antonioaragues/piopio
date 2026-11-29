@@ -108,3 +108,16 @@ describe("earlier reasoning", () => {
 	});
 });
 
+
+describe("a call cut off by a restart", () => {
+	test("says it may have happened, before whatever it had written; other results stay as they are", async () => {
+		const { afterInterruption, INTERRUPTED_NOTE } = await import("../src/context/interrupted.js");
+		const cut = { isError: true, output: [{ type: "text" as const, text: "Sending…" }], diagnostics: [{ severity: "error" as const, code: "interrupted", message: "interrupted" }] };
+		const told = afterInterruption(cut as never)!;
+		expect(told.isError).toBe(true);
+		expect(told.output).toEqual([{ type: "text", text: INTERRUPTED_NOTE }, { type: "text", text: "Sending…" }]);
+		expect(INTERRUPTED_NOTE).toContain("Never send a message or an email again without checking");
+		expect(afterInterruption({ output: [{ type: "text", text: "sent" }] } as never)).toBeUndefined();
+		expect(afterInterruption({ isError: true, diagnostics: [{ severity: "error", code: "aborted", message: "Stopped" }] } as never)).toBeUndefined();
+	});
+});

@@ -1,7 +1,10 @@
 # Backup and recovery
 
-Settings › Backup & costs creates an unencrypted `.piopiobackup` directory. Choose a private location outside
-Piopio's data folder. The app stops the engine, copies its offline data, verifies SHA-256 checksums and restarts.
+Settings › Backup creates one `.piopiobackup` file, encrypted with a password you choose (typed twice, at least 8
+characters). It's an Apple Encrypted Archive (`aea`, scrypt from the password, AES-CTR with HMAC; BackupArchive.swift):
+nothing in it can be read without the password, not even file names, and the password can't be recovered. Choose a
+location outside Piopio's data folder. The app stops the engine, copies its offline data, records a SHA-256 of every
+file, seals the copy, opens it again with the password to verify every file, and restarts.
 Current work stops and pending Build prompts are cancelled. Keep external pi CLI sessions idle during backup;
 an incomplete external session record causes the backup to fail instead of silently losing history.
 
@@ -17,10 +20,12 @@ list can't be read). The key that signs webhook trigger URLs (`hooks.key`) is no
 your automations: after a restore Piopio makes a new one, so copy each webhook trigger's new URL into the service that
 calls it. Provider/connector metadata may be restored, but
 sign-ins may need reconnecting on another Mac. MCP/provider settings or conversation files may contain secrets
-entered by the user: the backup itself is personal, sensitive data, even though Keychain secrets are not exported.
+entered by the user: the backup is personal, sensitive data, protected by its password (until 2026-11-29 it was an
+unencrypted folder), and Keychain secrets are not exported.
 The development-only custom engine executable preference is not restored.
 
-Restore verifies every file before stopping the engine or changing data. It stages a new data folder, remaps
+Restore asks for the backup's password (a folder backup from before 2026-11-29 needs none), decrypts it into a
+temporary folder that's removed afterwards, and verifies every file before stopping the engine or changing data. It stages a new data folder, remaps
 internal paths and recovered definition/conversation paths, then swaps the verified folder into place. Restored Build histories use isolated copies; existing CLI session files remain untouched and are not imported again as duplicates. External
 project paths remain external; add the folders again if they moved to another Mac. Credentials stay in Keychain.
 The previous data folder is retained alongside the restored folder as `Piopio-before-restore-<id>`; use Show in

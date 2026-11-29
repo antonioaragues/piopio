@@ -1,9 +1,19 @@
+import AppleArchive
 import CryptoKit
 import Foundation
+import System
 
-/// A verified directory archive. The caller must stop the engine before creating or restoring one.
+/// A verified archive of Piopio's data folder, encrypted with a password you choose (re-audit 2026-11-25: it was a
+/// plain folder anyone with the file could read). The caller must stop the engine before creating or restoring one.
 /// External project folders and Keychain secrets are never copied or overwritten.
+///
+/// On disk it's one file in Apple Encrypted Archive format (`aea`: scrypt from the password, AES-CTR and HMAC),
+/// holding the folder this builds: `manifest.json` with a SHA-256 of every file, `data/`, `preferences.plist`. Nothing
+/// of it can be read without the password, not even the file names (agents, projects, conversation ids). A backup made
+/// before 2026-11-29 is that folder unencrypted; it still restores.
 public enum BackupArchive {
+    /// The shortest password a backup takes.
+    public static let minimumPassword = 8
     public struct Manifest: Codable, Sendable {
         public let version: Int
         public let createdAt: Date
@@ -13,7 +23,13 @@ public enum BackupArchive {
     }
     public enum Failure: LocalizedError {
         case invalid(String)
-        public var errorDescription: String? { switch self { case .invalid(let message): message } }
+        case wrongPassword
+        public var errorDescription: String? {
+            switch self {
+            case .invalid(let message): message
+            case .wrongPassword: "That password doesn't open this backup, or the backup is damaged."
+            }
+        }
     }
     private static var fm: FileManager { FileManager() }
     /// Never copied: what the engine makes again (its token, socket and lock, logs, the search index), the key that
@@ -79,9 +95,11 @@ public enum BackupArchive {
         while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty { hash.update(data: data) }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
-    @discardableResult public static func create(home: URL, at target: URL, preferences: Data? = nil) throws -> Manifest {
+    /// Writes the encrypted backup to `target`, then opens it again with the password and verifies every file.
+    @discardableResult public static func create(home: URL, at target: URL, password: String, preferences: Data? = nil) throws -> Manifest {
+        guard password.count >= minimumPassword else { throw Failure.invalid("Choose a password of at least \(minimumPassword) characters.") }
         try checkStopped(home)
-        guard !inside(target.resolvingSymlinksInPath(), home.resolvingSymlinksInPath()), !fm.fileExists(atPath: target.path) else { throw Failure.invalid("Choose a new backup folder outside Piopio's data folder.") }
+        guard !inside(target.resolvingSymlinksInPath(), home.resolvingSymlinksInPath()), !fm.fileExists(atPath: target.path) else { throw Failure.invalid("Choose a new backup file outside Piopio's data folder.") }
         let stage = target.deletingLastPathComponent().appending(path: ".piopio-backup-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: stage) }
         try directory(stage)
@@ -135,8 +153,79 @@ public enum BackupArchive {
             manifest.files[relative] = try digest(file)
         }
         try JSONEncoder().encode(manifest).write(to: stage.appending(path: "manifest.json"), options: .atomic)
-        try fm.moveItem(at: stage, to: target)
+        let sealing = target.deletingLastPathComponent().appending(path: ".piopio-backup-\(UUID().uuidString).aea")
+        defer { try? fm.removeItem(at: sealing) }
+        try seal(stage, into: sealing, password: password)
+        let opened = try open(sealing, password: password)
+        defer { opened.close() }
+        _ = try inspect(opened.folder)
+        try fm.moveItem(at: sealing, to: target)
         return manifest
+    }
+
+    /// Whether `archive` is an encrypted backup (one file), not a folder from before 2026-11-29.
+    public static func isEncrypted(_ archive: URL) -> Bool {
+        var folder: ObjCBool = false
+        return fm.fileExists(atPath: archive.path, isDirectory: &folder) && !folder.boolValue
+    }
+
+    /// A backup's folder, to inspect and restore from: decrypted into a temporary folder (gone with `close()`), or the
+    /// folder itself for an unencrypted one.
+    public struct Opened: Sendable {
+        public let folder: URL
+        let temporary: Bool
+        public func close() { if temporary { try? FileManager().removeItem(at: folder) } }
+    }
+
+    public static func open(_ archive: URL, password: String?) throws -> Opened {
+        guard isEncrypted(archive) else { return Opened(folder: archive, temporary: false) }
+        guard let password, !password.isEmpty else { throw Failure.wrongPassword }
+        let folder = fm.temporaryDirectory.appending(path: "piopio-backup-\(UUID().uuidString)")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        do {
+            try unseal(archive, into: folder, password: password)
+            return Opened(folder: folder, temporary: true)
+        } catch {
+            try? fm.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    // MARK: Apple Encrypted Archive
+
+    /// What each entry keeps: its type, path, link, contents, mode, flags and times (not its owner).
+    private static var fields: ArchiveHeader.FieldKeySet { ArchiveHeader.FieldKeySet("TYP,PAT,LNK,DEV,DAT,MOD,FLG,MTM,BTM,CTM")! }
+
+    private static func seal(_ folder: URL, into file: URL, password: String) throws {
+        let context = ArchiveEncryptionContext(profile: .hkdf_sha256_aesctr_hmac__scrypt__none, compressionAlgorithm: .lzfse)
+        try context.setPassword(password)
+        guard let output = ArchiveByteStream.fileStream(path: FilePath(file.path), mode: .writeOnly, options: [.create, .truncate], permissions: FilePermissions(rawValue: 0o600)),
+              let encrypted = ArchiveByteStream.encryptionStream(writingTo: output, encryptionContext: context),
+              let encoder = ArchiveStream.encodeStream(writingTo: encrypted)
+        else { throw Failure.invalid("Couldn't write the backup.") }
+        do {
+            try encoder.writeDirectoryContents(archiveFrom: FilePath(folder.path), keySet: fields)
+            try encoder.close()
+            try encrypted.close()
+            try output.close()
+        } catch {
+            try? encoder.close(); try? encrypted.close(); try? output.close()
+            throw error
+        }
+    }
+
+    private static func unseal(_ file: URL, into folder: URL, password: String) throws {
+        guard let input = ArchiveByteStream.fileStream(path: FilePath(file.path), mode: .readOnly, options: [], permissions: FilePermissions(rawValue: 0o600)) else { throw Failure.invalid("Couldn't read the backup.") }
+        defer { try? input.close() }
+        guard let context = ArchiveEncryptionContext(from: input) else { throw Failure.invalid("This file isn't a Piopio backup.") }
+        do { try context.setPassword(password) } catch { throw Failure.wrongPassword }
+        guard let decrypted = ArchiveByteStream.decryptionStream(readingFrom: input, encryptionContext: context) else { throw Failure.wrongPassword }
+        defer { try? decrypted.close() }
+        guard let decoder = ArchiveStream.decodeStream(readingFrom: decrypted),
+              let extractor = ArchiveStream.extractStream(extractingTo: FilePath(folder.path), flags: [.ignoreOperationNotPermitted])
+        else { throw Failure.wrongPassword }
+        defer { try? decoder.close(); try? extractor.close() }
+        do { _ = try ArchiveStream.process(readingFrom: decoder, writingTo: extractor) } catch { throw Failure.wrongPassword }
     }
     public static func inspect(_ archive: URL) throws -> Manifest {
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: archive.appending(path: "manifest.json")))

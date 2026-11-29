@@ -23,6 +23,7 @@ import { APPLE_TOOLS, AppUnavailable, appleTools, type AppToolResult } from "./a
 import { Peers, type Directory, type Envelope, type PeerState } from "./peers.js";
 import { dropEarlierReasoning, guardMessages, trimResult } from "../context/extension.js";
 import { FailureGuard } from "../context/failures.js";
+import { afterInterruption } from "../context/interrupted.js";
 import { filesSection, fileTools, type AgentFilesBridge } from "./files.js";
 
 type AgentState = ProactiveState & SafetyState & PeerState & {
@@ -884,7 +885,9 @@ export class AgentCore {
 					afterTool: async (call, result, api) => {
 						// Stopped while it waited for an approval: the request goes too.
 						if (result.diagnostics?.some((d) => d.code === "aborted" || d.code === "abandoned")) await core.safety.dropped(api.conversationId, call.id).catch(() => undefined);
-						const guarded = core.failures.after(String(api.conversationId), call, result) ?? result;
+						// Cut off by a restart: it may have happened anyway, and the model is told to check before doing it again.
+						const told = afterInterruption(result) ?? result;
+						const guarded = core.failures.after(String(api.conversationId), call, told) ?? told;
 						return trimResult(guarded) ?? (guarded === result ? undefined : guarded);
 					},
 				}),

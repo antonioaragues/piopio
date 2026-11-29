@@ -121,24 +121,32 @@ final class EngineController {
         }
     }
 
-    func createBackup(at target: URL) async throws {
+    /// An encrypted backup of Piopio's data at `target`, opened only with `password` (BackupArchive).
+    func createBackup(at target: URL, password: String) async throws {
         var values = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "app.piopio.Piopio") ?? [:]
         values.removeValue(forKey: "customEnginePath")
         let preferences = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
-        try await offlineData { home in _ = try BackupArchive.create(home: home, at: target, preferences: preferences) }
+        try await offlineData { home in _ = try BackupArchive.create(home: home, at: target, password: password, preferences: preferences) }
     }
 
-    /// Leaves the previous data folder alongside the restored one for recovery.
-    func restoreBackup(from archive: URL, restorePreferences: Bool = true) async throws -> URL {
-        _ = try await Task.detached { try BackupArchive.inspect(archive) }.value
-        let preferencesURL = archive.appending(path: "preferences.plist")
+    /// Leaves the previous data folder alongside the restored one for recovery. `password` opens an encrypted backup;
+    /// a folder backup from before 2026-11-29 needs none.
+    func restoreBackup(from archive: URL, password: String?, restorePreferences: Bool = true) async throws -> URL {
+        let opened = try await Task.detached { () throws -> BackupArchive.Opened in
+            let opened = try BackupArchive.open(archive, password: password)
+            do { _ = try BackupArchive.inspect(opened.folder) } catch { opened.close(); throw error }
+            return opened
+        }.value
+        defer { opened.close() }
+        let folder = opened.folder
+        let preferencesURL = folder.appending(path: "preferences.plist")
         let preferences = FileManager.default.fileExists(atPath: preferencesURL.path) ? try Data(contentsOf: preferencesURL) : nil
         let previous = try await offlineData { home in
             let fm = FileManager.default
             let stage = home.deletingLastPathComponent().appending(path: ".piopio-restore-\(UUID().uuidString)")
             let previous = home.deletingLastPathComponent().appending(path: "Piopio-before-restore-\(UUID().uuidString)")
             defer { try? fm.removeItem(at: stage) }
-            try BackupArchive.restore(archive, to: stage)
+            try BackupArchive.restore(folder, to: stage)
             try fm.moveItem(at: home, to: previous)
             do {
                 try fm.moveItem(at: stage, to: home)
