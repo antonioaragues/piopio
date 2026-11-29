@@ -112,7 +112,11 @@ and build, or a check that the build works offline.
   (`outside_project`) asks, as it does for any write outside, and runs with the network open. Coding agents (Claude
   Code, Codex, Antigravity) and the terminal tab aren't covered. With the sandbox switched off in Settings there's
   nothing to turn off.
-- **Not done:** `edit`/`write` under the sandbox's confinement (PAR12's other half). They only check paths.
+- **`edit`/`write` under the sandbox's confinement** (PAR12's other half, built 2026-11-29): where commands may write,
+  their writes go through the same profile (pi's own pluggable file operations, `confinedFileOps`), so the kernel
+  refuses one that leads out by the time it's written, a symlink swapped in after the approval's check say. Elsewhere,
+  and in the project's agent setup, the approval asked first and the user's yes writes it as before (`confinesWrite`).
+  The network filter isn't theirs: they write files, they don't connect.
 - **Verified:** `network-filter.test.ts` (off refuses built-in, rule and other sites without asking, and is read per
   connection), `project-network.test.ts` (off survives trust and a restart, keeps Full auto away),
   `network-build.test.ts` (in a Build session `curl https://registry.npmjs.org/` is refused without a question and the

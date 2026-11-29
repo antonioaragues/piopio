@@ -52,8 +52,8 @@ failure, keep the last ~50 lines of `engine.log` with the file.
 
 **Pass:** the change is real and on disk, the diff matches `git diff`, deny note reached the model, rewind is exact
 in both modes, and the session resumes after a restart.
-**Not a failure** (see [status.md § Boundaries](status.md#boundaries)): `edit`/`write`, the terminal tab and MCP
-servers aren't sandboxed; unknown shell syntax asks again.
+**Not a failure** (see [status.md § Boundaries](status.md#boundaries)): the terminal tab and MCP servers aren't
+sandboxed; unknown shell syntax asks again.
 **Evidence:** the approval card, the rewind preview, the diff, the `git diff` output.
 
 ## 2 · Chat (20–30 min)

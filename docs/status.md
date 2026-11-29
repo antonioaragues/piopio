@@ -79,8 +79,8 @@ Steps, pass criteria, evidence and a results table for each item: [acceptance.md
 
 - Build policy is an approval aid. In Ask and Auto-edit, `bash` also runs in macOS's sandbox (Settings › Approvals,
   default on): an approved command can read and use the network but only write in the project, temp folders and package
-  caches; `outside_project` asks. Full auto, `edit`/`write` (path checks only), MCP servers and the terminal tab aren't
-  sandboxed. File paths are judged where they really are (symlinks resolved), and subagents keep their parent's
+  caches; `outside_project` asks. `edit`/`write` write through the same profile where commands may write (2026-11-29);
+  elsewhere they ask first. Full auto, MCP servers and the terminal tab aren't sandboxed. File paths are judged where they really are (symlinks resolved), and subagents keep their parent's
   profile and tools turned off. Unknown shell syntax asks again.
 - Chats run on pi-coding-agent since 2026-11-15 (spec 18 §15), each in a folder of its own with no file or command tools.
   Old chats moved once, keeping the branch they showed; their other branches stay in the old SQLite file.

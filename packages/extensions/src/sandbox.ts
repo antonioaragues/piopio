@@ -12,19 +12,24 @@
  * - A command that has to write somewhere else (a global install, a config file in the home folder) is run again with
  *   `outside_project: true`. That call always asks the user first, whatever the mode (Full access aside).
  * - When the sandbox can't start, nothing runs: the command fails with that reason, never silently unconfined.
+ * - `edit` and `write` (roadmap PAR12) write through the same profile, so the kernel holds their writes to the same
+ *   folders: a path that leads elsewhere by the time it's written (a symlink swapped in after the approval's check)
+ *   is refused, not followed. A path outside those folders, or one the profile keeps from commands (credentials, the
+ *   project's agent setup), was asked about first (policy.ts), so once the user said yes it's written as before.
  * - Full access, and the setting turned off, run commands as before.
  * - Tools that start their own macOS sandbox can't inside this one (macOS refuses a sandbox within a sandbox), so
  *   confined commands find `swift` and `xcodebuild` through small wrappers that turn theirs off (`SHIMS`). Their
  *   writes stay inside the project all the same.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { access, constants, readFile } from "node:fs/promises";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { createBashToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { startedText, type ProcessManager } from "./background.js";
-import { credentials, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS } from "./paths.js";
+import { credentials, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under } from "./paths.js";
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 export const OUTSIDE_PROJECT = "outside_project";
@@ -268,6 +273,49 @@ export function seatbeltProfile(roots: readonly string[], hidden: readonly strin
 	return lines.join("\n");
 }
 
+/**
+ * Whether an `edit` or `write` to `path` goes through the profile (roadmap PAR12): it lands in one of the folders commands
+ * may write to, and not where the profile keeps them out (credentials and Piopio's data, the project's agent setup).
+ * Anywhere else the approval asked first (policy.ts), so the user's yes is what lets it through, as before.
+ */
+export function confinesWrite(path: string, cwd: string, options: { extra?: readonly string[]; home?: string; piopioHome?: string; tmp?: string } = {}): boolean {
+	const home = options.home ?? homedir();
+	const target = physical(resolve(cwd, path.startsWith("~/") ? join(home, path.slice(2)) : path));
+	const roots = sandboxRoots(cwd, options);
+	if (!roots.some((r) => under(target, r))) return false;
+	const hidden = sandboxHidden(options);
+	// A root inside a hidden folder (a chat's scratch folder in Piopio's data) stays writable, as the profile says.
+	if (hidden.some((h) => under(target, h)) && !roots.some((r) => hidden.some((h) => r.startsWith(`${h}/`)) && under(target, r))) return false;
+	const { subpaths, literals } = sandboxProtected(cwd);
+	return !subpaths.some((p) => under(target, p)) && !literals.includes(target);
+}
+
+/** Runs `args` under `profile`, with `input` on stdin; a refusal by the sandbox is an error that says so. */
+function inProfile(profile: string, args: readonly string[], input: string | undefined, path: string): Promise<void> {
+	return new Promise((done, fail) => {
+		const child = spawn(SANDBOX_EXEC, ["-p", profile, ...args], { stdio: ["pipe", "ignore", "pipe"] });
+		let stderr = "";
+		child.stderr.setEncoding("utf8").on("data", (d: string) => (stderr += d));
+		child.on("error", fail);
+		child.on("close", (code) => {
+			if (code === 0) return done();
+			if (/Operation not permitted/.test(stderr)) return fail(new Error(`Piopio's sandbox stopped writing ${path}: it leads outside the folders this session may write to (through a symlink, or a folder that changed). Write inside the project, or tell the user what you need.`));
+			fail(new Error(stderr.trim() || `Couldn't write ${path} (exit ${code}).`));
+		});
+		child.stdin.end(input ?? "");
+	});
+}
+
+/** `write`'s and `edit`'s file operations inside the profile for `cwd`: the kernel checks where each write lands. */
+export function confinedFileOps(profile: string) {
+	return {
+		writeFile: (absolutePath: string, content: string) => inProfile(profile, ["/bin/sh", "-c", 'cat > "$1"', "sh", absolutePath], content, absolutePath),
+		mkdir: (dir: string) => inProfile(profile, ["/bin/mkdir", "-p", dir], undefined, dir),
+		readFile: (absolutePath: string) => readFile(absolutePath),
+		access: (absolutePath: string) => access(absolutePath, constants.R_OK | constants.W_OK),
+	};
+}
+
 /** macOS's resolver: every name lookup (getaddrinfo) is a message on this socket. */
 const MDNS_RESPONDER = "/private/var/run/mDNSResponder";
 
@@ -392,5 +440,20 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 				return result;
 			},
 		} as never);
+		// edit and write (roadmap PAR12): their writes through the same profile, built for the folder they run in.
+		const fileTool = (make: (at: string, ops?: ReturnType<typeof confinedFileOps>) => { execute: (...args: never[]) => unknown }) => ({
+			...make(cwd),
+			async execute(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: never, ctx: never) {
+				const path = String((params as { path?: unknown }).path ?? "");
+				const extra = bridge.extraRoots?.() ?? [];
+				// Off, Full access, or not on macOS (the suites on Linux CI): as before, as bash does.
+				if (!bridge.enabled() || process.platform !== "darwin" || !confinesWrite(path, cwd, { extra })) return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
+				const unavailable = sandboxUnavailable();
+				if (unavailable) return { content: [{ type: "text", text: `Nothing was written: Piopio's sandbox can't start on this Mac (${unavailable}). Tell the user; they can turn the sandbox off in Settings › Approvals.` }], details: undefined, isError: true };
+				return make(cwd, confinedFileOps(sandboxProfile(cwd, { extra }))).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
+			},
+		});
+		pi.registerTool(fileTool((at, ops) => createWriteToolDefinition(at, ops ? { operations: ops } : {}) as never) as never);
+		pi.registerTool(fileTool((at, ops) => createEditToolDefinition(at, ops ? { operations: ops } : {}) as never) as never);
 	};
 }

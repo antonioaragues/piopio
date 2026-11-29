@@ -1,11 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { describe, expect, test } from "vitest";
-import { confine, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
+import { confinedFileOps, confinesWrite, confine, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
 
 // The wrappers go in Piopio's data folder: a scratch one here, never the user's.
 process.env.PIOPIO_HOME = realpathSync(mkdtempSync(join(tmpdir(), "pio-home-")));
@@ -14,7 +14,7 @@ test("bash activity descriptions are optional metadata and do not change executi
 	let tool: ToolDefinition | undefined;
 	sandboxExtension({ enabled: () => false })({
 		on() {},
-		registerTool(definition: ToolDefinition) { tool = definition; },
+		registerTool(definition: ToolDefinition) { if (definition.name === "bash") tool = definition; },
 	} as never);
 	expect(tool!.parameters.properties.description.type).toBe("string");
 	expect(tool!.parameters.required).not.toContain("description");
@@ -199,3 +199,49 @@ describe.skipIf(process.platform !== "darwin")("a filtered network (docs/spec/39
 		expect(note).not.toContain("isn't trusted");
 	});
 });
+
+// edit and write under the sandbox's confinement (roadmap PAR12).
+test("edit and write go through the profile where commands may write, and not where an approval decides", () => {
+	const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-files-")));
+	expect(confinesWrite("src/a.ts", project)).toBe(true);
+	expect(confinesWrite(join(project, "README.md"), project)).toBe(true);
+	// Outside every root: the approval asked first, and the user's yes writes it as before.
+	expect(confinesWrite("/etc/hosts", project)).toBe(false);
+	// The project's agent setup: asked about, never written by a command.
+	expect(confinesWrite(".pi/settings.json", project)).toBe(false);
+	expect(confinesWrite(".claude/settings.json", project)).toBe(false);
+});
+
+describe.skipIf(process.platform !== "darwin")("edit and write in the sandbox (PAR12)", () => {
+	test("a write lands where the kernel allows: through a symlink that leads out, it's refused, not followed", async () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-files-")));
+		const outside = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-elsewhere-")));
+		symlinkSync(outside, join(project, "out"));
+		// Only the project as a root here, so the other temporary folder is outside it.
+		const ops = confinedFileOps(seatbeltProfile([project], []));
+		await ops.writeFile(join(project, "a.txt"), "line one\nline two\n");
+		expect(readFileSync(join(project, "a.txt"), "utf8")).toBe("line one\nline two\n");
+		await ops.mkdir(join(project, "d", "e"));
+		expect(existsSync(join(project, "d", "e"))).toBe(true);
+		await expect(ops.writeFile(join(project, "out", "b.txt"), "x")).rejects.toThrow(/Piopio's sandbox stopped writing/);
+		expect(existsSync(join(outside, "b.txt"))).toBe(false);
+	});
+
+	test("the write and edit tools write inside the project through the sandbox, with pi's own results", async () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-files-")));
+		const tools = new Map<string, ToolDefinition>();
+		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		sandboxExtension({ enabled: () => true })({
+			on(name: string, handler: (event: unknown, ctx: unknown) => unknown) { handlers.set(name, handler); },
+			registerTool(definition: ToolDefinition) { tools.set(definition.name, definition); },
+		} as never);
+		handlers.get("session_start")!({}, { cwd: project });
+		const write = await tools.get("write")!.execute("w1", { path: "notes/todo.md", content: "- one\n" }, undefined, undefined, undefined as never);
+		expect((write as { isError?: boolean }).isError).toBeFalsy();
+		expect(readFileSync(join(project, "notes", "todo.md"), "utf8")).toBe("- one\n");
+		const edit = await tools.get("edit")!.execute("e1", { path: "notes/todo.md", edits: [{ oldText: "- one", newText: "- one\n- two" }] }, undefined, undefined, undefined as never);
+		expect((edit as { isError?: boolean }).isError).toBeFalsy();
+		expect(readFileSync(join(project, "notes", "todo.md"), "utf8")).toBe("- one\n- two\n");
+	});
+});
+
