@@ -43,6 +43,15 @@ extension ItemRenderer {
         return sideLine(s)
     }
 
+    /// "Moved to a side conversation · Fix sidebar clipping · running tests": the work in progress went on there when
+    /// you wrote about something else (side_handoff, docs/spec/24 SD4).
+    func sideHandedOff(_ t: ToolItem) -> NSAttributedString {
+        let title = t.args["title"]?.stringValue ?? "the work in progress"
+        if t.status == .running || t.status == .pendingApproval { return note("Moving this to a side conversation · \(title)") }
+        guard let s = side(from: t.callId) else { return note("Moved to a side conversation · \(title)") }
+        return sideLine(s, lead: "Moved to a side conversation · ")
+    }
+
     /// An offer (side_offer, docs/design/side-conversations 1a): the card while it waits; the side's row once New
     /// conversation started it; the question and your answer, boxed, once you chose Do it here.
     func sideOffer(_ t: ToolItem) -> NSAttributedString {
@@ -107,10 +116,10 @@ extension ItemRenderer {
     }
 
     /// The side's grey line: its title (opens it) and where it stands now.
-    func sideLine(_ s: SideInfo) -> NSAttributedString {
+    func sideLine(_ s: SideInfo, lead: String = "Side conversation · ") -> NSAttributedString {
         let m = NSMutableAttributedString()
         if s.state == "needs_you" { m.append(NSAttributedString(string: "●  ", attributes: [.font: NSFont.systemFont(ofSize: 7), .foregroundColor: DS.accent, .baselineOffset: 1.5])) }
-        m.append(NSAttributedString(string: "Side conversation · ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
+        m.append(NSAttributedString(string: lead, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
         m.append(link(s.title, .open, s.id))
         let state = SideOfferModel.state(s)
         m.append(NSAttributedString(string: " · \(state)", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))

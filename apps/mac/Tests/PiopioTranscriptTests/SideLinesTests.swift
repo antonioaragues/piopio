@@ -29,6 +29,17 @@ import Testing
     #expect(!r.render(start).string.contains("Merge ·"))
 }
 
+@Test func aHandOffIsAMovedLineThatFollowsItsSide() {
+    // docs/spec/24 SD4: the work in progress went on in a side conversation when you wrote about something else.
+    let moving = TimelineItem.tool(ToolItem(id: "t9", at: "", callId: "c9", tool: "side_handoff", args: .object(["title": .string("Feature A")]), status: .running))
+    let moved = TimelineItem.tool(ToolItem(id: "t9", at: "", callId: "c9", tool: "side_handoff", args: .object(["title": .string("Feature A")]), status: .done, output: "Handed off to bld_4"))
+    var r = ItemRenderer()
+    #expect(r.render(moving).string.contains("Moving this to a side conversation · Feature A"))
+    r.sides = [SideInfo(id: "bld_4", title: "Feature A", state: "working", line: "Editing a.txt", from: "c9")]
+    #expect(r.render(moved).string.contains("Moved to a side conversation · Feature A · Editing a.txt"))
+    #expect(!r.render(moved).string.contains("Side conversation ·"))
+}
+
 @Test func anAnsweredOfferBecomesItsSidesLineAndAProposalIsACardWhileOpen() {
     let offer = TimelineItem.tool(ToolItem(id: "t2", at: "", callId: "c2", tool: "side_offer", args: .object(["title": .string("Dating app")]), status: .done))
     let propose = TimelineItem.tool(ToolItem(id: "t3", at: "", callId: "c3", tool: "side_propose", args: .object(["title": .string("Team page"), "why": .string("Spotted in passing")]), status: .done))

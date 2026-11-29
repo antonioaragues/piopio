@@ -1,6 +1,6 @@
 # 24 — Side conversations
 
-Status: decisions SC1–SC9 confirmed by the user 2026-11-12; the questions of §9 decided 2026-11-14; SD1–SD2 built 2026-11-17 (§10) and SD3 the same day, with its noticing rule untuned and its replay set not made yet (§11); SD4 is not built. Reference: the Claude
+Status: decisions SC1–SC9 confirmed by the user 2026-11-12; the questions of §9 decided 2026-11-14; SD1–SD2 built 2026-11-17 (§10) and SD3 the same day, with its noticing rule untuned and its replay set not made yet (§11); SD4 built 2026-11-29 (§13). Reference: the Claude
 desktop app, which opens a separate session when a request has nothing to do with the one you're in
 ([the card](../design/side-conversations/reference-card.png), [the note back](../design/side-conversations/reference-note.png)).
 
@@ -443,4 +443,47 @@ and one run to the next moves by about two cases.
 these", not that it generalizes: every miss the beta finds goes into the set, labeled, before it's fixed. The real
 Build prompt is longer than the runner's preamble. If misses keep coming, SCQ2's check before the turn (the utility
 model judging new or not with the same rule) is the next step, measured on this set.
+
+## 13. SD4 as built (2026-11-29)
+
+You write about something else while Piopio works; the work in progress moves to a side conversation that goes on
+from a copy of this one, and this one answers you. Decided with the user 2026-11-29: any message you send while it
+works can lead to a hand-off, not only a steered one (⌥↩).
+
+- **The model hears you mid-turn.** A message you send while a turn runs stays queued, as before (↩), but the next
+  tool result carries a note quoting it, once per message: it's queued and comes after this turn; if it's a new task
+  and the work isn't finished, call `side_handoff`; otherwise carry on and don't mention the note. A steered message
+  (⌥↩) reaches the model as your message, as before. The rule of §3 decides "new task" for both, and the prompt says
+  so (`sidePrompt`, only when offers aren't off).
+- **`side_handoff({ title, remaining })`:** `title` names the work in progress, `remaining` what's left of it. Refused
+  unless you wrote during this turn: a message still queued, or a second message of yours in the run (steered in).
+- **Where the work goes on:**
+  - In a **worktree**: what's uncommitted is committed there ("Work in progress on “…”, handed off to a side
+    conversation"), and the side conversation gets a worktree of its own that starts at that commit, on
+    `side/<title>-<id>`, merging into the parent's base (`Sessions.create`'s `startAt`).
+  - In the **project folder** (or a folder without git): the same folder, where the unfinished edits are.
+- **What it starts with:** a copy of this conversation's active branch, cut before the answer that called
+  `side_handoff` (that call has no result yet): pi's own `createBranchedSession`, then `SessionManager.forkFrom` into
+  the side conversation's folder (`BuildRuntime.copyFor`, `Sessions.copyHistory`, with its attachments and a chat's
+  files). Then its first message: carry on with the title, leave the new subject alone, and what's left.
+  `side.how` is `handoff` (protocol, and the generated Swift).
+- **This conversation answers you.** When your message is still queued, the tool's result ends the turn (pi's
+  `terminate`) and your message comes next; when you steered it in, the model is told to answer it now. The side
+  conversation reports back with a `[Side]` note as any other does.
+- **`context: "copy"` for `side_start` too** (§4, left from SD1): the same copy, then the brief, while the
+  conversation is under 30k tokens; above that it starts fresh, with `read_conversation` as before.
+- **The app:** "Moving this to a side conversation · *title*" while the call runs, then "Moved to a side conversation ·
+  *title* · *where it stands*", the side's live line with Merge · Discard when its branch waits
+  (`SideLines.sideHandedOff`). It stays out of folded steps.
+- **Tests:** `side.test.ts`: a queued message quoted on the next tool result, the hand-off in the same folder with the
+  copy cut before the call, the answer to your message right after; in a worktree, the commit and the side's worktree
+  from it with the same base; refused with no words of yours during the turn; `side_start` with `copy`; the rule by
+  setting. `SideLinesTests`: the moved line.
+- **Not yet:**
+  - The replay set (§12) has no mid-turn cases: how often a real model hands off, and wrongly, isn't measured. The
+    owner's own mid-task messages are the cases to add.
+  - Background commands the parent started (05 §9 TM4) stay with the parent; the side conversation isn't told about
+    them.
+  - The parent's worktree keeps the work-in-progress commit on its own branch, so merging both brings it once (it's
+    the same commit). Nothing takes it back off the parent's branch.
 

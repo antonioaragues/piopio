@@ -15021,6 +15021,10 @@
 								{
 									"type": "string",
 									"const": "proposed"
+								},
+								{
+									"type": "string",
+									"const": "handoff"
 								}
 							]
 						},
@@ -15057,7 +15061,7 @@
 						},
 						"from": {
 							"type": "string",
-							"description": "The tool call that started it (side_start, an offer's or a proposal's), for its line in the parent's transcript"
+							"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
 						}
 					}
 				},
@@ -25236,6 +25240,10 @@
 											{
 												"type": "string",
 												"const": "proposed"
+											},
+											{
+												"type": "string",
+												"const": "handoff"
 											}
 										]
 									},
@@ -25272,7 +25280,7 @@
 									},
 									"from": {
 										"type": "string",
-										"description": "The tool call that started it (side_start, an offer's or a proposal's), for its line in the parent's transcript"
+										"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
 									}
 								}
 							},
@@ -26173,6 +26181,10 @@
 											{
 												"type": "string",
 												"const": "proposed"
+											},
+											{
+												"type": "string",
+												"const": "handoff"
 											}
 										]
 									},
@@ -26209,7 +26221,7 @@
 									},
 									"from": {
 										"type": "string",
-										"description": "The tool call that started it (side_start, an offer's or a proposal's), for its line in the parent's transcript"
+										"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
 									}
 								}
 							},
@@ -61803,6 +61815,10 @@
 											{
 												"type": "string",
 												"const": "proposed"
+											},
+											{
+												"type": "string",
+												"const": "handoff"
 											}
 										]
 									},
@@ -61839,7 +61855,7 @@
 									},
 									"from": {
 										"type": "string",
-										"description": "The tool call that started it (side_start, an offer's or a proposal's), for its line in the parent's transcript"
+										"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
 									}
 								}
 							},

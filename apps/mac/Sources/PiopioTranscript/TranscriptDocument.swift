@@ -441,7 +441,7 @@ public final class TranscriptDocument {
         for id in documentIDs {
             guard let item = items.last(where: { $0.id == id }) else { continue }
             switch item {
-            case .tool(let t) where t.tool == "side_start" || t.tool == "side_offer" || t.tool == "side_propose": replace(item)
+            case .tool(let t) where t.tool == "side_start" || t.tool == "side_handoff" || t.tool == "side_offer" || t.tool == "side_propose": replace(item)
             case .user(let u) where u.text.hasPrefix("[Side] "): replace(item)
             default: break
             }

@@ -24,7 +24,7 @@ import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
 import { approvalsExtension, checkpointsExtension, goalExtension, notifyExtension, planExtension, presentExtension, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
 import type { ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { CheckpointStore } from "../checkpoints.js";
@@ -38,7 +38,7 @@ import { skillSource } from "../tools/chat-resources.js";
 import type { WebOptions } from "../tools/web.js";
 import { buildPromptExtension } from "../tools/build-prompt.js";
 import { boardExtension, type BoardBridge } from "../work/extension.js";
-import { sideExtension, type SideBridge } from "../tools/side.js";
+import { NOTE_PREFIX, sideExtension, type SideBridge } from "../tools/side.js";
 import { automationsExtension, type PiopioAutomationsBridge } from "../automations/tools.js";
 import { consultExtension, type ConsultBridge } from "../consult.js";
 import { offersExtension, type OffersBridge } from "../offers.js";
@@ -773,6 +773,38 @@ export class BuildRuntime implements Runtime {
 	private async queue(input: Input, mode: "steer" | "followUp"): Promise<void> {
 		const [text, images] = typeof input === "string" ? [input, undefined] : [input.text, input.images];
 		await (mode === "steer" ? this.session.steer(text, images) : this.session.followUp(text, images));
+	}
+
+	/**
+	 * What the user sent while this turn runs and the model hasn't read yet, in order: their own words, not the notes
+	 * that come as messages (`[Side]`, `[Task]`…). A side conversation can take over the work for them (docs/spec/24 SD4).
+	 */
+	queuedWords(): string[] {
+		return [...this.session.getSteeringMessages(), ...this.session.getFollowUpMessages(), ...this.waiting.map(BuildRuntime.words)].filter((t) => !NOTE_PREFIX.test(t));
+	}
+
+	/**
+	 * A copy of this conversation's active branch as a pi session of its own in `cwd` (docs/spec/24 §4 `copy`), for a side
+	 * conversation that goes on from it. With `beforeCall`, the copy stops before the answer that made that call: the call
+	 * has no result yet, and the copy goes on from what came before it.
+	 */
+	copyFor(cwd: string, sessionDir: string | undefined, beforeCall?: string): string {
+		const file = this.session.sessionFile;
+		if (!file) throw new EngineError("INVALID", "This conversation isn't saved yet.");
+		const branch = this.session.sessionManager.getBranch();
+		const at = beforeCall ? branch.findIndex((e) => e.type === "message" && ((e as { message?: PiMessage }).message?.content as { type?: string; id?: string }[] | undefined)?.some?.((c) => c.type === "toolCall" && c.id === beforeCall)) : -1;
+		const leaf = at > 0 ? branch[at - 1] : at === 0 ? undefined : branch[branch.length - 1];
+		if (!leaf) throw new EngineError("INVALID", "There's nothing in this conversation to copy yet.");
+		// The active branch alone, next to this file (as Branch does), then moved to the new folder with pi's own fork.
+		const cut = SessionManager.open(file).createBranchedSession(leaf.id);
+		if (!cut) throw new EngineError("INVALID", "Couldn't copy the conversation.");
+		try {
+			const copy = SessionManager.forkFrom(cut, cwd, sessionDir).getSessionFile();
+			if (!copy) throw new EngineError("INVALID", "Couldn't copy the conversation.");
+			return copy;
+		} finally {
+			rmSync(cut, { force: true });
+		}
 	}
 
 	/** Messages sent during a compaction, in order; shown in the queue until it ends. */

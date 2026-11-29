@@ -10,14 +10,14 @@ import { randomUUID } from "node:crypto";
 import type { ApprovalMode, ContainerRef, ModelRef, WorkOn } from "@piopio/protocol";
 import type { Subagent } from "../custom-subagents.js";
 import { EngineError } from "../models.js";
-import { git as runGit, status as gitStatus } from "../git.js";
+import { commit as gitCommit, git as runGit, status as gitStatus } from "../git.js";
 import { BuildRuntime } from "../runtimes/build.js";
 import { innerOf } from "../runtimes/segments.js";
 import type { TaskResult } from "@piopio/pi-extensions";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Settings } from "../settings.js";
 import { AGENT_NAMES, runExternalAgent, type ExternalAgent } from "../external-agents.js";
-import type { SideBridge, SideLine } from "../tools/side.js";
+import { NOTE_PREFIX, type SideBridge, type SideLine } from "../tools/side.js";
 import type { WatchdogRule } from "../watchdog.js";
 import { progressLine } from "../progress-line.js";
 import type { CatalogEntry } from "./catalog-entry.js";
@@ -28,6 +28,8 @@ const MAX_SUBAGENTS = 3;
 /** Side conversations (docs/spec/24 §4–§5): at most this many of one parent run at once, and their notes wake it at most this many turns in a row without you. */
 const SIDE_MAX = 4;
 const WAKE_LIMIT = 5;
+/** `context: "copy"` (docs/spec/24 §4): past this many tokens in the parent, a side conversation starts fresh instead. */
+const COPY_MAX_TOKENS = 30_000;
 
 export interface ChildrenHost {
 	entry(ref: ContainerRef): CatalogEntry;
@@ -52,6 +54,8 @@ export interface ChildrenHost {
 	modelNamed(text: string, near?: ModelRef): Promise<ModelRef | undefined>;
 	projectNamed(name: string): { id: string; path: string } | undefined;
 	projectNames(): string[];
+	/** `child` goes on from a copy of `parent`'s active branch, cut before the answer that made `beforeCall` (docs/spec/24 §4). */
+	copyHistory(parent: CatalogEntry, child: CatalogEntry, beforeCall?: string): Promise<void>;
 }
 
 export class Children {
@@ -254,7 +258,14 @@ export class Children {
 	 * parent's model and permissions (never wider), in a worktree of its own when it will change files in a git project
 	 * (SC5, SC6). The brief is its first message; past SIDE_MAX running, it waits as queued.
 	 */
-	async startSide(parentRef: ContainerRef, input: { title?: string; brief: string; workOn?: "worktree" | "here"; project?: string }, how: NonNullable<CatalogEntry["side"]>["how"], from?: string): Promise<CatalogEntry> {
+	async startSide(
+		parentRef: ContainerRef,
+		input: { title?: string; brief: string; workOn?: "worktree" | "here"; project?: string; context?: "fresh" | "copy" },
+		how: NonNullable<CatalogEntry["side"]>["how"],
+		from?: string,
+		// A hand-off (SD4): the copy stops before the call that made it, and its worktree starts at the parent's work in progress.
+		handoff: { before?: string; startAt?: string } = {},
+	): Promise<CatalogEntry> {
 		const parent = this.host.entry(parentRef);
 		if ((parent.ref.kind !== "build" && parent.ref.kind !== "thread") || parent.parent || parent.helper) throw new EngineError("INVALID", "Only your own conversations start side conversations.");
 		const brief = input.brief.trim();
@@ -267,22 +278,56 @@ export class Children {
 		const folder = elsewhere ? elsewhere.path : parent.ref.kind === "build" ? (parent.projectPath ?? parent.cwd!) : undefined;
 		const mode = elsewhere ? this.host.modeAt(elsewhere.path, this.host.defaultMode(elsewhere.path)) : folder ? this.host.modeAt(folder, parent.approvalMode ?? this.host.defaultMode(folder)) : parent.approvalMode;
 		let workOn: WorkOn | undefined;
-		if (folder && input.workOn !== "here" && mode !== "read_only" && (await gitStatus(folder)).repo) {
-			const slug = title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "side";
-			workOn = { kind: "worktree", branch: `side/${slug}-${randomUUID().slice(0, 4)}` };
-		}
+		const slug = title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "side";
+		const branch = `side/${slug}-${randomUUID().slice(0, 4)}`;
+		// Its branch merges where the parent's would: the parent's base, though it starts at the parent's work in progress.
+		if (handoff.startAt && parent.worktree) workOn = { kind: "worktree", branch, base: parent.worktree.base };
+		else if (folder && input.workOn !== "here" && mode !== "read_only" && (await gitStatus(folder)).repo) workOn = { kind: "worktree", branch };
 		const running = this.sidesOf(parent.ref.id).filter((s) => s.side!.state === "working").length;
-		const ref = await this.host.create({ kind: elsewhere ? "build" : parent.ref.kind, ...(folder ? { cwd: folder } : {}), ...(parent.model ? { model: parent.model } : {}), ...(parent.thinking ? { thinking: parent.thinking } : {}), ...(mode ? { approvalMode: mode } : {}), ...(parent.profile && !elsewhere ? { profile: parent.profile } : {}), title, ...(workOn ? { workOn } : {}) });
+		const ref = await this.host.create({ kind: elsewhere ? "build" : parent.ref.kind, ...(folder ? { cwd: folder } : {}), ...(parent.model ? { model: parent.model } : {}), ...(parent.thinking ? { thinking: parent.thinking } : {}), ...(mode ? { approvalMode: mode } : {}), ...(parent.profile && !elsewhere ? { profile: parent.profile } : {}), title, ...(workOn ? { workOn } : {}), ...(handoff.startAt && workOn ? { startAt: handoff.startAt } : {}) });
 		const child = this.host.entry(ref);
 		child.side = { parent: { id: parent.ref.id, title: parent.title }, how, state: running >= SIDE_MAX ? "queued" : "working", ...(from ? { from } : {}) };
 		child.sideBy = "parent";
 		if (parent.toolsOff?.length && !elsewhere) child.toolsOff = [...parent.toolsOff];
-		const opening = `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
+		// A copy of this conversation first, then the brief (§4): always for a hand-off, which goes on with the work; for
+		// side_start's copy only while the conversation is short, so a long one doesn't fill the new one's context.
+		const tokens = input.context === "copy" && how !== "handoff" ? (await this.host.runtime(parent.ref)).snapshot().state.context?.tokens : undefined;
+		const copied = input.context === "copy" && !elsewhere && (how === "handoff" || (tokens ?? 0) <= COPY_MAX_TOKENS);
+		if (copied) await this.host.copyHistory(parent, child, handoff.before);
+		const opening = copied
+			? `${brief}\n\n(This is a side conversation that goes on from a copy of “${parent.title}” (${parent.ref.id}): what's above is that conversation so far. It works on its own from here and reports back there.)`
+			: `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
 		if (child.side.state === "queued") child.sideBrief = opening;
 		this.host.save();
 		this.host.changed(child);
 		if (child.side.state === "working") await this.childSubmit(child, opening);
 		return child;
+	}
+
+	/**
+	 * A hand-off (docs/spec/24 SD4): the user wrote about something else while this conversation worked, so the work in
+	 * progress moves to a side conversation that goes on from a copy of this one, and this one answers them. In a
+	 * worktree, what's uncommitted is committed first and the side conversation's worktree starts there; in the project
+	 * folder it works in the same folder, where the unfinished edits are.
+	 */
+	async handOff(parentRef: ContainerRef, callId: string, input: { title: string; remaining: string }, steered: boolean): Promise<{ text: string; endTurn: boolean }> {
+		const parent = this.host.entry(parentRef);
+		const inner = innerOf(await this.host.runtime(parentRef));
+		const queued = inner instanceof BuildRuntime ? inner.queuedWords() : [];
+		if (!steered && !queued.length) throw new EngineError("INVALID", "Hand off only for a message the user sent while you work, and there's none: carry on.");
+		const title = input.title.trim();
+		const remaining = input.remaining.trim();
+		if (!title || !remaining) throw new EngineError("INVALID", "Give the work in progress a title and say what's left of it.");
+		let startAt: string | undefined;
+		if (parent.worktree && !parent.worktree.finished && parent.cwd) {
+			if ((await runGit(parent.cwd, ["status", "--porcelain"])).trim()) await gitCommit(parent.cwd, `Work in progress on “${title}”, handed off to a side conversation`);
+			startAt = (await runGit(parent.cwd, ["rev-parse", "HEAD"])).trim();
+		}
+		const brief = `Carry on with “${title}”. It was handed off to you from “${parent.title}” when the user brought up something else there; that conversation answers it, so leave it alone here.\n\nWhat's left:\n${remaining}`;
+		const child = await this.startSide(parentRef, { title, brief, workOn: startAt ? "worktree" : "here", context: "copy" }, "handoff", callId, { before: callId, ...(startAt ? { startAt } : {}) });
+		const where = child.worktree ? ` on ${child.worktree.branch}${startAt ? `, from the work in progress committed at ${startAt.slice(0, 7)}` : ""}` : " in this folder";
+		const next = queued.length ? "End your turn now with one short line; the user's message comes to you next." : "Now answer the user's latest message.";
+		return { text: `Handed off to ${child.ref.id} “${child.title}”${where}. It goes on from a copy of this conversation and reports back here. ${next}`, endTurn: queued.length > 0 };
 	}
 
 	// ── Children: side conversations and subagents share one bridge (docs/spec/26 §7.1) ──
@@ -484,7 +529,7 @@ export class Children {
 	/** Whether the turn now running began with your own words (not a note, the board or a routine). */
 	private async yourTurn(entry: CatalogEntry): Promise<boolean> {
 		const user = [...(await this.host.runtime(entry.ref)).snapshot().items].reverse().find((i) => i.kind === "user");
-		return !!user && user.kind === "user" && !/^\[(Side|Task|Board|Routine|Automation|PR)\]/.test(user.text);
+		return !!user && user.kind === "user" && !NOTE_PREFIX.test(user.text);
 	}
 
 	/**
@@ -563,6 +608,11 @@ export class Children {
 				if (!entry.sideProposals?.some((p) => p.id === id)) throw new EngineError("NOT_FOUND", `No proposal ${id}.`);
 				this.dropProposal(entry, id);
 				return `Withdrew ${id}.`;
+			},
+			handoff: (callId, input, steered) => this.handOff(entry.ref, callId, input, steered),
+			queued: async () => {
+				const inner = innerOf(await this.host.runtime(entry.ref));
+				return inner instanceof BuildRuntime ? inner.queuedWords() : [];
 			},
 			start: async (input, callId) => {
 				// Only on the user's own words: a turn a note, the board or a routine started can't start one (§4).

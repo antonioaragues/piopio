@@ -145,7 +145,21 @@ export class Sessions {
 		modelNamed: async (text, near) => matchModel(text, await this.hub.listModels().catch(() => []), near?.provider),
 		projectNamed: (name) => this.projectNamed?.(name),
 		projectNames: () => this.projectNames?.() ?? [],
+		copyHistory: (parent, child, beforeCall) => this.copyHistory(parent, child, beforeCall),
 	});
+
+	/**
+	 * `child` goes on from a copy of `parent`'s active branch (side conversations' `copy`, docs/spec/24 §4): pi's own fork
+	 * into the child's folder, with the attachments, and a chat's files as Branch copies them.
+	 */
+	private async copyHistory(parent: CatalogEntry, child: CatalogEntry, beforeCall?: string): Promise<void> {
+		const inner = innerOf(await this.runtime(parent.ref));
+		if (!(inner instanceof BuildRuntime)) throw new EngineError("INVALID", "This conversation can't be copied.");
+		child.sessionFile = inner.copyFor(child.cwd!, child.ref.kind === "thread" ? this.paths.chatsDir : this.piOverrides.piSessionDir, beforeCall);
+		copyAttachments(this.paths.home, parent.ref.id, child.ref.id);
+		if (child.ref.kind === "thread" && parent.cwd && resolve(parent.cwd).startsWith(`${resolve(this.paths.scratchDir)}/`) && existsSync(parent.cwd)) cpSync(parent.cwd, child.cwd!, { recursive: true });
+		this.save();
+	}
 
 	/** Custom subagents a conversation at `place` can hand work to (roadmap PAR12): yours, and a trusted project's. */
 	subagentsAt(place: string): Subagent[] {
@@ -934,7 +948,8 @@ export class Sessions {
 		return entry;
 	}
 
-	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean }): Promise<ContainerRef> {
+	/** `startAt`: a worktree's first commit when it isn't its base's tip (a hand-off starts at the parent's work in progress, docs/spec/24 SD4). */
+	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean; startAt?: string }): Promise<ContainerRef> {
 		if (params.temporary && (params.kind !== "thread" || params.app)) throw new EngineError("INVALID", "Only a chat with no project can be temporary.");
 		if (params.kind === "build" && !params.cwd) throw new EngineError("INVALID", "Build sessions need a cwd.");
 		if (params.planMode && params.kind !== "build") throw new EngineError("INVALID", "Only folder conversations support Plan mode.");
@@ -950,7 +965,7 @@ export class Sessions {
 			} else {
 				const project = this.policy.projectFor(params.cwd!);
 				cwd = join(this.paths.home, "worktrees", project?.id ?? "other", ref.id);
-				await addWorktree(params.cwd!, cwd, params.workOn.branch, base);
+				await addWorktree(params.cwd!, cwd, params.workOn.branch, params.startAt ?? base);
 				worktree = { branch: params.workOn.branch, base };
 			}
 		}

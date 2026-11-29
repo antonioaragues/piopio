@@ -4463,7 +4463,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     }
     public struct Side: Codable, Sendable, Hashable {
         public enum How: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case asked, manual, offered, proposed
+            case asked, manual, offered, proposed, handoff
             public var description: String { rawValue }
         }
         public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -4474,7 +4474,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var how: How
         public var state: State
         public var line: String?
-        /// The tool call that started it (side_start, an offer's or a proposal's), for its line in the parent's transcript
+        /// The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript
         public var from: String?
         public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.from = from }
     }

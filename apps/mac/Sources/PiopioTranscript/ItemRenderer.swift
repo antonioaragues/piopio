@@ -146,6 +146,8 @@ nonisolated struct ItemRenderer: Sendable {
             return subagentRow(t)
         case .tool(let t) where t.tool == "side_start" && t.status != .error:
             return sideStarted(t)
+        case .tool(let t) where t.tool == "side_handoff" && t.status != .error:
+            return sideHandedOff(t)
         case .tool(let t) where t.tool == "side_offer" && t.status == .done:
             return sideOffer(t)
         case .tool(let t) where t.tool == "propose_learnings" && t.status == .done && !compact:
