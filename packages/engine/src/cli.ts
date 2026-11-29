@@ -1,0 +1,229 @@
+#!/usr/bin/env node
+/**
+ * piopio: Piopio from a script, a cron job or CI (roadmap PAR11), as `claude -p` and `codex exec` are. It's a client
+ * of the engine that the app uses, over the same socket, so a run has the same settings, sandbox, approvals and
+ * models, and shows up in the app afterwards like any other conversation. The first command of spec 41's CLI (MS4).
+ *
+ *   piopio ask "<prompt>" [--cwd <folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]
+ *
+ * - A Build conversation in `--cwd` (the current folder by default), in `--mode` (else the folder's own), on `--model`
+ *   (else the default). Its progress goes to stderr, its answer to stdout, and the exit code says how it ended:
+ *   0 done, 1 failed or stopped, 2 usage, 3 no engine.
+ * - Nobody is there to approve: a call that would ask is refused, with why on stderr, and the model hears that it was
+ *   a headless run. A question is answered "decide yourself and say what you assumed"; a plan is approved, and the
+ *   mode still decides what its steps may do.
+ * - `--json`: each batch of the conversation's events as a line of JSON on stdout, then a `result` line.
+ * - The engine runs as the app's background engine. When it isn't running, `piopio` starts the background engine if
+ *   it's set up (Settings › General › Keep Piopio running after you quit), and otherwise says to open Piopio.
+ * - Until spec 41's grants (MS0), it can do what any program you run can: talk to your engine.
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import { createConnection, type Socket } from "node:net";
+import { enginePaths } from "./paths.js";
+
+type Ref = { kind: string; id: string };
+type Prompt = { id: string; kind: string; title: string; detail?: string; reason?: string };
+type Item = { kind: string; id?: string; tool?: string; status?: string; args?: Record<string, unknown>; parts?: { type: string; text?: string }[]; error?: string };
+type Events = { subscriptionId: string; events: { type: string; item?: Item; state?: { status: string; prompts?: Prompt[] } }[] };
+
+const USAGE = `Usage: piopio ask "<prompt>" [--cwd <folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]`;
+const MODES: Record<string, string> = { "read-only": "read_only", ask: "ask", "auto-edit": "auto_edit", "full-auto": "full_auto" };
+
+/** Nobody is there to approve: what the model hears when a call needs the user. */
+export const HEADLESS_DENIAL = "Nobody is there to approve this: it's a headless run (piopio ask). Do without it, or say in your answer what the user should run or allow.";
+export const HEADLESS_ANSWER = "Nobody is there to answer: it's a headless run (piopio ask). Decide yourself, and say in your answer what you assumed.";
+
+export type AskOptions = { prompt: string; cwd: string; mode?: string; model?: { provider: string; id: string }; json: boolean };
+
+/** The command line, or why it's wrong. */
+export function parseArgs(argv: readonly string[], cwd = process.cwd()): AskOptions | { error: string } {
+	const [command, ...rest] = argv;
+	if (command !== "ask") return { error: command ? `Unknown command “${command}”.\n${USAGE}` : USAGE };
+	let prompt: string | undefined;
+	const options: Omit<AskOptions, "prompt"> = { cwd, json: false };
+	for (let i = 0; i < rest.length; i++) {
+		const arg = rest[i]!;
+		const value = () => {
+			const v = rest[++i];
+			if (v === undefined) throw new Error(`${arg} needs a value.`);
+			return v;
+		};
+		try {
+			if (arg === "--json") options.json = true;
+			else if (arg === "--cwd") options.cwd = value();
+			else if (arg === "--mode") {
+				const m = value();
+				if (!MODES[m]) return { error: `--mode is read-only, ask, auto-edit or full-auto, not “${m}”.` };
+				options.mode = MODES[m];
+			} else if (arg === "--model") {
+				const m = value();
+				const at = m.indexOf("/");
+				if (at <= 0 || at === m.length - 1) return { error: `--model is <provider>/<id>, like openrouter/anthropic/claude-sonnet-5.5.` };
+				options.model = { provider: m.slice(0, at), id: m.slice(at + 1) };
+			} else if (arg.startsWith("--")) return { error: `Unknown option ${arg}.\n${USAGE}` };
+			else if (prompt === undefined) prompt = arg;
+			else return { error: `One prompt, in quotes.\n${USAGE}` };
+		} catch (error) {
+			return { error: (error as Error).message };
+		}
+	}
+	if (!prompt?.trim()) return { error: USAGE };
+	return { prompt, ...options };
+}
+
+class Client {
+	private buf = "";
+	private id = 1;
+	private readonly waiters = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+	onEvents?: (n: Events) => void;
+
+	constructor(private readonly socket: Socket) {
+		socket.setEncoding("utf8");
+		socket.on("data", (d: string) => {
+			this.buf += d;
+			for (let i = this.buf.indexOf("\n"); i !== -1; i = this.buf.indexOf("\n")) {
+				const line = this.buf.slice(0, i);
+				this.buf = this.buf.slice(i + 1);
+				if (line) this.message(JSON.parse(line) as { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message: string } });
+			}
+		});
+		socket.on("close", () => {
+			for (const w of this.waiters.values()) w.reject(new Error("The engine closed the connection."));
+		});
+	}
+
+	static connect(path: string): Promise<Client> {
+		return new Promise((resolve, reject) => {
+			const s = createConnection(path, () => resolve(new Client(s)));
+			s.once("error", reject);
+		});
+	}
+
+	call<T>(method: string, params: unknown): Promise<T> {
+		const id = this.id++;
+		this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+		return new Promise((resolve, reject) => this.waiters.set(id, { resolve: resolve as (v: unknown) => void, reject }));
+	}
+
+	close(): void {
+		this.socket.end();
+	}
+
+	private message(m: { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message: string } }): void {
+		if (m.method === "session.events") this.onEvents?.(m.params as Events);
+		else if (m.method && m.id !== undefined) {
+			// The engine asks the app for things (secrets, the browser): this client has none of them.
+			this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "piopio ask doesn't serve this" } })}\n`);
+		} else if (m.id !== undefined) {
+			const w = this.waiters.get(m.id);
+			this.waiters.delete(m.id);
+			if (m.error) w?.reject(new Error(m.error.message));
+			else w?.resolve(m.result);
+		}
+	}
+}
+
+/** The engine, started by its background agent when it's set up and not running. */
+async function engine(paths: ReturnType<typeof enginePaths>, say: (line: string) => void, start: boolean): Promise<Client> {
+	const hello = async () => {
+		const client = await Client.connect(paths.socket);
+		await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "piopio-cli", protocolVersion: "1.0", services: [] });
+		return client;
+	};
+	try {
+		return await hello();
+	} catch {
+		// Only the app's own engine has a background agent to start: not another data folder's.
+		if (!start || process.platform !== "darwin" || process.env.PIOPIO_HOME) throw new Error("Piopio's engine isn't running.");
+		try {
+			execFileSync("/bin/launchctl", ["kickstart", `gui/${process.getuid?.() ?? 501}/app.piopio.engine`], { stdio: "ignore", timeout: 10_000 });
+		} catch {
+			throw new Error("Piopio's engine isn't running. Open Piopio, or turn on Keep Piopio running after you quit (Settings › General) so piopio can start it.");
+		}
+		say("Starting Piopio's engine…");
+		for (const end = Date.now() + 30_000; Date.now() < end; ) {
+			await new Promise((r) => setTimeout(r, 300));
+			try {
+				return await hello();
+			} catch {
+				// not up yet
+			}
+		}
+		throw new Error("Piopio's engine didn't start. Open Piopio to see why.");
+	}
+}
+
+/** One run: the exit code. */
+export async function ask(options: AskOptions, io: { out: (s: string) => void; err: (s: string) => void; home?: string } = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }): Promise<number> {
+	const say = (line: string) => io.err(`${line}\n`);
+	let client: Client;
+	try {
+		client = await engine(enginePaths(io.home), say, io.home === undefined);
+	} catch (error) {
+		say((error as Error).message);
+		return 3;
+	}
+	try {
+		const cwd = realpathSync(options.cwd);
+		const first = options.prompt.trim().split("\n")[0]!;
+		const { ref } = await client.call<{ ref: Ref }>("sessions.create", { kind: "build", cwd, title: first.length > 60 ? `${first.slice(0, 59)}…` : first, ...(options.mode ? { approvalMode: options.mode } : {}), ...(options.model ? { model: options.model } : {}) });
+		say(`Piopio · ${ref.id} in ${cwd}`);
+		const answered = new Set<string>();
+		const shown = new Set<string>();
+		let ran = false;
+		const done = new Promise<number>((resolve) => {
+			client.onEvents = (n) => {
+				if (options.json) io.out(`${JSON.stringify({ type: "events", events: n.events })}\n`);
+				for (const e of n.events) {
+					const item = e.item;
+					if (!options.json && item?.kind === "tool" && item.status === "running" && item.id && !shown.has(item.id)) {
+						shown.add(item.id);
+						const detail = String(item.args?.description ?? item.args?.command ?? item.args?.path ?? item.args?.query ?? "").split("\n")[0]!.slice(0, 100);
+						say(`· ${item.tool}${detail ? ` ${detail}` : ""}`);
+					}
+					if (e.type !== "state" || !e.state) continue;
+					if (e.state.status === "running") ran = true;
+					for (const p of e.state.prompts ?? []) {
+						if (answered.has(p.id)) continue;
+						answered.add(p.id);
+						const response = p.kind === "approval" ? { decision: "deny", text: HEADLESS_DENIAL } : p.kind === "plan" ? { decision: "allow" } : p.kind === "confirm" ? { confirmed: false } : { text: HEADLESS_ANSWER };
+						if (p.kind === "approval") say(`Refused (needs your OK): ${p.title}${p.detail ? `: ${p.detail.split("\n")[0]}` : ""}${p.reason ? ` (${p.reason})` : ""}`);
+						void client.call("sessions.respond", { ref, promptId: p.id, response }).catch(() => undefined);
+					}
+					if (e.state.status === "idle" && ran) resolve(0);
+				}
+			};
+		});
+		await client.call("sessions.subscribe", { ref });
+		const stop = () => void client.call("sessions.abort", { ref }).catch(() => undefined);
+		process.once("SIGINT", stop);
+		await client.call("sessions.submit", { ref, input: { text: options.prompt } });
+		await done;
+		process.off("SIGINT", stop);
+		const { items } = await client.call<{ items: Item[] }>("sessions.open", { ref });
+		const last = [...items].reverse().find((i) => i.kind === "assistant");
+		const text = last?.parts?.filter((p) => p.type === "text").map((p) => p.text ?? "").join("").trim() ?? "";
+		const status = last?.status === "error" ? "failed" : last?.status === "aborted" ? "stopped" : "done";
+		if (options.json) io.out(`${JSON.stringify({ type: "result", status, ref, text, ...(last?.error ? { error: last.error } : {}) })}\n`);
+		else {
+			if (text) io.out(`${text}\n`);
+			if (status !== "done") say(`It ${status}${last?.error ? `: ${last.error}` : "."}`);
+		}
+		return status === "done" ? 0 : 1;
+	} catch (error) {
+		say((error as Error).message);
+		return 1;
+	} finally {
+		client.close();
+	}
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${realpathSync(process.argv[1])}`).href) {
+	const parsed = parseArgs(process.argv.slice(2));
+	if ("error" in parsed) {
+		process.stderr.write(`${parsed.error}\n`);
+		process.exit(2);
+	}
+	process.exit(await ask(parsed));
+}

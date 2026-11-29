@@ -3,6 +3,7 @@
 #   scripts/bundle-engine.sh <Piopio.app> <version>
 #     Contents/Helpers/node            Node (scripts/fetch-node.sh)
 #     Contents/Resources/engine/…      the bundled engine (packages/engine/scripts/bundle.mjs), with cloud-worker/
+#     Contents/Resources/bin/piopio    the command line (roadmap PAR11): the bundled node running engine/cli.js
 # Signing happens afterwards: Xcode signs ad hoc, scripts/release.sh re-signs for distribution.
 set -euo pipefail
 app="${1:?usage: bundle-engine.sh <Piopio.app> <version>}"
@@ -25,3 +26,11 @@ PIOPIO_GOOGLE_CLIENT_SECRET="$PIOPIO_GOOGLE_CLIENT_SECRET" node "$root/packages/
 cp "$(dirname "$node")/../LICENSE" "$app/Contents/Resources/engine/NODE-LICENSE"
 mkdir -p "$app/Contents/Helpers"
 cp "$node" "$app/Contents/Helpers/node"
+# `piopio ask` (roadmap PAR11). A link to it anywhere on PATH works: it finds the app from where it really is.
+mkdir -p "$app/Contents/Resources/bin"
+cat > "$app/Contents/Resources/bin/piopio" <<'SH'
+#!/bin/sh
+here="$(dirname "$(/usr/bin/readlink -f "$0")")"
+exec "$here/../../Helpers/node" "$here/../engine/cli.js" "$@"
+SH
+chmod 755 "$app/Contents/Resources/bin/piopio"

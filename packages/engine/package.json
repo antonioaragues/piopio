@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "bin": {
-    "piopio-engine": "./dist/main.js"
+    "piopio-engine": "./dist/main.js",
+    "piopio": "./dist/cli.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

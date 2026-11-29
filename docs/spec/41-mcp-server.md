@@ -237,6 +237,16 @@ there until K2 and K7.
 It uses its own grant, made by the same sheet the first time, so a script is a client you can see and revoke like any
 other.
 
+**`piopio ask` built first** (roadmap PAR11, 2026-11-29; `packages/engine/src/cli.ts`): `piopio ask "…" [--cwd
+<folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]` runs a Build conversation in
+the folder and waits for it: progress on stderr, the answer on stdout, exit 0 when it's done (1 failed or stopped, 2
+usage, 3 no engine). Nobody is there to approve, so a call that would ask is refused (the model is told it was a
+headless run, and stderr says what was refused); a question is answered "decide yourself and say what you assumed";
+a plan is approved, and the mode still decides what its steps may do. `--json` writes the events and a result line.
+With the engine down it starts the background engine when that's set up. Until MS0's grants it has what any program
+you run has: your engine's socket and token. `--project`, `--wait` as an option, and `send`, `wait`, `read`, `list`
+come with MS4.
+
 ## 10. Under the hood
 
 - **The catalog (31 CA11):** tool definitions live once; `tool-server.ts` serves a conversation's subset

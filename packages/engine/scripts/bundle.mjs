@@ -6,6 +6,7 @@
 //
 //   <outDir>/package.json        {"type": "module"}, so node-worker.js loads as ESM
 //   <outDir>/main.js             the engine (run with the bundled node)
+//   <outDir>/cli.js              `piopio ask` (roadmap PAR11), run by Contents/Resources/bin/piopio
 //   <outDir>/node-worker.js      pi-durable's Photon image worker (resolved next to main.js)
 //   <outDir>/codemode-worker.js  pi's codemode script worker (resolved next to main.js)
 //   <outDir>/pi/                 pi-coding-agent's package.json, README, docs and examples (PI_PACKAGE_DIR)
@@ -68,6 +69,8 @@ const common = {
 };
 await build({ ...common, entryPoints: { main: join(engineDir, "dist/main.js") }, outdir: out });
 await build({ ...common, entryPoints: { "node-worker": join(piDurable, "dist/images/node-worker.js") }, outdir: out, define: {} });
+// piopio ask (roadmap PAR11): the command line, a client of the engine; Contents/Resources/bin/piopio runs it.
+await build({ ...common, banner: {}, entryPoints: { cli: join(engineDir, "dist/cli.js") }, outdir: out, define: {} });
 // The stdio bridge coding agents start to reach Piopio's tools (docs/spec/31 CA8), resolved next to main.js.
 await build({ ...common, banner: {}, entryPoints: { "mcp-bridge": join(engineDir, "dist/mcp-bridge.js") }, outdir: out, define: {} });
 // pi's codemode runs scripts in a worker it loads from a data: URL in bundled-Node mode (MCP tools are reached

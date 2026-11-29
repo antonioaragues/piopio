@@ -51,6 +51,14 @@ scripts/build-app.sh   # engine + Xcode project (XcodeGen) + Piopio.app (Debug);
   ```
 - **The scripted model**: `PIOPIO_FAUX=1` (also in the Xcode scheme) answers without any API key.
 - **Engine environment variables** are listed at the top of `packages/engine/src/main.ts`.
+- **The command line** (`piopio ask`, roadmap PAR11): a release build carries it at
+  `Piopio.app/Contents/Resources/bin/piopio`. Put a link to it on your PATH (no admin password needed):
+  ```bash
+  mkdir -p ~/.local/bin && ln -sf /Applications/Piopio.app/Contents/Resources/bin/piopio ~/.local/bin/piopio
+  ```
+  From the repository, `node packages/engine/dist/cli.js ask "…"` does the same. It talks to the running engine,
+  and starts the background engine when Keep Piopio running after you quit is on. There's no Settings button for
+  the link yet.
 
 ## 3. Signing development builds
 
