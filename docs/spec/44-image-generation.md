@@ -149,8 +149,11 @@ overwrite, three versions, four at most, an unknown price, `from` with a real an
 with no picture, which model, and the tool's text, details and per-turn cap. `ToolCardTests`: the price line.
 
 **Not yet**
-- **A real call** (IG0's live half): the aspect honoured by Nano Banana 2, and OpenRouter's `usage.cost` on its
-  answer. It needs your OpenRouter key from the app; no picture has been made yet.
+- **The first real picture** (the user, 2026-12-01, IG0's live half): "a cozy bakery counter in the morning light,
+  flat illustration, no text, 16:9" in a loose chat gave a 1376×768 PNG (16:9: `image_config.aspect_ratio` is
+  honoured), flat and with no text, in `~/Piopio/Images/`, and the card said "Nano Banana 2 · $0.07" (OpenRouter's
+  `usage.cost` read). **Seen wrong:** the file card shows a picture icon, not the picture. An edit with `from` is
+  still to try.
 - **IG2:** agents (and Telegram), automations' budgets.
 - **The card's grid,** Copy and Edit buttons (§4); Overview › Spend naming the kind "Images".
 
