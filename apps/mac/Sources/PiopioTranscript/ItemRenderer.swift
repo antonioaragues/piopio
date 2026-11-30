@@ -171,17 +171,21 @@ nonisolated struct ItemRenderer: Sendable {
             let title = t.args["title"]?.stringValue ?? file.name
             let model = VisualCardModel(itemId: t.id, key: "app:\(file.path)", title: title, html: "", root: root, appPath: file.path)
             return attachmentParagraph(VisualAttachment(model: model), spacing: 14)
+        case .tool(let t) where t.tool == "make_image" && (t.status == .running || t.status == .pendingApproval):
+            // While it works: the picture's space at the shape asked for, with the time (design A).
+            let count = t.args["count"].flatMap { if case .number(let n) = $0 { Int(n) } else { nil } } ?? 1
+            return attachmentParagraph(MadeImagesAttachment(model: MadeImagesModel(making: t.args["aspect"]?.stringValue, count: count, since: Self.date(t.at))), spacing: 14)
         case .tool(let t) where (t.tool == "present_files" || t.tool == "make_app" || t.tool == "make_image") && t.status == .done:
             // Files the agent handed over: a card per file that opens it (piopio-present). Pictures it made (docs/spec/44)
             // say first which model made them and what they cost.
             guard case .files(let files, let image)? = t.details, !files.isEmpty else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
             let out = NSMutableAttributedString()
-            if let image { out.append(note(Self.imageLine(image))) }
-            // The pictures themselves (docs/spec/44 §4), unless one is gone: then the file cards say which.
-            if t.tool == "make_image", let pictures = MadeImagesModel(files: files) {
-                out.append(attachmentParagraph(MadeImagesAttachment(model: pictures), spacing: 14))
-                return out
+            // The pictures themselves, with the model and price under them (docs/spec/44 §4, design A), unless one is
+            // gone: then the price line and the file cards, which say which.
+            if t.tool == "make_image", let pictures = MadeImagesModel(files: files, image: image) {
+                return attachmentParagraph(MadeImagesAttachment(model: pictures), spacing: 14)
             }
+            if let image { out.append(note(Self.imageLine(image))) }
             for file in files { out.append(attachmentParagraph(FileCardAttachment(model: FileCardModel(file: file, shownPath: Self.relative(file.path, root: root))), spacing: 8)) }
             return out
         case .tool(let t) where t.tool == "show_visual" && t.status != .error:
@@ -749,8 +753,7 @@ nonisolated struct ItemRenderer: Sendable {
     /// A grey line in the transcript (docs/design/grey 11h). Only something waiting on you gets the blue dot.
     /// "Nano Banana 2 · $0.04" over the pictures make_image made (docs/spec/44 IG9); a price it wasn't told isn't $0.
     static func imageLine(_ image: ToolDetails.Image) -> String {
-        guard let usd = image.costUsd else { return "\(image.model) · price not reported" }
-        return "\(image.model) · \(usd < 0.01 ? "under $0.01" : String(format: "$%.2f", usd))"
+        MadeImagesModel.line(image) ?? image.model
     }
 
     func note(_ text: String, dot: NSColor? = nil) -> NSAttributedString {

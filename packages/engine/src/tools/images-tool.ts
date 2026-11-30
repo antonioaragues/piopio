@@ -16,7 +16,8 @@ const DESCRIPTION = `Make a picture: an illustration, a photo-like image, a logo
 - prompt: full sentences: the subject, the style, the light, what's in the frame. Say "no text" unless text is wanted, and give the exact words when it is.
 - To change an image (yours, one the user attached, or one in the folder), pass its path in from and say only the change ("make the sky darker").
 - Don't call it again because a picture looks wrong: say what's wrong and change it with from.
-- Don't make pictures that pass for real photos of real people, or that copy a real brand's logo, unless the user says they're theirs.`;
+- Don't make pictures that pass for real photos of real people, or that copy a real brand's logo, unless the user says they're theirs.
+- The user sees the pictures in the conversation, with their price and a Show in Finder button: don't write their paths or file names in your answer, and don't describe them at length. A line on what you made, or what you'd change, is enough.`;
 
 const PARAMETERS = Type.Object({
 	prompt: Type.String({ description: "What to draw, or the change to make, in full sentences." }),
@@ -48,7 +49,7 @@ export function imagesExtension(bridge: ImagesBridge): ExtensionFactory {
 						const r = await bridge.make({ prompt: params.prompt, ...(params.aspect ? { aspect: params.aspect } : {}), ...(params.from?.length ? { from: params.from } : {}), count }, signal);
 						made += r.images.length;
 						const price = r.costUsd === undefined ? "Its price wasn't reported" : `It cost ${money(r.costUsd)}`;
-						const text = `Made ${r.images.length} image${r.images.length === 1 ? "" : "s"} with ${r.model.name}: ${r.images.map((i) => i.path).join(", ")}. ${price}.${r.text ? `\nThe model said: ${r.text}` : ""}`;
+						const text = `Made ${r.images.length} image${r.images.length === 1 ? "" : "s"} with ${r.model.name}: ${r.images.map((i) => i.path).join(", ")} (for from, to change them). ${price}. The user already sees ${r.images.length === 1 ? "it" : "them"}, with the price and Show in Finder: don't repeat paths or file names in your answer.${r.text ? `\nThe model said: ${r.text}` : ""}`;
 						return {
 							content: [{ type: "text", text }, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))],
 							details: { files: r.images.map((i) => ({ path: i.path, name: i.name, description: params.prompt.slice(0, 200) })), image: { model: r.model.name, ...(r.costUsd !== undefined ? { costUsd: r.costUsd } : {}) } },

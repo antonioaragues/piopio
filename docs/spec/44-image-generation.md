@@ -139,11 +139,17 @@ make_image({
 - **The Library** lists the pictures, with the prompt as their note.
 
 **App**
-- **The transcript:** "Making an image · *prompt*" while it runs, then "Nano Banana 2 · $0.04" (or "price not
-  reported") over the pictures themselves (2026-12-01, after the first real try showed a file card's icon): one
-  large at its own shape (at most 560 pt wide and 520 pt tall), two to four in a grid of two columns. A click opens
-  one in the viewer; drag it out; the menu has Open in Default App, Copy Image, Save a Copy… and Show in Finder. A
-  picture whose file is gone falls back to the file cards, which say so ([MadeImages.swift](../../apps/mac/Sources/PiopioTranscript/MadeImages.swift)).
+- **The transcript** (design A, chosen by the user 2026-12-01 over a quiet line with buttons on hover):
+  - **While it works:** the picture's space at the shape the call asked for (square without one), with a soft shimmer
+    and "Making an image · 0:08", so nothing jumps when the picture arrives.
+  - **Done:** the pictures themselves, one large at its own shape (at most 560 pt wide and 520 pt tall), two to four
+    in a grid of two columns. Under them, "Nano Banana 2 · $0.07" (or "price not reported") and three buttons for all
+    of them: Show in Finder, Copy, Save a copy… (several: into a folder you pick). A click opens a picture in the
+    viewer; drag it out; its menu has Open in Default App, Copy Image, Save a Copy… and Show in Finder. A picture
+    whose file is gone falls back to the price line and the file cards, which say so
+    ([MadeImages.swift](../../apps/mac/Sources/PiopioTranscript/MadeImages.swift)).
+  - **The answer doesn't repeat the path:** the tool's result and description tell the model the user already sees
+    the pictures with Show in Finder (the paths stay in the result, for `from`).
 - **Settings › Models › Images:** the connected providers' image models (`models.images`), Off, and what is sent.
 
 **Checked:** [images.test.ts](../../packages/engine/test/images.test.ts) with a runtime that calls the hook and the

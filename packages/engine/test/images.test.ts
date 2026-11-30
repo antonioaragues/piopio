@@ -107,7 +107,7 @@ test("the tool: the model sees the pictures and the price; at most eight a turn"
 	})({ on: (name: string, h: () => void) => (handlers[name] = h), registerTool: (t: never) => (registered = t) } as never);
 	handlers.agent_start!();
 	const first = await registered!.execute("c1", { prompt: "The sea", count: 4 });
-	expect(first.content[0]!.text).toBe("Made 4 images with Nano Banana 2: /p/images/sea-0.png, /p/images/sea-1.png, /p/images/sea-2.png, /p/images/sea-3.png. It cost $0.16.");
+	expect(first.content[0]!.text).toBe("Made 4 images with Nano Banana 2: /p/images/sea-0.png, /p/images/sea-1.png, /p/images/sea-2.png, /p/images/sea-3.png (for from, to change them). It cost $0.16. The user already sees them, with the price and Show in Finder: don't repeat paths or file names in your answer.");
 	expect(first.content.filter((c) => c.type === "image")).toHaveLength(4);
 	expect(first.details).toMatchObject({ files: [{ path: "/p/images/sea-0.png" }, {}, {}, {}], image: { model: "Nano Banana 2", costUsd: 0.16 } });
 	await registered!.execute("c2", { prompt: "The sea", count: 4 });

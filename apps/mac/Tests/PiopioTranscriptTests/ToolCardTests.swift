@@ -322,14 +322,21 @@ private func pngFile(width: Int, height: Int) -> String {
 @Test func madeImagesAreDrawnAsPicturesAtTheirShape() {
     // docs/spec/44 §4: one picture large at its own shape; two to four in a grid; a gone file falls back to the file card.
     let wide = pngFile(width: 1376, height: 768)
-    let one = MadeImagesModel(files: [PresentedFile(path: wide, name: "sea.png")])!
+    let one = MadeImagesModel(files: [PresentedFile(path: wide, name: "sea.png")], image: nil)!
     #expect(one.width(for: 800) == 560)
-    #expect(one.height(for: 800) == 313)
-    let tall = MadeImagesModel(files: [PresentedFile(path: pngFile(width: 768, height: 1376), name: "tall.png")])!
-    #expect(tall.height(for: 800) <= MadeImagesModel.maxHeight + 1)
-    let grid = MadeImagesModel(files: [PresentedFile(path: wide, name: "a.png"), PresentedFile(path: wide, name: "b.png"), PresentedFile(path: wide, name: "c.png")])!
-    #expect(grid.height(for: 800) == 2 * 154 + MadeImagesModel.gap)
-    #expect(MadeImagesModel(files: [PresentedFile(path: "/nowhere/gone.png", name: "gone.png")]) == nil)
+    // The picture at its shape, and the row under it (model, price, buttons).
+    #expect(one.height(for: 800) == 313 + MadeImagesModel.footer)
+    let tall = MadeImagesModel(files: [PresentedFile(path: pngFile(width: 768, height: 1376), name: "tall.png")], image: nil)!
+    #expect(tall.picturesHeight(for: 800) <= MadeImagesModel.maxHeight + 1)
+    let grid = MadeImagesModel(files: [PresentedFile(path: wide, name: "a.png"), PresentedFile(path: wide, name: "b.png"), PresentedFile(path: wide, name: "c.png")], image: nil)!
+    #expect(grid.height(for: 800) == 2 * 154 + MadeImagesModel.gap + MadeImagesModel.footer)
+    #expect(MadeImagesModel(files: [PresentedFile(path: "/nowhere/gone.png", name: "gone.png")], image: nil) == nil)
+    // While it works (design A): the space at the shape asked for, so nothing jumps when the picture arrives.
+    let making = MadeImagesModel(making: "16:9", count: 1, since: nil)
+    #expect(making.height(for: 800) == 315)
+    #expect(MadeImagesModel(making: nil, count: 2, since: nil).height(for: 800) == 520)
+    #expect(MakingImagePlaceholder.elapsed(from: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 72)) == "1:12")
+    #expect(MadeImagesModel.line(ToolDetails.Image(model: "Nano Banana 2", costUsd: 0.07)) == "Nano Banana 2 · $0.07")
 
     let made = TimelineItem.tool(ToolItem(id: "t1", at: "", callId: "c1", tool: "make_image", args: .object(["prompt": .string("The sea")]), status: .done,
                                           details: .files(files: [PresentedFile(path: wide, name: "sea.png")], image: ToolDetails.Image(model: "Nano Banana 2", costUsd: 0.07))))
@@ -340,5 +347,13 @@ private func pngFile(width: Int, height: Int) -> String {
         if value is FileCardAttachment { fileCards += 1 }
     }
     #expect(pictures == 1 && fileCards == 0)
-    #expect(drawn.string.contains("Nano Banana 2 · $0.07"))
+    // The price is in the card's own row now, not a line above it.
+    #expect(!drawn.string.contains("Nano Banana 2 · $0.07"))
+    let running = TimelineItem.tool(ToolItem(id: "t2", at: "2026-12-01T10:00:00Z", callId: "c2", tool: "make_image", args: .object(["prompt": .string("The sea"), "aspect": .string("16:9")]), status: .running))
+    var placeholders = 0
+    let shown = ItemRenderer().render(running)
+    shown.enumerateAttribute(.attachment, in: NSRange(location: 0, length: shown.length)) { value, _, _ in
+        if let a = value as? MadeImagesAttachment, case .making = a.model.content { placeholders += 1 }
+    }
+    #expect(placeholders == 1)
 }
