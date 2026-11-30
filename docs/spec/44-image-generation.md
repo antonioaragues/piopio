@@ -1,7 +1,7 @@
 # 44 · Image generation
 
 Status: draft 2026-11-30, from the launch plan's scope (§3, "Image generation: a short spec first: which providers,
-where the pictures live"; roadmap backlog D11). **Not confirmed:** every decision in §2 is proposed. Not built. IG4, IG7 and IG8 decided by the user 2026-11-30.
+where the pictures live"; roadmap backlog D11). **Confirmed by the user 2026-11-30:** IG4, IG6, IG7 and IG8 chosen by them, the rest as proposed. Not built.
 
 You ask for a picture ("a header image for the landing page, warm and flat", "make this photo's background white",
 "three logo ideas for the shop") and it appears in the conversation as a card, saved as a file you can open, drag out
@@ -32,7 +32,7 @@ or use. The same works for your agents and automations. It costs what the provid
 5. **No image provider.** When no connected provider has image models, the tool isn't offered. Asked for a picture,
    the model says Piopio can make images with an OpenRouter key, and that Settings › Models is where to add one.
 
-## 2. Decisions (proposed, not confirmed)
+## 2. Decisions (confirmed 2026-11-30)
 
 | # | Decision | Proposed | Alternative |
 |---|---|---|---|
@@ -41,7 +41,7 @@ or use. The same works for your agents and automations. It costs what the provid
 | IG3 | **Which providers at launch** | OpenRouter only, because it's what pi supports and what most users connect first. OpenAI's and Google's own APIs come when pi's catalog has them (asked upstream, not written here) | Write OpenAI Images and Gemini clients in Piopio now |
 | IG4 | **The default model** | **Decided (the user, 2026-11-30):** Gemini 3.1 Flash Image ("Nano Banana 2", `google/gemini-3.1-flash-image`): edits as well as generates, good with text in images, about $0.03–0.07 an image. **Settings › Models › Images**: the model, chosen from the connected providers' image models, or **Off** | GPT Image (better at precise layouts, $0.01–0.2 an image by quality); FLUX 2 (cheaper photo-like images, no text output) |
 | IG5 | **Where the data goes** | The prompt, and the images in `from`, go to the provider the user already set up (OpenRouter), as a chat message does. That's not a new destination, so it's on when an image model is available (the 2026-11-07 rule: use the provider the user configured). Settings says what is sent | Off until the user turns it on |
-| IG6 | **Local images** | Not at launch. After it: Draw Things' API server on this Mac (port 7860), found like Ollama and LM Studio, as a pi provider registered by a Piopio extension (pi lets an extension's model list include image models) | Draw Things, mflux or ComfyUI at launch |
+| IG6 | **Local images** | **Decided (the user, 2026-11-30):** not at launch. After it: Draw Things' API server on this Mac (port 7860), found like Ollama and LM Studio, as a pi provider registered by a Piopio extension (pi lets an extension's model list include image models) | Draw Things, mflux or ComfyUI at launch |
 | IG7 | **Where pictures are saved** | **Decided (the user, 2026-11-30):** a project conversation: `<project>/images/`, in the project like any file it makes (in git unless the project ignores it). A loose chat: `~/Piopio/Images/` (a chat's own folder goes when the chat does; as 35 AL8 does for apps). A temporary chat: its own folder (it goes with the chat). An agent: its folder (06 §14), with `note_file`. Named from the prompt, `.png` or what the provider returns | Always `~/Piopio/Images/`; always the conversation's attachments |
 | IG8 | **Asking first** | **Decided (the user, 2026-11-30):** it doesn't ask: like a web search, it's a paid request inside your conversation, shown with its price. Read only asks, since it writes a file. One call makes at most 4 images, and a turn at most 8 | Ask before every image; ask above a price |
 | IG9 | **Cost** | The card shows the price. The ledger records each call as kind `image` (conversation, project, agent or automation, provider, model, usd). When the provider reports no price, it's recorded as unknown, never $0 | Estimate per image from a table in Piopio |
@@ -110,7 +110,7 @@ make_image({
 1. ~~**Default model** (IG4)~~: Nano Banana 2 (the user, 2026-11-30).
 2. ~~**Where a project's pictures go** (IG7)~~: `<project>/images/` (the user, 2026-11-30).
 3. ~~**Ask before each image** (IG8)~~: no, the card shows the price (the user, 2026-11-30).
-4. **Local images** (IG6): after the launch, or needed for it?
+4. ~~**Local images** (IG6)~~: after the launch (the user, 2026-11-30).
 
 ## Sources
 
