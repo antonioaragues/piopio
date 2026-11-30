@@ -352,7 +352,8 @@ export class Library {
 		if (item.status !== "done") return [];
 		const base = { at: item.at, by: origin.by, origin: originOf(origin) };
 		// make_app hands over the app it wrote, as present_files does its files (docs/spec/35 §14).
-		if (item.tool === "present_files" || item.tool === "make_app") {
+		// make_image's pictures too (docs/spec/44 §1.4), with the prompt as their note.
+		if (item.tool === "present_files" || item.tool === "make_app" || item.tool === "make_image") {
 			const files = item.details?.type === "files" ? item.details.files : [];
 			return files.flatMap((f) => {
 				if ((f as { missing?: boolean }).missing || !f.path || !isAbsolute(f.path)) return [];

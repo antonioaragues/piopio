@@ -167,14 +167,16 @@ nonisolated struct ItemRenderer: Sendable {
             return NSAttributedString()
         case .tool(let t) where t.tool == "make_app" && t.status == .done && !compact:
             // The app it made, live, as a visual is (docs/spec/35 §17): its page with its data, Open and Pin.
-            guard case .files(let files)? = t.details, let file = files.first else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
+            guard case .files(let files, _)? = t.details, let file = files.first else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
             let title = t.args["title"]?.stringValue ?? file.name
             let model = VisualCardModel(itemId: t.id, key: "app:\(file.path)", title: title, html: "", root: root, appPath: file.path)
             return attachmentParagraph(VisualAttachment(model: model), spacing: 14)
-        case .tool(let t) where (t.tool == "present_files" || t.tool == "make_app") && t.status == .done:
-            // Files the agent handed over: a card per file that opens it (piopio-present).
-            guard case .files(let files)? = t.details, !files.isEmpty else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
+        case .tool(let t) where (t.tool == "present_files" || t.tool == "make_app" || t.tool == "make_image") && t.status == .done:
+            // Files the agent handed over: a card per file that opens it (piopio-present). Pictures it made (docs/spec/44)
+            // say first which model made them and what they cost.
+            guard case .files(let files, let image)? = t.details, !files.isEmpty else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
             let out = NSMutableAttributedString()
+            if let image { out.append(note(Self.imageLine(image))) }
             for file in files { out.append(attachmentParagraph(FileCardAttachment(model: FileCardModel(file: file, shownPath: Self.relative(file.path, root: root))), spacing: 8)) }
             return out
         case .tool(let t) where t.tool == "show_visual" && t.status != .error:
@@ -740,6 +742,12 @@ nonisolated struct ItemRenderer: Sendable {
     }
 
     /// A grey line in the transcript (docs/design/grey 11h). Only something waiting on you gets the blue dot.
+    /// "Nano Banana 2 · $0.04" over the pictures make_image made (docs/spec/44 IG9); a price it wasn't told isn't $0.
+    static func imageLine(_ image: ToolDetails.Image) -> String {
+        guard let usd = image.costUsd else { return "\(image.model) · price not reported" }
+        return "\(image.model) · \(usd < 0.01 ? "under $0.01" : String(format: "$%.2f", usd))"
+    }
+
     func note(_ text: String, dot: NSColor? = nil) -> NSAttributedString {
         let m = NSMutableAttributedString()
         if let dot { m.append(NSAttributedString(string: "●  ", attributes: [.font: NSFont.systemFont(ofSize: 7), .foregroundColor: dot, .baselineOffset: 1.5])) }
@@ -891,6 +899,7 @@ nonisolated struct ItemRenderer: Sendable {
         case "task": "person.2"
         case "propose_plan": "list.number"
         case "present_files": "doc.richtext"
+        case "make_image": "photo"
         case "show_visual": "rectangle.3.group"
         case "search_conversations", "read_conversation": "bubble.left.and.text.bubble.right"
         case "update_goal": "flag.checkered"
@@ -943,6 +952,8 @@ nonisolated struct ItemRenderer: Sendable {
             return (running ? "Proposed a plan" : "Plan", t.args["summary"]?.stringValue ?? "")
         case "show_visual":
             return (running ? "Drawing a visual" : failed ? "Visual not shown" : "Visual", t.args["title"]?.stringValue ?? "")
+        case "make_image":
+            return (running ? "Making an image" : failed ? "No image made" : "Made an image", t.args["prompt"]?.stringValue ?? "")
         case "present_files":
             let names = t.args["files"]?.arrayValue?.compactMap { $0["path"]?.stringValue.map { ($0 as NSString).lastPathComponent } }.joined(separator: ", ") ?? ""
             return (running ? "Handing over files" : failed ? "Files not found" : "Files for you", names)

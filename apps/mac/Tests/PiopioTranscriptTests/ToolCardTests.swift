@@ -135,7 +135,7 @@ import Testing
                             .object(["path": .string("/p/out/report.pdf"), "name": .string("report.pdf"), "description": .string("The weekly report"), "size": .number(2048)]),
                             .object(["path": .string("/p/gone.csv"), "name": .string("gone.csv"), "missing": .bool(true)]),
                         ])])))
-    guard case .files(let files)? = item.details else { Issue.record("no files"); return }
+    guard case .files(let files, _)? = item.details else { Issue.record("no files"); return }
     #expect(files.map(\.name) == ["report.pdf", "gone.csv"])
     let card = ItemRenderer.fileCard(files[0], root: "/p")
     #expect(card.title == "report.pdf")
@@ -299,3 +299,14 @@ func sideOfferModel(_ text: NSAttributedString) -> SideOfferModel? {
     #expect(sections.map(\.0) == ["Testing"] && sections[0].1.count == 2)
     #expect(LearnCardModel(.card(callId: "c13", file: file, items: items)).height(width: 560) > LearnCardModel.rowHeight * 3)
 }
+
+@Test func aMadeImageSaysItsModelAndPrice() {
+    // docs/spec/44 IG9: the price OpenRouter charged, or that it wasn't reported (never $0).
+    #expect(ItemRenderer.imageLine(ToolDetails.Image(model: "Nano Banana 2", costUsd: 0.039)) == "Nano Banana 2 · $0.04")
+    #expect(ItemRenderer.imageLine(ToolDetails.Image(model: "FLUX.2 Pro", costUsd: nil)) == "FLUX.2 Pro · price not reported")
+    #expect(ItemRenderer.imageLine(ToolDetails.Image(model: "Tiny", costUsd: 0.002)) == "Tiny · under $0.01")
+    let made = TimelineItem.tool(ToolItem(id: "t1", at: "", callId: "c1", tool: "make_image", args: .object(["prompt": .string("The sea")]), status: .done,
+                                          details: .files(files: [PresentedFile(path: "/p/images/sea.png", name: "sea.png")], image: ToolDetails.Image(model: "Nano Banana 2", costUsd: 0.04))))
+    #expect(ItemRenderer().render(made).string.contains("Nano Banana 2 · $0.04"))
+}
+

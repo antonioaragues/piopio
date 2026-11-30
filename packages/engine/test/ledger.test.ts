@@ -289,3 +289,13 @@ test("a compaction's own request is counted once, seen live or read back from th
 	expect(ledger.spend({ range: "month" }, {}, now)).toMatchObject({ calls: 1 });
 	ledger.close();
 });
+
+// docs/spec/44 IG9: a picture is its own kind, with OpenRouter's price or none (never $0), under its conversation.
+test("pictures are their own kind of cost, and one with no price is unknown", () => {
+	const ledger = new UsageLedger();
+	ledger.resolve = (scope) => (scope === "t1" ? chat : undefined);
+	ledger.recordCost("image", "openrouter/google/gemini-3.1-flash-image", 0.039, "t1");
+	ledger.recordCost("image", "openrouter/black-forest-labs/flux.2-pro", undefined, "t1");
+	expect(ledger.costSummary("t1")).toMatchObject({ calls: 2, knownUsd: 0.039, unknownCalls: 1, breakdown: [{ kind: "image", calls: 2, knownUsd: 0.039, unknownCalls: 1 }] });
+	ledger.close();
+});

@@ -48,6 +48,7 @@ struct ModelsPane: View {
     @State private var detected: [EndpointsDetectResult.Found] = []
     @State private var picking: EngineController.ModelRole?
     @State private var onDevice: OnDeviceStatus?
+    @State private var imageModels: ModelsImagesResult?
     @AppStorage("dismissedLocalServers") private var dismissedRaw = ""
 
     private var connected: [ProviderInfo] { engine.providers.filter { !$0.isAgent && ($0.isConnected || $0.status == .connecting) } }
@@ -80,6 +81,7 @@ struct ModelsPane: View {
         .task {
             if engine.settings == nil { await engine.loadSettings() }
             onDevice = await engine.onDeviceStatus()
+            imageModels = await engine.imageModels()
         }
         .task {
             await engine.loadProviders()
@@ -160,7 +162,49 @@ struct ModelsPane: View {
                 }
                 .padding(.horizontal, 14).frame(minHeight: 54)
             }
+
+            // docs/spec/44 IG4: make_image's model, Nano Banana 2 unless you pick another, or Off.
+            CardTitle("Images").padding(.top, 22)
+            ListCard {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pictures you ask for in conversations").font(.system(size: 13))
+                        Text(imagesLine).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Menu {
+                        ForEach(imageModels?.models ?? []) { m in
+                            Button { setImages(.modelRef(ModelRef(provider: m.provider, id: m.id))) } label: {
+                                if chosenImageModel?.id == m.id && chosenImageModel?.provider == m.provider { Label(m.name, systemImage: "checkmark") } else { Text(m.name) }
+                            }
+                        }
+                        if !(imageModels?.models.isEmpty ?? true) { Divider() }
+                        Button { setImages(.off) } label: { if imagesOff { Label("Off", systemImage: "checkmark") } else { Text("Off") } }
+                    } label: { Text(imagesOff ? "Off" : imageModelName) }
+                        .menuStyle(.button).buttonStyle(SelectorStyle()).menuIndicator(.hidden).fixedSize()
+                }
+                .padding(.horizontal, 14).frame(minHeight: 54)
+            }
         }
+    }
+
+    private var imagesOff: Bool { if case .off? = engine.settings?.models?.images { true } else { false } }
+    private var chosenImageModel: ModelRef? {
+        if case .modelRef(let ref)? = engine.settings?.models?.images { return ref }
+        return imagesOff ? nil : imageModels?.defaultModel
+    }
+    private var imageModelName: String {
+        guard let ref = chosenImageModel else { return "None" }
+        return imageModels?.models.first { $0.provider == ref.provider && $0.id == ref.id }?.name ?? "Not available"
+    }
+    private var imagesLine: String {
+        if imagesOff { return "Off: conversations don't make pictures" }
+        if imageModels?.models.isEmpty ?? true { return "With an OpenRouter key (above), conversations can make and change pictures" }
+        return "Your prompt, and any image you ask to change, go to OpenRouter. Each picture shows what it cost"
+    }
+
+    private func setImages(_ choice: SettingsPatch.Models.Images) {
+        Task { await engine.updateSettings(SettingsPatch(models: .init(images: choice))) }
     }
 
     private var backgroundLine: String {

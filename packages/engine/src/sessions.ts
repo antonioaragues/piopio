@@ -29,6 +29,8 @@ import { codingBrowserExtension } from "./tools/browser-tools.js";
 import { codingConnectorsExtension } from "./connectors/extension.js";
 import { codingVisualsExtension } from "./tools/visuals.js";
 import { appConversationExtension, codingAppsExtension } from "./tools/apps-tool.js";
+import { imagesExtension, type ImagesBridge } from "./tools/images-tool.js";
+import { imageModel, makeImages } from "./images.js";
 import type { Apps, MakeContext } from "./apps.js";
 import { historySdkExtension } from "./tools/history.js";
 import { isCodingAgent } from "./coding-agents.js";
@@ -1293,6 +1295,26 @@ export class Sessions {
 		return { apps: { service, where } };
 	}
 
+	/**
+	 * make_image for a conversation (docs/spec/44): the model from Settings › Models › Images (Nano Banana 2 by default),
+	 * and where its pictures go (IG7): a project's folder (or its worktree) under images/, a temporary chat's own folder,
+	 * otherwise ~/Piopio/Images. Each request is in the ledger under the conversation.
+	 */
+	private imagesFor(entry: CatalogEntry): { images?: ImagesBridge } {
+		return {
+			images: {
+				make: async (request, signal) => {
+					const chosen = await imageModel(this.hub, this.chat?.settings.get().models?.images);
+					if ("off" in chosen) throw new EngineError("INVALID", chosen.off);
+					const cwd = entry.cwd && existsSync(entry.cwd) ? entry.cwd : this.scratch(entry.ref.id);
+					const project = this.policy.projectFor(entry.projectPath ?? cwd);
+					const folder = project ? join(cwd, "images") : entry.temporary ? cwd : join(this.paths.projectsRoot, "Images");
+					return makeImages(this.hub, chosen.ref, request, { cwd, folder, scope: entry.ref.id }, signal);
+				},
+			},
+		};
+	}
+
 	/** The check of visuals for a conversation or Build session, by the Mac app (docs/spec/25 §3.2). */
 	private visualsFor(ref: ContainerRef): { visuals?: VisualCheck } {
 		const app = this.agentHost?.app;
@@ -1796,6 +1818,7 @@ export class Sessions {
 			...this.browserFor(entry.ref),
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
+			...this.imagesFor(entry),
 			sandbox: () => this.chat?.settings.get().build?.sandbox !== false,
 			// Auto review on the session's own model (Settings › Approvals; off by default).
 			review: async (command, request) => {
@@ -1890,6 +1913,7 @@ export class Sessions {
 			...this.browserFor(entry.ref),
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
+			...this.imagesFor(entry),
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			// Side conversations (docs/spec/24), here or in one of your projects (SCQ5).
@@ -1992,6 +2016,7 @@ export class Sessions {
 			...(this.connectors ? [codingConnectorsExtension(this.connectors, (callId, signal) => (request) => decision(request, callId, signal, request.canAllowAlways), (id) => off().includes(`connector:${id}`))] : []),
 			codingVisualsExtension(visuals),
 			...(this.appsFor(entry).apps ? [codingAppsExtension(this.apps!, this.appsFor(entry).apps!.where, (callId, signal) => (request) => decision(request, callId, signal, false))] : []),
+			...(this.imagesFor(entry).images ? [imagesExtension(this.imagesFor(entry).images!)] : []),
 			...(history && !history.off() ? [historySdkExtension(history)] : []),
 			...(entry.ref.kind === "thread" && this.aboutMeReadOnly && !entry.temporary ? [this.aboutMeReadOnly] : []),
 			// A review on a coding agent reports its findings the same way (05-build "Review by an agent").

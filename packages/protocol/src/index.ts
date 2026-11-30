@@ -160,6 +160,8 @@ export const ToolDetails = named("ToolDetails", Type.Union([
 	Type.Object({
 		type: Type.Literal("files"),
 		files: Type.Array(Type.Object({ path: Type.String(), name: Type.String(), description: Type.Optional(Type.String()), size: Type.Optional(Type.Integer()), missing: Type.Optional(Type.Boolean()) })),
+		/** make_image's pictures (docs/spec/44): the model, and what they cost when the provider said. */
+		image: Type.Optional(Type.Object({ model: Type.String(), costUsd: Type.Optional(Type.Number()) })),
 	}),
 	/**
 	 * Earlier conversations a turn searched or read (docs/spec/14 M4): which ones it found, to open from the card, and
@@ -597,6 +599,8 @@ export const EngineSettings = named("EngineSettings", Type.Object({
 		Type.Object({
 			/** Titles, summaries, suggested replies, commit messages, learned facts. */
 			utility: Type.Optional(UtilityChoice),
+			/** make_image (docs/spec/44 IG4): this model, or "off". Unset: Nano Banana 2 when its provider is connected. */
+			images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])),
 		}),
 	),
 	chat: Type.Object({
@@ -1801,6 +1805,17 @@ export const methods = {
 	},
 	/** Checks a provider key without saving it (welcome, settings). */
 	/** Whether Apple's on-device model can run on this Mac now (07-shared §1.3), and why not. */
+	/**
+	 * Settings › Models › Images (docs/spec/44 IG4): the image models of the connected providers, the default (Nano Banana
+	 * 2), and the price per million tokens where the catalog has it (some are sold per image: their price shows after).
+	 */
+	"models.images": {
+		params: Type.Object({}),
+		result: Type.Object({
+			models: Type.Array(Type.Object({ provider: Type.String(), id: Type.String(), name: Type.String(), editsImages: Type.Boolean(), outputPerMillionUsd: Type.Optional(Type.Number()) })),
+			defaultModel: ModelRef,
+		}),
+	},
 	"models.onDevice": { params: Type.Object({}), result: Type.Object({ available: Type.Boolean(), reason: Type.Optional(Type.String()) }) },
 	"models.list": {
 		params: Type.Object({ refresh: Type.Optional(Type.Boolean()) }),
@@ -2151,7 +2166,7 @@ export const methods = {
 	},
 	"settings.get": { params: Type.Object({}), result: EngineSettings },
 	"settings.set": {
-		params: Type.Object({ models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
+		params: Type.Object({ models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice), images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
 		result: EngineSettings,
 	},
 	/** The "About me" memory and its history, newest first. */

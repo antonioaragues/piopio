@@ -5,10 +5,16 @@
  */
 import { type Params, type Result } from "@piopio/protocol";
 import type { Engine } from "../server.js";
+import { DEFAULT_IMAGE_MODEL, shortName } from "../images.js";
 import type { Handlers } from "./types.js";
 
 export function modelsHandlers(engine: Engine): Handlers<"models"> {
 	return {
+		"models.images": async (_params, _call) => {
+			const rt = await engine.hub.buildRuntime();
+			const models = (await rt.getAvailableOfType("image").catch(() => [])).map((m) => ({ provider: m.provider, id: m.id, name: shortName(m.name), editsImages: m.input.includes("image"), ...(m.cost?.output > 0 ? { outputPerMillionUsd: m.cost.output } : {}) }));
+			return { models: models.sort((a, b) => a.name.localeCompare(b.name)), defaultModel: DEFAULT_IMAGE_MODEL } satisfies Result<"models.images">;
+		},
 		"models.onDevice": async (_params, _call) => {
 			return (await engine.hub.onDevice.status()) satisfies Result<"models.onDevice">;
 		},

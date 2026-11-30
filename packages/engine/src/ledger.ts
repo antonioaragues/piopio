@@ -16,9 +16,9 @@ import { basename } from "node:path";
 import type { AssistantItem, Budget, ContainerRef, SpendGroup, SpendGroupBy, SpendItem, SpendRange, SpendResult, TimelineItem } from "@piopio/protocol";
 import { SQLITE_PRAGMAS } from "./requests.js";
 
-export type LedgerKind = "turn" | "utility" | "web_search" | "embedding";
+export type LedgerKind = "turn" | "utility" | "web_search" | "embedding" | "image";
 /** A request outside a conversation's turns, as the code that pays for it names it. */
-export type CostKind = "web_search" | "utility" | "embeddings";
+export type CostKind = "web_search" | "utility" | "embeddings" | "image";
 /** What Cost shows for one conversation or agent, or for all of them (`usage.extras`). */
 export type CostSummary = { scope: string; knownUsd: number; unknownCalls: number; calls: number; breakdown: { kind: string; calls: number; knownUsd: number; unknownCalls: number }[] };
 
@@ -291,7 +291,8 @@ export class UsageLedger {
 	/** A cost's row, under `id` (a generated one as it happens; tests give their own). */
 	recordExtra(row: { at: string; scope: string; kind: string; model: string; usd: number | null }, id = `extra#${row.at}#${Math.random().toString(36).slice(2, 10)}`): boolean {
 		const source = row.scope === "app" ? undefined : this.resolve(row.scope);
-		const kind: LedgerKind = row.kind === "web_search" ? "web_search" : row.kind === "embeddings" ? "embedding" : "utility";
+		// A picture (docs/spec/44 IG9) is its own kind, so Spend and Cost name it.
+		const kind: LedgerKind = row.kind === "web_search" ? "web_search" : row.kind === "embeddings" ? "embedding" : row.kind === "image" ? "image" : "utility";
 		// Web search goes through OpenRouter; utility models are "<provider>/<id>".
 		const provider = kind === "web_search" ? "openrouter" : row.model.includes("/") ? row.model.split("/")[0] : undefined;
 		return this.insert({

@@ -3,6 +3,7 @@ import { codingConnectorsExtension } from "../connectors/extension.js";
 import { codingBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
 import { codingVisualsExtension, type VisualCheck } from "../tools/visuals.js";
 import { codingAppsExtension } from "../tools/apps-tool.js";
+import { imagesExtension, type ImagesBridge } from "../tools/images-tool.js";
 import type { Apps, MakeContext } from "../apps.js";
 import { groupOf } from "../connectors/permissions.js";
 import type { ConnectorHub } from "../connectors/hub.js";
@@ -88,6 +89,8 @@ export type BuildOpenOptions = {
 	visuals?: VisualCheck;
 	/** make_app (docs/spec/35 §14): the apps service, and where this conversation is. */
 	apps?: { service: Apps; where: () => MakeContext };
+	/** make_image (docs/spec/44): pictures saved where this conversation is, priced in the ledger. */
+	images?: ImagesBridge;
 	/** Connected apps: their tools, asking through Build's approval prompt before a change. */
 	connectors?: ConnectorHub;
 	/** Connectors and MCP servers this session turned off ("connector:<id>", "mcp:<server>"). */
@@ -340,6 +343,7 @@ export class BuildRuntime implements Runtime {
 							}),
 						]
 					: []),
+				...(o.images ? [imagesExtension(o.images)] : []),
 				goalExtension(),
 				...(o.history && !o.history.off() ? [historySdkExtension(o.history)] : []),
 				...(o.learn ? [learnSdkExtension(o.learn)] : []),
@@ -1338,6 +1342,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		chatProfileExtension(o.hub, { ...o.webOptions, scope: o.ref.id }, () => false),
 		codingVisualsExtension(o.visuals),
 		...(o.apps ? [codingAppsExtension(o.apps.service, o.apps.where, (callId, signal) => (request) => card(callId, signal)({ ...request, always: "" }))] : []),
+		...(o.images ? [imagesExtension(o.images)] : []),
 		// Questions for the user get the question card, as in Build, not a form drawn with show_visual.
 		notifyExtension(notifyBridge(o, broker, runtime)),
 		...(o.connectors

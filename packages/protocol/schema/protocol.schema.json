@@ -597,6 +597,20 @@
 													}
 												}
 											}
+										},
+										"image": {
+											"type": "object",
+											"required": [
+												"model"
+											],
+											"properties": {
+												"model": {
+													"type": "string"
+												},
+												"costUsd": {
+													"type": "number"
+												}
+											}
 										}
 									}
 								},
@@ -1400,6 +1414,20 @@
 																"missing": {
 																	"type": "boolean"
 																}
+															}
+														}
+													},
+													"image": {
+														"type": "object",
+														"required": [
+															"model"
+														],
+														"properties": {
+															"model": {
+																"type": "string"
+															},
+															"costUsd": {
+																"type": "number"
 															}
 														}
 													}
@@ -3154,6 +3182,20 @@
 																	}
 																}
 															}
+														},
+														"image": {
+															"type": "object",
+															"required": [
+																"model"
+															],
+															"properties": {
+																"model": {
+																	"type": "string"
+																},
+																"costUsd": {
+																	"type": "number"
+																}
+															}
 														}
 													}
 												},
@@ -3957,6 +3999,20 @@
 																				"missing": {
 																					"type": "boolean"
 																				}
+																			}
+																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
 																			}
 																		}
 																	}
@@ -5260,6 +5316,20 @@
 																	}
 																}
 															}
+														},
+														"image": {
+															"type": "object",
+															"required": [
+																"model"
+															],
+															"properties": {
+																"model": {
+																	"type": "string"
+																},
+																"costUsd": {
+																	"type": "number"
+																}
+															}
 														}
 													}
 												},
@@ -6063,6 +6133,20 @@
 																				"missing": {
 																					"type": "boolean"
 																				}
+																			}
+																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
 																			}
 																		}
 																	}
@@ -7346,6 +7430,20 @@
 																	}
 																}
 															}
+														},
+														"image": {
+															"type": "object",
+															"required": [
+																"model"
+															],
+															"properties": {
+																"model": {
+																	"type": "string"
+																},
+																"costUsd": {
+																	"type": "number"
+																}
+															}
 														}
 													}
 												},
@@ -8149,6 +8247,20 @@
 																				"missing": {
 																					"type": "boolean"
 																				}
+																			}
+																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
 																			}
 																		}
 																	}
@@ -9959,6 +10071,20 @@
 																				}
 																			}
 																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
+																			}
+																		}
 																	}
 																}
 															},
@@ -10762,6 +10888,20 @@
 																							"missing": {
 																								"type": "boolean"
 																							}
+																						}
+																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
 																						}
 																					}
 																				}
@@ -12555,6 +12695,20 @@
 																}
 															}
 														}
+													},
+													"image": {
+														"type": "object",
+														"required": [
+															"model"
+														],
+														"properties": {
+															"model": {
+																"type": "string"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														}
 													}
 												}
 											},
@@ -13358,6 +13512,20 @@
 																			"missing": {
 																				"type": "boolean"
 																			}
+																		}
+																	}
+																},
+																"image": {
+																	"type": "object",
+																	"required": [
+																		"model"
+																	],
+																	"properties": {
+																		"model": {
+																			"type": "string"
+																		},
+																		"costUsd": {
+																			"type": "number"
 																		}
 																	}
 																}
@@ -15874,6 +16042,20 @@
 																				}
 																			}
 																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
+																			}
+																		}
 																	}
 																}
 															},
@@ -16677,6 +16859,20 @@
 																							"missing": {
 																								"type": "boolean"
 																							}
+																						}
+																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
 																						}
 																					}
 																				}
@@ -17980,6 +18176,20 @@
 																				}
 																			}
 																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
+																			}
+																		}
 																	}
 																}
 															},
@@ -18783,6 +18993,20 @@
 																							"missing": {
 																								"type": "boolean"
 																							}
+																						}
+																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
 																						}
 																					}
 																				}
@@ -20066,6 +20290,20 @@
 																				}
 																			}
 																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
+																			}
+																		}
 																	}
 																}
 															},
@@ -20869,6 +21107,20 @@
 																							"missing": {
 																								"type": "boolean"
 																							}
+																						}
+																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
 																						}
 																					}
 																				}
@@ -22679,6 +22931,20 @@
 																							}
 																						}
 																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
+																						}
+																					}
 																				}
 																			}
 																		},
@@ -23482,6 +23748,20 @@
 																										"missing": {
 																											"type": "boolean"
 																										}
+																									}
+																								}
+																							},
+																							"image": {
+																								"type": "object",
+																								"required": [
+																									"model"
+																								],
+																								"properties": {
+																									"model": {
+																										"type": "string"
+																									},
+																									"costUsd": {
+																										"type": "number"
 																									}
 																								}
 																							}
@@ -28428,6 +28708,20 @@
 																}
 															}
 														}
+													},
+													"image": {
+														"type": "object",
+														"required": [
+															"model"
+														],
+														"properties": {
+															"model": {
+																"type": "string"
+															},
+															"costUsd": {
+																"type": "number"
+															}
+														}
 													}
 												}
 											},
@@ -29231,6 +29525,20 @@
 																			"missing": {
 																				"type": "boolean"
 																			}
+																		}
+																	}
+																},
+																"image": {
+																	"type": "object",
+																	"required": [
+																		"model"
+																	],
+																	"properties": {
+																		"model": {
+																			"type": "string"
+																		},
+																		"costUsd": {
+																			"type": "number"
 																		}
 																	}
 																}
@@ -31073,6 +31381,20 @@
 																		}
 																	}
 																}
+															},
+															"image": {
+																"type": "object",
+																"required": [
+																	"model"
+																],
+																"properties": {
+																	"model": {
+																		"type": "string"
+																	},
+																	"costUsd": {
+																		"type": "number"
+																	}
+																}
 															}
 														}
 													},
@@ -31876,6 +32198,20 @@
 																					"missing": {
 																						"type": "boolean"
 																					}
+																				}
+																			}
+																		},
+																		"image": {
+																			"type": "object",
+																			"required": [
+																				"model"
+																			],
+																			"properties": {
+																				"model": {
+																					"type": "string"
+																				},
+																				"costUsd": {
+																					"type": "number"
 																				}
 																			}
 																		}
@@ -35605,6 +35941,64 @@
 				},
 				"totalUsd": {
 					"type": "number"
+				}
+			}
+		},
+		"models.images.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"models.images.result": {
+			"type": "object",
+			"required": [
+				"models",
+				"defaultModel"
+			],
+			"properties": {
+				"models": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"provider",
+							"id",
+							"name",
+							"editsImages"
+						],
+						"properties": {
+							"provider": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"editsImages": {
+								"type": "boolean"
+							},
+							"outputPerMillionUsd": {
+								"type": "number"
+							}
+						}
+					}
+				},
+				"defaultModel": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
 				}
 			}
 		},
@@ -40352,6 +40746,30 @@
 								}
 							],
 							"title": "UtilityChoice"
+						},
+						"images": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "off"
+								},
+								{
+									"type": "object",
+									"required": [
+										"provider",
+										"id"
+									],
+									"properties": {
+										"provider": {
+											"type": "string"
+										},
+										"id": {
+											"type": "string"
+										}
+									},
+									"title": "ModelRef"
+								}
+							]
 						}
 					}
 				},
@@ -40644,6 +41062,30 @@
 								}
 							],
 							"title": "UtilityChoice"
+						},
+						"images": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "off"
+								},
+								{
+									"type": "object",
+									"required": [
+										"provider",
+										"id"
+									],
+									"properties": {
+										"provider": {
+											"type": "string"
+										},
+										"id": {
+											"type": "string"
+										}
+									},
+									"title": "ModelRef"
+								}
+							]
 						}
 					}
 				},
@@ -40928,6 +41370,30 @@
 								}
 							],
 							"title": "UtilityChoice"
+						},
+						"images": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "off"
+								},
+								{
+									"type": "object",
+									"required": [
+										"provider",
+										"id"
+									],
+									"properties": {
+										"provider": {
+											"type": "string"
+										},
+										"id": {
+											"type": "string"
+										}
+									},
+									"title": "ModelRef"
+								}
+							]
 						}
 					}
 				},
@@ -53113,6 +53579,20 @@
 																				}
 																			}
 																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
+																			}
+																		}
 																	}
 																}
 															},
@@ -53916,6 +54396,20 @@
 																							"missing": {
 																								"type": "boolean"
 																							}
+																						}
+																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
 																						}
 																					}
 																				}
@@ -55219,6 +55713,20 @@
 																				}
 																			}
 																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
+																			}
+																		}
 																	}
 																}
 															},
@@ -56022,6 +56530,20 @@
 																							"missing": {
 																								"type": "boolean"
 																							}
+																						}
+																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
 																						}
 																					}
 																				}
@@ -57305,6 +57827,20 @@
 																				}
 																			}
 																		}
+																	},
+																	"image": {
+																		"type": "object",
+																		"required": [
+																			"model"
+																		],
+																		"properties": {
+																			"model": {
+																				"type": "string"
+																			},
+																			"costUsd": {
+																				"type": "number"
+																			}
+																		}
 																	}
 																}
 															},
@@ -58108,6 +58644,20 @@
 																							"missing": {
 																								"type": "boolean"
 																							}
+																						}
+																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
 																						}
 																					}
 																				}
@@ -59918,6 +60468,20 @@
 																							}
 																						}
 																					}
+																				},
+																				"image": {
+																					"type": "object",
+																					"required": [
+																						"model"
+																					],
+																					"properties": {
+																						"model": {
+																							"type": "string"
+																						},
+																						"costUsd": {
+																							"type": "number"
+																						}
+																					}
 																				}
 																			}
 																		},
@@ -60721,6 +61285,20 @@
 																										"missing": {
 																											"type": "boolean"
 																										}
+																									}
+																								}
+																							},
+																							"image": {
+																								"type": "object",
+																								"required": [
+																									"model"
+																								],
+																								"properties": {
+																									"model": {
+																										"type": "string"
+																									},
+																									"costUsd": {
+																										"type": "number"
 																									}
 																								}
 																							}

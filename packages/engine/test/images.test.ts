@@ -1,0 +1,117 @@
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, test, vi } from "vitest";
+import { DEFAULT_IMAGE_MODEL, imageModel, imageName, makeImages, readFrom, shortName } from "../src/images.js";
+import { imagesExtension } from "../src/tools/images-tool.js";
+
+// docs/spec/44 IG1: make_image on pi's generateImages. The runtime here is a stand-in that does what pi's does with the
+// options Piopio passes: the payload goes through onPayload, the request through the given fetch.
+
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d5a6b70000000049454e44ae426082", "hex");
+const NANO = { provider: "openrouter", id: "google/gemini-3.1-flash-image", name: "Google: Nano Banana 2 (Gemini 3.1 Flash Image)", input: ["image", "text"], cost: { input: 0.5, output: 3, cacheRead: 0, cacheWrite: 0 } };
+const FLUX = { provider: "openrouter", id: "black-forest-labs/flux.2-pro", name: "Black Forest Labs: FLUX.2 Pro", input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+
+afterEach(() => vi.unstubAllGlobals());
+
+function setup(answer: (payload: Record<string, unknown>) => { body: unknown; usage?: { cost?: number } }) {
+	const payloads: Record<string, unknown>[] = [];
+	const costs: { kind: string; model: string; usd: number | undefined; scope: string }[] = [];
+	vi.stubGlobal("fetch", async (_url: unknown, init?: { body?: string }) => {
+		const payload = JSON.parse(init?.body ?? "{}");
+		const { body } = answer(payload);
+		return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+	});
+	const rt = {
+		getAvailableOfType: async () => [NANO, FLUX],
+		getModelOfType: (_t: string, p: string, id: string) => [NANO, FLUX].find((m) => m.provider === p && m.id === id),
+		async generateImages(model: typeof NANO, ctx: { input: { type: string; text?: string; data?: string; mimeType?: string }[] }, options: { onPayload: (p: unknown) => unknown; fetch: typeof fetch }) {
+			const payload = (await options.onPayload({ model: model.id, messages: [{ role: "user", content: ctx.input }], modalities: ["image", "text"] })) as Record<string, unknown>;
+			payloads.push(payload);
+			const response = await options.fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", body: JSON.stringify(payload) });
+			const json = (await response.json()) as { choices: { message: { content?: string; images?: { image_url: { url: string } }[] } }[]; error?: string };
+			if (json.error) return { stopReason: "error", errorMessage: json.error, output: [] };
+			const m = json.choices[0]!.message;
+			const output = [...(m.content ? [{ type: "text", text: m.content }] : []), ...(m.images ?? []).map((i) => ({ type: "image", mimeType: i.image_url.url.slice(5, i.image_url.url.indexOf(";")), data: i.image_url.url.split(",")[1] }))];
+			return { stopReason: "stop", output, usage: { cost: { total: 0.0012 } } };
+		},
+	};
+	const hub = { buildRuntime: async () => rt, ensureCredential: async () => {}, ledger: { recordCost: (kind: string, model: string, usd: number | undefined, scope: string) => costs.push({ kind, model, usd, scope }) } } as never;
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-images-")));
+	return { hub, payloads, costs, folder };
+}
+
+const image = (cost?: number, text?: string) => ({ body: { choices: [{ message: { ...(text ? { content: text } : {}), images: [{ image_url: { url: `data:image/png;base64,${PNG.toString("base64")}` } }] } }], ...(cost !== undefined ? { usage: { cost } } : {}) } });
+
+test("a picture: the aspect and usage reach OpenRouter, it's saved named from the prompt, and its price is OpenRouter's", async () => {
+	const { hub, payloads, costs, folder } = setup(() => image(0.039));
+	const r = await makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "A flat, warm illustration of a bakery counter, morning light, no text", aspect: "16:9" }, { cwd: folder, folder: join(folder, "images"), scope: "ses_1" });
+	expect(payloads[0]).toMatchObject({ model: "google/gemini-3.1-flash-image", image_config: { aspect_ratio: "16:9" }, usage: { include: true } });
+	expect(r.images.map((i) => i.path)).toEqual([join(folder, "images", "flat-warm-illustration-bakery-counter.png")]);
+	expect(readFileSync(r.images[0]!.path)).toEqual(PNG);
+	expect(r).toMatchObject({ model: { name: "Nano Banana 2" }, costUsd: 0.039 });
+	expect(costs).toEqual([{ kind: "image", model: "openrouter/google/gemini-3.1-flash-image", usd: 0.039, scope: "ses_1" }]);
+	// The same prompt again doesn't overwrite it.
+	const again = await makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "A flat, warm illustration of a bakery counter, morning light, no text" }, { cwd: folder, folder: join(folder, "images"), scope: "ses_1" });
+	expect(again.images[0]!.name).toBe("flat-warm-illustration-bakery-counter-2.png");
+	expect(payloads[1]).not.toHaveProperty("image_config");
+});
+
+test("several versions in one call; a per-image model with no price from OpenRouter is unknown, never $0", async () => {
+	const { hub, costs, folder } = setup(() => image());
+	const r = await makeImages(hub, { provider: "openrouter", id: FLUX.id }, { prompt: "Three logo ideas for a shop", count: 3 }, { cwd: folder, folder, scope: "ses_2" });
+	expect(r.images.map((i) => i.name)).toEqual(["three-logo-ideas-for-shop.png", "three-logo-ideas-for-shop-2.png", "three-logo-ideas-for-shop-3.png"]);
+	expect(r.costUsd).toBeUndefined();
+	expect(costs.map((c) => c.usd)).toEqual([undefined, undefined, undefined]);
+	// Five is four: at most four a call.
+	expect((await makeImages(hub, { provider: "openrouter", id: FLUX.id }, { prompt: "x", count: 5 }, { cwd: folder, folder, scope: "s" })).images).toHaveLength(4);
+});
+
+test("changing an image: only real images in from go to the provider, read from the conversation's place", async () => {
+	const { hub, payloads, folder } = setup(() => image(0.04));
+	writeFileSync(join(folder, "photo.png"), PNG);
+	writeFileSync(join(folder, "notes.png"), "not really a picture");
+	await makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "Make the background white", from: ["photo.png"] }, { cwd: folder, folder, scope: "s" });
+	const content = (payloads[0]!.messages as { content: { type: string; data?: string; mimeType?: string }[] }[])[0]!.content;
+	expect(content.map((c) => c.type)).toEqual(["text", "image"]);
+	expect(content[1]).toMatchObject({ mimeType: "image/png", data: PNG.toString("base64") });
+	expect(() => readFrom(["notes.png"], folder)).toThrow(/isn't a PNG, JPEG, WebP or GIF/);
+	expect(() => readFrom(["gone.png"], folder)).toThrow(/There's no image at gone.png/);
+});
+
+test("the provider's refusal comes back as it is; an answer with no picture says what the model said", async () => {
+	const refuse = setup(() => ({ body: { error: "This model refused the prompt: it looks like a real person." } }));
+	await expect(makeImages(refuse.hub, DEFAULT_IMAGE_MODEL, { prompt: "x" }, { cwd: refuse.folder, folder: refuse.folder, scope: "s" })).rejects.toThrow("This model refused the prompt: it looks like a real person.");
+	const words = setup(() => ({ body: { choices: [{ message: { content: "I can't draw that." } }] } }));
+	await expect(makeImages(words.hub, DEFAULT_IMAGE_MODEL, { prompt: "x" }, { cwd: words.folder, folder: words.folder, scope: "s" })).rejects.toThrow("The model answered without an image: I can't draw that.");
+	expect(existsSync(join(words.folder, "x.png"))).toBe(false);
+});
+
+test("which model: Nano Banana 2 by default, the one Settings names, or why there's none", async () => {
+	const { hub } = setup(() => image());
+	expect(await imageModel(hub, undefined)).toEqual({ ref: DEFAULT_IMAGE_MODEL, name: "Nano Banana 2" });
+	expect(await imageModel(hub, { provider: "openrouter", id: FLUX.id })).toEqual({ ref: { provider: "openrouter", id: FLUX.id }, name: "FLUX.2 Pro" });
+	expect(await imageModel(hub, "off")).toEqual({ off: expect.stringContaining("off in Settings › Models › Images") });
+	expect(await imageModel(hub, { provider: "openai", id: "gpt-image-1" })).toEqual({ off: expect.stringContaining("isn't available now") });
+	const none = { buildRuntime: async () => ({ getAvailableOfType: async () => [] }) } as never;
+	expect(await imageModel(none, undefined)).toEqual({ off: expect.stringContaining("Piopio makes them with an OpenRouter key") });
+	expect(shortName("OpenAI: GPT-5 Image")).toBe("GPT-5 Image");
+	expect(imageName("Make me an image of the sea", "/nowhere", ".png")).toBe("sea.png");
+});
+
+test("the tool: the model sees the pictures and the price; at most eight a turn", async () => {
+	let registered: { execute: (...a: unknown[]) => Promise<{ content: { type: string; text?: string }[]; details: { files?: { path: string }[]; image?: unknown }; isError?: boolean }> } | undefined;
+	const handlers: Record<string, () => void> = {};
+	imagesExtension({
+		make: async (req) => ({ images: Array.from({ length: req.count ?? 1 }, (_, i) => ({ path: `/p/images/sea-${i}.png`, name: `sea-${i}.png`, mimeType: "image/png", data: PNG.toString("base64") })), model: { provider: "openrouter", id: "x", name: "Nano Banana 2" }, costUsd: 0.04 * (req.count ?? 1) }),
+	})({ on: (name: string, h: () => void) => (handlers[name] = h), registerTool: (t: never) => (registered = t) } as never);
+	handlers.agent_start!();
+	const first = await registered!.execute("c1", { prompt: "The sea", count: 4 });
+	expect(first.content[0]!.text).toBe("Made 4 images with Nano Banana 2: /p/images/sea-0.png, /p/images/sea-1.png, /p/images/sea-2.png, /p/images/sea-3.png. It cost $0.16.");
+	expect(first.content.filter((c) => c.type === "image")).toHaveLength(4);
+	expect(first.details).toMatchObject({ files: [{ path: "/p/images/sea-0.png" }, {}, {}, {}], image: { model: "Nano Banana 2", costUsd: 0.16 } });
+	await registered!.execute("c2", { prompt: "The sea", count: 4 });
+	expect(await registered!.execute("c3", { prompt: "More" })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("over 8 images in one turn") }] });
+	handlers.agent_start!();
+	expect((await registered!.execute("c4", { prompt: "More" })).isError).toBeUndefined();
+});

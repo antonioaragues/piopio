@@ -1349,6 +1349,11 @@ final class EngineController {
     }
 
     /// Whether Apple's on-device model can run now (Settings › Models, Memory).
+    /// Settings › Models › Images (docs/spec/44): the connected providers' image models, and the default.
+    func imageModels() async -> ModelsImagesResult? {
+        try? await client?.call("models.images", Empty(), as: ModelsImagesResult.self)
+    }
+
     func onDeviceStatus() async -> OnDeviceStatus? {
         try? await client?.call("models.onDevice", Empty(), as: OnDeviceStatus.self)
     }

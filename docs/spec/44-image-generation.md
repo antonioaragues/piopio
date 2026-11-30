@@ -1,7 +1,7 @@
 # 44 · Image generation
 
 Status: draft 2026-11-30, from the launch plan's scope (§3, "Image generation: a short spec first: which providers,
-where the pictures live"; roadmap backlog D11). **Confirmed by the user 2026-11-30:** IG4, IG6, IG7 and IG8 chosen by them, the rest as proposed. Not built.
+where the pictures live"; roadmap backlog D11). **Confirmed by the user 2026-11-30:** IG4, IG6, IG7 and IG8 chosen by them, the rest as proposed. **IG1 built 2026-12-01 (§9);** IG0's real calls and IG2 (agents) not yet.
 
 You ask for a picture ("a header image for the landing page, warm and flat", "make this photo's background white",
 "three logo ideas for the shop") and it appears in the conversation as a card, saved as a file you can open, drag out
@@ -111,6 +111,48 @@ make_image({
 2. ~~**Where a project's pictures go** (IG7)~~: `<project>/images/` (the user, 2026-11-30).
 3. ~~**Ask before each image** (IG8)~~: no, the card shows the price (the user, 2026-11-30).
 4. ~~**Local images** (IG6)~~: after the launch (the user, 2026-11-30).
+
+## 9. IG1 as built (2026-12-01)
+
+**Engine** ([images.ts](../../packages/engine/src/images.ts), [tools/images-tool.ts](../../packages/engine/src/tools/images-tool.ts))
+- **`make_image({ prompt, aspect?, from?, count? })`** in chats, Build sessions and conversations run by a coding
+  agent (through Piopio's tools). No image code of Piopio's own: pi's `ModelRuntime.generateImages` with the model
+  from `getModelOfType("image", …)`, after `ensureCredential`, as chat requests are.
+- **The model:** Settings › Models › Images (`models.images` in the settings: a model or `"off"`); unset, Nano Banana
+  2 (`google/gemini-3.1-flash-image`) when its provider is connected. With none, or Off, the tool answers why, and
+  where to change it (§1.5 asked for the tool not to be offered: it's offered and says so instead, one rule fewer).
+- **What IG0 settled from pi's code** (`pi-ai api/openrouter-images.js`):
+  - **Aspect:** pi builds the request and hands it to `onPayload`; Piopio adds `image_config.aspect_ratio` there.
+  - **Price:** pi prices from tokens only (`totalFromProvider: false`), so models sold per image come out at $0.
+    Piopio also asks OpenRouter for `usage: { include: true }` and reads `usage.cost` from the response through the
+    `fetch` it passes. That's what the card and the ledger show; with neither, the cost is unknown, never $0.
+  - **Several versions** are one request each (`count`, at most 4), run together.
+- **From:** paths in the conversation's place or absolute; only files whose first bytes are PNG, JPEG, WebP or GIF go
+  to the provider, at most 10 MB each.
+- **Saved** (IG7): a conversation in a project, `images/` in its folder (its worktree when it has one); a temporary
+  chat, its own folder; any other chat, `~/Piopio/Images/`. Named from the prompt's first words, never over a file.
+- **The result** gives the model the text ("Made 1 image with Nano Banana 2: …/images/sea.png. It cost $0.04.") and
+  the pictures, so it sees what it made; its details carry the files, the model and the price.
+- **Limits:** 4 a call, 8 a turn (then it says to show the user and ask). It doesn't ask first (IG8); Read only asks,
+  as for any tool that isn't a read.
+- **The ledger:** one row per request, kind `image`, under the conversation.
+- **The Library** lists the pictures, with the prompt as their note.
+
+**App**
+- **The transcript:** "Making an image · *prompt*" while it runs, then "Nano Banana 2 · $0.04" (or "price not
+  reported") over a file card per picture. Not yet the grid of §4.
+- **Settings › Models › Images:** the connected providers' image models (`models.images`), Off, and what is sent.
+
+**Checked:** [images.test.ts](../../packages/engine/test/images.test.ts) with a runtime that calls the hook and the
+fetch as pi does: the aspect and `usage` in the request, OpenRouter's cost read and recorded, names that don't
+overwrite, three versions, four at most, an unknown price, `from` with a real and a fake PNG, a refusal and an answer
+with no picture, which model, and the tool's text, details and per-turn cap. `ToolCardTests`: the price line.
+
+**Not yet**
+- **A real call** (IG0's live half): the aspect honoured by Nano Banana 2, and OpenRouter's `usage.cost` on its
+  answer. It needs your OpenRouter key from the app; no picture has been made yet.
+- **IG2:** agents (and Telegram), automations' budgets.
+- **The card's grid,** Copy and Edit buttons (§4); Overview › Spend naming the kind "Images".
 
 ## Sources
 

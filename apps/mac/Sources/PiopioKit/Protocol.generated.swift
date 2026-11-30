@@ -1917,9 +1917,30 @@ public struct EngineCapabilities: Codable, Sendable, Hashable {
 /// Engine-wide settings (07-shared §5, §7).
 public struct EngineSettings: Codable, Sendable, Hashable {
     public struct Models: Codable, Sendable, Hashable {
+        public enum Images: Codable, Sendable, Hashable {
+            case off
+            case modelRef(ModelRef)
+            public init(from decoder: Decoder) throws {
+                if let text = try? decoder.singleValueContainer().decode(String.self) {
+                    switch text {
+                    case "off": self = .off; return
+                    default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown value \(text)"))
+                    }
+                }
+                self = .modelRef(try ModelRef(from: decoder))
+            }
+            public func encode(to encoder: Encoder) throws {
+                switch self {
+                case .off: var c = encoder.singleValueContainer(); try c.encode("off")
+                case .modelRef(let v): try v.encode(to: encoder)
+                }
+            }
+        }
         /// Titles, summaries, suggested replies, commit messages, learned facts.
         public var utility: UtilityChoice?
-        public init(utility: UtilityChoice? = nil) { self.utility = utility }
+        /// make_image (docs/spec/44 IG4): this model, or "off". Unset: Nano Banana 2 when its provider is connected.
+        public var images: Images?
+        public init(utility: UtilityChoice? = nil, images: Images? = nil) { self.utility = utility; self.images = images }
     }
     public struct Chat: Codable, Sendable, Hashable {
         /// Before per-server choices: every global server that's on is used in chats too.
@@ -3306,6 +3327,25 @@ public struct ModelRef: Codable, Sendable, Hashable, Identifiable {
     public init(provider: String, id: String) { self.provider = provider; self.id = id }
 }
 
+/// The result of `models.images`.
+/// Checks a provider key without saving it (welcome, settings).
+/// Whether Apple's on-device model can run on this Mac now (07-shared §1.3), and why not.
+/// Settings › Models › Images (docs/spec/44 IG4): the image models of the connected providers, the default (Nano Banana
+/// 2), and the price per million tokens where the catalog has it (some are sold per image: their price shows after).
+public struct ModelsImagesResult: Codable, Sendable, Hashable {
+    public struct Model: Codable, Sendable, Hashable, Identifiable {
+        public var provider: String
+        public var id: String
+        public var name: String
+        public var editsImages: Bool
+        public var outputPerMillionUsd: Double?
+        public init(provider: String, id: String, name: String, editsImages: Bool, outputPerMillionUsd: Double? = nil) { self.provider = provider; self.id = id; self.name = name; self.editsImages = editsImages; self.outputPerMillionUsd = outputPerMillionUsd }
+    }
+    public var models: [Model]
+    public var defaultModel: ModelRef
+    public init(models: [Model], defaultModel: ModelRef) { self.models = models; self.defaultModel = defaultModel }
+}
+
 /// The params of `models.list`.
 public struct ModelsListParams: Codable, Sendable, Hashable {
     public var refresh: Bool?
@@ -3335,8 +3375,6 @@ public struct NavigateResult: Codable, Sendable, Hashable {
 }
 
 /// The result of `models.onDevice`.
-/// Checks a provider key without saving it (welcome, settings).
-/// Whether Apple's on-device model can run on this Mac now (07-shared §1.3), and why not.
 public struct OnDeviceStatus: Codable, Sendable, Hashable {
     public var available: Bool
     public var reason: String?
@@ -4649,8 +4687,28 @@ public struct SetSiteParams: Codable, Sendable, Hashable {
 /// The params of `settings.set`.
 public struct SettingsPatch: Codable, Sendable, Hashable {
     public struct Models: Codable, Sendable, Hashable {
+        public enum Images: Codable, Sendable, Hashable {
+            case off
+            case modelRef(ModelRef)
+            public init(from decoder: Decoder) throws {
+                if let text = try? decoder.singleValueContainer().decode(String.self) {
+                    switch text {
+                    case "off": self = .off; return
+                    default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown value \(text)"))
+                    }
+                }
+                self = .modelRef(try ModelRef(from: decoder))
+            }
+            public func encode(to encoder: Encoder) throws {
+                switch self {
+                case .off: var c = encoder.singleValueContainer(); try c.encode("off")
+                case .modelRef(let v): try v.encode(to: encoder)
+                }
+            }
+        }
         public var utility: UtilityChoice?
-        public init(utility: UtilityChoice? = nil) { self.utility = utility }
+        public var images: Images?
+        public init(utility: UtilityChoice? = nil, images: Images? = nil) { self.utility = utility; self.images = images }
     }
     public struct Build: Codable, Sendable, Hashable {
         public var sandbox: Bool?
@@ -5356,6 +5414,11 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         case started, queued, done, error, stopped
         public var description: String { rawValue }
     }
+    public struct Image: Codable, Sendable, Hashable {
+        public var model: String
+        public var costUsd: Double?
+        public init(model: String, costUsd: Double? = nil) { self.model = model; self.costUsd = costUsd }
+    }
     public enum Outcome: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case approved, changes, unanswered
         public var description: String { rawValue }
@@ -5378,7 +5441,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     /// A subagent (piopio-subagents): its child session, once started, and the outcome.
     case task(sessionId: String? = nil, status: TaskStatus? = nil, costUsd: Double? = nil)
     /// Files the agent handed over (piopio-present): where they are, what they are, and which ones don't exist.
-    case files([PresentedFile])
+    case files(files: [PresentedFile], image: Image? = nil)
     /// Earlier conversations a turn searched or read (docs/spec/14 M4): which ones it found, to open from the card, and
     /// how many it couldn't see from this model (they ran only on models on this Mac).
     case conversations(conversations: [PastConversation], withheld: Int? = nil)
@@ -5392,7 +5455,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     case agent(agent: Agent, joined: Bool? = nil, status: AgentStatus? = nil)
     /// Piopio made or changed an automation (docs/spec/27 §4): its card, with Open in Automations and Undo.
     case automation(automation: AutomationSummary, changed: Bool? = nil)
-    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, value, items, sessionId, status, costUsd, files, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed }
+    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let tag = try c.decode(String.self, forKey: .type)
@@ -5403,7 +5466,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         case "json": self = .json(try c.decode(JSONValue.self, forKey: .value))
         case "todos": self = .todos(try c.decode([Todo].self, forKey: .items))
         case "task": self = .task(sessionId: try c.decodeIfPresent(String.self, forKey: .sessionId), status: try c.decodeIfPresent(TaskStatus.self, forKey: .status), costUsd: try c.decodeIfPresent(Double.self, forKey: .costUsd))
-        case "files": self = .files(try c.decode([PresentedFile].self, forKey: .files))
+        case "files": self = .files(files: try c.decode([PresentedFile].self, forKey: .files), image: try c.decodeIfPresent(Image.self, forKey: .image))
         case "conversations": self = .conversations(conversations: try c.decode([PastConversation].self, forKey: .conversations), withheld: try c.decodeIfPresent(Int.self, forKey: .withheld))
         case "learn": self = .learn(file: try c.decodeIfPresent(String.self, forKey: .file), items: try c.decode([LearnItem].self, forKey: .items))
         case "plan": self = .plan(summary: try c.decode(String.self, forKey: .summary), steps: try c.decode([String].self, forKey: .steps), files: try c.decodeIfPresent([String].self, forKey: .files), risks: try c.decodeIfPresent([String].self, forKey: .risks), outcome: try c.decodeIfPresent(Outcome.self, forKey: .outcome), edited: try c.decodeIfPresent(Bool.self, forKey: .edited), note: try c.decodeIfPresent(String.self, forKey: .note))
@@ -5420,7 +5483,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         case .json(let value): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("json", forKey: .type); try c.encode(value, forKey: .value)
         case .todos(let items): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("todos", forKey: .type); try c.encode(items, forKey: .items)
         case .task(let sessionId, let status, let costUsd): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("task", forKey: .type); try c.encodeIfPresent(sessionId, forKey: .sessionId); try c.encodeIfPresent(status, forKey: .status); try c.encodeIfPresent(costUsd, forKey: .costUsd)
-        case .files(let files): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("files", forKey: .type); try c.encode(files, forKey: .files)
+        case .files(let files, let image): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("files", forKey: .type); try c.encode(files, forKey: .files); try c.encodeIfPresent(image, forKey: .image)
         case .conversations(let conversations, let withheld): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("conversations", forKey: .type); try c.encode(conversations, forKey: .conversations); try c.encodeIfPresent(withheld, forKey: .withheld)
         case .learn(let file, let items): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("learn", forKey: .type); try c.encodeIfPresent(file, forKey: .file); try c.encode(items, forKey: .items)
         case .plan(let summary, let steps, let files, let risks, let outcome, let edited, let note): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("plan", forKey: .type); try c.encode(summary, forKey: .summary); try c.encode(steps, forKey: .steps); try c.encodeIfPresent(files, forKey: .files); try c.encodeIfPresent(risks, forKey: .risks); try c.encodeIfPresent(outcome, forKey: .outcome); try c.encodeIfPresent(edited, forKey: .edited); try c.encodeIfPresent(note, forKey: .note)
@@ -6008,6 +6071,7 @@ public enum ProtocolTypes {
         "memory.tools": MemoryToolsParams.self,
         "memory.update": MemoryUpdateParams.self,
         "memory.wipe": MemoryWipeParams.self,
+        "models.images": Empty.self,
         "models.list": ModelsListParams.self,
         "models.onDevice": Empty.self,
         "packages.install": PackageParams.self,
@@ -6237,6 +6301,7 @@ public enum ProtocolTypes {
         "memory.tools": MemoryToolsResult.self,
         "memory.update": Empty.self,
         "memory.wipe": MemoryCountResult.self,
+        "models.images": ModelsImagesResult.self,
         "models.list": ModelsListResult.self,
         "models.onDevice": OnDeviceStatus.self,
         "packages.install": Empty.self,
