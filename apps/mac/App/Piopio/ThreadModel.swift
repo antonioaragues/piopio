@@ -362,6 +362,10 @@ final class ThreadModel {
             draft = text.split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n") + "\n\n"
         case .remember(let text):
             Task { do { try await remember(text) } catch { report(error) } }
+        case .editImage(let path):
+            // A picture to change (docs/spec/44): attached, so the model sees it, and the request started.
+            do { composerAttachments.append(try AttachmentLoader.load(URL(fileURLWithPath: path))) } catch { report(error) }
+            draft = "Change this image: "
         case .restoreCheckpoint(let id):
             if case .checkpoint(let c) = document.item(id) { restoring = c }
         case .openSession(let id) where id.hasPrefix("run:"):

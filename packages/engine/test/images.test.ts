@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -75,6 +75,14 @@ test("changing an image: only real images in from go to the provider, read from 
 	const content = (payloads[0]!.messages as { content: { type: string; data?: string; mimeType?: string }[] }[])[0]!.content;
 	expect(content.map((c) => c.type)).toEqual(["text", "image"]);
 	expect(content[1]).toMatchObject({ mimeType: "image/png", data: PNG.toString("base64") });
+	// By its name alone: the conversation's folder, then its pictures' folder, then its attachments (a picture you attached).
+	mkdirSync(join(folder, "images"));
+	mkdirSync(join(folder, "attachments"));
+	writeFileSync(join(folder, "images", "sea.png"), PNG);
+	writeFileSync(join(folder, "attachments", "a1b2.png"), PNG);
+	const changed = await makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "Darker sky", from: ["sea.png", "a1b2.png"] }, { cwd: join(folder, "chat"), folder: join(folder, "images"), scope: "s", attachments: join(folder, "attachments") });
+	expect(changed.from).toEqual([join(folder, "images", "sea.png"), join(folder, "attachments", "a1b2.png")]);
+	await expect(makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "x", from: ["nope.png"] }, { cwd: folder, folder: join(folder, "images"), scope: "s" })).rejects.toThrow(/There's no image at nope.png/);
 	expect(() => readFrom(["notes.png"], folder)).toThrow(/isn't a PNG, JPEG, WebP or GIF/);
 	expect(() => readFrom(["gone.png"], folder)).toThrow(/There's no image at gone.png/);
 });

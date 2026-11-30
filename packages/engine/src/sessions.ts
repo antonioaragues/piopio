@@ -1309,7 +1309,7 @@ export class Sessions {
 					const cwd = entry.cwd && existsSync(entry.cwd) ? entry.cwd : this.scratch(entry.ref.id);
 					const project = this.policy.projectFor(entry.projectPath ?? cwd);
 					const folder = project ? join(cwd, "images") : entry.temporary ? cwd : join(this.paths.projectsRoot, "Images");
-					return makeImages(this.hub, chosen.ref, request, { cwd, folder, scope: entry.ref.id }, signal);
+					return makeImages(this.hub, chosen.ref, request, { cwd, folder, scope: entry.ref.id, attachments: attachmentsDir(this.paths.home, entry.ref.id) }, signal);
 				},
 			},
 		};

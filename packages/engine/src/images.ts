@@ -9,7 +9,8 @@
  *   never $0 (IG9). Each call is a ledger row of kind `image`.
  * - **Saved** in the conversation's place (IG7: `<project>/images/`, `~/Piopio/Images/`, a temporary chat's own folder),
  *   named from the prompt.
- * - **From:** images to change or use as reference, read from the conversation's place; only image files go.
+ * - **From:** images to change or use as reference: a path, or a name found in the conversation's folder, its pictures'
+ *   folder or its attachments (a picture you attached is its `stored` name). Only image files go.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
@@ -29,7 +30,7 @@ const MAX_FROM_BYTES = 10 * 1024 * 1024;
 
 export type ImageRequest = { prompt: string; aspect?: Aspect; from?: string[]; count?: number };
 export type MadeImage = { path: string; name: string; mimeType: string; data: string };
-export type ImageResult = { images: MadeImage[]; model: { provider: string; id: string; name: string }; costUsd?: number; text?: string };
+export type ImageResult = { images: MadeImage[]; model: { provider: string; id: string; name: string }; costUsd?: number; text?: string; from?: string[] };
 
 /** The image model to use now: the setting's, else Nano Banana 2; why not, when none is there. */
 export async function imageModel(hub: ModelHub, setting: ModelRef | "off" | undefined): Promise<{ ref: ModelRef; name: string } | { off: string }> {
@@ -59,16 +60,23 @@ function sniff(bytes: Buffer): string | undefined {
 	return undefined;
 }
 
-/** The images in `from`, read from the conversation's place (or absolute); throws with what's wrong. */
-export function readFrom(paths: readonly string[], cwd: string): { mimeType: string; data: string }[] {
+/** Where a `from` path is: absolute, or the first of `dirs` that has it. */
+export function findFrom(p: string, dirs: readonly string[]): string | undefined {
+	if (isAbsolute(p)) return existsSync(p) ? p : undefined;
+	return dirs.map((d) => resolve(d, p)).find((full) => existsSync(full) && statSync(full).isFile());
+}
+
+/** The images in `from`, found in `dirs` (or absolute); throws with what's wrong. */
+export function readFrom(paths: readonly string[], dirs: string | readonly string[]): { path: string; mimeType: string; data: string }[] {
+	const where = typeof dirs === "string" ? [dirs] : dirs;
 	return paths.map((p) => {
-		const full = isAbsolute(p) ? p : resolve(cwd, p);
-		if (!existsSync(full) || !statSync(full).isFile()) throw new EngineError("INVALID", `There's no image at ${p}.`);
+		const full = findFrom(p, where);
+		if (!full || !statSync(full).isFile()) throw new EngineError("INVALID", `There's no image at ${p}.`);
 		if (statSync(full).size > MAX_FROM_BYTES) throw new EngineError("INVALID", `${p} is over 10 MB.`);
 		const bytes = readFileSync(full);
 		const mimeType = sniff(bytes);
 		if (!mimeType) throw new EngineError("INVALID", `${p} isn't a PNG, JPEG, WebP or GIF image.`);
-		return { mimeType, data: bytes.toString("base64") };
+		return { path: full, mimeType, data: bytes.toString("base64") };
 	});
 }
 
@@ -95,14 +103,14 @@ export function imageName(prompt: string, folder: string, ext: string, taken: Se
  * Makes `count` images (one request each) and saves them in `folder`. Records each request in the ledger under
  * `scope`. Throws with the provider's words when nothing came back.
  */
-export async function makeImages(hub: ModelHub, model: ModelRef, request: ImageRequest, place: { cwd: string; folder: string; scope: string }, signal?: AbortSignal): Promise<ImageResult> {
+export async function makeImages(hub: ModelHub, model: ModelRef, request: ImageRequest, place: { cwd: string; folder: string; scope: string; attachments?: string }, signal?: AbortSignal): Promise<ImageResult> {
 	const rt = await hub.buildRuntime();
 	await hub.ensureCredential(model.provider);
 	const found = rt.getModelOfType("image", model.provider, model.id);
 	if (!found) throw new EngineError("INVALID", `Unknown image model ${model.provider}/${model.id}.`);
 	const count = Math.min(Math.max(1, Math.floor(request.count ?? 1)), MAX_PER_CALL);
-	const from = request.from?.length ? readFrom(request.from, place.cwd) : [];
-	const input = [{ type: "text" as const, text: request.prompt }, ...from.map((i) => ({ type: "image" as const, ...i }))];
+	const from = request.from?.length ? readFrom(request.from, [place.cwd, place.folder, ...(place.attachments ? [place.attachments] : [])]) : [];
+	const input = [{ type: "text" as const, text: request.prompt }, ...from.map((i) => ({ type: "image" as const, mimeType: i.mimeType, data: i.data }))];
 	const hasPricing = Object.values(found.cost ?? {}).some((v) => typeof v === "number" && v > 0);
 	const one = async () => {
 		let charged: number | undefined;
@@ -155,5 +163,6 @@ export async function makeImages(hub: ModelHub, model: ModelRef, request: ImageR
 		model: { provider: model.provider, id: model.id, name: shortName(found.name) },
 		...(costs.every((c) => typeof c === "number") ? { costUsd: costs.reduce<number>((s, c) => s + (c ?? 0), 0) } : {}),
 		...(texts.length ? { text: texts.join("\n").slice(0, 2000) } : {}),
+		...(from.length ? { from: from.map((f) => f.path) } : {}),
 	};
 }

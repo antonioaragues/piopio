@@ -5417,7 +5417,8 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     public struct Image: Codable, Sendable, Hashable {
         public var model: String
         public var costUsd: Double?
-        public init(model: String, costUsd: Double? = nil) { self.model = model; self.costUsd = costUsd }
+        public var from: [String]?
+        public init(model: String, costUsd: Double? = nil, from: [String]? = nil) { self.model = model; self.costUsd = costUsd; self.from = from }
     }
     public enum Outcome: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case approved, changes, unanswered

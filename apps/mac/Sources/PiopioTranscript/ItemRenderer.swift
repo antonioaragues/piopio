@@ -174,7 +174,8 @@ nonisolated struct ItemRenderer: Sendable {
         case .tool(let t) where t.tool == "make_image" && (t.status == .running || t.status == .pendingApproval):
             // While it works: the picture's space at the shape asked for, with the time (design A).
             let count = t.args["count"].flatMap { if case .number(let n) = $0 { Int(n) } else { nil } } ?? 1
-            return attachmentParagraph(MadeImagesAttachment(model: MadeImagesModel(making: t.args["aspect"]?.stringValue, count: count, since: Self.date(t.at))), spacing: 14)
+            let from = t.args["from"]?.arrayValue?.first?.stringValue.flatMap { Self.picturePath($0, root: root) }
+            return attachmentParagraph(MadeImagesAttachment(model: MadeImagesModel(making: t.args["aspect"]?.stringValue, count: count, since: Self.date(t.at), from: from)), spacing: 14)
         case .tool(let t) where (t.tool == "present_files" || t.tool == "make_app" || t.tool == "make_image") && t.status == .done:
             // Files the agent handed over: a card per file that opens it (piopio-present). Pictures it made (docs/spec/44)
             // say first which model made them and what they cost.
@@ -751,6 +752,14 @@ nonisolated struct ItemRenderer: Sendable {
     }
 
     /// A grey line in the transcript (docs/design/grey 11h). Only something waiting on you gets the blue dot.
+    /// A picture make_image is changing, as the call names it: a path, or a name in the project, its images/ or
+    /// ~/Piopio/Images (where the engine looks too, docs/spec/44). Nil when it isn't found (an attachment, say).
+    static func picturePath(_ named: String, root: String?) -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = named.hasPrefix("/") ? [named] : [root.map { "\($0)/\(named)" }, root.map { "\($0)/images/\(named)" }, "\(home)/Piopio/Images/\(named)"].compactMap { $0 }
+        return candidates.first { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+    }
+
     /// "Nano Banana 2 · $0.04" over the pictures make_image made (docs/spec/44 IG9); a price it wasn't told isn't $0.
     static func imageLine(_ image: ToolDetails.Image) -> String {
         MadeImagesModel.line(image) ?? image.model

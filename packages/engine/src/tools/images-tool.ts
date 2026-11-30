@@ -14,7 +14,7 @@ export type ImagesBridge = { make(request: ImageRequest, signal?: AbortSignal): 
 
 const DESCRIPTION = `Make a picture: an illustration, a photo-like image, a logo idea, an icon, a header, or a change to an existing image. It costs what the provider charges (shown to the user with the picture), so make what was asked, once.
 - prompt: full sentences: the subject, the style, the light, what's in the frame. Say "no text" unless text is wanted, and give the exact words when it is.
-- To change an image (yours, one the user attached, or one in the folder), pass its path in from and say only the change ("make the sky darker").
+- To change an image (one you made, one the user attached, or one in the folder), pass its path or its file name in from (an attached image: its stored name) and say only the change ("make the sky darker").
 - Don't call it again because a picture looks wrong: say what's wrong and change it with from.
 - Don't make pictures that pass for real photos of real people, or that copy a real brand's logo, unless the user says they're theirs.
 - The user sees the pictures in the conversation, with their price and a Show in Finder button: don't write their paths or file names in your answer, and don't describe them at length. A line on what you made, or what you'd change, is enough.`;
@@ -52,7 +52,7 @@ export function imagesExtension(bridge: ImagesBridge): ExtensionFactory {
 						const text = `Made ${r.images.length} image${r.images.length === 1 ? "" : "s"} with ${r.model.name}: ${r.images.map((i) => i.path).join(", ")} (for from, to change them). ${price}. The user already sees ${r.images.length === 1 ? "it" : "them"}, with the price and Show in Finder: don't repeat paths or file names in your answer.${r.text ? `\nThe model said: ${r.text}` : ""}`;
 						return {
 							content: [{ type: "text", text }, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))],
-							details: { files: r.images.map((i) => ({ path: i.path, name: i.name, description: params.prompt.slice(0, 200) })), image: { model: r.model.name, ...(r.costUsd !== undefined ? { costUsd: r.costUsd } : {}) } },
+							details: { files: r.images.map((i) => ({ path: i.path, name: i.name, description: params.prompt.slice(0, 200) })), image: { model: r.model.name, ...(r.costUsd !== undefined ? { costUsd: r.costUsd } : {}), ...(r.from?.length ? { from: r.from } : {}) } },
 						} as never;
 					} catch (error) {
 						return { content: [{ type: "text", text: (error as Error).message }], details: {}, isError: true } as never;

@@ -161,7 +161,7 @@ export const ToolDetails = named("ToolDetails", Type.Union([
 		type: Type.Literal("files"),
 		files: Type.Array(Type.Object({ path: Type.String(), name: Type.String(), description: Type.Optional(Type.String()), size: Type.Optional(Type.Integer()), missing: Type.Optional(Type.Boolean()) })),
 		/** make_image's pictures (docs/spec/44): the model, and what they cost when the provider said. */
-		image: Type.Optional(Type.Object({ model: Type.String(), costUsd: Type.Optional(Type.Number()) })),
+		image: Type.Optional(Type.Object({ model: Type.String(), costUsd: Type.Optional(Type.Number()), from: Type.Optional(Type.Array(Type.String({ description: "The images it changed or started from, absolute" }))) })),
 	}),
 	/**
 	 * Earlier conversations a turn searched or read (docs/spec/14 M4): which ones it found, to open from the card, and

@@ -35,6 +35,8 @@ public enum TranscriptAction: Equatable, Sendable {
     case plan(callId: String, answer: PlanAnswer)
     /// Select and ask: the selected text goes to the composer as a quote, above what you're writing.
     case quote(text: String)
+    /// A picture make_image made, into the composer to change it (docs/spec/44): attached, with "Change this image: ".
+    case editImage(path: String)
     /// Remember this: a fact to save to memory (About me in chats, the agent's memory of the person in agents).
     case remember(text: String)
     /// Copies a code block.
@@ -91,6 +93,7 @@ public enum TranscriptAction: Equatable, Sendable {
         case .allowAlways(let id): c.host = "allow-always"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         case .plan(let id, let answer): c.host = "plan"; c.queryItems = [URLQueryItem(name: "call", value: id), URLQueryItem(name: "answer", value: answer.rawValue)]
         case .quote(let text): c.host = "quote"; c.queryItems = [URLQueryItem(name: "text", value: text)]
+        case .editImage(let path): c.host = "edit-image"; c.queryItems = [URLQueryItem(name: "path", value: path)]
         case .remember(let text): c.host = "remember"; c.queryItems = [URLQueryItem(name: "text", value: text)]
         case .copyText(let text): c.host = "copy-text"; c.queryItems = [URLQueryItem(name: "text", value: text)]
         case .continueAnswer: c.host = "continue-answer"
@@ -134,6 +137,7 @@ public enum TranscriptAction: Equatable, Sendable {
         case "allow-always": guard let id = q("id") else { return nil }; self = .allowAlways(approvalId: id)
         case "plan": guard let id = q("call"), let answer = q("answer").flatMap(PlanAnswer.init(rawValue:)) else { return nil }; self = .plan(callId: id, answer: answer)
         case "quote": guard let text = q("text") else { return nil }; self = .quote(text: text)
+        case "edit-image": guard let path = q("path") else { return nil }; self = .editImage(path: path)
         case "remember": guard let text = q("text") else { return nil }; self = .remember(text: text)
         case "copy-text": guard let text = q("text") else { return nil }; self = .copyText(text)
         case "continue-answer": self = .continueAnswer

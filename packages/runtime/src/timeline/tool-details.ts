@@ -90,8 +90,9 @@ export function endDetails(tool: string, args: unknown, result: PiToolResult | u
 	}
 	if (tool === "present_files" || tool === "make_app" || tool === "make_image") {
 		// The engine's view: absolute paths, sizes and which files were missing (persisted with the result); a picture's model and price.
-		const d = result?.details as { files?: unknown; image?: { model?: unknown; costUsd?: unknown } } | undefined;
-		const image = typeof d?.image?.model === "string" ? { model: d.image.model, ...(typeof d.image.costUsd === "number" ? { costUsd: d.image.costUsd } : {}) } : undefined;
+		const d = result?.details as { files?: unknown; image?: { model?: unknown; costUsd?: unknown; from?: unknown } } | undefined;
+		const from = Array.isArray(d?.image?.from) ? d.image.from.filter((f): f is string => typeof f === "string") : [];
+		const image = typeof d?.image?.model === "string" ? { model: d.image.model, ...(typeof d.image.costUsd === "number" ? { costUsd: d.image.costUsd } : {}), ...(from.length ? { from } : {}) } : undefined;
 		return Array.isArray(d?.files) ? { type: "files", files: d.files as Extract<ToolDetails, { type: "files" }>["files"], ...(image ? { image } : {}) } : start;
 	}
 	if (tool === "edit" && start.type === "diff") {

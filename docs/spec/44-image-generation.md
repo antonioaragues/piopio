@@ -148,6 +148,14 @@ make_image({
     viewer; drag it out; its menu has Open in Default App, Copy Image, Save a Copy… and Show in Finder. A picture
     whose file is gone falls back to the price line and the file cards, which say so
     ([MadeImages.swift](../../apps/mac/Sources/PiopioTranscript/MadeImages.swift)).
+  - **Changing a picture** (design 3a, with the original on hover, chosen 2026-12-01):
+    - **Edit** in the row (one picture) or a picture's menu attaches it to the message box with "Change this image: ".
+    - **While it changes,** the placeholder shows the original, faded, and "Changing the image · 0:06".
+    - **Done,** the row says "· from *name*", which opens the original; holding the pointer on the new picture shows the
+      original in its place, marked "Original". The original file is never touched: the change is a new file.
+    - **`from` by name:** the engine looks for a name in the conversation's folder, its pictures' folder and its
+      attachments (a picture you attached is its `stored` name), so the model needn't know the full path. Details
+      carry `from` (absolute), for the row and the hover.
   - **The answer doesn't repeat the path:** the tool's result and description tell the model the user already sees
     the pictures with Show in Finder (the paths stay in the result, for `from`).
 - **Settings › Models › Images:** the connected providers' image models (`models.images`), Off, and what is sent.
@@ -164,7 +172,7 @@ with no picture, which model, and the tool's text, details and per-turn cap. `To
   `usage.cost` read). **Seen wrong:** the file card showed a picture icon, not the picture (fixed the same day,
   above). An edit with `from` is still to try.
 - **IG2:** agents (and Telegram), automations' budgets.
-- **The card's Edit** (§4: "Change this image: " in the composer); Overview › Spend naming the kind "Images".
+- Overview › Spend naming the kind "Images". A real change through Edit, tried by hand.
 
 ## Sources
 

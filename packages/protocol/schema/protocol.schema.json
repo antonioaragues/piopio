@@ -609,6 +609,13 @@
 												},
 												"costUsd": {
 													"type": "number"
+												},
+												"from": {
+													"type": "array",
+													"items": {
+														"type": "string",
+														"description": "The images it changed or started from, absolute"
+													}
 												}
 											}
 										}
@@ -1428,6 +1435,13 @@
 															},
 															"costUsd": {
 																"type": "number"
+															},
+															"from": {
+																"type": "array",
+																"items": {
+																	"type": "string",
+																	"description": "The images it changed or started from, absolute"
+																}
 															}
 														}
 													}
@@ -3194,6 +3208,13 @@
 																},
 																"costUsd": {
 																	"type": "number"
+																},
+																"from": {
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"description": "The images it changed or started from, absolute"
+																	}
 																}
 															}
 														}
@@ -4013,6 +4034,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -5328,6 +5356,13 @@
 																},
 																"costUsd": {
 																	"type": "number"
+																},
+																"from": {
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"description": "The images it changed or started from, absolute"
+																	}
 																}
 															}
 														}
@@ -6147,6 +6182,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -7442,6 +7484,13 @@
 																},
 																"costUsd": {
 																	"type": "number"
+																},
+																"from": {
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"description": "The images it changed or started from, absolute"
+																	}
 																}
 															}
 														}
@@ -8261,6 +8310,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -10083,6 +10139,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -10902,6 +10965,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -12707,6 +12777,13 @@
 															},
 															"costUsd": {
 																"type": "number"
+															},
+															"from": {
+																"type": "array",
+																"items": {
+																	"type": "string",
+																	"description": "The images it changed or started from, absolute"
+																}
 															}
 														}
 													}
@@ -13526,6 +13603,13 @@
 																		},
 																		"costUsd": {
 																			"type": "number"
+																		},
+																		"from": {
+																			"type": "array",
+																			"items": {
+																				"type": "string",
+																				"description": "The images it changed or started from, absolute"
+																			}
 																		}
 																	}
 																}
@@ -16054,6 +16138,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -16873,6 +16964,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -18188,6 +18286,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -19007,6 +19112,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -20302,6 +20414,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -21121,6 +21240,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -22943,6 +23069,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -23762,6 +23895,13 @@
 																									},
 																									"costUsd": {
 																										"type": "number"
+																									},
+																									"from": {
+																										"type": "array",
+																										"items": {
+																											"type": "string",
+																											"description": "The images it changed or started from, absolute"
+																										}
 																									}
 																								}
 																							}
@@ -28720,6 +28860,13 @@
 															},
 															"costUsd": {
 																"type": "number"
+															},
+															"from": {
+																"type": "array",
+																"items": {
+																	"type": "string",
+																	"description": "The images it changed or started from, absolute"
+																}
 															}
 														}
 													}
@@ -29539,6 +29686,13 @@
 																		},
 																		"costUsd": {
 																			"type": "number"
+																		},
+																		"from": {
+																			"type": "array",
+																			"items": {
+																				"type": "string",
+																				"description": "The images it changed or started from, absolute"
+																			}
 																		}
 																	}
 																}
@@ -31393,6 +31547,13 @@
 																	},
 																	"costUsd": {
 																		"type": "number"
+																	},
+																	"from": {
+																		"type": "array",
+																		"items": {
+																			"type": "string",
+																			"description": "The images it changed or started from, absolute"
+																		}
 																	}
 																}
 															}
@@ -32212,6 +32373,13 @@
 																				},
 																				"costUsd": {
 																					"type": "number"
+																				},
+																				"from": {
+																					"type": "array",
+																					"items": {
+																						"type": "string",
+																						"description": "The images it changed or started from, absolute"
+																					}
 																				}
 																			}
 																		}
@@ -53591,6 +53759,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -54410,6 +54585,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -55725,6 +55907,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -56544,6 +56733,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -57839,6 +58035,13 @@
 																			},
 																			"costUsd": {
 																				"type": "number"
+																			},
+																			"from": {
+																				"type": "array",
+																				"items": {
+																					"type": "string",
+																					"description": "The images it changed or started from, absolute"
+																				}
 																			}
 																		}
 																	}
@@ -58658,6 +58861,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -60480,6 +60690,13 @@
 																						},
 																						"costUsd": {
 																							"type": "number"
+																						},
+																						"from": {
+																							"type": "array",
+																							"items": {
+																								"type": "string",
+																								"description": "The images it changed or started from, absolute"
+																							}
 																						}
 																					}
 																				}
@@ -61299,6 +61516,13 @@
 																									},
 																									"costUsd": {
 																										"type": "number"
+																									},
+																									"from": {
+																										"type": "array",
+																										"items": {
+																											"type": "string",
+																											"description": "The images it changed or started from, absolute"
+																										}
 																									}
 																								}
 																							}

@@ -357,3 +357,23 @@ private func pngFile(width: Int, height: Int) -> String {
     }
     #expect(placeholders == 1)
 }
+
+@Test func aChangedPictureKnowsItsOriginal() {
+    // docs/spec/44, design 3a: the row names the original (and opens it); the placeholder shows what it changes.
+    let before = pngFile(width: 1376, height: 768)
+    let after = pngFile(width: 1376, height: 768)
+    let changed = MadeImagesModel(files: [PresentedFile(path: after, name: "after.png")], image: ToolDetails.Image(model: "Nano Banana 2", costUsd: 0.07, from: [before]))!
+    #expect(changed.original?.path == before)
+    #expect(MadeImagesModel(files: [PresentedFile(path: after, name: "after.png")], image: ToolDetails.Image(model: "Nano Banana 2", costUsd: 0.07, from: ["/nowhere/gone.png"]))!.original == nil)
+    let folder = (before as NSString).deletingLastPathComponent
+    #expect(ItemRenderer.picturePath((before as NSString).lastPathComponent, root: folder)?.path == before)
+    #expect(ItemRenderer.picturePath(before, root: nil)?.path == before)
+    #expect(ItemRenderer.picturePath("nope-\(UUID().uuidString).png", root: folder) == nil)
+    let running = TimelineItem.tool(ToolItem(id: "t3", at: "2026-12-01T10:00:00Z", callId: "c3", tool: "make_image", args: .object(["prompt": .string("Darker sky"), "from": .array([.string(before)])]), status: .running))
+    var from: URL?
+    let shown = ItemRenderer().render(running)
+    shown.enumerateAttribute(.attachment, in: NSRange(location: 0, length: shown.length)) { value, _, _ in
+        if let a = value as? MadeImagesAttachment, case .making(_, _, _, let f) = a.model.content { from = f }
+    }
+    #expect(from?.path == before)
+}
