@@ -2,7 +2,7 @@
 
 Status: draft 2026-11-22, from a conversation with the user. The user asked for the Library as a section of its own,
 with pins kept there instead of the sidebar's Pinned (AL1, AL9). The other decisions are proposed and still need
-confirming (§12). **L1 (the Library) built 2026-11-22 (§13); L2 (apps on files, §14), L3 (changing an app, §15) and L4's first part (the calendar as a source, §16) built the same day; L4's second part (Piopio's own numbers as a source, §18) built 2026-11-24**. Mockup: [docs/design/apps](../design/apps/Apps.html), which includes a clickable
+confirming (§12). **L1 (the Library) built 2026-11-22 (§13); L2 (apps on files, §14), L3 (changing an app, §15) and L4's first part (the calendar as a source, §16) built the same day; L4's second part (Piopio's own numbers as a source, §18) built 2026-11-24**. **Installing an app on the Mac (§19, L6) proposed 2026-11-25, parked 2026-11-30: out of the launch.** Mockup: [docs/design/apps](../design/apps/Apps.html), which includes a clickable
 prototype. This spec continues [25](25-visuals.md): VS3 (saved visuals are files), VS4 (the engine records and the
 app draws), VS5 (no network) and VS7 (a visual talks back only on your click) all still hold.
 
@@ -289,6 +289,7 @@ conversation), a Keep popover on `VisualCard`, and the sidebar row with its pins
 | **L3 · Changing an app** | The app's conversation panel; edits reload it; checkpoints | "Split it by month" changes the app in one turn, and Undo brings the old one back |
 | **L4 · Services and Piopio** | `tool`, `piopio` and `script` sources, allowing and re-allowing, failures, `every` as a model-free automation, Make an app of this… | "This week" reads Calendar and Gmail hourly at $0; a changed source waits for Allow |
 | **L5 · Elsewhere** | The phone draws apps and the Library; cloud items once they sync | An app pinned on the Mac opens on the phone with its last data |
+| **L6 · Installed apps** (§19, parked: after the launch) | Install on Mac…: an app of its own in `~/Applications/Piopio Apps/`, with its own window, Dock icon and ⌘Tab entry | An installed app opens from the Dock with Piopio quit and redraws when its file changes |
 
 L1 is useful alone and doesn't need apps. L2 is the smallest version of apps.
 
@@ -333,6 +334,12 @@ sidebar.
 | AL10 | The timed refresh: shortest interval, and only while pinned | 15 min, only while pinned *(Since §14 and §16: pinning is only for finding it; the timed refresh is kept apart from Pin.)* |
 | AL11 | Does the app's conversation open by default? | The first time, then remembered |
 | AL12 | Does Overview become an app? | No, it stays native; it's the first `piopio` source |
+| AL13 | Can an app be installed on the Mac, with its own window, Dock icon and ⌘Tab entry? | **Yes** (the user asked, 2026-11-25); §19 |
+| AL14 | A real Mac app of its own, or a launcher that opens the app in a Piopio window (Piopio's Dock icon)? | Its own app, a client of the engine (§19.3). A launcher is simpler but doesn't feel installed: it has no Dock icon or ⌘Tab entry of its own |
+| AL15 | Where installed apps go | `~/Applications/Piopio Apps/`, so they need no admin password and stay together |
+| AL16 | The icon: the app's picture, or a glyph and a colour | The picture by default, either one to choose |
+| AL17 | Can the installed window allow a new source, or only Piopio? | The window too: its card says exactly what is read, as in Piopio |
+| AL18 | Can the installed app be used to change the app? | No: **Ask or change** opens it in Piopio, where its conversation and Undo are |
 
 ## 13. L1 as built (2026-11-22)
 
@@ -757,3 +764,113 @@ numbers are what apps read.
   in the app wasn't seen; data reaches the page the same way it does for file and calendar sources.
 - **Not yet:** the `tool` and `script` sources (the script runner waits for 36's W1), `every` as a model-free
   automation, and "Make an app of this…".
+
+## 19. Installing an app on the Mac (proposed, 2026-11-25)
+
+Status: proposed, not built. The user asked for it on 2026-11-25. **Parked 2026-11-30** (the user): out of the
+launch's scope, kept here for after it. The decisions below still need confirming (AL13–AL18).
+
+An app you use every day, like *Spending* or *This week*, should open the way a Mac app does: from the Dock,
+Spotlight, Launchpad or ⌘Tab, in a window of its own, without opening Piopio's main window and finding it in the
+Library first. This is what Safari's **Add to Dock** and Chrome's installed web apps do for websites. A Piopio app
+can't use either of them, because its data comes from the engine (§3) and the page can't reach the network (25 VS5).
+So Piopio makes the small Mac app itself.
+
+### 19.1 What you see
+
+1. **Install on Mac…** is in the app page's toolbar menu (next to Show in Finder), in the app card's header menu (§17
+   C) and in an app's ⋯ menu in the Library. Only apps have it. Other Library items don't.
+2. A sheet shows:
+   - **Name**: the app's title, which you can edit.
+   - **Icon**: made from the app's picture (the Library's thumbnail, inside the Mac's rounded square), or a glyph
+     and a colour from the design system's palette. You can choose either.
+   - **Where**: `~/Applications/Piopio Apps/`, the same folder style Chrome uses for its apps.
+   - The line "Opens in its own window. It reads its data through Piopio, which starts in the background if it isn't
+     running."
+   - **Cancel** and **Install**.
+3. After Install, Piopio says "*Spending* is in Applications · Show in Finder · Keep in Dock". **Keep in Dock** adds
+   it to the Dock. Spotlight and Launchpad find it on their own.
+4. **Opening it** shows a window titled *Spending*, with its own Dock icon and its own ⌘Tab entry. The window has
+   the app at full width under a slim toolbar: "Updated 10:42" (or "Data from 10:42" when a source failed),
+   **Refresh**, and **Ask or change**, which opens the app's page in Piopio with its panel (§15). The window
+   remembers its size and position.
+5. **Notices** are the same as on the app page: a failed source with Try Again, and sources waiting for Allow. You
+   can allow them in the window, because the card says exactly what is read, as it does in Piopio.
+6. **A button in the app** (`piopio.prefill`, `piopio.send`) opens the app's page in Piopio with the words in
+   the **Ask or change** box, for you to send. The installed window has no composer of its own.
+
+### 19.2 What gets installed
+
+- **A small app bundle**, `~/Applications/Piopio Apps/Spending.app`. Its program is the same for every installed
+  app. Piopio ships it inside itself (`Piopio.app/Contents/Helpers/Piopio App.app`) and copies it on Install. Only
+  the name, the icon and two keys in its `Info.plist` change:
+  - `PiopioAppKey`: the app's Library key (§13), so the installed app survives a move or Locate… (§13's aliases).
+  - `PiopioAppPath`: the app's path when it was installed, used if the Library doesn't know the key.
+- **Its bundle ID** is `app.piopio.installed.<hash of the key>`, so the Dock, ⌘Tab and window positions tell two
+  installed apps apart.
+- **Signing:** Piopio signs the copy for this Mac (ad hoc) after writing its `Info.plist` and icon. A bundle made
+  on this Mac has no quarantine mark, so Gatekeeper doesn't stop it. This is how Chrome's app shims work. It still
+  needs checking with a notarized Piopio (§11).
+- **It stays a file:** you can move it, put it in the Dock, or drag it to the Trash like any other app.
+
+### 19.3 How it works
+
+- **It's a client of the engine,** like Piopio's main window. It connects to the engine's socket
+  (`engine.sock`, 02 §2) and uses the methods an app page already uses: `apps.open`, `apps.refresh`,
+  `apps.allow`, `apps.close` and the `apps.data` event. The engine already accepts more than one connection.
+  The engine still reads every source, so nothing about what an app can read changes.
+- **When the engine isn't running:** with background mode on (02, the LaunchAgent) it's always there. Otherwise the
+  installed app starts Piopio hidden (`open -g -j`), waits up to 10 s for the socket, and meanwhile shows the cached
+  data the engine left in `apps-cache/`. If the engine still doesn't answer, the window says "Piopio didn't start"
+  with **Open Piopio**.
+- **The web view is the same:** the same wrapper, tokens, CSP, `piopio.onData` and offline rule as a visual (25 §4,
+  §5). It's moved into a Swift module that Piopio and the installed app both use (`AppWebView`), so the two can't
+  draw an app differently.
+- **What it may ask the engine:** only the `apps.*` methods above, plus `library.list` for its own key. It says
+  `hello { client: "installed-app", key }` when it connects, and the engine refuses anything else from that
+  connection. The socket was already open to every process of this user (mode 0600), so this adds no new door, but it
+  keeps the installed app from doing more than drawing its app.
+- **Updates:** when Piopio starts after an update, it replaces the program in each installed app it knows about,
+  keeping the name, icon and keys, and signs it again. An installed app that's open at the time is updated the next
+  time it opens.
+
+### 19.4 Keeping it in step
+
+- **Piopio knows what's installed.** The Library item records the bundle's path (`installed` in `library.json`). The
+  preview says "Installed on this Mac" with **Show in Finder** and **Remove from Mac**. Piopio checks that the bundle
+  is still there when it lists, as it does for files.
+- **Renaming the app** (its title) doesn't rename the installed app. The preview offers **Rename on Mac too**.
+- **Removing from the Library** an app that's installed asks: "*Spending* is also installed on this Mac." with
+  **Remove from Mac too**, **Keep It Installed** and Cancel.
+- **Move to Trash** of the app's file also moves the installed app to the Trash, after the same confirmation.
+- **When the file is gone:** opening the installed app says "*Spending*'s file is missing" with **Locate…** (the
+  same as the Library's, §13) and **Remove from Mac**.
+- **Dragging the installed app to the Trash** yourself is fine: the Library notices it the next time it lists and
+  drops "Installed on this Mac".
+
+### 19.5 Not in this part
+
+- **A Dock badge** for a failed source, or for anything else. The window's notice says it when you open it.
+- **Open at Login** for an installed app. You can add it in System Settings › General › Login Items.
+- **Installing other Library items** (documents, pages, visuals). Only apps have live data. A page can be opened from
+  the Library.
+- **Installing on another Mac** or sharing the installed app. The bundle only works with this Mac's Piopio and this
+  Mac's copy of the file (§9, sharing an app).
+- **The phone:** L5 draws apps on the phone. Putting one on the phone's home screen belongs there.
+- **Its own composer.** Changing an app stays in Piopio, where its conversation and Undo live (§15).
+
+### 19.6 Phase
+
+| # | Delivers | Done when |
+|---|---|---|
+| **L6 · Installed apps** | Install on Mac… with name and icon; the helper app, copied and signed; its window with toolbar, notices and Allow; starting Piopio in the background; Remove from Mac and the Library's link to it; updating installed apps when Piopio updates | *Spending*, installed and kept in the Dock, opens in its own window from the Dock and Spotlight with Piopio quit, redraws when `expenses.csv` changes, and opens its page in Piopio from **Ask or change** |
+
+L6 needs only L2: an app on files is enough to install. It doesn't wait for L4's timers.
+
+### 19.7 Not verified
+
+- That an ad hoc–signed copy of a helper shipped in a notarized Piopio opens without a Gatekeeper prompt on a
+  current macOS, and still does after Piopio updates it.
+- That WebKit in a second, small process costs little enough to keep three or four installed apps open all day.
+- That Spotlight and Launchpad index `~/Applications/Piopio Apps/` straight away.
+- That `open -g -j` starts the engine fast enough that the cached data is only on screen for a moment.
