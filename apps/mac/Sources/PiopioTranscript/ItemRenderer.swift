@@ -177,6 +177,11 @@ nonisolated struct ItemRenderer: Sendable {
             guard case .files(let files, let image)? = t.details, !files.isEmpty else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
             let out = NSMutableAttributedString()
             if let image { out.append(note(Self.imageLine(image))) }
+            // The pictures themselves (docs/spec/44 §4), unless one is gone: then the file cards say which.
+            if t.tool == "make_image", let pictures = MadeImagesModel(files: files) {
+                out.append(attachmentParagraph(MadeImagesAttachment(model: pictures), spacing: 14))
+                return out
+            }
             for file in files { out.append(attachmentParagraph(FileCardAttachment(model: FileCardModel(file: file, shownPath: Self.relative(file.path, root: root))), spacing: 8)) }
             return out
         case .tool(let t) where t.tool == "show_visual" && t.status != .error:

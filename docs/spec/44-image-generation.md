@@ -140,7 +140,10 @@ make_image({
 
 **App**
 - **The transcript:** "Making an image · *prompt*" while it runs, then "Nano Banana 2 · $0.04" (or "price not
-  reported") over a file card per picture. Not yet the grid of §4.
+  reported") over the pictures themselves (2026-12-01, after the first real try showed a file card's icon): one
+  large at its own shape (at most 560 pt wide and 520 pt tall), two to four in a grid of two columns. A click opens
+  one in the viewer; drag it out; the menu has Open in Default App, Copy Image, Save a Copy… and Show in Finder. A
+  picture whose file is gone falls back to the file cards, which say so ([MadeImages.swift](../../apps/mac/Sources/PiopioTranscript/MadeImages.swift)).
 - **Settings › Models › Images:** the connected providers' image models (`models.images`), Off, and what is sent.
 
 **Checked:** [images.test.ts](../../packages/engine/test/images.test.ts) with a runtime that calls the hook and the
@@ -152,10 +155,10 @@ with no picture, which model, and the tool's text, details and per-turn cap. `To
 - **The first real picture** (the user, 2026-12-01, IG0's live half): "a cozy bakery counter in the morning light,
   flat illustration, no text, 16:9" in a loose chat gave a 1376×768 PNG (16:9: `image_config.aspect_ratio` is
   honoured), flat and with no text, in `~/Piopio/Images/`, and the card said "Nano Banana 2 · $0.07" (OpenRouter's
-  `usage.cost` read). **Seen wrong:** the file card shows a picture icon, not the picture. An edit with `from` is
-  still to try.
+  `usage.cost` read). **Seen wrong:** the file card showed a picture icon, not the picture (fixed the same day,
+  above). An edit with `from` is still to try.
 - **IG2:** agents (and Telegram), automations' budgets.
-- **The card's grid,** Copy and Edit buttons (§4); Overview › Spend naming the kind "Images".
+- **The card's Edit** (§4: "Change this image: " in the composer); Overview › Spend naming the kind "Images".
 
 ## Sources
 

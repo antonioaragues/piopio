@@ -310,3 +310,35 @@ func sideOfferModel(_ text: NSAttributedString) -> SideOfferModel? {
     #expect(ItemRenderer().render(made).string.contains("Nano Banana 2 · $0.04"))
 }
 
+
+/// A PNG of this size in a temporary folder.
+private func pngFile(width: Int, height: Int) -> String {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("made-\(UUID().uuidString).png")
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+    return path
+}
+
+@Test func madeImagesAreDrawnAsPicturesAtTheirShape() {
+    // docs/spec/44 §4: one picture large at its own shape; two to four in a grid; a gone file falls back to the file card.
+    let wide = pngFile(width: 1376, height: 768)
+    let one = MadeImagesModel(files: [PresentedFile(path: wide, name: "sea.png")])!
+    #expect(one.width(for: 800) == 560)
+    #expect(one.height(for: 800) == 313)
+    let tall = MadeImagesModel(files: [PresentedFile(path: pngFile(width: 768, height: 1376), name: "tall.png")])!
+    #expect(tall.height(for: 800) <= MadeImagesModel.maxHeight + 1)
+    let grid = MadeImagesModel(files: [PresentedFile(path: wide, name: "a.png"), PresentedFile(path: wide, name: "b.png"), PresentedFile(path: wide, name: "c.png")])!
+    #expect(grid.height(for: 800) == 2 * 154 + MadeImagesModel.gap)
+    #expect(MadeImagesModel(files: [PresentedFile(path: "/nowhere/gone.png", name: "gone.png")]) == nil)
+
+    let made = TimelineItem.tool(ToolItem(id: "t1", at: "", callId: "c1", tool: "make_image", args: .object(["prompt": .string("The sea")]), status: .done,
+                                          details: .files(files: [PresentedFile(path: wide, name: "sea.png")], image: ToolDetails.Image(model: "Nano Banana 2", costUsd: 0.07))))
+    let drawn = ItemRenderer().render(made)
+    var pictures = 0, fileCards = 0
+    drawn.enumerateAttribute(.attachment, in: NSRange(location: 0, length: drawn.length)) { value, _, _ in
+        if value is MadeImagesAttachment { pictures += 1 }
+        if value is FileCardAttachment { fileCards += 1 }
+    }
+    #expect(pictures == 1 && fileCards == 0)
+    #expect(drawn.string.contains("Nano Banana 2 · $0.07"))
+}
