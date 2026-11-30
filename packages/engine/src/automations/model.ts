@@ -25,8 +25,10 @@ export type Automation = {
 	/** email: part of the sender, and words in the subject. */
 	from?: string;
 	subject?: string;
-	/** "piopio", or an agent's id. */
+	/** "piopio", an agent's id, or "app": an app's timed refresh, which reads its sources with no model (docs/spec/35 L4). */
 	runsAs: string;
+	/** runsAs "app": the app's page it refreshes. */
+	app?: string;
 	/** A project's id: only when Piopio runs it (AU6). */
 	project?: string;
 	prompt: string;
@@ -69,6 +71,12 @@ export type AutomationRun = {
 };
 
 export const PIOPIO = "piopio";
+/** Who runs an app's timed refresh: nobody, no model; it reads the app's sources and costs $0 (docs/spec/35 §3.3). */
+export const APP_REFRESH = "app";
+/** An app's refresh choices, as crons in the Mac's time zone. Once a day is at 08:00. */
+export const APP_EVERY: Record<string, string> = { "15m": "*/15 * * * *", "30m": "*/30 * * * *", "1h": "0 * * * *", "3h": "0 */3 * * *", "6h": "0 */6 * * *", "1d": "0 8 * * *" };
+/** The choice an app's refresh cron came from, or undefined. */
+export const everyOf = (cron: string | undefined): string | undefined => Object.entries(APP_EVERY).find(([, c]) => c === cron)?.[0];
 /** The default budget per run (27 §5): an agent's, and Piopio's in a project. */
 export const DEFAULT_BUDGET = { agent: 0.25, piopio: 0.5 };
 
@@ -106,6 +114,12 @@ export function whenLabel(a: Pick<Automation, "on" | "cron" | "at" | "tz" | "fol
 		if (/^[0-7]$/.test(dow ?? "")) return `Every ${DAYS[Number(dow) % 7]} at ${at}`;
 	}
 	if (at && /^\d+$/.test(dom ?? "") && mon === "*" && dow === "*") return `Every month on day ${dom} at ${at}`;
+	// On the hour, every hour or every few hours (an app's refresh).
+	if (m === "0" && dom === "*" && mon === "*" && dow === "*") {
+		if (h === "*") return "Every hour";
+		const hours = /^\*\/(\d+)$/.exec(h ?? "");
+		if (hours) return `Every ${hours[1]} hours`;
+	}
 	const every = /^\*\/(\d+)$/.exec(m ?? "");
 	if (every && dom === "*" && mon === "*" && dow === "*") {
 		const hours = /^(\d+)-(\d+)$/.exec(h ?? "");

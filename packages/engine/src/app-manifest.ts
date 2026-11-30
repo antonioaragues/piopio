@@ -4,6 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
 
 export const MANIFEST_ID = "piopio-app";
 /** The most a source may hand the page (§3.2). */
@@ -24,11 +25,22 @@ export const PIOPIO_READS = ["stats.spend", "stats.activity", "stats.budgets", "
 export type PiopioRead = (typeof PIOPIO_READS)[number];
 /** Piopio's own numbers, with fixed arguments (a range, a grouping). */
 export type PiopioSource = { piopio: PiopioRead; args?: Record<string, unknown> };
-export type AppSource = FileSource | CalendarSource | PiopioSource;
+/** One read tool of a connected app (12's `access: "read"`), with fixed arguments (docs/spec/35 §3.2). */
+export type ToolSource = { tool: string; args?: Record<string, unknown> };
+/** A script beside the app, run in pi's codemode sandbox, calling only these read tools; it returns JSON (§3.2). */
+export type ScriptSource = { script: string; tools: string[] };
+export type AppSource = FileSource | CalendarSource | PiopioSource | ToolSource | ScriptSource;
 export type AppManifest = { title: string; sources: Record<string, AppSource> };
 export const isFileSource = (s: AppSource): s is FileSource => "file" in s;
 export const isCalendarSource = (s: AppSource): s is CalendarSource => "calendar" in s;
 export const isPiopioSource = (s: AppSource): s is PiopioSource => "piopio" in s;
+export const isToolSource = (s: AppSource): s is ToolSource => "tool" in s;
+export const isScriptSource = (s: AppSource): s is ScriptSource => "script" in s;
+/** A script may call its tools at most this many times in one read (§3.2). */
+export const MAX_SCRIPT_CALLS = 20;
+/** A script source's whole read, its tools' calls included. */
+export const SCRIPT_TIMEOUT_MS = 30_000;
+const TOOL_NAME_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 /** How Apps read Piopio's own numbers: the engine's `stats.*`, or a fake in tests. */
 export type PiopioAccess = { read(what: PiopioRead, args: Record<string, unknown>): Promise<unknown> };
 
@@ -120,7 +132,7 @@ export function checkManifest(raw: unknown): AppManifest {
 	const sources: Record<string, AppSource> = {};
 	for (const [name, value] of Object.entries(o.sources as Record<string, unknown>)) {
 		if (!NAME_RE.test(name)) throw new Error(`“${name}” can't name a source: letters, digits and _ only.`);
-		const v = (value ?? {}) as { file?: unknown; columns?: unknown; tool?: unknown; script?: unknown; piopio?: unknown; calendar?: unknown; accounts?: unknown };
+		const v = (value ?? {}) as { file?: unknown; columns?: unknown; tool?: unknown; script?: unknown; tools?: unknown; piopio?: unknown; calendar?: unknown; accounts?: unknown };
 		if (v.calendar !== undefined) {
 			if (!CALENDAR_RANGES.includes(v.calendar as CalendarRange)) throw new Error(`The source “${name}”: calendar is one of ${CALENDAR_RANGES.join(", ")}.`);
 			const accounts = Array.isArray(v.accounts) ? [...new Set(v.accounts.filter((a): a is string => typeof a === "string" && a.trim() !== "").map((a) => a.trim()))] : [];
@@ -132,7 +144,21 @@ export function checkManifest(raw: unknown): AppManifest {
 			sources[name] = checkPiopio(name, v.piopio, (v as { args?: unknown }).args);
 			continue;
 		}
-		if (v.tool || v.script) throw new Error(`The source “${name}” isn't a file, a calendar or Piopio's numbers. Apps read those for now: write what it needs to a CSV or JSON file, and read that.`);
+		if (v.tool !== undefined) {
+			if (typeof v.tool !== "string" || !TOOL_NAME_RE.test(v.tool)) throw new Error(`The source “${name}”: tool is the name of one of a connected app's read tools.`);
+			const args = (v as { args?: unknown }).args ?? {};
+			if (typeof args !== "object" || Array.isArray(args) || args === null) throw new Error(`The source “${name}”: args is an object of fixed arguments.`);
+			sources[name] = { tool: v.tool, ...(Object.keys(args).length ? { args: args as Record<string, unknown> } : {}) };
+			continue;
+		}
+		if (v.script !== undefined) {
+			if (typeof v.script !== "string" || !v.script.trim().endsWith(".js")) throw new Error(`The source “${name}”: script is the .js file beside the app.`);
+			const tools = Array.isArray(v.tools) ? [...new Set((v.tools as unknown[]).filter((t): t is string => typeof t === "string" && TOOL_NAME_RE.test(t)))] : [];
+			if (!tools.length) throw new Error(`The source “${name}” needs the read tools its script calls (tools).`);
+			if (tools.length > 10) throw new Error(`The source “${name}”: a script calls at most 10 different tools.`);
+			sources[name] = { script: v.script.trim(), tools };
+			continue;
+		}
 		if (typeof v.file !== "string" || !v.file.trim()) throw new Error(`The source “${name}” needs a file.`);
 		const columns = Array.isArray(v.columns) ? v.columns.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim()) : undefined;
 		sources[name] = { file: v.file.trim(), ...(columns?.length ? { columns } : {}) };
@@ -141,12 +167,20 @@ export function checkManifest(raw: unknown): AppManifest {
 	return { title, sources };
 }
 
-/** What allowing covers: the sources, not the page (§3.4). */
-export function sourcesHash(m: AppManifest): string {
-	return createHash("sha256").update(sortedSources(m)).digest("hex");
+/**
+ * What allowing covers: the sources, not the page (§3.4). A script's own text counts: what it reads is what it does,
+ * so a changed script waits for Allow as a new source would. `appPath` finds the scripts beside the app.
+ */
+export function sourcesHash(m: AppManifest, appPath?: string): string {
+	return createHash("sha256").update(sortedSources(m, appPath)).digest("hex");
 }
 
-function sortedSources(m: AppManifest): string {
+/** A script source's file, from the app's own folder (or absolute). */
+export function scriptPath(appPath: string, script: string): string {
+	return isAbsolute(script) ? script : resolve(dirname(appPath), script);
+}
+
+function sortedSources(m: AppManifest, appPath?: string): string {
 	const sorted = Object.keys(m.sources)
 		.sort()
 		.map((k) => {
@@ -154,6 +188,16 @@ function sortedSources(m: AppManifest): string {
 			// Files hash as they did in L2, so apps allowed then stay allowed.
 			if (isFileSource(s)) return [k, s.file, s.columns ?? []];
 			if (isPiopioSource(s)) return [k, { piopio: s.piopio, args: s.args ?? {} }];
+			if (isToolSource(s)) return [k, { tool: s.tool, args: s.args ?? {} }];
+			if (isScriptSource(s)) {
+				let text = "";
+				try {
+					text = appPath ? readFileSync(scriptPath(appPath, s.script), "utf8") : "";
+				} catch {
+					// Gone: it hashes as empty, and reading it fails with why.
+				}
+				return [k, { script: s.script, tools: [...s.tools].sort(), text: createHash("sha256").update(text).digest("hex") }];
+			}
 			return [k, { calendar: s.calendar, accounts: [...s.accounts].sort() }];
 		});
 	return JSON.stringify(sorted);

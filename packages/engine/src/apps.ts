@@ -3,8 +3,9 @@
  * manifest (`<script type="application/json" id="piopio-app">`) lists its sources; the engine reads them and the app
  * hands the result to the page through `piopio.onData`, so the page never reaches out.
  *
- * Sources are files (CSV, TSV, JSON, Markdown, text; L2), your calendar (L4, §16) and Piopio's own numbers (L4: spending,
- * activity, budgets, automation runs, agents; read from the engine with no model, §3.2). A file source can list the columns
+ * Sources are files (CSV, TSV, JSON, Markdown, text; L2), your calendar (L4, §16), Piopio's own numbers (L4: spending,
+ * activity, budgets, automation runs, agents; read from the engine with no model, §3.2), a connected app's read tool
+ * and a script that calls read tools in pi's codemode sandbox (L4, app-scripts.ts). A file source can list the columns
  * it needs; a file that's gone, empty, too big, unparseable or missing a column fails, and the app keeps that source's
  * last good data, dated. A calendar source names its accounts: each is read on its own, checked against Settings ›
  * Connectors every time, and keeps its last good events when it fails; an account that's gone takes its events with it.
@@ -16,8 +17,9 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
-import { calendarSpan, checkManifest, isCalendarSource, isFileSource, isPiopioSource, MANIFEST_ID, MAX_APP_BYTES, MAX_SOURCE_BYTES, parseManifest, PIOPIO_SHAPES, piopioWords, RANGE_WORDS, sourcesHash, withManifest, type AppManifest, type AppSource, type CalendarSource, type PiopioAccess, type PiopioSource } from "./app-manifest.js";
+import { calendarSpan, checkManifest, isCalendarSource, isFileSource, isPiopioSource, isScriptSource, isToolSource, MANIFEST_ID, MAX_APP_BYTES, MAX_SCRIPT_CALLS, MAX_SOURCE_BYTES, parseManifest, PIOPIO_SHAPES, piopioWords, RANGE_WORDS, scriptPath, sourcesHash, withManifest, type AppManifest, type AppSource, type CalendarSource, type PiopioAccess, type PiopioSource, type ScriptSource, type ToolSource } from "./app-manifest.js";
 import { readSource, sourcePath } from "./app-sources.js";
+import { readTool, readToolSource, runScript, type ToolAccess } from "./app-scripts.js";
 
 /** One event as a page gets it. */
 export type AppEvent = { title: string; start: string; end: string; allDay: boolean; location?: string; calendar: string; account: string };
@@ -33,7 +35,7 @@ export type AccountStatus = { id: string; label: string; state: "ok" | "failed" 
 
 export type SourceStatus = {
 	name: string;
-	kind: "file" | "calendar" | "piopio";
+	kind: "file" | "calendar" | "piopio" | "tool" | "script";
 	/** As the manifest says it (relative to the app's file, or absolute); a calendar source in words. */
 	file: string;
 	/** Where it is (a file source). */
@@ -67,6 +69,8 @@ export type AppView = {
 	undo?: { label: string; at: string };
 	/** The conversation about it, once there is one. */
 	conversation?: string;
+	/** Read on a timer too: its automation's choice (docs/spec/35 §3.3). */
+	every?: "15m" | "30m" | "1h" | "3h" | "6h" | "1d";
 };
 
 /** One change to an app's page: what it was before and after, and who made it. */
@@ -84,7 +88,8 @@ type State = { allowed: Record<string, string>; conversations: Record<string, st
 
 // ── Making an app ───────────────────────────────────────────────────────────────
 
-export type MakeInput = { title: string; html: string; sources: Record<string, AppSource> };
+/** `make_app`'s sources: a script source comes as its code (`{ code, tools }`), saved beside the app as a .js file. */
+export type MakeInput = { title: string; html: string; sources: Record<string, AppSource | { code: string; tools: string[] }> };
 /** Where the conversation is: its folder, and whether that's a chat's own (temporary) folder. */
 export type MakeContext = { cwd: string; chatFolder?: string };
 export type MakePlan = {
@@ -94,6 +99,8 @@ export type MakePlan = {
 	html: string;
 	/** Files to copy beside the app before it's written (from a chat's own folder). */
 	copies: { from: string; to: string }[];
+	/** Script sources' files to write beside the app. */
+	scripts: { to: string; text: string }[];
 	/** In words, for the approval card. */
 	summary: string;
 	/** The approval card's parts (§17): what it reads, when it refreshes, where it's saved. */
@@ -140,6 +147,10 @@ export class Apps {
 			calendar?: CalendarAccess;
 			/** Piopio's own numbers, for piopio sources. */
 			piopio?: PiopioAccess;
+			/** Connected apps' read tools, for tool and script sources. */
+			tools?: ToolAccess;
+			/** The app's timed refresh, when it has one (its automation, docs/spec/35 §3.3). */
+			every?: (path: string) => string | undefined;
 			settleMs?: number;
 		},
 	) {
@@ -159,9 +170,24 @@ export class Apps {
 		if (!html.trim()) throw new Error("The app's html is empty.");
 		if (Buffer.byteLength(html, "utf8") > MAX_APP_BYTES) throw new Error("The page is over 300 KB: keep data out of it (it comes from the sources) and libraries bundled.");
 		if (!/piopio\s*\.\s*onData\s*\(/.test(html)) throw new Error("The page must draw from piopio.onData((data, meta) => …): that's how its data arrives, now and whenever a file changes.");
-		const manifest = checkManifest({ title, sources: this.withAccounts(input.sources) });
 		const project = ctx.chatFolder ? undefined : ctx.cwd;
 		const path = unique(project ? join(project, "apps", `${slug(title)}.html`) : join(this.opts.appsDir, slug(title), `${slug(title)}.html`), existsSync);
+		// A script's code goes in a file beside the app, which its manifest names (§3.1).
+		const scripts: MakePlan["scripts"] = [];
+		const given: Record<string, unknown> = {};
+		for (const [name, src] of Object.entries(input.sources ?? {})) {
+			const code = (src as { code?: unknown }).code;
+			if (code === undefined) {
+				given[name] = src;
+				continue;
+			}
+			if (typeof code !== "string" || !code.trim()) throw new Error(`The source “${name}”: code is the script, which returns the data.`);
+			if (Buffer.byteLength(code, "utf8") > 64 * 1024) throw new Error(`The source “${name}”: a script is at most 64 KB.`);
+			const file = `${basename(path, ".html")}.${name}.js`;
+			scripts.push({ to: join(dirname(path), file), text: code });
+			given[name] = { script: file, tools: (src as { tools?: unknown }).tools };
+		}
+		const manifest = checkManifest({ title, sources: this.withAccounts(given) });
 		const appDir = dirname(path);
 		const chat = ctx.chatFolder ? resolve(ctx.chatFolder) : undefined;
 		const copies: MakePlan["copies"] = [];
@@ -171,6 +197,15 @@ export class Apps {
 			if (isPiopioSource(src)) {
 				sources[name] = src;
 				lines.push(piopioWords(src));
+				continue;
+			}
+			if (isToolSource(src) || isScriptSource(src)) {
+				for (const tool of isToolSource(src) ? [src.tool] : src.tools) {
+					const t = readTool(this.opts.tools, tool, isToolSource(src) ? (src.args ?? {}) : {});
+					if ("error" in t) throw new Error(`The source “${name}”: ${t.error}`);
+				}
+				sources[name] = src;
+				lines.push(this.toolWords(src));
 				continue;
 			}
 			if (isCalendarSource(src)) {
@@ -199,15 +234,16 @@ export class Apps {
 		const final = { title, sources };
 		const where = project ? relative(project, path) : path.replace(/^.*?\/Piopio\/Apps\//, "Piopio/Apps/");
 		const refresh = Object.values(sources).some((s) => !isFileSource(s)) ? "When you open it, and with Refresh · no model" : "When its files change · no model";
-		return { path, title, manifest: final, html: withManifest(html, final), copies, summary: `Make the app “${title}” in ${where}, reading ${lines.join(", ")}`, card: { title, reads: lines, refresh, where: dirname(where) === "." ? where : dirname(where) } };
+		return { path, title, manifest: final, html: withManifest(html, final), copies, scripts, summary: `Make the app “${title}” in ${where}, reading ${lines.join(", ")}`, card: { title, reads: lines, refresh, where: dirname(where) === "." ? where : dirname(where) } };
 	}
 
 	/** Writes a planned app (after you allowed it): the copies, the page, its sources allowed and read once. */
 	async write(plan: MakePlan): Promise<AppView> {
 		mkdirSync(dirname(plan.path), { recursive: true });
 		for (const c of plan.copies) copyFileSync(c.from, c.to);
+		for (const s of plan.scripts ?? []) writeFileSync(s.to, s.text);
 		writeFileSync(plan.path, plan.html);
-		this.state.allowed[plan.path] = sourcesHash(plan.manifest);
+		this.state.allowed[plan.path] = sourcesHash(plan.manifest, plan.path);
 		this.saveState();
 		const view = await this.refresh(plan.path);
 		this.opts.made?.(plan.path);
@@ -222,7 +258,7 @@ export class Apps {
 	openApp(path: string): AppView {
 		const view = this.view(path, { readFiles: true });
 		this.watch(path);
-		const calendars = view.sources.filter((s) => s.kind === "calendar" || s.kind === "piopio");
+		const calendars = view.sources.filter((s) => s.kind !== "file");
 		const old = calendars.some((s) => !s.readAt || Date.now() - Date.parse(s.readAt) > 60_000 || s.state === "failed");
 		if (view.allowed && calendars.length && old) void this.refresh(path).then((v) => this.opts.changed?.(v), () => {});
 		return view;
@@ -247,7 +283,8 @@ export class Apps {
 		let read = false;
 		for (const [name, src] of Object.entries(manifest.sources)) {
 			if (isFileSource(src)) continue;
-			cache.sources[name] = isPiopioSource(src) ? await this.readPiopio(src, cache.sources[name] ?? {}) : await this.readCalendar(src, cache.sources[name] ?? {});
+			const had = cache.sources[name] ?? {};
+			cache.sources[name] = isPiopioSource(src) ? await this.readPiopio(src, had) : isToolSource(src) || isScriptSource(src) ? await this.readTools(path, src, had) : await this.readCalendar(src, had);
 			read = true;
 		}
 		if (!read) return view;
@@ -258,10 +295,15 @@ export class Apps {
 		return this.view(path, {});
 	}
 
+	/** The app as it is now, from what was last read (nothing is read). */
+	current(path: string): AppView {
+		return this.view(path, {});
+	}
+
 	/** Allow: the sources the manifest lists now. */
 	async allow(path: string): Promise<AppView> {
 		const manifest = parseManifest(this.page(path));
-		this.state.allowed[resolve(path)] = sourcesHash(manifest);
+		this.state.allowed[resolve(path)] = sourcesHash(manifest, resolve(path));
 		this.saveState();
 		this.rewatch(path);
 		return this.refresh(path);
@@ -334,6 +376,10 @@ export class Apps {
 							? `- ${name}: ${sourcePath(path, s.file)}${s.columns ? ` (columns ${s.columns.join(", ")})` : ""}`
 							: isPiopioSource(s)
 								? `- ${name}: ${piopioWords(s)}, read from Piopio with no model (${s.piopio}${s.args ? ` ${JSON.stringify(s.args)}` : ""}): ${PIOPIO_SHAPES[s.piopio]}`
+								: isToolSource(s)
+									? `- ${name}: the tool ${s.tool}${s.args ? ` with ${JSON.stringify(s.args)}` : ""}, read with no model: { text, json? } (its answer, parsed when it's JSON)`
+									: isScriptSource(s)
+										? `- ${name}: the script ${scriptPath(path, s.script)}, run with no model in a sandbox that can call only ${s.tools.join(", ")} (at most ${MAX_SCRIPT_CALLS} calls); what it returns is the data. Changing the script, like a new source, waits for the user's Allow.`
 								: `- ${name}: calendar events for ${RANGE_WORDS[s.calendar]} from ${s.accounts.join(", ")}, as a list of { title, start, end, allDay, location, calendar, account } sorted by start`,
 					)
 					.join("\n")
@@ -387,19 +433,19 @@ ${sources}
 		const html = this.page(path);
 		const history = this.track(path, html);
 		const manifest = parseManifest(html);
-		const allowed = this.state.allowed[path] === sourcesHash(manifest);
+		const allowed = this.state.allowed[path] === sourcesHash(manifest, path);
 		const cache = this.readCache(path);
 		const now = new Date().toISOString();
 		let dirty = false;
 		const sources: SourceStatus[] = [];
 		for (const [name, src] of Object.entries(manifest.sources)) {
-			if (isPiopioSource(src)) {
+			if (isPiopioSource(src) || isToolSource(src) || isScriptSource(src)) {
 				const c = cache.sources[name] ?? {};
 				sources.push({
 					name,
-					kind: "piopio",
-					file: `Piopio · ${piopioWords(src)}`,
-					path: "",
+					kind: isPiopioSource(src) ? "piopio" : isToolSource(src) ? "tool" : "script",
+					file: isPiopioSource(src) ? `Piopio · ${piopioWords(src)}` : this.toolWords(src),
+					path: isScriptSource(src) ? scriptPath(path, src.script) : "",
 					state: !allowed ? "waiting" : c.error ? "failed" : "ok",
 					...(c.error ? { error: c.error } : {}),
 					...(c.readAt ? { readAt: c.readAt } : {}),
@@ -449,7 +495,28 @@ ${sources}
 		const stale = sources.filter((s) => s.state !== "ok" || !s.readAt).map((s) => s.name);
 		const reads = sources.map((s) => s.readAt).filter((r): r is string => Boolean(r)).sort();
 		const last = undoable(history);
-		return { path, title: manifest.title, html, sources, data, stale, allowed, ...(reads[0] ? { updatedAt: reads[0] } : {}), ...(last ? { undo: { label: last.label, at: last.at } } : {}), ...(this.state.conversations[path] ? { conversation: this.state.conversations[path] } : {}) };
+		const every = this.opts.every?.(path) as AppView["every"];
+		return { ...(every ? { every } : {}), path, title: manifest.title, html, sources, data, stale, allowed, ...(reads[0] ? { updatedAt: reads[0] } : {}), ...(last ? { undo: { label: last.label, at: last.at } } : {}), ...(this.state.conversations[path] ? { conversation: this.state.conversations[path] } : {}) };
+	}
+
+	/** A tool or script source in words (the card, the sources menu). */
+	private toolWords(src: ToolSource | ScriptSource): string {
+		const what = (name: string) => this.opts.tools?.find(name)?.label;
+		if (isToolSource(src)) return `${src.tool}${what(src.tool) ? ` (${what(src.tool)!.toLowerCase()})` : ""}${src.args ? ", with fixed arguments" : ""}`;
+		return `a script that calls ${src.tools.join(", ")}`;
+	}
+
+	/** A tool or script source read now; a failed read keeps the last good data, dated. */
+	private async readTools(path: string, src: ToolSource | ScriptSource, had: Cached): Promise<Cached> {
+		const now = new Date().toISOString();
+		try {
+			const data = isToolSource(src) ? await readToolSource(this.opts.tools, src.tool, src.args ?? {}) : await runScript(this.opts.tools, readFileSync(scriptPath(path, src.script), "utf8"), src.tools);
+			if (Buffer.byteLength(JSON.stringify(data) ?? "", "utf8") > MAX_SOURCE_BYTES) return { ...had, error: `${this.toolWords(src)} gave over the 2 MB an app can read.`, failedAt: now };
+			return { data, readAt: now };
+		} catch (error) {
+			const message = (error as NodeJS.ErrnoException).code === "ENOENT" ? `The script ${basename(scriptPath(path, (src as ScriptSource).script))} isn't there.` : (error as Error).message;
+			return { ...had, error: message || "It couldn't be read.", failedAt: now };
+		}
 	}
 
 	/** make_app's calendar sources without accounts read every connected calendar whose reading isn't off. */

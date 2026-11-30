@@ -62,7 +62,7 @@ Fourteen items (Cloudflare added the same day), not in priority order, and one r
 | **PARx** | 09, Track I | PAR2–PAR5, PAR8 | PAR1 (use), PAR6 hooks, PAR7 the GitHub loop, PAR9 iOS Simulator, PAR10 cloud and parallel tasks, PAR11 headless, PAR12 |
 | **Side conversations** | 24 | SD1–SD3 | SD3 tuned on its replay set, SD4 |
 | **Memory** | 14 | M0–M3 | M4 past chats, M5 project lessons, M6 Hindsight (Q1 and Q3 decided 2026-11-24, 14 §6) |
-| **Apps and Library** | 35 | L1, part of L4 | L2, L3, the rest of L4, L5 |
+| **Apps and Library** | 35 | L1–L4 (L4 finished 2026-11-30, 35 §20) | L5 (with the phone) |
 | **Evals** | §5 here | The memory set | The runner and the scenario set |
 
 **Assumed inside the scope,** because the list can't ship without them: the acceptance pass, CI green with the Swift
@@ -164,7 +164,7 @@ Durations assume one person. They are set by use and by outside parties, not by 
 ### Wave 2 · Finish what's half built (3–4 weeks)
 - **Side conversations:** the replay set, SD3 tuned to its acceptance, SD4. **2026-11-24:** the set and its runner
   built, the rule tuned and accepted at 85% of new tasks with no false offers (24 §12). **2026-11-29:** SD4 built (24 §13); its mid-turn cases aren't in the replay set yet.
-- **Apps and Library:** L2, L3, L4's rest, L5.
+- **Apps and Library:** L2, L3, L4's rest, L5. **2026-11-30:** L4 finished (35 §20); L5 waits for the phone; installing an app on the Mac (§19) parked until after the launch.
 - **Memory:** M4 and M5 (Q1 and Q3 decided 2026-11-24: past chats on and local, lessons into `AGENTS.md`). **Built 2026-11-24:** M4 with temporary chats, M5 as one `/learn` (14 §8–§9).
 - **Build parity, the local part:** PAR6 hooks, PAR11 headless, PAR12, PAR7's issue → session and CI fix loop.
 - **Connectors C2,** as each OAuth app is approved.

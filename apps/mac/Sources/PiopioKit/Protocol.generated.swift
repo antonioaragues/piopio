@@ -656,6 +656,12 @@ public struct AppConversationResult: Codable, Sendable, Hashable {
     public init(ref: ContainerRef) { self.ref = ref }
 }
 
+/// How often an app reads its sources on its own (docs/spec/35 §3.3): at least every 15 minutes; once a day is at 08:00.
+public enum AppEvery: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case fifteenMinutes = "15m", thirtyMinutes = "30m", hourly = "1h", threeHours = "3h", sixHours = "6h", daily = "1d"
+    public var description: String { rawValue }
+}
+
 /// Used by `apps.open`, `apps.refresh`, `apps.allow`, `apps.revoke`, `apps.undo` and `apps.data`.
 public struct AppResult: Codable, Sendable, Hashable {
     public var app: AppView
@@ -665,7 +671,7 @@ public struct AppResult: Codable, Sendable, Hashable {
 /// One source of an app (docs/spec/35 §14): a file, its last read, and why it failed.
 public struct AppSourceStatus: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case file, calendar, piopio
+        case file, calendar, piopio, tool, script
         public var description: String { rawValue }
     }
     public struct Account: Codable, Sendable, Hashable, Identifiable {
@@ -686,11 +692,12 @@ public struct AppSourceStatus: Codable, Sendable, Hashable {
         public var description: String { rawValue }
     }
     public var name: String
-    /// piopio: Piopio's own numbers (34's `stats.*`, automation runs, agents), read with no model.
+    /// piopio: Piopio's own numbers (34's `stats.*`, automation runs, agents), read with no model. tool: a connected app's
+    /// read tool with fixed arguments; script: a script beside the app that calls read tools (docs/spec/35 L4).
     public var kind: Kind
     /// As the manifest says it: relative to the app's file, or absolute; a calendar or piopio source in words.
     public var file: String
-    /// A file source's path ("" for a calendar or piopio source).
+    /// A file source's path, or a script source's script ("" for a calendar, piopio or tool source).
     public var path: String
     public var columns: [String]?
     /// A calendar source (docs/spec/35 §16): each account and how its last read went; "gone" when it's disconnected.
@@ -803,7 +810,9 @@ public struct AppView: Codable, Sendable, Hashable {
     public var undo: AppUndo?
     /// The conversation about it (a chat's id), once there is one.
     public var conversation: String?
-    public init(path: String, title: String, html: String, sources: [AppSourceStatus], data: [String: JSONValue], stale: [String], allowed: Bool, updatedAt: String? = nil, undo: AppUndo? = nil, conversation: String? = nil) { self.path = path; self.title = title; self.html = html; self.sources = sources; self.data = data; self.stale = stale; self.allowed = allowed; self.updatedAt = updatedAt; self.undo = undo; self.conversation = conversation }
+    /// Read on a timer too (docs/spec/35 §3.3): an automation with no model, "Refresh <title>". Absent: when you open it.
+    public var every: AppEvery?
+    public init(path: String, title: String, html: String, sources: [AppSourceStatus], data: [String: JSONValue], stale: [String], allowed: Bool, updatedAt: String? = nil, undo: AppUndo? = nil, conversation: String? = nil, every: AppEvery? = nil) { self.path = path; self.title = title; self.html = html; self.sources = sources; self.data = data; self.stale = stale; self.allowed = allowed; self.updatedAt = updatedAt; self.undo = undo; self.conversation = conversation; self.every = every }
 }
 
 /// An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered.
@@ -889,6 +898,27 @@ public enum ApprovalRuleKind: String, Codable, Sendable, Hashable, CaseIterable,
 public enum ApprovalStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
     case pending, approved, denied, expired, cancelled
     public var description: String { rawValue }
+}
+
+/// The params of `apps.schedule`.
+/// Reads the app's sources on a timer too, or stops (null): an automation with no model, listed in Automations (docs/spec/35 §3.3).
+public struct AppsScheduleParams: Codable, Sendable, Hashable {
+    public var path: String
+    public var every: AppEvery?
+    public init(path: String, every: AppEvery?) { self.path = path; self.every = every }
+    private enum CodingKeys: String, CodingKey { case path, every }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.path, forKey: .path)
+        try c.encode(self.every, forKey: .every)
+    }
+}
+
+/// The result of `apps.schedule`.
+/// Reads the app's sources on a timer too, or stops (null): an automation with no model, listed in Automations (docs/spec/35 §3.3).
+public struct AppsScheduleResult: Codable, Sendable, Hashable {
+    public var app: AppView
+    public init(app: AppView) { self.app = app }
 }
 
 public struct AssistantItem: Codable, Sendable, Hashable, Identifiable {
@@ -5888,6 +5918,7 @@ public enum ProtocolTypes {
         "apps.open": LibraryPathParams.self,
         "apps.refresh": LibraryPathParams.self,
         "apps.revoke": LibraryPathParams.self,
+        "apps.schedule": AppsScheduleParams.self,
         "apps.undo": AppUndoParams.self,
         "automations.add": AutomationsAddParams.self,
         "automations.dismissMigrationReport": Empty.self,
@@ -6116,6 +6147,7 @@ public enum ProtocolTypes {
         "apps.open": AppResult.self,
         "apps.refresh": AppResult.self,
         "apps.revoke": AppResult.self,
+        "apps.schedule": AppsScheduleResult.self,
         "apps.undo": AppResult.self,
         "automations.add": AutomationResult.self,
         "automations.dismissMigrationReport": Empty.self,

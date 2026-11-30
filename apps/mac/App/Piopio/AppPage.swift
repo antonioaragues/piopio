@@ -107,14 +107,25 @@ struct AppPage: View {
                                 Text("\(a.label) · \(read)")
                             }
                         }
-                    } else if s.kind == .piopio {
-                        // Piopio's own numbers (docs/spec/35 L4): nothing to show in Finder.
+                    } else if s.kind == .piopio || s.kind == .tool {
+                        // Piopio's own numbers, a connected app's read tool (docs/spec/35 L4): nothing to show in Finder.
                         Text("\(s.file)\(s.readAt.map { " · read \(Self.time($0))" } ?? "")")
                     } else {
                         Button("\(s.file)\(s.readAt.map { " · read \(Self.time($0))" } ?? "")") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)]) }
                     }
                 }
                 Divider()
+                // Read on a timer too (docs/spec/35 §3.3): an automation with no model, listed in Automations.
+                Menu("Refresh in the Background") {
+                    ForEach([AppEvery?.none] + AppEvery.allCases.map(Optional.some), id: \.self) { every in
+                        Button {
+                            Task { if let fresh = try? await engine.scheduleApp(path, every: every) { show(fresh) } }
+                        } label: {
+                            if app?.every == every { Label(Self.everyWords(every), systemImage: "checkmark") } else { Text(Self.everyWords(every)) }
+                        }
+                    }
+                }
+                .help("Reads its sources on its own, with no model and at no cost. It's listed in Automations as “Refresh \(app?.title ?? "the app")”.")
                 if app?.allowed == true {
                     Button("Stop Reading Its Sources") {
                         Task { if let fresh = try? await engine.revokeApp(path) { show(fresh) } }
@@ -144,7 +155,7 @@ struct AppPage: View {
             }
         }
         ForEach(app.sources.filter { $0.state == .failed }, id: \.name) { s in
-            if s.kind == .piopio {
+            if s.kind == .piopio || s.kind == .tool || s.kind == .script {
                 notice("\(s.error ?? "\(s.file) couldn't be read.") \(s.readAt.map { "Showing what it read \(Self.time($0))." } ?? "Nothing to show from it yet.")", action: "Try Again") {
                     Task { if let fresh = try? await engine.refreshApp(path) { show(fresh) } }
                 }
@@ -172,6 +183,19 @@ struct AppPage: View {
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(Color.dsAmber.opacity(0.1))
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
+        }
+    }
+
+    /// The Refresh in the Background choices, in words.
+    static func everyWords(_ every: AppEvery?) -> String {
+        switch every {
+        case nil: "Off: When You Open It"
+        case .fifteenMinutes: "Every 15 Minutes"
+        case .thirtyMinutes: "Every 30 Minutes"
+        case .hourly: "Every Hour"
+        case .threeHours: "Every 3 Hours"
+        case .sixHours: "Every 6 Hours"
+        case .daily: "Once a Day, at 8:00"
         }
     }
 

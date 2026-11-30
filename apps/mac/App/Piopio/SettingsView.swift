@@ -586,6 +586,14 @@ private struct EnginesPane: View {
     let engine: EngineController
     @State private var status: EngineStatusResult?
     @State private var details = false
+    @State private var cliInstalled = false
+    @State private var cliProblem: String?
+
+    private var cliLine: String {
+        if let cliProblem { return cliProblem }
+        if CommandLineTool.source == nil { return "piopio ask runs a Build prompt from Terminal, scripts and CI. In release builds, which carry it" }
+        return cliInstalled ? "piopio is in ~/.local/bin. If Terminal can't find it, add ~/.local/bin to your PATH" : "piopio ask runs a Build prompt from Terminal, scripts and CI, in your settings and sandbox"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -613,6 +621,20 @@ private struct EnginesPane: View {
                     Task { await engine.setRunsInBackground(on) }
                 }))
                 .disabled(!engine.canRunInBackground)
+                // `piopio ask` from Terminal, scripts and CI (roadmap PAR11): a link to the command the app carries.
+                SettingRow(title: "Command line", subtitle: cliLine, subtitleColor: cliProblem == nil ? .dsFg3 : .dsWarn) {
+                    if CommandLineTool.source != nil {
+                        Button(cliInstalled ? "Remove" : "Install") {
+                            do {
+                                if cliInstalled { try CommandLineTool.remove() } else { try CommandLineTool.install() }
+                                cliProblem = nil
+                            } catch { cliProblem = error.localizedDescription }
+                            cliInstalled = CommandLineTool.installed
+                        }
+                        .buttonStyle(PillStyle(compact: true))
+                    }
+                }
+                .onAppear { cliInstalled = CommandLineTool.installed }
                 VStack(alignment: .leading, spacing: 8) {
                     Button { withAnimation(.easeOut(duration: 0.15)) { details.toggle() } } label: {
                         HStack(spacing: 5) {
@@ -685,3 +707,31 @@ extension Notification.Name {
     /// Object: a Settings section's name ("Memory"): Settings switches to it.
     static let settingsSection = Notification.Name("piopio.settingsSection")
 }
+
+/// `piopio` on your PATH (roadmap PAR11): a link in ~/.local/bin to `Contents/Resources/bin/piopio`, so no admin
+/// password is needed and an app update needs no new link. A file there that isn't Piopio's link is left alone.
+enum CommandLineTool {
+    static var source: URL? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("bin/piopio"), FileManager.default.isExecutableFile(atPath: url.path) else { return nil }
+        return url
+    }
+    static var link: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/piopio") }
+    static var installed: Bool {
+        guard let source, let target = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) else { return false }
+        return URL(fileURLWithPath: target).standardizedFileURL == source.standardizedFileURL
+    }
+
+    static func install() throws {
+        guard let source else { return }
+        let fm = FileManager.default
+        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil { try fm.removeItem(at: link) }
+        else if fm.fileExists(atPath: link.path) { throw CocoaError(.fileWriteFileExists, userInfo: [NSLocalizedDescriptionKey: "~/.local/bin/piopio is already there and isn't Piopio's link: move it away first"]) }
+        try fm.createSymbolicLink(at: link, withDestinationURL: source)
+    }
+
+    static func remove() throws {
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil { try FileManager.default.removeItem(at: link) }
+    }
+}
+

@@ -1236,11 +1236,14 @@ export type LibraryItem = Static<typeof LibraryItem>;
 /** One source of an app (docs/spec/35 §14): a file, its last read, and why it failed. */
 export const AppSourceStatus = named("AppSourceStatus", Type.Object({
 	name: Type.String(),
-	/** piopio: Piopio's own numbers (34's `stats.*`, automation runs, agents), read with no model. */
-	kind: literals("file", "calendar", "piopio"),
+	/**
+	 * piopio: Piopio's own numbers (34's `stats.*`, automation runs, agents), read with no model. tool: a connected app's
+	 * read tool with fixed arguments; script: a script beside the app that calls read tools (docs/spec/35 L4).
+	 */
+	kind: literals("file", "calendar", "piopio", "tool", "script"),
 	/** As the manifest says it: relative to the app's file, or absolute; a calendar or piopio source in words. */
 	file: Type.String(),
-	/** A file source's path ("" for a calendar or piopio source). */
+	/** A file source's path, or a script source's script ("" for a calendar, piopio or tool source). */
 	path: Type.String(),
 	columns: Type.Optional(Type.Array(Type.String())),
 	/** A calendar source (docs/spec/35 §16): each account and how its last read went; "gone" when it's disconnected. */
@@ -1263,6 +1266,9 @@ export const AppSourceStatus = named("AppSourceStatus", Type.Object({
 	failedAt: Type.Optional(Type.String()),
 }));
 export type AppSourceStatus = Static<typeof AppSourceStatus>;
+/** How often an app reads its sources on its own (docs/spec/35 §3.3): at least every 15 minutes; once a day is at 08:00. */
+export const AppEvery = named("AppEvery", literals("15m", "30m", "1h", "3h", "6h", "1d"));
+export type AppEvery = Static<typeof AppEvery>;
 /** An app as it is now: its page, each source's state, and the data `piopio.onData` gets. */
 export const AppView = named("AppView", Type.Object({
 	path: Type.String(),
@@ -1278,6 +1284,8 @@ export const AppView = named("AppView", Type.Object({
 	undo: Type.Optional(Type.Object({ label: Type.String(), at: Type.String() })),
 	/** The conversation about it (a chat's id), once there is one. */
 	conversation: Type.Optional(Type.String()),
+	/** Read on a timer too (docs/spec/35 §3.3): an automation with no model, "Refresh <title>". Absent: when you open it. */
+	every: Type.Optional(AppEvery),
 }));
 export type AppView = Static<typeof AppView>;
 /** What `automations.add` and `automations.update` take: the trigger in words (`when`), the rest as the record. */
@@ -2436,6 +2444,8 @@ export const methods = {
 	"apps.revoke": { params: Type.Object({ path: Type.String() }), result: Type.Object({ app: AppView }) },
 	/** The conversation about an app (docs/spec/35 §15), made the first time. */
 	"apps.conversation": { params: Type.Object({ path: Type.String() }), result: Type.Object({ ref: ContainerRef }) },
+	/** Reads the app's sources on a timer too, or stops (null): an automation with no model, listed in Automations (docs/spec/35 §3.3). */
+	"apps.schedule": { params: Type.Object({ path: Type.String(), every: Type.Union([AppEvery, Type.Null()]) }), result: Type.Object({ app: AppView }) },
 	/** Undo the conversation's latest change to the page; its data files stay as they are. CONFLICT when the page changed outside Piopio since, unless `force`. */
 	"apps.undo": { params: Type.Object({ path: Type.String(), force: Type.Optional(Type.Boolean()) }), result: Type.Object({ app: AppView }) },
 	/** Locate…: where a missing file is now. */

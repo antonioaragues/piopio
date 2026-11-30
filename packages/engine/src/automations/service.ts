@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { EngineError } from "../models.js";
 import { outsideText } from "@piopio/pi-extensions";
 import type { AutomationSummary } from "@piopio/runtime";
-import { DEFAULT_BUDGET, nameOf, nextOf, parseWhen, PIOPIO, resultLabel, systemZone, whenLabel, type Automation, type AutomationRun, type ResultTo, type RunStatus, type Trigger } from "./model.js";
+import { APP_EVERY, APP_REFRESH, DEFAULT_BUDGET, everyOf, nameOf, nextOf, parseWhen, PIOPIO, resultLabel, systemZone, whenLabel, type Automation, type AutomationRun, type ResultTo, type RunStatus, type Trigger } from "./model.js";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { AutomationClock } from "./clock.js";
 
@@ -28,6 +28,8 @@ export type AutomationsHost = {
 	agent(id: string): AgentInfo | undefined;
 	/** A project by id: its name and folder. */
 	project(id: string): { id: string; name: string; path: string } | undefined;
+	/** An app's timed refresh (runsAs "app"): reads its sources now, with no model; the sources whose read failed. */
+	refreshApp?(path: string): Promise<{ title: string; failed: string[] }>;
 	/** Starts an agent's run with this prompt; `key` makes a repeated fire the same run. */
 	runAgent(agentId: string, automation: Automation, prompt: string, key: string): Promise<{ runId: string; conversationId: string; status: RunStatus; summary?: string }>;
 	/** Piopio: a new conversation (in the project's folder, or loose) with this first message. Its session id. */
@@ -73,6 +75,8 @@ export type AutomationInput = {
 	approval?: "wait" | "skip";
 	budgetPerRunUsd?: number | null;
 	enabled?: boolean;
+	/** runsAs "app": the app's page (set by `scheduleApp`). */
+	app?: string;
 };
 
 type Store = { automations: Automation[]; fired: string[] };
@@ -126,6 +130,9 @@ export class Automations {
 
 	/** What a card shows (27 §4): when, who, what, where the result goes, where it runs. */
 	summary(a: Automation): AutomationSummary {
+		if (a.runsAs === APP_REFRESH) {
+			return { id: a.id, name: a.name, when: whenLabel(a), runsAs: this.runnerName(a), does: `Reads the app's sources: ${a.app ?? ""}`, tellsYou: "Updates the app", runsOn: "This Mac, only while it's awake", ...(a.next ? { next: a.next } : {}) };
+		}
 		const piopio = a.runsAs === PIOPIO;
 		const name = piopio ? "Piopio" : (this.host.agent(a.runsAs)?.name ?? "An agent");
 		const project = a.project ? this.host.project(a.project)?.name : undefined;
@@ -146,6 +153,7 @@ export class Automations {
 
 	/** Who runs it, in words: "Piopio", "Piopio in shop", "Rita". */
 	runnerName(a: Automation): string {
+		if (a.runsAs === APP_REFRESH) return "No model";
 		if (a.runsAs === PIOPIO) return a.project ? `Piopio in ${this.host.project(a.project)?.name ?? "a project"}` : "Piopio";
 		return this.host.agent(a.runsAs)?.name ?? "An agent that's gone";
 	}
@@ -159,6 +167,7 @@ export class Automations {
 				name: "",
 				on: input.on ?? "time",
 				runsAs: input.runsAs ?? PIOPIO,
+				...(input.app ? { app: input.app } : {}),
 				prompt: input.prompt ?? "",
 				result: input.result ?? "chat",
 				approval: input.approval ?? "wait",
@@ -217,6 +226,28 @@ export class Automations {
 		return a;
 	}
 
+	/** An app's timed refresh (docs/spec/35 §3.3): its choice ("15m" … "1d"), or undefined when it has none. */
+	appEvery(path: string): string | undefined {
+		const a = this.store.automations.find((x) => x.runsAs === APP_REFRESH && x.app === path);
+		return a?.enabled ? everyOf(a.cron) : undefined;
+	}
+
+	/**
+	 * Sets an app's timed refresh: an automation with no model, "Refresh <title>", listed with the others. `every` null
+	 * removes it. Kept apart from Pin (§14).
+	 */
+	scheduleApp(path: string, title: string, every: string | null): Automation | undefined {
+		const had = this.store.automations.find((x) => x.runsAs === APP_REFRESH && x.app === path);
+		if (every === null) {
+			if (had) this.remove(had.id);
+			return undefined;
+		}
+		const cron = APP_EVERY[every];
+		if (!cron) throw new EngineError("INVALID", `An app refreshes every ${Object.keys(APP_EVERY).join(", ")}.`);
+		const input: AutomationInput = { name: `Refresh ${title}`, on: "time", when: cron, runsAs: APP_REFRESH, app: path, prompt: `Read the sources of the app “${title}” (${path}), with no model.`, enabled: true };
+		return had ? this.update(had.id, input) : this.add(input, "you");
+	}
+
 	/** You opened it: the "New" badge goes. */
 	opened(id: string): void {
 		const a = this.get(id);
@@ -234,6 +265,26 @@ export class Automations {
 		if (input.name !== undefined) a.name = input.name.trim();
 		if (!a.name) a.name = nameOf(a.prompt);
 		if (input.runsAs !== undefined) a.runsAs = input.runsAs.trim() || PIOPIO;
+		// An app's timed refresh (docs/spec/35 §3.3): no model, no project, no budget, nothing to tell.
+		if (a.runsAs === APP_REFRESH) {
+			if (!a.app) throw new EngineError("INVALID", "An app's refresh is made from the app (its Sources menu), not here.");
+			delete a.project;
+			delete a.deliverTo;
+			delete a.budgetPerRunUsd;
+			a.result = "quiet";
+			if (input.enabled !== undefined) a.enabled = input.enabled;
+			if (trigger) {
+				if ((input.on ?? a.on) !== "time") throw new EngineError("INVALID", "An app refreshes on a time.");
+				if (input.when !== undefined) {
+					const when = parseWhen(input.when, systemZone(), now);
+					if ("error" in when || !("cron" in when)) throw new EngineError("INVALID", "error" in when ? when.error : "An app refreshes on a repeating time.");
+					a.cron = when.cron;
+					a.tz = systemZone();
+				}
+			}
+			if (a.on === "time") a.next = nextOf(a, now);
+			return a;
+		}
 		const piopio = a.runsAs === PIOPIO;
 		const agent = piopio ? undefined : this.host.agent(a.runsAs);
 		if (!piopio && !agent) throw new EngineError("INVALID", `No agent “${a.runsAs}”. Run it as Piopio or as one of your agents.`);
@@ -424,8 +475,8 @@ export class Automations {
 		const outside = detail ? outsideText(detail, OUTSIDE[a.on] ?? "something that happened") : "";
 		const prompt = a.prompt.includes("{{body}}") ? a.prompt.replaceAll("{{body}}", outside) : `${a.prompt}${outside ? `\n\nWhat happened:\n${outside}` : ""}`;
 		const run: AutomationRun = { id: `ar${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`, automation: a.id, firedAt: new Date(now).toISOString(), cause, status: "running" };
-		// Past Piopio's monthly budget, a run waits for your yes. Run now is your yes already.
-		const hold = cause === "now" ? undefined : this.host.hold?.();
+		// Past Piopio's monthly budget, a run waits for your yes. Run now is your yes already. An app's refresh costs nothing.
+		const hold = cause === "now" || a.runsAs === APP_REFRESH ? undefined : this.host.hold?.();
 		if (hold) {
 			run.status = "waiting";
 			run.summary = hold;
@@ -473,7 +524,13 @@ export class Automations {
 
 	private async execute(a: Automation, run: AutomationRun, prompt: string, key: string | undefined, cause: AutomationRun["cause"], now: number): Promise<AutomationRun> {
 		try {
-			if (a.runsAs === PIOPIO) {
+			if (a.runsAs === APP_REFRESH) {
+				if (!this.host.refreshApp || !a.app) throw new EngineError("INVALID", "Apps can't be refreshed here.");
+				const read = await this.host.refreshApp(a.app);
+				run.costUsd = 0;
+				run.status = read.failed.length ? "failed" : "done";
+				run.summary = read.failed.length ? `Couldn't read ${read.failed.join(", ")}; the app shows what it read before.` : `Read “${read.title}”'s sources`;
+			} else if (a.runsAs === PIOPIO) {
 				const text = `[Automation] “${a.name}” (${whenLabel(a)}). Nobody started this conversation: the automation did.${a.result === "quiet" ? " If nothing needs the user, end with one line saying so." : ""} Its budget is $${(a.budgetPerRunUsd ?? DEFAULT_BUDGET.piopio).toFixed(2)}.\n\n${prompt}`;
 				run.conversation = await this.host.runPiopio(a, text);
 				run.summary = "Opened a conversation";

@@ -347,7 +347,7 @@ function mcpTools(hub: ConnectorHub, scope: "chat" | "agent", off: (connector: s
 		/** Runs one of the server's tools: off refuses, asks first where it should, then calls the account's server. */
 		const runTool = async (tool: McpToolInfo, account: (typeof accounts)[number], args: Record<string, unknown>, confirm: Confirm) => {
 			const name = modelName(def, tool.name);
-			if (hub.permission(def.id, name) === "off") return { text: offText(name, def.id) };
+			if (hub.permission(def.id, name) === "off") return { text: offText(name, def.id), isError: true };
 			const declined = await gate(confirm, name, def.id, tool.access, callTitle(def, tool, args), args);
 			if (declined) return { text: declined };
 			const result = await account.call(tool.name, args);

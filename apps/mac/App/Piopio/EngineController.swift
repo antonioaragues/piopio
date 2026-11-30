@@ -1121,6 +1121,12 @@ final class EngineController {
     }
 
     /// Stop reading: the app's sources aren't allowed any more and what it read from calendars is forgotten.
+    /// Reads the app's sources on a timer too, or stops (nil): an automation with no model (docs/spec/35 §3.3).
+    func scheduleApp(_ path: String, every: AppEvery?) async throws -> AppView {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("apps.schedule", AppsScheduleParams(path: path, every: every), as: AppsScheduleResult.self).app
+    }
+
     func revokeApp(_ path: String) async throws -> AppView {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         return try await client.call("apps.revoke", LibraryPathParams(path: path), as: AppResult.self).app

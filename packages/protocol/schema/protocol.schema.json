@@ -48361,6 +48361,14 @@
 											{
 												"type": "string",
 												"const": "piopio"
+											},
+											{
+												"type": "string",
+												"const": "tool"
+											},
+											{
+												"type": "string",
+												"const": "script"
 											}
 										]
 									},
@@ -48484,6 +48492,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"every": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
 						}
 					},
 					"title": "AppView"
@@ -48556,6 +48593,14 @@
 											{
 												"type": "string",
 												"const": "piopio"
+											},
+											{
+												"type": "string",
+												"const": "tool"
+											},
+											{
+												"type": "string",
+												"const": "script"
 											}
 										]
 									},
@@ -48679,6 +48724,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"every": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
 						}
 					},
 					"title": "AppView"
@@ -48766,6 +48840,14 @@
 											{
 												"type": "string",
 												"const": "piopio"
+											},
+											{
+												"type": "string",
+												"const": "tool"
+											},
+											{
+												"type": "string",
+												"const": "script"
 											}
 										]
 									},
@@ -48889,6 +48971,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"every": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
 						}
 					},
 					"title": "AppView"
@@ -48961,6 +49072,14 @@
 											{
 												"type": "string",
 												"const": "piopio"
+											},
+											{
+												"type": "string",
+												"const": "tool"
+											},
+											{
+												"type": "string",
+												"const": "script"
 											}
 										]
 									},
@@ -49084,6 +49203,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"every": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
 						}
 					},
 					"title": "AppView"
@@ -49139,6 +49287,275 @@
 						}
 					},
 					"title": "ContainerRef"
+				}
+			}
+		},
+		"apps.schedule.params": {
+			"type": "object",
+			"required": [
+				"path",
+				"every"
+			],
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"every": {
+					"anyOf": [
+						{
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"apps.schedule.result": {
+			"type": "object",
+			"required": [
+				"app"
+			],
+			"properties": {
+				"app": {
+					"type": "object",
+					"required": [
+						"path",
+						"title",
+						"html",
+						"sources",
+						"data",
+						"stale",
+						"allowed"
+					],
+					"properties": {
+						"path": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"html": {
+							"type": "string"
+						},
+						"sources": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"name",
+									"kind",
+									"file",
+									"path",
+									"state"
+								],
+								"properties": {
+									"name": {
+										"type": "string"
+									},
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "file"
+											},
+											{
+												"type": "string",
+												"const": "calendar"
+											},
+											{
+												"type": "string",
+												"const": "piopio"
+											},
+											{
+												"type": "string",
+												"const": "tool"
+											},
+											{
+												"type": "string",
+												"const": "script"
+											}
+										]
+									},
+									"file": {
+										"type": "string"
+									},
+									"path": {
+										"type": "string"
+									},
+									"columns": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"accounts": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"id",
+												"label",
+												"state"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"label": {
+													"type": "string"
+												},
+												"state": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "ok"
+														},
+														{
+															"type": "string",
+															"const": "failed"
+														},
+														{
+															"type": "string",
+															"const": "gone"
+														}
+													]
+												},
+												"error": {
+													"type": "string"
+												},
+												"readAt": {
+													"type": "string"
+												},
+												"failedAt": {
+													"type": "string"
+												}
+											}
+										}
+									},
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "ok"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											},
+											{
+												"type": "string",
+												"const": "waiting"
+											}
+										]
+									},
+									"error": {
+										"type": "string"
+									},
+									"readAt": {
+										"type": "string"
+									},
+									"failedAt": {
+										"type": "string"
+									}
+								},
+								"title": "AppSourceStatus"
+							}
+						},
+						"data": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {}
+							}
+						},
+						"stale": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"allowed": {
+							"type": "boolean"
+						},
+						"updatedAt": {
+							"type": "string"
+						},
+						"undo": {
+							"type": "object",
+							"required": [
+								"label",
+								"at"
+							],
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"conversation": {
+							"type": "string"
+						},
+						"every": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
+						}
+					},
+					"title": "AppView"
 				}
 			}
 		},
@@ -49211,6 +49628,14 @@
 											{
 												"type": "string",
 												"const": "piopio"
+											},
+											{
+												"type": "string",
+												"const": "tool"
+											},
+											{
+												"type": "string",
+												"const": "script"
 											}
 										]
 									},
@@ -49334,6 +49759,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"every": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
 						}
 					},
 					"title": "AppView"
@@ -63118,6 +63572,14 @@
 											{
 												"type": "string",
 												"const": "piopio"
+											},
+											{
+												"type": "string",
+												"const": "tool"
+											},
+											{
+												"type": "string",
+												"const": "script"
 											}
 										]
 									},
@@ -63241,6 +63703,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"every": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "15m"
+								},
+								{
+									"type": "string",
+									"const": "30m"
+								},
+								{
+									"type": "string",
+									"const": "1h"
+								},
+								{
+									"type": "string",
+									"const": "3h"
+								},
+								{
+									"type": "string",
+									"const": "6h"
+								},
+								{
+									"type": "string",
+									"const": "1d"
+								}
+							],
+							"title": "AppEvery"
 						}
 					},
 					"title": "AppView"

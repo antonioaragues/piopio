@@ -76,7 +76,7 @@ Automation
                                email: from?, subject?   (the connected mailboxes)
                                folder: path             (a file appears or changes; not subfolders)
                                webhook: its URL         (the hooks endpoint)
-  runsAs                       "piopio" | an agent id
+  runsAs                       "piopio" | an agent id | "app" (an app's timed refresh, no model: 35 §20)
   project?                     a project id; only with runsAs "piopio" (AU6)
   prompt
   result                       agent:  "chat" (+ deliverTo, a contact; default the owner) | "channel:<telegram|whatsapp|…>" | "quiet"

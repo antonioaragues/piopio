@@ -277,6 +277,6 @@ export const swiftNames: {
 		"stats.spend.params.filter": "SpendFilter",
 	},
 	renames: { LibraryItem: "LibraryEntry", SubagentInfo: "CustomSubagentInfo" },
-	cases: { "7d": "sevenDays", "12m": "twelveMonths", "UtilityChoice.ModelRef": "model" },
+	cases: { "7d": "sevenDays", "12m": "twelveMonths", "15m": "fifteenMinutes", "30m": "thirtyMinutes", "1h": "hourly", "3h": "threeHours", "6h": "sixHours", "1d": "daily", "UtilityChoice.ModelRef": "model" },
 	openUnions: ["SessionEvent"],
 };

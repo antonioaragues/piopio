@@ -2,7 +2,7 @@
 
 Status: draft 2026-11-22, from a conversation with the user. The user asked for the Library as a section of its own,
 with pins kept there instead of the sidebar's Pinned (AL1, AL9). The other decisions are proposed and still need
-confirming (§12). **L1 (the Library) built 2026-11-22 (§13); L2 (apps on files, §14), L3 (changing an app, §15) and L4's first part (the calendar as a source, §16) built the same day; L4's second part (Piopio's own numbers as a source, §18) built 2026-11-24**. **Installing an app on the Mac (§19, L6) proposed 2026-11-25, parked 2026-11-30: out of the launch.** Mockup: [docs/design/apps](../design/apps/Apps.html), which includes a clickable
+confirming (§12). **L1 (the Library) built 2026-11-22 (§13); L2 (apps on files, §14), L3 (changing an app, §15) and L4's first part (the calendar as a source, §16) built the same day; L4's second part (Piopio's own numbers as a source, §18) built 2026-11-24; the rest of L4 (tool and script sources, the timed refresh, Make an app of this…, §20) built 2026-11-30**. **Installing an app on the Mac (§19, L6) proposed 2026-11-25, parked 2026-11-30: out of the launch.** Mockup: [docs/design/apps](../design/apps/Apps.html), which includes a clickable
 prototype. This spec continues [25](25-visuals.md): VS3 (saved visuals are files), VS4 (the engine records and the
 app draws), VS5 (no network) and VS7 (a visual talks back only on your click) all still hold.
 
@@ -94,7 +94,7 @@ An app is one `.html` file with a manifest at the top:
 
 > **Since §16 (2026-11-22, built):** a calendar isn't read through the generic `tool` source. Calendar sources are
 > their own kind (`"week": { "calendar": "this_week", "accounts": […] }`), read by the engine directly, with no model.
-> `file` (§14), calendar (§16) and `piopio` (§18) are built; `tool` and `script` are not.
+> `file` (§14), calendar (§16) and `piopio` (§18) are built; `tool` and `script` since §20 (2026-11-30).
 
 There's no source that asks the model on each refresh. Work that needs a model belongs in an automation (27), which
 can write a file that an app then reads. That keeps "refreshing costs nothing" true, and it keeps everything that
@@ -763,7 +763,56 @@ numbers are what apps read.
   capture tool can't picture a web view (it draws the window, and WebKit's layer isn't in it), so the page drawing
   in the app wasn't seen; data reaches the page the same way it does for file and calendar sources.
 - **Not yet:** the `tool` and `script` sources (the script runner waits for 36's W1), `every` as a model-free
-  automation, and "Make an app of this…".
+  automation, and "Make an app of this…". *(Since §20, 2026-11-30: all three built; scripts run in pi's codemode
+  sandbox, not 36's runner.)*
+
+## 20. L4, part 3: connected apps' tools, scripts, and refreshing on a timer (2026-11-30)
+
+The rest of L4. Spec 36's runner, which §18 waited for, is out of the launch, so scripts run in pi's own codemode
+sandbox, the one pi gives the model's code mode (§11's "Codemode's sandbox as a script runner outside a session":
+checked, it runs from the engine and from the app's bundle).
+
+**A `tool` source**
+- `"inbox": { "tool": "mail_search", "args": { "query": "invoice" } }`: one of a connected app's tools (calendar, mail,
+  an app's own MCP tools), with fixed arguments, read with no model ([app-scripts.ts](../../packages/engine/src/app-scripts.ts)).
+- **Read tools only, checked every read:** the tool must say it reads for those arguments (12's `access`), and Settings
+  › Connectors must let it run on its own. One set to ask first or off fails the source and says where to change it:
+  nobody is there to answer a question (as calendars, §16). A tool that sends or changes is refused when the app is
+  made. A turned-off MCP read now comes back as an error, not as text the page would draw.
+- **The page gets** `{ text, json? }`: the answer as text, and parsed when it's JSON.
+- **Allow covers** the tool and its arguments: other arguments wait for Allow.
+
+**A `script` source**
+- `make_app` takes `{ "code": "…", "tools": ["mail_search"] }`; the engine saves the code beside the app as
+  `<app>.<source>.js`, and the manifest names it: `"bills": { "script": "spending.bills.js", "tools": ["mail_search"] }`.
+- **It runs in the sandbox** with only the tools it lists, each a read tool checked again per call with its
+  arguments: no `fetch`, no files, no timers. At most 20 calls and 30 s; what it returns is the data. A tool's
+  answer reaches the script as its JSON, or its text.
+- **The script's own text is part of what Allow covers:** a changed script waits for Allow, as a new source does,
+  and the app shows what was read before meanwhile.
+- **The engine's bundle:** the sandbox uses `codemode-worker.js` next to `main.js` when it's there.
+
+**Refreshing on a timer (`every`)**
+- **Sources › Refresh in the Background:** Off (when you open it), every 15 or 30 minutes, every hour, 3 or 6 hours,
+  or once a day at 8:00. Kept apart from Pin (§14).
+- **It's an automation with no model:** "Refresh *Spending*", run by "No model", listed in Automations with its runs.
+  A run reads the sources (files too) and costs $0, so Piopio's monthly budget never holds it; an open app redraws.
+  A run whose sources wait for Allow, or fail, is a failed run that says which. Off removes the automation.
+  (`apps.schedule { path, every }`, an app's view has `every`; the automation has `runsAs: "app"` and `app`.)
+- **Not yet:** the blue dot on the app's row after three failed runs in a row (§3.5).
+
+**Make an app of this…** on Overview › Spend (not when it's filtered to an agent): a new chat with the request
+already in its box, "Make me an app of what Piopio spent this month, by what it was for…", for you to change or
+send. The model makes it with a `piopio` source (§18), so it reads the same numbers with no model.
+
+**Checked**
+- **Engine:** `apps.test.ts` (4 new): a tool source's read, its JSON, a failed read and one that asks first, new
+  arguments waiting for Allow; refusals (a tool that sends, one no app offers, a script with none); a script's file,
+  its result, new data, a changed script waiting for Allow and unable to reach a tool it didn't list; a script's
+  network, a 25-call loop and no return. `automations.test.ts`: an app's refresh listed as "Refresh Spending · Every
+  hour · No model", run at $0 reading a new row, changed to every 15 minutes, and removed.
+- **The bundle:** a script source run from a bundled build, as the app ships it.
+- **Not checked:** a real connected app's tool as a source; the menu and notices on screen; dark mode.
 
 ## 19. Installing an app on the Mac (proposed, 2026-11-25)
 

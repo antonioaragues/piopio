@@ -38,6 +38,13 @@ export function appsHandlers(engine: Engine): Handlers<"apps"> {
 			engine.apps.setConversation(path, ref.id);
 			return { ref } satisfies Result<"apps.conversation">;
 		},
+		"apps.schedule": async (params, _call) => {
+			const p = params as Params<"apps.schedule">;
+			const path = resolve(p.path);
+			const app = appCall(engine, () => engine.apps.current(path));
+			engine.automations.scheduleApp(path, app.title, p.every);
+			return { app: appCall(engine, () => engine.apps.current(path)) } satisfies Result<"apps.schedule">;
+		},
 		"apps.undo": async (params, _call) => {
 			const p = params as Params<"apps.undo">;
 			try {

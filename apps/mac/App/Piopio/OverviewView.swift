@@ -112,6 +112,12 @@ struct OverviewPage: View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text("Overview").font(.system(size: 20, weight: .bold)).tracking(-0.3)
             Spacer()
+            if tab == .spend, agent == nil {
+                // docs/spec/35 §3.7: Overview stays native (AL12); an app of it reads the same numbers, with no model.
+                Button("Make an App of This…") { makeApp() }
+                    .buttonStyle(PillStyle(compact: true))
+                    .help("A new chat with the request written: an app that reads these numbers and stays current, at no cost")
+            }
             if tab == .spend {
                 Button("Export CSV") { export() }
                     .buttonStyle(PillStyle(compact: true))
@@ -124,6 +130,15 @@ struct OverviewPage: View {
         .padding(.bottom, 18)
     }
 
+    /// A chat with the request already in its box, for you to change or send (docs/spec/35 §3.7).
+    private func makeApp() {
+        Task {
+            guard let ref = await engine.createThread() else { return }
+            engine.thread(ref).composerText = "Make me an app of what Piopio spent \(Self.rangeSpan(range)), by what it was for: the total, the days, and what cost most. It reads Piopio's own numbers (stats.spend), so it stays current."
+            NotificationCenter.default.post(name: .selectThread, object: ref.id)
+        }
+    }
+
     private var rangeMenu: some View {
             Menu {
                 ForEach(SpendRange.allCases, id: \.self) { r in
@@ -131,6 +146,17 @@ struct OverviewPage: View {
                 }
             } label: { Text(Self.rangeName(range)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
                 .menuStyle(.button).buttonStyle(SelectorStyle()).menuIndicator(.hidden).fixedSize()
+    }
+
+    /// The range inside a sentence: "what Piopio spent in the last 7 days".
+    static func rangeSpan(_ r: SpendRange) -> String {
+        switch r {
+        case .today: "today"
+        case .sevenDays: "in the last 7 days"
+        case .month: "this month"
+        case .lastMonth: "last month"
+        case .twelveMonths: "in the last 12 months"
+        }
     }
 
     static func rangeName(_ r: SpendRange) -> String {

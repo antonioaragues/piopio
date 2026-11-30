@@ -17,6 +17,7 @@ import { SecretBroker } from "./secrets.js";
 import { LoginFlows } from "./providers.js";
 import { ConnectorHub } from "./connectors/hub.js";
 import { choices } from "./connectors/permissions.js";
+import { connectorTools, offeredNow } from "./connectors/tools.js";
 import type { ConnectorEndpoints } from "./connectors/types.js";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { McpConfig, type RawServer } from "./mcp.js";
@@ -283,6 +284,23 @@ export class Engine {
 			},
 			// Piopio's own numbers (docs/spec/35 L4, 34's stats.*): the same reads Overview makes, no model.
 			piopio: { read: (what, args) => this.piopioRead(what, args) },
+			every: (path) => this.automations?.appEvery(path),
+			// Connected apps' read tools (docs/spec/35 L4), as agents get them: an app reads only what runs on its own, so a
+			// tool set to ask first fails the source instead of asking (nobody is there to answer).
+			tools: {
+				find: (name) => {
+					const tool = connectorTools(this.connectors, "agent").find((t) => t.name === name && offeredNow(t.name, this.connectors, "agent"));
+					if (!tool) return undefined;
+					return {
+						label: tool.label,
+						access: (args) => tool.access(args),
+						run: (args) =>
+							tool.run(args, async (request) => {
+								throw new Error(`${request.title}: it asks first in Settings › Connectors, so apps don't read it.`);
+							}),
+					};
+				},
+			},
 		});
 		this.sessions.apps = this.apps;
 		this.sessions.secrets = this.secrets;
@@ -309,6 +327,13 @@ export class Engine {
 				return { runId: run.id, conversationId: run.conversationId, status: run.status, ...(run.summary ? { summary: run.summary } : {}) };
 			},
 			runPiopio: (a, text) => this.sessions.automationConversation(a, text, a.project ? this.projects.get(a.project).path : undefined),
+			// An app's timed refresh (docs/spec/35 §3.3): its sources read now with no model; an open app redraws.
+			refreshApp: async (path) => {
+				const view = await this.apps.refresh(path);
+				if (!view.allowed) throw new Error("Its sources wait for your Allow: open the app.");
+				for (const conn of this.authed) conn.notify("apps.data", { app: view });
+				return { title: view.title, failed: view.sources.filter((s) => s.state === "failed").map((s) => s.name) };
+			},
 			session: (id) => this.sessions.sessionState(id),
 			stopSession: (id) => this.sessions.stopSession(id),
 			runCostUsd: (runId) => this.hub.ledger.runCostUsd(runId),

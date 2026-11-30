@@ -79,7 +79,7 @@ describe("making an app", () => {
 		expect(plan("<p>Total: 1.015 €</p>", { expenses: { file: "data/expenses.csv" } })).toThrow(/piopio\.onData/);
 		expect(plan(PAGE, { expenses: { file: "data/nope.csv" } })).toThrow(/isn't there/);
 		expect(plan(PAGE, { expenses: { file: "data/expenses.csv", columns: ["importe"] } })).toThrow(/no “importe” column/);
-		expect(plan(PAGE, { week: { tool: "calendar_events" } })).toThrow(/isn't a file/);
+		expect(plan(PAGE, { week: { tool: "calendar_events" } })).toThrow(/calendar_events isn't a tool of a connected app/);
 		expect(plan(PAGE, {})).toThrow(/no sources/);
 	});
 
@@ -510,4 +510,100 @@ describe("Piopio's own numbers (docs/spec/35 L4)", () => {
 		expect(plan({ spend: { piopio: "stats.spend", args: { filter: { agent: "rita", secret: "x" } } } })).toThrow(/filter is/);
 		expect(plan({ runs: { piopio: "automations.runs", args: { limit: 10 } }, agents: { piopio: "agents" } })().card.reads).toEqual(["your automations' latest runs", "your agents and their status"]);
 	});
+});
+
+// L4 (docs/spec/35 §3.2): a connected app's read tool, and a script over read tools, with no model.
+describe("tool and script sources", () => {
+	const INBOX = `<b id=t></b><script>piopio.onData(({ inbox }) => { t.textContent = inbox.text; })</script>`;
+	function withTools() {
+		const root = folder();
+		const calls: { tool: string; args: Record<string, unknown> }[] = [];
+		const state = { asks: false, fail: false, bills: [{ who: "Gas", due: "2026-12-04", amount: 41.2 }, { who: "Water", due: "2026-12-09", amount: 18 }] };
+		const tools: Record<string, { label: string; access: (a: Record<string, unknown>) => string; run: (a: Record<string, unknown>) => Promise<{ text: string; isError?: boolean }> }> = {
+			mail_search: {
+				label: "Search and read mail",
+				access: () => "read",
+				run: async (args) => {
+					calls.push({ tool: "mail_search", args });
+					if (state.asks) throw new Error("Search and read mail: it asks first in Settings › Connectors, so apps don't read it.");
+					if (state.fail) return { text: "Outlook said 503.", isError: true };
+					return { text: "- 2 Dec · Gas bill · due 4 Dec\n- 3 Dec · Water bill · due 9 Dec" };
+				},
+			},
+			bills_list: { label: "List bills", access: () => "read", run: async (args) => (calls.push({ tool: "bills_list", args }), { text: JSON.stringify(state.bills) }) },
+			mail_send: { label: "Send mail", access: () => "send", run: async () => ({ text: "sent" }) },
+		};
+		const apps = new Apps({ home: join(root, "home"), appsDir: join(root, "Piopio", "Apps"), tools: { find: (name) => tools[name] } });
+		return { root, apps, calls, state };
+	}
+
+	it("a tool source reads with its fixed arguments, gives the page its text (and its JSON when it's JSON), and keeps the last good read", async () => {
+		const { root, apps, calls, state } = withTools();
+		const plan = apps.plan({ title: "Inbox", html: INBOX, sources: { inbox: { tool: "mail_search", args: { query: "bill" } } as never, bills: { tool: "bills_list" } as never } }, { cwd: root });
+		expect(plan.card.reads).toEqual(["mail_search (search and read mail), with fixed arguments", "bills_list (list bills)"]);
+		expect(plan.card.refresh).toBe("When you open it, and with Refresh · no model");
+		const made = await apps.write(plan);
+		expect(made.data.inbox).toEqual({ text: "- 2 Dec · Gas bill · due 4 Dec\n- 3 Dec · Water bill · due 9 Dec" });
+		expect(made.data.bills).toEqual({ text: JSON.stringify(state.bills), json: state.bills });
+		expect(made.sources.map((s) => [s.name, s.kind, s.state])).toEqual([["inbox", "tool", "ok"], ["bills", "tool", "ok"]]);
+		expect(calls).toEqual([{ tool: "mail_search", args: { query: "bill" } }, { tool: "bills_list", args: {} }]);
+		// It fails, or Settings › Connectors makes it ask: the last good read stays, dated, and the notice says why.
+		state.fail = true;
+		const failed = await apps.refresh(plan.path);
+		expect(failed.data.inbox).toEqual(made.data.inbox);
+		expect(failed.sources[0]).toMatchObject({ state: "failed", error: "mail_search: Outlook said 503." });
+		state.fail = false;
+		state.asks = true;
+		expect((await apps.refresh(plan.path)).sources[0]).toMatchObject({ state: "failed", error: expect.stringContaining("asks first in Settings › Connectors") });
+		// Other arguments are another source: they wait for Allow.
+		writeFileSync(plan.path, readFileSync(plan.path, "utf8").replace('"query": "bill"', '"query": "salary"'));
+		expect(apps.openApp(plan.path).allowed).toBe(false);
+		apps.closeApp(plan.path);
+		expect(apps.describe(plan.path)).toContain('inbox: the tool mail_search with {"query":"salary"}, read with no model: { text, json? }');
+	});
+
+	it("only read tools of connected apps: a tool that sends, or one nobody offers, isn't a source", () => {
+		const { root, apps } = withTools();
+		const plan = (sources: Record<string, unknown>) => () => apps.plan({ title: "X", html: INBOX, sources: sources as never }, { cwd: root });
+		expect(plan({ out: { tool: "mail_send", args: { to: "a@b" } } })).toThrow(/mail_send changes things, and an app only reads/);
+		expect(plan({ out: { tool: "jira_search" } })).toThrow(/jira_search isn't a tool of a connected app/);
+		expect(plan({ out: { code: "return 1", tools: ["mail_send"] } })).toThrow(/mail_send changes things/);
+		expect(plan({ out: { code: "return 1", tools: [] } })).toThrow(/needs the read tools its script calls/);
+		expect(plan({ out: { tool: "mail_search", args: [1] } })).toThrow(/args is an object/);
+	});
+
+	it("a script source runs in the sandbox with only its tools, its file beside the app; a changed script waits for Allow", async () => {
+		const { root, apps, calls, state } = withTools();
+		const code = `const bills = await tools.bills_list({});\nconst soon = bills.filter((b) => b.due <= "2026-12-05");\nreturn { count: soon.length, total: soon.reduce((s, b) => s + b.amount, 0), next: soon[0]?.who };`;
+		const plan = apps.plan({ title: "Bills", html: INBOX.replace("inbox.text", "JSON.stringify(soon)").replace("({ inbox })", "({ soon })"), sources: { soon: { code, tools: ["bills_list"] } as never } }, { cwd: root });
+		expect(plan.card.reads).toEqual(["a script that calls bills_list"]);
+		expect(plan.manifest.sources.soon).toEqual({ script: "bills.soon.js", tools: ["bills_list"] });
+		const made = await apps.write(plan);
+		const script = join(dirname(plan.path), "bills.soon.js");
+		expect(readFileSync(script, "utf8")).toBe(code);
+		expect(made.data.soon).toEqual({ count: 1, total: 41.2, next: "Gas" });
+		expect(made.sources[0]).toMatchObject({ kind: "script", path: script, state: "ok", file: "a script that calls bills_list" });
+		expect(calls.map((c) => c.tool)).toEqual(["bills_list"]);
+		state.bills.push({ who: "Phone", due: "2026-12-01", amount: 20 });
+		expect((await apps.refresh(plan.path)).data.soon).toEqual({ count: 2, total: 61.2, next: "Gas" });
+		// The script is what it reads: changing it is a new source.
+		writeFileSync(script, `return await tools.mail_search({ query: "everything" });`);
+		const changed = apps.openApp(plan.path);
+		expect(changed.allowed).toBe(false);
+		expect(changed.data.soon).toEqual({ count: 2, total: 61.2, next: "Gas" });
+		apps.closeApp(plan.path);
+		// Allowed again, it can still call only bills_list: mail_search isn't there for it.
+		const again = await apps.allow(plan.path);
+		expect(again.sources[0]).toMatchObject({ state: "failed", error: expect.stringMatching(/The script failed: .*mail_search/) });
+		expect(calls.filter((c) => c.tool === "mail_search")).toEqual([]);
+		expect(apps.describe(plan.path)).toMatch(/soon: the script .*bills\.soon\.js, run with no model in a sandbox that can call only bills_list/);
+	});
+
+	it("a script has no network, no endless loop and a limit of 20 calls", async () => {
+		const { root, apps } = withTools();
+		const make = async (code: string) => (await apps.write(apps.plan({ title: `S${Math.random().toString(36).slice(2, 6)}`, html: INBOX, sources: { s: { code, tools: ["bills_list"] } as never } }, { cwd: root }))).sources[0];
+		expect(await make(`return await fetch("https://example.com")`)).toMatchObject({ state: "failed", error: "The script failed: fetch is not defined" });
+		expect(await make(`for (let i = 0; i < 25; i++) await tools.bills_list({}); return 1;`)).toMatchObject({ state: "failed", error: expect.stringContaining("at most 20 tool calls") });
+		expect(await make(`const x = 1;`)).toMatchObject({ state: "failed", error: expect.stringContaining("returned nothing") });
+	}, 20_000);
 });

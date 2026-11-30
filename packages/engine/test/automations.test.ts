@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -473,3 +473,30 @@ test("a Piopio run stops at its budget when what it paid for in all reaches it, 
 	await until(() => listeners.size, (n) => n === 0);
 	service.stop();
 });
+
+// docs/spec/35 §3.3 (L4): an app reads its sources on a timer too, as an automation with no model.
+test("an app's timed refresh is an automation with no model: listed, run at $0, set and removed from the app", async () => {
+	const { home, client, engine } = await start();
+	const folder = join(home, "household");
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "expenses.csv"), "date,amount\n2026-11-01,10\n");
+	const plan = engine.apps.plan({ title: "Spending", html: `<b id=t></b><script>piopio.onData((d) => { t.textContent = d.expenses.length; })</script>`, sources: { expenses: { file: "expenses.csv" } } }, { cwd: folder });
+	await engine.apps.write(plan);
+	type View = { every?: string; updatedAt?: string };
+	const { app } = (await client.call("apps.schedule", { path: plan.path, every: "1h" })) as { app: View };
+	expect(app.every).toBe("1h");
+	const [auto] = await list(client);
+	expect(auto).toMatchObject({ name: "Refresh Spending", label: "Every hour", runnerName: "No model", resultLabel: "Updates the app", enabled: true });
+	// Its run reads the sources, costs nothing, and isn't held by Piopio's budget.
+	appendFileSync(join(folder, "expenses.csv"), "2026-11-02,5\n");
+	const { run } = (await client.call("automations.run", { id: auto!.id })) as { run: Run & { costUsd?: number } };
+	expect(run).toMatchObject({ status: "done", summary: "Read “Spending”'s sources", costUsd: 0 });
+	expect(((await client.call("apps.open", { path: plan.path })) as { app: { data: { expenses: unknown[] } } }).app.data.expenses).toHaveLength(2);
+	// Every 15 minutes instead: the same automation, changed.
+	expect(((await client.call("apps.schedule", { path: plan.path, every: "15m" })) as { app: View }).app.every).toBe("15m");
+	expect((await list(client)).map((a) => [a.name, a.label])).toEqual([["Refresh Spending", "Every 15 minutes"]]);
+	// Off: the automation goes.
+	expect(((await client.call("apps.schedule", { path: plan.path, every: null })) as { app: View }).app.every).toBeUndefined();
+	expect(await list(client)).toEqual([]);
+	await expect(client.call("apps.schedule", { path: plan.path, every: "5m" })).rejects.toThrow();
+}, 30_000);
