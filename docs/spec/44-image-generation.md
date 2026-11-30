@@ -170,9 +170,9 @@ with no picture, which model, and the tool's text, details and per-turn cap. `To
   flat illustration, no text, 16:9" in a loose chat gave a 1376×768 PNG (16:9: `image_config.aspect_ratio` is
   honoured), flat and with no text, in `~/Piopio/Images/`, and the card said "Nano Banana 2 · $0.07" (OpenRouter's
   `usage.cost` read). **Seen wrong:** the file card showed a picture icon, not the picture (fixed the same day,
-  above). An edit with `from` is still to try.
+  above). A change through Edit, tried by the user the same day, works.
 - **IG2:** agents (and Telegram), automations' budgets.
-- Overview › Spend naming the kind "Images". A real change through Edit, tried by hand.
+- Overview › Spend naming the kind "Images".
 
 ## Sources
 
