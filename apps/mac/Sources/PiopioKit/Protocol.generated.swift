@@ -2051,7 +2051,9 @@ public struct EngineStatusResult: Codable, Sendable, Hashable {
     public var runtime: String
     public var memoryMB: Double
     public var dataPath: String
-    public init(uptimeMs: Double, openSessions: Int, subscriptions: Int, runtime: String, memoryMB: Double, dataPath: String) { self.uptimeMs = uptimeMs; self.openSessions = openSessions; self.subscriptions = subscriptions; self.runtime = runtime; self.memoryMB = memoryMB; self.dataPath = dataPath }
+    /// The pi the engine runs (pi-coding-agent's version); absent from engines that don't say.
+    public var piVersion: String?
+    public init(uptimeMs: Double, openSessions: Int, subscriptions: Int, runtime: String, memoryMB: Double, dataPath: String, piVersion: String? = nil) { self.uptimeMs = uptimeMs; self.openSessions = openSessions; self.subscriptions = subscriptions; self.runtime = runtime; self.memoryMB = memoryMB; self.dataPath = dataPath; self.piVersion = piVersion }
 }
 
 /// Why a model request failed, so clients can offer the right fix.

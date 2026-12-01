@@ -108,6 +108,12 @@ test("asks the client for the OpenRouter key and reports AUTH when it has none",
 	await expect(a.client.call("sessions.submit", { ref, input: { text: "hi" } })).rejects.toMatchObject({ data: { code: "AUTH" }, message: "No model provider is connected. Connect one in Settings › Models." });
 });
 
+test("engine.status says which pi the engine runs", async () => {
+	const a = await start();
+	const pi = JSON.parse(readFileSync(join(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")), "../../package.json"), "utf8")) as { version: string };
+	expect(await a.client.call("engine.status", {})).toMatchObject({ piVersion: pi.version, runtime: `Node ${process.versions.node}` });
+});
+
 test("rejects bad params and unauthenticated calls", async () => {
 	const a = await start();
 	await expect(a.client.call("sessions.create", { kind: "nope" })).rejects.toMatchObject({ data: { code: "INVALID" } });

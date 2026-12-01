@@ -1617,7 +1617,7 @@ export const methods = {
 	},
 	"engine.status": {
 		params: Type.Object({}),
-		result: Type.Object({ uptimeMs: Type.Number(), openSessions: Type.Integer(), subscriptions: Type.Integer(), runtime: Type.String(), memoryMB: Type.Number(), dataPath: Type.String() }),
+		result: Type.Object({ uptimeMs: Type.Number(), openSessions: Type.Integer(), subscriptions: Type.Integer(), runtime: Type.String(), memoryMB: Type.Number(), dataPath: Type.String(), piVersion: Type.Optional(Type.String({ description: "The pi the engine runs (pi-coding-agent's version); absent from engines that don't say." })) }),
 	},
 	"sessions.list": {
 		params: Type.Object({ kind: Type.Optional(ContainerKind) }),

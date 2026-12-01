@@ -4,6 +4,7 @@
  * doesn't compile until it has one.
  * `engine.hello` is server.ts's own: it signs the connection in.
  */
+import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { type Result } from "@piopio/protocol";
 import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
@@ -19,6 +20,7 @@ export function engineHandlers(engine: Engine): Omit<Handlers<"engine">, "engine
 				runtime: `Node ${process.versions.node}`,
 				memoryMB: Math.round(process.memoryUsage().rss / 1_048_576),
 				dataPath: engine.options.paths.home,
+				piVersion: PI_VERSION,
 			} satisfies Result<"engine.status">;
 		},
 		"engine.shutdown": async (_params, _call) => {

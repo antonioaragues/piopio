@@ -640,6 +640,7 @@ private struct MacPane: View {
                     if details {
                         fact("Runtime", status?.runtime ?? "…")
                         fact("Version", engine.engineVersion ?? "…")
+                        fact("pi", status?.piVersion ?? "…")
                         fact("Running for", status.map { Self.uptime($0.uptimeMs) } ?? "…")
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("Data").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).frame(width: 90, alignment: .leading)
@@ -670,12 +671,13 @@ private struct MacPane: View {
         }
     }
 
-    /// "1 session open · 3 chats · 104 MB", or why it stopped.
+    /// "pi 1.7.0 · 1 session open · 3 chats · 104 MB", or why it stopped.
     private var line: String {
         if case .failed(let message) = engine.status { return "Exited unexpectedly · \(message)" }
         guard let status else { return "…" }
         let chats = engine.threads.count
-        return ["\(status.openSessions) session\(status.openSessions == 1 ? "" : "s") open", "\(chats) chat\(chats == 1 ? "" : "s")", "\(Int(status.memoryMB)) MB"].joined(separator: " · ")
+        let pi = status.piVersion.map { ["pi \($0)"] } ?? []
+        return (pi + ["\(status.openSessions) session\(status.openSessions == 1 ? "" : "s") open", "\(chats) chat\(chats == 1 ? "" : "s")", "\(Int(status.memoryMB)) MB"]).joined(separator: " · ")
     }
 
     static func uptime(_ ms: Double) -> String {

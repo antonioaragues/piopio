@@ -26278,6 +26278,10 @@
 				},
 				"dataPath": {
 					"type": "string"
+				},
+				"piVersion": {
+					"type": "string",
+					"description": "The pi the engine runs (pi-coding-agent's version); absent from engines that don't say."
 				}
 			}
 		},
