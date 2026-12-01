@@ -307,7 +307,9 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    way in serves it (conversation, outside, both).
 2. **CA12 on the conversation's way in:** `ask_agent` (consult.ts), `side_*` without `side_handoff` (it needs the
    agent's own tool results), `automate` and its siblings behind a card you confirm, and a new read-only
-   `recall_memory` (About me, the project's NOTES.md), shared with step 5.
+   `recall_memory` (About me, the project's NOTES.md), shared with step 5. *Built 2026-12-01:* automations ask
+   through the conversation's approval card before each make, change or removal (`PiopioAutomationsBridge.confirm`);
+   About me is read where it applies today (a chat, when shared with chats).
 3. **CA13:** the agent's own sandbox on (the Claude Agent SDK's `sandbox` option, Codex's sandbox through its ACP mode),
    named in the toolbar; checkpoints before and after each turn of a coding agent (CheckpointStore), shown and
    restorable as Build's are.

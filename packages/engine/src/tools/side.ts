@@ -48,7 +48,7 @@ export interface SideBridge {
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], details: {}, ...(isError ? { isError: true } : {}) });
 
 /** What the model is told (docs/spec/24 §3, §5), with this conversation's side conversations. */
-export function sidePrompt(lines: readonly SideLine[], settings: SideSettings = { onUnrelated: "off", propose: false }, projects: readonly string[] = []): string {
+export function sidePrompt(lines: readonly SideLine[], settings: SideSettings = { onUnrelated: "off", propose: false }, projects: readonly string[] = [], canHandOff = true): string {
 	const unrelated =
 		settings.onUnrelated === "ask"
 			? `\n- When the user's message is a new task (see below), your first action is side_offer with a short title and, as its brief, the part of their words that is the new task; then stop and wait. Don't read files or start the work first. They choose New conversation, or Do it here (then you do it here).`
@@ -60,7 +60,7 @@ export function sidePrompt(lines: readonly SideLine[], settings: SideSettings = 
 - It stays when it carries on this conversation's subject: a correction, feedback on what was just built or shown, a question about what was just said or done, the next step or iteration of the same work, going ahead with what was just investigated or proposed ("ok, do it", "yes, build A"), or an answer to your question. So does anything that points at what happened here ("like this run", "the one you just made"). A question ("can I…?", "why…?", "what is…?") stays: answer it, and if the answer turns into work on another subject, offer then.
 - When it's truly unclear, it stays: a wrong offer stops the user, a wrong stay only makes this conversation a little longer.`;
 	// SD4: a message about something else while a turn runs.
-	const handoff = settings.onUnrelated === "off" ? "" : `\n- The user may write while you work. Their message comes to you in a tool result, quoted and queued for after this turn, or as their message right away when they steer. Decide by the same rule whether it's a new task. If it is, and what you're doing isn't finished, call side_handoff with a title for the work in progress and what's left of it: that work moves to a side conversation that goes on from a copy of this one, and you answer the user's new message here. If it isn't (a correction, a question about the work, more of the same), carry on: a queued message comes after this turn, a steered one you take in now.`;
+	const handoff = settings.onUnrelated === "off" || !canHandOff ? "" : `\n- The user may write while you work. Their message comes to you in a tool result, quoted and queued for after this turn, or as their message right away when they steer. Decide by the same rule whether it's a new task. If it is, and what you're doing isn't finished, call side_handoff with a title for the work in progress and what's left of it: that work moves to a side conversation that goes on from a copy of this one, and you answer the user's new message here. If it isn't (a correction, a question about the work, more of the same), carry on: a queued message comes after this turn, a steered one you take in now.`;
 	const propose = settings.propose
 		? `\n- When you notice work outside what the user asked (a fix spotted in passing, the follow-up your own answer recommends), leave it as a card with side_propose: a title, a brief, and why in one line. At most three per turn, none twice, never for what you're about to do anyway. Work that only acts on what this conversation just found (the fix for what you just diagnosed) isn't proposed away: ask about it here instead. side_dismiss withdraws a proposal that went stale.`
 		: "";
@@ -74,10 +74,15 @@ ${lines.length ? `Side conversations now:\n${lines.map((l) => `- ${l.id}: ${l.ti
 	return rules;
 }
 
-export function sideExtension(bridge: SideBridge): ExtensionFactory {
+/**
+ * `handoff` off (a coding agent's, 31 CA12): no side_handoff, which needs the agent's own tool results to hear what
+ * the user wrote while it works.
+ */
+export function sideExtension(bridge: SideBridge, options: { handoff?: boolean } = {}): ExtensionFactory {
+	const handoff = options.handoff ?? true;
 	return (pi) => {
 		pi.on("before_agent_start", (event) => {
-			promptSection(event as unknown as PromptEvent, "side-conversations", sidePrompt(bridge.list(), bridge.settings(), bridge.projects()));
+			promptSection(event as unknown as PromptEvent, "side-conversations", sidePrompt(bridge.list(), bridge.settings(), bridge.projects(), handoff));
 			return undefined;
 		});
 		// The user's words during this run (SD4): a second user message is one they steered in; a queued one is quoted
@@ -96,7 +101,7 @@ export function sideExtension(bridge: SideBridge): ExtensionFactory {
 			return undefined;
 		});
 		pi.on("tool_result", async (event) => {
-			if (bridge.settings().onUnrelated === "off" || event.toolName === "side_handoff") return undefined;
+			if (!handoff || bridge.settings().onUnrelated === "off" || event.toolName === "side_handoff") return undefined;
 			const fresh = (await bridge.queued().catch(() => [])).filter((t) => !quoted.has(t));
 			if (!fresh.length) return undefined;
 			for (const t of fresh) quoted.add(t);
@@ -131,7 +136,7 @@ export function sideExtension(bridge: SideBridge): ExtensionFactory {
 				},
 			}),
 		);
-		pi.registerTool(
+		if (handoff) pi.registerTool(
 			defineTool({
 				name: "side_handoff",
 				label: "Hand off to a side conversation",

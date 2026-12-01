@@ -76,6 +76,11 @@ export type PiopioAutomationsBridge = {
 	agents(): AgentInfo[];
 	/** The project this conversation is in, if any. */
 	project(): { id: string; name: string } | undefined;
+	/**
+	 * Where a tool's result can't carry a card with Undo (a coding agent's, 31 CA12): each make, change and removal
+	 * waits for the user's OK on a card first, with what it will do; never a silent schedule.
+	 */
+	confirm?(request: { title: string; tool: string }, callId: string, signal: AbortSignal | undefined): Promise<{ approved: boolean; reason?: string }>;
 };
 
 const text = (t: string, details: Record<string, unknown> = {}, isError = false) => ({ content: [{ type: "text" as const, text: t }], details, ...(isError ? { isError: true } : {}) });
@@ -117,9 +122,16 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 		approval: Type.Optional(Type.Union([Type.Literal("wait"), Type.Literal("skip")], { description: "When a run needs the user's OK: wait for it (default) or skip that run" })),
 		budget: Type.Optional(Type.Number({ description: "USD per run; default 0.50 for Piopio, 0.25 for an agent" })),
 	};
+	/** The user's OK where it's asked for first (`bridge.confirm`); undefined when it's given, else why not, for the model. */
+	const refused = async (title: string, tool: string, callId: string, signal: AbortSignal | undefined): Promise<string | undefined> => {
+		if (!bridge.confirm) return undefined;
+		const answer = await bridge.confirm({ title, tool }, callId, signal);
+		return answer.approved ? undefined : `The user said no${answer.reason ? `: ${answer.reason}` : "."} Nothing was changed.`;
+	};
+	const card = bridge.confirm ? "the user confirms it on a card first" : "the user sees a card with Undo";
 	return (pi) => {
 		pi.on("before_agent_start", (event) => {
-			promptSection(event as unknown as PromptEvent, "automations", `When the user asks for something to happen on its own (every morning, each Monday, whenever a file or an email arrives, or once later), make it with automate and say in a line what you set; the user sees a card with Undo. If they say "just this once", do it now instead. A message that starts with [Automation] is one of their automations running: do what it says as you would their request.`);
+			promptSection(event as unknown as PromptEvent, "automations", `When the user asks for something to happen on its own (every morning, each Monday, whenever a file or an email arrives, or once later), make it with automate and say in a line what you set; ${card}. If they say "just this once", do it now instead. A message that starts with [Automation] is one of their automations running: do what it says as you would their request.`);
 			return undefined;
 		});
 		pi.registerTool(
@@ -130,9 +142,13 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 					"Make an automation: work that starts on its own, when nobody asks. A time (once or repeating), a new email, a file in a folder, or a URL other apps can call. Use it when the user asks for something regular or for later (\"every Monday at 9…\", \"when an invoice arrives…\"). Piopio runs it in a new conversation (in this project, when there is one); one of the user's agents can run it instead (runs_as), in its own chat. An agent has only its own tools and never works in a project: it can't read or change this project's files. For work on files here, run it as Piopio, and let its prompt ask @Agent for what only that agent knows. The user sees it in Automations and can undo it.",
 				promptSnippet: "automate: make work start on its own (a time, an email, a file, a URL)",
 				parameters: Type.Object({ ...shared, prompt: Type.String({ description: "What to do then, in plain words" }) }),
-				async execute(_id, p) {
+				async execute(callId, p, signal) {
 					try {
-						const a = service.add(params(p, true), "piopio");
+						const input = params(p, true);
+						const draft = service.draft(input, "piopio");
+						const no = await refused(`Make an automation: ${describe(service.summary(draft), false)}`, "automate", callId, signal);
+						if (no) return text(no, {}, true);
+						const a = service.add(input, "piopio", draft.id);
 						const s = service.summary(a);
 						return text(`Made ${describe(s)} The user sees it in Automations.`, { automation: s });
 					} catch (error) {
@@ -160,10 +176,13 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 				description: "Change an automation, by id: its time or event, prompt, name, who runs it, result, approval, budget, or pause it (enabled false) and resume it.",
 				promptSnippet: "change_automation: change or pause an automation",
 				parameters: Type.Object({ id: Type.String(), ...shared, prompt: Type.Optional(Type.String()), enabled: Type.Optional(Type.Boolean()) }),
-				async execute(_id, p) {
+				async execute(callId, p, signal) {
 					try {
 						const { id, ...rest } = p;
-						const s = service.summary(service.update(id, params(rest, false)));
+						const change = params(rest, false);
+						const no = await refused(`Change automation ${describe(service.summary(service.changed(id, change)), false)}`, "change_automation", callId, signal);
+						if (no) return text(no, {}, true);
+						const s = service.summary(service.update(id, change));
 						return text(`Changed ${describe(s)}`, { automation: s, changed: true });
 					} catch (error) {
 						return text((error as Error).message, {}, true);
@@ -178,8 +197,11 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 				description: "Remove an automation, by id.",
 				promptSnippet: "cancel_automation: remove an automation",
 				parameters: Type.Object({ id: Type.String() }),
-				async execute(_id, p) {
+				async execute(callId, p, signal) {
 					try {
+						const before = service.get(p.id);
+						const no = await refused(`Remove automation ${before.id} “${before.name}” (${whenLabel(before)})`, "cancel_automation", callId, signal);
+						if (no) return text(no, {}, true);
 						const a = service.remove(p.id);
 						return text(`Removed ${a.id} “${a.name}” (${whenLabel(a)}).`, { removed: { id: a.id, name: a.name } });
 					} catch (error) {

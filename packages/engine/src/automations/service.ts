@@ -160,8 +160,16 @@ export class Automations {
 
 	/** A new automation: yours (the app), Piopio's or an agent's (their tools). Checked as a whole before it's kept. */
 	add(input: AutomationInput, by: string, id?: string): Automation {
+		const a = this.draft(input, by, id);
+		this.store.automations.push(a);
+		this.saved(a.on !== "time");
+		return a;
+	}
+
+	/** What `add` would keep, checked the same way, without keeping it: what a card to confirm shows (31 CA12). */
+	draft(input: AutomationInput, by: string, id?: string): Automation {
 		const now = this.now();
-		const a = this.validate(
+		return this.validate(
 			{
 				id: id ?? `a${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`,
 				name: "",
@@ -180,20 +188,23 @@ export class Automations {
 			input,
 			true,
 		);
-		this.store.automations.push(a);
-		this.saved(a.on !== "time");
-		return a;
 	}
 
 	/** A change: any field, the trigger as words. The result is checked as a whole, as `add` does. */
 	update(id: string, change: AutomationInput): Automation {
 		const current = this.get(id);
-		const triggerChanged = change.on !== undefined || change.when !== undefined || change.folder !== undefined || change.from !== undefined || change.subject !== undefined;
-		const next = this.validate({ ...current }, change, triggerChanged);
+		const next = this.changed(id, change);
 		Object.assign(current, next);
 		for (const key of Object.keys(current) as (keyof Automation)[]) if (next[key] === undefined) delete current[key];
 		this.saved(true);
 		return current;
+	}
+
+	/** What `update` would make of it, checked the same way, without changing it. */
+	changed(id: string, change: AutomationInput): Automation {
+		const current = this.get(id);
+		const triggerChanged = change.on !== undefined || change.when !== undefined || change.folder !== undefined || change.from !== undefined || change.subject !== undefined;
+		return this.validate({ ...current }, change, triggerChanged);
 	}
 
 	remove(id: string): Automation {

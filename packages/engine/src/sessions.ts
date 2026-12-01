@@ -17,7 +17,7 @@ import { CheckpointStore } from "./checkpoints.js";
 import { attachmentsDir, copyAttachments, deleteAttachments, toolImageKeeper, type KeptAttachment } from "./attachment-files.js";
 import { draftAgent, type AgentDraft } from "./agent-draft.js";
 import { addWorktree, checkout, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
-import { BuildRuntime } from "./runtimes/build.js";
+import { BuildRuntime, NOTES_FILE } from "./runtimes/build.js";
 import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
 import { claudeCodeProjectAllowed } from "./project-trust.js";
 import { AcpRuntime } from "./runtimes/acp.js";
@@ -33,6 +33,9 @@ import { imagesExtension, type ImagesBridge } from "./tools/images-tool.js";
 import { imageModel, makeImages } from "./images.js";
 import type { Apps, MakeContext } from "./apps.js";
 import { historySdkExtension } from "./tools/history.js";
+import { recallExtension, type RecallBridge } from "./tools/recall.js";
+import { sideExtension } from "./tools/side.js";
+import { consultExtension } from "./consult.js";
 import { isCodingAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom } from "@piopio/pi-extensions";
@@ -60,7 +63,7 @@ import { runCommand, type WorkHost, type WorkRunner } from "./work/runner.js";
 import type { BoardBridge } from "./work/extension.js";
 import type { Watchdog } from "./watchdog.js";
 import type { GitHub } from "./github.js";
-import { agentBridge } from "./automations/tools.js";
+import { agentBridge, automationsExtension } from "./automations/tools.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
 import type { SessionEvent } from "@piopio/protocol";
@@ -2006,8 +2009,10 @@ export class Sessions {
 	}
 
 	/**
-	 * Piopio's own tools for a conversation on a coding agent (docs/spec/31 CA8): the browser, connected apps, visuals,
-	 * earlier conversations and, in a chat, About me. The same extensions a Build session loads, asking through `ask`.
+	 * Piopio's own tools for a conversation on a coding agent (docs/spec/31 CA8, CA12): the browser, connected apps,
+	 * visuals, earlier conversations, recall_memory and, in a chat, About me; in your own conversations (not a helper's or
+	 * a subagent's) also your agents (ask_agent), side conversations without side_handoff, and automations behind a card
+	 * you confirm. The same extensions a Build session loads, asking through `ask`.
 	 */
 	private piopioTools(entry: CatalogEntry, ask: ToolAsk): ExtensionFactory[] {
 		const decision = async (request: { title: string; tool: string }, callId: string, signal: AbortSignal | undefined, canAlways = true) => {
@@ -2020,6 +2025,8 @@ export class Sessions {
 		const off = () => [...(entry.toolsOff ?? []), ...(entry.ref.kind === "thread" ? (this.chat?.mcpOff() ?? []).map((name) => `mcp:${name}`) : [])];
 		// A coding agent has no /learn card: it reads About me and proposes nothing (about-me.ts).
 		this.aboutMeReadOnly ??= this.chat ? aboutMeSdkExtension(this.chat.aboutMe, this.chat.settings, { proposes: false }) : undefined;
+		const own = !entry.parent && !entry.helper;
+		const recall = this.recallBridge(entry);
 		return [
 			...(browser ? [codingBrowserExtension(browser, (callId, signal) => (request) => decision(request, callId, signal), browserPreview)] : []),
 			...(this.connectors ? [codingConnectorsExtension(this.connectors, (callId, signal) => (request) => decision(request, callId, signal, request.canAllowAlways), (id) => off().includes(`connector:${id}`))] : []),
@@ -2030,7 +2037,41 @@ export class Sessions {
 			...(entry.ref.kind === "thread" && this.aboutMeReadOnly && !entry.temporary ? [this.aboutMeReadOnly] : []),
 			// A review on a coding agent reports its findings the same way (05-build "Review by an agent").
 			...(entry.reviewFor ? [codeReviewExtension(this.reviewBridge(entry))] : []),
+			...(recall.aboutMe || recall.notes ? [recallExtension(recall)] : []),
+			...(own ? [consultExtension(this.agents.consultBridge(), () => entry.title), sideExtension(this.children.sideBridge(entry), { handoff: false })] : []),
+			...(own && this.automations ? [automationsExtension({ ...this.automationsBridge(entry), confirm: (request, callId, signal) => decision(request, callId, signal, false) })] : []),
 		];
+	}
+
+	/**
+	 * What recall_memory reads (docs/spec/31 CA12): About me where it applies (a chat that isn't temporary, when it's
+	 * shared with chats), and the NOTES.md of the conversation's project.
+	 */
+	private recallBridge(entry: CatalogEntry): RecallBridge {
+		const chat = this.chat;
+		const folder = entry.projectPath ?? (entry.ref.kind === "build" ? entry.cwd : undefined);
+		return {
+			...(chat && entry.ref.kind === "thread" && !entry.temporary
+				? {
+						aboutMe: async () => {
+							const s = chat.settings.get().aboutMe;
+							return s.enabled && s.inThreads ? chat.aboutMe.promptText() : undefined;
+						},
+					}
+				: {}),
+			...(folder
+				? {
+						notes: () => {
+							const path = join(folder, NOTES_FILE);
+							try {
+								return { path, text: readFileSync(path, "utf8") };
+							} catch {
+								return undefined;
+							}
+						},
+					}
+				: {}),
+		};
 	}
 
 	private save(): void {
