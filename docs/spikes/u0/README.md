@@ -1,7 +1,7 @@
 # U0 · Computer use, tried on this Mac (spec 23 §8)
 
-**Status:** the harness is built (2026-12-01); nothing has run yet. Both parts need you: macOS permissions granted to
-your terminal, and real tasks in your apps. It's in your hands-on block.
+**Status:** the harness is built (2026-12-01). **Part A ran the same day** on the user's Mac (macOS 27, Terminal with
+Accessibility, Screen Recording and Input Monitoring): results below. Part B (Peekaboo on real tasks) hasn't run.
 
 U0 answers what spec 23's design rests on, before anything goes into the app:
 
@@ -106,7 +106,37 @@ Swap any for something you'd really do.
 |---|---|---|---|---|---|
 | | | | | | |
 
-Part A's battery: see `results/fixture.json` once run.
+### Part A (2026-12-01)
+
+**The battery** ([results/fixture.json](results/fixture.json)), the fixture in the background behind Finder: **14 of
+15 pass.** Presses, a text field set and typed into, a checkbox, a pop-up's choice, a menu item by path and a ⌘K
+shortcut posted to the process all reached the app; it never came forward and the pointer never moved. The secure
+field's value came back as 7 characters that aren't the password (masked, but its length shows: Piopio refuses to read
+it at all, 23 §4.2). The "Delete 212 items?" sheet and its default button are visible to the destructive net. One
+window pictured alone in 140 ms. **The one failure is the expected one:** a click posted to the canvas in the
+background doesn't arrive, so pointer-only work needs full control (U3), as 23 CU5 assumed.
+
+**Your input** (`input`): our own posted event is told apart by its source process, and 252 of the user's events were
+seen at once. Stopping full control on your input (23 §4.2) has what it needs.
+
+**Real apps** ([results/apps.md](results/apps.md)), read only:
+
+| App | Elements | Map ms | Windows pictured (ms) |
+|---|---|---|---|
+| Notes | 1,349 | 2,406 | 1 (91) |
+| Finder | 703 | 178 | 0 (no window open, only the desktop) |
+| Calendar | 275 | 123 | 1 (23) |
+| Preview | 5,000 (the cap: a PDF's text) | 1,082 | 1 (47) |
+| Mail | 628 | 186 | 2 (32, 28) |
+| Music | 415 | 182 | 1 (29) |
+| TextEdit | 377 | 94 | 2 (21, 21) |
+| System Settings | 416 | 540 | 1 (39) |
+
+Every Apple app exposes a usable map, with 0 secure fields on screen. **What it changes for U1:** the map must be
+pruned to what's visible and read in stages (Preview reached the 5,000 cap, Notes took 2.4 s); spec 23 §7 only said
+"pruned". Not tried yet: a non-native app (Slack, Spotify, a browser), where accessibility often shows less.
+
+**For the kit question:** Apple's APIs alone did everything Part A asked, beside you, without Peekaboo.
 
 **What decides the kit question (23 §7):** if Part A passes with Apple's APIs alone and Peekaboo's kit doesn't add
 per-app capture, background actions or the secure-field checks we'd need anyway, U1 builds a thin layer of our own

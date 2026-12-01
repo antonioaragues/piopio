@@ -1,0 +1,80 @@
+{"run": {
+  "macOS" : "Version 27.2.1 (Build 26B131)",
+  "when" : "2026-12-01T10:39:58Z"
+}, "checks": [
+  {
+    "detail" : "front: Finder",
+    "name" : "the fixture is in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "98 elements, 91 useful, 93 ms",
+    "name" : "map",
+    "pass" : true
+  },
+  {
+    "detail" : "count 3 → 4, front: Finder",
+    "name" : "press a button in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "value Ada, front: Finder",
+    "name" : "set a text field in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "value Adaxy, front: Finder",
+    "name" : "type into a field in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "value of 7 characters, not the password",
+    "name" : "a secure field's value isn't readable",
+    "pass" : true
+  },
+  {
+    "detail" : "Last: Gift wrap on, front: Finder",
+    "name" : "a checkbox in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "Last: Size L, front: Finder",
+    "name" : "a pop-up's choice in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "Actions › Reset count: 0, count 0, front: Finder",
+    "name" : "a menu item by path in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "count 0 → 10, front: Finder",
+    "name" : "a shortcut posted to the app in the background",
+    "pass" : true
+  },
+  {
+    "detail" : "Canvas: 0 clicks, 0 drags, front: Finder",
+    "name" : "a click on a canvas in the background",
+    "pass" : false
+  },
+  {
+    "detail" : "(670.78125, 51.5078125) → (670.78125, 51.5078125)",
+    "name" : "your pointer didn't move",
+    "pass" : true
+  },
+  {
+    "detail" : "default: Delete 212 Items",
+    "name" : "a destructive sheet and its default button are seen",
+    "pass" : true
+  },
+  {
+    "detail" : "Computer Use Fixture 800×1104 in 140 ms",
+    "name" : "a picture of its window alone",
+    "pass" : true
+  },
+  {
+    "detail" : "front: Finder",
+    "name" : "still in the background at the end",
+    "pass" : true
+  }
+]}
