@@ -131,12 +131,24 @@ seen at once. Stopping full control on your input (23 §4.2) has what it needs.
 | Music | 415 | 182 | 1 (29) |
 | TextEdit | 377 | 94 | 2 (21, 21) |
 | System Settings | 416 | 540 | 1 (39) |
+| Spotify (not native) | 221, 3 buttons | 222 | 1 (47) |
 
 Every Apple app exposes a usable map, with 0 secure fields on screen. **What it changes for U1:** the map must be
 pruned to what's visible and read in stages (Preview reached the 5,000 cap, Notes took 2.4 s); spec 23 §7 only said
-"pruned". Not tried yet: a non-native app (Slack, Spotify, a browser), where accessibility often shows less.
+"pruned". A second run had Finder with a window (989 elements, pictured in 40 ms) and timings that vary run to run
+(System Settings 540 → 1,448 ms). **Spotify**, the one non-native app, shows a thin map: 221 elements, 3 buttons.
+Chromium-based apps (Electron, Spotify's CEF) build their full accessibility tree only when a client asks for it
+(`AXManualAccessibility` or `AXEnhancedUserInterface` set on the app): U1 sets it before reading such an app, and
+checks the map again; what stays thin falls back to the picture and coordinates (23 §3).
 
 **For the kit question:** Apple's APIs alone did everything Part A asked, beside you, without Peekaboo.
+
+### Decided (2026-12-01)
+
+**Our own layer, not Peekaboo's kit** (23 §7): Apple's APIs did everything the design needs, so U1 builds a thin layer
+in the app over them, borrowing Peekaboo's approach where useful, with nothing third-party embedded. **Part B is
+skipped:** the ten real tasks are tried with Piopio's own tools once U1 and U2 exist, instead of with a tool Piopio
+won't ship.
 
 **What decides the kit question (23 §7):** if Part A passes with Apple's APIs alone and Peekaboo's kit doesn't add
 per-app capture, background actions or the secure-field checks we'd need anyway, U1 builds a thin layer of our own

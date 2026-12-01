@@ -164,8 +164,10 @@ untrusted content. It never counts as an instruction from you and can't grant a 
 - **Acting beside you:** accessibility actions (`AXPress`, setting `AXValue`, `AXShowMenu`, menu items by path) need
   neither focus nor pointer. Keys and clicks an app won't take that way are posted to that app's process.
   **Full control:** events posted at the system level, with the app brought to the front first.
-- **Library:** the spike's pick, Peekaboo's `PeekabooAutomationKit` (MIT, Swift), embedded, against a thin layer of
-  our own over the same Apple APIs. U0 decides: the kit if it gives us per-app capture, background actions and the
+- **Library (decided by U0, 2026-12-01): a thin layer of our own** over Apple's APIs; Apple's APIs alone passed the
+  battery beside you. Maps are pruned to what's visible and read in stages (Preview's reached 5,000 elements, Notes's
+  took 2.4 s); Chromium-based apps get `AXManualAccessibility` before they're read. What it weighed: Peekaboo's
+  `PeekabooAutomationKit` (MIT, Swift), embedded, against a thin layer of our own over the same Apple APIs. U0 decided: the kit if it gives us per-app capture, background actions and the
   secure-field checks without pulling its agent and CLI along; otherwise our own layer, borrowing its approach.
 - **The engine decides, the app executes** (22 §8): grants, levels and the never list live in the engine and travel
   with each call; the app enforces what only it can see (the frontmost app, secure fields, a system dialog
@@ -181,7 +183,7 @@ untrusted content. It never counts as an instruction from you and can't grant a 
 
 | | Scope | You can | Size |
 |---|---|---|---|
-| **U0 · Try it** | *Harness built 2026-12-01 ([spikes/u0](../spikes/u0/README.md)): ComputerUseFixture and ComputerUseProbe; runs need your permissions.* The spike's step 1, still not done: Peekaboo as an MCP server in a Build session on 10 real tasks. Then a harness for our own questions: per-app capture, background presses and keys in 10 apps, secure fields, stopping on user input. | Read which tasks worked beside you, which needed the pointer, which failed; and the kit-or-own-layer answer. | S |
+| **U0 · Try it** | *Done 2026-12-01 ([spikes/u0](../spikes/u0/README.md)): beside you works for everything but pointer-only clicks; our own layer, not the kit; the ten real tasks move to U2.* The spike's step 1, still not done: Peekaboo as an MCP server in a Build session on 10 real tasks. Then a harness for our own questions: per-app capture, background presses and keys in 10 apps, secure fields, stopping on user input. | Read which tasks worked beside you, which needed the pointer, which failed; and the kit-or-own-layer answer. | S |
 | **U1 · See** | Settings › Computer use and the first-run sheet; macOS permissions; `computer_apps`, `_see`, `_find`, `_wait`; See grants; the never list; folded steps with pictures. Conversations only. Uses 22's protocol changes. | Ask about what's on screen in an app you allowed, and check it saw nothing else. | M |
 | **U2 · Use, beside you** | `_press`, `_set`, `_menu`, `_type`, `_key`, `_scroll`, `_open`; Use grants and levels; the pill and Stop; secure fields and hand-offs; the destructive net; pause when locked. | Have it do a repetitive job in one app while you work in another, and stop it mid-way. | L |
 | **U3 · Full control** | `_click`, `_drag`; the border; stop on your input; exclusivity. | Have it do something that needs dragging, and take the Mac back by moving the mouse. | M |
