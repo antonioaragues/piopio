@@ -16,7 +16,7 @@ export const NOTE_PREFIX = /^\[(Side|Task|Board|Routine|Automation|PR)\]/;
 /** One of this conversation's side conversations, as its context lists it. */
 export type SideLine = { id: string; title: string; state: string; branch?: string; line?: string };
 
-/** How this conversation treats a new subject (Settings › Chat, docs/spec/24 §6). */
+/** How this conversation treats a new subject (Settings › Conversations, docs/spec/24 §6). */
 export type SideSettings = { onUnrelated: "ask" | "start" | "off"; propose: boolean };
 
 export interface SideBridge {

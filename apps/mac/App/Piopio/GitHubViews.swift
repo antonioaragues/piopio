@@ -4,7 +4,7 @@ import PiopioTranscript
 import SwiftUI
 
 // GitHub in the app (docs/spec/05-build G4–G8): Create PR from a conversation or the Board, the pull request above
-// the composer with its checks and comments (Fix CI, Address comments), Settings › Git & GitHub, and Clone.
+// the composer with its checks and comments (Fix CI, Address comments), Settings › Connectors › GitHub, and Clone.
 
 extension Notification.Name {
     /// Opens the Create PR sheet for a conversation (object: its id).
@@ -217,9 +217,13 @@ struct WorkPRSheet: View {
     }
 }
 
-/// Settings › Git & GitHub (G4): signed in through `gh`, a token of yours, or not at all.
+/// GitHub's sign-in (G4): signed in through `gh`, a token of yours, or not at all.
+/// Connectors › GitHub (docs/spec/45 SA2): signed in through gh, or with a token kept in the Keychain.
 struct GitHubPane: View {
     let engine: EngineController
+    let back: () -> Void
+    /// Adds the GitHub connector (its tools in conversations), when it isn't connected yet.
+    var connectTools: (() -> Void)?
     @State private var status: GitHubStatus?
     @State private var token = ""
     @State private var busy = false
@@ -227,8 +231,9 @@ struct GitHubPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Git & GitHub", summary: "Pull requests, checks and cloning")
-            CardTitle("GitHub")
+            SettingsBackLink(title: "Connectors", action: back)
+            SettingsHeader(title: "GitHub", summary: "Pull requests, checks and cloning in Build")
+            CardTitle("Account")
             ListCard {
                 HStack(spacing: 12) {
                     Image(systemName: status?.connected == true ? "checkmark.circle.fill" : "circle").foregroundStyle(status?.connected == true ? Color.dsGreen : Color.dsFg3)
@@ -250,8 +255,14 @@ struct GitHubPane: View {
                 }
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).padding(.top, 6) }
-            Text("What a conversation hears about its pull request (new comments, failing checks, merged) is set per project, in its settings.")
-                .font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.top, 12)
+            if let connectTools, status?.connected == true {
+                CardTitle("In conversations").padding(.top, 22)
+                ListCard {
+                    SettingRow(title: "GitHub's tools", subtitle: "Issues, pull requests and code in any conversation, with this sign-in", last: true) {
+                        Button("Connect…", action: connectTools).buttonStyle(PillStyle(compact: true))
+                    }
+                }
+            }
         }
         .task { await reload() }
     }

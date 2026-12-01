@@ -3,7 +3,7 @@ import PiopioKit
 import SwiftUI
 
 /// Your hooks (PAR6, docs/design/hooks): each one a pi extension file Piopio writes from a sentence. Yours in Settings ›
-/// Extensions; a project's in its page under Approvals (they run once the project is trusted), with Claude Code's
+/// Skills & extensions › Hooks; a project's in its settings sheet, under Permissions (they run once it's trusted), with Claude Code's
 /// hooks offered for import. A file changed by hand is code: it opens in your editor, never in the sentence.
 struct HooksCard: View {
     let engine: EngineController

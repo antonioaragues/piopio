@@ -1,0 +1,134 @@
+import AppKit
+import Observation
+import SwiftUI
+
+// Where Settings opens (docs/spec/45 §3 SR5, SA9): a page and, optionally, a thing inside it. Every link into Settings
+// goes through `SettingsLink`, so renaming a page is a compile error, never a link that silently lands on Models.
+
+/// The Settings sidebar (docs/spec/45 §4): four groups, twelve pages (Outside agents is docs/spec/41 §7).
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general = "General"
+    case conversations = "Conversations"
+    case models = "Models"
+    case memory = "Memory"
+    case connectors = "Connectors"
+    case tools = "Tools"
+    case skills = "Skills & extensions"
+    case permissions = "Permissions"
+    case mac = "This Mac"
+    case cloud = "Cloud"
+    case outside = "Outside agents"
+    case backup = "Backup"
+
+    var id: String { rawValue }
+
+    static let groups: [(title: String?, pages: [SettingsPage])] = [
+        (nil, [.general, .conversations]),
+        ("Thinking", [.models, .memory]),
+        ("Abilities", [.connectors, .tools, .skills, .permissions]),
+        ("System", [.mac, .cloud, .outside, .backup]),
+    ]
+
+    /// The sidebar's symbol, in ink like the text (docs/design/grey: nothing gets a color but status).
+    var icon: String {
+        switch self {
+        case .general: "gearshape"
+        case .conversations: "bubble.left.and.bubble.right"
+        case .models: "sparkles"
+        case .memory: "brain.head.profile"
+        case .connectors: "app.connected.to.app.below.fill"
+        case .tools: "wrench.and.screwdriver"
+        case .skills: "shippingbox"
+        case .permissions: "checkmark.shield"
+        case .mac: "laptopcomputer"
+        case .cloud: "cloud"
+        case .outside: "arrow.left.arrow.right"
+        case .backup: "externaldrive"
+        }
+    }
+
+    /// PIOPIO_DEMO_SETTINGS_SECTION (captures): a page's title, or one of the names pages had before spec 45.
+    init?(demo: String) {
+        switch demo {
+        case "Providers": self = .models
+        case "Chat": self = .conversations
+        case "Approvals": self = .permissions
+        case "Engines", "This Mac & cloud": self = .mac
+        case "Extensions": self = .skills
+        case "MCP servers", "Browser": self = .tools
+        case "Git & GitHub": self = .connectors
+        default: self.init(rawValue: demo)
+        }
+    }
+}
+
+/// A thing inside a page that a link can open.
+enum SettingsTarget: Hashable {
+    /// Connectors › an app's account page (the connector's id: "google-calendar"), or GitHub's page.
+    case connector(String)
+    case gitHub
+    /// Tools › the Browser page, or an MCP server's page (its name).
+    case browser
+    case mcpServer(String)
+    /// Skills & extensions › one of its four pages.
+    case skillsList, subagents, hooks, packages
+    /// Memory › About me.
+    case aboutMe
+}
+
+struct SettingsLink: Hashable {
+    var page: SettingsPage
+    var target: SettingsTarget?
+
+    init(_ page: SettingsPage, _ target: SettingsTarget? = nil) {
+        self.page = page
+        self.target = target
+    }
+}
+
+/// The link Settings should show next. Settings reads `page` when it opens or the link changes; the page that owns
+/// `target` takes it (and clears it) when it appears.
+@MainActor @Observable final class SettingsRouter {
+    static let shared = SettingsRouter()
+    private(set) var page: SettingsPage?
+    var target: SettingsTarget?
+    /// Bumped on every open, so opening the same page again still switches to it.
+    private(set) var serial = 0
+
+    func show(_ link: SettingsLink) {
+        page = link.page
+        target = link.target
+        serial += 1
+    }
+
+    /// The pending target if it's one of `accepted`; it's cleared, so a page takes it once.
+    func take(_ accepted: (SettingsTarget) -> Bool) -> SettingsTarget? {
+        guard let target, accepted(target) else { return nil }
+        self.target = nil
+        return target
+    }
+}
+
+/// Opens the Settings window at a page, and a thing inside it.
+@MainActor func openSettings(_ link: SettingsLink) {
+    SettingsRouter.shared.show(link)
+    if let open = WindowOpener.shared.openSettings {
+        open()
+    } else {
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    }
+}
+
+@MainActor func openSettings(_ page: SettingsPage, _ target: SettingsTarget? = nil) {
+    openSettings(SettingsLink(page, target))
+}
+
+/// "‹ Skills & extensions": the back link above a page pushed inside a Settings page.
+struct SettingsBackLink: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Label(title, systemImage: "chevron.left").font(.system(size: 12.5)) }
+            .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 14)
+    }
+}

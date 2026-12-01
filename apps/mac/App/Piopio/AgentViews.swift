@@ -204,10 +204,10 @@ struct AgentPage: View {
             Button("OK") { problem = nil }
         } message: { Text(problem ?? "") }
         .alert("Keep it always on", isPresented: $noCloud) {
-            Button("Open Settings") { ToolChoices.openSettings("This Mac & cloud") }
+            Button("Open Settings") { openSettings(.cloud) }
             Button("Not Now", role: .cancel) {}
         } message: {
-            Text("An agent in your cloud answers and runs its automations with your Mac off. Connect your cloud first, in Settings › This Mac & cloud.")
+            Text("An agent in your cloud answers and runs its automations with your Mac off. Connect your cloud first, in Settings › Cloud.")
         }
     }
 

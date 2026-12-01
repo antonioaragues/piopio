@@ -1,5 +1,5 @@
 /**
- * Settings › MCP servers (design handoff p0–p2): starts a server to see that it works and what tools it offers,
+ * Settings › Tools (design handoff p0–p2): starts a server to see that it works and what tools it offers,
  * remembers each configured server's last result (the list's status dots), and finds servers configured in other
  * apps (Claude Desktop, Cursor, VS Code, Windsurf) to offer importing them. Nothing is imported on its own.
  */

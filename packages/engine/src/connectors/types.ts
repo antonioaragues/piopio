@@ -112,7 +112,7 @@ export type McpConnector = ConnectorBase & {
 		url: string;
 		/**
 		 * How it signs in: its server's OAuth through the browser (default), or a token Piopio already has for the app
-		 * (GitHub: the GitHub CLI's sign-in or the token in Settings › Git & GitHub), with no browser step.
+		 * (GitHub: the GitHub CLI's sign-in or the token in Settings › Connectors › GitHub), with no browser step.
 		 */
 		signIn?: "oauth" | "token";
 		/** Scopes to ask for (Linear: "read write"). */

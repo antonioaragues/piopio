@@ -32,7 +32,7 @@ export type BrowserCall = (name: string, args: Record<string, unknown>, ask?: Br
 export const BROWSER_ACT_TOOLS = ["browser_click", "browser_type", "browser_select", "browser_key"];
 
 /**
- * Sites the model may act on: those you always allow and those you blocked (a file, Settings › Browser), and what each
+ * Sites the model may act on: those you always allow and those you blocked (a file, Settings › Tools › Browser), and what each
  * conversation allowed (in memory: until the engine restarts).
  */
 export class BrowserSites {
@@ -305,7 +305,7 @@ function browserCall(app: AppServices, ref: ContainerRef, options: { allowPrivat
 				const r = await app.tool({ name, args, ref, groups: ["browser"], shortcuts: [], ...(acting ? { sites: sites() } : {}), ...(preview ? { preview: { profile: preview.profile, local } } : {}), ...(agentProfile ? { profile: agentProfile } : {}) });
 				if (!r.needsSite) return { text: r.output, images: r.images ?? [], ...(r.ok ? {} : { isError: true }) };
 				const site = r.needsSite;
-				if (options.sites?.blocked(site)) return { text: `Acting on ${site} is blocked in Settings › Browser. Read it, or ask the user to do this step.`, images: [], isError: true };
+				if (options.sites?.blocked(site)) return { text: `Acting on ${site} is blocked in Settings › Tools › Browser. Read it, or ask the user to do this step.`, images: [], isError: true };
 				if (!ask || !options.sites || attempt > 0) return { text: `Acting on ${site} needs the user's permission, and it can't be asked here.`, images: [], isError: true };
 				const answer = await ask({ site, tool: name, title: `Let Piopio click and type on ${site}`, args });
 				if (!answer.approved) return { text: `The user didn't let Piopio act on ${site}${answer.reason ? ` (${answer.reason})` : ""}. Don't try another way; ask them what to do.`, images: [], isError: true };

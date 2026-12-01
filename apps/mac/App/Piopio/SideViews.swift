@@ -55,7 +55,7 @@ struct SideStartedBar: View {
 /// The side links in the transcript (docs/spec/24 §1, §6): an offer's New conversation (it starts beside this one; you
 /// stay here) or Do it here, a proposal's Start or Dismiss, a side's title (opens it) and its branch's Merge or
 /// Discard. It also tells the transcript where each side stands. After three New in a row, "Always start these?" (SCQ3)
-/// sets Settings › Chat.
+/// sets Settings › Conversations.
 struct SideOffers: ViewModifier {
     let engine: EngineController
     let ref: ContainerRef
@@ -111,7 +111,7 @@ struct SideOffers: ViewModifier {
                 Button("Always start") { Task { await engine.updateSettings(SettingsPatch(chat: .init(sideOnUnrelated: .start))) } }
                 Button("Keep asking", role: .cancel) {}
             } message: {
-                Text("You chose New conversation three times in a row. Piopio can start a side conversation for something unrelated without asking. Settings › Chat changes it back.")
+                Text("You chose New conversation three times in a row. Piopio can start a side conversation for something unrelated without asking. Settings › Conversations changes it back.")
             }
             .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}

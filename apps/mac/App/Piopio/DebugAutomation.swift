@@ -169,7 +169,7 @@ enum DebugAutomation {
                 }
             }
         }
-        // PIOPIO_DEMO_SKILLS=1 (backlog D9): two skills of yours, then Settings › Extensions. Set PIOPIO_PI_AGENT_DIR too,
+        // PIOPIO_DEMO_SKILLS=1 (backlog D9): two skills of yours, then Settings › Skills & extensions. Set PIOPIO_PI_AGENT_DIR too,
         // or they're written to your real ~/.pi/agent/skills.
         if env["PIOPIO_DEMO_SKILLS"] == "1", env["PIOPIO_PI_AGENT_DIR"] != nil {
             Task {
@@ -183,8 +183,7 @@ enum DebugAutomation {
                              HookSpec(when: .before, tools: [.bash], command: "git push --force*", stop: "Ask me before force-pushing.")] {
                     _ = try? await engine.client?.call("hooks.save", HookSaveParams(spec: spec), as: HookPathResult.self)
                 }
-                UserDefaults.standard.set("Extensions", forKey: "settingsSection")
-                ThreadModel.openSettings()
+                openSettings(.skills, .hooks)
             }
         }
         // PIOPIO_DEMO_LINK=<folder>[!],…: link these folders to the first project ("!": editable) after the item delay, then

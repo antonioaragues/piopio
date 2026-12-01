@@ -1,7 +1,7 @@
 /**
  * GitHub (docs/spec/12 C3) through GitHub's own MCP server. GitHub registers no clients on the spot, so instead of a
  * browser sign-in this uses the GitHub sign-in Piopio already has (docs/spec/05 G4): the GitHub CLI's, or the token in
- * Settings › Git & GitHub.
+ * Settings › Connectors › GitHub.
  */
 import { identifyWith } from "./mcp-remote.js";
 import type { McpConnector } from "./types.js";
@@ -12,7 +12,7 @@ export const github: McpConnector = {
 	name: "GitHub",
 	category: "dev",
 	description: "Issues, pull requests, code and repositories, with your GitHub sign-in.",
-	setupHelp: "Uses your GitHub sign-in from Settings › Git & GitHub (or the GitHub CLI).",
+	setupHelp: "Uses your GitHub sign-in from Settings › Connectors › GitHub (or the GitHub CLI).",
 	mcp: {
 		url: "https://api.githubcopilot.com/mcp/",
 		signIn: "token",

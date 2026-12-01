@@ -107,53 +107,19 @@ struct ModelsPane: View {
                 AddButton(title: "Add provider") { adding = .catalog }
             }
 
-            // Only coding agents on this Mac (docs/spec/31): no empty Connected list.
-            if !connected.isEmpty {
-                CardTitle("Connected")
-                ListCard {
-                    ForEach(Array(connected.enumerated()), id: \.element.id) { i, p in
-                        ConnectedProviderRow(engine: engine, provider: p) { detail = p.id }
-                        if i < connected.count - 1 { RowDivider() }
-                    }
-                }
+            // Choices first (docs/spec/45 SR4): which model does each job, background work and pictures included.
+            CardTitle(title: "Which model does what") {
+                Text("Any conversation can still switch").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
-
-            if !agents.isEmpty {
-                CardTitle(title: "Agents on this Mac") {
-                    Text("Each runs a whole conversation on your own plan").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                }
-                .padding(.top, connected.isEmpty ? 0 : 22)
-                ListCard {
-                    ForEach(Array(agents.enumerated()), id: \.element.id) { i, p in
-                        CodingAgentRow(provider: p)
-                        if i < agents.count - 1 { RowDivider() }
-                    }
-                }
-            }
-
-            if let found = banner {
-                DetectedBanner(found: found, add: { addDetected(found) }, dismiss: { dismissedRaw = (Array(dismissed) + [found.baseUrl]).joined(separator: "\n") })
-                    .padding(.top, 14)
-            }
-
-            CardTitle(title: "Default model") {
-                Text("Any chat can still switch").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-            }
-            .padding(.top, 22)
             ListCard {
                 roleRow(.build, "Build sessions")
                 roleRow(.chat, "Conversations")
                 roleRow(.quick, "Quick Chat")
-                roleRow(.agent, "New agents", last: true)
-            }
-            Text("Keys stay in the macOS Keychain.").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.top, 12)
-
-            CardTitle("Background work").padding(.top, 22)
-            ListCard {
+                roleRow(.agent, "New agents")
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Titles, summaries, suggestions and learned facts").font(.system(size: 13))
-                        Text(backgroundLine).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                        Text("Background work").font(.system(size: 13))
+                        Text("Titles, summaries, suggestions and learned facts. \(backgroundLine)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     UtilityChoicePicker(engine: engine, choice: engine.settings?.models?.utility ?? .auto, onDevice: onDevice) { choice in
@@ -161,15 +127,12 @@ struct ModelsPane: View {
                     }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 54)
-            }
-
-            // docs/spec/44 IG4: make_image's model, Nano Banana 2 unless you pick another, or Off.
-            CardTitle("Images").padding(.top, 22)
-            ListCard {
+                RowDivider(inset: 14)
+                // docs/spec/44 IG4: make_image's model, Nano Banana 2 unless you pick another, or Off.
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Pictures you ask for in conversations").font(.system(size: 13))
-                        Text(imagesLine).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                        Text("Images").font(.system(size: 13))
+                        Text("Pictures you ask for in conversations. \(imagesLine)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     Menu {
@@ -185,6 +148,34 @@ struct ModelsPane: View {
                 }
                 .padding(.horizontal, 14).frame(minHeight: 54)
             }
+            .padding(.bottom, 22)
+            // Only coding agents on this Mac (docs/spec/31): no empty Connected list.
+            if !connected.isEmpty {
+                CardTitle("Providers")
+                ListCard {
+                    ForEach(Array(connected.enumerated()), id: \.element.id) { i, p in
+                        ConnectedProviderRow(engine: engine, provider: p) { detail = p.id }
+                        if i < connected.count - 1 { RowDivider() }
+                    }
+                }
+                Text("Keys stay in the macOS Keychain.").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.top, 10).padding(.bottom, 22)
+            }
+            if let found = banner {
+                DetectedBanner(found: found, add: { addDetected(found) }, dismiss: { dismissedRaw = (Array(dismissed) + [found.baseUrl]).joined(separator: "\n") })
+                    .padding(.bottom, 22)
+            }
+
+            if !agents.isEmpty {
+                CardTitle(title: "Coding agents on this Mac") {
+                    Text("Each runs a whole conversation on your own plan").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                }
+                ListCard {
+                    ForEach(Array(agents.enumerated()), id: \.element.id) { i, p in
+                        CodingAgentRow(provider: p)
+                        if i < agents.count - 1 { RowDivider() }
+                    }
+                }
+            }
         }
     }
 
@@ -199,7 +190,7 @@ struct ModelsPane: View {
     }
     private var imagesLine: String {
         if imagesOff { return "Off: conversations don't make pictures" }
-        if imageModels?.models.isEmpty ?? true { return "With an OpenRouter key (above), conversations can make and change pictures" }
+        if imageModels?.models.isEmpty ?? true { return "With an OpenRouter key (below), conversations can make and change pictures" }
         return "Your prompt, and any image you ask to change, go to OpenRouter. Each picture shows what it cost"
     }
 
@@ -287,7 +278,7 @@ struct ModelsPane: View {
             }
             .padding(.top, 12)
             if !agents.isEmpty {
-                CardTitle(title: "Agents on this Mac") {
+                CardTitle(title: "Coding agents on this Mac") {
                     Text("Each runs a whole conversation on your own plan").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 }
                 .padding(.top, 22)

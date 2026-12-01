@@ -2,64 +2,35 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// Settings (docs/design v2, 9a): a grouped sidebar of sections; models and engines are lists of cards.
+/// Settings (docs/spec/45): four groups of pages in the sidebar, each page a column of boxed cards.
 struct SettingsView: View {
     let engine: EngineController
-    // PIOPIO_DEMO_SETTINGS_SECTION=General|Models|Engines picks the first section (captures).
-    @State private var section: Section = Section(demo: ProcessInfo.processInfo.environment["PIOPIO_DEMO_SETTINGS_SECTION"] ?? "") ?? .providers
-
-    enum Section: String, CaseIterable, Identifiable {
-        case general = "General", providers = "Models", connectors = "Connectors", chat = "Chat", memory = "Memory", approvals = "Approvals", github = "Git & GitHub", mcp = "MCP servers", browser = "Browser", extensions = "Extensions", engines = "This Mac & cloud", data = "Backup"
-        var id: String { rawValue }
-        init?(demo: String) {
-            switch demo {
-            case "Providers": self = .providers
-            case "Engines": self = .engines
-            default: self.init(rawValue: demo)
-            }
-        }
-        static let groups: [(String?, [Section])] = [(nil, [.general, .providers, .connectors, .chat, .browser, .memory, .approvals, .github, .data]), ("Extend", [.mcp, .extensions]), ("Where it runs", [.engines])]
-        /// The sidebar's symbol, in ink like the text (docs/design/grey: nothing gets a color but status).
-        var icon: String {
-            switch self {
-            case .data: "externaldrive"
-            case .general: "gearshape"
-            case .providers: "sparkles"
-            case .connectors: "app.connected.to.app.below.fill"
-            case .chat: "bubble.left.and.bubble.right"
-            case .memory: "brain.head.profile"
-            case .extensions: "shippingbox"
-            case .approvals: "checkmark.shield"
-            case .github: "arrow.triangle.pull"
-            case .mcp: "puzzlepiece.extension"
-            case .browser: "globe"
-            case .engines: "cpu"
-            }
-        }
-    }
+    // PIOPIO_DEMO_SETTINGS_SECTION=<page> picks the first page (captures); old page names still work.
+    @State private var page: SettingsPage = SettingsPage(demo: ProcessInfo.processInfo.environment["PIOPIO_DEMO_SETTINGS_SECTION"] ?? "") ?? .models
+    @State private var router = SettingsRouter.shared
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(Section.groups.enumerated()), id: \.offset) { _, group in
-                    if let title = group.0 {
+                ForEach(Array(SettingsPage.groups.enumerated()), id: \.offset) { _, group in
+                    if let title = group.title {
                         Text(title).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                             .padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4)
                     }
-                    ForEach(group.1) { s in
-                    Button { section = s } label: {
+                    ForEach(group.pages) { p in
+                    Button { page = p } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: s.icon).font(.system(size: 12.5)).foregroundStyle(section == s ? Color.dsFg : Color.dsFg2).frame(width: 18)
-                            Text(s.rawValue).font(.system(size: 13)).foregroundStyle(section == s ? Color.dsFg : Color.dsFg2)
-                            // Nothing to think with yet (design m0): an amber dot on Models.
-                            if s == .providers, !engine.faux, !engine.providers.isEmpty, !engine.providers.contains(where: \.isConnected) {
+                            Image(systemName: p.icon).font(.system(size: 12.5)).foregroundStyle(page == p ? Color.dsFg : Color.dsFg2).frame(width: 18)
+                            Text(p.rawValue).font(.system(size: 13)).foregroundStyle(page == p ? Color.dsFg : Color.dsFg2)
+                            // Nothing to think with yet (design m0): a dot on Models.
+                            if p == .models, !engine.faux, !engine.providers.isEmpty, !engine.providers.contains(where: \.isConnected) {
                                 Circle().fill(Color.accentColor).frame(width: 6, height: 6)
                             }
                             Spacer()
                         }
                         .padding(.horizontal, 8)
                         .frame(height: 29)
-                        .background(section == s ? Color.dsAccentSoft : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row))
+                        .background(page == p ? Color.dsAccentSoft : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -75,21 +46,22 @@ struct SettingsView: View {
             // The pane in a content card over the window, as in the main window (docs/design/card-layout).
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    switch section {
-                    case .data: DataPane(engine: engine)
+                    switch page {
                     case .general: GeneralPane(engine: engine)
-                    case .providers: ModelsPane(engine: engine)
-                    case .connectors: ConnectorsPane(engine: engine)
-                    case .chat: ChatPane(engine: engine)
+                    case .conversations: ChatPane(engine: engine)
+                    case .models: ModelsPane(engine: engine)
                     case .memory: MemoryPane(engine: engine)
-                    case .extensions: ExtensionsPane(engine: engine)
-                    case .approvals: ApprovalsPane(engine: engine)
-                    case .github: GitHubPane(engine: engine)
-                    case .mcp: McpPane(engine: engine)
-                    case .browser: BrowserSettingsPane(engine: engine)
-                    case .engines: EnginesPane(engine: engine)
+                    case .connectors: ConnectorsPane(engine: engine)
+                    case .tools: McpPane(engine: engine)
+                    case .skills: SkillsExtensionsPane(engine: engine)
+                    case .permissions: PermissionsPane(engine: engine)
+                    case .mac: MacPane(engine: engine)
+                    case .cloud: CloudPane(engine: engine)
+                    case .outside: OutsideAgentsPane(engine: engine)
+                    case .backup: DataPane(engine: engine)
                     }
                 }
+                .id(page)
                 .padding(.horizontal, 28)
                 .padding(.vertical, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,18 +74,8 @@ struct SettingsView: View {
         .background(Color.dsSide)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .onAppear(perform: openRequested)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in openRequested() }
-        .onReceive(NotificationCenter.default.publisher(for: .settingsSection)) { note in
-            if let raw = note.object as? String, let s = Section(rawValue: raw) { section = s }
-        }
-    }
-
-    /// Home's areas tip opens Settings on General.
-    private func openRequested() {
-        guard let raw = UserDefaults.standard.string(forKey: "settingsSection"), let s = Section(rawValue: raw) else { return }
-        UserDefaults.standard.removeObject(forKey: "settingsSection")
-        section = s
+        // A link from elsewhere (SettingsLink): its page; the page itself takes the target.
+        .onChange(of: router.serial, initial: true) { if let p = router.page { page = p } }
     }
 }
 
@@ -184,42 +146,21 @@ private struct GeneralPane: View {
     }
 }
 
-// MARK: Approvals
+// MARK: Permissions
 
-/// Per project: the approval mode new sessions start with, and the "Always allow" rules (docs/spec/05-build §6, AP2).
-/// The page lists projects, one row each, with a search once there are many; each opens its own page, so the page
-/// stays the same size however many projects there are.
-private struct ApprovalsPane: View {
+/// What Piopio does without asking you (docs/spec/45 §4.2, SA4): Build's commands, a read-only card that counts what
+/// runs on its own wherever it's set, and the projects, each opening its own settings sheet (SA1: trust, network,
+/// rules and hooks live there).
+private struct PermissionsPane: View {
     let engine: EngineController
-    @State private var open: String?
     @State private var query = ""
+    @State private var chatServers: [String] = []
+    @State private var allowedSites: [String] = []
 
     var body: some View {
-        Group {
-            if let id = open, let project = engine.projects.first(where: { $0.id == id }) {
-                ProjectApprovalsPage(engine: engine, project: project) { open = nil }
-            } else {
-                main
-            }
-        }
-        .task { if engine.settings == nil { await engine.loadSettings() } }
-        .task {
-            // PIOPIO_DEMO_APPROVALS_PROJECT=<name>: captures open that project's page.
-            guard let name = ProcessInfo.processInfo.environment["PIOPIO_DEMO_APPROVALS_PROJECT"] else { return }
-            if engine.projects.isEmpty { await engine.loadProjects() }
-            open = engine.projects.first { $0.name == name }?.id
-        }
-    }
-
-    private var shown: [ProjectInfo] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? engine.projects : engine.projects.filter { $0.name.localizedCaseInsensitiveContains(q) }
-    }
-
-    private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Approvals", summary: "What Build sessions may do without asking. Risky commands always ask.")
-            CardTitle("All projects")
+            SettingsHeader(title: "Permissions", summary: "What Piopio does without asking you. Risky commands always ask.")
+            CardTitle("Build commands")
             ListCard {
                 ToggleRow(title: "Keep commands inside the project", subtitle: "They read and use the network (filtered in a project you haven't trusted), but writing outside the project asks", isOn: Binding(get: { engine.settings?.build?.sandbox ?? true }, set: { v in
                     Task { await engine.updateSettings(SettingsPatch(build: .init(sandbox: v))) }
@@ -230,141 +171,181 @@ private struct ApprovalsPane: View {
                 }))
                 .help("Before asking you about a command, the session's own model looks at it and runs the clearly safe ones. It costs a request per command and can be wrong; risky commands still ask.")
             }
+            .padding(.bottom, 22)
+            runsWithoutAsking.padding(.bottom, 22)
+            projectsCard
+        }
+        .task { if engine.settings == nil { await engine.loadSettings() } }
+        .task(id: engine.status) { await load() }
+    }
+
+    // MARK: Runs without asking
+
+    private struct Source: Identifiable {
+        let id: String
+        let name: String
+        let symbol: String
+        let line: String
+        let count: String
+        var muted = false
+        var open: (() -> Void)?
+    }
+
+    private var sources: [Source] {
+        var out: [Source] = []
+        let edits = engine.projects.filter { $0.approvalMode == .autoEdit }.map(\.name)
+        let full = engine.projects.filter { $0.approvalMode == .fullAuto }.map(\.name)
+        let review = engine.settings?.build?.autoReview ?? false
+        let build = [edits.isEmpty ? nil : "Edits files on its own in \(Self.names(edits))",
+                     full.isEmpty ? nil : "runs anything in \(Self.names(full))",
+                     review && !edits.isEmpty ? "safe commands after a review" : nil].compactMap { $0 }
+        out.append(Source(id: "build", name: "Build sessions", symbol: "terminal",
+                          line: build.isEmpty ? "Every edit and command asks" : build.joined(separator: "; "),
+                          count: Self.count(edits.count + full.count, "project"), muted: build.isEmpty))
+
+        let apps = engine.connectors.filter { !$0.accounts.isEmpty }
+        let runs = apps.flatMap { app in app.capabilities.filter { $0.permission == .runs }.map { (app, $0) } }
+        let appLine = apps.compactMap { app -> String? in
+            let labels = app.capabilities.filter { $0.permission == .runs }.map { $0.label.lowercased() }
+            return labels.isEmpty ? nil : "\(app.name) \(Self.names(labels))"
+        }
+        out.append(Source(id: "connectors", name: "Connectors", symbol: "app.connected.to.app.below.fill",
+                          line: apps.isEmpty ? "Nothing connected" : appLine.isEmpty ? "Everything asks first" : appLine.joined(separator: "; "),
+                          count: Self.count(runs.count, "capability", plural: "capabilities"), muted: runs.isEmpty,
+                          open: { openSettings(.connectors, apps.count == 1 ? .connector(apps[0].id) : nil) }))
+
+        out.append(Source(id: "tools", name: "Tools in conversations", symbol: "wrench.and.screwdriver",
+                          line: chatServers.isEmpty ? "No MCP server is on in conversations" : "\(Self.names(chatServers)) run there without asking",
+                          count: Self.count(chatServers.count, "server"), muted: chatServers.isEmpty,
+                          open: { openSettings(.tools, chatServers.count == 1 ? .mcpServer(chatServers[0]) : nil) }))
+
+        out.append(Source(id: "browser", name: "Browser", symbol: "globe",
+                          line: allowedSites.isEmpty ? "Asks the first time it clicks or types on a site" : "Clicks and types on \(Self.names(allowedSites))",
+                          count: Self.count(allowedSites.count, "site"), muted: allowedSites.isEmpty,
+                          open: { openSettings(.tools, .browser) }))
+        return out
+    }
+
+    private var runsWithoutAsking: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle("Runs without asking", detail: "Each row opens the page where it's set")
+            ListCard {
+                let list = sources
+                ForEach(Array(list.enumerated()), id: \.element.id) { i, source in
+                    sourceRow(source)
+                    if i < list.count - 1 { RowDivider(inset: 52) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func sourceRow(_ source: Source) -> some View {
+        let row = HStack(spacing: 12) {
+            Image(systemName: source.symbol).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                .frame(width: 26, height: 26).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(source.name).font(.system(size: 13)).foregroundStyle(Color.dsFg)
+                Text(source.line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail)
+            }
+            Spacer(minLength: 12)
+            Text(source.count).font(.system(size: 12.5, weight: source.muted ? .regular : .medium)).foregroundStyle(source.muted ? Color.dsFg3 : Color.dsFg)
+            if source.open != nil {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            }
+        }
+        .padding(.horizontal, 14).frame(minHeight: 52)
+        .contentShape(Rectangle())
+        if let open = source.open {
+            Button(action: open) { row }.buttonStyle(HoverRowStyle())
+        } else {
+            row
+        }
+    }
+
+    /// "piopio and landing", "a, b and 2 more".
+    static func names(_ list: [String]) -> String {
+        switch list.count {
+        case 0: return ""
+        case 1: return list[0]
+        case 2: return "\(list[0]) and \(list[1])"
+        default: return "\(list[0]), \(list[1]) and \(list.count - 2) more"
+        }
+    }
+
+    static func count(_ n: Int, _ noun: String, plural: String? = nil) -> String {
+        n == 0 ? "None" : "\(n) \(n == 1 ? noun : plural ?? noun + "s")"
+    }
+
+    private func load() async {
+        if engine.connectors.isEmpty { await engine.loadConnectors() }
+        guard let client = engine.client else { return }
+        let fallback = engine.settings?.chat.mcp ?? false
+        if let list = try? await client.call("mcp.list", McpListParams(), as: McpListResult.self) {
+            chatServers = list.servers.filter { $0.enabled && ($0.chat ?? fallback) }.map(\.name)
+        }
+        if let sites = try? await client.call("browser.sites", Empty(), as: BrowserSitesResult.self) {
+            allowedSites = sites.sites.filter { $0.level == .allowed }.map(\.site)
+        }
+    }
+
+    // MARK: Projects
+
+    private var shown: [ProjectInfo] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? engine.projects : engine.projects.filter { $0.name.localizedCaseInsensitiveContains(q) }
+    }
+
+    private var projectsCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Projects", detail: engine.projects.isEmpty ? nil : "\(engine.projects.count)") {
                 if engine.projects.count > 6 {
                     TextField("Search", text: $query).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 180)
                 }
             }
-            .padding(.top, 22)
             if engine.projects.isEmpty {
-                FinePrint("Add a project in Build to set its approvals.")
+                FinePrint("Add a project in Build to set its permissions.")
             } else if shown.isEmpty {
                 FinePrint("No project matches “\(query)”.")
             } else {
                 ListCard {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { i, project in
-                        SettingsListRow(name: project.name, dot: project.waitsForTrust ? .dsAmber : nil, open: { open = project.id }) {
+                        SettingsListRow(name: project.name, dot: project.waitsForTrust ? .dsAmber : nil, open: { openSheet(project) }) {
                             MemoryTile(symbol: "folder", color: .gray)
                         } subtitle: {
                             Text(Self.line(project))
-                        } trailing: { EmptyView() }
+                        } trailing: {
+                            Text(ApprovalModeMenu.title(project.approvalMode)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                        }
                         if i < shown.count - 1 { RowDivider() }
                     }
                 }
-            }
-            if !engine.projects.isEmpty {
-                FinePrint("Rules come from “Always for …” on an approval card and apply to every session in the project.").padding(.top, 12)
+                FinePrint("Trust, network, always-allowed rules and hooks are in each project's settings.").padding(.top, 12)
             }
         }
     }
 
-    /// "Auto-edit · 3 rules", "Ask · not trusted".
+    /// "Trusted · network filtered · 3 rules".
     static func line(_ project: ProjectInfo) -> String {
+        var parts: [String] = []
+        switch project.trust {
+        case .trusted: parts.append("Trusted")
+        case .untrusted: parts.append("Not trusted")
+        case .undecided: parts.append(project.waitsForTrust ? "Trust not decided" : "Nothing to trust")
+        }
+        parts.append("network \((project.network ?? .open).rawValue)")
         let rules = project.rules.count
-        var parts = [ApprovalModeMenu.title(project.approvalMode)]
         if rules > 0 { parts.append("\(rules) rule\(rules == 1 ? "" : "s")") }
-        if project.waitsForTrust { parts.append("trust not decided") } else if project.trust == .untrusted { parts.append("not trusted") }
         return parts.joined(separator: " · ")
     }
-}
 
-/// One project's approvals: whether it's trusted, the mode new sessions start in, and its "Always allow" rules.
-private struct ProjectApprovalsPage: View {
-    let engine: EngineController
-    let project: ProjectInfo
-    let back: () -> Void
-
-    /// What trusting it changes here: its own setup loads, its commands' network opens, or both (docs/spec/39).
-    static func trustSubtitle(_ project: ProjectInfo) -> String {
-        let setup = "its .pi and Claude Code setup loads", network = "its commands reach any site, and Full auto is available"
-        switch (project.needsTrust, project.network == .filtered) {
-        case (true, true): return "Trusted: \(setup), \(network)"
-        case (false, true): return "Trusted: \(network)"
-        case (true, false): return "Trusted: \(setup) (extensions, hooks, MCP servers, prompts and skills)"
-        case (false, false): return "Whether its .pi and Claude Code setup loads"
-        }
-    }
-
-    /// What each choice of the commands' network means (docs/spec/39).
-    static func networkSubtitle(_ network: ProjectNetwork) -> String {
-        switch network {
-        case .open: return "Commands reach any site"
-        case .filtered: return "Only package registries, GitHub and the sites you allow; others ask"
-        case .off: return "Only this Mac (localhost); trusting the project doesn't turn it on. Claude Code, Codex and Antigravity aren't covered"
-        }
-    }
-
-    var body: some View {
-        SettingsDetail(back: "Approvals", title: project.name, goBack: back) {
-            MemoryTile(symbol: "folder", color: .gray, size: 48)
-        } status: {
-            Text(project.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).truncationMode(.middle)
-        } actions: {
-            EmptyView()
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                CardTitle("Sessions")
-                ListCard {
-                    if project.trustMatters || project.trust != .undecided {
-                        SettingRow(title: "Trust this project", subtitle: Self.trustSubtitle(project)) {
-                            Picker("", selection: Binding(get: { project.trust }, set: { value in
-                                if value != .undecided { Task { await engine.setTrust(value == .trusted, for: project) } }
-                            })) {
-                                Text("Trusted").tag(ProjectInfo.Trust.trusted)
-                                Text("Not trusted").tag(ProjectInfo.Trust.untrusted)
-                                if project.trust == .undecided { Text("Not decided").tag(ProjectInfo.Trust.undecided) }
-                            }
-                            .labelsHidden()
-                            .accessibilityLabel("Trust this project")
-                            .fixedSize()
-                        }
-                    }
-                    // docs/spec/39: Filtered for a project you added or cloned until you trust it; Off only by hand.
-                    SettingRow(title: "Commands' network", subtitle: Self.networkSubtitle(project.network ?? .open)) {
-                        Picker("", selection: Binding(get: { project.network ?? .open }, set: { value in Task { await engine.setNetwork(value, for: project) } })) {
-                            Text("Open").tag(ProjectNetwork.open)
-                            Text("Filtered").tag(ProjectNetwork.filtered)
-                            Text("Off").tag(ProjectNetwork.off)
-                        }
-                        .labelsHidden()
-                        .accessibilityLabel("Commands' network")
-                        .fixedSize()
-                    }
-                    SettingRow(title: "New sessions start in", subtitle: ApprovalModeMenu.summary(project.approvalMode), last: true) {
-                        Picker("", selection: Binding(get: { project.approvalMode }, set: { mode in Task { await engine.setApprovalMode(mode, for: project) } })) {
-                            // Full access only once the project is trusted (docs/spec/39 §2).
-                            ForEach(ApprovalMode.allCases) { Text(ApprovalModeMenu.title($0)).tag($0).selectionDisabled($0 == .fullAuto && !project.allowsFullAccess) }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                }
-            }
-            // A project's hooks (PAR6): its .pi/extensions, run once it's trusted; Claude Code's offered for import.
-            HooksCard(engine: engine, project: project.path).padding(.bottom, 22)
-            VStack(alignment: .leading, spacing: 0) {
-                CardTitle("Always allowed", detail: project.rules.isEmpty ? nil : "\(project.rules.count)")
-                if project.rules.isEmpty {
-                    FinePrint("Nothing yet. “Always for …” on an approval card adds a rule here.")
-                } else {
-                    ListCard {
-                        ForEach(project.rules) { rule in
-                            SettingRow(title: rule.pattern, subtitle: rule.kind == .command ? "Command, with any arguments" : rule.kind == .tool ? "Tool" : rule.kind == .host ? "Site its commands may reach" : "Path", last: rule.id == project.rules.last?.id) {
-                                Button { Task { await engine.removeRule(rule, from: project) } } label: {
-                                    Image(systemName: "minus.circle.fill").foregroundStyle(Color.dsFg3)
-                                }
-                                .buttonStyle(.plain)
-                                .help("Remove this rule: it will ask again")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    /// The project's own settings sheet, at its Permissions, in the main window.
+    private func openSheet(_ project: ProjectInfo) {
+        NSApp.keyWindow?.performClose(nil)
+        NotificationCenter.default.post(name: .projectSettings, object: project.id + "|permissions")
     }
 }
 
-// MARK: This Mac & cloud
+// MARK: This Mac and Cloud
 
 /// Your cloud (docs/spec/30 §3.3, K1): connect a Worker you deployed (its address and owner token), see whether it
 /// answers and which agents run there, and disconnect once none do. Agents go up from their info panel.
@@ -580,9 +561,21 @@ private struct CloudConnectSheet: View {
     }
 }
 
-/// Where agents run (design handoff g1): the local engine with its status and actions, keep running when Piopio quits,
-/// the runtime details under Details, and your cloud (docs/spec/30 K1).
-private struct EnginesPane: View {
+/// Your cloud (docs/spec/30 K1, docs/spec/45 SA5): its own page, which the Server and phones of 33 and 30 join.
+private struct CloudPane: View {
+    let engine: EngineController
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeader(title: "Cloud", summary: "Agents that keep going with your Mac off. Everything stays in your own accounts.")
+            CardTitle("Your cloud")
+            CloudCard(engine: engine)
+        }
+    }
+}
+
+/// The engine on this Mac (design handoff g1, docs/spec/45 SA5): its status and actions, keep running when Piopio
+/// quits, the command line, and the runtime details.
+private struct MacPane: View {
     let engine: EngineController
     @State private var status: EngineStatusResult?
     @State private var details = false
@@ -597,8 +590,8 @@ private struct EnginesPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "This Mac & cloud", summary: "Where agents run. Everything stays in your own accounts.")
-            CardTitle("This Mac")
+            SettingsHeader(title: "This Mac", summary: "The engine that runs your conversations, Build sessions and agents.")
+            CardTitle("Engine")
             ListCard {
                 HStack(spacing: 12) {
                     Image(systemName: "cpu").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg2)
@@ -660,8 +653,6 @@ private struct EnginesPane: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            CardTitle("Cloud").padding(.top, 22)
-            CloudCard(engine: engine)
         }
         .task(id: engine.status) {
             status = try? await engine.client?.call("engine.status", Empty(), as: EngineStatusResult.self)
@@ -701,11 +692,6 @@ private struct EnginesPane: View {
         }
         .padding(.leading, 14)
     }
-}
-
-extension Notification.Name {
-    /// Object: a Settings section's name ("Memory"): Settings switches to it.
-    static let settingsSection = Notification.Name("piopio.settingsSection")
 }
 
 /// `piopio` on your PATH (roadmap PAR11): a link in ~/.local/bin to `Contents/Resources/bin/piopio`, so no admin

@@ -2,17 +2,19 @@ import PiopioKit
 import SwiftUI
 import WebKit
 
-// Settings › Browser (docs/spec/22 §4.4, §7): the sites the model may always act on, the sites it never acts on, and
-// your browsing data (the sign-ins the browser keeps).
+// Settings › Tools › Browser (docs/spec/22 §4.4, §7, docs/spec/45 SA3): the sites the model may always act on, the
+// sites it never acts on, and your browsing data (the sign-ins the browser keeps).
 
 struct BrowserSettingsPane: View {
     let engine: EngineController
+    let back: () -> Void
     @State private var sites: [BrowserSitesResult.Site] = []
     @State private var blocking = ""
     @State private var confirmClear = false
     @State private var cleared = false
 
     var body: some View {
+        SettingsBackLink(title: "Tools", action: back)
         SettingsHeader(title: "Browser", summary: "The browser in your conversations reads pages freely. The first time it would click or type on a site, it asks.")
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("Sites")

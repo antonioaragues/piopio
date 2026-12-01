@@ -1,6 +1,6 @@
 /**
  * CloudLink (docs/spec/30 §8, K1): the Mac's engine talking to your cloud, so the app keeps one connection, to this
- * engine. Settings › This Mac & cloud connects a Worker already deployed (its address and owner token); the token
+ * engine. Settings › Cloud connects a Worker already deployed (its address and owner token); the token
  * lives in the Keychain. A cloud agent's conversations open here as `CloudAgentView`s: each one a subscription on that
  * agent's socket (`/v1/ws?agent=<id>`), its timeline kept in step from the events, and its messages sent up.
  *
@@ -101,7 +101,7 @@ export class CloudLink {
 	private async token(): Promise<string> {
 		const token = await this.options.secrets.get(SECRET_CLOUD, "Your cloud's owner token");
 		if (!token) {
-			const fix = this.config()?.accountId ? "Click Update in Settings › This Mac & cloud: Piopio makes a new one." : "Connect again in Settings › This Mac & cloud.";
+			const fix = this.config()?.accountId ? "Click Update in Settings › Cloud: Piopio makes a new one." : "Connect again in Settings › Cloud.";
 			throw new EngineError("AUTH", `Piopio can't read your cloud's owner token from the Keychain. ${fix}`);
 		}
 		return token;
@@ -246,7 +246,7 @@ export class CloudLink {
 	/** The socket to one cloud agent's object, opened on first use. */
 	agent(id: string): AgentSocket {
 		const config = this.config();
-		if (!config) throw new EngineError("ENGINE_UNAVAILABLE", "No cloud is connected. Connect one in Settings › This Mac & cloud.");
+		if (!config) throw new EngineError("ENGINE_UNAVAILABLE", "No cloud is connected. Connect one in Settings › Cloud.");
 		let socket = this.sockets.get(id);
 		if (!socket) {
 			const url = `${config.url.replace(/^http/, "ws")}/v1/ws?agent=${encodeURIComponent(id)}`;
@@ -325,7 +325,7 @@ export class AgentSocket {
 				const ws = this.make(this.url, token);
 				const timer = setTimeout(() => (ws.close(), reject(new EngineError("ENGINE_UNAVAILABLE", "Your cloud didn't answer in time."))), 15_000);
 				ws.addEventListener("open", () => (clearTimeout(timer), resolve(ws)), { once: true });
-				ws.addEventListener("error", () => (clearTimeout(timer), reject(new EngineError("ENGINE_UNAVAILABLE", "Couldn't reach your cloud. Check the connection, or Settings › This Mac & cloud."))), { once: true });
+				ws.addEventListener("error", () => (clearTimeout(timer), reject(new EngineError("ENGINE_UNAVAILABLE", "Couldn't reach your cloud. Check the connection, or Settings › Cloud."))), { once: true });
 			});
 			ws.addEventListener("message", (e) => this.onMessage(String((e as MessageEvent).data)));
 			ws.addEventListener("close", () => this.onClose(ws));

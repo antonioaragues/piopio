@@ -231,14 +231,15 @@ extension View {
     /// Says this page lays out its own content cards.
     func ownsContentCard() -> some View { preference(key: OwnsContentCardKey.self, value: true) }
 
-    /// A group of Settings rows (docs/design/grey 10e): hairlines above and below instead of a box; rows line up with the
-    /// page's title.
+    /// A group of Settings rows in a box (docs/spec/45, the user 2026-12-01: "every setting in its little box"; it was
+    /// hairlines above and below, grey 10e). Rows pad 14 inside it; hover fills stay inside its corners.
     func settingsRows() -> some View {
-        self
-            .padding(.horizontal, -14)
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous)
+        return self
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+            .background(Color.dsCard, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.dsLine, lineWidth: 0.5))
     }
 
     func sidePanel(_ edge: HorizontalEdge = .leading, background: Color = .dsWin) -> some View {

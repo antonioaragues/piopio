@@ -3,13 +3,14 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// Settings › Extensions (docs/spec/07-shared-resources §6.1) and the memory providers of Settings › Chat (§6.2).
+// Settings › Skills & extensions › Packages (docs/spec/07-shared-resources §6.1, docs/spec/45) and the memory providers of
+// Settings › Memory › About me (§6.2).
 // No Piopio plugin format: pi packages (shared with the pi CLI) and memory systems behind MCP servers.
 
 // Design handoff e1–e2 and the package page: the page lists installed packages with what each adds in plain words;
 // installing happens in a sheet that previews the package before anything runs.
 
-private let galleryURL = URL(string: "https://pi.dev/packages")!
+let galleryURL = URL(string: "https://pi.dev/packages")!
 
 /// How a package reads in a list: its name, where it comes from, and what it adds.
 enum PackageText {
@@ -66,8 +67,10 @@ struct PackageTile: View {
 
 // MARK: - e1 · Installed packages
 
+/// Skills & extensions › Packages (docs/spec/45): the pi packages you installed.
 struct ExtensionsPane: View {
     let engine: EngineController
+    let back: () -> Void
     @State private var packages: [PiPackage] = []
     @State private var loaded = false
     @State private var detail: String?
@@ -103,14 +106,12 @@ struct ExtensionsPane: View {
     /// No packages yet: what each kind adds, so the page says what installing one would change.
     private var empty: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Extensions", summary: "pi packages add skills and commands to any chat, and extensions to Build. Shared with the pi CLI.") {
+            SettingsBackLink(title: "Skills & extensions", action: back)
+            SettingsHeader(title: "Packages", summary: "pi packages add skills and commands to any chat, and extensions to Build. Shared with the pi CLI.") {
                 Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12.5)) }
                     .buttonStyle(PillStyle(kind: .toolbar))
                 AddButton(title: "Install") { installing = true }
             }
-            HooksCard(engine: engine).padding(.bottom, 22)
-            YourSkillsCard(engine: engine).padding(.bottom, 22)
-            YourSubagentsCard(engine: engine).padding(.bottom, 22)
             CardTitle("What a package can add")
             ListCard {
                 kind(PackageTile(extensions: 0, skills: 1), "Skills", "Know-how the model loads for a kind of task, like reviewing a PR", "Everywhere")
@@ -139,14 +140,12 @@ struct ExtensionsPane: View {
 
     private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Extensions", summary: ["\(packages.count) package\(packages.count == 1 ? "" : "s")", updates > 0 ? "\(updates) update\(updates == 1 ? "" : "s")" : nil, "shared with the pi CLI"].compactMap { $0 }.joined(separator: " · ")) {
+            SettingsBackLink(title: "Skills & extensions", action: back)
+            SettingsHeader(title: "Packages", summary: ["\(packages.count) package\(packages.count == 1 ? "" : "s")", updates > 0 ? "\(updates) update\(updates == 1 ? "" : "s")" : nil, "shared with the pi CLI"].compactMap { $0 }.joined(separator: " · ")) {
                 Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12.5)) }
                     .buttonStyle(PillStyle(kind: .toolbar))
                 AddButton(title: "Install") { installing = true }
             }
-            HooksCard(engine: engine).padding(.bottom, 22)
-            YourSkillsCard(engine: engine).padding(.bottom, 22)
-            YourSubagentsCard(engine: engine).padding(.bottom, 22)
             CardTitle(title: "Installed") {
                 Button(working == "update" ? "Updating…" : "Update all") { updateAll() }
                     .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor).disabled(working != nil)
@@ -384,7 +383,7 @@ private struct PackageDetail: View {
 
     var body: some View {
         let r = package.resources
-        SettingsDetail(back: "Extensions", title: PackageText.name(package), goBack: back, footer: impact, remove: "Uninstall…", onRemove: { removing = true }) {
+        SettingsDetail(back: "Packages", title: PackageText.name(package), goBack: back, footer: impact, remove: "Uninstall…", onRemove: { removing = true }) {
             PackageTile(extensions: r.extensions.count, skills: r.skills.count, size: 48)
         } status: {
             if !package.installed {

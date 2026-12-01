@@ -329,8 +329,7 @@ struct WaitingItem: View {
     }
 
     private func setUpProvider() {
-        UserDefaults.standard.set("Models", forKey: "settingsSection")
-        WindowOpener.shared.openSettings?()
+        openSettings(.models)
     }
 
     private func runAgain() {

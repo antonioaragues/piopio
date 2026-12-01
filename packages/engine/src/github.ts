@@ -81,7 +81,7 @@ export class GitHub {
 
 	private async request<T>(path: string, init: { method?: string; body?: unknown; text?: boolean; accept?: string } = {}): Promise<T> {
 		const auth = await this.token();
-		if (!auth) throw new EngineError("AUTH", "Not signed in to GitHub: sign in with `gh auth login`, or add a token in Settings › Git & GitHub.");
+		if (!auth) throw new EngineError("AUTH", "Not signed in to GitHub: sign in with `gh auth login`, or add a token in Settings › Connectors › GitHub.");
 		const res = await fetch(`${this.api}${path}`, {
 			method: init.method ?? "GET",
 			headers: { Authorization: `Bearer ${auth.token}`, Accept: init.accept ?? (init.text ? "application/vnd.github.v3.raw" : "application/vnd.github+json"), "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Piopio", ...(init.body ? { "Content-Type": "application/json" } : {}) },

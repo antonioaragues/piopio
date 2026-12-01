@@ -125,7 +125,7 @@ export type BuildOpenOptions = {
 	webOptions?: WebOptions;
 	/** Where project trust is looked up (the project folder; differs from `cwd` for worktree sessions). */
 	trustPath?: string;
-	/** Auto review (Settings › Approvals): judges a command before you're asked; undefined when it's off or unsure. */
+	/** Auto review (Settings › Permissions): judges a command before you're asked; undefined when it's off or unsure. */
 	review?: (command: string, request: string | undefined, signal: AbortSignal | undefined) => Promise<Verdict | undefined>;
 	/** The project's other sessions, for search_conversations / read_conversation (tools/history.ts). */
 	history?: HistoryBridge;

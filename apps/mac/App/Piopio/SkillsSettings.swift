@@ -1,7 +1,7 @@
 import PiopioKit
 import SwiftUI
 
-/// Your skills in Settings › Extensions (backlog D9, PAR12, docs/spec/40 SH0): the ones you or /learn made, every
+/// Your skills in Settings › Skills & extensions › Skills (backlog D9, PAR12, docs/spec/40 SH0): the ones you or /learn made, every
 /// project's. A package's skills stay with the package. New skill, or a row, opens the skill's sheet.
 struct YourSkillsCard: View {
     let engine: EngineController

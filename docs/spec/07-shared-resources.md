@@ -136,7 +136,7 @@ Many memory systems already ship an MCP server (Hindsight serves one per bank). 
 
 ## 7. Settings map
 
-> **As built:** this map predates the panes. The built ones (`SettingsView.swift`) are General, Models, Connectors, Chat, Memory, Approvals, Git & GitHub, MCP servers, Browser, Extensions, This Mac & cloud and Backup; there is no Build, Agents, Skills, Cloud or Advanced pane. Where each is described: General › Areas in 15 §8, Models in 10 §11–§12, Connectors in 12, Memory in 14 §7 (M3), Approvals in 05 AP5–AP6 and 39 §2, Git & GitHub in 05 §8 (G4 as built), MCP servers in §4 here, Browser in 22, Extensions in §6.1 here, This Mac & cloud › Cloud in 30 §13. No spec holds the whole list.
+> **As built:** this map predates the panes. The built ones (`SettingsView.swift`) are General, Models, Connectors, Chat, Memory, Approvals, Git & GitHub, MCP servers, Browser, Extensions, This Mac & cloud and Backup; there is no Build, Agents, Skills, Cloud or Advanced pane. Where each is described: General › Areas in 15 §8, Models in 10 §11–§12, Connectors in 12, Memory in 14 §7 (M3), Approvals in 05 AP5–AP6 and 39 §2, Git & GitHub in 05 §8 (G4 as built), MCP servers in §4 here, Browser in 22, Extensions in §6.1 here, This Mac & cloud › Cloud in 30 §13. [45](45-settings-architecture.md) now holds the whole list and the planned regrouping.
 
 | Section | Contents |
 |---|---|

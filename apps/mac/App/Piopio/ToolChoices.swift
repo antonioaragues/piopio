@@ -57,12 +57,6 @@ struct ToolChoice: Identifiable, Hashable {
         if engine.connectors.isEmpty { await engine.loadConnectors() }
         return (try? await engine.client?.call("mcp.list", McpListParams(cwd: cwd), as: McpListResult.self).servers) ?? []
     }
-
-    static func openSettings(_ section: String) {
-        UserDefaults.standard.set(section, forKey: "settingsSection")
-        NotificationCenter.default.post(name: .settingsSection, object: section)
-        WindowOpener.shared.openSettings?()
-    }
 }
 
 /// One app or server with its switch for this conversation (the Tools block in Build and chats).

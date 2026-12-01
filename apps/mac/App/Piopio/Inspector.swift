@@ -229,7 +229,7 @@ struct ToolsBlock: View {
                     Text("Tools").font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 8)
                     Text("None ·").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
-                    SummaryLink("Connect…") { ToolChoices.openSettings("Connectors") }
+                    SummaryLink("Connect…") { openSettings(.connectors) }
                         .help("Connect apps and MCP servers in Settings")
                 }
             } else {
@@ -268,14 +268,14 @@ struct ToolsBlock: View {
             }
             HStack(spacing: 6) {
                 Text("For this \(summary.ref.kind == .build ? "session" : "chat") only.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
-                SummaryLink("Settings…") { ToolChoices.openSettings("Connectors") }
+                SummaryLink("Settings…") { openSettings(.connectors) }
             }
             .padding(.top, 10)
             if !unavailable.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Self.offInSettings(unavailable, chatMcpOff: web && !(engine.settings?.chat.mcp ?? false)))
                         .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
-                    SummaryLink("Turn on…") { ToolChoices.openSettings(unavailable.contains { $0.group == .app } ? "Connectors" : "MCP servers") }
+                    SummaryLink("Turn on…") { openSettings(unavailable.contains { $0.group == .app } ? .connectors : .tools) }
                 }
                 .padding(.top, 4)
                 .help(unavailable.compactMap(\.note).first ?? "")
@@ -313,7 +313,7 @@ struct SkillsBlock: View {
                     Text("Skills").font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 8)
                     Text("None ·").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
-                    SummaryLink("Add…") { ToolChoices.openSettings("Extensions") }
+                    SummaryLink("Add…") { openSettings(.skills) }
                 }
                 .help(Self.explanation)
             } else {
@@ -343,7 +343,7 @@ struct SkillsBlock: View {
             }
             HStack(spacing: 6) {
                 Text("Loaded when a task needs one, or with /.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
-                SummaryLink("Manage…") { ToolChoices.openSettings("Extensions") }
+                SummaryLink("Manage…") { openSettings(.skills) }
             }
             .padding(.top, 10)
         }

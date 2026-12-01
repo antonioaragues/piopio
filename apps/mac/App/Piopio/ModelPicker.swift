@@ -53,8 +53,7 @@ struct ModelPicker: View {
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
             HStack {
                 Button(hasAgents ? "Manage providers and agents" : "Manage providers") {
-                    UserDefaults.standard.set("Models", forKey: "settingsSection")
-                    WindowOpener.shared.openSettings?()
+                    openSettings(.models)
                 }
                 .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
                 Spacer()

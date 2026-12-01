@@ -1,6 +1,6 @@
 /**
  * MCP servers as pi configures them (pi-coding-agent docs/mcp.md): `~/.pi/agent/mcp.json` (global) and
- * `<project>/.pi/mcp.json` (project, read by pi only when the project is trusted). Settings › MCP servers
+ * `<project>/.pi/mcp.json` (project, read by pi only when the project is trusted). Settings › Tools
  * lists and edits these files; Build sessions connect to the servers through pi's own MCP extension.
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ export type RawServer = {
 	env?: Record<string, string>;
 	enabled?: boolean;
 	description?: string;
-	/** pi's per-tool exposure: "hidden" turns a tool off (Settings › MCP servers, a server's tools). */
+	/** pi's per-tool exposure: "hidden" turns a tool off (Settings › Tools, a server's tools). */
 	toolExposure?: Record<string, string>;
 	[key: string]: unknown;
 };

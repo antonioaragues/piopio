@@ -132,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let alert = NSAlert()
                     let waiting = busy.contains { engine.liveStatus[$0.ref.id] == .waitingApproval }
                     alert.messageText = busy.count == 1 ? "“\(busy[0].title)” is still \(waiting ? "waiting for you" : "working")" : "\(busy.count) sessions are still working"
-                    alert.informativeText = "Quitting stops them\(waiting ? " and cancels what they're waiting for" : ""). Your sessions are saved. To continue after quit, turn on background mode in Settings › This Mac & cloud."
+                    alert.informativeText = "Quitting stops them\(waiting ? " and cancels what they're waiting for" : ""). Your sessions are saved. To continue after quit, turn on background mode in Settings › This Mac."
                     alert.addButton(withTitle: "Quit Anyway"); alert.addButton(withTitle: "Cancel")
                     if alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
                 }

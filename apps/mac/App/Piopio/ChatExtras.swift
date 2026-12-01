@@ -3,7 +3,7 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// Conversations' cross-cutting pieces: continuing one in a project (docs/spec/18 §5, CF4), and Settings › Chat (the
+// Conversations' cross-cutting pieces: continuing one in a project (docs/spec/18 §5, CF4), and Settings › Conversations (the
 // "About me" memory, 07-shared §5).
 
 /// Continue in a project (18 §5): a new conversation in the project's folder that starts from this one's history.
@@ -40,16 +40,16 @@ struct ContinueInMenu<Label: View>: View {
     }
 }
 
-// MARK: Settings › Chat
+// MARK: Settings › Conversations
 
-/// Settings › Chat (design handoff h1): suggestions. About me and memory moved to Settings › Memory (docs/spec/14 M3).
+/// Settings › Conversations (design handoff h1): suggestions. About me and memory moved to Settings › Memory (docs/spec/14 M3).
 struct ChatPane: View {
     let engine: EngineController
     private var settings: EngineSettings? { engine.settings }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Chat", summary: "How conversations suggest replies and split off side conversations.")
+            SettingsHeader(title: "Conversations", summary: "How conversations suggest replies and split off side conversations.")
             CardTitle("Suggestions")
             ListCard {
                 ToggleRow(title: "Suggest follow-up messages", subtitle: "A few replies under each answer", last: true, isOn: Binding(get: { settings?.chat.followUps ?? true }, set: { v in
@@ -79,7 +79,7 @@ struct ChatPane: View {
             }
             HStack(spacing: 4) {
                 FinePrint("What conversations know about you is in")
-                Button("Memory") { NotificationCenter.default.post(name: .settingsSection, object: "Memory") }
+                Button("Memory") { openSettings(.memory) }
                     .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             }
             .padding(.top, 12)
@@ -133,9 +133,7 @@ struct AboutMeEditor: View {
                     .padding(.horizontal, 14).frame(minHeight: 46)
                     RowDivider(inset: 14)
                 }
-                ToggleRow(title: "Suggest facts from chats", subtitle: "Each one waits for you to save it", isOn: Binding(get: { settings?.aboutMe.capture ?? false }, set: { v in
-                    Task { await engine.updateSettings(SettingsPatch(aboutMe: .init(capture: v))) }
-                }))
+                // Suggesting facts is Memory › Learning's switch (docs/spec/45 §2.1: it was here too).
                 HStack {
                     Text("Stored in").font(.system(size: 13))
                     Spacer()

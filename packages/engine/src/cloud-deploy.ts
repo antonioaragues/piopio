@@ -1,6 +1,6 @@
 /**
  * Deploys Piopio's Worker (`piopio-cloud`) with the Cloudflare REST API and an API token: no wrangler on the Mac
- * (docs/spec/13 §5.2, docs/spec/30 K1). The engine uses it for Settings › This Mac & cloud › Connect, and
+ * (docs/spec/13 §5.2, docs/spec/30 K1). The engine uses it for Settings › Cloud › Connect, and
  * `packages/cloud/scripts/deploy.ts` for deploys by hand. No relative imports, so the script can load this file as is.
  *
  * Steps: read the current migration tag → upload the script (modules, bindings, DO migrations, keeping existing

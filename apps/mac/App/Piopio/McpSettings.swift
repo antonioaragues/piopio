@@ -3,7 +3,7 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// Settings › MCP servers (design handoff p0–p2 and the server page): servers from pi's mcp.json files, shared with
+// Settings › Tools (docs/spec/45; design handoff p0–p2 and the server page): servers from pi's mcp.json files, shared with
 // the pi CLI. Each server is started to show its status and tools; where it's used (Build, chats) is chosen per
 // server; tools can be turned off one by one. Servers set up in other apps are offered for import, never imported
 // on their own.
@@ -42,8 +42,10 @@ struct McpPreset: Identifiable, Hashable {
     ]
 }
 
-// MARK: - p1 / p0 · MCP servers page
+// MARK: - p1 / p0 · Tools page
 
+/// Settings › Tools (docs/spec/45 SA3): what's built in (the browser), then the MCP servers you added, as the
+/// conversation's tools panel shows them together.
 struct McpPane: View {
     let engine: EngineController
     @State private var entries: [McpEntry] = []
@@ -57,12 +59,19 @@ struct McpPane: View {
     @State private var preset: McpPreset?
     @State private var importing: McpDetectResult.Found?
     @State private var showWaiting = false
+    @State private var browser = false
+    @State private var sites: [BrowserSitesResult.Site] = []
+    /// An MCP server a link asked for (SettingsTarget.mcpServer), opened once the list has it.
+    @State private var pendingServer: String?
+    @State private var router = SettingsRouter.shared
     /// "Cursor/tolaria" per line: servers found in other apps that you hid. Only new ones are offered again.
     @AppStorage("dismissedMcpImports") private var dismissedRaw = ""
 
     var body: some View {
         Group {
-            if let id = detail, let entry = entries.first(where: { $0.id == id }) {
+            if browser {
+                BrowserSettingsPane(engine: engine) { browser = false; Task { await loadSites() } }
+            } else if let id = detail, let entry = entries.first(where: { $0.id == id }) {
                 McpServerDetail(engine: engine, entry: entry, status: statuses[id], back: { detail = nil }, changed: { Task { await refresh() } }) { refreshed in
                     statuses[id] = refreshed
                 }
@@ -72,8 +81,11 @@ struct McpPane: View {
                 page
             }
         }
+        .onChange(of: router.target, initial: true) { take() }
         .task {
+            await loadSites()
             await refresh()
+            openPending()
             let env = ProcessInfo.processInfo.environment
             if env["PIOPIO_DEMO_ADD_MCP"] == "1" { adding = true }
             if let name = env["PIOPIO_DEMO_MCP_DETAIL"] { detail = entries.first { $0.server.name == name }?.id }
@@ -88,16 +100,68 @@ struct McpPane: View {
         .sheet(item: $importing) { f in McpImportSheet(engine: engine, found: f) { Task { await refresh() } } }
     }
 
+    /// A link's target, if it's this page's: the browser, or a server (opened once it's listed).
+    private func take() {
+        guard let target = router.take({ t in
+            switch t {
+            case .browser, .mcpServer: true
+            default: false
+            }
+        }) else { return }
+        switch target {
+        case .browser: browser = true
+        case .mcpServer(let name):
+            pendingServer = name
+            openPending()
+        default: break
+        }
+    }
+
+    private func openPending() {
+        guard let name = pendingServer, let entry = entries.first(where: { $0.server.name == name }) else { return }
+        pendingServer = nil
+        browser = false
+        detail = entry.id
+    }
+
+    private func loadSites() async {
+        sites = (try? await engine.client?.call("browser.sites", Empty(), as: BrowserSitesResult.self))?.sites ?? []
+    }
+
+    /// Built in: the browser in every conversation (its sites and data on its own page).
+    private var builtIn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle("Built in")
+            ListCard {
+                SettingsListRow(name: "Browser", open: { browser = true }) {
+                    MemoryTile(symbol: "globe", color: .gray)
+                } subtitle: {
+                    Text("Reads pages freely; asks the first time it clicks or types on a site")
+                } trailing: {
+                    Text(sitesLine).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                }
+            }
+        }
+        .padding(.bottom, 22)
+    }
+
+    private var sitesLine: String {
+        let allowed = sites.filter { $0.level == .allowed }.count, blocked = sites.count - allowed
+        if sites.isEmpty { return "No sites yet" }
+        return [allowed > 0 ? "\(allowed) allowed" : nil, blocked > 0 ? "\(blocked) blocked" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
     // p1
     private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "MCP servers", summary: summary) {
+            SettingsHeader(title: "Tools", summary: summary) {
                 AddButton(title: "Add server") { add(nil) }
             }
+            builtIn
             let global = entries.filter { $0.project == nil }
-            if !global.isEmpty { group("For all projects", global) }
+            if !global.isEmpty { group("MCP servers for all projects", global, note: "~/.pi/mcp.json") }
             ForEach(projectsWithServers, id: \.id) { project in
-                group("In \(project.name) only", entries.filter { $0.project?.id == project.id })
+                group("MCP servers in \(project.name) only", entries.filter { $0.project?.id == project.id })
             }
             if !waiting.isEmpty { waitingGroup }
             foundGroup
@@ -109,7 +173,7 @@ struct McpPane: View {
 
     private var summary: String {
         let tools = statuses.values.reduce(0) { $0 + $1.tools.count }
-        return ["\(entries.count) server\(entries.count == 1 ? "" : "s")", tools > 0 ? "\(tools) tools" : nil, "shared with the pi CLI"].compactMap { $0 }.joined(separator: " · ")
+        return ["Browser built in", "\(entries.count) MCP server\(entries.count == 1 ? "" : "s")", tools > 0 ? "\(tools) tools" : nil, "servers shared with the pi CLI"].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var projectsWithServers: [ProjectInfo] {
@@ -117,9 +181,9 @@ struct McpPane: View {
         return entries.compactMap(\.project).filter { seen.insert($0.id).inserted }
     }
 
-    private func group(_ title: String, _ list: [McpEntry]) -> some View {
+    private func group(_ title: String, _ list: [McpEntry], note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            CardTitle(title)
+            CardTitle(title, detail: note)
             ListCard {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, entry in
                     McpServerRow(entry: entry, status: statuses[entry.id]) { detail = entry.id }
@@ -165,9 +229,10 @@ struct McpPane: View {
     // p0
     private var empty: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "MCP servers", summary: "Give the agent tools like a browser, a database or your company's APIs. Shared with the pi CLI.") {
+            SettingsHeader(title: "Tools", summary: "A browser is built in. MCP servers add more, like a database or your company's APIs. Shared with the pi CLI.") {
                 AddButton(title: "Add server") { add(nil) }
             }
+            builtIn
             foundGroup
             commonGroup
         }
@@ -333,7 +398,7 @@ private struct McpServerDetail: View {
     private var hidden: Set<String> { Set(server.hiddenTools ?? []) }
 
     var body: some View {
-        SettingsDetail(back: "MCP servers", title: server.name, goBack: back, footer: "Sessions stop using its tools when you start or reopen them.", remove: "Remove server…", onRemove: { removing = true }) {
+        SettingsDetail(back: "Tools", title: server.name, goBack: back, footer: "Sessions stop using its tools when you start or reopen them.", remove: "Remove server…", onRemove: { removing = true }) {
             LetterTile(text: LetterTile.initials(server.name), color: InitialTile.color(for: server.name), size: 48)
         } status: {
             if restarting || status == nil {

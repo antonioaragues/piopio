@@ -15,6 +15,7 @@ struct MemoryPane: View {
     @State private var tick = 0
     @State private var note: String?
     @State private var erasing: EraseTarget?
+    @State private var router = SettingsRouter.shared
 
     enum Page { case main, aboutMe }
     struct BrowseTarget: Identifiable { let bank: String?; var id: String { bank ?? "" } }
@@ -28,6 +29,9 @@ struct MemoryPane: View {
             case .main: main
             case .aboutMe: aboutMe
             }
+        }
+        .onChange(of: router.target, initial: true) {
+            if router.take({ $0 == .aboutMe }) != nil { page = .aboutMe }
         }
         .task(id: tick) {
             await engine.loadSettings()

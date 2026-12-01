@@ -75,7 +75,7 @@ export function hookSource(h: HookSpec): string {
 	const label = h.run?.split(/\s+/)[0] ?? "your hook";
 	const head = `// Piopio hook · ${oneLine(hookSentence(h))}
 ${MARK}${spec}
-// Made in Piopio (Settings › Extensions › Your hooks). Change the code and Piopio lists it as code instead.
+// Made in Piopio (Settings › Skills & extensions › Hooks). Change the code and Piopio lists it as code instead.
 import { spawn } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 

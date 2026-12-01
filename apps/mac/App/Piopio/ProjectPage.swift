@@ -1,5 +1,6 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 // A project's settings (docs/spec/18 §19, design docs/design/project-settings): a sheet, opened from the settings
@@ -19,13 +20,17 @@ extension Notification.Name {
 struct ProjectSheet: Identifiable {
     let projectId: String
     var file: ProjectFile?
+    /// "permissions": the sheet opens scrolled to its Permissions (Settings › Permissions › a project).
+    var focus: String?
     var id: String { projectId }
 
+    /// "<project id>", "<id>|instructions" or "|memory" (that file's editor), or "<id>|permissions".
     init?(note object: Any?) {
         guard let raw = object as? String else { return nil }
         let parts = raw.split(separator: "|", maxSplits: 1).map(String.init)
         projectId = parts[0]
         file = parts.count > 1 ? ProjectFile(rawValue: parts[1]) : nil
+        focus = parts.count > 1 && file == nil ? parts[1] : nil
     }
 }
 
@@ -118,18 +123,34 @@ struct ProjectSettingsSheet: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 14)
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    folders(project).inspectorBlock()
-                    files(project).inspectorBlock()
-                    how(project).inspectorBlock()
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Automations").font(.system(size: 13, weight: .semibold))
-                        ProjectAutomationsLink(engine: engine, project: project)
+            // Boxed sections, as in Settings (docs/spec/45): the project's every setting is here (SA1).
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        folders(project)
+                        files(project)
+                        how(project)
+                        VStack(alignment: .leading, spacing: 0) {
+                            CardTitle("How work is done here")
+                            WayOfWorkingSection(engine: engine, project: project)
+                                .padding(.horizontal, 14).padding(.vertical, 12)
+                                .settingsRows()
+                        }
+                        permissions(project).id("permissions")
+                        VStack(alignment: .leading, spacing: 0) {
+                            CardTitle("Automations")
+                            ProjectAutomationsLink(engine: engine, project: project)
+                                .padding(.horizontal, 14).padding(.vertical, 12)
+                                .settingsRows()
+                        }
                     }
-                    .inspectorBlock(last: true)
+                    .padding(20)
                 }
-                .padding(.horizontal, 20)
+                .task {
+                    guard sheet.focus == "permissions" else { return }
+                    try? await Task.sleep(for: .milliseconds(250))
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("permissions", anchor: .top) }
+                }
             }
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
             HStack(spacing: 14) {
@@ -163,17 +184,16 @@ struct ProjectSettingsSheet: View {
     // MARK: Folders
 
     private func folders(_ project: ProjectInfo) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Folders").font(.system(size: 13, weight: .semibold))
-                Text("Every conversation here can use them; @ finds their files").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-            }
-            .padding(.bottom, 4)
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle("Folders", detail: "Every conversation here can use them; @ finds their files")
+            VStack(alignment: .leading, spacing: 0) {
             folderRow(name: project.name, path: project.path, symbol: "folder", access: "Its own")
             ForEach(project.folders ?? [], id: \.path) { f in
+                RowDivider(inset: 39)
                 folderRow(name: URL(fileURLWithPath: f.path).lastPathComponent, path: f.path, symbol: "link",
                           access: f.missing == true ? "Missing" : f.edit ? "Can edit" : "Read only", linked: f, project: project)
             }
+            RowDivider(inset: 14)
             HStack(spacing: 10) {
                 Button { addFolders(project) } label: {
                     HStack(spacing: 6) {
@@ -185,11 +205,12 @@ struct ProjectSettingsSheet: View {
                 .buttonStyle(.plain)
                 Text("or drop folders here").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
-            .padding(.top, 4)
+            .padding(.horizontal, 14).frame(minHeight: 38)
+            }
+            .settingsRows()
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).fill(dropping ? Color.accentColor.opacity(0.08) : .clear).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(dropping ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1))
         }
-        .padding(8).padding(-8)
-        .background(dropping ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(dropping ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1))
         .dropDestination(for: URL.self) { urls, _ in
             link(urls, project)
             return !urls.isEmpty
@@ -223,7 +244,7 @@ struct ProjectSettingsSheet: View {
                 Text(access).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).padding(.trailing, 6)
             }
         }
-        .frame(height: 28)
+        .padding(.horizontal, 14).frame(minHeight: 40)
         .help(path)
     }
 
@@ -261,9 +282,13 @@ struct ProjectSettingsSheet: View {
     // MARK: Instructions and Memory
 
     private func files(_ project: ProjectInfo) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            fileRow(.instructions, project)
-            fileRow(.memory, project)
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle("Instructions and memory")
+            ListCard {
+                fileRow(.instructions, project)
+                RowDivider(inset: 42)
+                fileRow(.memory, project)
+            }
         }
     }
 
@@ -291,7 +316,7 @@ struct ProjectSettingsSheet: View {
                 .help("Open in \(Editor.preferred?.name ?? "its default app")")
                 .accessibilityLabel("Open \(kind.name(project)) in \(Editor.preferred?.name ?? "its default app")")
         }
-        .padding(.vertical, 6)
+        .padding(.horizontal, 14).padding(.vertical, 9)
     }
 
     /// "What every conversation here is told · “A PhD thesis…”", or "· 12 lines, all read every turn" for memory.
@@ -310,42 +335,125 @@ struct ProjectSettingsSheet: View {
     // MARK: How it works
 
     private func how(_ project: ProjectInfo) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("How it works").font(.system(size: 13, weight: .semibold))
-            HStack(spacing: 10) {
-                Text("New conversations start in").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 180, alignment: .leading)
-                Menu {
-                    ForEach(ApprovalMode.allCases) { m in
-                        let locked = m == .fullAuto && !project.allowsFullAccess
-                        Button { Task { await engine.setApprovalMode(m, for: project); await engine.loadProjects() } } label: {
-                            if m == project.approvalMode { Label(m.title, systemImage: "checkmark") } else { Text(m.title) }
-                            Text(locked ? project.fullAccessLocked : m.summary)
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle("How it works")
+            ListCard {
+                SettingRow(title: "New conversations start in", subtitle: project.approvalMode.line) {
+                    Menu {
+                        ForEach(ApprovalMode.allCases) { m in
+                            let locked = m == .fullAuto && !project.allowsFullAccess
+                            Button { Task { await engine.setApprovalMode(m, for: project); await engine.loadProjects() } } label: {
+                                if m == project.approvalMode { Label(m.title, systemImage: "checkmark") } else { Text(m.title) }
+                                Text(locked ? project.fullAccessLocked : m.summary)
+                            }
+                            .disabled(locked)
                         }
-                        .disabled(locked)
-                    }
-                } label: { Text(project.approvalMode.title).font(.system(size: 13)) }
-                    .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
-                    .padding(.leading, -6)
-                Text(project.approvalMode.line).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
-            }
-            // What a conversation hears about its pull request (docs/spec/17 §5).
-            HStack(spacing: 10) {
-                Text("Pull request news").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 180, alignment: .leading)
-                Picker("", selection: Binding(get: { project.prEvents ?? .tell }, set: { v in Task { await engine.setPrEvents(v, for: project) } })) {
-                    Text("Tell me").tag(PrEvents.tell)
-                    Text("The conversation works on it").tag(PrEvents.act)
-                    Text("Only in the conversation's panel").tag(PrEvents.off)
+                    } label: { Text(project.approvalMode.title).font(.system(size: 13)) }
+                        .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
                 }
-                .labelsHidden().fixedSize()
-            }
-            CheckAfterEditsRow(engine: engine, project: project)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("How work is done here").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                WayOfWorkingSection(engine: engine, project: project)
+                // What a conversation hears about its pull request (docs/spec/17 §5).
+                SettingRow(title: "Pull request news", subtitle: "New comments, failing checks and merges on a conversation's pull request") {
+                    Picker("", selection: Binding(get: { project.prEvents ?? .tell }, set: { v in Task { await engine.setPrEvents(v, for: project) } })) {
+                        Text("Tell me").tag(PrEvents.tell)
+                        Text("The conversation works on it").tag(PrEvents.act)
+                        Text("Only in the conversation's panel").tag(PrEvents.off)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                CheckAfterEditsRow(engine: engine, project: project)
             }
         }
     }
 
+    // MARK: Permissions
+
+    /// Trust, the commands' network, the always-allowed rules and the project's hooks (docs/spec/45 SA1: they were in
+    /// Settings › Approvals › the project; Settings › Permissions now opens this sheet here).
+    private func permissions(_ project: ProjectInfo) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 0) {
+                CardTitle("Permissions")
+                ListCard {
+                    if project.trustMatters || project.trust != .undecided {
+                        SettingRow(title: "Trust this project", subtitle: Self.trustSubtitle(project)) {
+                            Picker("", selection: Binding(get: { project.trust }, set: { value in
+                                if value != .undecided { Task { await engine.setTrust(value == .trusted, for: project) } }
+                            })) {
+                                Text("Trusted").tag(ProjectInfo.Trust.trusted)
+                                Text("Not trusted").tag(ProjectInfo.Trust.untrusted)
+                                if project.trust == .undecided { Text("Not decided").tag(ProjectInfo.Trust.undecided) }
+                            }
+                            .labelsHidden()
+                            .accessibilityLabel("Trust this project")
+                            .fixedSize()
+                        }
+                    }
+                    // docs/spec/39: Filtered for a project you added or cloned until you trust it; Off only by hand.
+                    SettingRow(title: "Commands' network", subtitle: Self.networkSubtitle(project.network ?? .open), last: true) {
+                        Picker("", selection: Binding(get: { project.network ?? .open }, set: { value in Task { await engine.setNetwork(value, for: project) } })) {
+                            Text("Open").tag(ProjectNetwork.open)
+                            Text("Filtered").tag(ProjectNetwork.filtered)
+                            Text("Off").tag(ProjectNetwork.off)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .accessibilityLabel("Commands' network")
+                        .fixedSize()
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                CardTitle("Always allowed", detail: project.rules.isEmpty ? nil : "\(project.rules.count)")
+                if project.rules.isEmpty {
+                    FinePrint("Nothing yet. “Always for …” on an approval card adds a rule here.")
+                } else {
+                    ListCard {
+                        ForEach(project.rules) { rule in
+                            SettingRow(title: rule.pattern, subtitle: Self.ruleKind(rule.kind), last: rule.id == project.rules.last?.id) {
+                                Button { Task { await engine.removeRule(rule, from: project) } } label: {
+                                    Image(systemName: "minus.circle.fill").foregroundStyle(Color.dsFg3)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Remove this rule: it will ask again")
+                                .accessibilityLabel("Remove \(rule.pattern)")
+                            }
+                        }
+                    }
+                }
+            }
+            // Its .pi/extensions hooks (PAR6), run once it's trusted; Claude Code's offered for import.
+            HooksCard(engine: engine, project: project.path)
+        }
+    }
+
+    static func ruleKind(_ kind: ApprovalRuleKind) -> String {
+        switch kind {
+        case .command: "Command, with any arguments"
+        case .tool: "Tool"
+        case .host: "Site its commands may reach"
+        case .path: "Path"
+        }
+    }
+
+    /// What trusting it changes here: its own setup loads, its commands' network opens, or both (docs/spec/39).
+    static func trustSubtitle(_ project: ProjectInfo) -> String {
+        let setup = "its .pi and Claude Code setup loads", network = "its commands reach any site, and Full auto is available"
+        switch (project.needsTrust, project.network == .filtered) {
+        case (true, true): return "Trusted: \(setup), \(network)"
+        case (false, true): return "Trusted: \(network)"
+        case (true, false): return "Trusted: \(setup) (extensions, hooks, MCP servers, prompts and skills)"
+        case (false, false): return "Whether its .pi and Claude Code setup loads"
+        }
+    }
+
+    /// What each choice of the commands' network means (docs/spec/39).
+    static func networkSubtitle(_ network: ProjectNetwork) -> String {
+        switch network {
+        case .open: return "Commands reach any site"
+        case .filtered: return "Only package registries, GitHub and the sites you allow; others ask"
+        case .off: return "Only this Mac (localhost); trusting the project doesn't turn it on. Claude Code, Codex and Antigravity aren't covered"
+        }
+    }
 }
 
 /// The project's check after the agent's edits (docs/spec/05-build "Diagnostics", roadmap PAR5): what was detected, a
@@ -360,8 +468,7 @@ struct CheckAfterEditsRow: View {
     private var check: ProjectInfo.Check { project.check ?? .init(command: nil, source: .auto) }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text("Check after edits").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 180, alignment: .leading)
+        SettingRow(title: "Check after edits", subtitle: line, last: true) {
             Menu {
                 Button { Task { await engine.setCheck(nil, for: project) } } label: {
                     if check.source == .auto { Label("Automatic", systemImage: "checkmark") } else { Text("Automatic") }
@@ -379,8 +486,6 @@ struct CheckAfterEditsRow: View {
                 }
             } label: { Text(title).font(.system(size: 13)) }
                 .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
-                .padding(.leading, -6)
-            Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
         }
         .alert("Check after edits", isPresented: $editing) {
             TextField("pnpm run typecheck", text: $draft)

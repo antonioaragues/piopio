@@ -54,6 +54,12 @@ struct ConnectorsPane: View {
     @State private var detail: String?
     @State private var adding: AddConnectorRoute?
     @State private var highlight: String?
+    /// GitHub (docs/spec/45 SA2): a row here, with its own page.
+    @State private var gitHub: GitHubStatus?
+    @State private var showGitHub = false
+    /// A connector a link asked for (SettingsTarget.connector), opened once its accounts are loaded.
+    @State private var pendingConnector: String?
+    @State private var router = SettingsRouter.shared
 
     private var accounts: [(connector: ConnectorInfo, account: ConnectorInfo.Account)] {
         engine.connectors.flatMap { c in c.accounts.map { (c, $0) } }
@@ -61,16 +67,23 @@ struct ConnectorsPane: View {
 
     var body: some View {
         Group {
-            if let id = detail, let item = accounts.first(where: { $0.account.id == id }) {
-                ConnectorDetailView(engine: engine, connector: item.connector, account: item.account, back: { detail = nil }, switched: { detail = $0 })
-            } else if accounts.isEmpty {
+            if showGitHub {
+                GitHubPane(engine: engine, back: { showGitHub = false; Task { gitHub = await engine.gitHubStatus() } },
+                           connectTools: gitHubAsConnector ? nil : { showGitHub = false; adding = .connect("github") })
+            } else if let id = detail, let item = accounts.first(where: { $0.account.id == id }) {
+                ConnectorDetailView(engine: engine, connector: item.connector, account: item.account, back: { detail = nil }, switched: { detail = $0 },
+                                    openGitHub: item.connector.id == "github" ? { showGitHub = true } : nil)
+            } else if accounts.isEmpty, gitHub?.connected != true {
                 empty
             } else {
                 page
             }
         }
+        .onChange(of: router.target, initial: true) { take() }
+        .task { gitHub = await engine.gitHubStatus() }
         .task {
             await engine.loadConnectors()
+            openPending()
             // Captures: PIOPIO_DEMO_ADD_CONNECTOR=catalog | connect:<id>; PIOPIO_DEMO_CONNECTOR_DETAIL=<account id>.
             let env = ProcessInfo.processInfo.environment
             try? await Task.sleep(for: .seconds(1.5))
@@ -90,20 +103,67 @@ struct ConnectorsPane: View {
         }
     }
 
+    /// A link's target, if it's this page's: an app's account page, or GitHub's.
+    private func take() {
+        guard let target = router.take({ t in
+            switch t {
+            case .connector, .gitHub: true
+            default: false
+            }
+        }) else { return }
+        switch target {
+        case .gitHub: showGitHub = true
+        case .connector(let id):
+            pendingConnector = id
+            openPending()
+        default: break
+        }
+    }
+
+    private func openPending() {
+        guard let id = pendingConnector, let account = accounts.first(where: { $0.connector.id == id })?.account else { return }
+        pendingConnector = nil
+        showGitHub = false
+        detail = account.id
+    }
+
+    /// GitHub's connector, once connected, is GitHub's row; until then the sign-in has a row of its own.
+    private var gitHubAsConnector: Bool { accounts.contains { $0.connector.id == "github" } }
+    private var gitHubSignedIn: Bool { gitHub?.connected == true && !gitHubAsConnector }
+    private var connectedCount: Int { accounts.count + (gitHubSignedIn ? 1 : 0) }
+
     // c1
     private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Connectors", summary: "\(accounts.count) connected · used by conversations and agents") {
+            SettingsHeader(title: "Connectors", summary: "\(connectedCount) connected · used by conversations, Build and agents") {
                 AddButton(title: "Add connector") { adding = .catalog }
             }
             CardTitle("Connected")
             ListCard {
                 ForEach(Array(accounts.enumerated()), id: \.element.account.id) { i, item in
                     ConnectorAccountRow(engine: engine, connector: item.connector, account: item.account, highlighted: highlight == item.account.id) { detail = item.account.id }
-                    if i < accounts.count - 1 { RowDivider() }
+                    if i < accounts.count - 1 || gitHubSignedIn { RowDivider() }
                 }
+                if gitHubSignedIn { gitHubRow }
             }
             FinePrint("Reading runs on its own; anything that changes something asks you first. Change it per connector.").padding(.top, 12)
+            if gitHub?.connected != true, !gitHubAsConnector {
+                CardTitle("Not connected").padding(.top, 22)
+                ListCard { gitHubRow }
+            }
+        }
+    }
+
+    /// GitHub: Build's pull requests, checks and cloning; signed in through gh or a token.
+    private var gitHubRow: some View {
+        SettingsListRow(name: "GitHub", dot: gitHub?.error != nil && gitHub?.connected != true ? .dsAmber : nil, open: { showGitHub = true }) {
+            MemoryTile(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
+        } subtitle: {
+            Text(gitHub?.connected == true
+                 ? "Signed in as \(gitHub?.login ?? "you") · \(gitHub?.via == .gh ? "through the GitHub CLI" : "with a token")"
+                 : "Pull requests, checks and cloning in Build")
+        } trailing: {
+            Text(gitHub?.connected == true ? "Build" : "Sign in").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
         }
     }
 
@@ -129,8 +189,18 @@ struct ConnectorsPane: View {
                             Button("Connect") { adding = .connect(c.id) }.buttonStyle(PillStyle(compact: true))
                         }
                         .padding(.horizontal, 14).frame(minHeight: 56)
-                        if i < engine.connectors.count - 1 { RowDivider() }
+                        RowDivider()
                     }
+                    HStack(spacing: 12) {
+                        MemoryTile(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("GitHub").font(.system(size: 13.5, weight: .semibold))
+                            Text("Pull requests, checks and cloning in Build").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        }
+                        Spacer()
+                        Button("Connect") { showGitHub = true }.buttonStyle(PillStyle(compact: true))
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 56)
                 }
             }
             FinePrint("Reading runs on its own; anything that changes something asks you first.").padding(.top, 12)
@@ -172,6 +242,8 @@ struct ConnectorDetailView: View {
     let account: ConnectorInfo.Account
     let back: () -> Void
     let switched: (String) -> Void
+    /// GitHub's sign-in page (its connector uses that sign-in: docs/spec/45 SA2).
+    var openGitHub: (() -> Void)?
     @State private var calendars: [ConnectorCalendarsResult.Calendar] = []
     @State private var calendarsError: String?
     @State private var disconnecting = false
@@ -195,6 +267,16 @@ struct ConnectorDetailView: View {
             }
             .buttonStyle(PillStyle(kind: account.problem == nil ? .secondary : .primary, compact: true))
         } content: {
+            if let openGitHub {
+                VStack(alignment: .leading, spacing: 0) {
+                    CardTitle("Sign-in")
+                    ListCard {
+                        SettingRow(title: "GitHub sign-in", subtitle: "The same one Build uses for pull requests, checks and cloning", last: true) {
+                            Button("Manage…", action: openGitHub).buttonStyle(PillStyle(compact: true))
+                        }
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 CardTitle("What it can do")
                 CapabilitiesCard(capabilities: connector.capabilities) { capability, permission in
@@ -353,7 +435,7 @@ enum ConnectorCatalog {
         case "notion": "Sign in with Notion…"
         case "atlassian": "Sign in with Atlassian…"
         case "sentry": "Sign in with Sentry…"
-        // No browser step: it uses the GitHub sign-in from Settings › Git & GitHub.
+        // No browser step: it uses the GitHub sign-in from Settings › Connectors › GitHub.
         case "github": "Connect GitHub"
         default: "Sign in with Google…"
         }

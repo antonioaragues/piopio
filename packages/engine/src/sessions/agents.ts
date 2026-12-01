@@ -355,7 +355,7 @@ export class Agents {
 
 	private cloudLink(): CloudLink {
 		const cloud = this.host.cloud();
-		if (!cloud?.connected) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › This Mac & cloud.");
+		if (!cloud?.connected) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
 		return cloud;
 	}
 

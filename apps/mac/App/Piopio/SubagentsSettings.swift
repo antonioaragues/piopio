@@ -1,7 +1,7 @@
 import PiopioKit
 import SwiftUI
 
-/// Your subagents in Settings › Extensions (roadmap PAR12, docs/spec/05-build §4 "Custom subagents"): pi's agent files
+/// Your subagents in Settings › Skills & extensions › Subagents (roadmap PAR12, docs/spec/05-build §4 "Custom subagents"): pi's agent files
 /// in ~/.pi/agent/agents, which a conversation's `task` hands work to by name. A project's own, in its .pi/agents, load
 /// while it's trusted and aren't listed here. New subagent, or a row, opens its sheet.
 struct YourSubagentsCard: View {

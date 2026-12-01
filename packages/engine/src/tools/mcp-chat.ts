@@ -1,13 +1,13 @@
 /**
  * MCP helpers shared by the memory providers and Settings' probe: how to reach a server from pi's `mcp.json`, and a
  * timeout. Chats reach MCP servers through pi's own MCP extension (one engine for conversations, 2026-11-15); the ones
- * not turned on for chats in Settings › MCP servers are refused there (`notInChat`).
+ * not turned on for chats in Settings › Tools are refused there (`notInChat`).
  */
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { McpConfig, RawServer } from "../mcp.js";
 
-/** Global servers chats don't use (Settings › MCP servers): a chat's pi session refuses their tools. */
+/** Global servers chats don't use (Settings › Tools): a chat's pi session refuses their tools. */
 export function notInChat(config: McpConfig, inChat: (name: string, server: RawServer) => boolean): string[] {
 	return config.globalServers().flatMap(({ name, server }) => (inChat(name, server) ? [] : [name]));
 }

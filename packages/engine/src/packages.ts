@@ -87,7 +87,7 @@ export class Packages {
 	}
 
 	/**
-	 * What a package would add, before installing (Settings › Extensions, Install sheet): its name, version and
+	 * What a package would add, before installing (Settings › Skills & extensions › Packages, Install sheet): its name, version and
 	 * description, and its extensions, skills, templates and themes. npm packages are read from the registry (contents
 	 * from its manifest or the file list); GitHub repositories from their package.json and folders; folders from disk.
 	 */

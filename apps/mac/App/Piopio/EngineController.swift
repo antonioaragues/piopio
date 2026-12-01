@@ -203,7 +203,7 @@ final class EngineController {
                 // In background mode launchd owns the engine: wait for it instead of starting a second one.
                 if runsInBackground {
                     if Self.agent.status == .requiresApproval {
-                        throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Allow Piopio in System Settings › General › Login Items, or turn off background mode in Settings › This Mac & cloud.")
+                        throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Allow Piopio in System Settings › General › Login Items, or turn off background mode in Settings › This Mac.")
                     }
                 } else {
                     try launchEngine()
@@ -1347,7 +1347,7 @@ final class EngineController {
 
     // MARK: Chat settings, About me, moving threads
 
-    /// Engine-wide settings (Settings › Chat, MCP in Chat).
+    /// Engine-wide settings (Settings › Conversations, MCP in conversations).
     private(set) var settings: EngineSettings?
 
     // MARK: Outside agents (docs/spec/41)

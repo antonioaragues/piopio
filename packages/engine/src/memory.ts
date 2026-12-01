@@ -1,6 +1,6 @@
 /**
  * The engine's memory providers (07-shared §5.1, §6.2): the built-in one (SQLite in `<home>/memory.db`) and the MCP
- * memory providers configured in Settings › Chat › Memory, each a memory system reached through its MCP server.
+ * memory providers configured in Settings › Memory › About me, each a memory system reached through its MCP server.
  */
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -182,7 +182,7 @@ export class MemoryProviders {
 			await withTimeout(client.connect(new StreamableHTTPClientTransport(new URL(target.url))), 15_000);
 		} else {
 			const server = this.mcpConfig.enabledGlobal().find((s) => s.name === target.server)?.server;
-			if (!server) throw new EngineError("NOT_FOUND", `No MCP server “${target.server}” (it must be in Settings › MCP servers, and on).`);
+			if (!server) throw new EngineError("NOT_FOUND", `No MCP server “${target.server}” (it must be in Settings › Tools, and on).`);
 			await withTimeout(client.connect(transport(server)), 15_000);
 		}
 		return client;

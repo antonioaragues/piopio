@@ -258,22 +258,24 @@ struct OverviewSetupTab: View {
         case .agent: if let id = target.id { item = engine.item(for: id) ?? .agent(id) }
         case .automation: if let id = target.id { item = .automation(id) }
         case .project: if let id = target.id { item = .project(id) }
-        case .settings: ToolChoices.openSettings(Self.settingsSection(target.pane))
+        case .settings: openSettings(Self.settingsLink(target.pane, id: target.id))
         default: break
         }
     }
 
-    /// The engine's pane names, as Settings' sections.
-    static func settingsSection(_ pane: String?) -> String {
+    /// The engine's pane names (setup.ts), as Settings pages and the thing inside them.
+    static func settingsLink(_ pane: String?, id: String?) -> SettingsLink {
         switch pane {
-        case "connectors": "Connectors"
-        case "mcp": "MCP servers"
-        case "memory": "Memory"
-        case "cloud", "engines", "mac": "This Mac & cloud"
-        case "browser": "Browser"
-        case "extensions", "skills": "Extensions"
-        case "approvals": "Approvals"
-        default: "Models"
+        case "connectors": SettingsLink(.connectors, id.map(SettingsTarget.connector))
+        case "mcp": SettingsLink(.tools, id.map(SettingsTarget.mcpServer))
+        case "browser": SettingsLink(.tools, .browser)
+        case "memory": SettingsLink(.memory)
+        case "cloud": SettingsLink(.cloud)
+        case "engines", "mac": SettingsLink(.mac)
+        case "skills": SettingsLink(.skills, .skillsList)
+        case "extensions": SettingsLink(.skills, .packages)
+        case "approvals": SettingsLink(.permissions)
+        default: SettingsLink(.models)
         }
     }
 

@@ -108,7 +108,7 @@ export class AboutMe {
 		return { added, removed, summary: describe(added, removed) };
 	}
 
-	/** Your edit in Settings › Chat: the facts that differ are added or forgotten. */
+	/** Your edit in Settings › Memory › About me: the facts that differ are added or forgotten. */
 	async set(text: string): Promise<void> {
 		const before = (await this.facts()).map((r) => ({ section: r.tags?.[0] ?? DEFAULT_SECTION, text: r.text }));
 		const after = parse(text);

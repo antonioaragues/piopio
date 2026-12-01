@@ -33,7 +33,7 @@ export class ChatResources {
 
 	constructor(readonly agentDir: string) {}
 
-	/** Every skill loaded: yours and packages' (Settings › Extensions lists them). */
+	/** Every skill loaded: yours and packages' (Settings › Skills & extensions lists them). */
 	async allSkills(): Promise<readonly Skill[]> {
 		await this.ready();
 		return this.skills;

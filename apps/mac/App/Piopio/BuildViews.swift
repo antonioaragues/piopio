@@ -756,7 +756,7 @@ struct PromptCard: View {
                 if let rule = prompt.rule {
                     Button(Self.alwaysLabel(rule)) { answer(PromptResponse(decision: .always)) }
                         .buttonStyle(PillStyle(compact: true))
-                        .help("Adds a rule to this project (Settings › Approvals)")
+                        .help("Adds a rule to this project (its settings › Permissions)")
                 }
                 Spacer()
                 Button { answer(PromptResponse(decision: .allow)) } label: { Text(primary ? "Allow ⌘↩" : "Allow") }
@@ -997,13 +997,13 @@ extension ProjectInfo {
     /// Full access has no sandbox and asks nothing, so only a project whose network is open gets it (docs/spec/39 §2).
     var allowsFullAccess: Bool { network != .filtered && network != .off }
     /// Trusting it would change something: its own setup loads (`needsTrust`), or its commands' network opens (docs/spec/39).
-    /// The trust banner and Settings › Approvals both ask by this.
+    /// The trust banner and the project sheet's Permissions both ask by this.
     var trustMatters: Bool { needsTrust || network == .filtered }
     /// No decision yet, and one matters: the banner shows, and the project's row in Approvals has a dot.
     var waitsForTrust: Bool { trust == .undecided && trustMatters }
     /// Why Full access is unavailable: a filtered network waits for trust, one that's off for you to turn it on.
     var fullAccessLocked: String {
-        network == .off ? "Needs the project's network on (Settings › Approvals)" : "Needs a trusted project: trust it first (Settings › Approvals)"
+        network == .off ? "Needs the project's network on (its settings › Permissions)" : "Needs a trusted project: trust it first (its settings › Permissions)"
     }
 }
 
