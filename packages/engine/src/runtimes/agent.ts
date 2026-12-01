@@ -9,6 +9,7 @@
  * changes show result cards with Undo (06 §4.2, §9).
  */
 import { durableConnectorsExtension } from "../connectors/extension.js";
+import { durableImagesExtension, type ImagesBridge } from "../tools/images-tool.js";
 import { connectorTools, offeredNow } from "../connectors/tools.js";
 import type { ConnectorHub } from "../connectors/hub.js";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -56,7 +57,10 @@ export type AgentOpenOptions = {
 	onApproval?: (approval: Approval) => void;
 	/** A person's turn ended with this answer (channels send it back where the message came from). */
 	/** A turn ended: what was said, the answer, and the visuals it showed (docs/spec/25 §8). */
-	onAnswer?: (contactId: string, said: string, answer: string, visuals: { title: string; html: string }[]) => void;
+	/** The answer, with the visuals it showed and the pictures it made (docs/spec/44 IG2), for Telegram. */
+	onAnswer?: (contactId: string, said: string, answer: string, visuals: { title: string; html: string }[], pictures?: { path: string; caption: string }[]) => void;
+	/** make_image (docs/spec/44 IG2): pictures in the agent's folder, priced under the agent. */
+	images?: ImagesBridge;
 	/** The agent sent a message on its own (channels deliver it). */
 	onOutbound?: (to: string, text: string, from: string) => void;
 	/** The owner pasted a Telegram bot token in the chat: connect it and say what happened (docs/spec/19 S4). */
@@ -170,6 +174,7 @@ export class AgentRuntime implements Runtime {
 				}) as unknown as Extension)
 			: undefined;
 		const wantsBrowser = () => Boolean(browser && options.definition().tools.browser);
+		const images = options.images ? (durableImagesExtension(options.images) as unknown as Extension) : undefined;
 		const harness = await Harness.open(storage, { models: options.hub.models, registry }, ctx);
 		// The extra extensions (writing, About me, visuals) must be installed too, or their tools are never offered and
 		// their sections never read: a conversation's config names extensions, the registry holds them. Installing by
@@ -187,7 +192,7 @@ export class AgentRuntime implements Runtime {
 			extensions: () => {
 				const apps = appExtensions();
 				for (const e of apps) registry.install(e as never);
-				return [...(wantsWeb() ? [web] : []), ...(wantsBrowser() ? [browser!] : []), ...apps, ...extras()];
+				return [...(wantsWeb() ? [web] : []), ...(wantsBrowser() ? [browser!] : []), ...(images ? [images] : []), ...apps, ...extras()];
 			},
 			context: ctx,
 			...(options.now ? { now: options.now } : {}),
@@ -225,7 +230,13 @@ export class AgentRuntime implements Runtime {
 					const a = (i.args ?? {}) as { title?: unknown; html?: unknown };
 					return typeof a.html === "string" && a.html.trim() ? [{ title: typeof a.title === "string" && a.title.trim() ? a.title.trim() : "Visual", html: a.html }] : [];
 				});
-				options.onAnswer?.(turn.contactId, turn.said, turn.answer, visuals);
+				// The pictures it made (docs/spec/44 IG2): sent after the answer, as visuals are.
+				const pictures = turn.items.flatMap((i) => {
+					if (i.kind !== "tool" || i.tool !== "make_image" || i.status !== "done" || i.details?.type !== "files") return [];
+					const caption = typeof (i.args as { prompt?: unknown })?.prompt === "string" ? ((i.args as { prompt: string }).prompt).slice(0, 200) : "";
+					return i.details.files.filter((f) => !f.missing).map((f) => ({ path: f.path, caption }));
+				});
+				options.onAnswer?.(turn.contactId, turn.said, turn.answer, visuals, pictures);
 				options.onActivity?.();
 			},
 			onApproval: (approval) => {
@@ -242,7 +253,7 @@ export class AgentRuntime implements Runtime {
 			...(options.files ? { files: options.files.bridge } : {}),
 			...(options.updateSelf ? { updateSelf: options.updateSelf } : {}),
 		});
-		for (const e of [web, core.extension, ...(browser ? [browser] : []), ...appExtensions()]) registry.install(e as never);
+		for (const e of [web, core.extension, ...(browser ? [browser] : []), ...(images ? [images] : []), ...appExtensions()]) registry.install(e as never);
 		runtime = new AgentRuntime(options, harness, core, storage);
 		runtime.owner = await runtime.view(ownerOf(options.definition()));
 		await core.configureAll();

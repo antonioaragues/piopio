@@ -1755,7 +1755,16 @@ export class Sessions {
 						this.telegram?.approval(id, approval.title);
 					})();
 				},
-				onAnswer: (contactId, said, answer, visuals) => void this.telegram?.answered(id, contactId, said, answer, visuals),
+				onAnswer: (contactId, said, answer, visuals, pictures) => void this.telegram?.answered(id, contactId, said, answer, visuals, pictures),
+				// make_image (docs/spec/44 IG2): in the agent's folder (else ~/Piopio/Images), priced under the agent.
+				images: {
+					make: async (request, signal) => {
+						const chosen = await imageModel(this.hub, this.chat?.settings.get().models?.images);
+						if ("off" in chosen) throw new EngineError("INVALID", chosen.off);
+						const folder = entry.agentFolder && existsSync(entry.agentFolder) ? entry.agentFolder : join(this.paths.projectsRoot, "Images");
+						return makeImages(this.hub, chosen.ref, request, { cwd: folder, folder, scope: id, attachments: attachmentsDir(this.paths.home, id) }, signal);
+					},
+				},
 				onOutbound: (to, text, from) => {
 					// An automation whose result goes to Telegram sends there even when the chat is where they usually talk.
 					const run = automations?.runOf({ agent: id, agentRun: from });

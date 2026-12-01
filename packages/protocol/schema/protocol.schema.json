@@ -34657,6 +34657,10 @@
 						{
 							"type": "string",
 							"const": "where"
+						},
+						{
+							"type": "string",
+							"const": "kind"
 						}
 					],
 					"title": "SpendGroupBy"
@@ -34838,6 +34842,10 @@
 						{
 							"type": "string",
 							"const": "where"
+						},
+						{
+							"type": "string",
+							"const": "kind"
 						}
 					],
 					"title": "SpendGroupBy"
@@ -35038,6 +35046,10 @@
 						{
 							"type": "string",
 							"const": "where"
+						},
+						{
+							"type": "string",
+							"const": "kind"
 						}
 					],
 					"title": "SpendGroupBy"

@@ -46,7 +46,7 @@ export type PiopioAccess = { read(what: PiopioRead, args: Record<string, unknown
 
 const SPEND_RANGES = ["today", "7d", "month", "last_month", "12m"];
 const RANGE_NAMES: Record<string, string> = { today: "today", "7d": "the last 7 days", month: "this month", last_month: "last month", "12m": "the last 12 months" };
-const GROUPINGS = ["what", "model", "provider", "project", "where"];
+const GROUPINGS = ["what", "model", "provider", "project", "where", "kind"];
 
 /** A piopio source's arguments, checked: what it may ask for, nothing else. Throws with what's wrong. */
 function checkPiopio(name: string, what: unknown, raw: unknown): PiopioSource {

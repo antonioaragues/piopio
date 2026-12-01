@@ -9,6 +9,7 @@
  * transcript sees it, checks it (`getMe`), keeps it in the Keychain, and answers with a link that pairs the owner's
  * Telegram account (`t.me/<bot>?start=<code>`, valid for an hour).
  */
+import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -130,14 +131,14 @@ export class TelegramChannels {
 	 * A turn in a person's conversation ended: if the message came from Telegram, the answer goes back there, and then a
 	 * picture of each visual it showed (drawn by the Mac app; its title alone when the app can't draw it).
 	 */
-	answered(agentId: string, contactId: string, said: string, answer: string, visuals: readonly ChannelVisual[] = []): Promise<void> {
+	answered(agentId: string, contactId: string, said: string, answer: string, visuals: readonly ChannelVisual[] = [], pictures: readonly { path: string; caption: string }[] = []): Promise<void> {
 		const key = `${agentId}/${contactId}`;
 		const list = this.waiting.get(key) ?? [];
 		const i = list.findIndex((w) => w.text === said);
 		if (i < 0) return Promise.resolve();
 		const [origin] = list.splice(i, 1);
 		const live = this.live.get(agentId);
-		if (!live || (!answer.trim() && visuals.length === 0)) return Promise.resolve();
+		if (!live || (!answer.trim() && visuals.length === 0 && pictures.length === 0)) return Promise.resolve();
 		const chatId = origin!.chatId;
 		return (async () => {
 			if (answer.trim()) await live.bot.send(chatId, answer);
@@ -148,6 +149,13 @@ export class TelegramChannels {
 					await live.bot.send(chatId, `Visual: ${visual.title} (open Piopio on the Mac to see it).`);
 				});
 				else await live.bot.send(chatId, `Visual: ${visual.title} (open Piopio on the Mac to see it).`);
+			}
+			// Pictures the agent made (docs/spec/44 IG2), as they are: PNG, JPEG or WebP.
+			for (const picture of pictures) {
+				const bytes = await readFile(picture.path).catch(() => undefined);
+				const ext = picture.path.toLowerCase().split(".").pop();
+				const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+				if (bytes) await live.bot.sendPhoto(chatId, bytes, picture.caption, type).catch((error: unknown) => this.host.log(`Telegram: couldn't send a picture: ${(error as Error).message}`));
 			}
 		})().catch((error: unknown) => this.host.log(`Telegram: couldn't answer: ${(error as Error).message}`));
 	}

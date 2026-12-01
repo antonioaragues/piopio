@@ -1361,7 +1361,8 @@ export const EngineCapabilities = named("EngineCapabilities", Type.Object({ runt
 /** Days are local to the engine's Mac. "month" is this calendar month, "12m" the last twelve, by month. */
 export const SpendRange = named("SpendRange", literals("today", "7d", "month", "last_month", "12m"));
 export type SpendRange = Static<typeof SpendRange>;
-export const SpendGroupBy = named("SpendGroupBy", literals("what", "model", "provider", "project", "where"));
+/** kind: what the money went on: conversations' model turns, images, web search, memory search, background work (docs/spec/44 IG9). */
+export const SpendGroupBy = named("SpendGroupBy", literals("what", "model", "provider", "project", "where", "kind"));
 export type SpendGroupBy = Static<typeof SpendGroupBy>;
 export const SpendGroup = named("SpendGroup", Type.Object({
 	/** Stable within a grouping: "conversations", "build", "piopio", "agent:<id>", "automation:<id>", a model, a provider, a project path, a place. */

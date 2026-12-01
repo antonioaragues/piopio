@@ -1,7 +1,7 @@
 # 44 · Image generation
 
 Status: draft 2026-11-30, from the launch plan's scope (§3, "Image generation: a short spec first: which providers,
-where the pictures live"; roadmap backlog D11). **Confirmed by the user 2026-11-30:** IG4, IG6, IG7 and IG8 chosen by them, the rest as proposed. **IG1 built 2026-12-01 (§9);** IG0's real calls and IG2 (agents) not yet.
+where the pictures live"; roadmap backlog D11). **Confirmed by the user 2026-11-30:** IG4, IG6, IG7 and IG8 chosen by them, the rest as proposed. **IG1 built 2026-12-01 (§9), tried for real the same day; IG2 built 2026-12-01 (§10).**
 
 You ask for a picture ("a header image for the landing page, warm and flat", "make this photo's background white",
 "three logo ideas for the shop") and it appears in the conversation as a card, saved as a file you can open, drag out
@@ -165,14 +165,30 @@ fetch as pi does: the aspect and `usage` in the request, OpenRouter's cost read 
 overwrite, three versions, four at most, an unknown price, `from` with a real and a fake PNG, a refusal and an answer
 with no picture, which model, and the tool's text, details and per-turn cap. `ToolCardTests`: the price line.
 
-**Not yet**
+**Tried for real**
 - **The first real picture** (the user, 2026-12-01, IG0's live half): "a cozy bakery counter in the morning light,
   flat illustration, no text, 16:9" in a loose chat gave a 1376×768 PNG (16:9: `image_config.aspect_ratio` is
   honoured), flat and with no text, in `~/Piopio/Images/`, and the card said "Nano Banana 2 · $0.07" (OpenRouter's
   `usage.cost` read). **Seen wrong:** the file card showed a picture icon, not the picture (fixed the same day,
   above). A change through Edit, tried by the user the same day, works.
-- **IG2:** agents (and Telegram), automations' budgets.
-- Overview › Spend naming the kind "Images".
+
+## 10. IG2 as built (2026-12-01)
+
+- **Agents have `make_image`,** the same tool on pi-durable (`durableImagesExtension`), installed per agent when its
+  runtime opens. Its pictures go in the agent's folder (06 §14), so they're among its files; without a folder,
+  `~/Piopio/Images/`. `from` finds a name there or among the files sent to it.
+- **What it costs is the agent's:** each request is a ledger row under the agent, so its monthly budget and Overview
+  count it. An automation run by Piopio counts its pictures in the run's budget (the ledger knows the run); an
+  agent's run counts them in the agent's month, not in that run's own budget (the run's budget is its model turns).
+- **A cap per conversation:** pi-durable doesn't tell a tool when a turn starts, so it's 8 pictures in any ten
+  minutes of one conversation, then the agent shows what it made and asks.
+- **Telegram:** a turn that came from Telegram sends the answer, its visuals, then each picture it made, as it is
+  (PNG, JPEG or WebP: `sendPhoto` takes the picture's own type now), captioned with the prompt.
+- **Overview › Spend › Kind** (IG9): a grouping by what the money went on: Conversations (model turns), Images, Web
+  search, Memory search, Background work. Also open to apps' `stats.spend` (`groupBy: "kind"`).
+- **Checked:** `images.test.ts` (the agents' tool: result, details, the cap per conversation; `sendPhoto` with a PNG's
+  type), `ledger.test.ts` (Spend by kind). **Not checked:** an agent making a picture with a real model, and one
+  reaching Telegram for real.
 
 ## Sources
 

@@ -58,7 +58,7 @@ Fourteen items (Cloudflare added the same day), not in priority order, and one r
 | **Show me how** | 40 | Nothing | SH0–SH4 |
 | **Computer use** | 23 | The spike (11) | U0–U4; four questions open in 23 §10 |
 | **Connectors** | 12 | C1, Linear, tool search | C2–C3; Piopio's Google app reviewed, the Microsoft app registered |
-| **Image generation** | 44 | IG1, `make_image` in chats and Build (2026-12-01) | A real call (IG0's live half), IG2 agents and automations |
+| **Image generation** | 44 | IG1 (chats and Build) and IG2 (agents, Telegram, Spend by kind), 2026-12-01 | An agent's picture with a real model and on Telegram |
 | **PARx** | 09, Track I | PAR2–PAR5, PAR8 | PAR1 (use), PAR6 hooks, PAR7 the GitHub loop, PAR9 iOS Simulator, PAR10 cloud and parallel tasks, PAR11 headless, PAR12 |
 | **Side conversations** | 24 | SD1–SD3 | SD3 tuned on its replay set, SD4 |
 | **Memory** | 14 | M0–M3 | M4 past chats, M5 project lessons, M6 Hindsight (Q1 and Q3 decided 2026-11-24, 14 §6) |
@@ -168,7 +168,7 @@ Durations assume one person. They are set by use and by outside parties, not by 
 - **Memory:** M4 and M5 (Q1 and Q3 decided 2026-11-24: past chats on and local, lessons into `AGENTS.md`). **Built 2026-11-24:** M4 with temporary chats, M5 as one `/learn` (14 §8–§9).
 - **Build parity, the local part:** PAR6 hooks, PAR11 headless, PAR12, PAR7's issue → session and CI fix loop.
 - **Connectors C2,** as each OAuth app is approved.
-- **Image generation:** the spec, then the tool and how a picture shows and is kept. **2026-11-30/12-01:** spec 44 confirmed; IG1 (`make_image` in chats and Build) built, not yet tried with a real call; IG2 (agents) left.
+- **Image generation:** the spec, then the tool and how a picture shows and is kept. **2026-11-30/12-01:** spec 44 confirmed; IG1 (`make_image` in chats and Build) built and tried for real, with changing a picture; IG2 (agents, Telegram, Spend by kind) built.
 
 ### Wave 3 · The two clouds (9–11 weeks)
 - **K1 on the account** and its gaps, as the reference the server must match.

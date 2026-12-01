@@ -299,3 +299,17 @@ test("pictures are their own kind of cost, and one with no price is unknown", ()
 	expect(ledger.costSummary("t1")).toMatchObject({ calls: 2, knownUsd: 0.039, unknownCalls: 1, breakdown: [{ kind: "image", calls: 2, knownUsd: 0.039, unknownCalls: 1 }] });
 	ledger.close();
 });
+
+test("Spend by kind (IG9): what the money went on, images among it", () => {
+	const ledger = new UsageLedger();
+	ledger.resolve = (scope) => (scope === "t1" ? chat : undefined);
+	ledger.recordCost("image", "openrouter/google/gemini-3.1-flash-image", 0.07, "t1");
+	ledger.recordCost("image", "openrouter/google/gemini-3.1-flash-image", 0.04, "t1");
+	ledger.recordCost("web_search", "model", 0.02, "t1");
+	ledger.recordCost("utility", "openrouter/small", 0.001, "t1");
+	const groups = ledger.spend({ range: "month", groupBy: "kind" }).groups;
+	expect(groups.map((g) => [g.label, g.calls])).toEqual(expect.arrayContaining([["Images", 2], ["Web search", 1], ["Background work", 1]]));
+	expect(groups.find((g) => g.label === "Images")!.usd).toBeCloseTo(0.11);
+	ledger.close();
+});
+

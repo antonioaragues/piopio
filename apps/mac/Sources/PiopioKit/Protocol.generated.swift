@@ -4982,8 +4982,9 @@ public struct SpendGroup: Codable, Sendable, Hashable, Identifiable {
     public init(id: String, label: String, usd: Double, calls: Int, unknownCalls: Int, plan: Bool, tokens: Double, share: Double, ref: ContainerRef? = nil) { self.id = id; self.label = label; self.usd = usd; self.calls = calls; self.unknownCalls = unknownCalls; self.plan = plan; self.tokens = tokens; self.share = share; self.ref = ref }
 }
 
+/// kind: what the money went on: conversations' model turns, images, web search, memory search, background work (docs/spec/44 IG9).
 public enum SpendGroupBy: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-    case what, model, provider, project, `where`
+    case what, model, provider, project, `where`, kind
     public var description: String { rawValue }
 }
 

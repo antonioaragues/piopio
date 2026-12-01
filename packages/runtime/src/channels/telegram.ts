@@ -91,11 +91,12 @@ export class TelegramBot {
 		}
 	}
 
-	/** A picture (a visual, docs/spec/25 §8), uploaded, with a caption. */
-	async sendPhoto(chatId: number | string, jpeg: Uint8Array, caption?: string): Promise<void> {
+	/** A picture (a visual, docs/spec/25 §8; a made image, 44 IG2), uploaded, with a caption. JPEG unless `mimeType` says. */
+	async sendPhoto(chatId: number | string, jpeg: Uint8Array, caption?: string, mimeType = "image/jpeg"): Promise<void> {
 		const form = new FormData();
 		form.append("chat_id", String(chatId));
-		form.append("photo", new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), "visual.jpg");
+		const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+		form.append("photo", new Blob([new Uint8Array(jpeg)], { type: mimeType }), `picture.${ext}`);
 		if (caption) form.append("caption", caption.slice(0, 1000));
 		await this.call("sendPhoto", form);
 	}

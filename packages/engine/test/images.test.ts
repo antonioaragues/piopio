@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { DEFAULT_IMAGE_MODEL, imageModel, imageName, makeImages, readFrom, shortName } from "../src/images.js";
-import { imagesExtension } from "../src/tools/images-tool.js";
+import { durableImagesExtension, imagesExtension } from "../src/tools/images-tool.js";
+import { TelegramBot } from "@piopio/runtime";
 
 // docs/spec/44 IG1: make_image on pi's generateImages. The runtime here is a stand-in that does what pi's does with the
 // options Piopio passes: the payload goes through onPayload, the request through the given fetch.
@@ -123,3 +124,36 @@ test("the tool: the model sees the pictures and the price; at most eight a turn"
 	handlers.agent_start!();
 	expect((await registered!.execute("c4", { prompt: "More" })).isError).toBeUndefined();
 });
+
+test("an agent's make_image (IG2): the same result on pi-durable, capped per conversation over a few minutes", async () => {
+	const made: { prompt: string; count?: number }[] = [];
+	const ext = durableImagesExtension({
+		make: async (req) => {
+			made.push({ prompt: req.prompt, ...(req.count ? { count: req.count } : {}) });
+			return { images: Array.from({ length: req.count ?? 1 }, (_, i) => ({ path: `/Agents/coach/birthday-${i}.png`, name: `birthday-${i}.png`, mimeType: "image/png", data: PNG.toString("base64") })), model: { provider: "openrouter", id: "x", name: "Nano Banana 2" }, costUsd: 0.04 };
+		},
+	}) as unknown as { tools: { name: string; execute: (args: unknown, api: unknown) => Promise<{ output: { type: string; text?: string }[]; details?: { files?: { path: string }[]; image?: unknown }; isError?: boolean }> }[] };
+	const tool = ext.tools.find((t) => t.name === "make_image")!;
+	const r = await tool.execute({ prompt: "A birthday card for Ana", count: 4 }, { conversationId: "person:ana", callId: "c1" });
+	expect(r.output[0]!.text).toContain("Made 4 images with Nano Banana 2: /Agents/coach/birthday-0.png");
+	expect(r.output.filter((o) => o.type === "image")).toHaveLength(4);
+	expect(r.details).toMatchObject({ files: [{ path: "/Agents/coach/birthday-0.png" }, {}, {}, {}], image: { model: "Nano Banana 2", costUsd: 0.04 } });
+	await tool.execute({ prompt: "Another", count: 4 }, { conversationId: "person:ana", callId: "c2" });
+	expect(await tool.execute({ prompt: "More" }, { conversationId: "person:ana", callId: "c3" })).toMatchObject({ isError: true, output: [{ text: expect.stringContaining("over 8 images in a few minutes") }] });
+	// Another conversation has its own count.
+	expect((await tool.execute({ prompt: "For Rita" }, { conversationId: "person:rita", callId: "c4" })).isError).toBeUndefined();
+	expect(made.map((m) => m.prompt)).toEqual(["A birthday card for Ana", "Another", "For Rita"]);
+});
+
+test("Telegram sends a made picture with its own type, not as a JPEG", async () => {
+	const sent: { type: string; name: string; caption: string }[] = [];
+	const bot = new TelegramBot("123:abc", (async (_url: string, init?: RequestInit) => {
+		const photo = (init!.body as FormData).get("photo") as File;
+		sent.push({ type: photo.type, name: photo.name, caption: String((init!.body as FormData).get("caption")) });
+		return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }));
+	}) as never);
+	await bot.sendPhoto(42, PNG, "A birthday card for Ana", "image/png");
+	await bot.sendPhoto(42, PNG, "A visual");
+	expect(sent).toEqual([{ type: "image/png", name: "picture.png", caption: "A birthday card for Ana" }, { type: "image/jpeg", name: "picture.jpg", caption: "A visual" }]);
+});
+

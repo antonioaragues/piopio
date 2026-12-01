@@ -423,6 +423,7 @@ struct OverviewPage: View {
         case .provider: "Provider"
         case .project: "Project"
         case .where: "Where"
+        case .kind: "Kind"
         }
     }
 

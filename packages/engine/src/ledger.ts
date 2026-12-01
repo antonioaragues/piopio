@@ -545,6 +545,9 @@ function whatGroup(r: LedgerRow, names: LedgerNames): { id: string; label: strin
 	return { id: "conversations", label: "Conversations" };
 }
 
+/** Spend by kind (docs/spec/44 IG9): what the money went on. */
+const KIND_LABELS: Record<LedgerKind, string> = { turn: "Conversations", image: "Images", web_search: "Web search", embedding: "Memory search", utility: "Background work" };
+
 function groupOf(r: LedgerRow, groupBy: SpendGroupBy, names: LedgerNames): { id: string; label: string; ref?: ContainerRef } {
 	switch (groupBy) {
 		case "what": return whatGroup(r, names);
@@ -555,6 +558,7 @@ function groupOf(r: LedgerRow, groupBy: SpendGroupBy, names: LedgerNames): { id:
 		case "provider": return { id: r.provider ?? "unknown", label: r.provider ?? "Unknown provider" };
 		case "project": return r.project ? { id: r.project, label: basename(r.project) } : { id: "none", label: "No project" };
 		case "where": return r.place === "mac" ? { id: "mac", label: "This Mac" } : { id: r.place, label: "Cloud" };
+		case "kind": return { id: r.kind, label: KIND_LABELS[r.kind] ?? r.kind };
 	}
 }
 
