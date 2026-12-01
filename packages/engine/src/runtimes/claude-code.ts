@@ -236,6 +236,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		const mode = this.options.chat ? "acceptEdits" : permissionMode(this.options.approvalMode());
 		const effort = effortFor(this.thinking);
 		const piopio = this.options.tools ? collectTools(this.options.tools(this.ask)) : undefined;
+		this.piopioTurn = piopio?.turn;
 		const append = piopio ? await piopio.prompt().catch(() => "") : "";
 		this.inbox = new Inbox();
 		this.stderr = "";

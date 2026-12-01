@@ -4,6 +4,10 @@
  * `mcp__piopio__<name>`). They come from the same pi extensions Build sessions load: each is run once against a small
  * stand-in for pi's extension API that keeps what it registers (tools, and the sections it adds to the system prompt).
  * The tools ask the user themselves where they need to (a connector's change, acting on a site), as in Build.
+ *
+ * Each turn of the agent fires the turn's events the extensions listen to (31 A5): `agent_start`, and the user's
+ * `message_start`, so what an extension keeps per turn (make_image's cap, which words were the user's) is right. The
+ * events only an agent's own loop has (`tool_result`, steering) don't reach them: tools that need those stay Build's.
  */
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -25,10 +29,12 @@ export type CapturedTool = {
 type PromptHandler = (event: { systemPrompt: string; systemPromptOptions: PromptOptions }, ctx: unknown) => unknown;
 
 /** Runs the extensions against a stand-in for pi's API: their tools, and what they add to the system prompt. */
-export function collectTools(factories: readonly ExtensionFactory[]): { tools: CapturedTool[]; prompt: () => Promise<string> } {
+export function collectTools(factories: readonly ExtensionFactory[]): { tools: CapturedTool[]; prompt: () => Promise<string>; turn: (text: string) => void } {
 	const tools: CapturedTool[] = [];
 	const prompts: PromptHandler[] = [];
 	const starts: (() => unknown)[] = [];
+	const turnStarts: ((event: unknown, ctx: unknown) => unknown)[] = [];
+	const messages: ((event: unknown, ctx: unknown) => unknown)[] = [];
 	// The tools an extension turns on and off (the calendar's only with a calendar): only those on are served.
 	const active = new Set<string>();
 	const api = new Proxy(
@@ -46,6 +52,8 @@ export function collectTools(factories: readonly ExtensionFactory[]): { tools: C
 			on: (event: string, handler: PromptHandler) => {
 				if (event === "before_agent_start") prompts.push(handler);
 				if (event === "session_start") starts.push(() => handler({ systemPrompt: "", systemPromptOptions: {} as PromptOptions }, {}));
+				if (event === "agent_start") turnStarts.push(handler as never);
+				if (event === "message_start") messages.push(handler as never);
 			},
 		} as Record<string, unknown>,
 		// Commands, shortcuts, flags and the rest have no place in Claude Code.
@@ -73,7 +81,19 @@ export function collectTools(factories: readonly ExtensionFactory[]): { tools: C
 		for (const [name, text] of Object.entries(options.sections)) if (text.trim()) parts.push(`<${name}>\n${text}\n</${name}>`);
 		return parts.join("\n\n");
 	};
-	return { tools: tools.filter((t) => active.has(t.name)), prompt };
+	// A turn of the agent starts with the user's words: what pi's loop would tell its extensions.
+	const turn = (text: string) => {
+		const call = (handler: (event: unknown, ctx: unknown) => unknown, event: unknown) => {
+			try {
+				void Promise.resolve(handler(event, {})).catch(() => undefined);
+			} catch {
+				// A handler that needs more of pi than this stand-in has.
+			}
+		};
+		for (const h of turnStarts) call(h, { type: "agent_start" });
+		for (const h of messages) call(h, { type: "message_start", message: { role: "user", content: text, timestamp: Date.now() } });
+	};
+	return { tools: tools.filter((t) => active.has(t.name)), prompt, turn };
 }
 
 /**

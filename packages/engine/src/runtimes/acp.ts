@@ -176,7 +176,8 @@ export class AcpRuntime extends CodingAgentRuntime {
 	private async mcpServers(http: boolean): Promise<unknown[]> {
 		if (!this.options.tools || !this.options.toolServer) return [];
 		if (!this.piopio) {
-			const { tools: collected, prompt } = collectTools(this.options.tools(this.ask));
+			const { tools: collected, prompt, turn } = collectTools(this.options.tools(this.ask));
+			this.piopioTurn = turn;
 			if (!collected.length) return [];
 			const tools = collected.map((t): CapturedTool => ({
 				...t,

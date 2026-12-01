@@ -52,6 +52,8 @@ export abstract class CodingAgentRuntime implements Runtime {
 	protected piopioCalls: { id: string; name: string; input: string }[] = [];
 	/** Aborted by Stop: Piopio's tools running for this turn end with it. */
 	protected turnAbort = new AbortController();
+	/** Piopio's tools hosted for the agent (claude-code-tools.ts): told when a turn starts, with the user's words. */
+	protected piopioTurn?: (text: string) => void;
 	/** Ends the agent's process when the conversation has been idle a while (`endIdle`). */
 	protected readonly idle: IdleTimer;
 
@@ -149,6 +151,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.builder.user(`m${index}`, input.text, now, attachments);
 		this.builder.setState({ status: "running" });
 		this.emit();
+		this.piopioTurn?.(input.text);
 		try {
 			await this.send(input);
 		} catch (error) {
