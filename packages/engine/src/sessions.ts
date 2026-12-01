@@ -369,7 +369,7 @@ export class Sessions {
 	async configure(ref: ContainerRef, change: { model?: ModelRef; thinking?: string; web?: boolean; approvalMode?: ApprovalMode; planMode?: boolean; toolsOff?: string[] }): Promise<void> {
 		const entry = this.entry(ref);
 		if (change.approvalMode === "full_auto" && entry.cwd && this.modeAt(this.placeOf(entry), "full_auto") !== "full_auto") {
-			throw new EngineError("INVALID", "Full access needs a trusted project: this one's commands run in the sandbox until you trust it (Settings › Approvals, or the banner above the conversation).");
+			throw new EngineError("INVALID", "Full access needs a trusted project: this one's commands run in the sandbox until you trust it (the project's settings › Permissions, or the banner above the conversation).");
 		}
 		if (change.approvalMode) {
 			entry.approvalMode = change.approvalMode; // read by the runtime's approvals bridge
@@ -1321,7 +1321,7 @@ export class Sessions {
 		return aboutMe;
 	}
 
-	/** About me in an agent, when Settings › Chat shares it with agents. */
+	/** About me in an agent, when Settings › Memory › About me shares it with agents. */
 	/** No em dashes, tables as Markdown tables (tools/writing.ts), in conversations and agents. */
 	private writing?: Extension;
 	private visuals?: Extension;
@@ -1364,7 +1364,7 @@ export class Sessions {
 
 	/**
 	 * An agent's browser (docs/spec/22 W3): its tabs in a profile of its own (or yours, when its Setup says so), the
-	 * sites its Setup allows, and the sites you allow or block everywhere (Settings › Browser). One caller for the
+	 * sites its Setup allows, and the sites you allow or block everywhere (Settings › Tools › Browser). One caller for the
 	 * agent, so its calls run one at a time on its tab, from every conversation it has (browserCaller); the Setup is
 	 * read on each call.
 	 */
@@ -1938,7 +1938,7 @@ export class Sessions {
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
 			sandbox: () => this.chat?.settings.get().build?.sandbox !== false,
-			// Auto review on the session's own model (Settings › Approvals; off by default).
+			// Auto review on the session's own model (Settings › Permissions; off by default).
 			review: async (command, request) => {
 				if (this.chat?.settings.get().build?.autoReview !== true) return undefined;
 				const ask = this.reviewer ?? ((system: string, prompt: string) => this.hub.utility(system, prompt, entry.ref.id, { choice: entry.model ?? model }));
@@ -2038,7 +2038,7 @@ export class Sessions {
 			side: this.children.sideBridge(entry),
 			...(this.automations ? { automations: this.automationsBridge(entry) } : {}),
 			...(this.connectors ? { connectors: this.connectors } : {}),
-			// Global MCP servers that aren't on for chats (Settings › MCP servers) are refused, as are those turned off here.
+			// Global MCP servers that aren't on for chats (Settings › Tools) are refused, as are those turned off here.
 			toolsOff: () => [...(entry.toolsOff ?? []), ...(this.chat?.mcpOff() ?? []).map((name) => `mcp:${name}`)],
 			chat: {
 				web: () => entry.web ?? true,

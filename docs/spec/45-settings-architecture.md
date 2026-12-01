@@ -170,6 +170,4 @@ at its Permissions, General, and an agent's Setup (it shares the boxed rows).
 - **Outside agents.** Spec 41 MS0 built its page (`OutsideAgentsPane`) the same day without a way in; it's in System,
   between Cloud and Backup, so the sidebar has 12 pages.
 - **Copy.** Messages that named old pages now say Settings › This Mac, Cloud, Conversations, Tools, Connectors ›
-  GitHub or the project's settings. Two engine messages still say Settings › Approvals and Git & GitHub
-  (`sessions.ts` Full access, `server.ts` GitHub help), left for a later pass because another session was editing
-  those files.
+  GitHub or the project's settings, in the app and the engine.
