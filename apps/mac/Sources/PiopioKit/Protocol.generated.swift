@@ -4550,7 +4550,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var brief: String?
         /// The Watchdog's note while it looks stuck or repeats itself
         public var alert: String?
-        /// A custom subagent's name, when the task went to one (roadmap PAR12)
+        /// A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)
         public var agent: String?
         public init(id: String, callId: String, state: State? = nil, line: String? = nil, startedAt: String? = nil, endedAt: String? = nil, costUsd: Double? = nil, brief: String? = nil, alert: String? = nil, agent: String? = nil) { self.id = id; self.callId = callId; self.state = state; self.line = line; self.startedAt = startedAt; self.endedAt = endedAt; self.costUsd = costUsd; self.brief = brief; self.alert = alert; self.agent = agent }
     }

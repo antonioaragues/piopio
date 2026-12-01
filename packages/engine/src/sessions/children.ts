@@ -16,7 +16,7 @@ import { innerOf } from "../runtimes/segments.js";
 import type { TaskResult } from "@piopio/pi-extensions";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Settings } from "../settings.js";
-import { AGENT_NAMES, runExternalAgent, type ExternalAgent } from "../external-agents.js";
+import { AGENT_NAMES, type ExternalAgent } from "../coding-agents.js";
 import { NOTE_PREFIX, type SideBridge, type SideLine } from "../tools/side.js";
 import type { WatchdogRule } from "../watchdog.js";
 import { progressLine } from "../progress-line.js";
@@ -47,7 +47,8 @@ export interface ChildrenHost {
 	chatSettings(): ReturnType<Settings["get"]>["chat"] | undefined;
 	/** A Watchdog note for a board helper, to the task that made it. */
 	noteHelper(project: string, taskId: string, text: string): Promise<void>;
-	findExternal(agent: ExternalAgent): string | undefined;
+	/** The model a task to Claude Code or Codex runs on (`taskModel`), or undefined when that agent has none here. */
+	agentModel(agent: ExternalAgent, near?: ModelRef): Promise<ModelRef | undefined>;
 	/** A custom subagent a conversation at `place` can hand work to (roadmap PAR12), by name. */
 	subagentNamed(place: string, name: string): Subagent | undefined;
 	/** A custom subagent's `model` as a model on this Mac, the conversation's provider first; undefined when none matches. */
@@ -63,8 +64,6 @@ export class Children {
 
 	// ── Subagents (piopio-subagents, docs/spec/17 §3) ──────────────────────────
 
-	/** Claude Code / Codex tasks running per parent (they wait for a slot; Piopio's own subagents are counted by state). */
-	private subagents = new Map<string, { running: number; waiting: (() => void)[] }>();
 	/** A blocking `task`'s progress lines, `task_wait`'s waiters, and results nobody has collected yet, by child id. */
 	private readonly taskProgress = new Map<string, (line: string) => void>();
 	private readonly taskWaiters = new Map<string, ((result: TaskResult) => void)[]>();
@@ -79,10 +78,14 @@ export class Children {
 	 */
 	async startTask(parentRef: ContainerRef, task: { callId: string; description: string; prompt: string; agent?: string }): Promise<{ sessionId: string; queued: boolean }> {
 		const parent = this.host.entry(parentRef);
+		// Claude Code or Codex (docs/spec/31 CA14): a task conversation on that agent's runtime, with the parent's mode.
+		const coding = task.agent === "claude" || task.agent === "codex" ? task.agent : undefined;
+		const agentModel = coding ? await this.host.agentModel(coding, parent.model) : undefined;
+		if (coding && !agentModel) throw new EngineError("NOT_FOUND", `${AGENT_NAMES[coding]} isn't ready on this Mac: it isn't installed, or it's signed out. Tell the user to install it or sign in (${coding === "claude" ? "run `claude` in Terminal" : "run `codex login` in Terminal"}), or do the task another way.`);
 		// A custom subagent (PAR12): its instructions and tools, and its model when one on this Mac matches.
-		const named = task.agent ? this.host.subagentNamed(parent.projectPath ?? parent.cwd!, task.agent) : undefined;
-		if (task.agent && !named) throw new EngineError("NOT_FOUND", `There's no subagent called ${task.agent} here.`);
-		const model = (named?.model && (await this.host.modelNamed(named.model, parent.model))) || parent.model;
+		const named = task.agent && !coding ? this.host.subagentNamed(parent.projectPath ?? parent.cwd!, task.agent) : undefined;
+		if (task.agent && !coding && !named) throw new EngineError("NOT_FOUND", `There's no subagent called ${task.agent} here.`);
+		const model = agentModel ?? ((named?.model && (await this.host.modelNamed(named.model, parent.model))) || parent.model);
 		// A child never gets more than its parent: the same profile (a Chat-lens parent has no bash) and the same tools
 		// turned off (see `toolsOff` in build(), which also follows later changes to the parent).
 		const ref = await this.host.create({ kind: "build", cwd: parent.cwd!, ...(model ? { model } : {}), approvalMode: this.host.modeAt(parent.projectPath ?? parent.cwd!, parent.approvalMode ?? this.host.defaultMode(parent.projectPath ?? parent.cwd!)), title: task.description });
@@ -91,7 +94,8 @@ export class Children {
 		// Counted here, after the await and right before the child takes its place: tasks the model starts in one
 		// message run in parallel, and counting before `create` let all of them past the limit.
 		const working = this.childrenOf(parent.ref.id).filter((c) => c !== child && c.parent && c.parent.state === "working").length;
-		child.parent = { id: parent.ref.id, callId: task.callId, state: working >= MAX_SUBAGENTS ? "queued" : "working", ...(working >= MAX_SUBAGENTS ? {} : { startedAt: new Date().toISOString() }), ...(named ? { agent: named.name } : {}) };
+		const agentLabel = named?.name ?? (coding ? AGENT_NAMES[coding] : undefined);
+		child.parent = { id: parent.ref.id, callId: task.callId, state: working >= MAX_SUBAGENTS ? "queued" : "working", ...(working >= MAX_SUBAGENTS ? {} : { startedAt: new Date().toISOString() }), ...(agentLabel ? { agent: agentLabel } : {}) };
 		if (parent.toolsOff?.length) child.toolsOff = [...parent.toolsOff];
 		if (parent.projectPath) child.projectPath = parent.projectPath;
 		if (child.parent.state === "queued") child.sideBrief = task.prompt;
@@ -199,8 +203,8 @@ export class Children {
 	}
 
 	/**
-	 * A `task` that waits (`wait: true`, Claude Code, Codex): runs it to completion. Piopio's own go through
-	 * startTask and wait for it, with their progress on the card.
+	 * A `task` that waits (`wait: true`): runs it to completion, as a task conversation (Piopio's agent, a custom
+	 * subagent, Claude Code or Codex), with its progress on the card.
 	 */
 	async runTask(
 		parent: CatalogEntry,
@@ -209,25 +213,14 @@ export class Children {
 		onStart: (sessionId: string) => void,
 		onProgress: (line: string) => void,
 	): Promise<TaskResult> {
-		// Claude Code / Codex (external-agents.ts): the user's own CLI, in this folder, with the session's mode.
-		if (task.agent === "claude" || task.agent === "codex") {
-			const slot = this.subagents.get(parent.ref.id) ?? { running: 0, waiting: [] };
-			this.subagents.set(parent.ref.id, slot);
-			if (slot.running >= MAX_SUBAGENTS) {
-				onProgress("Waiting for another subagent to finish…");
-				await new Promise<void>((resolve) => slot.waiting.push(resolve));
-			}
-			slot.running++;
-			try {
-				const path = this.host.findExternal(task.agent);
-				if (!path) return { text: `${AGENT_NAMES[task.agent]} isn't installed on this Mac.`, sessionId: "", costUsd: 0, status: "error" };
-				return await runExternalAgent(task.agent, { path, cwd: parent.cwd!, prompt: task.prompt, mode: this.host.modeAt(parent.projectPath ?? parent.cwd!, parent.approvalMode ?? this.host.defaultMode(parent.projectPath ?? parent.cwd!)), ...(signal ? { signal } : {}), onProgress });
-			} finally {
-				slot.running--;
-				slot.waiting.shift()?.();
-			}
+		let started: { sessionId: string; queued: boolean };
+		try {
+			started = await this.startTask(parent.ref, task);
+		} catch (error) {
+			if (task.agent !== "claude" && task.agent !== "codex") throw error;
+			return { text: (error as Error).message, sessionId: "", costUsd: 0, status: "error" };
 		}
-		const { sessionId, queued } = await this.startTask(parent.ref, task);
+		const { sessionId, queued } = started;
 		onStart(sessionId);
 		if (queued) onProgress("Waiting for another subagent to finish…");
 		this.taskProgress.set(sessionId, onProgress);

@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Snapshot } from "@piopio/protocol";
 import { afterEach, describe, expect, test } from "vitest";
-import { agentEnv, failureText, onClaudePlan } from "../src/external-agents.js";
+import { agentEnv } from "../src/coding-agents.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
@@ -505,41 +505,5 @@ describe("Claude Code and Codex as subagents", () => {
 		expect(inside).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "k" });
 		const outside = { PATH: "/bin", ANTHROPIC_BASE_URL: "https://mine" };
 		expect(agentEnv(outside)).toBe(outside);
-	});
-
-	test("on a Claude plan, Claude Code's estimate at API prices isn't counted as spending", () => {
-		expect(onClaudePlan('{"loggedIn": true, "authMethod": "claude.ai"}')).toBe(true);
-		expect(onClaudePlan('{"loggedIn": true, "authMethod": "api_key"}')).toBe(false);
-		expect(onClaudePlan("Claude did it with auth status")).toBe(false);
-	});
-
-	test("a CLI that isn't signed in says how to fix it", () => {
-		expect(failureText("claude", "OAuth session expired and could not be refreshed")).toContain("run `claude` in Terminal and sign in with /login");
-		expect(failureText("codex", "boom")).toBe("boom");
-	});
-
-	/** Stand-ins for the CLIs: they report the arguments they got. */
-	function fakeAgents(): string {
-		const dir = mkdtempSync(join(tmpdir(), "piopio-agents-"));
-		writeFileSync(join(dir, "claude"), `#!/bin/sh\necho '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"npm test"}}]}}'\nprintf '{"type":"result","is_error":false,"total_cost_usd":0.02,"result":"Claude did it with %s"}\\n' "$*"\n`, { mode: 0o755 });
-		writeFileSync(join(dir, "codex"), `#!/bin/sh\nwhile [ "$#" -gt 0 ]; do if [ "$1" = "--output-last-message" ]; then out="$2"; fi; all="$all $1"; shift; done\necho "working"\nprintf 'Codex did it:%s' "$all" > "$out"\n`, { mode: 0o755 });
-		return dir;
-	}
-
-	test("a task goes to the agent asked for, in the session's folder and mode; its answer and cost come back", async () => {
-		const a = await start();
-		const bin = fakeAgents();
-		a.engine.sessions.findExternal = (agent) => join(bin, agent);
-		const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-ext-")));
-		writeFileSync(join(folder, "package.json"), "{}");
-		await a.client.call("projects.add", { path: folder });
-		const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder });
-		await a.client.call("sessions.subscribe", { ref });
-		await a.client.call("sessions.submit", { ref, input: { text: `call: task | {"description":"Fix tests","prompt":"make it pass","agent":"claude"}\ncall: task | {"description":"Second opinion","prompt":"review it","agent":"codex"}` } });
-		const s = await idle(a, ref);
-		const tasks = s.items.flatMap((i) => (i.kind === "tool" && i.tool === "task" ? [i] : []));
-		expect(tasks[0]).toMatchObject({ status: "done", output: expect.stringContaining("Claude did it with -p make it pass --output-format stream-json --verbose --permission-mode acceptEdits"), details: { type: "task", status: "done", costUsd: 0.02 } });
-		expect(tasks[1]).toMatchObject({ status: "done", output: expect.stringContaining("--sandbox workspace-write") });
-		expect(tasks[1]!.output).toContain(`-C ${folder}`);
 	});
 });

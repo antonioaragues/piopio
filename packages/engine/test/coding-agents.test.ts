@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/protocol";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { claudeBilling, ClaudeCodeAgent } from "../src/coding-agents.js";
+import { claudeBilling, ClaudeCodeAgent, taskModel } from "../src/coding-agents.js";
 import { enginePaths } from "../src/paths.js";
 import { editPatch, permissionMode, piopioTool } from "../src/runtimes/claude-code.js";
 import { fakeQueryOptions } from "../src/runtimes/claude-code-fake.js";
@@ -358,4 +358,38 @@ test("detection reads claude --version and claude auth status", async () => {
 	expect(await agent.providerInfo()).toMatchObject({ status: "needs_attention", message: expect.stringContaining("signed out"), models: 0 });
 	expect(await new ClaudeCodeAgent({ find: () => undefined }).providerInfo()).toMatchObject({ status: "not_connected", agent: { signedIn: false, install: expect.stringContaining("claude-code") } });
 	expect(runs).toEqual([["--version"], ["auth", "status"]]);
+});
+
+// CA14 (docs/spec/31, 41 §14 step 4): one way to run a coding agent. A task to Claude Code is a task conversation on
+// its runtime, which you can open; the model that called `task` still gets one answer back.
+test("a task to Claude Code runs as a conversation on Claude Code, and its answer comes back to the task", async () => {
+	const a = await start();
+	a.engine.sessions.findExternal = (agent) => (agent === "claude" ? "/fake/claude" : undefined);
+	const folder = await project(a);
+	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder });
+	const { subscriptionId: sub } = await a.client.call("sessions.subscribe", { ref });
+	await a.client.call("sessions.submit", { ref, input: { text: `call: task | {"description":"Fix tests","prompt":"make it pass","agent":"claude","wait":true}` } });
+	await stateWhere(a, sub, (s) => s.status === "idle");
+	const snap = await a.client.call("sessions.open", { ref });
+	const task = snap.items.find((i) => i.kind === "tool" && i.tool === "task");
+	expect(task).toMatchObject({ status: "done", output: expect.stringContaining("Echo: make it pass") });
+	const sessions = (await a.client.call("sessions.list", { kind: "build" })) as unknown as { sessions: { ref: { id: string }; model?: { provider: string }; parent?: { id: string; agent?: string } }[] };
+	const child = sessions.sessions.find((s) => s.parent?.id === ref.id);
+	expect(child).toMatchObject({ model: { provider: "claude-code" }, parent: { agent: "Claude Code" } });
+	expect(texts(await a.client.call("sessions.open", { ref: { kind: "build", id: child!.ref.id } })).slice(0, 2)).toEqual([
+		["user", "make it pass"],
+		["assistant", "Echo: make it pass", "claude-code/opus"],
+	]);
+});
+
+test("a task's model on a coding agent: the conversation's own, else the last used with it, else its first", () => {
+	const models = [
+		{ provider: "openrouter", id: "x" },
+		{ provider: "claude-code", id: "opus" },
+		{ provider: "claude-code", id: "sonnet" },
+	];
+	expect(taskModel("claude", models)).toEqual({ provider: "claude-code", id: "opus" });
+	expect(taskModel("claude", models, { provider: "claude-code", id: "sonnet" })).toEqual({ provider: "claude-code", id: "sonnet" });
+	expect(taskModel("claude", models, { provider: "openrouter", id: "x" }, [{ provider: "openrouter", id: "x" }, { provider: "claude-code", id: "sonnet" }])).toEqual({ provider: "claude-code", id: "sonnet" });
+	expect(taskModel("codex", models)).toBeUndefined();
 });

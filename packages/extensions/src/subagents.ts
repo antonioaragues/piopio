@@ -4,7 +4,8 @@
  * approval mode, and counts its cost toward the parent. Without a bridge (pi CLI) it isn't registered.
  *
  * Custom subagents (roadmap PAR12): `agent` can name one of the user's or the project's (`named`), which runs as
- * Piopio's own does, with that definition's instructions, tools and model.
+ * Piopio's own does, with that definition's instructions, tools and model. Or Claude Code or Codex (`agents`), which
+ * run the same way on that agent's runtime (docs/spec/31 CA14).
  *
  * Non-blocking (docs/spec/17 §3, 26 §7.1): with a bridge that can `start` one, `task` returns at once and the result
  * comes back later as a `[Task]` message, the way a side conversation's report does; `task_wait` waits for some when
@@ -29,7 +30,7 @@ export interface SubagentBridge {
 	wait?(ids: readonly string[], signal: AbortSignal | undefined): Promise<TaskResult[]>;
 	/** Stops one's running turn (or its start, when queued). */
 	stop?(id: string): Promise<string>;
-	/** Other agents a task can go to, by CLI name ("claude", "codex"), when installed. */
+	/** Coding agents a task can go to, by CLI name ("claude", "codex"), when installed: a task conversation on that agent. */
 	agents?: readonly string[];
 	/** Custom subagents (the user's and the project's agent files), read when the session loads. */
 	named?: () => readonly { name: string; description: string }[];
@@ -49,7 +50,7 @@ export function subagentsExtension(bridge?: SubagentBridge): ExtensionFactory {
 		const agentHelp = [
 			`"piopio" (the default): a Piopio subagent you can follow.`,
 			...named.map((a) => `"${a.name}": ${a.description.replace(/\s+/g, " ").trim()} (a Piopio subagent with its own instructions, and maybe fewer tools or another model).`),
-			...external.map((a) => `"${a}": ${AGENT_LABELS[a] ?? a} on the user's own account, unattended in this folder (it always waits).`),
+			...external.map((a) => `"${a}": ${AGENT_LABELS[a] ?? a} on the user's own account, in this folder with this conversation's permissions; a subagent you can follow like Piopio's.`),
 		].join(" ");
 		pi.registerTool(
 			defineTool({
@@ -78,8 +79,8 @@ export function subagentsExtension(bridge?: SubagentBridge): ExtensionFactory {
 					const isExternal = !!agent && external.includes(agent);
 					const isNamed = !!agent && named.some((a) => a.name === agent);
 					// Started now, answered later: the result comes back as a [Task] message (docs/spec/17 §3).
-					if (later && !isExternal && (params as { wait?: boolean }).wait !== true) {
-						const { sessionId, queued } = await bridge.start!({ callId: toolCallId, description: params.description, prompt: params.prompt, ...(isNamed ? { agent } : {}) });
+					if (later && (params as { wait?: boolean }).wait !== true) {
+						const { sessionId, queued } = await bridge.start!({ callId: toolCallId, description: params.description, prompt: params.prompt, ...(isExternal || isNamed ? { agent } : {}) });
 						return {
 							content: [{ type: "text", text: `Started ${sessionId}${queued ? " (queued: 3 are running)" : ""}. Its result comes back as a [Task] message; task_wait waits for it.` }],
 							details: { sessionId, status: queued ? "queued" : "started" },

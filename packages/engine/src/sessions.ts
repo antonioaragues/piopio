@@ -37,7 +37,7 @@ import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
 import { sideExtension } from "./tools/side.js";
 import { consultExtension } from "./consult.js";
-import { isCodingAgent } from "./coding-agents.js";
+import { findAgent, installedAgents, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom } from "@piopio/pi-extensions";
 import type { Runtime } from "./runtimes/runtime.js";
@@ -57,7 +57,6 @@ import { exportTranscript, type ExportFormat } from "./export.js";
 import { SearchIndex } from "./search.js";
 import { type Library, LibrarySearch, type LibraryOrigin, NOTE_PROMPT, noteRequest } from "./library.js";
 import type { HistoryBridge, HistoryHit } from "./tools/history.js";
-import { findAgent, installedAgents, type ExternalAgent } from "./external-agents.js";
 import type { TelegramChannels } from "./channels/manager.js";
 import type { AgentWatchers } from "./watchers.js";
 import { runCommand, type WorkHost, type WorkRunner } from "./work/runner.js";
@@ -146,7 +145,11 @@ export class Sessions {
 		defaultMode: (cwd) => this.policy.modeFor(cwd),
 		chatSettings: () => this.chat?.settings.get().chat,
 		noteHelper: (project, taskId, text) => (this.work ? this.work.noteHelper(project, taskId, text) : Promise.resolve()),
-		findExternal: (agent) => this.findExternal(agent),
+		agentModel: async (agent, near) => {
+			// The one last used with that agent, from your newest conversations.
+			const recent = [...this.entries.values()].filter((e) => e.model).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((e) => e.model!);
+			return taskModel(agent, await this.hub.listModels().catch(() => []), near, recent);
+		},
 		subagentNamed: (place, name) => this.subagentsAt(place).find((a) => a.name === name),
 		modelNamed: async (text, near) => matchModel(text, await this.hub.listModels().catch(() => []), near?.provider),
 		projectNamed: (name) => this.projectNamed?.(name),

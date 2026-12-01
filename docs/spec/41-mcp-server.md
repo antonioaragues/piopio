@@ -318,7 +318,9 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    Checkpoints go before each turn (the first always, later ones when the folder changed) and after a turn that
    changed files; a restore tells the agent with the next message.
 4. **CA14:** a `task` to Claude Code or Codex is a side conversation on that agent's runtime, waited for as Piopio's
-   own tasks are; `external-agents.ts` goes (its helpers move to coding-agents.ts).
+   own tasks are; `external-agents.ts` goes (its helpers move to coding-agents.ts). *Built 2026-12-01:* it's a task
+   conversation (a subagent you open from its card, labelled with the agent), on the conversation's model when it's
+   on that agent, else the one last used with it; it can run in the background like Piopio's own tasks now.
 5. **MS0:** `engine/src/outside/` (the name `outside` is taken by extensions' `outsideText`; this is MCP's): the
    loopback server on 47321, OAuth 2.1 (metadata, dynamic registration, PKCE, authorize, token, refresh; tokens
    hashed in `outside.db`), consent through the reverse request `app.consent` and a sheet in the Mac app, grants,

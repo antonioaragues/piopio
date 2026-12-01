@@ -15263,7 +15263,7 @@
 						},
 						"agent": {
 							"type": "string",
-							"description": "A custom subagent's name, when the task went to one (roadmap PAR12)"
+							"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
 						}
 					}
 				},
@@ -25680,7 +25680,7 @@
 									},
 									"agent": {
 										"type": "string",
-										"description": "A custom subagent's name, when the task went to one (roadmap PAR12)"
+										"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
 									}
 								}
 							},
@@ -26621,7 +26621,7 @@
 									},
 									"agent": {
 										"type": "string",
-										"description": "A custom subagent's name, when the task went to one (roadmap PAR12)"
+										"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
 									}
 								}
 							},
@@ -63296,7 +63296,7 @@
 									},
 									"agent": {
 										"type": "string",
-										"description": "A custom subagent's name, when the task went to one (roadmap PAR12)"
+										"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
 									}
 								}
 							},

@@ -133,7 +133,7 @@ export type BuildOpenOptions = {
 	learn?: LearnBridge;
 	/** Shell commands run in macOS's sandbox (piopio-sandbox); read on every command. Default on. */
 	sandbox?: () => boolean;
-	/** Claude Code / Codex CLIs a task can go to (external-agents.ts). */
+	/** Claude Code / Codex, when installed: a task can go to one, as a task conversation on its runtime (31 CA14). */
 	externalAgents?: readonly string[];
 	/** Custom subagents a task can go to (roadmap PAR12), read when the session loads. */
 	namedAgents?: () => readonly { name: string; description: string }[];

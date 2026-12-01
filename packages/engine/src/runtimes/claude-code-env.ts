@@ -11,7 +11,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentEnv } from "../external-agents.js";
+import { agentEnv } from "../coding-agents.js";
 import { shellQuote } from "@piopio/pi-extensions";
 
 const files = new Map<string, string>();

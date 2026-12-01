@@ -5,12 +5,72 @@
  * itself runs in `runtimes/claude-code.ts`.
  */
 import { spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, join } from "node:path";
 import type { ModelInfo, ModelRef, ProviderInfo } from "@piopio/protocol";
-import { findAgent } from "./external-agents.js";
 import { fakeClaudeQuery } from "./runtimes/claude-code-fake.js";
 import { acpSpec } from "./acp.js";
 
 /** The provider id of Claude Code's models: `{ provider: "claude-code", id: "opus" }`. */
+/**
+ * The agents a `task` can go to (docs/spec/31 CA14), by the name the model gives: each runs as a task conversation on
+ * that agent's runtime, as a conversation on it does (same transcript, approvals in the tray, resumable).
+ */
+export type ExternalAgent = "claude" | "codex";
+export const EXTERNAL_AGENTS: readonly ExternalAgent[] = ["claude", "codex"];
+export const AGENT_NAMES: Record<ExternalAgent, string> = { claude: "Claude Code", codex: "Codex" };
+/** The provider each runs under in the model list. */
+export const AGENT_PROVIDERS: Record<ExternalAgent, string> = { claude: "claude-code", codex: "codex-cli" };
+
+function executable(path: string): boolean {
+	try {
+		accessSync(path, constants.X_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Where a CLI is, or undefined: on PATH or in the usual install folders (an app-launched engine has a short PATH). */
+export function findAgent(name: ExternalAgent, env: NodeJS.ProcessEnv = process.env, home = homedir()): string | undefined {
+	const dirs = [...(env.PATH ?? "").split(delimiter), join(home, ".local/bin"), join(home, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin", join(home, ".npm-global/bin"), join(home, ".bun/bin"), join(home, ".volta/bin")];
+	for (const dir of dirs) if (dir && executable(join(dir, name))) return join(dir, name);
+	return undefined;
+}
+
+/** The CLIs installed on this Mac. */
+export function installedAgents(find: (name: ExternalAgent) => string | undefined = (n) => findAgent(n)): ExternalAgent[] {
+	return EXTERNAL_AGENTS.filter((n) => find(n));
+}
+
+/**
+ * The environment for an agent's CLI. When Piopio itself was started from inside a Claude Code session (a terminal
+ * there, or a script it ran), that session's variables are left out: with them, `claude` takes itself for a child of
+ * that session and uses its sign-in, which fails ("OAuth session expired"; seen on a real run, 2026-11-08).
+ */
+export function agentEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+	if (!env.CLAUDECODE && !env.CLAUDE_CODE_SESSION_ID) return env;
+	const out: NodeJS.ProcessEnv = {};
+	for (const [k, v] of Object.entries(env)) {
+		if (k === "CLAUDECODE" || k === "CLAUDE_PID" || k === "CLAUDE_EFFORT" || k === "ANTHROPIC_BASE_URL" || k.startsWith("CLAUDE_CODE_") || k.startsWith("CLAUDE_AGENT_SDK_")) continue;
+		out[k] = v;
+	}
+	return out;
+}
+
+/**
+ * The model a task to `agent` runs on: the conversation's own when it's on that agent, else the one last used with it,
+ * else its first; undefined when it has none here (not installed, or signed out).
+ */
+export function taskModel(agent: ExternalAgent, models: readonly Pick<ModelInfo, "provider" | "id">[], near?: ModelRef, recent: readonly ModelRef[] = []): ModelRef | undefined {
+	const provider = AGENT_PROVIDERS[agent];
+	const mine = models.filter((m) => m.provider === provider);
+	const pick = (ref?: ModelRef) => (ref ? mine.find((m) => m.provider === ref.provider && m.id === ref.id) : undefined);
+	const found = pick(near) ?? recent.map(pick).find(Boolean) ?? mine[0];
+	return found ? { provider: found.provider, id: found.id } : undefined;
+}
+
 export const CLAUDE_CODE = "claude-code";
 export const CLAUDE_CODE_NAME = "Claude Code";
 
@@ -91,7 +151,7 @@ const FALLBACK_MODELS: AgentModel[] = [
 ];
 
 export type ClaudeCodeOptions = {
-	/** Where `claude` is; by default the usual install folders (external-agents.ts). */
+	/** Where `claude` is; by default the usual install folders (`findAgent`). */
 	find?: () => string | undefined;
 	/** `claude auth status` and `claude --version`, replaceable in tests. */
 	run?: typeof run;
