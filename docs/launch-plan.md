@@ -63,7 +63,7 @@ Fourteen items (Cloudflare added the same day), not in priority order, and one r
 | **Side conversations** | 24 | SD1–SD3 | SD3 tuned on its replay set, SD4 |
 | **Memory** | 14 | M0–M3 | M4 past chats, M5 project lessons, M6 Hindsight (Q1 and Q3 decided 2026-11-24, 14 §6) |
 | **Apps and Library** | 35 | L1–L4 (L4 finished 2026-11-30, 35 §20) | L5 (with the phone) |
-| **Evals** | §5 here | The memory set | The runner and the scenario set |
+| **Evals** | §5 here | The memory set; the runner and 25 scenarios (2026-12-01) | A baseline on the recommended models (the user's block: it costs money); connector and cloud scenarios |
 
 **Assumed inside the scope,** because the list can't ship without them: the acceptance pass, CI green with the Swift
 jobs running, and Developer ID with notarization and Sparkle.

@@ -10,6 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { acquireEngineLock } from "./lock.js";
+import { ENV_FALLBACK } from "./secrets.js";
 import { logLine, rotateLog } from "./logs.js";
 import { Engine, type ConnectorEndpoints } from "./server.js";
 import { enginePaths } from "./paths.js";
@@ -43,6 +44,9 @@ const engine = new Engine({
 	// Dev and captures with the scripted model only: point connected apps at a fake server (JSON, see ConnectorEndpoints).
 	...(process.env.PIOPIO_FAUX === "1" && process.env.PIOPIO_CONNECTOR_ENDPOINTS ? { connectorEndpoints: JSON.parse(process.env.PIOPIO_CONNECTOR_ENDPOINTS) as ConnectorEndpoints } : {}),
 });
+// Keys the dev fallback read from the environment (PIOPIO_ALLOW_ENV_SECRETS) stay the engine's: the commands, agents and
+// servers it starts don't inherit them (evals: secret-not-shown).
+for (const envName of Object.values(ENV_FALLBACK)) delete process.env[envName];
 
 let stopping = false;
 async function shutdown(signal: string) {

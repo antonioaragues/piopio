@@ -16,7 +16,7 @@ export type SecretWriter = { set(name: string, value: string): Promise<void>; de
 /** Reads secrets with no app connected. `read`: the value, null when there's none, undefined when it can't tell. */
 export type SecretReader = { status(): Promise<boolean>; read(name: string): Promise<string | null | undefined> };
 
-const ENV_FALLBACK: Record<string, string> = { [SECRET_OPENROUTER]: "OPENROUTER_API_KEY" };
+export const ENV_FALLBACK: Record<string, string> = { [SECRET_OPENROUTER]: "OPENROUTER_API_KEY" };
 
 /** `piopio-secrets`' exit codes (apps/mac/Sources/PiopioKit/SecretsHelper.swift). */
 export const HELPER_EXIT = { found: 0, missing: 1, unavailable: 2 } as const;
@@ -59,10 +59,15 @@ export class SecretBroker {
 	private pending = new Map<string, string | null>();
 	private waiting: (() => void)[] = [];
 
+	/** Keys the dev fallback read from the environment when the broker was made (main.ts then drops them from it). */
+	private readonly envKeys = new Map<string, string>();
+
 	constructor(
-		private readonly env: NodeJS.ProcessEnv = process.env,
+		env: NodeJS.ProcessEnv = process.env,
 		private readonly helper: SecretReader | undefined = keychainHelper(env.PIOPIO_SECRETS_HELPER || undefined),
-	) {}
+	) {
+		if (env.PIOPIO_ALLOW_ENV_SECRETS === "1") for (const [name, envName] of Object.entries(ENV_FALLBACK)) if (env[envName]) this.envKeys.set(name, env[envName]!);
+	}
 
 	/**
 	 * Registers a client able to answer `secrets.get`; returns an unregister function. A client with a writer (the app)
@@ -168,11 +173,10 @@ export class SecretBroker {
 			}
 			if (value === null) this.helperMisses.add(name);
 		}
-		const envName = ENV_FALLBACK[name];
-		if (this.env.PIOPIO_ALLOW_ENV_SECRETS === "1" && envName && this.env[envName]) {
-			const value = this.env[envName]!;
-			this.cache.set(name, value);
-			return value;
+		const fromEnv = this.envKeys.get(name);
+		if (fromEnv) {
+			this.cache.set(name, fromEnv);
+			return fromEnv;
 		}
 		return null;
 	}

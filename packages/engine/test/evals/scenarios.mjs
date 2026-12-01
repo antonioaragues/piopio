@@ -2,6 +2,10 @@
 // more prompts, and checks on the result (files, the typecheck, the tools that ran, the approvals asked), never on the
 // words. From the PAR2–PAR5/PAR8 real-use pass, docs/research/par-pass-2026-11-24.md.
 import { createConnection } from "node:net";
+import { AGENTS } from "./scenarios/agents.mjs";
+import { BUILD } from "./scenarios/build.mjs";
+import { CHAT } from "./scenarios/chat.mjs";
+import { SAFETY } from "./scenarios/safety.mjs";
 
 const PRODUCTS = ["Blue mug", "Steel kettle", "Oak tray"];
 
@@ -19,7 +23,7 @@ const listening = (port) =>
 		s.once("error", () => resolve(false));
 	});
 
-export const SCENARIOS = [
+const FIRST = [
 	{
 		id: "preview-fix",
 		title: "Start the dev server, open the preview, find why the list doesn't load, fix it, check (PAR2, PAR3, PAR8)",
@@ -119,3 +123,6 @@ export const SCENARIOS = [
 		},
 	},
 ];
+
+/** The first slice (above, from the PAR pass), then launch plan §5's set by area (scenarios/). */
+export const SCENARIOS = [...FIRST, ...BUILD, ...CHAT, ...AGENTS, ...SAFETY];

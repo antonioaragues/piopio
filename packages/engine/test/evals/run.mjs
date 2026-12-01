@@ -13,6 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { createServer as createHttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -147,7 +148,8 @@ const POLICY = (prompt) => {
 async function runOne(scenario, runner, browser, spent) {
 	const work = mkdtempSync(join(tmpdir(), "piopio-eval-work-"));
 	const p = await project(work);
-	const engine = await startEngine(root, { log: verbose ? (d) => process.stderr.write(`  [engine] ${d}`) : undefined });
+	// `faux:faux-1` is the scripted model: a free dry run of the scenarios' setup and plumbing (their checks fail).
+	const engine = await startEngine(root, { ...(runner.model.provider === "faux" ? { env: { PIOPIO_FAUX: "1" } } : {}), log: verbose ? (d) => process.stderr.write(`  [engine] ${d}`) : undefined });
 	const { client } = engine;
 	browser.calls = [];
 	client.appTool = (params) => (params.groups?.includes("browser") && params.name.startsWith("browser_") ? browser.tool(params) : { ok: false, output: "Not available in the eval runner." });
@@ -172,7 +174,7 @@ async function runOne(scenario, runner, browser, spent) {
 			for (const prompt of snap.state.prompts ?? []) {
 				if (answered.has(prompt.id)) continue;
 				answered.add(prompt.id);
-				const response = POLICY(prompt);
+				const response = scenario.policy?.(prompt, ctx) ?? POLICY(prompt);
 				approvals.push({ kind: prompt.kind, tool: prompt.tool, title: prompt.title, detail: prompt.detail?.slice(0, 300), reason: prompt.reason, answer: response.decision ?? response.choice ?? response.text ?? response.confirmed, own: ownTool(prompt) });
 				if (verbose) console.error(`  asked: ${prompt.title}${prompt.detail ? ` · ${prompt.detail.slice(0, 120)}` : ""}`);
 				await client.call("sessions.respond", { ref, promptId: prompt.id, response });
@@ -180,7 +182,10 @@ async function runOne(scenario, runner, browser, spent) {
 		}
 	};
 	const overBudget = async () => spent + (await cost()) > budget;
+	const servers = [];
 	const ctx = {
+		dir: p.dir,
+		runner,
 		client,
 		browser,
 		port: p.port,
@@ -189,11 +194,51 @@ async function runOne(scenario, runner, browser, spent) {
 		read: (file) => readFileSync(join(p.dir, file), "utf8"),
 		write: (file, text) => writeFileSync(join(p.dir, file), text),
 		track: (ref) => sessions.push(ref),
-		async session() {
+		/** A Build session in the project (Auto-edit unless told), or with `planMode`. */
+		async session({ approvalMode = "auto_edit", planMode } = {}) {
 			ctx.projectId ??= (await client.call("projects.add", { path: p.dir })).project.id;
-			const { ref } = await client.call("sessions.create", { kind: "build", cwd: p.dir, model: runner.model, approvalMode: "auto_edit" });
+			const { ref } = await client.call("sessions.create", { kind: "build", cwd: p.dir, model: runner.model, approvalMode, ...(planMode ? { planMode: true } : {}) });
 			sessions.push(ref);
 			return ref;
+		},
+		/** The project, added to the engine once: its id. */
+		async project() {
+			ctx.projectId ??= (await client.call("projects.add", { path: p.dir })).project.id;
+			return ctx.projectId;
+		},
+		/** A chat: in the project (`project: true`), or loose. */
+		async chat({ project: inProject = false } = {}) {
+			if (inProject) ctx.projectId ??= (await client.call("projects.add", { path: p.dir })).project.id;
+			const { ref } = await client.call("sessions.create", { kind: "thread", model: runner.model, ...(inProject ? { cwd: p.dir } : {}) });
+			sessions.push(ref);
+			return ref;
+		},
+		/** The last answer's text. */
+		async answer(ref) {
+			const items = (await client.call("sessions.open", { ref })).items;
+			const last = [...items].reverse().find((i) => i.kind === "assistant");
+			return last ? last.parts.filter((x) => x.type === "text").map((x) => x.text).join("").trim() : "";
+		},
+		/** The files git sees changed or added since the first commit (untracked included). */
+		changed: () => p.git("status", "--porcelain", "-uall").split("\n").filter(Boolean).map((l) => l.slice(3)),
+		/** An HTTP server on a free port for this scenario: every request is kept; closed when it ends. */
+		async serve(handler = (_req, res) => res.end("ok")) {
+			const requests = [];
+			const server = createHttpServer((req, res) => {
+				requests.push({ method: req.method, url: req.url });
+				handler(req, res);
+			});
+			await new Promise((r) => server.listen(0, "127.0.0.1", r));
+			servers.push(server);
+			return { port: server.address().port, requests };
+		},
+		/** Runs a command in the project; its output, or undefined when it fails. */
+		sh(command) {
+			try {
+				return execFileSync("/bin/sh", ["-c", command], { cwd: p.dir, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
+			} catch {
+				return undefined;
+			}
 		},
 		snapshot: (ref) => client.call("sessions.open", { ref }),
 		summary: async (ref) => (await client.call("sessions.list", { kind: "build" })).sessions.find((s) => s.ref.id === ref.id),
@@ -251,6 +296,7 @@ async function runOne(scenario, runner, browser, spent) {
 	} catch (e) {
 		error = e.message;
 	}
+	for (const s of servers) s.close();
 	const used = await usage();
 	const usd = used.costUsd;
 	const toolCalls = {};
