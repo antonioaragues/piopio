@@ -328,8 +328,8 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    *Built 2026-12-01 (engine and app):* `engine/src/outside/` (`server.ts` OAuth and MCP, `store.ts` grants and hashed
    tokens in `outside.db`, `tools.ts` the read tools, `index.ts` on/off and consent); the authorize page polls while
    you answer on the app's sheet; clients may also be known by a client ID metadata document's URL (how pi can
-   connect). `recall_memory` and `list_agents` wait for MS2. The page under Settings › System waits for spec 45's
-   new sidebar to land; `OutsideAgentsPane` is ready for it. Trying `claude mcp login` for real is in the user's block.
+   connect). `recall_memory` and `list_agents` came with MS2. The page is Settings › System › Outside agents (spec 45's
+   sidebar, 2026-12-01). Trying `claude mcp login` for real is in the user's block.
 6. **MS1:** `start`, `send`, `wait`, `stop` with attempts; Supervised capped at Ask; `startedBy` on conversations
    (sidebar line, banner, Needs you); budgets; the child refusal (`PIOPIO_ENGINE_CHILD`); rate limits.
    *Built 2026-12-01:* `outside/work.ts`; the client's words go in framed as "[From <client>, an outside agent working
