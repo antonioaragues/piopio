@@ -16,6 +16,9 @@ let package = Package(
         .target(name: "PiopioTranscript", dependencies: ["PiopioKit"], resources: [.copy("VisualLibraries")]),
         // Spike S2: transcript rendering benchmarks (docs/spec/09-roadmap.md).
         .executableTarget(name: "TranscriptLab", dependencies: ["PiopioKit", "PiopioTranscript"]),
+        // Spike U0: computer use's questions on this Mac (docs/spec/23 §8, docs/spikes/u0).
+        .executableTarget(name: "ComputerUseFixture"),
+        .executableTarget(name: "ComputerUseProbe"),
         .testTarget(name: "PiopioKitTests", dependencies: ["PiopioKit"]),
         .testTarget(name: "PiopioTranscriptTests", dependencies: ["PiopioTranscript"]),
     ]

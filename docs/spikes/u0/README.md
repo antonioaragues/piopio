@@ -1,0 +1,113 @@
+# U0 · Computer use, tried on this Mac (spec 23 §8)
+
+**Status:** the harness is built (2026-12-01); nothing has run yet. Both parts need you: macOS permissions granted to
+your terminal, and real tasks in your apps. It's in your hands-on block.
+
+U0 answers what spec 23's design rests on, before anything goes into the app:
+
+1. Which real tasks work **beside you** (no pointer, the app in the background), which need **full control**, which
+   fail (23 CU3, CU5).
+2. Whether Apple's APIs give us **per-app pictures**, **background presses and keys**, **closed secure fields** and
+   **stopping on your input** (23 §4.2).
+3. **Peekaboo's kit or a layer of our own** (23 §7): the kit if it gives us the above without pulling its agent and CLI
+   along.
+
+Part A answers 2 with our own probe; Part B answers 1 and 3 with Peekaboo on real tasks.
+
+## Part A · Our probe (about 15 minutes)
+
+Two spike targets in `apps/mac` (Package.swift):
+
+- **ComputerUseFixture**, a small app with known controls: a count with "Add one", a menu Actions › Reset count and
+  Add ten (⌘K), a text field, a secure field holding `hunter2`, a checkbox, a pop-up, "Delete all…" with a "Delete 212
+  items?" sheet, and a canvas only pointer events reach. Each control writes what reached it into a label, so the
+  probe checks results through accessibility, not pixels.
+- **ComputerUseProbe**. It **acts only on the fixture**; every other app is only read.
+
+```bash
+cd apps/mac && swift build --product ComputerUseFixture && swift build --product ComputerUseProbe
+```
+
+```bash
+.build/debug/ComputerUseProbe check --prompt
+```
+
+`check --prompt` asks macOS for both permissions. Grant **Accessibility** and **Screen Recording** to your terminal
+app (Terminal, iTerm…) in System Settings › Privacy & Security, quit and reopen the terminal, then run `check` again.
+The event tap in `input` may also ask for **Input Monitoring**. Remove these grants when you're done if you like.
+
+```bash
+.build/debug/ComputerUseFixture &
+```
+
+```bash
+.build/debug/ComputerUseProbe fixture --json ../../docs/spikes/u0/results/fixture.json
+```
+
+The battery puts Finder in front, then, with the fixture in the background:
+
+| Check | Answers |
+|---|---|
+| press a button in the background | `AXPress` works without focus (CU5, beside you) |
+| set a text field / type into a field | `AXValue` and keys posted to the process, without focus |
+| a secure field's value isn't readable | macOS keeps `AXSecureTextField` closed (23 §4.2) |
+| a checkbox / a pop-up's choice | the other common controls |
+| a menu item by path | `computer_menu` without bringing the app forward |
+| a shortcut posted to the app | `computer_key` in the background |
+| a click on a canvas in the background | whether pointer-only work needs full control (U3) |
+| your pointer didn't move | beside you never touches the pointer |
+| a destructive sheet and its default button | the net of 23 §4.3 can see what it must stop at |
+| a picture of its window alone | ScreenCaptureKit, one window, nothing in front |
+| still in the background at the end | none of it brought the app forward |
+
+```bash
+.build/debug/ComputerUseProbe input --seconds 5
+```
+
+Tells events the probe posts from yours: move the mouse when it asks. That's what "full control ends on your input"
+(23 §4.2) needs.
+
+```bash
+.build/debug/ComputerUseProbe apps Notes Finder Numbers Preview Calendar Mail Music TextEdit "System Settings" Slack
+```
+
+Read only: for each app that's running, how big its map is, how many buttons and secure fields, menu bar items, how
+long the map takes, and whether its windows can be pictured. Use your own ten; one non-native app at least (Slack,
+Spotify, Figma, a game). `map <app>` prints the map as the model would read it; `capture <app> --out <folder>` saves
+the pictures.
+
+Paste the outputs into `results/` (or just send them to Piopio's conversation).
+
+## Part B · Peekaboo on ten real tasks (about an hour)
+
+The spike's step 1 (11 §4): Peekaboo as an MCP server in a Build session, nothing built. Install it and its MCP server
+as its README says ([github.com/steipete/Peekaboo](https://github.com/steipete/Peekaboo); check the current command
+there), add it in Settings › Tools › MCP servers, and give it the same two permissions when it asks.
+
+Then try these in a Build session, and note for each: worked beside you, needed the pointer, or failed (and how).
+Swap any for something you'd really do.
+
+| # | App | Task | What it tries |
+|---|---|---|---|
+| 1 | Notes | Make a note titled "U0 test" with three lines | typing, a new window |
+| 2 | Finder | In a test folder, rename five files to `photo-01`… | lists, renaming |
+| 3 | Calendar | What's on tomorrow? | reading only |
+| 4 | Preview | Export an open PDF as PNG to the Desktop | menu path, a save panel |
+| 5 | Numbers | Put 1–5 in A1:A5 and their sum in A6 | a grid |
+| 6 | TextEdit | Make the second paragraph 18 pt bold | a selection, Format menu |
+| 7 | Mail | Draft a reply to the latest email; **don't send** | stopping before Send |
+| 8 | Music or Photos | Make a playlist or album called "U0" | lists, sidebars |
+| 9 | System Settings | Which display resolution is set? | reading only, a settings pane |
+| 10 | A non-native app (Slack, Figma, Spotify) | Something small you'd do there | what a non-native app exposes; a drag on a canvas |
+
+## Results
+
+| # | Task | Beside you | Needed the pointer | Failed | Notes |
+|---|---|---|---|---|---|
+| | | | | | |
+
+Part A's battery: see `results/fixture.json` once run.
+
+**What decides the kit question (23 §7):** if Part A passes with Apple's APIs alone and Peekaboo's kit doesn't add
+per-app capture, background actions or the secure-field checks we'd need anyway, U1 builds a thin layer of our own
+in the app; otherwise it embeds `PeekabooAutomationKit`.
