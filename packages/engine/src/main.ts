@@ -28,6 +28,9 @@ const logFile = join(paths.logsDir, "engine.log");
 rotateLog(logFile);
 setInterval(() => rotateLog(logFile), 3600_000).unref();
 const log = (line: string) => void process.stderr.write(logLine(line));
+// Every process the engine starts (coding agents, commands, MCP servers) inherits this: `piopio mcp` refuses to run
+// under it, so an agent Piopio runs can't loop back into Piopio as an outside agent (docs/spec/41 PM8).
+process.env.PIOPIO_ENGINE_CHILD = "1";
 
 const engine = new Engine({
 	onShutdown: () => void shutdown("backup or restore"),

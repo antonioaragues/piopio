@@ -744,6 +744,11 @@ export class Sessions {
 		const line = async (e: CatalogEntry) => ({ id: e.ref.id, title: e.title, kind: (e.ref.kind === "build" ? "build" : "chat") as "build" | "chat", ...(folderOf(e) ? { folder: folderOf(e)! } : {}), updatedAt: e.updatedAt, status: await status(e) });
 		type Line = Awaited<ReturnType<typeof line>>;
 		return {
+			/** One the grant may see: its ref, project folder and who started it. */
+			conversation: (id: string) => {
+				const e = this.entries.get(id);
+				return visible(e) ? { ref: e.ref, ...(folderOf(e) ? { folder: folderOf(e)! } : {}), ...(e.startedBy ? { startedBy: e.startedBy } : {}) } : undefined;
+			},
 			/** Newest first; `folder` a project's (null: loose ones). */
 			list: (folder: string | null | undefined, limit: number): Promise<Line[]> =>
 				Promise.all(
@@ -775,6 +780,40 @@ export class Sessions {
 				return { line: await line(e), items: await this.itemsOf(e) };
 			},
 		};
+	}
+
+	/**
+	 * A conversation an outside client starts (docs/spec/41 MS1): in a project (a Build session, in a worktree of its
+	 * own when asked and the folder is a git repository) or loose (a chat), marked as the client's.
+	 */
+	async startForOutside(input: { folder?: string; mode: ApprovalMode; planMode?: boolean; model?: ModelRef; worktree?: boolean; title: string; startedBy: NonNullable<CatalogEntry["startedBy"]> }): Promise<ContainerRef> {
+		const slug = input.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "task";
+		const workOn: WorkOn | undefined = input.folder && input.worktree && input.mode !== "read_only" && (await gitStatus(input.folder)).repo ? { kind: "worktree", branch: `outside/${slug}-${randomUUID().slice(0, 4)}` } : undefined;
+		const ref = await this.create({
+			kind: input.folder ? "build" : "thread",
+			...(input.folder ? { cwd: input.folder, approvalMode: this.modeAt(input.folder, input.mode) } : {}),
+			...(input.model ? { model: input.model } : {}),
+			...(input.planMode ? { planMode: true } : {}),
+			...(workOn ? { workOn } : {}),
+			title: input.title,
+		});
+		const entry = this.entry(ref);
+		entry.startedBy = input.startedBy;
+		this.save();
+		this.changed(entry);
+		return ref;
+	}
+
+	/** A conversation's ref by its id. */
+	refFor(id: string): ContainerRef {
+		const e = this.entries.get(id);
+		if (!e) throw new EngineError("NOT_FOUND", `No conversation ${id}.`);
+		return e.ref;
+	}
+
+	/** The conversations a grant started. */
+	startedByGrant(grantId: string): string[] {
+		return [...this.entries.values()].filter((e) => e.startedBy?.grantId === grantId).map((e) => e.ref.id);
 	}
 
 	/** A conversation's items without keeping it open: Build history straight from its file (no extensions, no key). */

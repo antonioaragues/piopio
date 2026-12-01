@@ -9,6 +9,7 @@ import { EngineError } from "../models.js";
 import { OutsideServer, DEFAULT_OUTSIDE_PORT, type Consent } from "./server.js";
 import { OutsideStore } from "./store.js";
 import type { OutsideHost } from "./tools.js";
+import type { OutsideWorkHost } from "./work.js";
 
 export class Outside {
 	readonly store: OutsideStore;
@@ -19,10 +20,15 @@ export class Outside {
 	constructor(
 		home: string,
 		host: OutsideHost,
-		private readonly options: { port?: number; fetch?: typeof fetch; log?: (line: string) => void } = {},
+		private readonly options: { port?: number; fetch?: typeof fetch; log?: (line: string) => void; work?: OutsideWorkHost; isChild?: (req: import("node:http").IncomingMessage) => Promise<boolean> } = {},
 	) {
 		this.store = new OutsideStore(join(home, "outside.db"));
-		this.server = new OutsideServer(this.store, host, () => this.consenters.at(-1), { ...(options.fetch ? { fetch: options.fetch } : {}), ...(options.log ? { log: options.log } : {}) });
+		this.server = new OutsideServer(this.store, host, () => this.consenters.at(-1), {
+			...(options.fetch ? { fetch: options.fetch } : {}),
+			...(options.log ? { log: options.log } : {}),
+			...(options.work ? { work: options.work } : {}),
+			...(options.isChild ? { isChild: options.isChild } : {}),
+		});
 	}
 
 	/** The app's consent sheet while it's connected; the newest connection answers. */

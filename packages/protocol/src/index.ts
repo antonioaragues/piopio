@@ -798,9 +798,15 @@ export type PrChecks = Static<typeof PrChecks>;
 /** A project session's profile (04-chat P2): "build" (coding tools) or "chat" (a knowledge assistant: no bash, web tools). */
 export const SessionProfile = named("SessionProfile", literals("build", "chat"));
 export type SessionProfile = Static<typeof SessionProfile>;
+/** What a client may do (41 §5): read only; Supervised, its own conversations, at most Ask; Full. */
+export const OutsideAccess = named("OutsideAccess", literals("read_only", "supervised", "full"));
+export type OutsideAccess = Static<typeof OutsideAccess>;
+
 export const SessionSummary = named("SessionSummary", Type.Object({
 	/** A temporary chat (docs/spec/14 M4): when it's deleted, 24 hours after its last message, unless kept. */
 	temporary: Type.Optional(Type.Object({ expiresAt: Type.String() })),
+	/** Started by an outside agent (docs/spec/41 §7): the sidebar says "from <client>", the transcript its level. */
+	startedBy: Type.Optional(Type.Object({ client: Type.String(), grantId: Type.String(), access: OutsideAccess })),
 	/**
 	 * Its /learn cards (docs/spec/14 M5), by tool call: "pending" until answered, "later" once you wrote again without
 	 * answering (or chose Not now), "saved" (and where), "dismissed".
@@ -1554,10 +1560,6 @@ export const PathKind = named("PathKind", literals("file", "folder"));
 export type PathKind = Static<typeof PathKind>;
 // ── Outside agents (docs/spec/41): other agents use Piopio through MCP ───────
 
-/** What a client may do (41 §5): read only; Supervised, its own conversations, at most Ask; Full. */
-export const OutsideAccess = named("OutsideAccess", literals("read_only", "supervised", "full"));
-export type OutsideAccess = Static<typeof OutsideAccess>;
-
 /** What a grant allows besides its level: projects (all, or these ids), loose chats, and the memory it may read. */
 export const OutsideScope = named("OutsideScope", Type.Object({
 	access: OutsideAccess,
@@ -1567,6 +1569,8 @@ export const OutsideScope = named("OutsideScope", Type.Object({
 	/** Chats without a project (off by default). */
 	loose: Type.Boolean(),
 	memory: Type.Object({ aboutMe: Type.Boolean(), notes: Type.Boolean() }),
+	/** What conversations it starts may spend in a month (34), in USD; none: no limit of its own. */
+	budgetUsd: Type.Optional(Type.Number()),
 }));
 export type OutsideScope = Static<typeof OutsideScope>;
 

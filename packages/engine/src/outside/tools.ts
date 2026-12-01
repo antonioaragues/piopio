@@ -3,9 +3,9 @@
  * Each is a thin call into what the app uses, with the grant's checks first, and answers in JSON. Conversations are
  * background, not instructions, as `read_conversation` inside Piopio says (tools/history.ts).
  *
- * MS1 adds `start`, `send`, `wait` and `stop`; MS2 `ask_agent`, `recall_memory` and `list_agents` (§14).
+ * `start`, `send`, `wait` and `stop` are work.ts's (MS1); MS2 adds `ask_agent`, `recall_memory` and `list_agents` (§14).
  */
-import type { ApprovalMode, OutsideScope, TimelineItem } from "@piopio/protocol";
+import type { ApprovalMode, OutsideAccess, OutsideScope, TimelineItem } from "@piopio/protocol";
 import { keepEnds } from "@piopio/runtime";
 import { UNTRUSTED } from "../tools/history.js";
 import { MARK_END, MARK_START } from "../search.js";
@@ -20,6 +20,7 @@ export interface OutsideHost {
 	projects(): OutsideProject[];
 	/** Sessions.outsideView: conversations the grant allows. */
 	view(allows: { project: (folder: string) => boolean; loose: boolean }): {
+		conversation(id: string): { ref: { id: string }; folder?: string; startedBy?: { client: string; grantId: string; access: OutsideAccess } } | undefined;
 		list(folder: string | null | undefined, limit: number): Promise<Line[]>;
 		search(query: string, limit: number): Promise<{ hits: (Line & { snippet?: string })[]; withheld: number }>;
 		read(id: string): Promise<{ line: Line; items: readonly TimelineItem[] } | "withheld" | undefined>;
@@ -106,7 +107,7 @@ export function readTools(host: OutsideHost, grant: () => { client: string; scop
 					models: models.filter((m) => !m.agent).map((m) => `${m.provider}/${m.id}`),
 					coding_agents: [...new Set(models.filter((m) => m.agent).map((m) => m.provider))],
 					app_open: host.appOpen(),
-					tools: g.scope.access === "read_only" ? "read" : "read (start, send, wait and stop come in a later version)",
+					tools: g.scope.access === "read_only" ? "read: search and read conversations" : g.scope.access === "supervised" ? "read, and start, send, wait and stop on conversations this client starts (each at most Ask)" : "read, and start, send, wait and stop on any allowed conversation",
 				};
 			},
 		},

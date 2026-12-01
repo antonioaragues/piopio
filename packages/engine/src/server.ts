@@ -76,6 +76,8 @@ export type EngineOptions = {
 	outsidePort?: number;
 	/** Tests: how client ID metadata documents are fetched. */
 	outsideFetch?: typeof fetch;
+	/** Tests: whether an outside connection comes from a process the engine started (default: its process tree). */
+	outsideIsChild?: (req: import("node:http").IncomingMessage) => Promise<boolean>;
 	/** Let web_fetch read localhost (tests). */
 	allowPrivateFetch?: boolean;
 	/** Where connected apps sign in and call their APIs (tests point them at a fake server). */
@@ -452,7 +454,32 @@ export class Engine {
 				models: async () => (await this.hub.listModels().catch(() => [])).map((m) => ({ provider: m.provider, id: m.id, name: m.name, agent: isCodingAgent(m.provider) })),
 				appOpen: () => this.outside.appOpen,
 			},
-			{ ...(options.outsidePort !== undefined ? { port: options.outsidePort } : {}), ...(options.outsideFetch ? { fetch: options.outsideFetch } : {}), log: this.log },
+			{
+				...(options.outsidePort !== undefined ? { port: options.outsidePort } : {}),
+				...(options.outsideFetch ? { fetch: options.outsideFetch } : {}),
+				...(options.outsideIsChild ? { isChild: options.outsideIsChild } : {}),
+				log: this.log,
+				// start, send, wait and stop (MS1): the same calls the app makes.
+				work: {
+					start: async (input) => (await this.sessions.startForOutside(input)).id,
+					submit: async (id, text, whenBusy) => {
+						const runtime = await this.sessions.runtime(this.sessions.refFor(id));
+						const first = runtime.snapshot().items.length === 0;
+						await runtime.submit(text, { whenBusy });
+						this.sessions.touch(runtime.ref, first ? text : undefined);
+					},
+					abort: async (id) => (await this.sessions.runtime(this.sessions.refFor(id))).abort(),
+					snapshot: async (id) => (await this.sessions.runtime(this.sessions.refFor(id))).snapshot(),
+					modeFor: (folder) => this.projects.modeFor(folder),
+					startedBy: (grantId) => this.sessions.startedByGrant(grantId),
+					spentUsd: (ids, from) => this.hub.ledger.spentUsd(ids, from),
+					model: async (text) => {
+						const at = text.indexOf("/");
+						const m = (await this.hub.listModels().catch(() => [])).find((x) => x.provider === text.slice(0, at) && x.id === text.slice(at + 1));
+						return m ? { provider: m.provider, id: m.id } : undefined;
+					},
+				},
+			},
 		);
 		this.sessions.policy = {
 			networkFor: (cwd) => this.projects.networkFor(cwd),

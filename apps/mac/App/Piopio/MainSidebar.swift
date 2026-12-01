@@ -420,14 +420,18 @@ struct MainSidebar: View {
         let selected = item == .session(s.ref.id)
         return Button { item = .session(s.ref.id) } label: {
             HStack(spacing: 8) {
-                Text(s.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(s.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    // Started by an outside agent (docs/spec/41 §7).
+                    if let startedBy = s.startedBy { Text("from \(startedBy.client)").font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                }
                 Spacer(minLength: 4)
                 if let worktree = s.worktree, worktree.finished == nil {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).help("Worktree on \(worktree.branch)")
                 }
                 SidebarDot(status: dotStatus(s))
             }
-            .rowChrome(selected: selected, height: indent ? 30 : 29)
+            .rowChrome(selected: selected, height: s.startedBy != nil ? 40 : indent ? 30 : 29)
         }
         .buttonStyle(.plain)
         .contextMenu {

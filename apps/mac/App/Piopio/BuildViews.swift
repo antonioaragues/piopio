@@ -131,6 +131,7 @@ struct BuildSessionView: View {
             VStack(spacing: 0) {
                 if !reviewing { header }
                 if !reviewing, let side = summary.side { SideStartedBar(engine: engine, side: side) }
+                if !reviewing, let startedBy = summary.startedBy { OutsideStartedBar(startedBy: startedBy) }
                 if !reviewing, let parent = summary.parent { SideStartedBar(engine: engine, subagentOf: parent.id) }
                 if let notice = git?.notice {
                     Text(notice.text).font(.system(size: 12)).foregroundStyle(Color.dsFg2)

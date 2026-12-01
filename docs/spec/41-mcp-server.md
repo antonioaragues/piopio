@@ -332,6 +332,11 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    new sidebar to land; `OutsideAgentsPane` is ready for it. Trying `claude mcp login` for real is in the user's block.
 6. **MS1:** `start`, `send`, `wait`, `stop` with attempts; Supervised capped at Ask; `startedBy` on conversations
    (sidebar line, banner, Needs you); budgets; the child refusal (`PIOPIO_ENGINE_CHILD`); rate limits.
+   *Built 2026-12-01:* `outside/work.ts`; the client's words go in framed as "[From <client>, an outside agent working
+   for the user]"; conversations carry `startedBy`, the sidebar's "from <client>" line and the "Started by" bar show it;
+   Read only clients aren't offered the work tools. The engine sets `PIOPIO_ENGINE_CHILD=1` for everything it starts,
+   and refuses an MCP session whose process tree leads back to it. Needs you naming the client waits for the Settings
+   and Needs you rework in progress (spec 45); `wait`'s progress notifications aren't sent yet.
 7. **MS2:** `ask_agent`, `recall_memory`, `list_agents` outside; `piopio mcp` (stdio, in cli.ts); Claude Desktop's
    setup; the `piopio_handoff` prompt; each grant's activity.
 

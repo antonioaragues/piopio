@@ -82,6 +82,7 @@ struct ThreadView: View {
             }
             if let next = summary.continuedIn { continuedBanner(next) }
             if let side = summary.side { SideStartedBar(engine: engine, side: side) }
+            if let startedBy = summary.startedBy { OutsideStartedBar(startedBy: startedBy) }
             ZStack(alignment: .bottom) {
                 TranscriptView(document: thread.document)
                 // The thread dissolves before it reaches the composer (chat v3).

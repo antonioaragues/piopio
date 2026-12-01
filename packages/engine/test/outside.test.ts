@@ -272,3 +272,86 @@ test("a client can be known by its metadata document's URL instead of registerin
 	expect(tokens.access_token).toMatch(/^pio_at_/);
 	expect((await client.call("outside.status")).grants[0].client).toBe("pi");
 }, 30_000);
+
+// MS1 (41 §4.2): start, send, wait and stop.
+
+/** A signed-in MCP client with this scope. */
+async function connected(a: Ctx, scope: object) {
+	const status = await a.client.call("outside.enable", { enabled: true });
+	const base = status.url.replace(/\/mcp$/, "");
+	a.client.appConsent = () => ({ decision: "allow", scope });
+	const { registered, verifier, wait } = await signIn(base);
+	const code = (await finish(base, wait!)).searchParams.get("code")!;
+	const tokens = await (await fetch(`${base}/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: registered.client_id, redirect_uri: "http://localhost:51200/callback", code_verifier: verifier }) })).json();
+	const mcp = new Client({ name: "test", version: "1" });
+	await mcp.connect(new StreamableHTTPClientTransport(new URL(status.url), { requestInit: { headers: { authorization: `Bearer ${tokens.access_token}` } } }));
+	const call = async (name: string, args: object = {}) => {
+		const r = (await mcp.callTool({ name, arguments: args as Record<string, unknown> })) as { content: { text: string }[]; isError?: boolean };
+		const text = r.content[0]!.text;
+		return { error: r.isError === true, text, json: () => JSON.parse(text) };
+	};
+	return { mcp, call, url: status.url, token: tokens.access_token as string };
+}
+
+const scope = (access: string, extra: object = {}) => ({ access, allProjects: true, projects: [], loose: false, memory: { aboutMe: false, notes: false }, ...extra });
+
+test("a Supervised client starts work, waits, gets needs_you for a command, and its next wait has the answer", async () => {
+	const a = await start();
+	const work = await project(a, "work");
+	const yours = await said(a, { kind: "build", cwd: work.path }, "My own conversation.");
+	const { call, mcp } = await connected(a, scope("supervised"));
+	expect((await mcp.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(["start", "send", "wait", "stop"]));
+
+	// Supervised caps it at Ask, whatever it asks for.
+	const started = (await call("start", { prompt: "Say hello", project: work.name, permission: "full_auto" })).json();
+	expect(started).toMatchObject({ conversation_id: expect.stringMatching(/^ses_/), attempt_id: expect.stringMatching(/^att_/), permission: "ask" });
+	const id = started.conversation_id as string;
+	const done = (await call("wait", { conversation_id: id, attempt_id: started.attempt_id, timeout_s: 20 })).json();
+	expect(done).toMatchObject({ status: "done", answer: expect.any(String) });
+	// An ordinary conversation in your sidebar, marked as the client's; its message says who wrote it.
+	const listed = (await a.client.call("sessions.list", { kind: "build" })).sessions.find((s: { ref: { id: string } }) => s.ref.id === id);
+	expect(listed.startedBy).toEqual({ client: "Claude Code", grantId: expect.stringMatching(/^grt_/), access: "supervised" });
+	const opened = await a.client.call("sessions.open", { ref: { kind: "build", id } });
+	expect(opened.items[0].text).toMatch(/^\[From Claude Code, an outside agent working for the user\]\nSay hello/);
+	expect(opened.state.approvalMode).toBe("ask");
+
+	// A command asks you in Piopio; the client only hears that it waits.
+	const sent = (await call("send", { conversation_id: id, message: "$ git push origin main", attempt_id: started.attempt_id })).json();
+	const waiting = (await call("wait", { conversation_id: id, attempt_id: sent.attempt_id, timeout_s: 20 })).json();
+	expect(waiting).toMatchObject({ status: "needs_you", waiting_on: expect.stringContaining("git push origin main") });
+	expect(await call("send", { conversation_id: id, message: "again", attempt_id: started.attempt_id })).toMatchObject({ text: expect.stringContaining("superseded") });
+	expect((await call("wait", { conversation_id: id, attempt_id: started.attempt_id, timeout_s: 1 })).json()).toMatchObject({ status: "superseded", latest_attempt_id: sent.attempt_id });
+	const prompts = (await a.client.call("sessions.open", { ref: { kind: "build", id } })).state.prompts;
+	await a.client.call("sessions.respond", { ref: { kind: "build", id }, promptId: prompts[0].id, response: { decision: "allow" } });
+	expect((await call("wait", { conversation_id: id, attempt_id: sent.attempt_id, timeout_s: 20 })).json()).toMatchObject({ status: "done" });
+
+	// Not its own conversation; not without a project; nothing approved through it.
+	expect(await call("send", { conversation_id: yours, message: "hi" })).toMatchObject({ error: true, text: expect.stringContaining("only conversations it started") });
+	expect(await call("stop", { conversation_id: yours })).toMatchObject({ error: true });
+	expect(await call("start", { prompt: "loose" })).toMatchObject({ error: true, text: expect.stringContaining("only in a project") });
+	expect((await call("read_conversation", { id: yours })).error).toBe(false);
+}, 90_000);
+
+test("Read only can't start; a spent budget refuses; a client Piopio itself runs can't connect", async () => {
+	const a = await start();
+	const work = await project(a, "work");
+	const reader = await connected(a, scope("read_only"));
+	expect(await reader.call("start", { prompt: "hi", project: work.name })).toMatchObject({ error: true, text: expect.stringContaining("Read only") });
+	const grants = (await a.client.call("outside.status")).grants;
+	await a.client.call("outside.grants.update", { id: grants[0].id, scope: scope("full", { budgetUsd: 0 }) });
+	expect(await reader.call("start", { prompt: "hi", project: work.name })).toMatchObject({ error: true, text: expect.stringContaining("QUOTA") });
+	// Full may start at the project's own permission.
+	await a.client.call("outside.grants.update", { id: grants[0].id, scope: scope("full") });
+	expect((await reader.call("start", { prompt: "hi", project: work.name, permission: "auto_edit" })).json()).toMatchObject({ permission: "auto_edit" });
+
+	// PM8: an agent Piopio runs (its process tree leads back to the engine) is refused.
+	const home = mkdtempSync(join(tmpdir(), "piopio-outside-child-"));
+	const paths = enginePaths(home);
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, outsideIsChild: async () => true });
+	await engine.listen();
+	const client = await TestClient.connect(paths.socket);
+	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: ["app.consent"] });
+	const b = { home, engine, client };
+	open.push(b);
+	await expect(connected(b, scope("supervised"))).rejects.toThrow();
+}, 90_000);

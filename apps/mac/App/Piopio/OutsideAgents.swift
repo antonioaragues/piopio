@@ -207,3 +207,21 @@ private struct GrantRow: View {
         return "\(projects)\(grant.scope.loose ? " and loose chats" : "") · \(used)"
     }
 }
+
+// MARK: Conversations an outside agent started (41 §7)
+
+/// "Started by Claude Code · Supervised" above the transcript: you can take over with your own messages at any point.
+struct OutsideStartedBar: View {
+    let startedBy: SessionSummary.StartedBy
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.left.circle").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+            Text("Started by \(startedBy.client) · \(startedBy.access.title)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+            Spacer()
+        }
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .background(Color.dsChip.opacity(0.5))
+        .help("An outside agent started this conversation through Piopio. Write here to take over; its next message waits behind yours.")
+    }
+}

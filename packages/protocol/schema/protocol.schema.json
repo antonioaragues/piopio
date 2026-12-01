@@ -14906,6 +14906,39 @@
 						}
 					}
 				},
+				"startedBy": {
+					"type": "object",
+					"required": [
+						"client",
+						"grantId",
+						"access"
+					],
+					"properties": {
+						"client": {
+							"type": "string"
+						},
+						"grantId": {
+							"type": "string"
+						},
+						"access": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "read_only"
+								},
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "full"
+								}
+							],
+							"title": "OutsideAccess"
+						}
+					}
+				},
 				"learned": {
 					"type": "object",
 					"patternProperties": {
@@ -25323,6 +25356,39 @@
 									}
 								}
 							},
+							"startedBy": {
+								"type": "object",
+								"required": [
+									"client",
+									"grantId",
+									"access"
+								],
+								"properties": {
+									"client": {
+										"type": "string"
+									},
+									"grantId": {
+										"type": "string"
+									},
+									"access": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "read_only"
+											},
+											{
+												"type": "string",
+												"const": "supervised"
+											},
+											{
+												"type": "string",
+												"const": "full"
+											}
+										],
+										"title": "OutsideAccess"
+									}
+								}
+							},
 							"learned": {
 								"type": "object",
 								"patternProperties": {
@@ -26261,6 +26327,39 @@
 								"properties": {
 									"expiresAt": {
 										"type": "string"
+									}
+								}
+							},
+							"startedBy": {
+								"type": "object",
+								"required": [
+									"client",
+									"grantId",
+									"access"
+								],
+								"properties": {
+									"client": {
+										"type": "string"
+									},
+									"grantId": {
+										"type": "string"
+									},
+									"access": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "read_only"
+											},
+											{
+												"type": "string",
+												"const": "supervised"
+											},
+											{
+												"type": "string",
+												"const": "full"
+											}
+										],
+										"title": "OutsideAccess"
 									}
 								}
 							},
@@ -39935,6 +40034,9 @@
 												"type": "boolean"
 											}
 										}
+									},
+									"budgetUsd": {
+										"type": "number"
 									}
 								},
 								"title": "OutsideScope"
@@ -40057,6 +40159,9 @@
 												"type": "boolean"
 											}
 										}
+									},
+									"budgetUsd": {
+										"type": "number"
 									}
 								},
 								"title": "OutsideScope"
@@ -40143,6 +40248,9 @@
 									"type": "boolean"
 								}
 							}
+						},
+						"budgetUsd": {
+							"type": "number"
 						}
 					},
 					"title": "OutsideScope"
@@ -40219,6 +40327,9 @@
 									"type": "boolean"
 								}
 							}
+						},
+						"budgetUsd": {
+							"type": "number"
 						}
 					},
 					"title": "OutsideScope"
@@ -53589,6 +53700,9 @@
 									"type": "boolean"
 								}
 							}
+						},
+						"budgetUsd": {
+							"type": "number"
 						}
 					},
 					"title": "OutsideScope"
@@ -63475,6 +63589,39 @@
 								"properties": {
 									"expiresAt": {
 										"type": "string"
+									}
+								}
+							},
+							"startedBy": {
+								"type": "object",
+								"required": [
+									"client",
+									"grantId",
+									"access"
+								],
+								"properties": {
+									"client": {
+										"type": "string"
+									},
+									"grantId": {
+										"type": "string"
+									},
+									"access": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "read_only"
+											},
+											{
+												"type": "string",
+												"const": "supervised"
+											},
+											{
+												"type": "string",
+												"const": "full"
+											}
+										],
+										"title": "OutsideAccess"
 									}
 								}
 							},

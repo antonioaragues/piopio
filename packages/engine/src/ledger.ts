@@ -280,6 +280,13 @@ export class UsageLedger {
 	}
 
 	/** Known USD of `scope`'s requests outside the turns in `month` ("YYYY-MM", UTC), for an agent's budget. */
+	/** What these conversations spent since `from` (an ISO time): an outside client's budget (docs/spec/41 §5). */
+	spentUsd(sources: readonly string[], from: string): number {
+		if (!sources.length) return 0;
+		const row = this.db.prepare(`SELECT SUM(usd) usd FROM usage_ledger WHERE plan = 0 AND source IN (${sources.map(() => "?").join(", ")}) AND at >= ?`).get(...sources, from) as { usd: number | null } | undefined;
+		return row?.usd ?? 0;
+	}
+
 	costMonthUsd(scope: string, month: string): number {
 		// A range on `at` (ISO times sort as text), so the index answers it.
 		const [y, m] = month.split("-").map(Number) as [number, number];

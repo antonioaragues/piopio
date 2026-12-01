@@ -3465,7 +3465,9 @@ public struct OutsideScope: Codable, Sendable, Hashable {
     /// Chats without a project (off by default).
     public var loose: Bool
     public var memory: Memory
-    public init(access: OutsideAccess, allProjects: Bool, projects: [String], loose: Bool, memory: Memory) { self.access = access; self.allProjects = allProjects; self.projects = projects; self.loose = loose; self.memory = memory }
+    /// What conversations it starts may spend in a month (34), in USD; none: no limit of its own.
+    public var budgetUsd: Double?
+    public init(access: OutsideAccess, allProjects: Bool, projects: [String], loose: Bool, memory: Memory, budgetUsd: Double? = nil) { self.access = access; self.allProjects = allProjects; self.projects = projects; self.loose = loose; self.memory = memory; self.budgetUsd = budgetUsd }
 }
 
 /// Settings › Outside agents: off by default; the address while it's on; who has access.
@@ -4629,6 +4631,12 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var expiresAt: String
         public init(expiresAt: String) { self.expiresAt = expiresAt }
     }
+    public struct StartedBy: Codable, Sendable, Hashable {
+        public var client: String
+        public var grantId: String
+        public var access: OutsideAccess
+        public init(client: String, grantId: String, access: OutsideAccess) { self.client = client; self.grantId = grantId; self.access = access }
+    }
     public struct Parent: Codable, Sendable, Hashable, Identifiable {
         public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
             case queued, working, done, failed, stopped
@@ -4705,6 +4713,8 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     }
     /// A temporary chat (docs/spec/14 M4): when it's deleted, 24 hours after its last message, unless kept.
     public var temporary: Temporary?
+    /// Started by an outside agent (docs/spec/41 §7): the sidebar says "from <client>", the transcript its level.
+    public var startedBy: StartedBy?
     /// Its /learn cards (docs/spec/14 M5), by tool call: "pending" until answered, "later" once you wrote again without
     /// answering (or chose Not now), "saved" (and where), "dismissed".
     public var learned: [String: LearnState]?
@@ -4745,7 +4755,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// Tools turned off in this conversation only (docs/design/session-panel, step 3): "connector:<id>" for a connected
     /// app, "mcp:<server>" for an MCP server. Settings decides what's on; this can only take things away.
     public var toolsOff: [String]?
-    public init(temporary: Temporary? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.temporary = temporary; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
+    public init(temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
 }
 
 /// The result of `sessions.decide`.
