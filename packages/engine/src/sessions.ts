@@ -722,6 +722,61 @@ export class Sessions {
 		};
 	}
 
+	/**
+	 * What an outside client may see (docs/spec/41 MS0): your conversations, Build sessions and chats, in the projects
+	 * its grant allows, and loose chats when it allows them; never agents', helpers', subagents' or temporary ones. One
+	 * that ran only on models on this Mac is held back (14 Q1): the client's model isn't one.
+	 */
+	outsideView(allows: { project: (folder: string) => boolean; loose: boolean }) {
+		const folderOf = (e: CatalogEntry) => (e.ref.kind === "build" ? (e.projectPath ?? e.cwd) : e.ref.kind === "thread" ? e.projectPath : undefined);
+		const visible = (e: CatalogEntry | undefined): e is CatalogEntry => {
+			if (!e || (e.ref.kind !== "build" && e.ref.kind !== "thread") || e.temporary || e.parent || e.helper) return false;
+			const folder = folderOf(e);
+			return folder ? allows.project(folder) : e.ref.kind === "thread" && allows.loose;
+		};
+		const localOnly = (e: CatalogEntry) => !this.search.providers(e.ref.id).some((p) => !this.hub.isLocalProvider(p)) && this.search.providers(e.ref.id).length > 0;
+		// Whether it's working or waiting on you now: only an open conversation can be.
+		const status = async (e: CatalogEntry): Promise<"working" | "needs_you" | "idle"> => {
+			const open = this.open.get(e.ref.id);
+			const state = open ? (await open.catch(() => undefined))?.snapshot().state.status : undefined;
+			return state === "waiting_approval" ? "needs_you" : state === "running" ? "working" : "idle";
+		};
+		const line = async (e: CatalogEntry) => ({ id: e.ref.id, title: e.title, kind: (e.ref.kind === "build" ? "build" : "chat") as "build" | "chat", ...(folderOf(e) ? { folder: folderOf(e)! } : {}), updatedAt: e.updatedAt, status: await status(e) });
+		type Line = Awaited<ReturnType<typeof line>>;
+		return {
+			/** Newest first; `folder` a project's (null: loose ones). */
+			list: (folder: string | null | undefined, limit: number): Promise<Line[]> =>
+				Promise.all(
+					[...this.entries.values()]
+						.filter((e) => visible(e) && (folder === undefined || (folder === null ? !folderOf(e) : folderOf(e) === folder)))
+						.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+						.slice(0, limit)
+						.map(line),
+				),
+			search: async (query: string, limit: number) => {
+				await this.backfillSearch();
+				const seen = new Set<string>();
+				const hits: (Line & { snippet?: string })[] = [];
+				let withheld = 0;
+				for (const hit of await this.find(query, 200)) {
+					const e = !hit.ref.conversationId ? this.entries.get(hit.ref.id) : undefined;
+					if (!visible(e) || seen.has(e.ref.id)) continue;
+					seen.add(e.ref.id);
+					if (localOnly(e)) withheld++;
+					else if (hits.length < limit) hits.push({ ...(await line(e)), ...(hit.kind !== "title" ? { snippet: hit.snippet } : {}) });
+				}
+				return { hits, withheld };
+			},
+			read: async (id: string): Promise<{ line: Line; items: readonly TimelineItem[] } | "withheld" | undefined> => {
+				const e = this.entries.get(id);
+				if (!visible(e)) return undefined;
+				await this.backfillSearch();
+				if (localOnly(e)) return "withheld";
+				return { line: await line(e), items: await this.itemsOf(e) };
+			},
+		};
+	}
+
 	/** A conversation's items without keeping it open: Build history straight from its file (no extensions, no key). */
 	private async itemsOf(entry: CatalogEntry): Promise<readonly TimelineItem[]> {
 		const open = this.open.get(entry.ref.id);

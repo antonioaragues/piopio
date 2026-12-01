@@ -1552,6 +1552,48 @@ export type PiopioBudget = Static<typeof PiopioBudget>;
 /** A path that's a file or a folder. */
 export const PathKind = named("PathKind", literals("file", "folder"));
 export type PathKind = Static<typeof PathKind>;
+// ── Outside agents (docs/spec/41): other agents use Piopio through MCP ───────
+
+/** What a client may do (41 §5): read only; Supervised, its own conversations, at most Ask; Full. */
+export const OutsideAccess = named("OutsideAccess", literals("read_only", "supervised", "full"));
+export type OutsideAccess = Static<typeof OutsideAccess>;
+
+/** What a grant allows besides its level: projects (all, or these ids), loose chats, and the memory it may read. */
+export const OutsideScope = named("OutsideScope", Type.Object({
+	access: OutsideAccess,
+	/** Every project, now and later; otherwise those in `projects` (ids). */
+	allProjects: Type.Boolean(),
+	projects: Type.Array(Type.String()),
+	/** Chats without a project (off by default). */
+	loose: Type.Boolean(),
+	memory: Type.Object({ aboutMe: Type.Boolean(), notes: Type.Boolean() }),
+}));
+export type OutsideScope = Static<typeof OutsideScope>;
+
+/** One client's access (41 §5): it stops working 30 days after it was last used, and stays listed until removed. */
+export const OutsideGrant = named("OutsideGrant", Type.Object({
+	id: Type.String(),
+	/** The client's own name ("Claude Code"), as it registered. */
+	client: Type.String(),
+	scope: OutsideScope,
+	createdAt: Type.String(),
+	lastUsedAt: Type.Optional(Type.String()),
+	expiresAt: Type.String(),
+	expired: Type.Boolean(),
+}));
+export type OutsideGrant = Static<typeof OutsideGrant>;
+
+/** Settings › Outside agents: off by default; the address while it's on; who has access. */
+export const OutsideStatus = named("OutsideStatus", Type.Object({
+	enabled: Type.Boolean(),
+	/** `http://127.0.0.1:47321/mcp`, while it listens. */
+	url: Type.Optional(Type.String()),
+	/** Why it isn't listening although it's on. */
+	problem: Type.Optional(Type.String()),
+	grants: Type.Array(OutsideGrant),
+}));
+export type OutsideStatus = Static<typeof OutsideStatus>;
+
 export const methods = {
 	"engine.hello": {
 		params: Type.Object({
@@ -2074,6 +2116,14 @@ export const methods = {
 	"projects.writeFile": { params: Type.Object({ cwd: Type.String(), path: Type.String(), content: Type.String() }), result: Type.Object({}) },
 	/** MCP servers from pi's mcp.json files: global (~/.pi/agent/mcp.json), and the project's (.pi/mcp.json) when `cwd` is given. */
 	/** The browser's sites (docs/spec/22 §4.4): those you always allow the model to act on, and those you blocked. */
+	/** Outside agents (docs/spec/41 §7): whether it's on, its address and the grants. */
+	"outside.status": { params: Type.Object({}), result: OutsideStatus },
+	/** Turns the server on or off; off closes it, and grants stay. */
+	"outside.enable": { params: Type.Object({ enabled: Type.Boolean() }), result: OutsideStatus },
+	/** Changes a grant's level, projects or memory. */
+	"outside.grants.update": { params: Type.Object({ id: Type.String(), scope: OutsideScope }), result: OutsideGrant },
+	/** Revokes a grant: its tokens stop at once; what it started stays. */
+	"outside.grants.revoke": { params: Type.Object({ id: Type.String() }), result: Type.Object({}) },
 	"browser.sites": {
 		params: Type.Object({}),
 		result: Type.Object({ sites: Type.Array(Type.Object({ site: Type.String(), level: literals("allowed", "blocked") })) }),
@@ -2698,6 +2748,15 @@ export type Result<M extends MethodName> = Static<(typeof methods)[M]["result"]>
 // ── Reverse requests (engine → client) ──────────────────────────────────────
 
 export const reverseMethods = {
+	/**
+	 * A client wants to use Piopio from outside (docs/spec/41 §6.1): the app asks you on a sheet, never the web page.
+	 * `redirect` is where its sign-in returns (a host, or an app's scheme); `requested`, the level it asks for. Only for
+	 * clients offering `app.consent`.
+	 */
+	"app.consent": {
+		params: Type.Object({ client: Type.String(), redirect: Type.String(), requested: OutsideAccess, projects: Type.Array(Type.Object({ id: Type.String(), name: Type.String() })) }),
+		result: Type.Object({ decision: literals("allow", "deny"), scope: Type.Optional(OutsideScope) }),
+	},
 	"secrets.get": {
 		params: Type.Object({ name: Type.String(), purpose: Type.String() }),
 		result: Type.Object({ value: Type.Union([Type.String(), Type.Null()]) }),

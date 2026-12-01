@@ -39843,6 +39843,416 @@
 			"type": "object",
 			"properties": {}
 		},
+		"outside.status.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"outside.status.result": {
+			"type": "object",
+			"required": [
+				"enabled",
+				"grants"
+			],
+			"properties": {
+				"enabled": {
+					"type": "boolean"
+				},
+				"url": {
+					"type": "string"
+				},
+				"problem": {
+					"type": "string"
+				},
+				"grants": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"client",
+							"scope",
+							"createdAt",
+							"expiresAt",
+							"expired"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"client": {
+								"type": "string"
+							},
+							"scope": {
+								"type": "object",
+								"required": [
+									"access",
+									"allProjects",
+									"projects",
+									"loose",
+									"memory"
+								],
+								"properties": {
+									"access": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "read_only"
+											},
+											{
+												"type": "string",
+												"const": "supervised"
+											},
+											{
+												"type": "string",
+												"const": "full"
+											}
+										],
+										"title": "OutsideAccess"
+									},
+									"allProjects": {
+										"type": "boolean"
+									},
+									"projects": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"loose": {
+										"type": "boolean"
+									},
+									"memory": {
+										"type": "object",
+										"required": [
+											"aboutMe",
+											"notes"
+										],
+										"properties": {
+											"aboutMe": {
+												"type": "boolean"
+											},
+											"notes": {
+												"type": "boolean"
+											}
+										}
+									}
+								},
+								"title": "OutsideScope"
+							},
+							"createdAt": {
+								"type": "string"
+							},
+							"lastUsedAt": {
+								"type": "string"
+							},
+							"expiresAt": {
+								"type": "string"
+							},
+							"expired": {
+								"type": "boolean"
+							}
+						},
+						"title": "OutsideGrant"
+					}
+				}
+			},
+			"title": "OutsideStatus"
+		},
+		"outside.enable.params": {
+			"type": "object",
+			"required": [
+				"enabled"
+			],
+			"properties": {
+				"enabled": {
+					"type": "boolean"
+				}
+			}
+		},
+		"outside.enable.result": {
+			"type": "object",
+			"required": [
+				"enabled",
+				"grants"
+			],
+			"properties": {
+				"enabled": {
+					"type": "boolean"
+				},
+				"url": {
+					"type": "string"
+				},
+				"problem": {
+					"type": "string"
+				},
+				"grants": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"client",
+							"scope",
+							"createdAt",
+							"expiresAt",
+							"expired"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"client": {
+								"type": "string"
+							},
+							"scope": {
+								"type": "object",
+								"required": [
+									"access",
+									"allProjects",
+									"projects",
+									"loose",
+									"memory"
+								],
+								"properties": {
+									"access": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "read_only"
+											},
+											{
+												"type": "string",
+												"const": "supervised"
+											},
+											{
+												"type": "string",
+												"const": "full"
+											}
+										],
+										"title": "OutsideAccess"
+									},
+									"allProjects": {
+										"type": "boolean"
+									},
+									"projects": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"loose": {
+										"type": "boolean"
+									},
+									"memory": {
+										"type": "object",
+										"required": [
+											"aboutMe",
+											"notes"
+										],
+										"properties": {
+											"aboutMe": {
+												"type": "boolean"
+											},
+											"notes": {
+												"type": "boolean"
+											}
+										}
+									}
+								},
+								"title": "OutsideScope"
+							},
+							"createdAt": {
+								"type": "string"
+							},
+							"lastUsedAt": {
+								"type": "string"
+							},
+							"expiresAt": {
+								"type": "string"
+							},
+							"expired": {
+								"type": "boolean"
+							}
+						},
+						"title": "OutsideGrant"
+					}
+				}
+			},
+			"title": "OutsideStatus"
+		},
+		"outside.grants.update.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"scope"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"scope": {
+					"type": "object",
+					"required": [
+						"access",
+						"allProjects",
+						"projects",
+						"loose",
+						"memory"
+					],
+					"properties": {
+						"access": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "read_only"
+								},
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "full"
+								}
+							],
+							"title": "OutsideAccess"
+						},
+						"allProjects": {
+							"type": "boolean"
+						},
+						"projects": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"loose": {
+							"type": "boolean"
+						},
+						"memory": {
+							"type": "object",
+							"required": [
+								"aboutMe",
+								"notes"
+							],
+							"properties": {
+								"aboutMe": {
+									"type": "boolean"
+								},
+								"notes": {
+									"type": "boolean"
+								}
+							}
+						}
+					},
+					"title": "OutsideScope"
+				}
+			}
+		},
+		"outside.grants.update.result": {
+			"type": "object",
+			"required": [
+				"id",
+				"client",
+				"scope",
+				"createdAt",
+				"expiresAt",
+				"expired"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"client": {
+					"type": "string"
+				},
+				"scope": {
+					"type": "object",
+					"required": [
+						"access",
+						"allProjects",
+						"projects",
+						"loose",
+						"memory"
+					],
+					"properties": {
+						"access": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "read_only"
+								},
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "full"
+								}
+							],
+							"title": "OutsideAccess"
+						},
+						"allProjects": {
+							"type": "boolean"
+						},
+						"projects": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"loose": {
+							"type": "boolean"
+						},
+						"memory": {
+							"type": "object",
+							"required": [
+								"aboutMe",
+								"notes"
+							],
+							"properties": {
+								"aboutMe": {
+									"type": "boolean"
+								},
+								"notes": {
+									"type": "boolean"
+								}
+							}
+						}
+					},
+					"title": "OutsideScope"
+				},
+				"createdAt": {
+					"type": "string"
+				},
+				"lastUsedAt": {
+					"type": "string"
+				},
+				"expiresAt": {
+					"type": "string"
+				},
+				"expired": {
+					"type": "boolean"
+				}
+			},
+			"title": "OutsideGrant"
+		},
+		"outside.grants.revoke.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"outside.grants.revoke.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"browser.sites.params": {
 			"type": "object",
 			"properties": {}
@@ -53055,6 +53465,135 @@
 		"secrets.changed.result": {
 			"type": "object",
 			"properties": {}
+		},
+		"app.consent.params": {
+			"type": "object",
+			"required": [
+				"client",
+				"redirect",
+				"requested",
+				"projects"
+			],
+			"properties": {
+				"client": {
+					"type": "string"
+				},
+				"redirect": {
+					"type": "string"
+				},
+				"requested": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "read_only"
+						},
+						{
+							"type": "string",
+							"const": "supervised"
+						},
+						{
+							"type": "string",
+							"const": "full"
+						}
+					],
+					"title": "OutsideAccess"
+				},
+				"projects": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"app.consent.result": {
+			"type": "object",
+			"required": [
+				"decision"
+			],
+			"properties": {
+				"decision": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "allow"
+						},
+						{
+							"type": "string",
+							"const": "deny"
+						}
+					]
+				},
+				"scope": {
+					"type": "object",
+					"required": [
+						"access",
+						"allProjects",
+						"projects",
+						"loose",
+						"memory"
+					],
+					"properties": {
+						"access": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "read_only"
+								},
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "full"
+								}
+							],
+							"title": "OutsideAccess"
+						},
+						"allProjects": {
+							"type": "boolean"
+						},
+						"projects": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"loose": {
+							"type": "boolean"
+						},
+						"memory": {
+							"type": "object",
+							"required": [
+								"aboutMe",
+								"notes"
+							],
+							"properties": {
+								"aboutMe": {
+									"type": "boolean"
+								},
+								"notes": {
+									"type": "boolean"
+								}
+							}
+						}
+					},
+					"title": "OutsideScope"
+				}
+			}
 		},
 		"secrets.get.params": {
 			"type": "object",

@@ -649,6 +649,37 @@ public struct AnswerSideResult: Codable, Sendable, Hashable {
     public init(ref: ContainerRef? = nil, askAlways: Bool? = nil) { self.ref = ref; self.askAlways = askAlways }
 }
 
+/// The params of `app.consent`.
+/// A client wants to use Piopio from outside (docs/spec/41 §6.1): the app asks you on a sheet, never the web page.
+/// `redirect` is where its sign-in returns (a host, or an app's scheme); `requested`, the level it asks for. Only for
+/// clients offering `app.consent`.
+public struct AppConsentParams: Codable, Sendable, Hashable {
+    public struct Project: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public var client: String
+    public var redirect: String
+    public var requested: OutsideAccess
+    public var projects: [Project]
+    public init(client: String, redirect: String, requested: OutsideAccess, projects: [Project]) { self.client = client; self.redirect = redirect; self.requested = requested; self.projects = projects }
+}
+
+/// The result of `app.consent`.
+/// A client wants to use Piopio from outside (docs/spec/41 §6.1): the app asks you on a sheet, never the web page.
+/// `redirect` is where its sign-in returns (a host, or an app's scheme); `requested`, the level it asks for. Only for
+/// clients offering `app.consent`.
+public struct AppConsentResult: Codable, Sendable, Hashable {
+    public enum Decision: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case allow, deny
+        public var description: String { rawValue }
+    }
+    public var decision: Decision
+    public var scope: OutsideScope?
+    public init(decision: Decision, scope: OutsideScope? = nil) { self.decision = decision; self.scope = scope }
+}
+
 /// The result of `apps.conversation`.
 /// The conversation about an app (docs/spec/35 §15), made the first time.
 public struct AppConversationResult: Codable, Sendable, Hashable {
@@ -1297,8 +1328,6 @@ public struct BranchInfo: Codable, Sendable, Hashable {
 }
 
 /// The result of `browser.sites`.
-/// MCP servers from pi's mcp.json files: global (~/.pi/agent/mcp.json), and the project's (.pi/mcp.json) when `cwd` is given.
-/// The browser's sites (docs/spec/22 §4.4): those you always allow the model to act on, and those you blocked.
 public struct BrowserSitesResult: Codable, Sendable, Hashable {
     public struct Site: Codable, Sendable, Hashable {
         public enum Level: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -3379,6 +3408,75 @@ public struct OnDeviceStatus: Codable, Sendable, Hashable {
     public var available: Bool
     public var reason: String?
     public init(available: Bool, reason: String? = nil) { self.available = available; self.reason = reason }
+}
+
+/// What a client may do (41 §5): read only; Supervised, its own conversations, at most Ask; Full.
+public enum OutsideAccess: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case readOnly = "read_only", supervised, full
+    public var description: String { rawValue }
+}
+
+/// The params of `outside.enable`.
+/// Turns the server on or off; off closes it, and grants stay.
+public struct OutsideEnableParams: Codable, Sendable, Hashable {
+    public var enabled: Bool
+    public init(enabled: Bool) { self.enabled = enabled }
+}
+
+/// One client's access (41 §5): it stops working 30 days after it was last used, and stays listed until removed.
+public struct OutsideGrant: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    /// The client's own name ("Claude Code"), as it registered.
+    public var client: String
+    public var scope: OutsideScope
+    public var createdAt: String
+    public var lastUsedAt: String?
+    public var expiresAt: String
+    public var expired: Bool
+    public init(id: String, client: String, scope: OutsideScope, createdAt: String, lastUsedAt: String? = nil, expiresAt: String, expired: Bool) { self.id = id; self.client = client; self.scope = scope; self.createdAt = createdAt; self.lastUsedAt = lastUsedAt; self.expiresAt = expiresAt; self.expired = expired }
+}
+
+/// The params of `outside.grants.revoke`.
+/// Revokes a grant: its tokens stop at once; what it started stays.
+public struct OutsideGrantsRevokeParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The params of `outside.grants.update`.
+/// Changes a grant's level, projects or memory.
+public struct OutsideGrantsUpdateParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var scope: OutsideScope
+    public init(id: String, scope: OutsideScope) { self.id = id; self.scope = scope }
+}
+
+/// What a grant allows besides its level: projects (all, or these ids), loose chats, and the memory it may read.
+public struct OutsideScope: Codable, Sendable, Hashable {
+    public struct Memory: Codable, Sendable, Hashable {
+        public var aboutMe: Bool
+        public var notes: Bool
+        public init(aboutMe: Bool, notes: Bool) { self.aboutMe = aboutMe; self.notes = notes }
+    }
+    public var access: OutsideAccess
+    /// Every project, now and later; otherwise those in `projects` (ids).
+    public var allProjects: Bool
+    public var projects: [String]
+    /// Chats without a project (off by default).
+    public var loose: Bool
+    public var memory: Memory
+    public init(access: OutsideAccess, allProjects: Bool, projects: [String], loose: Bool, memory: Memory) { self.access = access; self.allProjects = allProjects; self.projects = projects; self.loose = loose; self.memory = memory }
+}
+
+/// Settings › Outside agents: off by default; the address while it's on; who has access.
+public struct OutsideStatus: Codable, Sendable, Hashable {
+    public var enabled: Bool
+    /// `http://127.0.0.1:47321/mcp`, while it listens.
+    public var url: String?
+    /// Why it isn't listening although it's on.
+    public var problem: String?
+    public var grants: [OutsideGrant]
+    public init(enabled: Bool, url: String? = nil, problem: String? = nil, grants: [OutsideGrant]) { self.enabled = enabled; self.url = url; self.problem = problem; self.grants = grants }
 }
 
 /// The params of `packages.setEnabled`.
@@ -6084,6 +6182,10 @@ public enum ProtocolTypes {
         "models.images": Empty.self,
         "models.list": ModelsListParams.self,
         "models.onDevice": Empty.self,
+        "outside.enable": OutsideEnableParams.self,
+        "outside.grants.revoke": OutsideGrantsRevokeParams.self,
+        "outside.grants.update": OutsideGrantsUpdateParams.self,
+        "outside.status": Empty.self,
         "packages.install": PackageParams.self,
         "packages.list": Empty.self,
         "packages.preview": PackageParams.self,
@@ -6314,6 +6416,10 @@ public enum ProtocolTypes {
         "models.images": ModelsImagesResult.self,
         "models.list": ModelsListResult.self,
         "models.onDevice": OnDeviceStatus.self,
+        "outside.enable": OutsideStatus.self,
+        "outside.grants.revoke": Empty.self,
+        "outside.grants.update": OutsideGrant.self,
+        "outside.status": OutsideStatus.self,
         "packages.install": Empty.self,
         "packages.list": PackagesResult.self,
         "packages.preview": PackagePreview.self,
@@ -6438,6 +6544,7 @@ public enum ProtocolTypes {
     ]
     /// What each request from the engine to the app carries.
     public static let reverseParams: [String: any (Codable & Sendable).Type] = [
+        "app.consent": AppConsentParams.self,
         "app.tool": AppToolParams.self,
         "secrets.delete": SecretsDeleteParams.self,
         "secrets.get": SecretsGetParams.self,
@@ -6445,6 +6552,7 @@ public enum ProtocolTypes {
     ]
     /// What the app answers each request from the engine with.
     public static let reverseResults: [String: any (Codable & Sendable).Type] = [
+        "app.consent": AppConsentResult.self,
         "app.tool": AppToolResult.self,
         "secrets.delete": Empty.self,
         "secrets.get": SecretsGetResult.self,

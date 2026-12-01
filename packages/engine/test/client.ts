@@ -12,6 +12,8 @@ export class TestClient {
 	secrets: Record<string, string> = {};
 	/** Answers `app.tool` like the Mac app (when the client said it serves it in engine.hello). */
 	appTool?: (params: any) => any;
+	/** Answers `app.consent` like the Mac app's sheet (outside agents, docs/spec/41). */
+	appConsent?: (params: any) => any;
 
 	private constructor(private readonly socket: Socket) {
 		socket.setEncoding("utf8");
@@ -74,6 +76,10 @@ export class TestClient {
 		} else if (m.method === "secrets.delete") {
 			delete this.secrets[m.params.name];
 			this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: m.id, result: {} })}\n`);
+		} else if (m.method === "app.consent") {
+			Promise.resolve()
+				.then(() => (this.appConsent ? this.appConsent(m.params) : { decision: "deny" }))
+				.then((result) => this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: m.id, result })}\n`));
 		} else if (m.method === "app.tool") {
 			// The handler may answer later (a promise), as a page load does.
 			Promise.resolve()

@@ -325,6 +325,11 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    loopback server on 47321, OAuth 2.1 (metadata, dynamic registration, PKCE, authorize, token, refresh; tokens
    hashed in `outside.db`), consent through the reverse request `app.consent` and a sheet in the Mac app, grants,
    the read tools of §4.1, and Settings › Outside agents (switch, address, Copy setup, grants, Revoke).
+   *Built 2026-12-01 (engine and app):* `engine/src/outside/` (`server.ts` OAuth and MCP, `store.ts` grants and hashed
+   tokens in `outside.db`, `tools.ts` the read tools, `index.ts` on/off and consent); the authorize page polls while
+   you answer on the app's sheet; clients may also be known by a client ID metadata document's URL (how pi can
+   connect). `recall_memory` and `list_agents` wait for MS2. The page under Settings › System waits for spec 45's
+   new sidebar to land; `OutsideAgentsPane` is ready for it. Trying `claude mcp login` for real is in the user's block.
 6. **MS1:** `start`, `send`, `wait`, `stop` with attempts; Supervised capped at Ask; `startedBy` on conversations
    (sidebar line, banner, Needs you); budgets; the child refusal (`PIOPIO_ENGINE_CHILD`); rate limits.
 7. **MS2:** `ask_agent`, `recall_memory`, `list_agents` outside; `piopio mcp` (stdio, in cli.ts); Claude Desktop's

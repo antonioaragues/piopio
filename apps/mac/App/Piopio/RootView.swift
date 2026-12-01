@@ -132,6 +132,7 @@ struct RootView: View {
             if let id = note.object as? String { itemRaw = SidebarItem.session(id).raw }
         }
         .modifier(StartSheets(engine: engine, item: itemBinding, continuing: $continuing))
+        .modifier(OutsideConsentSheets(engine: engine))
         .onReceive(NotificationCenter.default.publisher(for: .selectThread)) { note in
             guard let id = note.object as? String else { return }
             itemRaw = (engine.item(for: id) ?? .chat(id)).raw

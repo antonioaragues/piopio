@@ -32,6 +32,8 @@ import { Packages } from "./packages.js";
 import { MemoryProviders } from "./memory.js";
 import { AgentFiles } from "./agent-files.js";
 import { DEFAULT_HOOKS_PORT, Hooks } from "./hooks.js";
+import { Outside } from "./outside/index.js";
+import { isCodingAgent } from "./coding-agents.js";
 import type { SpendRange } from "@piopio/protocol";
 
 import { AppServices } from "./app-services.js";
@@ -70,6 +72,10 @@ export type EngineOptions = {
 	agentLearn?: Sessions["agentLearn"];
 	/** The webhook triggers' port (0: any free one, tests); default PIOPIO_HOOKS_PORT or 47615. */
 	hooksPort?: number;
+	/** Outside agents' MCP port (0: any free one, tests); default PIOPIO_OUTSIDE_PORT or 47321 (docs/spec/41 PM9). */
+	outsidePort?: number;
+	/** Tests: how client ID metadata documents are fetched. */
+	outsideFetch?: typeof fetch;
 	/** Let web_fetch read localhost (tests). */
 	allowPrivateFetch?: boolean;
 	/** Where connected apps sign in and call their APIs (tests point them at a fake server). */
@@ -110,6 +116,8 @@ export class Engine {
 	readonly chatResources: ChatResources;
 	readonly memory: MemoryProviders;
 	readonly hooks: Hooks;
+	/** Outside agents (docs/spec/41): Piopio as an MCP server, off until you turn it on. */
+	readonly outside: Outside;
 	readonly telegram: TelegramChannels;
 	readonly watchers: AgentWatchers;
 	readonly work: WorkRunner;
@@ -435,6 +443,17 @@ export class Engine {
 		// Webhook automations: `/hooks/a/<id>/…`, or an address one had before (an agent's trigger, a project's routine).
 		this.hooks = new Hooks(join(options.paths.home, "hooks.key"), (first, second, body, delivery) => this.automations.fireHook(first, second, body, delivery), this.log);
 		this.sessions.hookUrl = (agent, trigger) => this.hooks.url(agent, trigger);
+		this.outside = new Outside(
+			options.paths.home,
+			{
+				version: ENGINE_VERSION,
+				projects: () => this.projects.list().filter((p) => p.missing !== true).map((p) => ({ id: p.id, name: p.name, path: p.path, approvalMode: p.approvalMode })),
+				view: (allows) => this.sessions.outsideView(allows),
+				models: async () => (await this.hub.listModels().catch(() => [])).map((m) => ({ provider: m.provider, id: m.id, name: m.name, agent: isCodingAgent(m.provider) })),
+				appOpen: () => this.outside.appOpen,
+			},
+			{ ...(options.outsidePort !== undefined ? { port: options.outsidePort } : {}), ...(options.outsideFetch ? { fetch: options.outsideFetch } : {}), log: this.log },
+		);
 		this.sessions.policy = {
 			networkFor: (cwd) => this.projects.networkFor(cwd),
 			projectFor: (cwd) => this.projects.projectFor(cwd),
@@ -476,6 +495,8 @@ export class Engine {
 		this.sessions.watchPiSessions(folders);
 		// Agents: webhook triggers, then every agent's schedules (they run with the app closed).
 		await this.hooks.listen(this.options.hooksPort ?? (Number(process.env.PIOPIO_HOOKS_PORT) || DEFAULT_HOOKS_PORT)).catch((error) => this.log(`Webhook triggers are off: ${(error as Error).message}`));
+		// Outside agents, when they were on (docs/spec/41 PM1).
+		await this.outside.start();
 		// Automations' clock: what was due while the engine was off runs once (docs/spec/27 AU9).
 		this.automations.start();
 		// After a sleep: automations and agents' own sleeps due meanwhile run now (not as late as it slept), the time asleep doesn't count as
@@ -614,6 +635,7 @@ export class Engine {
 		this.subscriptions.clear();
 		await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
 		await this.hooks.close();
+		await this.outside.close();
 		await this.sessions.closeAll();
 		await this.connectors.close();
 		this.inputReceipts.close();
@@ -641,6 +663,7 @@ export class Engine {
 		const owned = new Set<string>();
 		let unregisterSecrets: (() => void) | undefined;
 		let unregisterTools: (() => void) | undefined;
+		let unregisterConsent: (() => void) | undefined;
 
 		const conn: RpcConnection = new RpcConnection(holder.stream, async (method, params): Promise<unknown> => {
 			if (!(method in methods)) throw new MethodNotFound(`Unknown method ${method}`);
@@ -676,6 +699,14 @@ export class Engine {
 						{ browser: p.services.includes("browser"), visuals: p.services.includes("visuals") },
 					);
 				}
+				// The Mac app asks you when a client wants to use Piopio from outside (docs/spec/41 §6.1).
+				if (p.services?.includes("app.consent")) {
+					unregisterConsent = this.outside.addConsenter(async (request) => {
+						const res = await conn.request("app.consent", request, 5 * 60_000);
+						if (!Value.Check(reverseMethods["app.consent"].result, res)) throw new Error("The app's answer wasn't understood.");
+						return res;
+					});
+				}
 				return this.hello();
 			}
 			if (!authed) throw new EngineError("AUTH", "Call engine.hello first.");
@@ -693,6 +724,7 @@ export class Engine {
 			this.appOpens.delete(conn);
 			unregisterSecrets?.();
 			unregisterTools?.();
+			unregisterConsent?.();
 			for (const id of owned) {
 				this.subscriptions.get(id)?.();
 				this.subscriptions.delete(id);

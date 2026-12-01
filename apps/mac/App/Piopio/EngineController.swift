@@ -352,7 +352,17 @@ final class EngineController {
         guard FileManager.default.fileExists(atPath: socket.path) else { return nil }
         let client = EngineClient(socketPath: socket.path)
         let scripted = faux, temporarySecrets = scriptedSecrets
-        await client.setReverseHandler { method, params in
+        await client.setReverseHandler { [weak self] method, params in
+            // A client wants to use Piopio from outside (docs/spec/41 §6.1): you answer on a sheet.
+            if method == "app.consent" {
+                let result: AppConsentResult
+                if let data = try? JSONEncoder().encode(params), let request = try? JSONDecoder().decode(AppConsentParams.self, from: data) {
+                    result = await self?.askOutside(request) ?? AppConsentResult(decision: .deny)
+                } else {
+                    result = AppConsentResult(decision: .deny)
+                }
+                return try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(result))
+            }
             // Apple app tools for agents (06-agents §4.1), run with this app's permissions.
             // The browser's tools for conversations and Build sessions (docs/spec/22).
             if method == "app.tool", params["groups"]?.arrayValue?.contains(where: { $0.stringValue == "browser" }) == true {
@@ -379,7 +389,7 @@ final class EngineController {
         }
         let hello: HelloResult
         do {
-            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals"])
+            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals", "app.consent"])
         } catch {
             await client.close()
             return nil
@@ -1339,6 +1349,44 @@ final class EngineController {
 
     /// Engine-wide settings (Settings › Chat, MCP in Chat).
     private(set) var settings: EngineSettings?
+
+    // MARK: Outside agents (docs/spec/41)
+
+    /// Clients waiting for your answer, oldest first; the sheet shows the first.
+    var outsideConsents: [OutsideConsentRequest] = []
+    @ObservationIgnored private var outsideAnswers: [UUID: CheckedContinuation<AppConsentResult, Never>] = [:]
+
+    /// Asks you on a sheet, bringing Piopio forward: you just connected the client from another app.
+    func askOutside(_ params: AppConsentParams) async -> AppConsentResult {
+        await withCheckedContinuation { continuation in
+            let request = OutsideConsentRequest(params: params)
+            outsideAnswers[request.id] = continuation
+            outsideConsents.append(request)
+            NSApp.activate()
+            NSApp.requestUserAttention(.criticalRequest)
+        }
+    }
+
+    func answerOutside(_ id: UUID, _ result: AppConsentResult) {
+        outsideConsents.removeAll { $0.id == id }
+        outsideAnswers.removeValue(forKey: id)?.resume(returning: result)
+    }
+
+    func outsideStatus() async -> OutsideStatus? {
+        try? await client?.call("outside.status", Empty(), as: OutsideStatus.self)
+    }
+
+    func enableOutside(_ enabled: Bool) async -> OutsideStatus? {
+        try? await client?.call("outside.enable", OutsideEnableParams(enabled: enabled), as: OutsideStatus.self)
+    }
+
+    func updateOutsideGrant(_ id: String, _ scope: OutsideScope) async -> OutsideGrant? {
+        try? await client?.call("outside.grants.update", OutsideGrantsUpdateParams(id: id, scope: scope), as: OutsideGrant.self)
+    }
+
+    func revokeOutsideGrant(_ id: String) async {
+        _ = try? await client?.call("outside.grants.revoke", OutsideGrantsRevokeParams(id: id), as: Empty.self)
+    }
 
     func loadSettings() async {
         settings = try? await client?.call("settings.get", Empty(), as: EngineSettings.self)

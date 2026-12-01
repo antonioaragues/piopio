@@ -38,6 +38,7 @@ import { secretsHandlers } from "./secrets.js";
 import { providersHandlers } from "./providers.js";
 import { connectorsHandlers } from "./connectors.js";
 import { endpointsHandlers } from "./endpoints.js";
+import { outsideHandlers } from "./outside.js";
 
 export function handlersFor(engine: Engine): AllHandlers {
 	return {
@@ -73,5 +74,6 @@ export function handlersFor(engine: Engine): AllHandlers {
 		...providersHandlers(engine),
 		...connectorsHandlers(engine),
 		...endpointsHandlers(engine),
+		...outsideHandlers(engine),
 	};
 }
