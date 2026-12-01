@@ -1,6 +1,7 @@
 # 23 — Computer use
 
-Status: draft, 2026-11-12; nothing here is built. It turns the spike in [11-computer-use.md](11-computer-use.md)
+Status: draft 2026-11-12; **decided by the user 2026-12-01: §2's CU1–CU8 and §10's four questions, all as proposed**;
+nothing here is built. It turns the spike in [11-computer-use.md](11-computer-use.md)
 (models, open-source projects, the accessibility-first recommendation) into a design. Companion to
 [22-browser.md](22-browser.md): websites go through the built-in browser, Mac apps through this. The shared plumbing
 (`app.tool`, images in tool results, the timeline, Stop) is in 22 §8 and isn't repeated here.
@@ -26,7 +27,7 @@ Piopio can see an app on your Mac and use it for you, one app at a time, with yo
 The whole model: **one app at a time, with a grant; beside you when it can, the pointer only when you say; it never
 touches secrets, system prompts or Piopio itself.**
 
-## 2. Decisions this takes (to confirm)
+## 2. Decisions (confirmed 2026-12-01, as proposed)
 
 | # | Decision | Alternative considered |
 |---|---|---|
@@ -199,11 +200,11 @@ If 22 hasn't shipped its W1 by then, U1 carries the shared protocol work.
   Drafted 2026-11-23 as [40-show-me-how.md](40-show-me-how.md): recorded steps, not video, become a skill.
 - Cross-app drags; several displays in full control; acting in your browsers through an extension instead of pixels.
 
-## 10. Questions for you
-1. **CU1:** attended only (proposed), or may an agent you trust use the real desktop while you're away?
-2. **CU6:** browsers see-only by default (proposed), or treated like any other app?
-3. **Full control:** keep it as a separate, later milestone (proposed), or is beside-you alone not worth shipping?
-4. **Pictures:** kept with the conversation by default (proposed), or not kept?
+## 10. Questions for you (answered 2026-12-01)
+1. **CU1:** attended only. Unattended work waits for a virtual Mac (§9).
+2. **CU6:** browsers are see-only by default; acting in one is a setting with a warning.
+3. **Full control:** a separate, later milestone (U3); beside you ships first.
+4. **Pictures:** kept with the conversation by default; 7 days or not kept are settings.
 
 ## 11. Not verified
 - Nothing was installed or run, as in the spike. In particular: how many everyday apps can be driven beside you
