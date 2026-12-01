@@ -296,6 +296,32 @@ come with MS4.
 Later, if asked for: conversations and NOTES.md as MCP resources, direct read tools per connector, and MCP Apps (25 V4)
 so a client can show Piopio's visuals.
 
+## 14. Build order (2026-12-01)
+
+Planned from a map of the code (2026-12-01). Each step is its own commit, checked with tests; real clients
+(`claude mcp login`, Claude Desktop) are tried in the user's next hands-on block.
+
+1. **The catalog's host** (31 A5): `collectTools` (claude-code-tools.ts) hosts pi extensions for coding agents but only
+   fires `before_agent_start` and `session_start`, once. It fires the turn's events too (`agent_start`, the user's
+   `message_start`, `before_agent_start` each turn), so turn caps reset and prompts stay current; each tool says which
+   way in serves it (conversation, outside, both).
+2. **CA12 on the conversation's way in:** `ask_agent` (consult.ts), `side_*` without `side_handoff` (it needs the
+   agent's own tool results), `automate` and its siblings behind a card you confirm, and a new read-only
+   `recall_memory` (About me, the project's NOTES.md), shared with step 5.
+3. **CA13:** the agent's own sandbox on (the Claude Agent SDK's `sandbox` option, Codex's sandbox through its ACP mode),
+   named in the toolbar; checkpoints before and after each turn of a coding agent (CheckpointStore), shown and
+   restorable as Build's are.
+4. **CA14:** a `task` to Claude Code or Codex is a side conversation on that agent's runtime, waited for as Piopio's
+   own tasks are; `external-agents.ts` goes (its helpers move to coding-agents.ts).
+5. **MS0:** `engine/src/outside/` (the name `outside` is taken by extensions' `outsideText`; this is MCP's): the
+   loopback server on 47321, OAuth 2.1 (metadata, dynamic registration, PKCE, authorize, token, refresh; tokens
+   hashed in `outside.db`), consent through the reverse request `app.consent` and a sheet in the Mac app, grants,
+   the read tools of §4.1, and Settings › Outside agents (switch, address, Copy setup, grants, Revoke).
+6. **MS1:** `start`, `send`, `wait`, `stop` with attempts; Supervised capped at Ask; `startedBy` on conversations
+   (sidebar line, banner, Needs you); budgets; the child refusal (`PIOPIO_ENGINE_CHILD`); rate limits.
+7. **MS2:** `ask_agent`, `recall_memory`, `list_agents` outside; `piopio mcp` (stdio, in cli.ts); Claude Desktop's
+   setup; the `piopio_handoff` prompt; each grant's activity.
+
 ## 13. Not verified
 
 - That Claude Code's and Codex's `mcp login` work against an authorization server on `127.0.0.1` with a loopback
