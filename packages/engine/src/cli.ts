@@ -5,6 +5,12 @@
  * models, and shows up in the app afterwards like any other conversation. The first command of spec 41's CLI (MS4).
  *
  *   piopio ask "<prompt>" [--cwd <folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]
+ *   piopio mcp [--name "<client>"]
+ *
+ * `piopio mcp` is Piopio as an MCP server over stdio (spec 41 MS2), for clients that start a command (Claude Desktop,
+ * some editors): it asks the engine for a token for its own grant, named after `--name` (you approve it on Piopio's
+ * sheet the first time), and passes MCP between stdio and the engine's loopback server. It refuses to run under a
+ * process Piopio started (PIOPIO_ENGINE_CHILD): those agents already have Piopio's tools.
  *
  * - A Build conversation in `--cwd` (the current folder by default), in `--mode` (else the folder's own), on `--model`
  *   (else the default). Its progress goes to stderr, its answer to stdout, and the exit code says how it ended:
@@ -20,6 +26,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
+import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Server as McpServer } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { CallToolRequestSchema, GetPromptRequestSchema, ListPromptsRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { enginePaths } from "./paths.js";
 
 type Ref = { kind: string; id: string };
@@ -27,7 +39,7 @@ type Prompt = { id: string; kind: string; title: string; detail?: string; reason
 type Item = { kind: string; id?: string; tool?: string; status?: string; args?: Record<string, unknown>; parts?: { type: string; text?: string }[]; error?: string };
 type Events = { subscriptionId: string; events: { type: string; item?: Item; state?: { status: string; prompts?: Prompt[] } }[] };
 
-const USAGE = `Usage: piopio ask "<prompt>" [--cwd <folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]`;
+const USAGE = `Usage: piopio ask "<prompt>" [--cwd <folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]\n       piopio mcp [--name "<client>"]`;
 const MODES: Record<string, string> = { "read-only": "read_only", ask: "ask", "auto-edit": "auto_edit", "full-auto": "full_auto" };
 
 /** Nobody is there to approve: what the model hears when a call needs the user. */
@@ -219,7 +231,64 @@ export async function ask(options: AskOptions, io: { out: (s: string) => void; e
 	}
 }
 
+/** `piopio mcp`: the exit code once stdin closes. `transport` is stdio but in tests. */
+export async function mcp(name: string, io: { err: (s: string) => void; home?: string; transport?: Transport } = { err: (s) => process.stderr.write(s) }): Promise<number> {
+	const say = (line: string) => io.err(`${line}\n`);
+	if (process.env.PIOPIO_ENGINE_CHILD) {
+		say("piopio mcp: this runs inside Piopio, whose agents already have Piopio's tools.");
+		return 2;
+	}
+	const token = async () => {
+		const client = await engine(enginePaths(io.home), say, io.home === undefined);
+		try {
+			return await client.call<{ url: string; token: string }>("outside.local", { client: name });
+		} finally {
+			client.close();
+		}
+	};
+	const connect = async () => {
+		const { url, token: bearer } = await token();
+		const remote = new McpClient({ name: `piopio mcp (${name})`, version: "1.0.0" });
+		await remote.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: `Bearer ${bearer}` } } }));
+		return remote;
+	};
+	let remote: McpClient;
+	try {
+		remote = await connect();
+	} catch (error) {
+		say(`piopio mcp: ${(error as Error).message}`);
+		return 3;
+	}
+	/** A token lasts an hour, and the engine may restart: one more try with a fresh one. */
+	const forward = async <T>(call: (c: McpClient) => Promise<T>): Promise<T> => {
+		try {
+			return await call(remote);
+		} catch {
+			await remote.close().catch(() => undefined);
+			remote = await connect();
+			return call(remote);
+		}
+	};
+	const server = new McpServer({ name: "piopio", version: "1.0.0" }, { capabilities: { tools: {}, prompts: {} }, ...(remote.getInstructions() ? { instructions: remote.getInstructions()! } : {}) });
+	server.setRequestHandler(ListToolsRequestSchema, () => forward((c) => c.listTools()));
+	server.setRequestHandler(CallToolRequestSchema, (request) => forward((c) => c.callTool(request.params)) as never);
+	server.setRequestHandler(ListPromptsRequestSchema, () => forward((c) => c.listPrompts()));
+	server.setRequestHandler(GetPromptRequestSchema, (request) => forward((c) => c.getPrompt(request.params)));
+	const transport = io.transport ?? new StdioServerTransport();
+	const closed = new Promise<number>((resolve) => {
+		server.onclose = () => resolve(0);
+	});
+	await server.connect(transport);
+	const code = await closed;
+	await remote.close().catch(() => undefined);
+	return code;
+}
+
 if (process.argv[1] && import.meta.url === new URL(`file://${realpathSync(process.argv[1])}`).href) {
+	if (process.argv[2] === "mcp") {
+		const at = process.argv.indexOf("--name");
+		process.exit(await mcp(at > 0 ? (process.argv[at + 1] ?? "") : "A local MCP client"));
+	}
 	const parsed = parseArgs(process.argv.slice(2));
 	if ("error" in parsed) {
 		process.stderr.write(`${parsed.error}\n`);

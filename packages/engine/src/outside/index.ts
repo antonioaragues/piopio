@@ -85,6 +85,15 @@ export class Outside {
 		return this.store.info(g);
 	}
 
+	activity(id: string) {
+		if (!this.store.find(id)) throw new EngineError("NOT_FOUND", "That client's access is gone.");
+		return this.store.activity(id);
+	}
+
+	local(client: string) {
+		return this.server.local(client.trim().slice(0, 80) || "A local MCP client");
+	}
+
 	async revoke(id: string): Promise<void> {
 		if (!this.store.revoke(id)) throw new EngineError("NOT_FOUND", "That client's access is gone.");
 		await this.server.dropGrant(id);

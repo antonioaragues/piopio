@@ -1384,6 +1384,10 @@ final class EngineController {
         try? await client?.call("outside.grants.update", OutsideGrantsUpdateParams(id: id, scope: scope), as: OutsideGrant.self)
     }
 
+    func outsideActivity(_ id: String) async -> [OutsideCall] {
+        (try? await client?.call("outside.grants.activity", OutsideGrantsActivityParams(id: id), as: OutsideGrantsActivityResult.self))?.calls ?? []
+    }
+
     func revokeOutsideGrant(_ id: String) async {
         _ = try? await client?.call("outside.grants.revoke", OutsideGrantsRevokeParams(id: id), as: Empty.self)
     }

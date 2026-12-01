@@ -16,10 +16,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Server as McpServer } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { CallToolRequestSchema, isInitializeRequest, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, GetPromptRequestSchema, isInitializeRequest, ListPromptsRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { OutsideAccess, OutsideScope } from "@piopio/protocol";
 import type { OutsideClient, OutsideStore, StoredGrant } from "./store.js";
-import { OutsideRefusal, readTools, type OutsideHost, type OutsideProject } from "./tools.js";
+import { EngineError } from "../models.js";
+import { agentAndMemoryTools, OutsideRefusal, readTools, type OutsideHost, type OutsideProject } from "./tools.js";
 import { WORK_TOOLS, workTools, type Attempts, type OutsideWorkHost } from "./work.js";
 
 export const DEFAULT_OUTSIDE_PORT = 47321;
@@ -31,7 +32,7 @@ const BAD_TOKENS_PER_MINUTE = 20;
 /** Tool calls a grant may make in a minute (41 §8). */
 export const CALLS_PER_MINUTE = 60;
 
-export type Consent = (request: { client: string; redirect: string; requested: OutsideAccess; projects: { id: string; name: string }[] }) => Promise<{ decision: "allow" | "deny"; scope?: OutsideScope }>;
+export type Consent = (request: { client: string; redirect: string; requested: OutsideAccess; projects: { id: string; name: string }[]; agents?: { id: string; name: string }[] }) => Promise<{ decision: "allow" | "deny"; scope?: OutsideScope }>;
 
 type Pending = { client: OutsideClient; redirectUri: string; challenge: string; state?: string; location?: string; problem?: string; expires: number };
 type Code = { grantId: string; clientId: string; redirectUri: string; challenge: string; expires: number };
@@ -228,10 +229,14 @@ export class OutsideServer {
 		page(res, 200, "Approve in Piopio", `${escape(client.name)} wants to use Piopio. Answer in the Piopio app; this page goes on by itself.`, id);
 	}
 
+	/** What the sheet offers: your projects and agents. */
+	private offer() {
+		return { projects: this.host.projects().map((p: OutsideProject) => ({ id: p.id, name: p.name })), agents: (this.host.agents?.() ?? []).map((a) => ({ id: a.id, name: a.name })) };
+	}
+
 	private async ask(consent: Consent, pending: Pending, back: (params: Record<string, string>) => string): Promise<void> {
-		const projects = this.host.projects().map((p: OutsideProject) => ({ id: p.id, name: p.name }));
 		try {
-			const answer = await Promise.race([consent({ client: pending.client.name, redirect: redirectLabel(pending.redirectUri), requested: "supervised", projects }), new Promise<never>((_, reject) => setTimeout(() => reject(new Error("No answer in time.")), CONSENT_MS).unref())]);
+			const answer = await Promise.race([consent({ client: pending.client.name, redirect: redirectLabel(pending.redirectUri), requested: "supervised", ...this.offer() }), new Promise<never>((_, reject) => setTimeout(() => reject(new Error("No answer in time.")), CONSENT_MS).unref())]);
 			if (answer.decision !== "allow" || !answer.scope) {
 				pending.location = back({ error: "access_denied", error_description: "The user didn't allow it in Piopio." });
 				return;
@@ -278,6 +283,25 @@ export class OutsideServer {
 			return json(res, 200, this.tokens(grant.id), noStore);
 		}
 		json(res, 400, { error: "unsupported_grant_type" }, noStore);
+	}
+
+	/**
+	 * `piopio mcp` (41 §6.1): the command reaches the engine's socket, so it asks for its token there, for a grant of its
+	 * own named after its client; the first time (or once it expired) you approve it on the sheet.
+	 */
+	async local(client: string): Promise<{ url: string; token: string }> {
+		if (!this.server) throw new EngineError("INVALID", "Outside agents are off. Turn them on in Piopio's Settings › Outside agents.");
+		const clientId = `local:${client}`;
+		let grant = this.store.grants().find((g) => g.clientId === clientId && !this.store.expired(g));
+		if (!grant) {
+			const consent = this.consent();
+			if (!consent) throw new EngineError("INVALID", `Open Piopio to approve ${client}, then start it again.`);
+			const answer = await consent({ client, redirect: "this Mac (piopio mcp)", requested: "supervised", ...this.offer() });
+			if (answer.decision !== "allow" || !answer.scope) throw new EngineError("AUTH", "The user didn't allow it in Piopio.");
+			grant = this.store.grant(clientId, client, answer.scope);
+		}
+		this.store.used(grant.id);
+		return { url: this.url, token: this.store.issue(grant.id).access };
 	}
 
 	private tokens(grantId: string) {
@@ -332,8 +356,25 @@ export class OutsideServer {
 		};
 		const attempts = this.attempts.get(grant.id) ?? new Map();
 		this.attempts.set(grant.id, attempts);
-		const tools = [...readTools(this.host, current), ...(this.options.work ? workTools(this.host, this.options.work, current, attempts) : [])];
-		const server = new McpServer({ name: "piopio", version: this.host.version }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+		const tools = [...readTools(this.host, current), ...(this.options.work ? workTools(this.host, this.options.work, current, attempts) : []), ...agentAndMemoryTools(this.host, current)];
+		const server = new McpServer({ name: "piopio", version: this.host.version }, { capabilities: { tools: {}, prompts: {} }, instructions: INSTRUCTIONS });
+		// A command for clients that show MCP prompts as commands (41 §4.5).
+		server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+			prompts: [{ name: "piopio_handoff", description: "Hand a task to Piopio in a project and wait for the result", arguments: [{ name: "task", description: "What Piopio should do", required: true }, { name: "project", description: "The project's name", required: false }] }],
+		}));
+		server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+			if (request.params.name !== "piopio_handoff") throw new Error(`No prompt ${request.params.name}.`);
+			const task = request.params.arguments?.task ?? "";
+			const project = request.params.arguments?.project;
+			return {
+				messages: [
+					{
+						role: "user" as const,
+						content: { type: "text" as const, text: `Hand this task to Piopio${project ? ` in the ${project} project` : ""} and wait for the result: call start with it${project ? " and the project" : ""}, then wait until it's done (call wait again while it says working). If wait says needs_you, tell me to look at Piopio, then wait again. When it's done, give me its answer.\n\nThe task: ${task}` },
+					},
+				],
+			};
+		});
 		// Read only lists the read tools; the work tools still refuse it if a level changes under an open session.
 		const listed = () => (current().scope.access === "read_only" ? tools.filter((t) => !WORK_TOOLS.includes(t.name)) : tools);
 		server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listed().map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) }));
@@ -346,9 +387,13 @@ export class OutsideServer {
 				const calls = this.calls.get(grant.id);
 				if (calls?.minute === minute && calls.count >= CALLS_PER_MINUTE) throw new OutsideRefusal(`BUSY: more than ${CALLS_PER_MINUTE} calls this minute. Try again in a minute.`);
 				this.calls.set(grant.id, calls?.minute === minute ? { minute, count: calls.count + 1 } : { minute, count: 1 });
-				const result = await tool.run((request.params.arguments ?? {}) as Record<string, unknown>);
+				const args = (request.params.arguments ?? {}) as Record<string, unknown>;
+				const result = await tool.run(args);
+				const conversation = typeof args.conversation_id === "string" ? args.conversation_id : typeof args.id === "string" && tool.name === "read_conversation" ? args.id : (result as { conversation_id?: string }).conversation_id;
+				this.store.called(grant.id, tool.name, conversation);
 				return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
 			} catch (error) {
+				this.store.called(grant.id, tool.name, undefined, true);
 				return { content: [{ type: "text" as const, text: (error as Error).message }], isError: true };
 			}
 		});

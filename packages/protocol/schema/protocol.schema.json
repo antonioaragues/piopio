@@ -24,6 +24,7 @@
 			"github.repos",
 			"mcp.probe",
 			"memory.export",
+			"outside.local",
 			"packages.install",
 			"packages.preview",
 			"packages.update",
@@ -40037,6 +40038,12 @@
 									},
 									"budgetUsd": {
 										"type": "number"
+									},
+									"agents": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									}
 								},
 								"title": "OutsideScope"
@@ -40162,6 +40169,12 @@
 									},
 									"budgetUsd": {
 										"type": "number"
+									},
+									"agents": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									}
 								},
 								"title": "OutsideScope"
@@ -40251,6 +40264,12 @@
 						},
 						"budgetUsd": {
 							"type": "number"
+						},
+						"agents": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
 						}
 					},
 					"title": "OutsideScope"
@@ -40330,6 +40349,12 @@
 						},
 						"budgetUsd": {
 							"type": "number"
+						},
+						"agents": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
 						}
 					},
 					"title": "OutsideScope"
@@ -40363,6 +40388,76 @@
 		"outside.grants.revoke.result": {
 			"type": "object",
 			"properties": {}
+		},
+		"outside.grants.activity.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"outside.grants.activity.result": {
+			"type": "object",
+			"required": [
+				"calls"
+			],
+			"properties": {
+				"calls": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"at",
+							"tool"
+						],
+						"properties": {
+							"at": {
+								"type": "string"
+							},
+							"tool": {
+								"type": "string"
+							},
+							"conversation": {
+								"type": "string"
+							},
+							"error": {
+								"type": "boolean"
+							}
+						},
+						"title": "OutsideCall"
+					}
+				}
+			}
+		},
+		"outside.local.params": {
+			"type": "object",
+			"required": [
+				"client"
+			],
+			"properties": {
+				"client": {
+					"type": "string"
+				}
+			}
+		},
+		"outside.local.result": {
+			"type": "object",
+			"required": [
+				"url",
+				"token"
+			],
+			"properties": {
+				"url": {
+					"type": "string"
+				},
+				"token": {
+					"type": "string"
+				}
+			}
 		},
 		"browser.sites.params": {
 			"type": "object",
@@ -53626,6 +53721,24 @@
 							}
 						}
 					}
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						}
+					}
 				}
 			}
 		},
@@ -53703,6 +53816,12 @@
 						},
 						"budgetUsd": {
 							"type": "number"
+						},
+						"agents": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
 						}
 					},
 					"title": "OutsideScope"

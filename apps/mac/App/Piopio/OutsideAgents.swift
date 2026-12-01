@@ -51,6 +51,7 @@ struct OutsideConsentSheet: View {
     @State private var loose = false
     @State private var aboutMe = false
     @State private var notes = false
+    @State private var agents: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -88,12 +89,20 @@ struct OutsideConsentSheet: View {
                 Toggle("About me", isOn: $aboutMe)
                 Toggle("Projects' notes (NOTES.md)", isOn: $notes)
             }
+            if let offered = request.params.agents, !offered.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Agents it may ask").font(.system(size: 13, weight: .semibold))
+                    ForEach(offered) { a in
+                        Toggle(a.name, isOn: Binding(get: { agents.contains(a.id) }, set: { if $0 { agents.insert(a.id) } else { agents.remove(a.id) } }))
+                    }
+                }
+            }
             HStack {
                 Spacer()
                 Button("Don't Allow") { answer(AppConsentResult(decision: .deny)) }
                     .keyboardShortcut(.cancelAction)
                 Button("Allow") {
-                    answer(AppConsentResult(decision: .allow, scope: OutsideScope(access: access, allProjects: allProjects, projects: allProjects ? [] : Array(projects), loose: loose, memory: .init(aboutMe: aboutMe, notes: notes))))
+                    answer(AppConsentResult(decision: .allow, scope: OutsideScope(access: access, allProjects: allProjects, projects: allProjects ? [] : Array(projects), loose: loose, memory: .init(aboutMe: aboutMe, notes: notes), agents: Array(agents))))
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!allProjects && projects.isEmpty && !loose)
@@ -114,6 +123,8 @@ struct OutsideAgentsPane: View {
     let engine: EngineController
     @State private var status: OutsideStatus?
     @State private var copied: String?
+    @State private var activity: OutsideGrant?
+    @State private var commandInstalled = CommandLineTool.installed
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -128,7 +139,20 @@ struct OutsideAgentsPane: View {
                 CardTitle("Set up a client")
                 ListCard {
                     setup("Claude Code", "claude mcp add --transport http piopio \(url)")
-                    setup("Codex", "codex mcp add piopio --url \(url)", last: true)
+                    setup("Codex", "codex mcp add piopio --url \(url)")
+                    // Clients that start a command (41 §6.1): `piopio mcp`, which needs the command on this Mac.
+                    if commandInstalled {
+                        setup("Claude Desktop, Cursor", #""piopio": { "command": "\#(CommandLineTool.link.path)", "args": ["mcp", "--name", "Claude Desktop"] }"#, last: true)
+                    } else {
+                        SettingRow(title: "Claude Desktop, Cursor", subtitle: "They start a command: piopio mcp. Install the piopio command first", last: true) {
+                            Button("Install") {
+                                try? CommandLineTool.install()
+                                commandInstalled = CommandLineTool.installed
+                            }
+                            .buttonStyle(PillStyle(compact: true))
+                            .disabled(CommandLineTool.source == nil)
+                        }
+                    }
                 }
                 .padding(.bottom, 22)
             }
@@ -140,7 +164,7 @@ struct OutsideAgentsPane: View {
                             Task { _ = await engine.updateOutsideGrant(grant.id, scope); await load() }
                         }, revoke: {
                             Task { await engine.revokeOutsideGrant(grant.id); await load() }
-                        })
+                        }, showActivity: { activity = grant })
                     }
                 } else {
                     SettingRow(title: "No one yet", subtitle: "A client you approve shows here, with its access", last: true) { EmptyView() }
@@ -149,6 +173,7 @@ struct OutsideAgentsPane: View {
         }
         .task(id: engine.status) { await load() }
         .task(id: engine.outsideConsents.count) { await load() }
+        .sheet(item: $activity) { grant in OutsideActivitySheet(engine: engine, grant: grant) { activity = nil } }
     }
 
     private var subtitle: String {
@@ -178,6 +203,7 @@ private struct GrantRow: View {
     let last: Bool
     let change: (OutsideScope) -> Void
     let revoke: () -> Void
+    let showActivity: () -> Void
 
     var body: some View {
         SettingRow(title: grant.client, subtitle: line, subtitleColor: grant.expired ? .dsRed : .dsFg3, last: last) {
@@ -192,6 +218,11 @@ private struct GrantRow: View {
                     }
                 }
                 Divider()
+                Toggle("Conversations without a project", isOn: Binding(get: { grant.scope.loose }, set: { v in var s = grant.scope; s.loose = v; change(s) }))
+                Toggle("Reads About me", isOn: Binding(get: { grant.scope.memory.aboutMe }, set: { v in var s = grant.scope; s.memory.aboutMe = v; change(s) }))
+                Toggle("Reads projects' notes", isOn: Binding(get: { grant.scope.memory.notes }, set: { v in var s = grant.scope; s.memory.notes = v; change(s) }))
+                Divider()
+                Button("Activity…", action: showActivity)
                 Button("Revoke", role: .destructive, action: revoke)
             } label: {
                 Text(grant.scope.access.title).font(.system(size: 12, weight: .medium))
@@ -223,5 +254,42 @@ struct OutsideStartedBar: View {
         .padding(.horizontal, 20).padding(.vertical, 8)
         .background(Color.dsChip.opacity(0.5))
         .help("An outside agent started this conversation through Piopio. Write here to take over; its next message waits behind yours.")
+    }
+}
+
+/// A grant's last calls (41 §7): tool, when, which conversation.
+private struct OutsideActivitySheet: View {
+    let engine: EngineController
+    let grant: OutsideGrant
+    let close: () -> Void
+    @State private var calls: [OutsideCall]?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("\(grant.client) · Activity").font(.system(size: 15, weight: .semibold))
+            if let calls, !calls.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
+                            HStack(spacing: 8) {
+                                Text(call.tool).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(call.error == true ? Color.dsRed : Color.dsFg)
+                                if let id = call.conversation {
+                                    Button("Open") { openConversation(engine, id); close() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                                }
+                                Spacer()
+                                Text(ISODate.parse(call.at).map { $0.formatted(.relative(presentation: .named)) } ?? "").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 320)
+            } else {
+                Text(calls == nil ? "Loading…" : "No calls in the last 30 days.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            }
+            HStack { Spacer(); Button("Done", action: close).keyboardShortcut(.defaultAction) }
+        }
+        .padding(20)
+        .frame(width: 420)
+        .task { calls = await engine.outsideActivity(grant.id) }
     }
 }

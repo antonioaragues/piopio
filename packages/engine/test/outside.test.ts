@@ -14,6 +14,8 @@ import { enginePaths } from "../src/paths.js";
 import { redirectAllowed, sameRedirect } from "../src/outside/server.js";
 import { transcriptMarkdown } from "../src/outside/tools.js";
 import { Engine } from "../src/server.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { mcp as piopioMcp } from "../src/cli.js";
 import { TestClient } from "./client.js";
 
 type Ctx = { home: string; engine: Engine; client: TestClient };
@@ -118,7 +120,7 @@ test("an outside client signs in through the app's consent and reads only what i
 	expect(page.status).toBe(200);
 	expect(page.html).toContain("Approve in Piopio");
 	const back = await finish(base, wait!);
-	expect(asked).toEqual([{ client: "Claude Code", redirect: "localhost:51200", requested: "supervised", projects: expect.arrayContaining([{ id: work.id, name: work.name }]) }]);
+	expect(asked).toEqual([{ client: "Claude Code", redirect: "localhost:51200", requested: "supervised", projects: expect.arrayContaining([{ id: work.id, name: work.name }]), agents: [] }]);
 	expect(back.searchParams.get("state")).toBe("xyz");
 	const code = back.searchParams.get("code")!;
 	// A wrong verifier fails, and the code is used up with it.
@@ -133,7 +135,7 @@ test("an outside client signs in through the app's consent and reads only what i
 	const mcp = new Client({ name: "test", version: "1" });
 	await mcp.connect(new StreamableHTTPClientTransport(new URL(status.url), { requestInit: { headers: { authorization: `Bearer ${tokens.access_token}` } } }));
 	expect(mcp.getInstructions()).toContain("search_conversations");
-	expect((await mcp.listTools()).tools.map((t) => t.name)).toEqual(["capabilities", "list_projects", "list_conversations", "read_conversation", "search_conversations"]);
+	expect((await mcp.listTools()).tools.map((t) => t.name)).toEqual(["capabilities", "list_projects", "list_conversations", "read_conversation", "search_conversations", "list_agents", "ask_agent", "recall_memory"]);
 	const call = async (name: string, args: object = {}) => {
 		const r = (await mcp.callTool({ name, arguments: args as Record<string, unknown> })) as { content: { text: string }[]; isError?: boolean };
 		return { error: r.isError === true, text: r.content[0]!.text, json: () => JSON.parse(r.content[0]!.text) };
@@ -279,7 +281,8 @@ test("a client can be known by its metadata document's URL instead of registerin
 async function connected(a: Ctx, scope: object) {
 	const status = await a.client.call("outside.enable", { enabled: true });
 	const base = status.url.replace(/\/mcp$/, "");
-	a.client.appConsent = () => ({ decision: "allow", scope });
+	let last: { agents?: { name: string }[] } | undefined;
+	a.client.appConsent = (p) => ((last = p), { decision: "allow", scope });
 	const { registered, verifier, wait } = await signIn(base);
 	const code = (await finish(base, wait!)).searchParams.get("code")!;
 	const tokens = await (await fetch(`${base}/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: registered.client_id, redirect_uri: "http://localhost:51200/callback", code_verifier: verifier }) })).json();
@@ -290,7 +293,7 @@ async function connected(a: Ctx, scope: object) {
 		const text = r.content[0]!.text;
 		return { error: r.isError === true, text, json: () => JSON.parse(text) };
 	};
-	return { mcp, call, url: status.url, token: tokens.access_token as string };
+	return { mcp, call, url: status.url, token: tokens.access_token as string, offered: () => last };
 }
 
 const scope = (access: string, extra: object = {}) => ({ access, allProjects: true, projects: [], loose: false, memory: { aboutMe: false, notes: false }, ...extra });
@@ -354,4 +357,77 @@ test("Read only can't start; a spent budget refuses; a client Piopio itself runs
 	const b = { home, engine, client };
 	open.push(b);
 	await expect(connected(b, scope("supervised"))).rejects.toThrow();
+}, 90_000);
+
+// MS2 (41 §4.1, §4.5, §6.1): your agents, your memory, the handoff prompt, activity, and `piopio mcp`.
+
+test("a client asks an allowed agent, reads the memory it may, and its calls show as activity", async () => {
+	const a = await start();
+	const faux = { provider: "faux", id: "faux-1" };
+	const { ref: rita } = await a.client.call("agents.create", { name: "Rita", owner: "Antonio", instructions: "You know the calendar.", model: faux });
+	await a.client.call("agents.create", { name: "Bob", owner: "Antonio", instructions: "Private.", model: faux });
+	const work = await project(a, "work");
+	writeFileSync(join(work.path, "NOTES.md"), "- Launch on March 3\n- Price is 9 EUR\n");
+	const { call, mcp, offered } = await connected(a, scope("read_only", { agents: [rita.id], memory: { aboutMe: false, notes: true } }));
+	// The sheet offers your agents to pick from.
+	expect(offered()?.agents?.map((x: { name: string }) => x.name).sort()).toEqual(["Bob", "Rita"]);
+	expect((await call("list_agents")).json()).toEqual({ agents: [{ name: "Rita" }] });
+	const asked = (await call("ask_agent", { agent: "Rita", message: "What's on tomorrow?" })).json();
+	expect(asked.agent).toBe("Rita");
+	expect(asked.answer).toContain("Claude Code, an outside agent working for the user");
+	expect(asked.answer).toContain("What's on tomorrow?");
+	expect(await call("ask_agent", { agent: "Bob", message: "hi" })).toMatchObject({ error: true });
+	const memory = (await call("recall_memory", { project: work.name, about: "launch" })).json().memory;
+	expect(memory).toContain("March 3");
+	expect(memory).not.toContain("9 EUR");
+	expect((await call("recall_memory", { from: "about_me" })).json().memory).toContain("isn't shared");
+
+	// The handoff prompt, for clients that show prompts as commands.
+	const prompts = await mcp.listPrompts();
+	expect(prompts.prompts.map((p) => p.name)).toEqual(["piopio_handoff"]);
+	const prompt = await mcp.getPrompt({ name: "piopio_handoff", arguments: { task: "Run the tests", project: "work" } });
+	expect((prompt.messages[0]!.content as { text: string }).text).toContain("call start");
+
+	const grant = (await a.client.call("outside.status")).grants[0];
+	const { calls } = await a.client.call("outside.grants.activity", { id: grant.id });
+	expect(calls.map((c: { tool: string }) => c.tool).slice(0, 3)).toEqual(["recall_memory", "recall_memory", "ask_agent"]);
+	expect(calls.find((c: { tool: string; error?: boolean }) => c.tool === "ask_agent" && c.error)).toBeTruthy();
+}, 90_000);
+
+test("piopio mcp: its own grant, approved once on the sheet, and MCP over stdio", async () => {
+	const a = await start();
+	const work = await project(a, "work");
+	const kept = await said(a, { kind: "build", cwd: work.path }, "We chose Hetzner.");
+	const io = { err: (_s: string) => {}, home: a.home };
+	// Off: it says so.
+	const off = InMemoryTransport.createLinkedPair();
+	expect(await piopioMcp("Claude Desktop", { ...io, transport: off[1] })).toBe(3);
+	await a.client.call("outside.enable", { enabled: true });
+	let asked = 0;
+	a.client.appConsent = (p) => (asked++, expect(p).toMatchObject({ client: "Claude Desktop", redirect: "this Mac (piopio mcp)" }), { decision: "allow", scope: scope("read_only") });
+	const run = async () => {
+		const [client, server] = InMemoryTransport.createLinkedPair();
+		const done = piopioMcp("Claude Desktop", { ...io, transport: server });
+		const mcp = new Client({ name: "Claude Desktop", version: "1" });
+		await mcp.connect(client);
+		return { mcp, done };
+	};
+	const first = await run();
+	const found = (await first.mcp.callTool({ name: "search_conversations", arguments: { query: "Hetzner" } })) as { content: { text: string }[] };
+	expect(JSON.parse(found.content[0]!.text).results.map((r: { id: string }) => r.id)).toEqual([kept]);
+	await first.mcp.close();
+	expect(await first.done).toBe(0);
+	// The next start finds its grant: no sheet.
+	const second = await run();
+	expect((await second.mcp.listTools()).tools.map((t) => t.name)).toContain("read_conversation");
+	await second.mcp.close();
+	expect(asked).toBe(1);
+	expect((await a.client.call("outside.status")).grants.map((g: { client: string }) => g.client)).toEqual(["Claude Desktop"]);
+	// Under a process Piopio started, it refuses.
+	process.env.PIOPIO_ENGINE_CHILD = "1";
+	try {
+		expect(await piopioMcp("x", { ...io, transport: InMemoryTransport.createLinkedPair()[1] })).toBe(2);
+	} finally {
+		delete process.env.PIOPIO_ENGINE_CHILD;
+	}
 }, 90_000);

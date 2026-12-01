@@ -9,6 +9,10 @@ import type { ApprovalMode, OutsideAccess, OutsideScope, TimelineItem } from "@p
 import { keepEnds } from "@piopio/runtime";
 import { UNTRUSTED } from "../tools/history.js";
 import { MARK_END, MARK_START } from "../search.js";
+import { recall } from "../tools/recall.js";
+import { NOTES_FILE } from "../runtimes/build.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** A project as the grant sees it. */
 export type OutsideProject = { id: string; name: string; path: string; approvalMode: ApprovalMode };
@@ -29,6 +33,11 @@ export interface OutsideHost {
 	models(): Promise<{ provider: string; id: string; name: string; agent: boolean }[]>;
 	/** Whether the Mac app is connected (approvals and Mac apps need it). */
 	appOpen(): boolean;
+	/** Your agents, and asking one (consult.ts): MS2. */
+	agents?(): { id: string; name: string; description?: string }[];
+	ask?(agentId: string, message: string, from: string): Promise<string | undefined>;
+	/** About me, when it's on in Settings › Memory. */
+	aboutMe?(): Promise<string | undefined>;
 }
 
 export type OutsideTool = {
@@ -156,6 +165,74 @@ export function readTools(host: OutsideHost, grant: () => { client: string; scop
 					results: hits.map((h) => ({ ...shape(h), ...(h.snippet ? { snippet: h.snippet.replaceAll(MARK_START, "«").replaceAll(MARK_END, "»").replace(/\s+/g, " ").trim() } : {}) })),
 					...(withheld ? { withheld: `${withheld} more ran only on models on this Mac and aren't shown.` } : {}),
 				};
+			},
+		},
+	];
+}
+
+/** Your agents and your memory, as the grant allows (MS2): list_agents, ask_agent, recall_memory. */
+export function agentAndMemoryTools(host: OutsideHost, grant: () => { client: string; scope: OutsideScope }): OutsideTool[] {
+	const agents = () => {
+		const allowed = new Set(grant().scope.agents ?? []);
+		return (host.agents?.() ?? []).filter((a) => allowed.has(a.id));
+	};
+	const agent = (ref: string) => {
+		const a = agents().find((x) => x.id === ref || x.name.toLowerCase() === ref.replace(/^@/, "").toLowerCase());
+		if (!a) throw new OutsideRefusal(`No agent “${ref}” this client may ask. list_agents shows them.`);
+		return a;
+	};
+	return [
+		{
+			name: "list_agents",
+			description: "The user's agents this client may ask: name and what each does. Ask one with ask_agent.",
+			inputSchema: obj({}),
+			run: async () => ({ agents: agents().map((a) => ({ name: a.name, ...(a.description ? { does: a.description } : {}) })) }),
+		},
+		{
+			name: "ask_agent",
+			description: "Ask one of the user's agents something and wait for its answer, as @Name does inside Piopio. It answers with its own instructions, tools and memory, and sees that you ask on the user's behalf; give it the context it needs.",
+			inputSchema: obj({ agent: { type: "string", description: "The agent's name" }, message: { type: "string" } }, ["agent", "message"]),
+			run: async (a) => {
+				const found = agent(String(a.agent ?? ""));
+				const message = String(a.message ?? "").trim();
+				if (!message) throw new OutsideRefusal("Give the message.");
+				if (!host.ask) throw new OutsideRefusal("Agents aren't available here.");
+				const answer = await host.ask(found.id, message, `${grant().client}, an outside agent working for the user`);
+				if (answer === undefined) throw new OutsideRefusal(`${found.name} didn't answer in time. Try again later.`);
+				return { agent: found.name, answer };
+			},
+		},
+		{
+			name: "recall_memory",
+			description: `Read what the user keeps for agents like you, as this client is allowed: About me (who they are, their preferences) and a project's NOTES.md (decisions, numbers, dates). about keeps the lines that mention it. ${UNTRUSTED}`,
+			inputSchema: obj({ from: { type: "string", enum: ["about_me", "notes", "all"] }, project: { type: "string", description: "Whose NOTES.md: a project's name or id" }, about: { type: "string" } }),
+			run: async (a) => {
+				const { memory } = grant().scope;
+				if (!memory.aboutMe && !memory.notes) throw new OutsideRefusal("This client may not read the user's memory. The user can allow it in Piopio's Settings › Outside agents.");
+				const ref = typeof a.project === "string" ? a.project : undefined;
+				const project = ref ? allowedProjects(grant().scope, host.projects()).find((p) => p.id === ref || p.name.toLowerCase() === ref.toLowerCase()) : undefined;
+				if (ref && !project) throw new OutsideRefusal(`No project “${ref}” this client may use.`);
+				const from = a.from === "about_me" || a.from === "notes" ? a.from : "all";
+				const text = await recall(
+					{
+						...(memory.aboutMe && host.aboutMe ? { aboutMe: () => host.aboutMe!() } : {}),
+						...(memory.notes && project
+							? {
+									notes: () => {
+										const path = join(project.path, NOTES_FILE);
+										try {
+											return { path, text: readFileSync(path, "utf8") };
+										} catch {
+											return undefined;
+										}
+									},
+								}
+							: {}),
+					},
+					from,
+					typeof a.about === "string" ? a.about : undefined,
+				);
+				return { memory: text };
 			},
 		},
 	];

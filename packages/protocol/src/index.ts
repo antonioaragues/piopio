@@ -1571,6 +1571,8 @@ export const OutsideScope = named("OutsideScope", Type.Object({
 	memory: Type.Object({ aboutMe: Type.Boolean(), notes: Type.Boolean() }),
 	/** What conversations it starts may spend in a month (34), in USD; none: no limit of its own. */
 	budgetUsd: Type.Optional(Type.Number()),
+	/** Your agents it may ask (ids); none by default. Their memory isn't readable from outside. */
+	agents: Type.Optional(Type.Array(Type.String())),
 }));
 export type OutsideScope = Static<typeof OutsideScope>;
 
@@ -1597,6 +1599,10 @@ export const OutsideStatus = named("OutsideStatus", Type.Object({
 	grants: Type.Array(OutsideGrant),
 }));
 export type OutsideStatus = Static<typeof OutsideStatus>;
+
+/** One call a client made (41 §7, Activity): kept 30 days, the last 50 shown. */
+export const OutsideCall = named("OutsideCall", Type.Object({ at: Type.String(), tool: Type.String(), conversation: Type.Optional(Type.String()), error: Type.Optional(Type.Boolean()) }));
+export type OutsideCall = Static<typeof OutsideCall>;
 
 export const methods = {
 	"engine.hello": {
@@ -2128,6 +2134,13 @@ export const methods = {
 	"outside.grants.update": { params: Type.Object({ id: Type.String(), scope: OutsideScope }), result: OutsideGrant },
 	/** Revokes a grant: its tokens stop at once; what it started stays. */
 	"outside.grants.revoke": { params: Type.Object({ id: Type.String() }), result: Type.Object({}) },
+	/** A grant's last calls, newest first. */
+	"outside.grants.activity": { params: Type.Object({ id: Type.String() }), result: Type.Object({ calls: Type.Array(OutsideCall) }) },
+	/**
+	 * `piopio mcp` on this Mac (41 §6.1): a token for the command's own grant, named after the client that runs it. The
+	 * first time, you approve it on the same sheet; later it's issued again while the grant lasts.
+	 */
+	"outside.local": { params: Type.Object({ client: Type.String() }), result: Type.Object({ url: Type.String(), token: Type.String() }) },
 	"browser.sites": {
 		params: Type.Object({}),
 		result: Type.Object({ sites: Type.Array(Type.Object({ site: Type.String(), level: literals("allowed", "blocked") })) }),
@@ -2738,6 +2751,8 @@ export const SLOW_METHODS = [
 	"sessions.fromIssue",
 	"mcp.probe",
 	"memory.export",
+	// Waits for your answer on the consent sheet the first time.
+	"outside.local",
 	"packages.install",
 	"packages.preview",
 	"packages.update",
@@ -2758,7 +2773,7 @@ export const reverseMethods = {
 	 * clients offering `app.consent`.
 	 */
 	"app.consent": {
-		params: Type.Object({ client: Type.String(), redirect: Type.String(), requested: OutsideAccess, projects: Type.Array(Type.Object({ id: Type.String(), name: Type.String() })) }),
+		params: Type.Object({ client: Type.String(), redirect: Type.String(), requested: OutsideAccess, projects: Type.Array(Type.Object({ id: Type.String(), name: Type.String() })), agents: Type.Optional(Type.Array(Type.Object({ id: Type.String(), name: Type.String() }))) }),
 		result: Type.Object({ decision: literals("allow", "deny"), scope: Type.Optional(OutsideScope) }),
 	},
 	"secrets.get": {

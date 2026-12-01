@@ -1,6 +1,6 @@
 # 41 · Piopio as an MCP server: other agents use Piopio
 
-Status: draft 2026-11-23 from a request by the user; **decided by the user the same day (§11, PM1–PM10, every proposal accepted)**; not built. PM11 (one tool catalog with spec 31, §4.4) decided later the same day, as proposed.
+Status: draft 2026-11-23 from a request by the user; **decided by the user the same day (§11, PM1–PM10, every proposal accepted)**; **MS0–MS2 built 2026-12-01 (§14)**, MS3–MS4 not. PM11 (one tool catalog with spec 31, §4.4) decided later the same day, as proposed.
 
 **The request (the user, 2026-11-23):** "write the specs for an MCP server, that is, being able to use Piopio from
 outside, like orca.build or T3."
@@ -339,6 +339,11 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    and Needs you rework in progress (spec 45); `wait`'s progress notifications aren't sent yet.
 7. **MS2:** `ask_agent`, `recall_memory`, `list_agents` outside; `piopio mcp` (stdio, in cli.ts); Claude Desktop's
    setup; the `piopio_handoff` prompt; each grant's activity.
+
+   *Built 2026-12-01:* `outside.local` gives `piopio mcp` a token for its own grant (named by `--name`), so nothing is
+   stored in a file or the Keychain; the command proxies MCP between stdio and the loopback server, and gets a fresh
+   token when one ends. Settings shows Claude Desktop's line once the command is installed. A grant's menu edits loose
+   chats and memory and shows its Activity; agents are picked on the consent sheet.
 
 ## 13. Not verified
 

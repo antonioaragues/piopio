@@ -453,6 +453,10 @@ export class Engine {
 				view: (allows) => this.sessions.outsideView(allows),
 				models: async () => (await this.hub.listModels().catch(() => [])).map((m) => ({ provider: m.provider, id: m.id, name: m.name, agent: isCodingAgent(m.provider) })),
 				appOpen: () => this.outside.appOpen,
+				// Your agents and memory (MS2): asked as @Name is from a conversation; About me when it's on.
+				agents: () => this.sessions.agents.consultBridge().agents(),
+				ask: (agentId, message, from) => this.sessions.agents.consultBridge().ask(agentId, message, from),
+				aboutMe: async () => (this.settings.get().aboutMe.enabled ? this.aboutMe.promptText() : undefined),
 			},
 			{
 				...(options.outsidePort !== undefined ? { port: options.outsidePort } : {}),

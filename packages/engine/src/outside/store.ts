@@ -6,7 +6,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { OutsideGrant, OutsideScope } from "@piopio/protocol";
+import type { OutsideCall, OutsideGrant, OutsideScope } from "@piopio/protocol";
 import { SQLITE_PRAGMAS } from "../requests.js";
 
 export const GRANT_DAYS = 30;
@@ -34,6 +34,8 @@ export class OutsideStore {
 			CREATE TABLE IF NOT EXISTS grants (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, client TEXT NOT NULL, scope TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT);
 			CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, grant_id TEXT NOT NULL, kind TEXT NOT NULL, expires_at INTEGER NOT NULL);
 			CREATE INDEX IF NOT EXISTS tokens_grant ON tokens (grant_id);
+			CREATE TABLE IF NOT EXISTS activity (grant_id TEXT NOT NULL, at TEXT NOT NULL, tool TEXT NOT NULL, conversation TEXT, error INTEGER NOT NULL DEFAULT 0);
+			CREATE INDEX IF NOT EXISTS activity_grant ON activity (grant_id, at);
 		`);
 	}
 
@@ -91,6 +93,7 @@ export class OutsideStore {
 
 	revoke(id: string): boolean {
 		this.db.prepare("DELETE FROM tokens WHERE grant_id = ?").run(id);
+		this.db.prepare("DELETE FROM activity WHERE grant_id = ?").run(id);
 		return Number(this.db.prepare("DELETE FROM grants WHERE id = ?").run(id).changes) > 0;
 	}
 
@@ -110,6 +113,18 @@ export class OutsideStore {
 	/** As Settings shows it. */
 	info(g: StoredGrant): OutsideGrant {
 		return { id: g.id, client: g.client, scope: g.scope, createdAt: g.createdAt, ...(g.lastUsedAt ? { lastUsedAt: g.lastUsedAt } : {}), expiresAt: new Date(this.expiresAt(g)).toISOString(), expired: this.expired(g) };
+	}
+
+	// ── Activity (41 §7: the last 50 calls, kept 30 days) ───────────────────
+
+	called(grantId: string, tool: string, conversation?: string, error = false): void {
+		this.db.prepare("INSERT INTO activity (grant_id, at, tool, conversation, error) VALUES (?, ?, ?, ?, ?)").run(grantId, new Date(this.now()).toISOString(), tool, conversation ?? null, error ? 1 : 0);
+		this.db.prepare("DELETE FROM activity WHERE at < ?").run(new Date(this.now() - GRANT_DAYS * DAY_MS).toISOString());
+	}
+
+	activity(grantId: string, limit = 50): OutsideCall[] {
+		const rows = this.db.prepare("SELECT at, tool, conversation, error FROM activity WHERE grant_id = ? ORDER BY at DESC, rowid DESC LIMIT ?").all(grantId, limit) as { at: string; tool: string; conversation: string | null; error: number }[];
+		return rows.map((r) => ({ at: r.at, tool: r.tool, ...(r.conversation ? { conversation: r.conversation } : {}), ...(r.error ? { error: true } : {}) }));
 	}
 
 	// ── Tokens ──────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 
 Status: decided 2026-11-20 from a question by the user; phases A1 (Claude Code), A2 and A3 (Antigravity CLI and Codex)
 built the same day
-(§10). CA11–CA14 (one tool catalog with spec 41, the agents at the same level) decided by the user 2026-11-23 as proposed, §4.1; not built (A5). Mockups: [mockup.html](../design/agent-runtimes/mockup.html) (the idea) and
+(§10). CA11–CA14 (one tool catalog with spec 41, the agents at the same level) decided by the user 2026-11-23 as proposed, §4.1; A5 built 2026-12-01 with spec 41's MS0 (41 §14 steps 1–4). Mockups: [mockup.html](../design/agent-runtimes/mockup.html) (the idea) and
 [picker.html](../design/agent-runtimes/picker.html) (the picker and chip as decided).
 
 **The question (the user, 2026-11-20):** can Piopio use my Gemini subscription? Then: if we add the coding agents as

@@ -659,11 +659,17 @@ public struct AppConsentParams: Codable, Sendable, Hashable {
         public var name: String
         public init(id: String, name: String) { self.id = id; self.name = name }
     }
+    public struct Agent: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
     public var client: String
     public var redirect: String
     public var requested: OutsideAccess
     public var projects: [Project]
-    public init(client: String, redirect: String, requested: OutsideAccess, projects: [Project]) { self.client = client; self.redirect = redirect; self.requested = requested; self.projects = projects }
+    public var agents: [Agent]?
+    public init(client: String, redirect: String, requested: OutsideAccess, projects: [Project], agents: [Agent]? = nil) { self.client = client; self.redirect = redirect; self.requested = requested; self.projects = projects; self.agents = agents }
 }
 
 /// The result of `app.consent`.
@@ -3416,6 +3422,15 @@ public enum OutsideAccess: String, Codable, Sendable, Hashable, CaseIterable, Cu
     public var description: String { rawValue }
 }
 
+/// One call a client made (41 §7, Activity): kept 30 days, the last 50 shown.
+public struct OutsideCall: Codable, Sendable, Hashable {
+    public var at: String
+    public var tool: String
+    public var conversation: String?
+    public var error: Bool?
+    public init(at: String, tool: String, conversation: String? = nil, error: Bool? = nil) { self.at = at; self.tool = tool; self.conversation = conversation; self.error = error }
+}
+
 /// The params of `outside.enable`.
 /// Turns the server on or off; off closes it, and grants stay.
 public struct OutsideEnableParams: Codable, Sendable, Hashable {
@@ -3436,6 +3451,20 @@ public struct OutsideGrant: Codable, Sendable, Hashable, Identifiable {
     public init(id: String, client: String, scope: OutsideScope, createdAt: String, lastUsedAt: String? = nil, expiresAt: String, expired: Bool) { self.id = id; self.client = client; self.scope = scope; self.createdAt = createdAt; self.lastUsedAt = lastUsedAt; self.expiresAt = expiresAt; self.expired = expired }
 }
 
+/// The params of `outside.grants.activity`.
+/// A grant's last calls, newest first.
+public struct OutsideGrantsActivityParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The result of `outside.grants.activity`.
+/// A grant's last calls, newest first.
+public struct OutsideGrantsActivityResult: Codable, Sendable, Hashable {
+    public var calls: [OutsideCall]
+    public init(calls: [OutsideCall]) { self.calls = calls }
+}
+
 /// The params of `outside.grants.revoke`.
 /// Revokes a grant: its tokens stop at once; what it started stays.
 public struct OutsideGrantsRevokeParams: Codable, Sendable, Hashable, Identifiable {
@@ -3449,6 +3478,23 @@ public struct OutsideGrantsUpdateParams: Codable, Sendable, Hashable, Identifiab
     public var id: String
     public var scope: OutsideScope
     public init(id: String, scope: OutsideScope) { self.id = id; self.scope = scope }
+}
+
+/// The params of `outside.local`.
+/// `piopio mcp` on this Mac (41 §6.1): a token for the command's own grant, named after the client that runs it. The
+/// first time, you approve it on the same sheet; later it's issued again while the grant lasts.
+public struct OutsideLocalParams: Codable, Sendable, Hashable {
+    public var client: String
+    public init(client: String) { self.client = client }
+}
+
+/// The result of `outside.local`.
+/// `piopio mcp` on this Mac (41 §6.1): a token for the command's own grant, named after the client that runs it. The
+/// first time, you approve it on the same sheet; later it's issued again while the grant lasts.
+public struct OutsideLocalResult: Codable, Sendable, Hashable {
+    public var url: String
+    public var token: String
+    public init(url: String, token: String) { self.url = url; self.token = token }
 }
 
 /// What a grant allows besides its level: projects (all, or these ids), loose chats, and the memory it may read.
@@ -3467,7 +3513,9 @@ public struct OutsideScope: Codable, Sendable, Hashable {
     public var memory: Memory
     /// What conversations it starts may spend in a month (34), in USD; none: no limit of its own.
     public var budgetUsd: Double?
-    public init(access: OutsideAccess, allProjects: Bool, projects: [String], loose: Bool, memory: Memory, budgetUsd: Double? = nil) { self.access = access; self.allProjects = allProjects; self.projects = projects; self.loose = loose; self.memory = memory; self.budgetUsd = budgetUsd }
+    /// Your agents it may ask (ids); none by default. Their memory isn't readable from outside.
+    public var agents: [String]?
+    public init(access: OutsideAccess, allProjects: Bool, projects: [String], loose: Bool, memory: Memory, budgetUsd: Double? = nil, agents: [String]? = nil) { self.access = access; self.allProjects = allProjects; self.projects = projects; self.loose = loose; self.memory = memory; self.budgetUsd = budgetUsd; self.agents = agents }
 }
 
 /// Settings › Outside agents: off by default; the address while it's on; who has access.
@@ -6193,8 +6241,10 @@ public enum ProtocolTypes {
         "models.list": ModelsListParams.self,
         "models.onDevice": Empty.self,
         "outside.enable": OutsideEnableParams.self,
+        "outside.grants.activity": OutsideGrantsActivityParams.self,
         "outside.grants.revoke": OutsideGrantsRevokeParams.self,
         "outside.grants.update": OutsideGrantsUpdateParams.self,
+        "outside.local": OutsideLocalParams.self,
         "outside.status": Empty.self,
         "packages.install": PackageParams.self,
         "packages.list": Empty.self,
@@ -6427,8 +6477,10 @@ public enum ProtocolTypes {
         "models.list": ModelsListResult.self,
         "models.onDevice": OnDeviceStatus.self,
         "outside.enable": OutsideStatus.self,
+        "outside.grants.activity": OutsideGrantsActivityResult.self,
         "outside.grants.revoke": Empty.self,
         "outside.grants.update": OutsideGrant.self,
+        "outside.local": OutsideLocalResult.self,
         "outside.status": OutsideStatus.self,
         "packages.install": Empty.self,
         "packages.list": PackagesResult.self,

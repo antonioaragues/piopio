@@ -14,6 +14,8 @@ export function outsideHandlers(engine: Engine): Handlers<"outside"> {
 			const p = params as Params<"outside.grants.update">;
 			return engine.outside.updateGrant(p.id, p.scope) satisfies Result<"outside.grants.update">;
 		},
+		"outside.grants.activity": async (params, _call) => ({ calls: engine.outside.activity((params as Params<"outside.grants.activity">).id) }) satisfies Result<"outside.grants.activity">,
+		"outside.local": async (params, _call) => (await engine.outside.local((params as Params<"outside.local">).client)) satisfies Result<"outside.local">,
 		"outside.grants.revoke": async (params, _call) => {
 			await engine.outside.revoke((params as Params<"outside.grants.revoke">).id);
 			return {} satisfies Result<"outside.grants.revoke">;
