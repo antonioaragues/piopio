@@ -10,15 +10,10 @@ allowBuilds:
   esbuild: true
   workerd: true
 
-minimumReleaseAgeExclude:
-  - '@earendil-works/chord@1.6.0'
-  - '@earendil-works/pi-agent-core@1.6.0'
-  - '@earendil-works/pi-ai@1.6.0'
-  - '@earendil-works/pi-codemode@1.6.0'
-  - '@earendil-works/pi-coding-agent@1.6.0'
-  - '@earendil-works/pi-durable@1.6.0'
-  - '@earendil-works/pi-mcp@1.6.0'
-  - '@earendil-works/pi-schema@1.6.0'
-  - '@earendil-works/pi-telemetry@1.6.0'
-  - '@earendil-works/pi-tui@1.6.0'
-  - agents@0.34.0
+# agents 0.34.1 declares pi ~1.6.1; it only uses chord/context, and pi-durable 1.7.0 is 1.6.1 unchanged.
+peerDependencyRules:
+  allowedVersions:
+    "agents>@earendil-works/chord": "1.7.0"
+    "agents>@earendil-works/pi-ai": "1.7.0"
+    "agents>@earendil-works/pi-durable": "1.7.0"
+    "agents>@earendil-works/pi-schema": "1.7.0"

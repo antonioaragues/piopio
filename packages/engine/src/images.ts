@@ -3,10 +3,10 @@
  * provider, its key or sign-in and its catalog are pi's (IG2). OpenRouter's image models at launch (IG3); Nano Banana
  * 2 unless Settings › Models › Images says another, or Off (IG4).
  *
- * - **Aspect** reaches OpenRouter as `image_config.aspect_ratio`, added through pi's request hook (`onPayload`).
- * - **Price:** pi prices image requests from tokens, which is $0 for models sold per image. OpenRouter's response says
- *   what it charged (`usage.cost`), so the request's `fetch` reads it; with no price from either, the cost is unknown,
- *   never $0 (IG9). Each call is a ledger row of kind `image`.
+ * - **Aspect** is pi's `aspectRatio` option (OpenRouter's `image_config.aspect_ratio`).
+ * - **Price:** what OpenRouter billed when it says (pi's `cost.totalFromProvider`), else pi's estimate from tokens when
+ *   the model has a token price. Models sold per image have none, so with no billed amount the cost is unknown, never
+ *   $0 (IG9). Each call is a ledger row of kind `image`.
  * - **Saved** in the conversation's place (IG7: `<project>/images/`, `~/Piopio/Images/`, a temporary chat's own folder),
  *   named from the prompt.
  * - **From:** images to change or use as reference: a path, or a name found in the conversation's folder, its pictures'
@@ -113,24 +113,9 @@ export async function makeImages(hub: ModelHub, model: ModelRef, request: ImageR
 	const input = [{ type: "text" as const, text: request.prompt }, ...from.map((i) => ({ type: "image" as const, mimeType: i.mimeType, data: i.data }))];
 	const hasPricing = Object.values(found.cost ?? {}).some((v) => typeof v === "number" && v > 0);
 	const one = async () => {
-		let charged: number | undefined;
-		const reply = await rt.generateImages(found, { input }, {
-			...(signal ? { signal } : {}),
-			// The aspect, and OpenRouter's own cost in its answer (pi prices from tokens only).
-			onPayload: (payload: unknown) => ({ ...(payload as object), ...(request.aspect ? { image_config: { aspect_ratio: request.aspect } } : {}), usage: { include: true } }),
-			fetch: async (url: string | URL | Request, init?: RequestInit) => {
-				const response = await fetch(url, init);
-				try {
-					const cost = ((await response.clone().json()) as { usage?: { cost?: unknown } }).usage?.cost;
-					if (typeof cost === "number" && Number.isFinite(cost)) charged = cost;
-				} catch {
-					// Not JSON: pi says why.
-				}
-				return response;
-			},
-		});
-		const estimated = reply.usage?.cost?.total;
-		const usd = charged ?? (hasPricing && typeof estimated === "number" && estimated > 0 ? estimated : undefined);
+		const reply = await rt.generateImages(found, { input }, { ...(signal ? { signal } : {}), ...(request.aspect ? { aspectRatio: request.aspect } : {}) });
+		const cost = reply.usage?.cost;
+		const usd = cost?.totalFromProvider ? cost.total : hasPricing && typeof cost?.total === "number" && cost.total > 0 ? cost.total : undefined;
 		hub.ledger.recordCost("image", `${model.provider}/${model.id}`, usd, place.scope);
 		return { reply, usd };
 	};

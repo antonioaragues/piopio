@@ -12,7 +12,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { Type, type TSchema } from "typebox";
 import { defineTool as defineCodingTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
+import { defineExtension, defineTool, section, type ToolPark } from "@earendil-works/pi-durable";
 import type { ContainerRef } from "@piopio/protocol";
 import { AppUnavailable } from "@piopio/runtime";
 import type { AppServices } from "../app-services.js";
@@ -337,8 +337,10 @@ use the browser when a page needs its scripts or a sign-in.
 
 /** What a pi-durable tool's call gives the asker: who is calling, and the signal that woke it. */
 export type DurableCallApi = { conversationId: unknown; callId: string; taskId: unknown; readSignal: unknown };
+/** What the call parks on until the owner answers: their decision's signal and its deadline. */
+export type DurableSleep = Omit<Extract<ToolPark, { kind: "sleep" }>, "kind" | "checkpoint">;
 /** The owner's answer, or the sleep the call parks on until they give it (pi-durable runs the tool again then). */
-export type DurableAsk = (request: Parameters<BrowserAsk>[0]) => Promise<{ approved: boolean; reason?: string } | { sleep: object }>;
+export type DurableAsk = (request: Parameters<BrowserAsk>[0]) => Promise<{ approved: boolean; reason?: string } | { sleep: DurableSleep }>;
 
 /**
  * An agent's browser tools (pi-durable, docs/spec/22 W3). `askFor` asks the owner to let the agent act on a site, as
@@ -355,14 +357,14 @@ export function durableBrowserExtension(call: BrowserCall, askFor: (api: Durable
 			executionMode: "sequential",
 			execute: async (args, api, context) => {
 				const ask = askFor(api as unknown as DurableCallApi, context);
-				let sleep: object | undefined;
+				let sleep: DurableSleep | undefined;
 				const r = await call(tool.name, args as Record<string, unknown>, async (request) => {
 					const answer = await ask(request);
 					if (!("sleep" in answer)) return answer;
 					sleep = answer.sleep;
 					return { approved: false, reason: "waiting for the owner" };
 				});
-				if (sleep) return { sleep: { ...sleep, checkpoint: {} } } as never;
+				if (sleep) return { kind: "sleep", ...sleep, checkpoint: {} };
 				return { output: [{ type: "text" as const, text: r.text }, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))], ...(r.isError ? { isError: true } : {}) };
 			},
 		}),

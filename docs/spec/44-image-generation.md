@@ -64,7 +64,7 @@ make_image({
 - **The description** says: write the prompt in full sentences (subject, style, light, what's in the frame); say
   "no text" unless text is wanted, and give the exact words when it is; to change an image, pass it in `from` and say
   only the change; don't call it twice for the same thing because the first looked wrong: say what's wrong and edit.
-- **`aspect`** reaches OpenRouter as `image_config.aspect_ratio`, through pi's request hook (`onPayload`). A model
+- **`aspect`** reaches OpenRouter as `image_config.aspect_ratio`, through pi's `aspectRatio` option (pi 1.7.0). A model
   that doesn't take it gets its default size, and the result says which size came back.
 - **Errors** are the provider's ("This model refused the prompt: …", "Out of credits") with what to do, as chat
   errors are (spec 10).
@@ -122,10 +122,11 @@ make_image({
   2 (`google/gemini-3.1-flash-image`) when its provider is connected. With none, or Off, the tool answers why, and
   where to change it (§1.5 asked for the tool not to be offered: it's offered and says so instead, one rule fewer).
 - **What IG0 settled from pi's code** (`pi-ai api/openrouter-images.js`):
-  - **Aspect:** pi builds the request and hands it to `onPayload`; Piopio adds `image_config.aspect_ratio` there.
-  - **Price:** pi prices from tokens only (`totalFromProvider: false`), so models sold per image come out at $0.
-    Piopio also asks OpenRouter for `usage: { include: true }` and reads `usage.cost` from the response through the
-    `fetch` it passes. That's what the card and the ledger show; with neither, the cost is unknown, never $0.
+  - **Aspect:** pi's `aspectRatio` option (since pi 1.7.0; before it, Piopio added `image_config` in `onPayload`).
+  - **Price:** since pi 1.7.0, pi uses what OpenRouter billed when the answer says (`cost.totalFromProvider`, with
+    the upstream cost on the user's own key), else prices from tokens (image tokens at the image rate). Models sold
+    per image have no token price, so with no billed amount the cost is unknown, never $0. Before 1.7.0 Piopio read
+    `usage.cost` from the response itself through the `fetch` it passed.
   - **Several versions** are one request each (`count`, at most 4), run together.
 - **From:** paths in the conversation's place or absolute; only files whose first bytes are PNG, JPEG, WebP or GIF go
   to the provider, at most 10 MB each.

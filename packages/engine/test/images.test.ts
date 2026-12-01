@@ -2,52 +2,52 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { generateImages } from "@earendil-works/pi-ai/api/openrouter-images";
 import { DEFAULT_IMAGE_MODEL, imageModel, imageName, makeImages, readFrom, shortName } from "../src/images.js";
 import { durableImagesExtension, imagesExtension } from "../src/tools/images-tool.js";
 import { TelegramBot } from "@piopio/runtime";
 
-// docs/spec/44 IG1: make_image on pi's generateImages. The runtime here is a stand-in that does what pi's does with the
-// options Piopio passes: the payload goes through onPayload, the request through the given fetch.
+// docs/spec/44 IG1: make_image on pi's generateImages. The runtime here hands the call to pi's own OpenRouter image
+// API (the code the app runs), with OpenRouter itself stubbed at fetch.
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d5a6b70000000049454e44ae426082", "hex");
-const NANO = { provider: "openrouter", id: "google/gemini-3.1-flash-image", name: "Google: Nano Banana 2 (Gemini 3.1 Flash Image)", input: ["image", "text"], cost: { input: 0.5, output: 3, cacheRead: 0, cacheWrite: 0 } };
-const FLUX = { provider: "openrouter", id: "black-forest-labs/flux.2-pro", name: "Black Forest Labs: FLUX.2 Pro", input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+const OPENROUTER = { api: "openrouter-images", baseUrl: "https://openrouter.ai/api/v1", output: ["image", "text"] };
+const NANO = { ...OPENROUTER, provider: "openrouter", id: "google/gemini-3.1-flash-image", name: "Google: Nano Banana 2 (Gemini 3.1 Flash Image)", input: ["image", "text"], cost: { input: 0.5, output: 3, cacheRead: 0, cacheWrite: 0 } };
+const FLUX = { ...OPENROUTER, provider: "openrouter", id: "black-forest-labs/flux.2-pro", name: "Black Forest Labs: FLUX.2 Pro", input: ["text"], output: ["image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(answer: (payload: Record<string, unknown>) => { body: unknown; usage?: { cost?: number } }) {
+function setup(answer: (payload: Record<string, unknown>) => { body: unknown }) {
 	const payloads: Record<string, unknown>[] = [];
 	const costs: { kind: string; model: string; usd: number | undefined; scope: string }[] = [];
 	vi.stubGlobal("fetch", async (_url: unknown, init?: { body?: string }) => {
 		const payload = JSON.parse(init?.body ?? "{}");
-		const { body } = answer(payload);
-		return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+		payloads.push(payload);
+		return new Response(JSON.stringify(answer(payload).body), { headers: { "content-type": "application/json" } });
 	});
 	const rt = {
 		getAvailableOfType: async () => [NANO, FLUX],
 		getModelOfType: (_t: string, p: string, id: string) => [NANO, FLUX].find((m) => m.provider === p && m.id === id),
-		async generateImages(model: typeof NANO, ctx: { input: { type: string; text?: string; data?: string; mimeType?: string }[] }, options: { onPayload: (p: unknown) => unknown; fetch: typeof fetch }) {
-			const payload = (await options.onPayload({ model: model.id, messages: [{ role: "user", content: ctx.input }], modalities: ["image", "text"] })) as Record<string, unknown>;
-			payloads.push(payload);
-			const response = await options.fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", body: JSON.stringify(payload) });
-			const json = (await response.json()) as { choices: { message: { content?: string; images?: { image_url: { url: string } }[] } }[]; error?: string };
-			if (json.error) return { stopReason: "error", errorMessage: json.error, output: [] };
-			const m = json.choices[0]!.message;
-			const output = [...(m.content ? [{ type: "text", text: m.content }] : []), ...(m.images ?? []).map((i) => ({ type: "image", mimeType: i.image_url.url.slice(5, i.image_url.url.indexOf(";")), data: i.image_url.url.split(",")[1] }))];
-			return { stopReason: "stop", output, usage: { cost: { total: 0.0012 } } };
-		},
+		generateImages: (model: never, ctx: never, options: object) => generateImages(model, ctx, { ...options, apiKey: "test-key" }),
 	};
 	const hub = { buildRuntime: async () => rt, ensureCredential: async () => {}, ledger: { recordCost: (kind: string, model: string, usd: number | undefined, scope: string) => costs.push({ kind, model, usd, scope }) } } as never;
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-images-")));
 	return { hub, payloads, costs, folder };
 }
 
-const image = (cost?: number, text?: string) => ({ body: { choices: [{ message: { ...(text ? { content: text } : {}), images: [{ image_url: { url: `data:image/png;base64,${PNG.toString("base64")}` } }] } }], ...(cost !== undefined ? { usage: { cost } } : {}) } });
+/** OpenRouter's answer: a picture, and what it billed (`cost`) when given. */
+const image = (cost?: number, text?: string, usage: Record<string, unknown> = {}) => ({
+	body: {
+		id: "gen-1",
+		choices: [{ finish_reason: "stop", message: { role: "assistant", ...(text ? { content: text } : {}), images: [{ type: "image_url", image_url: { url: `data:image/png;base64,${PNG.toString("base64")}` } }] } }],
+		usage: { prompt_tokens: 20, completion_tokens: 1290, ...(cost !== undefined ? { cost, is_byok: false } : {}), ...usage },
+	},
+});
 
-test("a picture: the aspect and usage reach OpenRouter, it's saved named from the prompt, and its price is OpenRouter's", async () => {
+test("a picture: the aspect reaches OpenRouter, it's saved named from the prompt, and its price is OpenRouter's", async () => {
 	const { hub, payloads, costs, folder } = setup(() => image(0.039));
 	const r = await makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "A flat, warm illustration of a bakery counter, morning light, no text", aspect: "16:9" }, { cwd: folder, folder: join(folder, "images"), scope: "ses_1" });
-	expect(payloads[0]).toMatchObject({ model: "google/gemini-3.1-flash-image", image_config: { aspect_ratio: "16:9" }, usage: { include: true } });
+	expect(payloads[0]).toMatchObject({ model: "google/gemini-3.1-flash-image", image_config: { aspect_ratio: "16:9" } });
 	expect(r.images.map((i) => i.path)).toEqual([join(folder, "images", "flat-warm-illustration-bakery-counter.png")]);
 	expect(readFileSync(r.images[0]!.path)).toEqual(PNG);
 	expect(r).toMatchObject({ model: { name: "Nano Banana 2" }, costUsd: 0.039 });
@@ -68,14 +68,22 @@ test("several versions in one call; a per-image model with no price from OpenRou
 	expect((await makeImages(hub, { provider: "openrouter", id: FLUX.id }, { prompt: "x", count: 5 }, { cwd: folder, folder, scope: "s" })).images).toHaveLength(4);
 });
 
+test("no billed amount: pi's estimate from tokens for a model with a token price; with the user's own key, OpenRouter's fee and the upstream cost", async () => {
+	const estimated = setup(() => image());
+	// 20 tokens in at $0.5/M, 1290 out at $3/M.
+	expect((await makeImages(estimated.hub, DEFAULT_IMAGE_MODEL, { prompt: "x" }, { cwd: estimated.folder, folder: estimated.folder, scope: "s" })).costUsd).toBeCloseTo(0.00388, 6);
+	const byok = setup(() => image(undefined, undefined, { cost: 0.002, is_byok: true, cost_details: { upstream_inference_cost: 0.039 } }));
+	expect((await makeImages(byok.hub, DEFAULT_IMAGE_MODEL, { prompt: "x" }, { cwd: byok.folder, folder: byok.folder, scope: "s" })).costUsd).toBeCloseTo(0.041, 6);
+});
+
 test("changing an image: only real images in from go to the provider, read from the conversation's place", async () => {
 	const { hub, payloads, folder } = setup(() => image(0.04));
 	writeFileSync(join(folder, "photo.png"), PNG);
 	writeFileSync(join(folder, "notes.png"), "not really a picture");
 	await makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "Make the background white", from: ["photo.png"] }, { cwd: folder, folder, scope: "s" });
-	const content = (payloads[0]!.messages as { content: { type: string; data?: string; mimeType?: string }[] }[])[0]!.content;
-	expect(content.map((c) => c.type)).toEqual(["text", "image"]);
-	expect(content[1]).toMatchObject({ mimeType: "image/png", data: PNG.toString("base64") });
+	const content = (payloads[0]!.messages as { content: { type: string; image_url?: { url: string } }[] }[])[0]!.content;
+	expect(content.map((c) => c.type)).toEqual(["text", "image_url"]);
+	expect(content[1]!.image_url!.url).toBe(`data:image/png;base64,${PNG.toString("base64")}`);
 	// By its name alone: the conversation's folder, then its pictures' folder, then its attachments (a picture you attached).
 	mkdirSync(join(folder, "images"));
 	mkdirSync(join(folder, "attachments"));
@@ -89,9 +97,9 @@ test("changing an image: only real images in from go to the provider, read from 
 });
 
 test("the provider's refusal comes back as it is; an answer with no picture says what the model said", async () => {
-	const refuse = setup(() => ({ body: { error: "This model refused the prompt: it looks like a real person." } }));
+	const refuse = setup(() => ({ body: { id: "gen-2", choices: [], error: { code: 400, message: "This model refused the prompt: it looks like a real person." } } }));
 	await expect(makeImages(refuse.hub, DEFAULT_IMAGE_MODEL, { prompt: "x" }, { cwd: refuse.folder, folder: refuse.folder, scope: "s" })).rejects.toThrow("This model refused the prompt: it looks like a real person.");
-	const words = setup(() => ({ body: { choices: [{ message: { content: "I can't draw that." } }] } }));
+	const words = setup(() => ({ body: { id: "gen-3", choices: [{ finish_reason: "stop", message: { role: "assistant", content: "I can't draw that." } }] } }));
 	await expect(makeImages(words.hub, DEFAULT_IMAGE_MODEL, { prompt: "x" }, { cwd: words.folder, folder: words.folder, scope: "s" })).rejects.toThrow("The model answered without an image: I can't draw that.");
 	expect(existsSync(join(words.folder, "x.png"))).toBe(false);
 });

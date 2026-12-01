@@ -30,13 +30,13 @@ export function defineSettledTask(report: (kind: WatchKind, ref: string, status:
 				const conversation = await runtime.conversation(runtime.conversationId, context);
 				if (!conversation) return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 				await runtime.commit(async (tx) => {
-					await conversation.submit(tx, { ...task.input.draft, notify: { taskId: runtime.taskId, key: KEY } } as never);
+					await conversation.admit(tx, { ...task.input.draft, notify: { taskId: runtime.taskId, key: KEY } } as never);
 					return { status: "sleeping", signals: [SubmissionSettled.key(KEY)], checkpoint: { phase: "settled" } };
 				}, context);
 			},
 			settled: async (task, runtime, context) => {
 				const state = await runtime.readSignal(SubmissionSettled, KEY, context);
-				const status = state !== undefined && "value" in state ? state.value.status : "unanswered";
+				const status = state?.kind === "value" ? state.value.status : "unanswered";
 				await report(task.input.kind, task.input.ref, status).catch((error: unknown) => log(`${task.input.kind} ${task.input.ref}: ${(error as Error).message}`));
 				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 			},

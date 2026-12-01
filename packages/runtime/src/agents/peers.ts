@@ -352,12 +352,12 @@ export class Peers {
 					}
 					const { envelope, to } = sent;
 					const checkpoint: AskCheckpoint = { requestId: envelope.requestId!, envelopeId: envelope.id, traceId: envelope.traceId, to };
-					return { sleep: { signals: [AgentReplied.key(checkpoint.requestId)], until: api.now() + self.host.askTimeoutMs, checkpoint } } as never;
+					return { kind: "sleep", signals: [AgentReplied.key(checkpoint.requestId)], until: api.now() + self.host.askTimeoutMs, checkpoint };
 				}
 				// Woken: by the answer (kept in the log), or by the timeout.
 				const { to, envelopeId, traceId, requestId } = parked;
 				const woke = await api.readSignal(AgentReplied, requestId, context);
-				const reply = woke !== undefined && "value" in woke ? (await self.host.read()).peerLog?.find((e) => e.id === envelopeId && e.side === "out")?.reply : undefined;
+				const reply = woke?.kind === "value" ? (await self.host.read()).peerLog?.find((e) => e.id === envelopeId && e.side === "out")?.reply : undefined;
 				const details = { to, envelopeId, traceId, mode: "ask", ...(reply !== undefined ? { reply, status: "replied" } : { status: "no_reply" }) };
 				return { output: [{ type: "text", text: reply !== undefined ? reply : `No answer from ${to.name} yet. When it answers, it comes back to this conversation.` }], details: details as never };
 			},

@@ -3069,13 +3069,16 @@ describe("Settings › Models redesign (provider keys, visibility, custom endpoi
 		expect(JSON.parse(a.client.secrets["provider.openai-api.credential"]!)).toMatchObject({ key: "sk-proj-1234567890abcdef" });
 		const info = ((await a.client.call("providers.list", {})).providers as { id: string; keyHint?: string; kind?: string; families?: string[] }[]).find((p) => p.id === "openai-api");
 		expect(info).toMatchObject({ kind: "cloud", keyHint: "sk-proj-12…def", families: expect.arrayContaining(["gpt"]) });
-		const before = (await a.client.call("models.list", {})).models.filter((m: { provider: string }) => m.provider === "openai-api").length;
-		await a.client.call("providers.setHidden", { provider: "openai-api", hidden: ["gpt-4", "gpt-4-turbo"] });
+		const before = (await a.client.call("models.list", {})).models.filter((m: { provider: string }) => m.provider === "openai-api") as { id: string }[];
+		// Two of the catalog's own models: pi's catalog drops retired ones (1.7.0 dropped gpt-4 and gpt-4-turbo).
+		const hidden = before.slice(0, 2).map((m) => m.id);
+		expect(hidden).toHaveLength(2);
+		await a.client.call("providers.setHidden", { provider: "openai-api", hidden });
 		const after = (await a.client.call("models.list", {})).models.filter((m: { provider: string }) => m.provider === "openai-api");
-		expect(after.length).toBe(before - 2);
-		expect(after.some((m: { id: string }) => m.id === "gpt-4")).toBe(false);
+		expect(after.length).toBe(before.length - 2);
+		expect(after.some((m: { id: string }) => m.id === hidden[0])).toBe(false);
 		const listed = (await a.client.call("providers.models", { provider: "openai-api" })).models as { id: string; hidden: boolean }[];
-		expect(listed.find((m) => m.id === "gpt-4")).toMatchObject({ hidden: true });
+		expect(listed.find((m) => m.id === hidden[0])).toMatchObject({ hidden: true });
 	});
 
 	test("a custom endpoint speaks Anthropic or OpenAI, sends its headers, explains failures, and can be added anyway", async () => {

@@ -301,7 +301,7 @@ export class Safety {
 		const woke = await api.readSignal(ApprovalDecided, asked.id, context);
 		if (woke === undefined && asked.expiresAt > this.host.now()) return { sleep: { signals: [ApprovalDecided.key(asked.id)], until: asked.expiresAt } };
 		// Woken by the deadline, or by a decision (stored with its signal, so the record already says which).
-		if (woke !== undefined && "value" in woke) return (await this.host.read()).approvals?.find((a) => a.id === asked.id) ?? asked;
+		if (woke?.kind === "value") return (await this.host.read()).approvals?.find((a) => a.id === asked.id) ?? asked;
 		return this.settle(asked.id, "expired");
 	}
 
