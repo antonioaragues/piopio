@@ -63,7 +63,8 @@ enum NeedsYouText {
     @MainActor static func source(_ entry: NeedsYouEntry, engine: EngineController) -> String {
         let hidden = entry.hiddenArea.map { " (\($0.title) · hidden)" } ?? ""
         if let h = entry.held { return h.name }
-        if let s = entry.session { return s.title + hidden }
+        // A conversation an outside agent started says so (docs/spec/41 §7): "Claude Code's task · Fix the tests".
+        if let s = entry.session { return (s.startedBy.map { "\($0.client)'s task · " } ?? "") + s.title + hidden }
         if let n = entry.watchdog { return n.title + hidden }
         return (entry.agent?.title ?? entry.inbox?.agentName ?? "Agent") + hidden
     }

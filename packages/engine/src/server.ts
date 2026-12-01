@@ -200,7 +200,10 @@ export class Engine {
 				this.automations.skipped({ conversation: change.ref.id }, `Skipped: it needed your OK (${change.message})`);
 				return;
 			}
-			for (const conn of this.authed) conn.notify("session.attention", change);
+			// One an outside agent started names it (docs/spec/41 §7), in the notification too.
+			const client = this.sessions.startedByOf(change.ref.id)?.client;
+			const named = client ? { ...change, title: `${client}'s task · ${change.title}` } : change;
+			for (const conn of this.authed) conn.notify("session.attention", named);
 		};
 		// A test agent folder: pi's own lookups (MCP config, codemode) read it from the environment.
 		if (options.piAgentDir) process.env.PI_CODING_AGENT_DIR = options.piAgentDir;

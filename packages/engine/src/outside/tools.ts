@@ -6,8 +6,10 @@
  * `start`, `send`, `wait` and `stop` are work.ts's (MS1); MS2 adds `ask_agent`, `recall_memory` and `list_agents` (§14).
  */
 import type { ApprovalMode, OutsideAccess, OutsideScope, TimelineItem } from "@piopio/protocol";
-import { keepEnds } from "@piopio/runtime";
 import { UNTRUSTED } from "../tools/history.js";
+import { conversationUrl, transcriptMarkdown } from "./transcript.js";
+
+export { conversationUrl, transcriptMarkdown };
 import { MARK_END, MARK_START } from "../search.js";
 import { recall } from "../tools/recall.js";
 import { NOTES_FILE } from "../runtimes/build.js";
@@ -44,41 +46,16 @@ export type OutsideTool = {
 	name: string;
 	description: string;
 	inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] };
-	run(args: Record<string, unknown>): Promise<unknown>;
+	/** `progress` sends the client a progress line when it asked for progress (wait does, 41 §4.2). */
+	run(args: Record<string, unknown>, progress?: (message: string) => void): Promise<unknown>;
 };
 
 /** A tool's refusal: its message goes back as the tool's error. */
 export class OutsideRefusal extends Error {}
 
-const MAX_TRANSCRIPT = 40_000;
-
-export const conversationUrl = (id: string) => `piopio://conversation/${id}`;
-
 /** The projects a scope allows. */
 export function allowedProjects(scope: OutsideScope, projects: readonly OutsideProject[]): OutsideProject[] {
 	return scope.allProjects ? [...projects] : projects.filter((p) => scope.projects.includes(p.id));
-}
-
-/** A transcript for a client: who said what, each tool call in one line, the last answer in full. */
-export function transcriptMarkdown(title: string, items: readonly TimelineItem[], options: { since?: string; lastAnswerOnly?: boolean } = {}): string {
-	const answer = (i: TimelineItem) => (i.kind === "assistant" ? i.parts.filter((p) => p.type === "text").map((p) => p.text).join("").trim() : "");
-	if (options.lastAnswerOnly) {
-		const last = [...items].reverse().find((i) => i.kind === "assistant" && answer(i));
-		return last ? answer(last) : "(no answer yet)";
-	}
-	const shown = options.since ? items.filter((i) => i.at > options.since!) : items;
-	const lines: string[] = [];
-	for (const i of shown) {
-		if (i.kind === "user") lines.push(`**User:** ${i.text.trim()}`);
-		else if (i.kind === "assistant" && answer(i)) lines.push(`**Piopio:** ${answer(i)}`);
-		else if (i.kind === "tool") {
-			const what = i.details && "path" in i.details && typeof i.details.path === "string" ? i.details.path : i.details && "command" in i.details && typeof i.details.command === "string" ? i.details.command : "";
-			lines.push(`- \`${i.tool}\`${what ? ` ${what.split("\n")[0]!.slice(0, 160)}` : ""} (${i.status})`);
-		}
-	}
-	let text = lines.join("\n\n");
-	if (text.length > MAX_TRANSCRIPT) text = keepEnds(text, { maxChars: MAX_TRANSCRIPT }).text;
-	return `# ${title}\n\n${text || "(nothing new)"}`;
 }
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object" as const, properties, ...(required.length ? { required } : {}) });

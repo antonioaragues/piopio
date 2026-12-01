@@ -1,6 +1,6 @@
 # 41 · Piopio as an MCP server: other agents use Piopio
 
-Status: draft 2026-11-23 from a request by the user; **decided by the user the same day (§11, PM1–PM10, every proposal accepted)**; **MS0–MS2 built 2026-12-01 (§14)**, MS3–MS4 not. PM11 (one tool catalog with spec 31, §4.4) decided later the same day, as proposed.
+Status: draft 2026-11-23 from a request by the user; **decided by the user the same day (§11, PM1–PM10, every proposal accepted)**; **MS0–MS2 and MS4 built 2026-12-01 (§14)**, MS3 not. PM11 (one tool catalog with spec 31, §4.4) decided later the same day, as proposed.
 
 **The request (the user, 2026-11-23):** "write the specs for an MCP server, that is, being able to use Piopio from
 outside, like orca.build or T3."
@@ -244,8 +244,14 @@ usage, 3 no engine). Nobody is there to approve, so a call that would ask is ref
 headless run, and stderr says what was refused); a question is answered "decide yourself and say what you assumed";
 a plan is approved, and the mode still decides what its steps may do. `--json` writes the events and a result line.
 With the engine down it starts the background engine when that's set up. Until MS0's grants it has what any program
-you run has: your engine's socket and token. `--project`, `--wait` as an option, and `send`, `wait`, `read`, `list`
-come with MS4.
+you run has: your engine's socket and token.
+
+**MS4 built 2026-12-01:** `ask --project <name>`, and `piopio list [--project]`, `read <id> [--last]`, `send <id> "…"
+[--wait]`, `wait <id> [--timeout]`, each with `--json`. `wait` exits 0 done, 1 failed or stopped, 4 when Piopio waits
+for you (what for on stderr), 5 when the time ran out. Unlike `ask`, they answer nothing for you: the conversation is
+yours in the app. They go through the engine's socket like `ask`, not through a grant of their own: they work with
+Outside agents off, and a script has what any program you run has. A grant for the CLI can come with MS3, where a
+script may run away from the Mac.
 
 ## 10. Under the hood
 
@@ -344,6 +350,9 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    stored in a file or the Keychain; the command proxies MCP between stdio and the loopback server, and gets a fresh
    token when one ends. Settings shows Claude Desktop's line once the command is installed. A grant's menu edits loose
    chats and memory and shows its Activity; agents are picked on the consent sheet.
+
+   *Leftovers built 2026-12-01:* Needs you and its notification name the client ("Claude Code's task · …"); `wait`
+   sends MCP progress notifications ("Worked 40s · 6 steps · …") when the client gives a progress token.
 
 ## 13. Not verified
 

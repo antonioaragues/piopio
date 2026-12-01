@@ -6,6 +6,15 @@
  *
  *   piopio ask "<prompt>" [--cwd <folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]
  *   piopio mcp [--name "<client>"]
+ *   piopio list [--project <name>] [--json]
+ *   piopio read <id> [--last] [--json]
+ *   piopio send <id> "<message>" [--wait] [--json]
+ *   piopio wait <id> [--timeout <seconds>] [--json]
+ *
+ * `ask --project <name>` works in a project's folder. `list`, `read`, `send` and `wait` (spec 41 MS4) follow your
+ * conversations from a script: `wait` (and `send --wait`) exits 0 when it's done, 1 failed or stopped, 4 when Piopio
+ * waits for you (what for goes to stderr: you answer in the app), 5 when the time ran out. Unlike `ask`, these don't
+ * answer Piopio's questions for you: the conversation is yours, in the app.
  *
  * `piopio mcp` is Piopio as an MCP server over stdio (spec 41 MS2), for clients that start a command (Claude Desktop,
  * some editors): it asks the engine for a token for its own grant, named after `--name` (you approve it on Piopio's
@@ -32,21 +41,28 @@ import { Server as McpServer } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { CallToolRequestSchema, GetPromptRequestSchema, ListPromptsRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { Snapshot } from "@piopio/protocol";
 import { enginePaths } from "./paths.js";
+import { standing, transcriptMarkdown, workedLine } from "./outside/transcript.js";
 
 type Ref = { kind: string; id: string };
 type Prompt = { id: string; kind: string; title: string; detail?: string; reason?: string };
 type Item = { kind: string; id?: string; tool?: string; status?: string; args?: Record<string, unknown>; parts?: { type: string; text?: string }[]; error?: string };
 type Events = { subscriptionId: string; events: { type: string; item?: Item; state?: { status: string; prompts?: Prompt[] } }[] };
 
-const USAGE = `Usage: piopio ask "<prompt>" [--cwd <folder>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]\n       piopio mcp [--name "<client>"]`;
+const USAGE = `Usage: piopio ask "<prompt>" [--cwd <folder> | --project <name>] [--mode read-only|ask|auto-edit|full-auto] [--model <provider>/<id>] [--json]
+       piopio list [--project <name>] [--json]
+       piopio read <id> [--last] [--json]
+       piopio send <id> "<message>" [--wait] [--json]
+       piopio wait <id> [--timeout <seconds>] [--json]
+       piopio mcp [--name "<client>"]`;
 const MODES: Record<string, string> = { "read-only": "read_only", ask: "ask", "auto-edit": "auto_edit", "full-auto": "full_auto" };
 
 /** Nobody is there to approve: what the model hears when a call needs the user. */
 export const HEADLESS_DENIAL = "Nobody is there to approve this: it's a headless run (piopio ask). Do without it, or say in your answer what the user should run or allow.";
 export const HEADLESS_ANSWER = "Nobody is there to answer: it's a headless run (piopio ask). Decide yourself, and say in your answer what you assumed.";
 
-export type AskOptions = { prompt: string; cwd: string; mode?: string; model?: { provider: string; id: string }; json: boolean };
+export type AskOptions = { prompt: string; cwd: string; project?: string; mode?: string; model?: { provider: string; id: string }; json: boolean };
 
 /** The command line, or why it's wrong. */
 export function parseArgs(argv: readonly string[], cwd = process.cwd()): AskOptions | { error: string } {
@@ -64,6 +80,8 @@ export function parseArgs(argv: readonly string[], cwd = process.cwd()): AskOpti
 		try {
 			if (arg === "--json") options.json = true;
 			else if (arg === "--cwd") options.cwd = value();
+			else if (arg === "--project") options.project = value();
+			else if (arg === "--wait") continue; // ask always waits
 			else if (arg === "--mode") {
 				const m = value();
 				if (!MODES[m]) return { error: `--mode is read-only, ask, auto-edit or full-auto, not “${m}”.` };
@@ -177,7 +195,16 @@ export async function ask(options: AskOptions, io: { out: (s: string) => void; e
 		return 3;
 	}
 	try {
-		const cwd = realpathSync(options.cwd);
+		let cwd = realpathSync(options.cwd);
+		if (options.project) {
+			const { projects } = await client.call<{ projects: { id: string; name: string; path: string }[] }>("projects.list", {});
+			const p = projects.find((x) => x.id === options.project || x.name.toLowerCase() === options.project!.toLowerCase());
+			if (!p) {
+				say(`No project “${options.project}”. Your projects: ${projects.map((x) => x.name).join(", ") || "none"}.`);
+				return 2;
+			}
+			cwd = p.path;
+		}
 		const first = options.prompt.trim().split("\n")[0]!;
 		const { ref } = await client.call<{ ref: Ref }>("sessions.create", { kind: "build", cwd, title: first.length > 60 ? `${first.slice(0, 59)}…` : first, ...(options.mode ? { approvalMode: options.mode } : {}), ...(options.model ? { model: options.model } : {}) });
 		say(`Piopio · ${ref.id} in ${cwd}`);
@@ -223,6 +250,121 @@ export async function ask(options: AskOptions, io: { out: (s: string) => void; e
 			if (status !== "done") say(`It ${status}${last?.error ? `: ${last.error}` : "."}`);
 		}
 		return status === "done" ? 0 : 1;
+	} catch (error) {
+		say((error as Error).message);
+		return 1;
+	} finally {
+		client.close();
+	}
+}
+
+// ── list, read, send, wait (spec 41 MS4) ────────────────────────────────────
+
+export type FollowCommand =
+	| { command: "list"; project?: string; json: boolean }
+	| { command: "read"; id: string; last: boolean; json: boolean }
+	| { command: "send"; id: string; text: string; wait: boolean; timeout: number; json: boolean }
+	| { command: "wait"; id: string; timeout: number; json: boolean };
+
+/** `list`, `read`, `send` and `wait`'s command lines, or why they're wrong; undefined for another command. */
+export function parseFollow(argv: readonly string[]): FollowCommand | { error: string } | undefined {
+	const [command, ...rest] = argv;
+	if (command !== "list" && command !== "read" && command !== "send" && command !== "wait") return undefined;
+	const words: string[] = [];
+	const flags = { json: false, last: false, wait: false, timeout: 600, project: undefined as string | undefined };
+	for (let i = 0; i < rest.length; i++) {
+		const arg = rest[i]!;
+		if (arg === "--json") flags.json = true;
+		else if (arg === "--last") flags.last = true;
+		else if (arg === "--wait") flags.wait = true;
+		else if (arg === "--project" || arg === "--timeout") {
+			const v = rest[++i];
+			if (v === undefined) return { error: `${arg} needs a value.` };
+			if (arg === "--project") flags.project = v;
+			else if (!(Number(v) > 0)) return { error: "--timeout is a number of seconds." };
+			else flags.timeout = Number(v);
+		} else if (arg.startsWith("--")) return { error: `Unknown option ${arg}.\n${USAGE}` };
+		else words.push(arg);
+	}
+	const json = flags.json;
+	if (command === "list") return words.length ? { error: USAGE } : { command, json, ...(flags.project ? { project: flags.project } : {}) };
+	if (!words[0]) return { error: `Which conversation? Its id is in piopio list.\n${USAGE}` };
+	if (command === "read") return words.length === 1 ? { command, id: words[0], last: flags.last, json } : { error: USAGE };
+	if (command === "wait") return words.length === 1 ? { command, id: words[0], timeout: flags.timeout, json } : { error: USAGE };
+	return words.length === 2 && words[1]!.trim() ? { command, id: words[0], text: words[1]!, wait: flags.wait, timeout: flags.timeout, json } : { error: `One message, in quotes.\n${USAGE}` };
+}
+
+type Summary = { ref: Ref; title: string; updatedAt: string; cwd?: string; projectPath?: string; temporary?: unknown; parent?: unknown; helper?: unknown; startedBy?: { client: string } };
+
+/** list, read, send, wait: the exit code. */
+export async function follow(cmd: FollowCommand, io: { out: (s: string) => void; err: (s: string) => void; home?: string } = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }): Promise<number> {
+	const say = (line: string) => io.err(`${line}\n`);
+	let client: Client;
+	try {
+		client = await engine(enginePaths(io.home), say, io.home === undefined);
+	} catch (error) {
+		say((error as Error).message);
+		return 3;
+	}
+	try {
+		const { sessions } = await client.call<{ sessions: Summary[] }>("sessions.list", {});
+		const { projects } = await client.call<{ projects: { id: string; name: string; path: string }[] }>("projects.list", {});
+		const mine = sessions.filter((s) => (s.ref.kind === "build" || s.ref.kind === "thread") && !s.temporary && !s.parent && !s.helper);
+		const projectOf = (s: Summary) => projects.find((p) => p.path === (s.projectPath ?? (s.ref.kind === "build" ? s.cwd : undefined)));
+		if (cmd.command === "list") {
+			const project = cmd.project ? projects.find((p) => p.id === cmd.project || p.name.toLowerCase() === cmd.project!.toLowerCase()) : undefined;
+			if (cmd.project && !project) {
+				say(`No project “${cmd.project}”.`);
+				return 2;
+			}
+			const shown = mine.filter((s) => !project || projectOf(s)?.id === project.id).slice(0, 50);
+			if (cmd.json) io.out(`${JSON.stringify(shown.map((s) => ({ id: s.ref.id, title: s.title, project: projectOf(s)?.name ?? null, updatedAt: s.updatedAt, ...(s.startedBy ? { from: s.startedBy.client } : {}) })))}\n`);
+			else for (const s of shown) io.out(`${s.ref.id}  ${s.updatedAt.slice(0, 16).replace("T", " ")}  ${projectOf(s)?.name ?? "-"}  ${s.title}\n`);
+			return 0;
+		}
+		const found = mine.find((s) => s.ref.id === cmd.id);
+		if (!found) {
+			say(`No conversation ${cmd.id}. piopio list shows them.`);
+			return 2;
+		}
+		const ref = found.ref;
+		const open = () => client.call<Snapshot>("sessions.open", { ref });
+		if (cmd.command === "read") {
+			const snap = await open();
+			if (cmd.json) io.out(`${JSON.stringify({ id: ref.id, title: found.title, items: snap.items })}\n`);
+			else io.out(`${transcriptMarkdown(found.title, snap.items, cmd.last ? { lastAnswerOnly: true } : {})}\n`);
+			return 0;
+		}
+		let since = "";
+		if (cmd.command === "send") {
+			since = new Date().toISOString();
+			await client.call("sessions.submit", { ref, input: { text: cmd.text }, whenBusy: "followUp" });
+			if (!cmd.wait) {
+				if (cmd.json) io.out(`${JSON.stringify({ id: ref.id, sent: true })}\n`);
+				return 0;
+			}
+		}
+		const end = Date.now() + cmd.timeout * 1000;
+		let line = "";
+		for (;;) {
+			const snap = await open();
+			const where = standing(snap, since);
+			if (where.status !== "working" || Date.now() >= end) {
+				const status = where.status === "working" ? "timeout" : where.status;
+				if (cmd.json) io.out(`${JSON.stringify({ id: ref.id, status, ...(where.answer !== undefined ? { text: where.answer } : {}), ...(where.waiting_on ? { waitingOn: where.waiting_on } : {}) })}\n`);
+				else {
+					if (where.answer) io.out(`${where.answer}\n`);
+					if (status === "needs_you") say(`Needs you in Piopio: ${where.waiting_on}`);
+					else if (status === "timeout") say(`Still working after ${cmd.timeout}s. piopio wait ${ref.id} goes on waiting.`);
+					else if (status !== "done") say(`It ${status}.`);
+				}
+				return { done: 0, failed: 1, stopped: 1, needs_you: 4, timeout: 5 }[status];
+			}
+			const now = workedLine(snap, since, Date.now()).replace(/^Worked [^·]+· /, "");
+			if (!cmd.json && now !== line) say(`· ${now}`);
+			line = now;
+			await new Promise((r) => setTimeout(r, 500));
+		}
 	} catch (error) {
 		say((error as Error).message);
 		return 1;
@@ -289,6 +431,12 @@ if (process.argv[1] && import.meta.url === new URL(`file://${realpathSync(proces
 		const at = process.argv.indexOf("--name");
 		process.exit(await mcp(at > 0 ? (process.argv[at + 1] ?? "") : "A local MCP client"));
 	}
+	const followed = parseFollow(process.argv.slice(2));
+	if (followed && "error" in followed) {
+		process.stderr.write(`${followed.error}\n`);
+		process.exit(2);
+	}
+	if (followed) process.exit(await follow(followed));
 	const parsed = parseArgs(process.argv.slice(2));
 	if ("error" in parsed) {
 		process.stderr.write(`${parsed.error}\n`);

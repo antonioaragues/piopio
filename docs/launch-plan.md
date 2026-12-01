@@ -33,7 +33,7 @@ only you can do.
 
 ## 2. What is open
 
-- **Decided, not built:** Piopio Server PS0–PS3 (33), cloud K2–K7 (30), MCP server MS3–MS4 (41; MS0–MS2 built 2026-12-01),
+- **Decided, not built:** Piopio Server PS0–PS3 (33), cloud K2–K7 (30), MCP server MS3 (41; MS0–MS2 and MS4 built 2026-12-01),
   voice VC0–VC4 (42), Show me how SH0–SH4 (40), computer use U0–U4 (23), memory M4–M6 (14), connectors C2–C3 (12).
 - **Drafted, not confirmed:** auto model (28), provider order (29), listeners and steps (36), the rest of apps (35
   L2–L5), turn context T0–T4 (38, partly built).
@@ -54,7 +54,7 @@ Fourteen items (Cloudflare added the same day), not in priority order, and one r
 | **Piopio Server** | 33 | Nothing | PS0–PS3 |
 | **Cloudflare** | 30 | K0; K1 in workerd, not on the account | K1 on the account and its gaps (30 §13), K2 chats, K4 capabilities, K5 the Mac Bridge, K6 the cloud browser, K7 Build in containers |
 | **Companion app** (iPhone) | 30 §6, K3 | Nothing | The gateway, pairing, device tokens, Home, transcript, composer and tray, push |
-| **MCP** | 41 | MS0–MS2 on the Mac, with 31's A5 (2026-12-01) | MS3 on the server, MS4 the CLI; a real `claude mcp login` and Claude Desktop try (the user's block) |
+| **MCP** | 41 | MS0–MS2 on the Mac with 31's A5, and MS4 the CLI (2026-12-01) | MS3 on the server; a real `claude mcp login` and Claude Desktop try (the user's block) |
 | **Show me how** | 40 | Nothing | SH0–SH4 |
 | **Computer use** | 23 | The spike (11) | U0–U4; four questions open in 23 §10 |
 | **Connectors** | 12 | C1, Linear, tool search | C2–C3; Piopio's Google app reviewed, the Microsoft app registered |

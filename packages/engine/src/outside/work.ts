@@ -10,8 +10,11 @@
  * - At most 5 of a grant's conversations work at once; past its monthly budget, `start` and `send` fail.
  */
 import { randomBytes } from "node:crypto";
-import type { ApprovalMode, ModelRef, OutsideAccess, OutsideScope, Snapshot, TimelineItem } from "@piopio/protocol";
+import type { ApprovalMode, ModelRef, OutsideAccess, OutsideScope, Snapshot } from "@piopio/protocol";
 import { conversationUrl, OutsideRefusal, type OutsideHost } from "./tools.js";
+import { standing, workedLine } from "./transcript.js";
+
+export { standing, workedLine };
 import type { OutsideTool } from "./tools.js";
 
 const MODES: readonly ApprovalMode[] = ["read_only", "ask", "auto_edit", "full_auto"];
@@ -41,23 +44,6 @@ export type Attempts = Map<string, { attempt: string; since: string }>;
 
 type Grant = { id: string; client: string; scope: OutsideScope };
 
-const lastAnswer = (items: readonly TimelineItem[], since: string) => [...items].reverse().find((i): i is Extract<TimelineItem, { kind: "assistant" }> => i.kind === "assistant" && i.at >= since);
-const answerText = (i: Extract<TimelineItem, { kind: "assistant" }>) => i.parts.filter((p) => p.type === "text").map((p) => p.text).join("").trim();
-
-/** Where a conversation stands for the client's attempt. */
-export function standing(snap: Snapshot, since: string): { status: "working" | "needs_you" | "done" | "failed" | "stopped"; answer?: string; waiting_on?: string } {
-	const state = snap.state;
-	if (state.status === "waiting_approval" || state.prompts?.length) {
-		const p = state.prompts?.[0];
-		return { status: "needs_you", waiting_on: p ? `${p.title}${p.detail ? `: ${p.detail.split("\n")[0]!.slice(0, 200)}` : ""}. The user answers in Piopio.` : "The user's answer in Piopio." };
-	}
-	if (state.status === "running" || state.queue.length) return { status: "working" };
-	const last = lastAnswer(snap.items, since);
-	if (!last) return { status: "working" };
-	if (last.status === "error") return { status: "failed", answer: last.error ?? answerText(last) };
-	if (last.status === "aborted") return { status: "stopped", answer: answerText(last) };
-	return { status: "done", answer: answerText(last) };
-}
 
 export function workTools(host: OutsideHost, work: OutsideWorkHost, grant: () => Grant, attempts: Attempts, now: () => number = Date.now): OutsideTool[] {
 	const projects = () => {
@@ -174,16 +160,27 @@ export function workTools(host: OutsideHost, work: OutsideWorkHost, grant: () =>
 			name: "wait",
 			description: `Wait for a conversation to stop working: up to timeout_s seconds (default ${WAIT_DEFAULT_S}, at most ${WAIT_MAX_S}). Returns status: working (call wait again), needs_you (Piopio waits for the user: tell them to look at Piopio, then wait again), done (with the answer), failed or stopped; superseded when a newer attempt went in.`,
 			inputSchema: { type: "object", properties: { conversation_id: { type: "string" }, attempt_id: { type: "string" }, timeout_s: { type: "number", minimum: 1, maximum: WAIT_MAX_S } }, required: ["conversation_id"] },
-			run: async (a) => {
+			run: async (a, progress) => {
 				const id = String(a.conversation_id);
 				const c = view().conversation(id);
 				if (!c) throw new OutsideRefusal(`No conversation ${id} this client may read.`);
+				let said = "";
+				let saidAt = 0;
 				const deadline = now() + Math.min(WAIT_MAX_S, Math.max(1, Number(a.timeout_s) || WAIT_DEFAULT_S)) * 1000;
 				for (;;) {
 					if (stale(id, a.attempt_id)) return { status: "superseded", latest_attempt_id: attempts.get(id)!.attempt };
 					const since = attempts.get(id)?.since ?? "";
-					const where = standing(await work.snapshot(id), since);
+					const snap = await work.snapshot(id);
+					const where = standing(snap, since);
 					if (where.status !== "working" || now() >= deadline) return { conversation_id: id, attempt_id: attempts.get(id)?.attempt ?? null, ...where, url: conversationUrl(id) };
+					// A line when the work moves on, and at least every 10 seconds.
+					const line = workedLine(snap, since, now());
+					const moved = line.replace(/^Worked [^·]+· /, "") !== said;
+					if (progress && (moved || now() - saidAt >= 10_000)) {
+						progress(line);
+						said = line.replace(/^Worked [^·]+· /, "");
+						saidAt = now();
+					}
 					await new Promise((r) => setTimeout(r, 250));
 				}
 			},

@@ -431,3 +431,23 @@ test("piopio mcp: its own grant, approved once on the sheet, and MCP over stdio"
 		delete process.env.PIOPIO_ENGINE_CHILD;
 	}
 }, 90_000);
+
+test("wait sends a progress line as the work moves on, then the answer", async () => {
+	const { workTools } = await import("../src/outside/work.js");
+	const since = new Date().toISOString();
+	const at = (ms: number) => new Date(Date.parse(since) + ms).toISOString();
+	const snaps = [
+		{ items: [{ kind: "tool", id: "t1", at: at(10), callId: "c1", tool: "bash", args: { command: "npm test" }, status: "running" }], state: { status: "running", queue: [] } },
+		{ items: [{ kind: "tool", id: "t1", at: at(10), callId: "c1", tool: "bash", args: { command: "npm test" }, status: "done" }, { kind: "assistant", id: "a", at: at(20), parts: [{ type: "text", text: "All pass." }], status: "done" }], state: { status: "idle", queue: [] } },
+	];
+	let n = 0;
+	const host = { projects: () => [], view: () => ({ conversation: () => ({ ref: { id: "ses_1" } }) }) } as never;
+	const work = { snapshot: async () => snaps[Math.min(n++, 1)] } as never;
+	const attempts = new Map([["ses_1", { attempt: "att_1", since }]]);
+	const wait = workTools(host, work, () => ({ id: "g", client: "Claude Code", scope: scope("full") as never }), attempts).find((t) => t.name === "wait")!;
+	const lines: string[] = [];
+	const result = await wait.run({ conversation_id: "ses_1", attempt_id: "att_1", timeout_s: 5 }, (line) => lines.push(line));
+	expect(result).toMatchObject({ status: "done", answer: "All pass." });
+	expect(lines).toHaveLength(1);
+	expect(lines[0]).toMatch(/^Worked \d+s · 1 step · /);
+});

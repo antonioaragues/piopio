@@ -811,6 +811,11 @@ export class Sessions {
 		return e.ref;
 	}
 
+	/** The outside agent that started a conversation, if one did. */
+	startedByOf(id: string): CatalogEntry["startedBy"] {
+		return this.entries.get(id)?.startedBy;
+	}
+
 	/** The conversations a grant started. */
 	startedByGrant(grantId: string): string[] {
 		return [...this.entries.values()].filter((e) => e.startedBy?.grantId === grantId).map((e) => e.ref.id);

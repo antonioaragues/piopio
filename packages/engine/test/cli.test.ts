@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { ask, HEADLESS_DENIAL, parseArgs } from "../src/cli.js";
+import { ask, follow, HEADLESS_DENIAL, parseArgs, parseFollow } from "../src/cli.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 
@@ -68,3 +68,47 @@ test("no engine: it says so and exits 3, without starting the app's", async () =
 	expect(await ask({ prompt: "Hi", cwd: home, json: false }, { ...c.io, home })).toBe(3);
 	expect(c.err.join("")).toContain("Piopio's engine isn't running.");
 });
+
+// list, read, send and wait (spec 41 MS4): following your conversations from a script.
+
+test("the follow commands' lines", () => {
+	expect(parseFollow(["list", "--project", "shop", "--json"])).toEqual({ command: "list", project: "shop", json: true });
+	expect(parseFollow(["read", "ses_1", "--last"])).toEqual({ command: "read", id: "ses_1", last: true, json: false });
+	expect(parseFollow(["send", "ses_1", "and the docs", "--wait", "--timeout", "30"])).toEqual({ command: "send", id: "ses_1", text: "and the docs", wait: true, timeout: 30, json: false });
+	expect(parseFollow(["wait", "ses_1"])).toEqual({ command: "wait", id: "ses_1", timeout: 600, json: false });
+	expect(parseFollow(["send", "ses_1"])).toEqual({ error: expect.stringContaining("One message") });
+	expect(parseFollow(["wait"])).toEqual({ error: expect.stringContaining("Which conversation") });
+	expect(parseFollow(["ask", "x"])).toBeUndefined();
+	expect(parseArgs(["ask", "x", "--project", "shop", "--wait"], "/here")).toEqual({ prompt: "x", cwd: "/here", project: "shop", json: false });
+});
+
+test("ask in a project by name, then list, read, send --wait and wait follow it; a command that needs you exits 4", async () => {
+	const { home, folder } = await start();
+	const { TestClient } = await import("./client.js");
+	const client = await TestClient.connect(enginePaths(home).socket);
+	await client.call("engine.hello", { token: readFileSync(enginePaths(home).tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0" });
+	const { project } = await client.call("projects.add", { path: folder });
+	client.close();
+	const first = capture();
+	expect(await ask({ prompt: "Say hi.", cwd: "/", project: project.name, mode: "ask", json: false }, { ...first.io, home })).toBe(0);
+	const id = /Piopio · (ses_\w+) in (.+)/.exec(first.err.join(""))!;
+	expect(id[2]).toBe(folder);
+
+	const listed = capture();
+	expect(await follow({ command: "list", project: project.name, json: true }, { ...listed.io, home })).toBe(0);
+	expect(JSON.parse(listed.out.join(""))).toEqual([expect.objectContaining({ id: id[1], project: project.name })]);
+	const read = capture();
+	expect(await follow({ command: "read", id: id[1]!, last: true, json: false }, { ...read.io, home })).toBe(0);
+	expect(read.out.join("")).toContain("Echo: Say hi.");
+
+	const sent = capture();
+	expect(await follow({ command: "send", id: id[1]!, text: "And again.", wait: true, timeout: 30, json: false }, { ...sent.io, home })).toBe(0);
+	expect(sent.out.join("")).toContain("Echo: And again.");
+	// A write in Ask waits for you in the app: wait says what for and exits 4.
+	const asks = capture();
+	expect(await follow({ command: "send", id: id[1]!, text: "write: x.txt | y", wait: true, timeout: 30, json: false }, { ...asks.io, home })).toBe(4);
+	expect(asks.err.join("")).toContain("Needs you in Piopio: Write a file");
+	const again = capture();
+	expect(await follow({ command: "wait", id: id[1]!, timeout: 1, json: true }, { ...again.io, home })).toBe(4);
+	expect(await follow({ command: "read", id: "ses_nope", last: false, json: false }, { ...capture().io, home })).toBe(2);
+}, 60_000);

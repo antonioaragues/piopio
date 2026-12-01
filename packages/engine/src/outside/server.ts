@@ -378,7 +378,7 @@ export class OutsideServer {
 		// Read only lists the read tools; the work tools still refuse it if a level changes under an open session.
 		const listed = () => (current().scope.access === "read_only" ? tools.filter((t) => !WORK_TOOLS.includes(t.name)) : tools);
 		server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listed().map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) }));
-		server.setRequestHandler(CallToolRequestSchema, async (request) => {
+		server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 			const tool = tools.find((t) => t.name === request.params.name);
 			if (!tool) return { content: [{ type: "text" as const, text: `No tool ${request.params.name}.` }], isError: true };
 			try {
@@ -388,7 +388,11 @@ export class OutsideServer {
 				if (calls?.minute === minute && calls.count >= CALLS_PER_MINUTE) throw new OutsideRefusal(`BUSY: more than ${CALLS_PER_MINUTE} calls this minute. Try again in a minute.`);
 				this.calls.set(grant.id, calls?.minute === minute ? { minute, count: calls.count + 1 } : { minute, count: 1 });
 				const args = (request.params.arguments ?? {}) as Record<string, unknown>;
-				const result = await tool.run(args);
+				// MCP progress notifications, when the client gave a token: wait's "Worked 40s · 6 steps".
+				const token = request.params._meta?.progressToken;
+				let step = 0;
+				const progress = token === undefined ? undefined : (message: string) => void extra.sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++step, message } }).catch(() => undefined);
+				const result = await tool.run(args, progress);
 				const conversation = typeof args.conversation_id === "string" ? args.conversation_id : typeof args.id === "string" && tool.name === "read_conversation" ? args.id : (result as { conversation_id?: string }).conversation_id;
 				this.store.called(grant.id, tool.name, conversation);
 				return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
