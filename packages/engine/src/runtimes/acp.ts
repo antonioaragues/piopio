@@ -7,6 +7,7 @@
  */
 import { AcpConnection, CLIENT_CAPABILITIES, type AcpAgent, type ConfigOption } from "../acp.js";
 import { EngineError } from "../models.js";
+import type { ApprovalMode } from "@piopio/protocol";
 import { emptyUsage, type PiContentBlock } from "@piopio/runtime";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { bridgeScript, type ToolServer } from "../tool-server.js";
@@ -461,6 +462,11 @@ export class AcpRuntime extends CodingAgentRuntime {
 
 	protected setAgentMode(): Promise<void> {
 		return this.applyMode();
+	}
+
+	/** The agent's own sandbox, in the modes its spec says (Codex's read-only and workspace-write). */
+	protected sandboxIn(mode: ApprovalMode): boolean {
+		return this.options.agent.spec.sandboxed?.includes(mode) ?? false;
 	}
 
 	protected async closeAgent(): Promise<void> {

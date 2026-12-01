@@ -5,18 +5,26 @@
  * turn, the turn's end, Stop, changing the model, thinking or approval mode, and matching a run of Piopio's tools to
  * the agent's tool call. What differs (starting the agent, handing it the message, reading what it sends back,
  * applying a setting) is each runtime's, through the abstract members below.
+ *
+ * The agent's own tools run in its process, where Piopio's guards can't wrap them (CA13): Piopio turns on the agent's
+ * own sandbox where it has one and names it in the toolbar, and takes a checkpoint of the project's folder before and
+ * after each turn, shown and restorable as Build's are.
  */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { ApprovalMode, Attachment, AttachmentInfo, ContainerRef, ModelRef, PromptResponse, SessionEvent, Snapshot } from "@piopio/protocol";
+import type { ApprovalMode, Attachment, AttachmentInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionEvent, Snapshot } from "@piopio/protocol";
 import { TimelineBuilder, type PiMessage, type ToolImageKeeper } from "@piopio/runtime";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
+import type { CheckpointStore } from "../checkpoints.js";
 import { EngineError } from "../models.js";
 import { PromptBroker } from "./prompts.js";
 import { agentIdleMs, Emitter, IdleTimer, type Runtime, type SubmitOptions } from "./runtime.js";
 
-/** Piopio's copy of the conversation: pi-shaped messages, as `TimelineBuilder` reads them, and the agent's session id. */
-export type Stored = { version: 1; sessionId?: string; messages: PiMessage[] };
+/**
+ * Piopio's copy of the conversation: pi-shaped messages, as `TimelineBuilder` reads them, and the agent's session id;
+ * its checkpoints (`before`: the message one precedes), and the folder as the latest turn found it (`turnBase`).
+ */
+export type Stored = { version: 1; sessionId?: string; messages: PiMessage[]; checkpoints?: (CheckpointItem & { before?: string })[]; turnBase?: string };
 /** A message from the user, with its attachments and where Piopio keeps each. */
 export type Input = { text: string; attachments: (Attachment & { stored?: string })[] };
 
@@ -34,6 +42,10 @@ export type CodingAgentOptions = {
 	keepImages?: ToolImageKeeper;
 	/** How long the agent's process may sit idle before it's ended (AGENT_IDLE_MS). */
 	idleMs?: number;
+	/** The project's folder, checkpointed around each turn (CA13); not in a chat. */
+	checkpoints?: { store: CheckpointStore; cwd: string };
+	/** Settings › Build › sandbox (default on): turns on the agent's own sandbox where Piopio chooses it (Claude Code). */
+	sandbox?: () => boolean;
 };
 
 export abstract class CodingAgentRuntime implements Runtime {
@@ -77,6 +89,10 @@ export abstract class CodingAgentRuntime implements Runtime {
 	protected abstract setAgentMode(mode: ApprovalMode): Promise<void>;
 	/** Ends the agent's process and anything this runtime started for it. */
 	protected abstract closeAgent(): Promise<void>;
+	/** Whether the agent's own sandbox guards its commands in this mode (CA13). */
+	protected abstract sandboxIn(mode: ApprovalMode): boolean;
+	/** What the agent is told with the user's next message: files the user restored. */
+	private restoredNote?: string;
 
 	protected constructor(private readonly common: CodingAgentOptions) {
 		this.ref = common.ref;
@@ -86,12 +102,18 @@ export abstract class CodingAgentRuntime implements Runtime {
 		if (common.keepImages) this.builder.keepImages = common.keepImages;
 		this.stored = CodingAgentRuntime.load(common.file);
 		this.builder.reset(this.stored.messages, (i) => `m${i}`, false);
+		for (const { before, ...item } of this.stored.checkpoints ?? []) this.builder.checkpoint(item, before ?? this.builder.firstAfter(item.at), false);
 		this.builder.setState({ status: "idle", model: this.model, prompts: [], ...(this.thinking ? { thinking: this.thinking } : {}), ...(common.chat ? {} : { approvalMode: common.approvalMode() }) });
 		this.idle = new IdleTimer(common.idleMs ?? agentIdleMs(), () => {
 			if (this.busy || this.broker.list().length) return this.idle.arm();
 			this.endIdle();
 		});
 		this.builder.flush();
+		// After the subclass's fields are set: its sandbox may read them.
+		queueMicrotask(() => {
+			this.showSandbox();
+			this.emit();
+		});
 		this.broker.onChange = (prompts, changed, added) => {
 			if (changed.callId) this.builder.toolStatus(changed.callId, added ? "pending_approval" : "running");
 			this.builder.setState({ prompts, status: prompts.length ? "waiting_approval" : this.busy ? "running" : "idle" });
@@ -101,7 +123,13 @@ export abstract class CodingAgentRuntime implements Runtime {
 
 	private static load(file: string): Stored {
 		const s = readJsonFile<Partial<Stored>>(file, () => ({}));
-		return { version: 1, ...(s.sessionId ? { sessionId: s.sessionId } : {}), messages: Array.isArray(s.messages) ? s.messages : [] };
+		return {
+			version: 1,
+			...(s.sessionId ? { sessionId: s.sessionId } : {}),
+			messages: Array.isArray(s.messages) ? s.messages : [],
+			...(Array.isArray(s.checkpoints) ? { checkpoints: s.checkpoints } : {}),
+			...(s.turnBase ? { turnBase: s.turnBase } : {}),
+		};
 	}
 
 	protected save(): void {
@@ -151,12 +179,115 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.builder.user(`m${index}`, input.text, now, attachments);
 		this.builder.setState({ status: "running" });
 		this.emit();
+		if (this.common.checkpoints) await this.checkpointBefore(`m${index}`);
 		this.piopioTurn?.(input.text);
+		const note = this.restoredNote;
+		delete this.restoredNote;
 		try {
-			await this.send(input);
+			await this.send(note ? { ...input, text: `${note}\n\n${input.text}` } : input);
 		} catch (error) {
 			this.fail((error as Error).message);
 		}
+	}
+
+	// ── Checkpoints (CA13; docs/spec/05-build §7) ──────────────────────────
+
+	private get turns(): number {
+		return this.stored.messages.filter((m) => m.role === "user").length;
+	}
+
+	/** Snapshots the folder; shown when it's the first or something changed since the one before. */
+	private async checkpoint(label: string, before: string | undefined, always: boolean): Promise<{ id: string; item?: CheckpointItem } | undefined> {
+		const c = this.common.checkpoints;
+		if (!c) return undefined;
+		const at = new Date().toISOString();
+		const snapshot = await c.store.snapshot(c.cwd, label).catch(() => undefined);
+		if (!snapshot) return undefined;
+		const previous = this.stored.checkpoints ?? [];
+		if (!always && previous.length && snapshot.files === 0) return { id: snapshot.id };
+		const item: CheckpointItem = { kind: "checkpoint", id: `cp:${snapshot.id.slice(0, 12)}:${Date.now().toString(36)}`, at, checkpointId: snapshot.id, label, ...(previous.length ? { files: snapshot.files } : {}) };
+		const anchor = before ?? this.builder.firstAfter(at);
+		this.stored.checkpoints = [...previous, { ...item, ...(anchor ? { before: anchor } : {}) }];
+		this.builder.checkpoint(item, anchor);
+		this.save();
+		this.emit();
+		return { id: snapshot.id, item };
+	}
+
+	/** Before the turn's message reaches the agent: the folder as it found it. */
+	private async checkpointBefore(message: string): Promise<void> {
+		const first = !this.stored.checkpoints?.length;
+		const taken = await this.checkpoint(first ? "Session start" : `Before turn ${this.turns}`, message, first);
+		if (taken) {
+			this.stored.turnBase = taken.id;
+			this.save();
+		}
+	}
+
+	/** After a turn: what it changed, when it changed something. Closing waits for it. */
+	private afterTurn?: Promise<unknown>;
+	private checkpointAfter(): void {
+		if (this.common.checkpoints) this.afterTurn = this.checkpoint(`After turn ${this.turns}`, undefined, false).catch(() => undefined);
+	}
+
+	/** Files that differ from the conversation's first checkpoint, or from the folder as the latest turn found it. */
+	async changes(since: "session" | "turn"): Promise<{ base?: string; files: FileChange[] }> {
+		const c = this.checkpointing();
+		const base = this.base(since);
+		return base ? { base, files: await c.store.changes(c.cwd, base) } : { files: [] };
+	}
+
+	async diff(path: string, since: "session" | "turn"): Promise<string> {
+		const c = this.checkpointing();
+		const base = this.base(since);
+		return base ? c.store.diff(c.cwd, base, path) : "";
+	}
+
+	/** Puts files back as they were at a checkpoint, after one of the folder now; the agent hears with the next message. */
+	async restore(checkpointId: string, paths: string[] | undefined, dryRun: boolean): Promise<FileChange[]> {
+		const c = this.checkpointing();
+		if (dryRun) {
+			const files = await c.store.changes(c.cwd, checkpointId);
+			return paths ? files.filter((f) => paths.includes(f.path)) : files;
+		}
+		if (this.busy) throw new EngineError("BUSY", `Stop ${this.agentName} before restoring files.`);
+		const target = this.stored.checkpoints?.find((x) => x.checkpointId === checkpointId);
+		await this.checkpoint("Before restore", undefined, true);
+		const files = await c.store.restore(c.cwd, checkpointId, paths);
+		if (files.length) {
+			const where = target ? `“${target.label}”` : "an earlier checkpoint";
+			const list = files.map((f) => `- ${f.path} (${f.status === "added" ? "removed again" : f.status === "deleted" ? "brought back" : "reverted"})`).join("\n");
+			this.restoredNote = `[Piopio] The user restored ${paths ? "some files" : "the project"} to ${where}. These files changed on disk; re-read them before editing:\n${list}`;
+			this.builder.system(`r${Date.now()}`, "info", `Restored ${files.length === 1 ? files[0]!.path : `${files.length} files`} to ${where}. ${this.agentName} is told with your next message.`);
+			this.emit();
+		}
+		return files;
+	}
+
+	private checkpointing(): { store: CheckpointStore; cwd: string } {
+		if (!this.common.checkpoints) throw new EngineError("INVALID", "This conversation has no checkpoints.");
+		return this.common.checkpoints;
+	}
+
+	private base(since: "session" | "turn"): string | undefined {
+		const all = this.stored.checkpoints ?? [];
+		return since === "session" ? all[0]?.checkpointId : (this.stored.turnBase ?? all.at(-1)?.checkpointId);
+	}
+
+	// ── The agent's own sandbox (CA13) ─────────────────────────────────────
+
+	/** The mode the agent runs in now: a chat's is Auto-edit. */
+	protected currentMode(): ApprovalMode {
+		return this.common.chat ? "auto_edit" : this.common.approvalMode();
+	}
+
+	/** Settings › Build › sandbox, for the agents where Piopio turns it on. */
+	protected sandboxSetting(): boolean {
+		return this.common.sandbox?.() ?? true;
+	}
+
+	protected showSandbox(mode: ApprovalMode = this.currentMode()): void {
+		this.builder.setState({ agentSandbox: { on: this.sandboxIn(mode), by: this.agentName } });
 	}
 
 	private showQueue(): void {
@@ -165,6 +296,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 
 	/** The turn ended (however it went: say so first): the next message that waited goes, or the agent may rest. */
 	protected finishTurn(): void {
+		this.checkpointAfter();
 		this.busy = false;
 		this.stopping = false;
 		this.piopioCalls = [];
@@ -179,6 +311,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 
 	/** The turn couldn't go on: why, as an error line; the messages that waited are dropped with it. */
 	protected fail(message: string): void {
+		this.checkpointAfter();
 		this.endAssistant();
 		this.builder.system(`e${Date.now()}`, "error", `${this.agentName}: ${message}`);
 		this.busy = false;
@@ -225,11 +358,13 @@ export abstract class CodingAgentRuntime implements Runtime {
 		if (change.approvalMode && !this.common.chat) {
 			await this.setAgentMode(change.approvalMode);
 			this.builder.setState({ approvalMode: change.approvalMode });
+			this.showSandbox(change.approvalMode);
 		}
 		this.emit();
 	}
 
 	async close(): Promise<void> {
+		await this.afterTurn;
 		this.idle.disarm();
 		this.broker.cancelAll();
 		await this.closeAgent();

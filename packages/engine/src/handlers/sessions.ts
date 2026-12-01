@@ -158,15 +158,15 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 		},
 		"sessions.changes": async (params, _call) => {
 			const p = params as Params<"sessions.changes">;
-			return (await (await engine.sessions.build(p.ref)).changes(p.since)) satisfies Result<"sessions.changes">;
+			return (await (await engine.sessions.checkpointed(p.ref)).changes(p.since)) satisfies Result<"sessions.changes">;
 		},
 		"sessions.diff": async (params, _call) => {
 			const p = params as Params<"sessions.diff">;
-			return { patch: await (await engine.sessions.build(p.ref)).diff(p.path, p.since) } satisfies Result<"sessions.diff">;
+			return { patch: await (await engine.sessions.checkpointed(p.ref)).diff(p.path, p.since) } satisfies Result<"sessions.diff">;
 		},
 		"sessions.restore": async (params, _call) => {
 			const p = params as Params<"sessions.restore">;
-			return { files: await (await engine.sessions.build(p.ref)).restore(p.checkpointId, p.paths, p.dryRun ?? false) } satisfies Result<"sessions.restore">;
+			return { files: await (await engine.sessions.checkpointed(p.ref)).restore(p.checkpointId, p.paths, p.dryRun ?? false) } satisfies Result<"sessions.restore">;
 		},
 		"sessions.commands": async (params, _call) => {
 			const p = params as Params<"sessions.commands">;

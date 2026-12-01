@@ -312,7 +312,11 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
    About me is read where it applies today (a chat, when shared with chats).
 3. **CA13:** the agent's own sandbox on (the Claude Agent SDK's `sandbox` option, Codex's sandbox through its ACP mode),
    named in the toolbar; checkpoints before and after each turn of a coding agent (CheckpointStore), shown and
-   restorable as Build's are.
+   restorable as Build's are. *Built 2026-12-01:* Claude Code's sandbox follows Settings › Build › sandbox and is off
+   in Full access, as Piopio's is (`autoAllowBashIfSandboxed` off, so it asks as before); Codex's is its read-only and
+   workspace-write modes; Antigravity CLI has none named. The mode chip shows a shield and says whose sandbox.
+   Checkpoints go before each turn (the first always, later ones when the folder changed) and after a turn that
+   changed files; a restore tells the agent with the next message.
 4. **CA14:** a `task` to Claude Code or Codex is a side conversation on that agent's runtime, waited for as Piopio's
    own tasks are; `external-agents.ts` goes (its helpers move to coding-agents.ts).
 5. **MS0:** `engine/src/outside/` (the name `outside` is taken by extensions' `outsideText`; this is MCP's): the

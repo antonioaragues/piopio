@@ -4453,6 +4453,11 @@ public struct SessionState: Codable, Sendable, Hashable {
         public var from: ModelRef
         public init(from: ModelRef) { self.from = from }
     }
+    public struct AgentSandbox: Codable, Sendable, Hashable {
+        public var on: Bool
+        public var by: String
+        public init(on: Bool, by: String) { self.on = on; self.by = by }
+    }
     public struct Context: Codable, Sendable, Hashable {
         public struct Breakdown: Codable, Sendable, Hashable {
             public enum Source: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -4508,9 +4513,12 @@ public struct SessionState: Codable, Sendable, Hashable {
     public var handoff: Handoff?
     /// Build: commands the agent left running (docs/spec/05-build §9 TM4).
     public var processes: [BackgroundProcess]?
+    /// A conversation on a coding agent (docs/spec/31 CA13): whether the agent's own sandbox guards its commands and
+    /// edits now, and whose it is ("Claude Code"), for the toolbar.
+    public var agentSandbox: AgentSandbox?
     /// How full the model's context is (Build). `tokens` is null right after a compaction.
     public var context: Context?
-    public init(status: SessionStatus, queue: [QueuedInput], model: ModelRef? = nil, thinking: String? = nil, tools: Tools? = nil, usage: Usage, approvalMode: ApprovalMode? = nil, prompts: [PendingPrompt]? = nil, todos: [Todo]? = nil, planMode: Bool? = nil, handoff: Handoff? = nil, processes: [BackgroundProcess]? = nil, context: Context? = nil) { self.status = status; self.queue = queue; self.model = model; self.thinking = thinking; self.tools = tools; self.usage = usage; self.approvalMode = approvalMode; self.prompts = prompts; self.todos = todos; self.planMode = planMode; self.handoff = handoff; self.processes = processes; self.context = context }
+    public init(status: SessionStatus, queue: [QueuedInput], model: ModelRef? = nil, thinking: String? = nil, tools: Tools? = nil, usage: Usage, approvalMode: ApprovalMode? = nil, prompts: [PendingPrompt]? = nil, todos: [Todo]? = nil, planMode: Bool? = nil, handoff: Handoff? = nil, processes: [BackgroundProcess]? = nil, agentSandbox: AgentSandbox? = nil, context: Context? = nil) { self.status = status; self.queue = queue; self.model = model; self.thinking = thinking; self.tools = tools; self.usage = usage; self.approvalMode = approvalMode; self.prompts = prompts; self.todos = todos; self.planMode = planMode; self.handoff = handoff; self.processes = processes; self.agentSandbox = agentSandbox; self.context = context }
 }
 
 public enum SessionStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {

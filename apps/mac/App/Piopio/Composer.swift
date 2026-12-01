@@ -783,14 +783,29 @@ struct EditModeChip: View {
                 Divider()
                 Button("Use “\(thread.approvalMode.title)” for new conversations in \(project.name)") { Task { await engine.setApprovalMode(thread.approvalMode, for: project) } }
             }
+            // A coding agent's own tools are guarded its way (docs/spec/31 CA13): say whose sandbox, if any.
+            if let sandbox {
+                Divider()
+                Text(Self.sandboxLine(sandbox))
+            }
         } label: {
-            Text(thread.planMode ? "Plan" : thread.approvalMode.title)
+            HStack(spacing: 4) {
+                if sandbox?.on == true { Image(systemName: "lock.shield").imageScale(.small) }
+                Text(thread.planMode ? "Plan" : thread.approvalMode.title)
+            }
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(ComposerChipStyle())
         .fixedSize()
-        .help(thread.planMode ? "Plans first; changes after you approve" : thread.approvalMode.summary)
+        .help((thread.planMode ? "Plans first; changes after you approve" : thread.approvalMode.summary) + (sandbox.map { ". " + Self.sandboxLine($0) } ?? ""))
+    }
+
+    private var sandbox: SessionState.AgentSandbox? { thread.state?.agentSandbox }
+
+    /// "Commands run in Claude Code's sandbox", or why they don't.
+    static func sandboxLine(_ sandbox: SessionState.AgentSandbox) -> String {
+        sandbox.on ? "Commands run in \(sandbox.by)’s sandbox" : "\(sandbox.by)’s sandbox is off: its commands run as you"
     }
 
     private func set(_ mode: ApprovalMode) {

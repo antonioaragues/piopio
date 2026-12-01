@@ -526,6 +526,11 @@ export const SessionState = named("SessionState", Type.Object({
 	handoff: Type.Optional(Type.Object({ from: ModelRef })),
 	/** Build: commands the agent left running (docs/spec/05-build §9 TM4). */
 	processes: Type.Optional(Type.Array(BackgroundProcess)),
+	/**
+	 * A conversation on a coding agent (docs/spec/31 CA13): whether the agent's own sandbox guards its commands and
+	 * edits now, and whose it is ("Claude Code"), for the toolbar.
+	 */
+	agentSandbox: Type.Optional(Type.Object({ on: Type.Boolean(), by: Type.String() })),
 	/** How full the model's context is (Build). `tokens` is null right after a compaction. */
 	context: Type.Optional(Type.Object({
 		tokens: Type.Union([Type.Number(), Type.Null()]),

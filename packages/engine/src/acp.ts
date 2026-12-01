@@ -160,6 +160,8 @@ export type AcpAgentSpec = {
 	args: string[];
 	/** Piopio's approval modes as the agent's own mode values (the setting whose category is "mode"). */
 	modes: Record<ApprovalMode, string>;
+	/** The modes whose value runs the agent's commands in its own sandbox (31 CA13); none when it has none. */
+	sandboxed?: readonly ApprovalMode[];
 	/** The setting that is its thinking level. */
 	thinking: string;
 	/** Its plan when it doesn't say. */
@@ -189,6 +191,8 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
 		args: [],
 		// Codex's Read-only asks before any edit: Piopio's Read only refuses them, and Ask before edits asks.
 		modes: { read_only: "read-only", ask: "read-only", auto_edit: "workspace-write", full_auto: "agent-full-access" },
+		// Codex's read-only and workspace-write are its sandbox; full access isn't, as Piopio's Full access isn't.
+		sandboxed: ["read_only", "ask", "auto_edit"],
 		thinking: "reasoning_effort",
 		plan: "ChatGPT plan",
 		install: "npm install -g @openai/codex @agentclientprotocol/codex-acp",

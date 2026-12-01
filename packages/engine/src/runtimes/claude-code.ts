@@ -192,6 +192,8 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	private spent = 0;
 	/** The thinking level changed: Claude Code's session restarts (resumed) with the new effort after this turn. */
 	private restart = false;
+	/** Whether the running session started in Claude Code's sandbox: set when it starts, so a change restarts it. */
+	private querySandboxed = false;
 
 	protected readonly agentName = CLAUDE_CODE_NAME;
 	protected readonly provider = CLAUDE_CODE;
@@ -234,6 +236,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		if (!status.signedIn) throw new EngineError("AUTH", `${CLAUDE_CODE_NAME} is signed out. Run \`claude\` in Terminal to sign in, or pick another model.`);
 		const query = await this.options.agent.queryFn();
 		const mode = this.options.chat ? "acceptEdits" : permissionMode(this.options.approvalMode());
+		this.querySandboxed = this.sandboxIn(this.currentMode());
 		const effort = effortFor(this.thinking);
 		const piopio = this.options.tools ? collectTools(this.options.tools(this.ask)) : undefined;
 		this.piopioTurn = piopio?.turn;
@@ -265,6 +268,9 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 				// Its environment and the tools of its own Piopio can't show (claude-code-env.ts).
 				env: claudeCodeEnv(),
 				disallowedTools: CLAUDE_CODE_TOOLS_OFF,
+				// Its own sandbox (CA13): commands write only in the project, with the same asks as before; one that
+				// needs out asks again through canUseTool. Off in Full access, as Piopio's own is.
+				...(this.querySandboxed ? { sandbox: { enabled: true, failIfUnavailable: false, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true } } : {}),
 			},
 		});
 		void this.pump(this.query);
@@ -510,6 +516,16 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 
 	protected async setAgentMode(mode: ApprovalMode): Promise<void> {
 		await this.query?.setPermissionMode(permissionMode(mode)).catch(() => undefined);
+		// The sandbox is set when the session starts: it starts again (resumed) in or out of it.
+		if (this.query && this.sandboxIn(mode) !== this.querySandboxed) {
+			if (this.busy) this.restart = true;
+			else this.endQuery();
+		}
+	}
+
+	/** Claude Code's sandbox, by Settings › Build › sandbox, off in Full access. */
+	protected sandboxIn(mode: ApprovalMode): boolean {
+		return this.sandboxSetting() && mode !== "full_auto";
 	}
 
 	protected async closeAgent(): Promise<void> {

@@ -2546,6 +2546,21 @@
 						"title": "BackgroundProcess"
 					}
 				},
+				"agentSandbox": {
+					"type": "object",
+					"required": [
+						"on",
+						"by"
+					],
+					"properties": {
+						"on": {
+							"type": "boolean"
+						},
+						"by": {
+							"type": "string"
+						}
+					}
+				},
 				"context": {
 					"type": "object",
 					"required": [
@@ -9434,6 +9449,21 @@
 										"title": "BackgroundProcess"
 									}
 								},
+								"agentSandbox": {
+									"type": "object",
+									"required": [
+										"on",
+										"by"
+									],
+									"properties": {
+										"on": {
+											"type": "boolean"
+										},
+										"by": {
+											"type": "string"
+										}
+									}
+								},
 								"context": {
 									"type": "object",
 									"required": [
@@ -12077,6 +12107,21 @@
 												"title": "BackgroundProcess"
 											}
 										},
+										"agentSandbox": {
+											"type": "object",
+											"required": [
+												"on",
+												"by"
+											],
+											"properties": {
+												"on": {
+													"type": "boolean"
+												},
+												"by": {
+													"type": "string"
+												}
+											}
+										},
 										"context": {
 											"type": "object",
 											"required": [
@@ -14713,6 +14758,21 @@
 									}
 								},
 								"title": "BackgroundProcess"
+							}
+						},
+						"agentSandbox": {
+							"type": "object",
+							"required": [
+								"on",
+								"by"
+							],
+							"properties": {
+								"on": {
+									"type": "boolean"
+								},
+								"by": {
+									"type": "string"
+								}
 							}
 						},
 						"context": {
@@ -22364,6 +22424,21 @@
 													"title": "BackgroundProcess"
 												}
 											},
+											"agentSandbox": {
+												"type": "object",
+												"required": [
+													"on",
+													"by"
+												],
+												"properties": {
+													"on": {
+														"type": "boolean"
+													},
+													"by": {
+														"type": "string"
+													}
+												}
+											},
 											"context": {
 												"type": "object",
 												"required": [
@@ -25005,6 +25080,21 @@
 																}
 															},
 															"title": "BackgroundProcess"
+														}
+													},
+													"agentSandbox": {
+														"type": "object",
+														"required": [
+															"on",
+															"by"
+														],
+														"properties": {
+															"on": {
+																"type": "boolean"
+															},
+															"by": {
+																"type": "string"
+															}
 														}
 													},
 													"context": {
@@ -30798,6 +30888,21 @@
 								"title": "BackgroundProcess"
 							}
 						},
+						"agentSandbox": {
+							"type": "object",
+							"required": [
+								"on",
+								"by"
+							],
+							"properties": {
+								"on": {
+									"type": "boolean"
+								},
+								"by": {
+									"type": "string"
+								}
+							}
+						},
 						"context": {
 							"type": "object",
 							"required": [
@@ -33483,6 +33588,21 @@
 											}
 										},
 										"title": "BackgroundProcess"
+									}
+								},
+								"agentSandbox": {
+									"type": "object",
+									"required": [
+										"on",
+										"by"
+									],
+									"properties": {
+										"on": {
+											"type": "boolean"
+										},
+										"by": {
+											"type": "string"
+										}
 									}
 								},
 								"context": {
@@ -59997,6 +60117,21 @@
 													"title": "BackgroundProcess"
 												}
 											},
+											"agentSandbox": {
+												"type": "object",
+												"required": [
+													"on",
+													"by"
+												],
+												"properties": {
+													"on": {
+														"type": "boolean"
+													},
+													"by": {
+														"type": "string"
+													}
+												}
+											},
 											"context": {
 												"type": "object",
 												"required": [
@@ -62638,6 +62773,21 @@
 																}
 															},
 															"title": "BackgroundProcess"
+														}
+													},
+													"agentSandbox": {
+														"type": "object",
+														"required": [
+															"on",
+															"by"
+														],
+														"properties": {
+															"on": {
+																"type": "boolean"
+															},
+															"by": {
+																"type": "string"
+															}
 														}
 													},
 													"context": {

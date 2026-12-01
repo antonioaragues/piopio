@@ -19,6 +19,7 @@ import { draftAgent, type AgentDraft } from "./agent-draft.js";
 import { addWorktree, checkout, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
 import { BuildRuntime, NOTES_FILE } from "./runtimes/build.js";
 import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
+import { CodingAgentRuntime } from "./runtimes/coding-agent-runtime.js";
 import { claudeCodeProjectAllowed } from "./project-trust.js";
 import { AcpRuntime } from "./runtimes/acp.js";
 import { acpSpec } from "./acp.js";
@@ -425,10 +426,11 @@ export class Sessions {
 			notes = `it's pull request #${pr} of ${repo.owner}/${repo.name} (${p.head} into ${p.base}), “${p.title}”. This folder may not have that branch checked out: judge the diff, and read files only for context${p.body.trim() ? `. Its description:\n\n${p.body.trim().slice(0, 4000)}` : ""}`;
 		} else {
 			const runtime = innerOf(await this.runtime(ref));
-			const changes = runtime instanceof BuildRuntime ? await runtime.changes("session") : { files: [] };
-			if (runtime instanceof BuildRuntime && changes.files.length) {
+			const checkpointed = runtime instanceof BuildRuntime || runtime instanceof CodingAgentRuntime ? runtime : undefined;
+			const changes = checkpointed ? await checkpointed.changes("session").catch(() => ({ files: [] })) : { files: [] };
+			if (checkpointed && changes.files.length) {
 				target = "this session's changes";
-				diff = (await Promise.all(changes.files.map((f) => runtime.diff(f.path, "session").catch(() => "")))).join("\n");
+				diff = (await Promise.all(changes.files.map((f) => checkpointed.diff(f.path, "session").catch(() => "")))).join("\n");
 			} else {
 				const head = (await runGit(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
 				const origin = (await runGit(cwd, ["rev-parse", "--abbrev-ref", "origin/HEAD"]).catch(() => "")).trim();
@@ -1464,6 +1466,13 @@ export class Sessions {
 		return runtime;
 	}
 
+	/** A conversation with checkpoints: a Build session, or one on a coding agent in a project (docs/spec/31 CA13). */
+	async checkpointed(ref: ContainerRef): Promise<BuildRuntime | CodingAgentRuntime> {
+		const runtime = innerOf(await this.runtime(ref));
+		if (runtime instanceof BuildRuntime || runtime instanceof CodingAgentRuntime) return runtime;
+		throw new EngineError("INVALID", "Only conversations in a project have checkpoints.");
+	}
+
 	/** Answers a pending prompt of a Build session. */
 	/** Connected apps (docs/spec/12-connectors), set by the engine. */
 	connectors?: ConnectorHub;
@@ -1974,6 +1983,8 @@ export class Sessions {
 			entry.agentFile = file;
 			this.save();
 		}
+		// The agent's own guards (CA13): its sandbox by Settings › Build, and checkpoints around each turn in a project.
+		const guards = { sandbox: () => this.chat?.settings.get().build?.sandbox !== false, ...(chat ? {} : { checkpoints: { store: this.checkpoints, cwd } }) };
 		// Antigravity CLI and Codex: over ACP (docs/spec/31 A3).
 		const acp = spec && this.hub.acpAgents.find((a) => a.spec.id === spec.id);
 		if (acp) {
@@ -1990,6 +2001,7 @@ export class Sessions {
 				onAttention: (message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "waiting", message }),
 				tools: (ask) => this.piopioTools(entry, ask),
 				toolServer: (this.toolServer ??= new ToolServer()),
+				...guards,
 			});
 		}
 		return ClaudeCodeRuntime.open({
@@ -2005,6 +2017,7 @@ export class Sessions {
 			onAttention: (_kind, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "waiting", message }),
 			tools: (ask) => this.piopioTools(entry, ask),
 			projectTrusted: () => claudeCodeProjectAllowed(cwd, entry.projectPath ?? cwd, this.piOverrides.piAgentDir ?? getAgentDir()),
+			...guards,
 		});
 	}
 

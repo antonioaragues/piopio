@@ -1,9 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ApprovalMode } from "@piopio/protocol";
 import { expect, test } from "vitest";
 import { CodingAgentRuntime, type CodingAgentOptions, type Input } from "../src/runtimes/coding-agent-runtime.js";
+import { CheckpointStore } from "../src/checkpoints.js";
 
 // What every coding agent's conversation does the same way (re-audit 2026-11-25 P2: Claude Code and ACP had a copy
 // each). A stand-in agent that answers when told to.
@@ -54,6 +55,9 @@ class FakeAgent extends CodingAgentRuntime {
 	}
 	protected async closeAgent(): Promise<void> {
 		this.closed = true;
+	}
+	protected sandboxIn(mode: ApprovalMode): boolean {
+		return this.sandboxSetting() && mode !== "full_auto";
 	}
 }
 
@@ -126,3 +130,59 @@ test("settings go to the agent; another provider's model can't take the conversa
 	await agent.close();
 	expect(agent.closed).toBe(true);
 });
+
+// CA13 (docs/spec/31, 41 §14 step 3): the agent's own tools run in its process, where Piopio's guards can't wrap them.
+
+test("a coding agent's turns are checkpointed before and after; a restore puts files back and the agent hears with the next message", async () => {
+	const home = mkdtempSync(join(tmpdir(), "cagent-cp-"));
+	const project = mkdtempSync(join(tmpdir(), "cagent-project-"));
+	writeFileSync(join(project, "a.txt"), "one\n");
+	const o: CodingAgentOptions = { ...options(join(home, "t.json")), ref: { kind: "build", id: "ses_1" }, checkpoints: { store: new CheckpointStore(join(home, "checkpoints")), cwd: project } };
+	const agent = FakeAgent.open(o);
+	await agent.submit("change a", {});
+	writeFileSync(join(project, "a.txt"), "two\n"); // the agent's own Edit
+	agent.answer("done");
+	await until(() => agent.snapshot().items.filter((i) => i.kind === "checkpoint").length === 2);
+	const labels = () => agent.snapshot().items.map((i) => (i.kind === "checkpoint" ? `cp ${i.label}` : i.kind));
+	// The first goes before the message it precedes, as Build's do (the fake's answers aren't in its timeline).
+	expect(labels()).toEqual(["cp Session start", "user", "cp After turn 1"]);
+	expect((await agent.changes("turn")).files.map((f) => f.path)).toEqual(["a.txt"]);
+	expect(await agent.diff("a.txt", "session")).toContain("+two");
+	// A turn that changes nothing adds no checkpoint after it.
+	await agent.submit("look only", {});
+	agent.answer("nothing to change");
+	await new Promise((r) => setTimeout(r, 300));
+	expect(agent.snapshot().items.filter((i) => i.kind === "checkpoint")).toHaveLength(2);
+	const start = agent.snapshot().items.find((i) => i.kind === "checkpoint")!;
+	const restored = await agent.restore(start.kind === "checkpoint" ? start.checkpointId : "", undefined, false);
+	expect(restored.map((f) => f.path)).toEqual(["a.txt"]);
+	expect(readFileSync(join(project, "a.txt"), "utf8")).toBe("one\n");
+	await agent.submit("carry on", {});
+	expect(agent.sent.at(-1)).toMatch(/^\[Piopio\] The user restored the project to “Session start”[\s\S]*- a\.txt \(reverted\)\n\ncarry on$/);
+	agent.answer("ok");
+	// Reopened, the checkpoints are where they were.
+	const again = FakeAgent.open(o);
+	expect(again.snapshot().items.filter((i) => i.kind === "checkpoint").map((i) => (i.kind === "checkpoint" ? i.label : ""))).toEqual(expect.arrayContaining(["Session start", "After turn 1", "Before restore"]));
+	// A chat has none.
+	await expect(FakeAgent.open(options()).changes("session")).rejects.toThrow("This conversation has no checkpoints.");
+});
+
+test("the toolbar names the agent's own sandbox, off in Full access and when Settings turns it off", async () => {
+	let setting = true;
+	const agent = FakeAgent.open({ ...options(), ref: { kind: "build", id: "ses_2" }, sandbox: () => setting });
+	await Promise.resolve();
+	expect(agent.snapshot().state.agentSandbox).toEqual({ on: true, by: "Fake" });
+	await agent.configure({ approvalMode: "full_auto" });
+	expect(agent.snapshot().state.agentSandbox).toEqual({ on: false, by: "Fake" });
+	setting = false;
+	await agent.configure({ approvalMode: "auto_edit" });
+	expect(agent.snapshot().state.agentSandbox?.on).toBe(false);
+});
+
+async function until(ok: () => boolean, ms = 10_000): Promise<void> {
+	const end = Date.now() + ms;
+	while (!ok()) {
+		if (Date.now() > end) throw new Error("timed out");
+		await new Promise((r) => setTimeout(r, 30));
+	}
+}
