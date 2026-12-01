@@ -56,7 +56,7 @@ Fourteen items (Cloudflare added the same day), not in priority order, and one r
 | **Companion app** (iPhone) | 30 §6, K3 | Nothing | The gateway, pairing, device tokens, Home, transcript, composer and tray, push |
 | **MCP** | 41 | MS0–MS2 on the Mac with 31's A5, and MS4 the CLI (2026-12-01) | MS3 on the server; a real `claude mcp login` and Claude Desktop try (the user's block) |
 | **Show me how** | 40 | Nothing | SH0–SH4 |
-| **Computer use** | 23 | The spike (11) | U0–U4; four questions open in 23 §10 |
+| **Computer use** | 23 | The spike (11); decided 2026-12-01 (23 §2, §10, all as proposed) | U0–U4 |
 | **Connectors** | 12 | C1, Linear, tool search | C2–C3; Piopio's Google app reviewed, the Microsoft app registered |
 | **Image generation** | 44 | IG1 (chats and Build) and IG2 (agents, Telegram, Spend by kind), 2026-12-01 | An agent's picture with a real model and on Telegram |
 | **PARx** | 09, Track I | PAR2–PAR5, PAR8 | PAR1 (use), PAR6 hooks, PAR7 the GitHub loop, PAR9 iOS Simulator, PAR10 cloud and parallel tasks, PAR11 headless, PAR12 |
@@ -188,7 +188,7 @@ Durations assume one person. They are set by use and by outside parties, not by 
 - A security review of both front doors and of the MCP server's grants.
 
 ### Wave 4 · Hands (4–5 weeks)
-- Answer 23 §10, then **computer use U0–U4.**
+- **Computer use U0–U4** (23 §10 answered 2026-12-01: attended only, browsers see-only, full control later, pictures kept).
 - **Show me how:** SH0 can come in wave 2; SH1–SH4 here.
 - **PAR9,** the iOS Simulator, which the companion app's own development will use.
 - **Connectors C3.**
