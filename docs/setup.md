@@ -13,7 +13,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds and on a Developer ID build (2026-11-29: the signed helper read the real key) | [3](#3-signing-development-builds), [9](#9-releases) |
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
-| Microsoft OAuth app (Outlook) | **Pending**: needs a free Azure account first | [8](#8-microsoft-oauth-app-pending) |
+| Microsoft OAuth app (Outlook) | **Registered** (2026-12-09); its client ID is built in. A real Outlook sign-in not tried yet | [8](#8-microsoft-oauth-app) |
 | GitHub OAuth app (sign in by device code) | **Registered** (2026-12-09), device flow on; the client ID is in `github.ts` | [13](#13-github-oauth-app) |
 | Developer ID signing | **Done** (2026-11-29): certificate, both App IDs and both profiles; a test release signed and verified | [9](#9-releases) |
 | Notarization | **Not set** (`piopio-notary` profile not stored yet) | [9](#9-releases) |
@@ -206,9 +206,11 @@ security add-generic-password -s "Piopio release" -a google-client-secret -w
 ```
 Finally, update Developer setup in your Debug build.
 
-## 8. Microsoft OAuth app (pending)
+## 8. Microsoft OAuth app
 
-For Outlook calendar and mail. Microsoft has no review like Google's.
+For Outlook calendar and mail. Microsoft has no review like Google's. **Registered 2026-12-09** under the owner's
+personal account (a free Azure account's Default Directory); the client ID is `outlook` in `BUILT_IN_CLIENTS`
+(`packages/engine/src/connectors/hub.ts`).
 
 1. **A directory first.** A personal Microsoft account can't register apps on its own: the portal says the
    account "does not exist in tenant 'Microsoft Services'". Create a free account at azure.microsoft.com/free with
@@ -219,13 +221,16 @@ For Outlook calendar and mail. Microsoft has no review like Google's.
    - Name: Piopio.
    - Supported accounts: **any organizational directory and personal Microsoft accounts**. The engine signs in
      through `/common`.
-   - Redirect: **Public client/native (mobile & desktop)**, `http://localhost`. Any port is accepted.
+   - Redirect: **Public client/native (mobile & desktop)**, `http://localhost`, and `http://localhost/callback`
+     (Authentication › Add URI). Piopio sends `http://localhost:<port>/callback`; Microsoft ignores the port on
+     localhost, but the path has to match one that's registered.
 3. Copy the **Application (client) ID**. There's no secret: it's a public client with PKCE.
 4. **API permissions › Microsoft Graph › Delegated:** `User.Read`, `Calendars.ReadWrite`, `Mail.ReadWrite`,
    `Mail.Send`, `offline_access`, `openid`, `email`. Don't grant admin consent; each user consents at sign-in.
 5. **Branding & properties:** logo, homepage, privacy policy.
-6. Test it with Settings › Connectors › Outlook › Developer setup…, then add the ID to `BUILT_IN_CLIENTS` as
-   `outlook`.
+6. Add the ID to `BUILT_IN_CLIENTS` as `outlook` (done), then connect Outlook in Settings › Connectors with a real
+   account. Microsoft's sign-in page shows up for any client ID: only a finished sign-in proves the app and the
+   redirect. A redirect that doesn't match says AADSTS50011.
 7. **Later: publisher verification.** It's free, through Microsoft's Cloud Partner Program, and needs the domain.
    Without it, many companies block their staff from consenting to the app. Personal accounts aren't affected.
 8. **Later scopes**, in the same registration: OneDrive (`Files.Read.All`), SharePoint (`Sites.Read.All`, which

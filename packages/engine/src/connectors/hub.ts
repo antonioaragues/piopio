@@ -46,10 +46,11 @@ const GOOGLE_CLIENT_SECRET = typeof PIOPIO_GOOGLE_CLIENT_SECRET === "string" && 
 /**
  * OAuth clients Piopio ships with (docs/spec/12 §2). Google's is a "Desktop app" client, which still needs its secret
  * at the token step: release builds carry it, and a dev build without it takes yours from Developer setup.
- * Microsoft's will be a public client with PKCE and no secret.
+ * Microsoft's (Outlook, registered 2026-12-09, docs/setup.md §8) is a public client with PKCE and no secret.
  */
 const BUILT_IN_CLIENTS: Record<string, { id: string; secret?: string }> = {
 	"google-calendar": { id: "340136059233-fo92kn03aag7ta03bu60otbi5sc7r0he.apps.googleusercontent.com", ...(GOOGLE_CLIENT_SECRET ? { secret: GOOGLE_CLIENT_SECRET } : {}) },
+	outlook: { id: "47e8aeb1-b4f6-4373-95d7-912abddc47b6" },
 };
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;

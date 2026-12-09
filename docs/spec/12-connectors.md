@@ -50,7 +50,7 @@ What you can do at the end of C1, in any chat, notebook, Build session or agent:
 - Per capability, Runs / Asks first / Off (reading runs, changes ask, deleting is off by default; sending and deleting never run on their own); calendars on or off per account; the Add connector catalog and a connect step that sets permissions before signing in. Details in `docs/design/settings/IMPLEMENTATION.md`.
 
 **Not done yet**
-- **Microsoft's OAuth app isn't registered yet.** Until it is, Outlook's connect step says sign-in isn't available in this build; a small "Developer setup…" link (or the `PIOPIO_<APP>_CLIENT_ID` / `_CLIENT_SECRET` environment variables) takes a development client.
+- **Microsoft's OAuth app is registered (2026-12-09)** and built in (setup.md §8), a public client with PKCE; a real Outlook sign-in hasn't run yet. "Developer setup…" (or the `PIOPIO_<APP>_CLIENT_ID` / `_CLIENT_SECRET` environment variables) still takes a development client.
 - **Google's review:** Piopio's Google app is registered (2026-11-22) but still in Testing: only test users can sign in, they see the "unverified app" warning, and they sign in again every 7 days. The review needs a homepage and a privacy policy on a verified domain first.
 - Notebooks (topics) don't get the tools yet; chats, Build and agents do.
 - Outlook not tried against a real Microsoft account.

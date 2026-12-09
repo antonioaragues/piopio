@@ -57,7 +57,7 @@ Fourteen items (Cloudflare added the same day), not in priority order, and one r
 | **MCP** | 41 | MS0–MS2 on the Mac with 31's A5, and MS4 the CLI (2026-12-01) | MS3 on the server; a real `claude mcp login` and Claude Desktop try (the user's block) |
 | **Show me how** | 40 | Nothing | SH0–SH4 |
 | **Computer use** | 23 | The spike (11); decided 2026-12-01 (23 §2, §10, all as proposed) | U0–U4 |
-| **Connectors** | 12 | C1, Linear, tool search | C2–C3; Piopio's Google app reviewed, the Microsoft app registered |
+| **Connectors** | 12 | C1, Linear, tool search | C2–C3; Piopio's Google app reviewed; the Microsoft app registered (done 2026-12-09) |
 | **Image generation** | 44 | IG1 (chats and Build) and IG2 (agents, Telegram, Spend by kind), 2026-12-01 | An agent's picture with a real model and on Telegram |
 | **PARx** | 09, Track I | PAR2–PAR5, PAR8 | PAR1 (use), PAR6 hooks, PAR7 the GitHub loop, PAR9 iOS Simulator, PAR10 cloud and parallel tasks, PAR11 headless, PAR12 |
 | **Side conversations** | 24 | SD1–SD3 | SD3 tuned on its replay set, SD4 |

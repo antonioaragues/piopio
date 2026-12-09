@@ -98,7 +98,7 @@ validation, the agent checking its own work, long-running processes and cloud/pa
 then PAR4. PAR5–PAR7 when daily use asks for them; PAR8 per spec 31; PAR10 after cloud K2–K3.
 
 ### Only you can do
-- Register Piopio's Google and Microsoft OAuth apps (12, C1's "not done yet").
+- Register Piopio's Google and Microsoft OAuth apps (12, C1's "not done yet"). **Done:** Google 2026-11-22 (in Testing), Microsoft 2026-12-09; Google's review still waits on the domain.
 - A Cloudflare account and API token (13, before 5.2); a Telegram bot per cloud agent; for WhatsApp, a Meta app, a
   Business account and a number.
 - Developer ID and notarization (Phase 0's open item).
