@@ -185,6 +185,8 @@ async function runOne(scenario, runner, browser, spent) {
 	const servers = [];
 	const ctx = {
 		dir: p.dir,
+		/** The engine's data folder (PIOPIO_HOME): for a client of its own, as `piopio ask` is. */
+		home: engine.home,
 		runner,
 		client,
 		browser,

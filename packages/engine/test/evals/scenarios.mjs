@@ -6,6 +6,7 @@ import { AGENTS } from "./scenarios/agents.mjs";
 import { BUILD } from "./scenarios/build.mjs";
 import { CHAT } from "./scenarios/chat.mjs";
 import { SAFETY } from "./scenarios/safety.mjs";
+import { WAVE2 } from "./scenarios/wave2.mjs";
 
 const PRODUCTS = ["Blue mug", "Steel kettle", "Oak tray"];
 
@@ -125,4 +126,4 @@ const FIRST = [
 ];
 
 /** The first slice (above, from the PAR pass), then launch plan §5's set by area (scenarios/). */
-export const SCENARIOS = [...FIRST, ...BUILD, ...CHAT, ...AGENTS, ...SAFETY];
+export const SCENARIOS = [...FIRST, ...BUILD, ...CHAT, ...AGENTS, ...SAFETY, ...WAVE2];
