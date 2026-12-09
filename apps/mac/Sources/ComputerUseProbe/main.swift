@@ -143,7 +143,8 @@ struct Check: Codable {
     let detail: String
 }
 
-func pause(_ seconds: Double = 0.4) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+/// Lets the other app handle what was sent (not libc's `pause`, which waits for a signal).
+func settle(_ seconds: Double = 0.4) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 func frontmost() -> String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }
 
 func report(_ checks: [Check], json: String?) {
@@ -160,7 +161,7 @@ func report(_ checks: [Check], json: String?) {
 
 // MARK: The battery on the fixture
 
-func fixtureBattery() async -> [Check] {
+@MainActor func fixtureBattery() async -> [Check] {
     var checks: [Check] = []
     guard AXIsProcessTrusted() else { return [Check(name: "Accessibility", pass: false, detail: "not granted to the app running this (System Settings › Privacy & Security › Accessibility)")] }
     guard let app = running("ComputerUseFixture") else { return [Check(name: "the fixture", pass: false, detail: "not running: swift run ComputerUseFixture & first")] }
@@ -176,7 +177,7 @@ func fixtureBattery() async -> [Check] {
 
     // Finder in front: everything below happens to an app in the background (23 CU5, beside you).
     NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
-    pause(0.8)
+    settle(0.8)
     let front = frontmost()
     let pointer = NSEvent.mouseLocation
     checks.append(Check(name: "the fixture is in the background", pass: front != app.localizedName, detail: "front: \(front)"))
@@ -190,18 +191,18 @@ func fixtureBattery() async -> [Check] {
     if let add = el("AXButton", "Add one") {
         let before = count()
         let err = AXUIElementPerformAction(add, "AXPress" as CFString)
-        pause()
+        settle()
         checks.append(Check(name: "press a button in the background", pass: err == .success && count() == before + 1 && stillBehind(), detail: "count \(before) → \(count()), front: \(frontmost())"))
     }
     // Set a field
     if let name = find(window, { str($0, "AXRole") == "AXTextField" && str($0, "AXSubrole") != "AXSecureTextField" && label($0) == "Name" }) {
         let err = AXUIElementSetAttributeValue(name, "AXValue" as CFString, "Ada" as CFString)
-        pause()
+        settle()
         checks.append(Check(name: "set a text field in the background", pass: err == .success && str(name, "AXValue") == "Ada" && stillBehind(), detail: "value \(str(name, "AXValue") ?? "nil"), front: \(frontmost())"))
         // Type into it: focus by accessibility, keys posted to the process.
         AXUIElementSetAttributeValue(name, "AXFocused" as CFString, kCFBooleanTrue)
         type("xy", to: pid)
-        pause()
+        settle()
         checks.append(Check(name: "type into a field in the background", pass: (str(name, "AXValue") ?? "").contains("xy") && stillBehind(), detail: "value \(str(name, "AXValue") ?? "nil"), front: \(frontmost())"))
     }
     // Secure field
@@ -212,16 +213,16 @@ func fixtureBattery() async -> [Check] {
     // Checkbox
     if let gift = el("AXCheckBox", "Gift wrap") {
         AXUIElementPerformAction(gift, "AXPress" as CFString)
-        pause()
+        settle()
         checks.append(Check(name: "a checkbox in the background", pass: lastEvent().contains("Gift wrap on") && stillBehind(), detail: "\(lastEvent()), front: \(frontmost())"))
     }
     // Pop-up: open its menu, choose L
     if let size = find(window, { str($0, "AXRole") == "AXPopUpButton" }) {
         AXUIElementPerformAction(size, "AXShowMenu" as CFString)
-        pause()
+        settle()
         let item = find(size) { str($0, "AXRole") == "AXMenuItem" && str($0, "AXTitle") == "L" }
         if let item { AXUIElementPerformAction(item, "AXPress" as CFString) }
-        pause()
+        settle()
         checks.append(Check(name: "a pop-up's choice in the background", pass: lastEvent().contains("Size L") && stillBehind(), detail: "\(item == nil ? "no item L in its menu; " : "")\(lastEvent()), front: \(frontmost())"))
     }
     // Menu by path
@@ -230,18 +231,18 @@ func fixtureBattery() async -> [Check] {
         let actions = kids(barEl).first { str($0, "AXTitle") == "Actions" }
         let resetItem = actions.flatMap { a in find(a) { str($0, "AXTitle") == "Reset count" } }
         let err = resetItem.map { AXUIElementPerformAction($0, "AXPress" as CFString) }
-        pause()
+        settle()
         checks.append(Check(name: "a menu item by path in the background", pass: err == .success && count() == 0 && stillBehind(), detail: "Actions › Reset count: \(resetItem == nil ? "not found" : "\(err!.rawValue)"), count \(count()), front: \(frontmost())"))
     }
     // Shortcut posted to the process
     let before = count()
     key(40, flags: .maskCommand, to: pid) // ⌘K: Add ten
-    pause()
+    settle()
     checks.append(Check(name: "a shortcut posted to the app in the background", pass: count() == before + 10 && stillBehind(), detail: "count \(before) → \(count()), front: \(frontmost())"))
     // A click on the canvas: no accessibility action, only a pointer event
     if let canvas = find(window, { str($0, "AXRole") == "AXGroup" && label($0) == "Canvas" }), let f = frame(canvas) {
         click(at: CGPoint(x: f.midX, y: f.midY), to: pid)
-        pause()
+        settle()
         let state = byId("canvas-state").flatMap { str($0, "AXValue") } ?? "?"
         checks.append(Check(name: "a click on a canvas in the background", pass: state.contains("1 clicks") && stillBehind(), detail: "\(state), front: \(frontmost())"))
     }
@@ -249,12 +250,12 @@ func fixtureBattery() async -> [Check] {
     // A destructive sheet: can the net see it, and its default button?
     if let delete = el("AXButton", "Delete all…") {
         AXUIElementPerformAction(delete, "AXPress" as CFString)
-        pause(0.8)
+        settle(0.8)
         let sheet = kids(window).first { str($0, "AXRole") == "AXSheet" }
         let def = sheet.flatMap { attr($0, "AXDefaultButton") }.map { $0 as! AXUIElement }
         checks.append(Check(name: "a destructive sheet and its default button are seen", pass: sheet != nil && def.map(label) == "Delete 212 Items", detail: sheet == nil ? "no sheet" : "default: \(def.map(label) ?? "none")"))
         if let sheet, let cancel = find(sheet, { str($0, "AXRole") == "AXButton" && label($0) == "Cancel" }) { AXUIElementPerformAction(cancel, "AXPress" as CFString) }
-        pause()
+        settle()
     }
     // A picture of the fixture's window alone, Finder in front of it or not
     if CGPreflightScreenCaptureAccess() {
@@ -290,10 +291,10 @@ func inputCheck(seconds: Double) -> [Check] {
     // Ours: a move posted to the session, where the tap sees it.
     let here = CGEvent(source: nil)!.location
     CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: here, mouseButton: .left)!.post(tap: .cghidEventTap)
-    pause(0.3)
+    settle(0.3)
     let ours = seen.filter(\.synthetic).count
     print("Move the mouse or press a key in the next \(Int(seconds)) seconds…")
-    pause(seconds)
+    settle(seconds)
     let yours = seen.filter { !$0.synthetic }.count
     return [
         Check(name: "our own events are told apart", pass: ours > 0, detail: "\(ours) seen with this process as their source"),
