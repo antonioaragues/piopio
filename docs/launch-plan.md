@@ -163,11 +163,11 @@ Durations assume one person. They are set by use and by outside parties, not by 
 
 ### Wave 2 · Finish what's half built (3–4 weeks)
 - **Side conversations:** the replay set, SD3 tuned to its acceptance, SD4. **2026-11-24:** the set and its runner
-  built, the rule tuned and accepted at 85% of new tasks with no false offers (24 §12). **2026-11-29:** SD4 built (24 §13); its mid-turn cases aren't in the replay set yet.
+  built, the rule tuned and accepted at 85% of new tasks with no false offers (24 §12). **2026-11-29:** SD4 built (24 §13); its mid-turn cases aren't in the replay set yet. **2026-12-10:** a hand-off names the parent's running background commands.
 - **Apps and Library:** L2, L3, L4's rest, L5. **2026-11-30:** L4 finished (35 §20); L5 waits for the phone; installing an app on the Mac (§19) parked until after the launch.
 - **Memory:** M4 and M5 (Q1 and Q3 decided 2026-11-24: past chats on and local, lessons into `AGENTS.md`). **Built 2026-11-24:** M4 with temporary chats, M5 as one `/learn` (14 §8–§9).
 - **Build parity, the local part:** PAR6 hooks, PAR11 headless, PAR12, PAR7's issue → session and CI fix loop. **Built:** PAR6 2026-11-24, PAR12 2026-11-26/29, PAR7 and PAR11 2026-11-29; PAR7's GitHub sign-in by device code (G4) built 2026-12-09 with Piopio's own GitHub OAuth App.
-- **Connectors C2,** as each OAuth app is approved.
+- **Connectors C2,** as each OAuth app is approved. **2026-12-10:** Google's rules changed: from 2027-02-01 external agents are expected to use Google's MCP servers (REST drops to Standard Tier quotas), with a new "agentic" OAuth client; Slack's MCP server needs a published Slack app. See [connectors-google-slack-2026-12.md](research/connectors-google-slack-2026-12.md). Drive by `drive.file` and the desktop Picker can ship now; Gmail and the Google MCP move wait on the user's decision; Slack after the launch.
 - **Image generation:** the spec, then the tool and how a picture shows and is kept. **2026-11-30/12-01:** spec 44 confirmed; IG1 (`make_image` in chats and Build) built and tried for real, with changing a picture; IG2 (agents, Telegram, Spend by kind) built.
 
 ### Wave 3 · The two clouds (9–11 weeks)
