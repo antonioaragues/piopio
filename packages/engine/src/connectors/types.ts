@@ -115,12 +115,19 @@ export type McpConnector = ConnectorBase & {
 		 * (GitHub: the GitHub CLI's sign-in or the token in Settings › Connectors › GitHub), with no browser step.
 		 */
 		signIn?: "oauth" | "token";
+		/**
+		 * Signs in with Piopio's own OAuth client for the app, set up as an API connector's is (built in, or yours in
+		 * Developer setup), instead of registering one: Google's servers offer no client registration. `authServer` is
+		 * the authorization server's metadata document; `userinfo` says who signed in (OpenID Connect).
+		 */
+		client?: { authServer: string; needsSecret: boolean; userinfo?: string };
 		/** Scopes to ask for (Linear: "read write"). */
 		scope?: string;
 		/** Prefix of the tools' names in conversations ("linear" → linear_list_issues). */
 		prefix: string;
 		/** Settings' labels for its reading, changing and deleting tools. */
-		labels: { read: string; write: string; destructive: string };
+		/** `send`: tools that go out in the user's name (Gmail's send, reply and forward), for apps that have them. */
+		labels: { read: string; write: string; send?: string; destructive: string };
 		/** One line for the prompt: what the tools are for. */
 		prompt: string;
 		/**
@@ -140,4 +147,4 @@ export type ConnectorDefinition = ApiConnector | McpConnector;
 export const isMcp = (d: ConnectorDefinition): d is McpConnector => d.kind === "mcp";
 
 /** Where a connector's endpoints live; tests point them at a fake server. */
-export type ConnectorEndpoints = Partial<Record<string, { authorizeUrl?: string; tokenUrl?: string; apiBase?: string; mcpUrl?: string }>>;
+export type ConnectorEndpoints = Partial<Record<string, { authorizeUrl?: string; tokenUrl?: string; apiBase?: string; mcpUrl?: string; authServer?: string; userinfo?: string }>>;

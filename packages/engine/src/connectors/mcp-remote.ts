@@ -11,6 +11,7 @@ import {
 	listenForLoopbackSignIn,
 	McpOAuthAuthorizationRequiredError,
 	type McpOAuthServerStore,
+	type McpOAuthSettings,
 	type McpOAuthState,
 	startMcpSignIn,
 	waitForLoopbackSignIn,
@@ -108,6 +109,8 @@ export function mcpGroups(def: McpConnector, tools: McpToolInfo[] | undefined): 
 	const kinds: { access: Access; key: string; label: string }[] = [
 		{ access: "read", key: "read", label: def.mcp.labels.read },
 		{ access: "write", key: "write", label: def.mcp.labels.write },
+		// Only apps with tools that send in the user's name (Gmail) have this group.
+		...(def.mcp.labels.send ? [{ access: "send" as const, key: "send", label: def.mcp.labels.send }] : []),
 		{ access: "destructive", key: "delete", label: def.mcp.labels.destructive },
 	];
 	return kinds
@@ -152,11 +155,24 @@ export function callTitle(def: McpConnector, tool: McpToolInfo, args: Record<str
 	return `${action} in ${def.name}${what ? `: “${what.length > 80 ? `${what.slice(0, 79)}…` : what}”` : ""}`;
 }
 
+/** Piopio's own OAuth client for an app that has no client registration (`mcp.client`, Google's servers). */
+export type OAuthClient = { id: string; secret?: string };
+
+/**
+ * pi-mcp's client settings: Piopio's own client at the app's authorization server when it has one (`mcp.client`),
+ * else dynamic client registration through the server's discovery.
+ */
+export function oauthSettings(def: McpConnector, client?: OAuthClient): McpOAuthSettings {
+	const scope = def.mcp.scope ? { scope: def.mcp.scope } : {};
+	if (def.mcp.client && client) return { ...scope, clientId: client.id, ...(client.secret ? { clientSecret: client.secret } : {}), authServerMetadataUrl: new URL(def.mcp.client.authServer) };
+	return { ...scope, clientRegistration: "dcr" };
+}
+
 /** Signs in to an MCP server through the browser; resolves with the OAuth state to keep. */
-export async function signInMcp(def: McpConnector, url: string, signal: AbortSignal, emit: (e: ProviderAuthEvent) => void, page: (title: string, text: string) => string): Promise<McpOAuthState> {
+export async function signInMcp(def: McpConnector, url: string, signal: AbortSignal, emit: (e: ProviderAuthEvent) => void, page: (title: string, text: string) => string, client?: OAuthClient): Promise<McpOAuthState> {
 	const io = memoryIO();
 	const store = new LockedStore(io);
-	const settings = { ...(def.mcp.scope ? { scope: def.mcp.scope } : {}), clientRegistration: "dcr" as const };
+	const settings = oauthSettings(def, client);
 	const loop = await listenForLoopbackSignIn({
 		serverUrl: url,
 		store,
@@ -187,7 +203,7 @@ export class McpNeedsSignIn extends Error {}
 
 /** One account's connection: opened on first use, reopened after it drops. */
 /** How an account signs its requests: the server's OAuth (state in `io`), or a token Piopio already has (GitHub's). */
-export type McpAuth = { io: StateIO } | { token: () => Promise<string | undefined>; help: string };
+export type McpAuth = { io: StateIO; client?: () => Promise<OAuthClient | undefined> } | { token: () => Promise<string | undefined>; help: string };
 
 export class McpAccount {
 	private client?: Promise<McpClient>;
@@ -206,11 +222,13 @@ export class McpAccount {
 		this.client ??= (async () => {
 			const client = new McpClient({ ...CLIENT, requestTimeoutMs: 60_000 });
 			const store = this.store;
+			// Refreshes go to the same client the sign-in used (Piopio's own, for Google's servers).
+			const oauth = "io" in this.auth ? await this.auth.client?.() : undefined;
 			const authProvider = store
 				? createMcpAuthProvider({
 						serverUrl: this.url,
 						store,
-						settings: () => ({ ...(this.def.mcp.scope ? { scope: this.def.mcp.scope } : {}), clientRegistration: "dcr" }),
+						settings: () => oauthSettings(this.def, oauth),
 						clientName: CLIENT.name,
 						onChallenge: () => {},
 					})

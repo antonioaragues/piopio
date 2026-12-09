@@ -12,6 +12,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Dev builds signed with your team (no Keychain prompts) | Done (`Signing.local.xcconfig`) | [3](#3-signing-development-builds) |
 | Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds and on a Developer ID build (2026-11-29: the signed helper read the real key) | [3](#3-signing-development-builds), [9](#9-releases) |
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
+| Google agent client (Gmail and Drive over Google's MCP servers) | **To create**: a second client marked for AI agents | [7.7](#77-the-agent-client-gmail-and-drive-through-googles-mcp-servers) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
 | Microsoft OAuth app (Outlook) | **Registered** (2026-12-09); its client ID is built in. **Tested** 2026-12-10 with a real Outlook.com account | [8](#8-microsoft-oauth-app) |
 | GitHub OAuth app (sign in by device code) | **Registered** (2026-12-09), device flow on; the client ID is in `github.ts` | [13](#13-github-oauth-app) |
@@ -205,6 +206,35 @@ security delete-generic-password -s "Piopio release" -a google-client-secret
 security add-generic-password -s "Piopio release" -a google-client-secret -w
 ```
 Finally, update Developer setup in your Debug build.
+
+### 7.7 The agent client: Gmail and Drive through Google's MCP servers
+
+From 2027-02-01, Google expects external AI agents to use its Workspace MCP servers. REST callers drop to the lowest
+quota ([research](research/connectors-google-slack-2026-12.md)). Gmail and Google Drive connect that way
+(`connectors/google-mcp.ts`, endpoint `/mcp/v1self`). Calendar stays on REST until its MCP answers have been seen.
+
+Google's MCP servers only accept a client marked as an AI agent, and an existing client can't be marked anymore (the
+deadline was 2026-11-12). So it's a **second client** in the same project, apart from Calendar's.
+
+1. **APIs** (APIs & Services › Library), enable all four: Gmail API, **Gmail MCP API**, Google Drive API, **Drive
+   MCP API**. Also enable the Calendar MCP API now, for later.
+2. **Google Auth Platform › Data Access › Add or remove scopes.** Add `gmail.readonly`, `gmail.compose`,
+   `gmail.modify`, `drive.readonly` and `drive.file`. The Gmail scopes and `drive.readonly` are restricted. That's fine
+   in Testing, and it's what Google's review (7.4) will look at later.
+3. **Clients › Create client:**
+   - Application type **Desktop app**, name "Piopio agent".
+   - Tick **"Use this client for an AI-powered agent"**.
+   - If the checkbox isn't offered for a Desktop app, stop there and note what the page shows: the code expects a
+     desktop client (loopback redirect, PKCE, its secret at the token step).
+4. Copy the **Client ID** and the **secret**.
+5. **Try it:** Settings › Connectors › Gmail › Developer setup… Paste both, then Connect. Do the same for Google
+   Drive with the same client. Your account must be a test user (Audience).
+6. **Built in:** the Client ID goes into `BUILT_IN_CLIENTS` for `gmail` and `google-drive` (`connectors/hub.ts`). The
+   secret goes in the release Keychain item like Calendar's (7.6), as `google-agent-client-secret`, for release builds.
+   Until then, Developer setup holds yours.
+
+A failed sign-in that says the token is invalid usually means step 3's checkbox is off. A 403 from a tool means step
+1's MCP API isn't enabled.
 
 ## 8. Microsoft OAuth app
 

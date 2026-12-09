@@ -14,9 +14,10 @@ import { atlassian } from "./atlassian.js";
 import { github } from "./github.js";
 import { linear } from "./linear.js";
 import { sentry } from "./sentry.js";
-import { McpAccount, McpNeedsSignIn, mcpGroups, memoryIO, signInMcp, type StateIO, toolInfos } from "./mcp-remote.js";
+import { McpAccount, McpNeedsSignIn, mcpGroups, memoryIO, type OAuthClient, signInMcp, type StateIO, toolInfos } from "./mcp-remote.js";
 import { notion } from "./notion.js";
 import { outlook } from "./outlook.js";
+import { gmail, googleDrive } from "./google-mcp.js";
 import { CAPABILITIES, type CapabilityGroup, defaultPermission, groupOf, type Permission } from "./permissions.js";
 import { type ApiConnector, type AuthorizedFetch, type Calendar, type CalendarEntry, type ConnectorDefinition, type ConnectorEndpoints, isMcp, type Mailbox, type McpCall, type McpConnector, type McpToolInfo, type Tokens } from "./types.js";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
@@ -76,10 +77,13 @@ export class ConnectorHub {
 		private readonly secrets: SecretBroker,
 		private readonly options: { home?: string; endpoints?: ConnectorEndpoints; fetchImpl?: typeof fetch; emit?: Emit } = {},
 	) {
-		this.definitions = [googleCalendar, outlook, linear, notion, atlassian, github, sentry].map((d): ConnectorDefinition => {
+		this.definitions = [googleCalendar, outlook, gmail, googleDrive, linear, notion, atlassian, github, sentry].map((d): ConnectorDefinition => {
 			const o = options.endpoints?.[d.id];
 			if (!o) return d;
-			if (isMcp(d)) return o.mcpUrl ? { ...d, mcp: { ...d.mcp, url: o.mcpUrl } } : d;
+			if (isMcp(d)) {
+				const client = d.mcp.client && (o.authServer || o.userinfo) ? { ...d.mcp.client, ...(o.authServer ? { authServer: o.authServer } : {}), ...(o.userinfo ? { userinfo: o.userinfo } : {}) } : d.mcp.client;
+				return { ...d, mcp: { ...d.mcp, ...(o.mcpUrl ? { url: o.mcpUrl } : {}), ...(client ? { client } : {}) } };
+			}
 			return { ...d, apiBase: o.apiBase ?? d.apiBase, oauth: { ...d.oauth, ...(o.authorizeUrl ? { authorizeUrl: o.authorizeUrl } : {}), ...(o.tokenUrl ? { tokenUrl: o.tokenUrl } : {}) } };
 		});
 		const path = this.path;
@@ -232,8 +236,10 @@ export class ConnectorHub {
 	connect(connector: string): string {
 		const def = this.definition(connector);
 		if (!def) throw new Error(`No connector ${connector}`);
-		const clientId = isMcp(def) ? "" : this.clientId(connector);
-		if (!isMcp(def) && !clientId) throw new Error(`${def.name} needs an OAuth client first. ${def.setupHelp}`);
+		// An API app, or an MCP app that signs in with Piopio's own client (Google's), needs that client set up.
+		const ownClient = !isMcp(def) || Boolean(def.mcp.client);
+		const clientId = ownClient ? this.clientId(connector) : "";
+		if (ownClient && !clientId) throw new Error(`${def.name} needs an OAuth client first. ${def.setupHelp}`);
 		const loginId = randomUUID();
 		const login: Login = { connector, abort: new AbortController() };
 		this.logins.set(loginId, login);
@@ -259,13 +265,14 @@ export class ConnectorHub {
 	private async signInMcp(def: McpConnector, signal: AbortSignal, emit: (e: ProviderAuthEvent) => void): Promise<void> {
 		const byToken = def.mcp.signIn === "token";
 		if (byToken) emit({ type: "progress", message: `Connecting with your ${def.name} sign-in…` });
-		const state = byToken ? undefined : await signInMcp(def, def.mcp.url, signal, emit, page);
+		const client = await this.oauthClient(def);
+		const state = byToken ? undefined : await signInMcp(def, def.mcp.url, signal, emit, page, client);
 		const io = memoryIO();
 		if (state) io.state = state;
-		const session = new McpAccount(def, def.mcp.url, byToken ? this.tokenAuth(def) : { io }, this.options.fetchImpl);
+		const session = new McpAccount(def, def.mcp.url, byToken ? this.tokenAuth(def) : { io, client: async () => client }, this.options.fetchImpl);
 		try {
 			const tools = toolInfos(def, await session.tools());
-			const who = (await def.mcp.identify?.(session.call, tools).catch(() => undefined)) ?? { id: "default", label: def.name };
+			const who = (await this.userinfo(def, state?.tokens?.access_token)) ?? (await def.mcp.identify?.(session.call, tools).catch(() => undefined)) ?? { id: "default", label: def.name };
 			const account: Account = { id: `${def.id}:${who.id}`, connector: def.id, label: who.label, addedAt: new Date().toISOString() };
 			if (state) await this.secrets.set(this.secretName(account.id), JSON.stringify(io.state ?? state));
 			await this.mcp.get(account.id)?.close();
@@ -435,6 +442,25 @@ export class ConnectorHub {
 	// ── MCP apps (Linear) ──
 
 	/** An account's connection to its app's server; its OAuth state lives in the Keychain. */
+	/** Piopio's own OAuth client for an MCP app that signs in with one (`mcp.client`, Google's servers). */
+	private async oauthClient(def: McpConnector): Promise<OAuthClient | undefined> {
+		if (!def.mcp.client) return undefined;
+		const id = this.clientId(def.id);
+		if (!id) return undefined;
+		const secret = def.mcp.client.needsSecret ? await this.clientSecret(def.id) : undefined;
+		return { id, ...(secret ? { secret } : {}) };
+	}
+
+	/** Who signed in, from the authorization server's OpenID Connect userinfo (Google's servers have no "who am I" tool). */
+	private async userinfo(def: McpConnector, token: string | undefined): Promise<{ id: string; label: string } | undefined> {
+		const url = def.mcp.client?.userinfo;
+		if (!url || !token) return undefined;
+		const res = await this.fetchImpl(url, { headers: { authorization: `Bearer ${token}` } }).catch(() => undefined);
+		if (!res?.ok) return undefined;
+		const me = (await res.json().catch(() => ({}))) as { sub?: string; email?: string; name?: string };
+		return me.sub ? { id: me.sub, label: me.email ?? me.name ?? def.name } : undefined;
+	}
+
 	/** An app that signs in with a token Piopio already has. */
 	private tokenAuth(def: McpConnector) {
 		const source = this.tokens[def.id];
@@ -458,7 +484,7 @@ export class ConnectorHub {
 					await this.secrets.set(name, JSON.stringify(state));
 				},
 			};
-			session = new McpAccount(def, def.mcp.url, { io }, this.options.fetchImpl);
+			session = new McpAccount(def, def.mcp.url, { io, client: () => this.oauthClient(def) }, this.options.fetchImpl);
 			this.mcp.set(account.id, session);
 		}
 		return session;

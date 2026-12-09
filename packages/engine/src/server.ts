@@ -629,9 +629,10 @@ export class Engine {
 			this.connectors.definitions.map(async (d) => {
 				const settings = this.connectors.settings(d.id);
 				const clientId = this.connectors.clientId(d.id);
-				// MCP apps sign in through their own server: nothing to set up.
+				// MCP apps sign in through their own server, nothing to set up, unless they use Piopio's own client (Google's).
 				const mcp = d.kind === "mcp";
-				const ready = mcp || (Boolean(clientId) && (!d.oauth.needsSecret || (await this.connectors.hasClientSecret(d.id))));
+				const needsSecret = mcp ? Boolean(d.mcp.client?.needsSecret) : d.oauth.needsSecret;
+				const ready = (mcp && !d.mcp.client) || (Boolean(clientId) && (!needsSecret || (await this.connectors.hasClientSecret(d.id))));
 				return {
 					id: d.id,
 					name: d.name,
@@ -639,7 +640,7 @@ export class Engine {
 					description: d.description,
 					ready,
 					ownClient: Boolean(settings.clientId),
-					needsSecret: !mcp && d.oauth.needsSecret,
+					needsSecret,
 					setupHelp: d.setupHelp,
 					connecting: this.connectors.connecting(d.id),
 					chats: settings.chats,

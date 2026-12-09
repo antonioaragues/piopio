@@ -139,7 +139,21 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
   Linear's did.
 
 ## 3. After C1
-- **C2:** Gmail (own Google project for now), Google Drive, Slack.
+- **C2:** Gmail (own Google project for now), Google Drive, Slack. **Decided 2026-12-10 (the user): Google's
+  connectors move to Google's own MCP servers**, since from 2027-02-01 Google expects external agents there and REST
+  drops to its lowest quota ([research](../research/connectors-google-slack-2026-12.md)). **Built the same day:**
+  - **Gmail and Google Drive** as MCP apps (`connectors/google-mcp.ts`) on `gmailmcp`/`drivemcp.googleapis.com/mcp/v1self`,
+    the endpoint for hosts without MCP form elicitation. Piopio asks before changes itself, by each tool's kind.
+  - **A third way for an MCP app to sign in** (`mcp.client`): Piopio's own OAuth client, as API apps have, through
+    pi-mcp's pre-registered client. It uses Google's OpenID metadata, PKCE, a loopback redirect, and the secret at the
+    token step. Who signed in comes from userinfo. Google offers no client registration, so this is needed.
+  - **A "send" group for MCP apps** that have tools going out in the user's name: Gmail's send, reply and forward,
+    Drive's access requests. They ask, or are off, never run on their own.
+  - Needs a second client marked for AI agents (setup.md §7.7). Until it's built in, Developer setup holds yours.
+    Tested against a fake Google only; not against Google's servers yet.
+  - **Not yet:** Calendar on its MCP server. Piopio's calendar tools and Apps read every calendar through one
+    interface (C1), so it moves once the real `list_events` answers have been seen. Slack waits until after the
+    launch (its server needs a published Slack app).
 - **C3:** Linear, Notion, Jira and Confluence, GitHub, Sentry (built, above); Datadog next — apps with official servers you sign in to directly.
 - **Later:** a gallery others can add to, then a marketplace (§5).
 

@@ -2907,6 +2907,100 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		return { calls, endpoints: { linear: { mcpUrl: `${base}/mcp` }, github: { mcpUrl: `${base}/mcp` } }, close: () => server.close() };
 	}
 
+	/** A fake Google: OpenID metadata, authorize and token (Piopio's own client, with its secret and PKCE), userinfo, and an MCP server that needs the token. */
+	async function fakeGoogleMcp() {
+		const { createServer } = await import("node:http");
+		const asked: { authorize?: URLSearchParams; token?: URLSearchParams; basic?: string } = {};
+		const calls: { tool?: string; args?: unknown; auth?: string }[] = [];
+		let base = "";
+		const tools = [
+			{ name: "search_threads", description: "Search threads", inputSchema: { type: "object", properties: { query: { type: "string" } } }, annotations: { readOnlyHint: true } },
+			{ name: "create_draft", description: "Create a draft", inputSchema: { type: "object", properties: { to: { type: "string" } } } },
+			{ name: "send_message", description: "Send a message", inputSchema: { type: "object", properties: { to: { type: "string" } } } },
+			{ name: "trash_thread", description: "Move a thread to the trash", inputSchema: { type: "object", properties: { id: { type: "string" } } } },
+		];
+		const server = createServer((req, res) => {
+			let body = "";
+			req.on("data", (c) => (body += c));
+			req.on("end", () => {
+				const url = new URL(req.url ?? "/", "http://x");
+				const send = (status: number, value: unknown, headers: Record<string, string> = {}) => res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(value));
+				// As Google's openid-configuration says it: both ways of sending the client's secret.
+				if (url.pathname === "/oidc") return send(200, { issuer: base, authorization_endpoint: `${base}/o/auth`, token_endpoint: `${base}/o/token`, response_types_supported: ["code"], code_challenge_methods_supported: ["plain", "S256"], grant_types_supported: ["authorization_code", "refresh_token"], token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"] });
+				if (url.pathname.startsWith("/.well-known/")) return send(404, {});
+				if (url.pathname === "/o/auth") {
+					asked.authorize = url.searchParams;
+					const back = new URL(url.searchParams.get("redirect_uri")!);
+					back.searchParams.set("code", "g-code");
+					back.searchParams.set("state", url.searchParams.get("state")!);
+					return void res.writeHead(302, { location: back.toString() }).end();
+				}
+				if (url.pathname === "/o/token") {
+					asked.token = new URLSearchParams(body);
+					const basic = req.headers.authorization?.match(/^Basic (.+)$/)?.[1];
+					if (basic) asked.basic = Buffer.from(basic, "base64").toString();
+					return send(200, { access_token: "ya29.agent", refresh_token: "g-refresh", expires_in: 3600, token_type: "Bearer" });
+				}
+				if (url.pathname === "/userinfo") return req.headers.authorization === "Bearer ya29.agent" ? send(200, { sub: "g-sub", email: "me@gmail.com" }) : send(401, {});
+				if (url.pathname !== "/mcp/v1self") return send(404, {});
+				if (req.method !== "POST") return void res.writeHead(405).end();
+				const auth = req.headers.authorization;
+				if (auth !== "Bearer ya29.agent") return send(401, {}, { "www-authenticate": "Bearer" });
+				const msg = JSON.parse(body) as { id?: number; method: string; params?: { name?: string; arguments?: Record<string, unknown> } };
+				if (msg.id === undefined) return void res.writeHead(202).end();
+				const reply = (result: unknown) => send(200, { jsonrpc: "2.0", id: msg.id, result });
+				if (msg.method === "initialize") return reply({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "gmail", version: "1" } });
+				if (msg.method === "tools/list") return reply({ tools });
+				if (msg.method === "tools/call") {
+					calls.push({ tool: msg.params?.name, args: msg.params?.arguments, auth });
+					return reply({ content: [{ type: "text", text: msg.params?.name === "search_threads" ? "Thread t1: Invoice from Acme" : "ok" }] });
+				}
+				send(200, { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "no" } });
+			});
+		});
+		await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+		base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+		return { asked, calls, endpoints: { gmail: { mcpUrl: `${base}/mcp/v1self`, authServer: `${base}/oidc`, userinfo: `${base}/userinfo` } }, close: () => server.close() };
+	}
+
+	test("Gmail signs in through Google's MCP server with Piopio's own client and secret (no registration), names the account from userinfo, and its sends ask", async () => {
+		const google = await fakeGoogleMcp();
+		const a = await start(undefined, true, { connectorEndpoints: google.endpoints });
+		const gmail = async () => (await a.client.call("connectors.list", {})).connectors.find((c: { id: string }) => c.id === "gmail")!;
+		// Unlike Linear, there's a client to set up: Piopio's own (built in when it ships), or yours.
+		expect(await gmail()).toMatchObject({ ready: false, needsSecret: true });
+		await a.client.call("connectors.configure", { connector: "gmail", clientId: "agent-client", clientSecret: "agent-secret" });
+		expect(await gmail()).toMatchObject({ ready: true, ownClient: true });
+
+		expect(await connect(a, "gmail")).toEqual({ type: "done" });
+		expect(google.asked.authorize?.get("client_id")).toBe("agent-client");
+		expect(google.asked.authorize?.get("code_challenge_method")).toBe("S256");
+		expect(google.asked.authorize?.get("scope")?.split(" ")).toEqual(expect.arrayContaining(["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"]));
+		expect(google.asked.authorize?.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+		// The client and its secret reach the token step, in the body or as HTTP Basic (Google takes both).
+		const sent = google.asked.basic ?? `${google.asked.token?.get("client_id")}:${google.asked.token?.get("client_secret")}`;
+		expect(sent).toBe("agent-client:agent-secret");
+		expect(google.asked.token?.get("code_verifier")).toBeTruthy();
+		expect(JSON.parse(a.client.secrets["connector.gmail.g-sub"]!)).toMatchObject({ tokens: { access_token: "ya29.agent", refresh_token: "g-refresh" } });
+
+		const after = await gmail();
+		expect(after.accounts).toMatchObject([{ id: "gmail:g-sub", label: "me@gmail.com" }]);
+		expect(after.capabilities.map((c: { id: string; tools: string[]; permission: string; choices: string[] }) => [c.id, c.tools, c.permission, c.choices])).toEqual([
+			["gmail.read", ["gmail_search_threads"], "runs", ["runs", "ask", "off"]],
+			["gmail.write", ["gmail_create_draft"], "ask", ["runs", "ask", "off"]],
+			["gmail.send", ["gmail_send_message"], "ask", ["ask", "off"]],
+			["gmail.delete", ["gmail_trash_thread"], "off", ["ask", "off"]],
+		]);
+
+		// A chat searches mail with the stored token.
+		const { ref } = await a.client.call("sessions.create", { kind: "thread" });
+		await a.client.call("sessions.subscribe", { ref });
+		await a.client.call("sessions.submit", { ref, input: { text: `call: gmail_search_threads | {"query":"invoice"}` } });
+		expect((await finishedTools(a, ref, 1))[0]?.output).toContain("Invoice from Acme");
+		expect(google.calls.find((c) => c.tool === "search_threads")).toMatchObject({ args: { query: "invoice" }, auth: "Bearer ya29.agent" });
+		google.close();
+	}, 30_000);
+
 	test("Linear signs in through its own server, keeps the workspace's tokens in the Keychain, and its tools ask by kind", async () => {
 		const linear = await fakeLinear();
 		const a = await start(undefined, true, { connectorEndpoints: linear.endpoints });

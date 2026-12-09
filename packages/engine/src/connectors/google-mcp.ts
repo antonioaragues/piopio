@@ -1,0 +1,60 @@
+/**
+ * Gmail and Google Drive through Google's own MCP servers (docs/spec/12 C2, research/connectors-google-slack-2026-12):
+ * from 2027-02-01 Google expects external AI agents to reach Workspace data this way, and REST callers drop to its
+ * lowest quota. Google registers no clients on the spot, so they sign in with Piopio's own OAuth client, which Google
+ * requires to be marked "for an AI-powered agent": a client of its own, apart from Calendar's (setup.md §7.7).
+ *
+ * The endpoint is `/mcp/v1self`, Google's for hosts without MCP's form elicitation (pi-mcp's client has none): Piopio
+ * asks before changes itself, by each tool's kind, as for any MCP app.
+ */
+import type { McpConnector } from "./types.js";
+
+const GOOGLE: NonNullable<McpConnector["mcp"]["client"]> = {
+	authServer: "https://accounts.google.com/.well-known/openid-configuration",
+	// A desktop client still sends its (non-confidential) secret at the token step.
+	needsSecret: true,
+	userinfo: "https://openidconnect.googleapis.com/v1/userinfo",
+};
+
+/** OpenID Connect, so the account shows its email. */
+const WHO = "openid email";
+
+export const gmail: McpConnector = {
+	kind: "mcp",
+	id: "gmail",
+	name: "Gmail",
+	category: "email",
+	description: "Your Gmail: search and read mail, write drafts, label and file messages, and send when you allow it.",
+	setupHelp: "Gmail signs in with Piopio's Google agent client. Until it ships in the app, add yours in Developer setup.",
+	mcp: {
+		url: "https://gmailmcp.googleapis.com/mcp/v1self",
+		client: GOOGLE,
+		scope: `${WHO} https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.modify`,
+		prefix: "gmail",
+		labels: { read: "Search and read mail", write: "Write drafts, label and file mail", send: "Send, reply and forward", destructive: "Trash mail" },
+		prompt: "Use gmail_* tools for the user's Gmail: search_threads to find mail, get_thread or get_message to read it, create_draft to write. Sending, replying and forwarding go out under the user's name.",
+		core: ["search_threads", "get_thread", "get_message", "list_labels", "list_drafts", "get_draft", "create_draft", "update_draft", "send_message", "reply", "forward", "label_thread"],
+		// Their names don't say it: these send mail as the user. create_filter needs a settings scope Piopio doesn't ask for.
+		access: { send_message: "send", reply: "send", forward: "send" },
+	},
+};
+
+export const googleDrive: McpConnector = {
+	kind: "mcp",
+	id: "google-drive",
+	name: "Google Drive",
+	category: "files",
+	description: "Your Google Drive: find and read files and Docs, create and update them, and share when you allow it.",
+	setupHelp: "Google Drive signs in with Piopio's Google agent client. Until it ships in the app, add yours in Developer setup.",
+	mcp: {
+		url: "https://drivemcp.googleapis.com/mcp/v1self",
+		client: GOOGLE,
+		scope: `${WHO} https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file`,
+		prefix: "gdrive",
+		labels: { read: "Find and read files", write: "Create, change and share files", send: "Ask owners for access", destructive: "Move files to the trash" },
+		prompt: "Use gdrive_* tools for the user's Google Drive: search_files or list_recent_files to find a file, read_file_content to read it, create_file or update_file to write.",
+		core: ["search_files", "list_recent_files", "get_file_metadata", "read_file_content", "download_file_content", "create_file", "update_file", "copy_file", "share_file"],
+		// download_file_content reads; request_access sends the owner a request in the user's name.
+		access: { download_file_content: "read", request_access: "send" },
+	},
+};
