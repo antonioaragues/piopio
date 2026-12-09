@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Piopio · One way of asking</title>
+<style>
+  :root {
+    --win: #FCFCFB; --side: #F4F4F2; --field: #FFFFFF; --bubble: #EFEFEC; --sel: rgba(0,0,0,.05);
+    --fg: #1F1F1E; --fg2: #6B6B67; --fg3: #9B9B96; --line: rgba(0,0,0,.08);
+    --inv: #1F1F1E; --invfg: #FCFCFB; --accent: #2F6FEB;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #E4E4E0; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
+  header.page { padding: 28px 36px 4px; max-width: 1180px; }
+  h1 { font-size: 22px; margin: 0 0 8px; font-weight: 650; }
+  header.page p, .intro p { margin: 0 0 8px; color: var(--fg2); max-width: 980px; line-height: 1.5; }
+  nav.toc { padding: 4px 36px 0; display: flex; gap: 18px; font-size: 13px; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  section.dir { padding: 26px 36px 18px; border-top: .5px solid rgba(0,0,0,.12); margin-top: 18px; }
+  section.dir > h2 { font-size: 18px; margin: 0 0 4px; font-weight: 650; }
+  section.dir > p.lede { margin: 0 0 16px; color: var(--fg2); max-width: 980px; line-height: 1.5; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .shot { width: 500px; }
+  .shot h3 { font-size: 13px; margin: 0 0 8px; font-weight: 650; }
+  .shot h3 span { font-weight: 400; color: var(--fg2); }
+
+  /* A window's content column */
+  .frame { width: 500px; height: 610px; background: var(--win); border-radius: 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.1), 0 8px 24px rgba(0,0,0,.07); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .frame.short { height: 520px; }
+  .bar { height: 44px; flex: 0 0 44px; display: flex; align-items: center; padding: 0 18px; gap: 8px; }
+  .bar b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scroll { flex: 1; overflow: hidden; padding: 6px 28px 0; display: flex; flex-direction: column; }
+  .scroll .spacer { flex: 1; }
+  .user { margin-left: auto; width: max-content; max-width: 82%; background: var(--bubble); border-radius: 12px; padding: 8px 14px; font-size: 14px; line-height: 1.45; margin-bottom: 14px; }
+  .fg2 { color: var(--fg2); } .fg3 { color: var(--fg3); } .fg { color: var(--fg); }
+  .grey { color: var(--fg3); font-size: 13px; margin: 4px 0 10px; }
+  .answer { font-size: 14px; line-height: 1.6; margin-bottom: 12px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; margin-right: 6px; position: relative; top: -1px; }
+  .ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--fg3); border-right-color: transparent; vertical-align: middle; margin-right: 6px; position: relative; top: -1px; }
+  .link { color: var(--accent); }
+  .chev { color: var(--fg3); }
+  .k { font-size: 11px; color: var(--fg3); }
+  .btn { background: var(--inv); color: var(--invfg); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .btn .k { color: rgba(255,255,255,.6); }
+  .txt { color: var(--fg2); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .new { box-shadow: -3px 0 0 var(--accent); }
+
+  /* What the ask shows: the same in every direction */
+  .q { font-weight: 600; font-size: 13px; }
+  .rows { display: grid; grid-template-columns: 58px 1fr; gap: 3px 10px; margin-top: 8px; font-size: 13px; }
+  .rows .l { color: var(--fg3); }
+  .rows .v { color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .rows .v.body { color: var(--fg2); -webkit-line-clamp: 2; }
+  .acts { display: flex; align-items: center; gap: 16px; margin-top: 11px; }
+  .acts .btn { margin-left: auto; }
+  .always-note { font-size: 12px; color: var(--fg3); }
+
+  /* Composer + tray */
+  .composer { margin: 10px 18px 14px; background: var(--field); border: .5px solid var(--line); border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.04); overflow: hidden; flex: 0 0 auto; }
+  .tray { background: var(--win); border-bottom: .5px solid var(--line); padding: 11px 14px 12px; }
+  .tray .tt { display: flex; align-items: baseline; gap: 6px; }
+  .tray .tt .meta { margin-left: auto; color: var(--fg3); font-size: 12px; white-space: nowrap; }
+  .tray .tt .pager { color: var(--fg3); font-size: 12px; white-space: nowrap; margin-left: 10px; }
+  .tray.folded { display: flex; align-items: center; gap: 8px; padding: 9px 12px 9px 14px; }
+  .tray.folded .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .field { padding: 12px 14px 10px; }
+  .ph-text { color: var(--fg3); font-size: 14px; }
+  .typed { color: var(--fg); font-size: 14px; }
+  .caret { display: inline-block; width: 1.5px; height: 16px; background: var(--accent); vertical-align: -3px; margin-left: 1px; }
+  .crow { display: flex; align-items: center; gap: 14px; margin-top: 12px; color: var(--fg2); font-size: 12.5px; }
+  .crow .send { margin-left: auto; width: 26px; height: 26px; border-radius: 50%; background: var(--sel); }
+  .crow .send.stop { background: var(--inv); position: relative; }
+  .crow .send.stop::after { content: ""; position: absolute; left: 9px; top: 9px; width: 8px; height: 8px; background: var(--invfg); border-radius: 1.5px; }
+
+  /* B: on the activity line */
+  .act { font-size: 13px; color: var(--fg3); margin: 4px 0 10px; }
+  .act .head { color: var(--fg); }
+  .act .head .q { font-weight: 600; }
+  .unfold { border-left: 1.5px solid var(--line); margin: 6px 0 4px 2px; padding: 2px 0 2px 14px; }
+  .unfold .rows { margin-top: 2px; }
+  .unfold .acts { margin-top: 10px; }
+  .unfold .acts .btn { margin-left: 0; order: -1; }
+  .waiting-hint { font-size: 12px; color: var(--fg3); padding: 0 18px; margin-top: 6px; }
+
+  /* C: a quiet card */
+  .qcard { border: .5px solid var(--line); border-radius: 12px; background: var(--win); margin: 2px 0 12px; }
+  .qcard .ch { display: flex; align-items: baseline; gap: 8px; padding: 11px 14px 0; font-size: 12px; color: var(--fg3); }
+  .qcard .ch .t { color: var(--fg2); font-weight: 600; }
+  .qcard .ch .r { margin-left: auto; }
+  .qcard .cb { padding: 8px 14px 12px; }
+  .qcard .subject { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .qcard .to { color: var(--fg2); font-size: 12.5px; margin-top: 3px; }
+  .qcard .body { color: var(--fg2); font-size: 13px; line-height: 1.5; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .qcard .cf { display: flex; align-items: center; gap: 16px; border-top: .5px solid var(--line); padding: 9px 14px; }
+  .qcard .cf .btn { margin-left: auto; }
+  .check { display: inline-flex; align-items: center; gap: 6px; color: var(--fg2); font-size: 12.5px; }
+  .check i { width: 13px; height: 13px; border-radius: 3.5px; border: .5px solid rgba(0,0,0,.25); background: var(--field); display: inline-block; }
+  .check i.on { background: var(--inv); border-color: var(--inv); position: relative; }
+  .check i.on::after { content: ""; position: absolute; left: 4px; top: 1.5px; width: 3px; height: 6.5px; border: solid var(--invfg); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .qcard.folded { padding: 0; }
+  .qcard.folded .ch { padding: 10px 14px; }
+  .qlist { padding: 4px 14px 10px; }
+  .qlist .it { display: flex; gap: 9px; align-items: baseline; padding: 5px 0; border-bottom: .5px solid var(--line); font-size: 13px; }
+  .qlist .it:last-child { border-bottom: 0; }
+  .qlist .it .s { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Notes per direction */
+  .spec { display: grid; grid-template-columns: repeat(2, minmax(0, 520px)); gap: 14px 34px; margin-top: 20px; font-size: 13px; color: var(--fg2); line-height: 1.5; }
+  .spec h4 { margin: 0 0 4px; font-size: 13px; color: var(--fg); font-weight: 650; }
+  .spec p { margin: 0 0 6px; }
+  .spec kbd { font: 11.5px ui-monospace, "SF Mono", Menlo, monospace; background: var(--field); border: .5px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--fg); }
+  .spec ul { margin: 0; padding-left: 16px; }
+  .spec li { margin: 2px 0; }
+  .verdict { margin-top: 14px; font-size: 13px; color: var(--fg2); max-width: 1080px; line-height: 1.5; }
+  .verdict b { color: var(--fg); }
+
+  table.today { border-collapse: collapse; margin: 10px 0 4px; font-size: 12.5px; max-width: 1180px; background: var(--win); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 .5px rgba(0,0,0,.08); }
+  table.today th, table.today td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: .5px solid var(--line); }
+  table.today th { color: var(--fg3); font-weight: 500; }
+  table.today td:first-child { font-weight: 600; white-space: nowrap; }
+  table.today tr:last-child td { border-bottom: 0; }
+  .intro { padding: 10px 36px 0; }
+  .intro h2 { font-size: 15px; margin: 18px 0 6px; font-weight: 650; }
+  .common { display: grid; grid-template-columns: repeat(3, minmax(0, 360px)); gap: 10px 28px; font-size: 13px; color: var(--fg2); line-height: 1.5; }
+  .common b { color: var(--fg); }
+</style>
+</head>
+<body>
+
+<header class="page">
+  <h1>One way of asking</h1>
+  <p>Design proposal, 2026-12-10. How Piopio asks before it does something: saving a draft in Outlook, running a command, opening a site, making an app. Today a chat asks with a card in the transcript (blue dot, a two-line bold question, Deny · Allow, don't ask again · a black Allow), Build asks in the composer's tray, and agents ask with yet another card. Below: what's there today, what changes whichever direction you pick, then three directions drawn with the same real case. A blue bar on the left marks what's new against today.</p>
+</header>
+<nav class="toc"><a href="#today">Today</a><a href="#common">Whichever you pick</a><a href="#a">A · In the composer</a><a href="#b">B · On the activity line</a><a href="#c">C · A quiet card</a></nav>
+
+<div class="intro" id="today">
+  <h2>Where Piopio asks today</h2>
+  <table class="today">
+    <tr><th>Who asks</th><th>Where it shows</th><th>How it looks</th><th>Answers</th></tr>
+    <tr><td>Connected apps in a chat</td><td>Transcript card (<span class="mono">approvalCard</span>), below the folded activity line</td><td>Blue dot, the whole action as a bold question (“Save a draft to … : “…” in Outlook (…)?”), links drawn in text</td><td>Deny · Allow, don't ask again · <b>Allow</b>. No keyboard, no reason. Once answered: “Allowed · <i>the whole title</i>”</td></tr>
+    <tr><td>Site asks and <span class="mono">make_app</span> in a chat</td><td>The same transcript card</td><td>Site: “Always allow <i>site</i>”. App: “New app: …” with Reads / Refreshes / Saved in</td><td>Deny · Always allow · <b>Allow</b>; Not now · <b>Make app</b></td></tr>
+    <tr><td>Build: commands, edits, network hosts</td><td>Composer tray (SwiftUI), glued to the top of the composer</td><td>Blue dot, question, tool on the right, the command or diff, “‹ 1 of 3 ›”, folds to one line</td><td>Deny · Always allow X · <b>Allow ⌘↩</b>. Typing + ↩ denies with that reason. After Allow nothing records it; after Deny the step says “denied”</td></tr>
+    <tr><td>Build: connected apps, sites, <span class="mono">make_app</span></td><td>The same tray</td><td>A plain question; <span class="mono">make_app</span> loses the Reads / Saved in rows chats have</td><td>Deny · <b>Allow ⌘↩</b>, with no “always” although the engine supports it</td></tr>
+    <tr><td>Build: plans, questions, extensions</td><td>Composer tray (plan flow, 2026-11-21)</td><td>“Build this plan?”, a question with numbered options, a confirm</td><td>Keep planning · Edit · <b>Approve and build ⌘↩</b>; 1–9 to pick; Cancel · <b>Confirm ⌘↩</b></td></tr>
+    <tr><td>Agents (06 AS1)</td><td>Card in the agent's conversation</td><td>Blue dot, “Send to Marta: …?”, tool name</td><td>Deny · Edit… · <b>Allow</b>. Edit… only opens Home; no “always”, no reason</td></tr>
+    <tr><td>Agents in Needs you, notifications, menu bar</td><td>Home › Needs you; a macOS notification; the menu bar list</td><td>“Coach asks: …” · Agent · asks first</td><td>Not now · <b>Allow</b>; Approve / Deny in the notification; the menu bar only opens Home</td></tr>
+    <tr><td>Outside agents over MCP (spec 41)</td><td>A sheet when a new client connects</td><td>“<i>Client</i> wants to use Piopio”, access picker</td><td>Don't Allow · <b>Allow</b>. Its actions later ask in the session's tray or Needs you</td></tr>
+    <tr><td>Side conversations</td><td>A line in the parent's transcript</td><td>“<i>name</i> needs you · It's waiting for an approval there.”</td><td>Open it (answered inside)</td></tr>
+  </table>
+  <p style="margin-top:8px">Two kinds of drawing (text with links in the transcript, SwiftUI in the tray), four sets of words for the same choice (Allow, Approve, Make app, Allow, don't ask again), “always” offered in some places and silently missing in others, and only the tray works from the keyboard. Neither the transcript cards nor the tray tell VoiceOver anything.</p>
+
+  <h2 id="common">Whichever direction you pick</h2>
+  <div class="common">
+    <div><b>A short question, then the facts as rows.</b> “Save this draft in Outlook?” and below it To, Subject and the start of the body, each on its own row. A long subject wraps to two lines at most. The account goes on the right in <span class="fg3">grey</span>. The bold sentence that held everything goes away.</div>
+    <div><b>The same words everywhere.</b> Deny · Don't ask again for <i>drafts in Outlook</i> · <b>Allow</b>. Where “don't ask again” isn't possible (sending, deleting), a grey line says “Sending always asks” instead. Agents' Edit… stays for agents.</div>
+    <div><b>Answered is one grey line on the action itself.</b> “Wrote a draft · Re: Q4 numbers… ›”. Opened, it says who allowed it and when, or why you said no. No “Allowed · <i>title</i>” line of its own.</div>
+  </div>
+</div>
+
+<!-- ───────────────────────────── A ───────────────────────────── -->
+<section class="dir" id="a">
+  <h2>A · Answer in the composer</h2>
+  <p class="lede">Chats and agents ask the way Build and plans already do: in the composer's tray. The transcript keeps only the action's own line, marked “waiting for you”. The composer is where you answer, and also where you say why not. One box at the bottom, the same in every conversation.</p>
+  <div class="row">
+    <div class="shot">
+      <h3>Pending <span>· the draft waits on you</span></h3>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="act new" style="padding-left:6px"><span class="dot"></span><span class="fg2">Writing a draft · waiting for you</span></div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="tray new">
+            <div class="tt"><span class="dot"></span><span class="q">Save this draft in Outlook?</span><span class="meta">m.ruiz@outlook.com</span><span class="pager">⌄</span></div>
+            <div class="rows">
+              <span class="l">To</span><span class="v">Ana García &lt;ana.garcia@northwind-partners.com&gt;</span>
+              <span class="l">Subject</span><span class="v">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span>
+              <span class="l">Body</span><span class="v body">Hi Ana, the Q4 numbers are ready. I've put the revised forecast in the shared folder, now with Lisbon's figures, and…</span>
+            </div>
+            <div class="acts"><span class="txt">Deny</span><span class="txt">Don't ask again for drafts</span><span class="btn">Allow <span class="k">⌘↩</span></span></div>
+          </div>
+          <div class="field"><div class="ph-text">Or tell it what to do instead…</div>
+            <div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send stop" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot">
+      <h3>Answered <span>· allowed, and one denied with a reason</span></h3>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail, wrote a draft ›</div>
+          <div class="answer">The draft is in your Outlook Drafts folder, “Re: Q4 numbers for the board pack…”. It isn't sent: open it in Outlook when you've looked it over.</div>
+          <div class="user">And one to Luis with the same numbers</div>
+          <div class="grey">Didn't save the draft · <span class="fg2">you said: “not Luis, Marta handles this now”</span> ›</div>
+          <div class="answer">Understood. Shall I draft it to Marta instead?</div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="field"><div class="ph-text">Reply…</div>
+            <div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot">
+      <h3>Several at once <span>· three drafts</span></h3>
+      <div class="frame">
+        <div class="bar"><b>Answer this week's unanswered mail</b></div>
+        <div class="scroll">
+          <div class="user">Draft replies to the three emails I haven't answered this week</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="act" style="padding-left:6px"><span class="dot"></span><span class="fg2">Writing 3 drafts · waiting for you</span></div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="tray">
+            <div class="tt"><span class="dot"></span><span class="q">Save this draft in Outlook?</span><span class="meta">m.ruiz@outlook.com</span><span class="pager">‹ 1 of 3 › &nbsp;⌄</span></div>
+            <div class="rows">
+              <span class="l">To</span><span class="v">Ana García</span>
+              <span class="l">Subject</span><span class="v">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span>
+            </div>
+            <div class="acts"><span class="txt">Deny</span><span class="txt">Allow all 3</span><span class="txt">Don't ask again</span><span class="btn">Allow <span class="k">⌘↩</span></span></div>
+          </div>
+          <div class="field"><div class="typed">not Luis, Marta handles this now<span class="caret"></span></div>
+            <div class="crow"><span class="fg3">↩ denies with this reason · ⌥↩ sends it as a message</span><span style="margin-left:auto"></span><span class="send stop" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:14px">
+        <h3 style="font-size:13px;margin:0 0 8px;font-weight:650">Folded <span style="font-weight:400;color:var(--fg2)">· ⌄ shrinks it to one line</span></h3>
+        <div class="composer" style="margin:0;width:500px">
+          <div class="tray folded"><span class="dot"></span><span class="q one">Save this draft in Outlook?</span><span class="fg2 one">Re: Q4 numbers for the board pack…</span><span class="fg3" style="margin-left:auto;white-space:nowrap">2 more</span><span class="btn">Allow <span class="k">⌘↩</span></span><span class="fg3">⌃</span></div>
+          <div class="field"><div class="ph-text">Or tell it what to do instead…</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="spec">
+    <div><h4>Pending</h4><p>The action's line in the transcript reads “Writing a draft · waiting for you” with the blue dot. The tray shows the question, the rows, then Deny · Don't ask again · <b>Allow ⌘↩</b>. The composer's placeholder turns into “Or tell it what to do instead…”. Home's Needs you, the sidebar dot and the notification point here.</p></div>
+    <div><h4>Answered</h4><p>The tray goes away, and the line goes back to grey: “Wrote a draft ›”. Opened, it reads “Allowed by you · 10:42”. A denial with words keeps them: “Didn't save the draft · you said: …”. The model gets the reason as it does today.</p></div>
+    <div><h4>Several at once</h4><p>One at a time, with “‹ 1 of 3 ›”. When they are the same kind of action in the same app, “Allow all 3” shows beside Deny. Each answer brings the next one up. Folded, the tray is one line with “2 more” and Allow ⌘↩.</p></div>
+    <div><h4>Don't ask again</h4><p>Plain text beside Deny, naming exactly what stops asking: “Don't ask again for drafts” (in Outlook, on this account). It allows this one too. The grey line then says “Allowed · won't ask again for drafts”, and Settings › Connectors shows it under Outlook. Sending and deleting have no such option: a grey “Sending always asks” sits in its place.</p></div>
+    <div><h4>Keyboard</h4><ul>
+      <li><kbd>⌘↩</kbd> Allow (the shown ask), then the next one comes up.</li>
+      <li>Type a reason, then <kbd>↩</kbd> Deny with that reason. <kbd>⌥↩</kbd> still sends it as a message.</li>
+      <li><kbd>⌘⌫</kbd> Deny with nothing typed.</li>
+      <li><kbd>⇧⇥</kbd> from the composer moves into the tray's buttons; <kbd>Space</kbd> presses.</li>
+      <li><kbd>esc</kbd> still stops the turn, which cancels what's waiting.</li>
+    </ul></div>
+    <div><h4>VoiceOver</h4><ul>
+      <li>When an ask arrives, VoiceOver says “Piopio asks: Save this draft in Outlook? To Ana García. Command-Return allows.”</li>
+      <li>The tray is one group, “Waiting for you, 1 of 3”, with the rows as text and three real buttons.</li>
+      <li>The composer's hint while it waits: “Type a reason and press Return to deny.”</li>
+      <li>The transcript line has an action, “Go to the question”, which moves focus to the tray.</li>
+    </ul></div>
+  </div>
+  <p class="verdict"><b>Good:</b> one place and one look for Build, chats and agents. It's SwiftUI, so the first click on an inactive window works and VoiceOver gets real buttons. It reuses the tray, the pager and the typed denial that Build and plans already have. <b>Less good:</b> the ask sits away from the line it belongs to, and a long draft takes room at the bottom (the rows clamp at two lines; the tray folds).</p>
+</section>
+
+<!-- ───────────────────────────── B ───────────────────────────── -->
+<section class="dir" id="b">
+  <h2>B · On the activity line</h2>
+  <p class="lede">The ask is the action itself. The folded line “Writing a draft” opens in place to show what it will do, with the answers under it, inside the same left rule a thought uses when you open it. No box, no card. Once answered it folds back into the line it was. The composer stays a composer, and typing there still answers with a reason.</p>
+  <div class="row">
+    <div class="shot">
+      <h3>Pending</h3>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="act new" style="padding-left:6px">
+            <div class="head"><span class="dot"></span><span class="q">Save this draft in Outlook?</span> <span class="fg3">· m.ruiz@outlook.com</span></div>
+            <div class="unfold">
+              <div class="rows">
+                <span class="l">To</span><span class="v">Ana García &lt;ana.garcia@northwind-partners.com&gt;</span>
+                <span class="l">Subject</span><span class="v">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span>
+                <span class="l">Body</span><span class="v body">Hi Ana, the Q4 numbers are ready. I've put the revised forecast in the shared folder, now with Lisbon's figures, and…</span>
+              </div>
+              <div class="acts"><span class="btn">Allow <span class="k">⌘↩</span></span><span class="txt">Deny</span><span class="txt">Don't ask again for drafts</span></div>
+            </div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="field"><div class="ph-text">Or tell it what to do instead…</div>
+            <div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send stop" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot">
+      <h3>Answered</h3>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="grey">Wrote a draft · Re: Q4 numbers for the board pack… · <span class="fg2">you allowed it</span> ›</div>
+          <div class="answer">The draft is in your Outlook Drafts folder. It isn't sent: open it in Outlook when you've looked it over.</div>
+          <div class="user">And one to Luis with the same numbers</div>
+          <div class="grey">Didn't save the draft · <span class="fg2">you said: “not Luis, Marta handles this now”</span> ›</div>
+          <div class="answer">Understood. Shall I draft it to Marta instead?</div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="field"><div class="ph-text">Reply…</div>
+            <div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot">
+      <h3>Several at once</h3>
+      <div class="frame">
+        <div class="bar"><b>Answer this week's unanswered mail</b></div>
+        <div class="scroll">
+          <div class="user">Draft replies to the three emails I haven't answered this week</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="act" style="padding-left:6px">
+            <div class="head"><span class="dot"></span><span class="q">Save 3 drafts in Outlook?</span> <span class="fg3">· m.ruiz@outlook.com</span></div>
+            <div class="unfold">
+              <div class="qlist" style="padding:0">
+                <div class="it"><span class="fg3" style="width:52px">Ana</span><span class="s">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span><span class="txt">Deny</span></div>
+                <div class="it"><span class="fg3" style="width:52px">Luis</span><span class="s">Re: Venue for the offsite</span><span class="txt">Deny</span></div>
+                <div class="it"><span class="fg3" style="width:52px">Marta</span><span class="s">Re: Contract renewal, two questions</span><span class="txt">Deny</span></div>
+              </div>
+              <div class="acts"><span class="btn">Allow all 3 <span class="k">⌘↩</span></span><span class="txt">Deny all</span><span class="txt">Don't ask again for drafts</span></div>
+            </div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+        <div class="waiting-hint">&nbsp;</div>
+        <div class="composer">
+          <div class="field"><div class="ph-text">Or tell it what to do instead…</div>
+            <div class="crow"><span>+</span><span class="fg3">↑ 1 waiting above</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send stop" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="spec">
+    <div><h4>Pending</h4><p>The running line becomes the question in place (“Writing a draft” → “Save this draft in Outlook?”), open, with its rows and the answers under a 1.5pt left rule. Allow comes first, small and black, then Deny and Don't ask again as text. The composer says “Or tell it what to do instead…”. When you've scrolled up and the ask is off screen, the composer shows “↑ 1 waiting above”.</p></div>
+    <div><h4>Answered</h4><p>It folds back into the grey line it grew from: “Wrote a draft · … · you allowed it ›”, or “Didn't save the draft · you said: … ›”. Opening it shows the rows again, as a record.</p></div>
+    <div><h4>Several at once</h4><p>Actions from the same step and app join one line: “Save 3 drafts in Outlook?”, a row each with its own Deny, and <b>Allow all 3 ⌘↩</b>. Different actions each open on their own line, in order. ⌘↩ answers the first one.</p></div>
+    <div><h4>Don't ask again</h4><p>Text beside Deny, as in A. Once used, the folded line says “· won't ask again for drafts”.</p></div>
+    <div><h4>Keyboard</h4><ul>
+      <li><kbd>⌘↩</kbd> allows the first ask waiting, wherever the focus is in the conversation.</li>
+      <li>Type a reason, then <kbd>↩</kbd> denies that ask with it.</li>
+      <li><kbd>⌘⌫</kbd> Deny. Tab into the transcript reaches the answers as buttons.</li>
+    </ul></div>
+    <div><h4>VoiceOver</h4><ul>
+      <li>The same announcement as A when it arrives.</li>
+      <li>The open line is drawn as a hosted SwiftUI view inside the transcript (as disclosures are), so its answers are real buttons. Today they're text links.</li>
+      <li>The composer's “↑ 1 waiting above” is a button that scrolls to it and moves focus there.</li>
+    </ul></div>
+  </div>
+  <p class="verdict"><b>Good:</b> the question sits where the action is and reads as part of the story. Nothing appears that wasn't already there, and there's no second place to look. <b>Less good:</b> it scrolls away while the agent keeps writing, so it needs the “waiting above” hint. Build's commands and diffs would also move out of the tray into the transcript, undoing the 2026-11-17 tray for Build. Otherwise Build and chats keep asking in two different ways.</p>
+</section>
+
+<!-- ───────────────────────────── C ───────────────────────────── -->
+<section class="dir" id="c">
+  <h2>C · A quiet card</h2>
+  <p class="lede">The ask stays in the transcript, but as a document to read, like a proposed plan: what it will write, shown as the thing itself (an email reads like an email), in grey chrome. No blue border, halo or bold question; the blue dot shrinks to a grey “Waiting for you” on the right. The answer is a footer row, and “don't ask again” is a checkbox you tick before you answer. Once answered, it folds to one line like an approved plan.</p>
+  <div class="row">
+    <div class="shot">
+      <h3>Pending</h3>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail, writing a draft ›</div>
+          <div class="qcard new">
+            <div class="ch"><span class="t">Draft in Outlook</span><span>m.ruiz@outlook.com</span><span class="r"><span class="dot"></span>Waiting for you</span></div>
+            <div class="cb">
+              <div class="subject">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</div>
+              <div class="to">To Ana García &lt;ana.garcia@northwind-partners.com&gt;</div>
+              <div class="body">Hi Ana, the Q4 numbers are ready. I've put the revised forecast in the shared folder, now with Lisbon's figures, and the board pack is updated to match. Let me know if anything looks off before Thursday.</div>
+            </div>
+            <div class="cf"><span class="check"><i></i>Don't ask again for drafts</span><span class="txt">Don't save</span><span class="btn">Save draft <span class="k">⌘↩</span></span></div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="field"><div class="ph-text">Or tell it what to do instead…</div>
+            <div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send stop" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot">
+      <h3>Answered</h3>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail, wrote a draft ›</div>
+          <div class="qcard folded"><div class="ch"><span class="t">Draft in Outlook</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Re: Q4 numbers for the board pack…</span><span class="r" style="white-space:nowrap">Saved ›</span></div></div>
+          <div class="answer">The draft is in your Outlook Drafts folder. It isn't sent: open it in Outlook when you've looked it over.</div>
+          <div class="user">And one to Luis with the same numbers</div>
+          <div class="qcard folded"><div class="ch"><span class="t">Draft in Outlook</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">To Luis</span><span class="r" style="white-space:nowrap">Not saved · “not Luis, Marta…” ›</span></div></div>
+          <div class="answer">Understood. Shall I draft it to Marta instead?</div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="field"><div class="ph-text">Reply…</div>
+            <div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot">
+      <h3>Several at once</h3>
+      <div class="frame">
+        <div class="bar"><b>Answer this week's unanswered mail</b></div>
+        <div class="scroll">
+          <div class="user">Draft replies to the three emails I haven't answered this week</div>
+          <div class="grey">Read your mail, writing 3 drafts ›</div>
+          <div class="qcard">
+            <div class="ch"><span class="t">3 drafts in Outlook</span><span>m.ruiz@outlook.com</span><span class="r"><span class="dot"></span>Waiting for you</span></div>
+            <div class="qlist">
+              <div class="it"><span class="check"><i class="on"></i></span><span class="fg3" style="width:44px">Ana</span><span class="s">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span><span class="chev">›</span></div>
+              <div class="it"><span class="check"><i class="on"></i></span><span class="fg3" style="width:44px">Luis</span><span class="s">Re: Venue for the offsite</span><span class="chev">›</span></div>
+              <div class="it"><span class="check"><i class="on"></i></span><span class="fg3" style="width:44px">Marta</span><span class="s">Re: Contract renewal, two questions</span><span class="chev">›</span></div>
+            </div>
+            <div class="cf"><span class="check"><i></i>Don't ask again for drafts</span><span class="txt">Don't save</span><span class="btn">Save 3 drafts <span class="k">⌘↩</span></span></div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer">
+          <div class="field"><div class="ph-text">Or tell it what to do instead…</div>
+            <div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="send stop" style="margin-left:0"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="spec">
+    <div><h4>Pending</h4><p>A hairline card (radius 12, no halo, no blue border): a grey header line saying what kind of thing and where (“Draft in Outlook · account”, “Command in demo-proj”, “Site”), with “● Waiting for you” on the right. Then the thing itself: an email as subject, To and three lines of body; a command in mono; a diff. The footer has the checkbox on the left, then the answers. The answers use the action's own verbs, “Don't save · <b>Save draft</b>”, rather than Deny / Allow.</p></div>
+    <div><h4>Answered</h4><p>It folds to one line: “Draft in Outlook · Re: Q4… · Saved ›” (or “Not saved · <i>your words</i>”). Click it to open it again, read-only. The activity line above already says what ran.</p></div>
+    <div><h4>Several at once</h4><p>Same kind, same app, same step: one card with a checked row per item (each opens to its full text), and the main answer counts what's ticked: “Save 2 drafts”. Different kinds: one card each, stacked in order.</p></div>
+    <div><h4>Don't ask again</h4><p>A checkbox in the footer, off every time, that applies to the answer you then give. Not shown for sending or deleting; the footer says “Sending always asks” there.</p></div>
+    <div><h4>Keyboard</h4><ul>
+      <li><kbd>⌘↩</kbd> the main answer on the newest card waiting.</li>
+      <li>Type a reason, then <kbd>↩</kbd> answers no with it.</li>
+      <li>Tab reaches the checkbox and the buttons; <kbd>Space</kbd> toggles or presses.</li>
+    </ul></div>
+    <div><h4>VoiceOver</h4><ul>
+      <li>The card is a hosted SwiftUI view in the transcript: a group named “Draft in Outlook, waiting for you”, with the email as text, then a checkbox and two buttons.</li>
+      <li>The same announcement when it arrives; rows in a multi card are checkboxes named by recipient and subject.</li>
+    </ul></div>
+  </div>
+  <p class="verdict"><b>Good:</b> you see what will be written the way it will look, and the verbs say what happens (“Save draft”, not “Allow”). It reads like the plan card, so proposals and asks look like one family. <b>Less good:</b> each kind of ask needs its own preview (an email, an event, a command, a site), so there is more to design and build. Build's tray would either stay as it is or show the same preview.</p>
+</section>
+
+<section class="dir">
+  <h2>Recommendation</h2>
+  <p class="lede" style="max-width:1000px">Judged by whether it makes sense and looks good:</p>
+  <p class="lede" style="max-width:1000px"><b style="color:var(--fg)">C makes the most sense for things you'd want to read first</b> (a draft, an event, an app). You approve what you see, in its own words, and nothing about it looks like an alert. <b style="color:var(--fg)">A is the most consistent:</b> every ask, in every kind of conversation, answers in one place, the way Build and plans already do. <b style="color:var(--fg)">B is the quietest,</b> but it scrolls away. My pick is <b style="color:var(--fg)">C for chats and agents, with A's keyboard</b> (⌘↩ answers, typing + ↩ says no with a reason). Its buttons would be real SwiftUI views hosted in the transcript, so the first click and VoiceOver both work. Build keeps its tray for commands and diffs, and a connected app's ask in Build would show the same preview.</p>
+</section>
+
+</body>
+</html>

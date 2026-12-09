@@ -1865,6 +1865,57 @@
 						"source": {
 							"type": "string",
 							"const": "connector"
+						},
+						"ask": {
+							"type": "object",
+							"required": [
+								"question",
+								"done",
+								"notDone",
+								"verb"
+							],
+							"properties": {
+								"question": {
+									"type": "string"
+								},
+								"done": {
+									"type": "string"
+								},
+								"notDone": {
+									"type": "string"
+								},
+								"verb": {
+									"type": "string"
+								},
+								"heading": {
+									"type": "string"
+								},
+								"text": {
+									"type": "string"
+								},
+								"rows": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"label",
+											"value"
+										],
+										"properties": {
+											"label": {
+												"type": "string"
+											},
+											"value": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"context": {
+									"type": "string"
+								}
+							},
+							"title": "ApprovalAsk"
 						}
 					},
 					"title": "ApprovalItem"
@@ -4479,6 +4530,57 @@
 										"source": {
 											"type": "string",
 											"const": "connector"
+										},
+										"ask": {
+											"type": "object",
+											"required": [
+												"question",
+												"done",
+												"notDone",
+												"verb"
+											],
+											"properties": {
+												"question": {
+													"type": "string"
+												},
+												"done": {
+													"type": "string"
+												},
+												"notDone": {
+													"type": "string"
+												},
+												"verb": {
+													"type": "string"
+												},
+												"heading": {
+													"type": "string"
+												},
+												"text": {
+													"type": "string"
+												},
+												"rows": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"required": [
+															"label",
+															"value"
+														],
+														"properties": {
+															"label": {
+																"type": "string"
+															},
+															"value": {
+																"type": "string"
+															}
+														}
+													}
+												},
+												"context": {
+													"type": "string"
+												}
+											},
+											"title": "ApprovalAsk"
 										}
 									},
 									"title": "ApprovalItem"
@@ -6627,6 +6729,57 @@
 										"source": {
 											"type": "string",
 											"const": "connector"
+										},
+										"ask": {
+											"type": "object",
+											"required": [
+												"question",
+												"done",
+												"notDone",
+												"verb"
+											],
+											"properties": {
+												"question": {
+													"type": "string"
+												},
+												"done": {
+													"type": "string"
+												},
+												"notDone": {
+													"type": "string"
+												},
+												"verb": {
+													"type": "string"
+												},
+												"heading": {
+													"type": "string"
+												},
+												"text": {
+													"type": "string"
+												},
+												"rows": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"required": [
+															"label",
+															"value"
+														],
+														"properties": {
+															"label": {
+																"type": "string"
+															},
+															"value": {
+																"type": "string"
+															}
+														}
+													}
+												},
+												"context": {
+													"type": "string"
+												}
+											},
+											"title": "ApprovalAsk"
 										}
 									},
 									"title": "ApprovalItem"
@@ -8755,6 +8908,57 @@
 										"source": {
 											"type": "string",
 											"const": "connector"
+										},
+										"ask": {
+											"type": "object",
+											"required": [
+												"question",
+												"done",
+												"notDone",
+												"verb"
+											],
+											"properties": {
+												"question": {
+													"type": "string"
+												},
+												"done": {
+													"type": "string"
+												},
+												"notDone": {
+													"type": "string"
+												},
+												"verb": {
+													"type": "string"
+												},
+												"heading": {
+													"type": "string"
+												},
+												"text": {
+													"type": "string"
+												},
+												"rows": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"required": [
+															"label",
+															"value"
+														],
+														"properties": {
+															"label": {
+																"type": "string"
+															},
+															"value": {
+																"type": "string"
+															}
+														}
+													}
+												},
+												"context": {
+													"type": "string"
+												}
+											},
+											"title": "ApprovalAsk"
 										}
 									},
 									"title": "ApprovalItem"
@@ -11425,6 +11629,57 @@
 													"source": {
 														"type": "string",
 														"const": "connector"
+													},
+													"ask": {
+														"type": "object",
+														"required": [
+															"question",
+															"done",
+															"notDone",
+															"verb"
+														],
+														"properties": {
+															"question": {
+																"type": "string"
+															},
+															"done": {
+																"type": "string"
+															},
+															"notDone": {
+																"type": "string"
+															},
+															"verb": {
+																"type": "string"
+															},
+															"heading": {
+																"type": "string"
+															},
+															"text": {
+																"type": "string"
+															},
+															"rows": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"label",
+																		"value"
+																	],
+																	"properties": {
+																		"label": {
+																			"type": "string"
+																		},
+																		"value": {
+																			"type": "string"
+																		}
+																	}
+																}
+															},
+															"context": {
+																"type": "string"
+															}
+														},
+														"title": "ApprovalAsk"
 													}
 												},
 												"title": "ApprovalItem"
@@ -14078,6 +14333,57 @@
 									"source": {
 										"type": "string",
 										"const": "connector"
+									},
+									"ask": {
+										"type": "object",
+										"required": [
+											"question",
+											"done",
+											"notDone",
+											"verb"
+										],
+										"properties": {
+											"question": {
+												"type": "string"
+											},
+											"done": {
+												"type": "string"
+											},
+											"notDone": {
+												"type": "string"
+											},
+											"verb": {
+												"type": "string"
+											},
+											"heading": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"rows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"label",
+														"value"
+													],
+													"properties": {
+														"label": {
+															"type": "string"
+														},
+														"value": {
+															"type": "string"
+														}
+													}
+												}
+											},
+											"context": {
+												"type": "string"
+											}
+										},
+										"title": "ApprovalAsk"
 									}
 								},
 								"title": "ApprovalItem"
@@ -17487,6 +17793,57 @@
 													"source": {
 														"type": "string",
 														"const": "connector"
+													},
+													"ask": {
+														"type": "object",
+														"required": [
+															"question",
+															"done",
+															"notDone",
+															"verb"
+														],
+														"properties": {
+															"question": {
+																"type": "string"
+															},
+															"done": {
+																"type": "string"
+															},
+															"notDone": {
+																"type": "string"
+															},
+															"verb": {
+																"type": "string"
+															},
+															"heading": {
+																"type": "string"
+															},
+															"text": {
+																"type": "string"
+															},
+															"rows": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"label",
+																		"value"
+																	],
+																	"properties": {
+																		"label": {
+																			"type": "string"
+																		},
+																		"value": {
+																			"type": "string"
+																		}
+																	}
+																}
+															},
+															"context": {
+																"type": "string"
+															}
+														},
+														"title": "ApprovalAsk"
 													}
 												},
 												"title": "ApprovalItem"
@@ -19635,6 +19992,57 @@
 													"source": {
 														"type": "string",
 														"const": "connector"
+													},
+													"ask": {
+														"type": "object",
+														"required": [
+															"question",
+															"done",
+															"notDone",
+															"verb"
+														],
+														"properties": {
+															"question": {
+																"type": "string"
+															},
+															"done": {
+																"type": "string"
+															},
+															"notDone": {
+																"type": "string"
+															},
+															"verb": {
+																"type": "string"
+															},
+															"heading": {
+																"type": "string"
+															},
+															"text": {
+																"type": "string"
+															},
+															"rows": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"label",
+																		"value"
+																	],
+																	"properties": {
+																		"label": {
+																			"type": "string"
+																		},
+																		"value": {
+																			"type": "string"
+																		}
+																	}
+																}
+															},
+															"context": {
+																"type": "string"
+															}
+														},
+														"title": "ApprovalAsk"
 													}
 												},
 												"title": "ApprovalItem"
@@ -21763,6 +22171,57 @@
 													"source": {
 														"type": "string",
 														"const": "connector"
+													},
+													"ask": {
+														"type": "object",
+														"required": [
+															"question",
+															"done",
+															"notDone",
+															"verb"
+														],
+														"properties": {
+															"question": {
+																"type": "string"
+															},
+															"done": {
+																"type": "string"
+															},
+															"notDone": {
+																"type": "string"
+															},
+															"verb": {
+																"type": "string"
+															},
+															"heading": {
+																"type": "string"
+															},
+															"text": {
+																"type": "string"
+															},
+															"rows": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"label",
+																		"value"
+																	],
+																	"properties": {
+																		"label": {
+																			"type": "string"
+																		},
+																		"value": {
+																			"type": "string"
+																		}
+																	}
+																}
+															},
+															"context": {
+																"type": "string"
+															}
+														},
+														"title": "ApprovalAsk"
 													}
 												},
 												"title": "ApprovalItem"
@@ -24433,6 +24892,57 @@
 																"source": {
 																	"type": "string",
 																	"const": "connector"
+																},
+																"ask": {
+																	"type": "object",
+																	"required": [
+																		"question",
+																		"done",
+																		"notDone",
+																		"verb"
+																	],
+																	"properties": {
+																		"question": {
+																			"type": "string"
+																		},
+																		"done": {
+																			"type": "string"
+																		},
+																		"notDone": {
+																			"type": "string"
+																		},
+																		"verb": {
+																			"type": "string"
+																		},
+																		"heading": {
+																			"type": "string"
+																		},
+																		"text": {
+																			"type": "string"
+																		},
+																		"rows": {
+																			"type": "array",
+																			"items": {
+																				"type": "object",
+																				"required": [
+																					"label",
+																					"value"
+																				],
+																				"properties": {
+																					"label": {
+																						"type": "string"
+																					},
+																					"value": {
+																						"type": "string"
+																					}
+																				}
+																			}
+																		},
+																		"context": {
+																			"type": "string"
+																		}
+																	},
+																	"title": "ApprovalAsk"
 																}
 															},
 															"title": "ApprovalItem"
@@ -30309,6 +30819,57 @@
 									"source": {
 										"type": "string",
 										"const": "connector"
+									},
+									"ask": {
+										"type": "object",
+										"required": [
+											"question",
+											"done",
+											"notDone",
+											"verb"
+										],
+										"properties": {
+											"question": {
+												"type": "string"
+											},
+											"done": {
+												"type": "string"
+											},
+											"notDone": {
+												"type": "string"
+											},
+											"verb": {
+												"type": "string"
+											},
+											"heading": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"rows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"label",
+														"value"
+													],
+													"properties": {
+														"label": {
+															"type": "string"
+														},
+														"value": {
+															"type": "string"
+														}
+													}
+												}
+											},
+											"context": {
+												"type": "string"
+											}
+										},
+										"title": "ApprovalAsk"
 									}
 								},
 								"title": "ApprovalItem"
@@ -33011,6 +33572,57 @@
 											"source": {
 												"type": "string",
 												"const": "connector"
+											},
+											"ask": {
+												"type": "object",
+												"required": [
+													"question",
+													"done",
+													"notDone",
+													"verb"
+												],
+												"properties": {
+													"question": {
+														"type": "string"
+													},
+													"done": {
+														"type": "string"
+													},
+													"notDone": {
+														"type": "string"
+													},
+													"verb": {
+														"type": "string"
+													},
+													"heading": {
+														"type": "string"
+													},
+													"text": {
+														"type": "string"
+													},
+													"rows": {
+														"type": "array",
+														"items": {
+															"type": "object",
+															"required": [
+																"label",
+																"value"
+															],
+															"properties": {
+																"label": {
+																	"type": "string"
+																},
+																"value": {
+																	"type": "string"
+																}
+															}
+														}
+													},
+													"context": {
+														"type": "string"
+													}
+												},
+												"title": "ApprovalAsk"
 											}
 										},
 										"title": "ApprovalItem"
@@ -52125,6 +52737,57 @@
 									"source": {
 										"type": "string",
 										"const": "connector"
+									},
+									"ask": {
+										"type": "object",
+										"required": [
+											"question",
+											"done",
+											"notDone",
+											"verb"
+										],
+										"properties": {
+											"question": {
+												"type": "string"
+											},
+											"done": {
+												"type": "string"
+											},
+											"notDone": {
+												"type": "string"
+											},
+											"verb": {
+												"type": "string"
+											},
+											"heading": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"rows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"label",
+														"value"
+													],
+													"properties": {
+														"label": {
+															"type": "string"
+														},
+														"value": {
+															"type": "string"
+														}
+													}
+												}
+											},
+											"context": {
+												"type": "string"
+											}
+										},
+										"title": "ApprovalAsk"
 									}
 								},
 								"title": "ApprovalItem"
@@ -55952,6 +56615,57 @@
 													"source": {
 														"type": "string",
 														"const": "connector"
+													},
+													"ask": {
+														"type": "object",
+														"required": [
+															"question",
+															"done",
+															"notDone",
+															"verb"
+														],
+														"properties": {
+															"question": {
+																"type": "string"
+															},
+															"done": {
+																"type": "string"
+															},
+															"notDone": {
+																"type": "string"
+															},
+															"verb": {
+																"type": "string"
+															},
+															"heading": {
+																"type": "string"
+															},
+															"text": {
+																"type": "string"
+															},
+															"rows": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"label",
+																		"value"
+																	],
+																	"properties": {
+																		"label": {
+																			"type": "string"
+																		},
+																		"value": {
+																			"type": "string"
+																		}
+																	}
+																}
+															},
+															"context": {
+																"type": "string"
+															}
+														},
+														"title": "ApprovalAsk"
 													}
 												},
 												"title": "ApprovalItem"
@@ -58100,6 +58814,57 @@
 													"source": {
 														"type": "string",
 														"const": "connector"
+													},
+													"ask": {
+														"type": "object",
+														"required": [
+															"question",
+															"done",
+															"notDone",
+															"verb"
+														],
+														"properties": {
+															"question": {
+																"type": "string"
+															},
+															"done": {
+																"type": "string"
+															},
+															"notDone": {
+																"type": "string"
+															},
+															"verb": {
+																"type": "string"
+															},
+															"heading": {
+																"type": "string"
+															},
+															"text": {
+																"type": "string"
+															},
+															"rows": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"label",
+																		"value"
+																	],
+																	"properties": {
+																		"label": {
+																			"type": "string"
+																		},
+																		"value": {
+																			"type": "string"
+																		}
+																	}
+																}
+															},
+															"context": {
+																"type": "string"
+															}
+														},
+														"title": "ApprovalAsk"
 													}
 												},
 												"title": "ApprovalItem"
@@ -60228,6 +60993,57 @@
 													"source": {
 														"type": "string",
 														"const": "connector"
+													},
+													"ask": {
+														"type": "object",
+														"required": [
+															"question",
+															"done",
+															"notDone",
+															"verb"
+														],
+														"properties": {
+															"question": {
+																"type": "string"
+															},
+															"done": {
+																"type": "string"
+															},
+															"notDone": {
+																"type": "string"
+															},
+															"verb": {
+																"type": "string"
+															},
+															"heading": {
+																"type": "string"
+															},
+															"text": {
+																"type": "string"
+															},
+															"rows": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"label",
+																		"value"
+																	],
+																	"properties": {
+																		"label": {
+																			"type": "string"
+																		},
+																		"value": {
+																			"type": "string"
+																		}
+																	}
+																}
+															},
+															"context": {
+																"type": "string"
+															}
+														},
+														"title": "ApprovalAsk"
 													}
 												},
 												"title": "ApprovalItem"
@@ -62898,6 +63714,57 @@
 																"source": {
 																	"type": "string",
 																	"const": "connector"
+																},
+																"ask": {
+																	"type": "object",
+																	"required": [
+																		"question",
+																		"done",
+																		"notDone",
+																		"verb"
+																	],
+																	"properties": {
+																		"question": {
+																			"type": "string"
+																		},
+																		"done": {
+																			"type": "string"
+																		},
+																		"notDone": {
+																			"type": "string"
+																		},
+																		"verb": {
+																			"type": "string"
+																		},
+																		"heading": {
+																			"type": "string"
+																		},
+																		"text": {
+																			"type": "string"
+																		},
+																		"rows": {
+																			"type": "array",
+																			"items": {
+																				"type": "object",
+																				"required": [
+																					"label",
+																					"value"
+																				],
+																				"properties": {
+																					"label": {
+																						"type": "string"
+																					},
+																					"value": {
+																						"type": "string"
+																					}
+																				}
+																			}
+																		},
+																		"context": {
+																			"type": "string"
+																		}
+																	},
+																	"title": "ApprovalAsk"
 																}
 															},
 															"title": "ApprovalItem"

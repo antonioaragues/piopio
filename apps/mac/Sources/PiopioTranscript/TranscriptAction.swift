@@ -31,6 +31,10 @@ public enum TranscriptAction: Equatable, Sendable {
     case openTrace(traceId: String)
     /// A connected app's change in a chat: allow it, and don't ask again for that action.
     case allowAlways(approvalId: String)
+    /// Allows these approvals together (the same action waiting more than once, docs/design/approvals).
+    case approveAll(approvalIds: [String])
+    /// "Change it first…": the composer takes what to change, which answers the approval no, with those words.
+    case reviseApproval(approvalId: String)
     /// Answers a plan from its card: approve as is, edit it first, or send it back with a note.
     case plan(callId: String, answer: PlanAnswer)
     /// Select and ask: the selected text goes to the composer as a quote, above what you're writing.
@@ -91,6 +95,8 @@ public enum TranscriptAction: Equatable, Sendable {
         case .undoChange(let id): c.host = "undo"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         case .openTrace(let id): c.host = "trace"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         case .allowAlways(let id): c.host = "allow-always"; c.queryItems = [URLQueryItem(name: "id", value: id)]
+        case .approveAll(let ids): c.host = "approve-all"; c.queryItems = [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
+        case .reviseApproval(let id): c.host = "revise-approval"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         case .plan(let id, let answer): c.host = "plan"; c.queryItems = [URLQueryItem(name: "call", value: id), URLQueryItem(name: "answer", value: answer.rawValue)]
         case .quote(let text): c.host = "quote"; c.queryItems = [URLQueryItem(name: "text", value: text)]
         case .editImage(let path): c.host = "edit-image"; c.queryItems = [URLQueryItem(name: "path", value: path)]
@@ -135,6 +141,8 @@ public enum TranscriptAction: Equatable, Sendable {
         case "undo": guard let id = q("id") else { return nil }; self = .undoChange(undoId: id)
         case "trace": guard let id = q("id") else { return nil }; self = .openTrace(traceId: id)
         case "allow-always": guard let id = q("id") else { return nil }; self = .allowAlways(approvalId: id)
+        case "approve-all": guard let ids = q("ids") else { return nil }; self = .approveAll(approvalIds: ids.split(separator: ",").map(String.init))
+        case "revise-approval": guard let id = q("id") else { return nil }; self = .reviseApproval(approvalId: id)
         case "plan": guard let id = q("call"), let answer = q("answer").flatMap(PlanAnswer.init(rawValue:)) else { return nil }; self = .plan(callId: id, answer: answer)
         case "quote": guard let text = q("text") else { return nil }; self = .quote(text: text)
         case "edit-image": guard let path = q("path") else { return nil }; self = .editImage(path: path)

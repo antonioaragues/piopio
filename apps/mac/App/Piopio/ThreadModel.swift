@@ -65,6 +65,11 @@ final class ThreadModel {
     /// A /learn card being edited (docs/spec/14 M5): its items, to change, move or drop before saving.
     var editingLearn: LearnEdit?
     var revisingPlan: String?
+    /// What waits on your OK in the transcript, oldest first (docs/design/approvals): ⌘↩ allows the first, and what
+    /// you type in the composer answers it no, with your words.
+    private(set) var pendingApprovals: [ApprovalItem] = []
+    /// "Change it first…" was picked on this approval: the composer takes the cursor.
+    var revisingApproval: String?
 
     @ObservationIgnored private weak var engine: EngineController?
     @ObservationIgnored private var subscriptionId: String?
@@ -85,6 +90,7 @@ final class ThreadModel {
         restoreDraft()
         document.onFollowingChange = { [weak self] following in self?.isFollowing = following }
         document.onAction = { [weak self] action in self?.handle(action) }
+        document.onPendingApprovals = { [weak self] waiting in self?.approvalsChanged(waiting) }
         document.bottomInset = 150 // the floating composer sits over the bottom of the transcript
         if ref.kind == .build {
             document.rewindPreview = { [weak self] itemId in await self?.rewindPreview(itemId) }
@@ -393,6 +399,10 @@ final class ThreadModel {
             Task { do { try await engine?.decide(ref, approvalId: approvalId, approve: approve) } catch { report(error) } }
         case .allowAlways(let approvalId):
             Task { do { try await engine?.decide(ref, approvalId: approvalId, approve: true, always: true) } catch { report(error) } }
+        case .approveAll(let approvalIds):
+            Task { for id in approvalIds { do { try await engine?.decide(ref, approvalId: id, approve: true) } catch { report(error) } } }
+        case .reviseApproval(let approvalId):
+            revisingApproval = approvalId
         case .editApproval(let approvalId):
             NotificationCenter.default.post(name: .openInbox, object: approvalId)
         case .undoChange(let undoId):
@@ -616,6 +626,23 @@ final class ThreadModel {
 
     func stopProcess(_ id: String) async {
         await call("sessions.processStop", ProcessStopParams(ref: ref, id: id))
+    }
+
+    /// Answers an asking card from the composer: ⌘↩ allows, typed words say no with them as the reason.
+    func decide(_ approval: ApprovalItem, approve: Bool, reason: String? = nil) async {
+        do { try await engine?.decide(ref, approvalId: approval.approvalId, approve: approve, reason: reason) } catch { report(error) }
+    }
+
+    /// A new ask is announced to VoiceOver, since it waits in the transcript rather than where the focus is.
+    private func approvalsChanged(_ waiting: [ApprovalItem]) {
+        let known = Set(pendingApprovals.map(\.approvalId))
+        pendingApprovals = waiting
+        guard loaded, let new = waiting.first(where: { !known.contains($0.approvalId) }) else { return }
+        let words = ApprovalWords(new)
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: "Piopio asks: \(words.plainQuestion) Command-Return: \(words.verb).",
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     func respond(_ prompt: PendingPrompt, _ response: PromptResponse) async {

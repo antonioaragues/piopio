@@ -241,6 +241,7 @@ struct Composer: View {
     /// ↩ while the tray waits on words: what you typed answers it instead of going out as a message. ⌥↩, a /command,
     /// attachments and editing a message still send as usual.
     private func answerTray() -> Bool {
+        if shownPrompt == nil, let approval = thread.pendingApprovals.first { return answerApproval(approval) }
         guard thread.editing == nil, attachments.isEmpty, let prompt = shownPrompt, prompt.takesReply else { return false }
         let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !reply.isEmpty, !reply.hasPrefix("/") else { return false }
@@ -250,6 +251,17 @@ struct Composer: View {
         }
         text = ""
         Task { await thread.respond(prompt, response) }
+        return true
+    }
+
+    /// ↩ while an asking card waits in the transcript: what you typed answers it no, as the reason or what to do
+    /// instead (docs/design/approvals). ⌥↩, a /command, attachments and editing a message still send as usual.
+    private func answerApproval(_ approval: ApprovalItem) -> Bool {
+        guard thread.editing == nil, attachments.isEmpty else { return false }
+        let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reply.isEmpty, !reply.hasPrefix("/") else { return false }
+        text = ""
+        Task { await thread.decide(approval, approve: false, reason: reply) }
         return true
     }
 
@@ -267,8 +279,15 @@ struct Composer: View {
         .composerMorph()
         .background {
             Button("") { if thread.isRunning { stop() } }.keyboardShortcut(".", modifiers: .command).hidden()
+            // ⌘↩ allows the first asking card in the transcript (docs/design/approvals); the tray's own ⌘↩ comes first.
+            if shownPrompt == nil, let first = thread.pendingApprovals.first {
+                Button("") { Task { await thread.decide(first, approve: true) } }.keyboardShortcut(.return, modifiers: .command).hidden()
+            }
         }
         .onAppear { focused = true }
+        .onChange(of: thread.revisingApproval) { _, id in
+            if id != nil { focused = true; thread.revisingApproval = nil }
+        }
     }
 
     private var field: some View {
@@ -427,6 +446,7 @@ struct Composer: View {
         if thread.editing != nil { return "Edit your message" }
         if let prompt = shownPrompt, prompt.takesReply { return prompt.replyPlaceholder }
         if let chip { return chip.hint }
+        if shownPrompt == nil, !thread.pendingApprovals.isEmpty { return "Or tell it what to change…" }
         // A subagent still waiting its turn: what you write joins its brief (docs/spec/37).
         if engine.buildSessions.first(where: { $0.ref.id == thread.ref.id })?.parent?.state == .queued { return "Add to its brief before it starts…" }
         if thread.isRunning { return "Add to the queue, or ⌥↩ to steer now…" }

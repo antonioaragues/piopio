@@ -4,6 +4,7 @@
  * something asks first, through whatever the conversation uses to ask (a chat's approval card, Build's prompt, an
  * agent's approvals). A write the user marked "Don't ask again" runs; sending and deleting always ask.
  */
+import type { ApprovalAsk } from "@piopio/protocol";
 import { Type, type TSchema } from "typebox";
 import type { Account, ConnectorHub } from "./hub.js";
 import { callTitle, modelName, splitTools } from "./mcp-remote.js";
@@ -12,8 +13,11 @@ import type { Calendar, CalendarEvent, EventInput, Mailbox, McpToolInfo, ToolIma
 
 export type { Access };
 
-/** What a conversation shows to ask before a change; resolves true to go ahead. */
-export type Confirm = (request: { tool: string; title: string; args: Record<string, unknown>; access: Access; connector: string; canAllowAlways: boolean }) => Promise<{ approved: boolean; always?: boolean; reason?: string }>;
+/**
+ * What a conversation shows to ask before a change; resolves true to go ahead. `title` is the whole action in one line
+ * (Build's prompt, an agent's approval); `ask` is the same as a chat's card says it (docs/design/approvals).
+ */
+export type Confirm = (request: { tool: string; title: string; args: Record<string, unknown>; access: Access; connector: string; canAllowAlways: boolean; ask?: ApprovalAsk }) => Promise<{ approved: boolean; always?: boolean; reason?: string }>;
 
 export type ConnectorTool = {
 	name: string;
@@ -41,6 +45,12 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone() });
 const span = (e: Pick<CalendarEvent, "start" | "end" | "allDay">) => (e.allDay ? `${day(e.start)}, all day` : `${day(e.start)} ${time(e.start)}–${time(e.end)}`);
 
+/** The start of a text for a card's quote: one line, a few hundred characters at most. */
+const excerpt = (text: string) => {
+	const t = text.replace(/\s+/g, " ").trim();
+	return t.length > 280 ? `${t.slice(0, 279)}…` : t;
+};
+
 /** Ids the model passes back: `<account>#<id in that app>`. */
 const globalId = (account: Account, id: string) => `${account.id}#${id}`;
 function parseId(id: unknown): { accountId: string; id: string } {
@@ -55,6 +65,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 	const calendars = () => hub.calendars(scope, off);
 	const mailboxes = () => hub.mailboxes(scope, off);
 	const where = (a: Account) => `${hub.definition(a.connector)?.name ?? a.connector} (${a.label})`;
+	const app = (a: Account) => hub.definition(a.connector)?.name ?? a.connector;
 
 	/** The calendar to write to: the one named, else the only one. */
 	const pickCalendar = (wanted: unknown): { account: Account; calendar: Calendar } => {
@@ -83,11 +94,11 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 		`“${hub.groupFor(connector, tool)?.label ?? tool}” is turned off for ${hub.definition(connector)?.name ?? connector} in Settings › Connectors. Tell the user; they can turn it on there. Don't try again, and don't get it done another way (another agent, its API or website).`;
 
 	/** Runs, asks first or refuses, as Settings › Connectors says for this app (sending and deleting always ask). */
-	const gate = async (confirm: Confirm, tool: string, connector: string, access: Access, title: string, args: Record<string, unknown>): Promise<string | undefined> => {
+	const gate = async (confirm: Confirm, tool: string, connector: string, access: Access, title: string, args: Record<string, unknown>, ask?: ApprovalAsk): Promise<string | undefined> => {
 		const permission = effective(hub.permission(connector, tool), access);
 		if (permission === "off") return offText(tool, connector);
 		if (permission === "runs") return undefined;
-		const answer = await confirm({ tool, title, args, access, connector, canAllowAlways: access === "write" || access === "read" });
+		const answer = await confirm({ tool, title, args, access, connector, canAllowAlways: access === "write" || access === "read", ...(ask ? { ask } : {}) });
 		if (answer.always && answer.approved) await hub.allow(connector, tool);
 		return answer.approved ? undefined : `The user declined: ${title}${answer.reason ? ` (${answer.reason})` : ""}. Nothing was changed. Don't try again unless asked.`;
 	};
@@ -194,7 +205,16 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const input = eventInput(args);
 				const invite = input.attendees?.length ? ` and invite ${input.attendees.join(", ")}` : "";
 				const title = `Create “${input.title}” · ${span({ ...input, allDay: Boolean(input.allDay) })} in ${where(target.account)}${invite}`;
-				const declined = await gate(confirm, "calendar_create_event", target.account.connector, input.attendees?.length ? "send" : "write", title, args);
+				const people = input.attendees?.length ? input.attendees.join(", ") : "";
+				const declined = await gate(confirm, "calendar_create_event", target.account.connector, input.attendees?.length ? "send" : "write", title, args, {
+					question: people ? `Add **${input.title}** to ${app(target.account)} and invite **${people}**?` : `Add **${input.title}** to your **${app(target.account)}** calendar?`,
+					done: `Added **${input.title}** to ${app(target.account)}`,
+					notDone: `Didn't add **${input.title}**`,
+					verb: people ? "Add and invite" : "Add event",
+					heading: input.title,
+					text: [span({ ...input, allDay: Boolean(input.allDay) }), input.location].filter(Boolean).join(" · "),
+					context: target.account.label,
+				});
 				if (declined) return { text: declined };
 				const created = await target.calendar.create(input);
 				return { text: `Created: ${eventLine(target.account, created)}` };
@@ -226,7 +246,16 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const moved = patch.start || patch.end ? ` from ${span(before)} to ${span({ start: patch.start ?? before.start, end: patch.end ?? before.end, allDay: before.allDay })}` : "";
 				const renamed = patch.title ? ` to “${patch.title}”` : "";
 				const title = `Change “${before.title}”${moved || renamed || " (details)"} in ${where(account)}`;
-				const declined = await gate(confirm, "calendar_update_event", account.connector, patch.attendees ? "send" : "write", title, args);
+				const newSpan = span({ start: patch.start ?? before.start, end: patch.end ?? before.end, allDay: before.allDay });
+				const declined = await gate(confirm, "calendar_update_event", account.connector, patch.attendees ? "send" : "write", title, args, {
+					question: moved ? `Move **${before.title}** to **${newSpan}**?` : patch.title ? `Rename **${before.title}** to **${patch.title}**?` : `Change **${before.title}** in ${app(account)}?`,
+					done: moved ? `Moved **${before.title}** to ${newSpan}` : patch.title ? `Renamed **${before.title}** to **${patch.title}**` : `Changed **${before.title}**`,
+					notDone: moved ? `Didn't move **${before.title}**` : `Didn't change **${before.title}**`,
+					verb: moved ? "Move" : patch.title ? "Rename" : "Change",
+					heading: patch.title ?? before.title,
+					text: moved ? `Now ${span(before)}` : [newSpan, patch.location ?? before.location].filter(Boolean).join(" · "),
+					context: `${app(account)} · ${account.label}`,
+				});
 				if (declined) return { text: declined };
 				const after = await calendar.update(id, patch);
 				return { text: `Changed: ${eventLine(account, after)}` };
@@ -244,7 +273,15 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const { account, calendar } = calendarOf(accountId);
 				if (hub.permission(account.connector, "calendar_delete_event") === "off") return { text: offText("calendar_delete_event", account.connector) };
 				const before = await calendar.get(id);
-				const declined = await gate(confirm, "calendar_delete_event", account.connector, "destructive", `Delete “${before.title}” · ${span(before)} from ${where(account)}`, args);
+				const declined = await gate(confirm, "calendar_delete_event", account.connector, "destructive", `Delete “${before.title}” · ${span(before)} from ${where(account)}`, args, {
+					question: `Delete **${before.title}** from ${app(account)}?`,
+					done: `Deleted **${before.title}**`,
+					notDone: `Didn't delete **${before.title}**`,
+					verb: "Delete",
+					heading: before.title,
+					text: span(before),
+					context: account.label,
+				});
 				if (declined) return { text: declined };
 				await calendar.remove(id);
 				return { text: `Deleted “${before.title}” (${span(before)}).` };
@@ -292,7 +329,16 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 			async run(args, confirm) {
 				const { account, mailbox } = mailboxOf(args.account);
 				const to = (args.to as unknown[]).map(String);
-				const declined = await gate(confirm, "mail_draft", account.connector, "write", `Save a draft to ${to.join(", ")}: “${String(args.subject)}” in ${where(account)}`, args);
+				const who = to.join(", ");
+				const declined = await gate(confirm, "mail_draft", account.connector, "write", `Save a draft to ${who}: “${String(args.subject)}” in ${where(account)}`, args, {
+					question: `Save a draft to **${who}** in **${app(account)}**?`,
+					done: `Saved a draft to **${who}** in ${app(account)}`,
+					notDone: `Didn't save the draft to **${who}**`,
+					verb: "Save draft",
+					heading: String(args.subject),
+					text: excerpt(String(args.body ?? "")),
+					context: account.label,
+				});
 				if (declined) return { text: declined };
 				const draft = await mailbox.draft({ to, subject: String(args.subject), body: String(args.body), ...(Array.isArray(args.cc) ? { cc: args.cc.map(String) } : {}) });
 				return { text: `Draft saved: “${draft.subject}” [id: ${globalId(account, draft.id)}]. It isn't sent; mail_send sends it if the user wants.` };
@@ -309,7 +355,16 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const { accountId, id } = parseId(args.draft_id);
 				const { account, mailbox } = mailboxOf(accountId);
 				const draft = await mailbox.read(id);
-				const declined = await gate(confirm, "mail_send", account.connector, "send", `Send “${draft.subject}” to ${draft.to.join(", ")} from ${where(account)}`, args);
+				const who = draft.to.join(", ");
+				const declined = await gate(confirm, "mail_send", account.connector, "send", `Send “${draft.subject}” to ${who} from ${where(account)}`, args, {
+					question: `Send this email to **${who}**?`,
+					done: `Sent an email to **${who}**`,
+					notDone: `Didn't send the email to **${who}**`,
+					verb: "Send",
+					heading: draft.subject,
+					text: excerpt(draft.body ?? draft.preview),
+					context: account.label,
+				});
 				if (declined) return { text: declined };
 				await mailbox.send(id);
 				return { text: `Sent “${draft.subject}” to ${draft.to.join(", ")}.` };
@@ -319,7 +374,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 	return [...tools, ...mcpTools(hub, scope, off, gate, offText)];
 }
 
-type Gate = (confirm: Confirm, tool: string, connector: string, access: Access, title: string, args: Record<string, unknown>) => Promise<string | undefined>;
+type Gate = (confirm: Confirm, tool: string, connector: string, access: Access, title: string, args: Record<string, unknown>, ask?: ApprovalAsk) => Promise<string | undefined>;
 
 /**
  * Apps with their own MCP server (Linear): each server tool as `<app>_<tool>`, gated like the others by what it does.

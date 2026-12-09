@@ -230,3 +230,42 @@ around it.
   coding tools (`gh`, `git`) in Build.
 - **`ask_agent` is not a way around a limit.** Its description and the *your agents* section both say so.
 - **A tool turned off in Settings** answers the same way: tell the user, don't try again, don't get it done another way.
+
+## How a conversation asks (2026-12-10)
+
+While testing Outlook, the user called the chat's approval card ugly: a banner-like card under the activity line, with
+a blue dot, the whole action as a bold two-line question, and Deny · Allow, don't ask again · a black Allow drawn as
+links in the text. They picked design 2 of `docs/design/approvals/cards.html` (the map of every place that asks, and
+the directions, are in `approvals.html` there).
+
+- **One sentence, then what it will write.** The card asks in plain words, with the names in bold ("Save a draft to
+  **ana@…** in **Outlook**?"). Under it, on a soft grey ground, is what it will write: the subject in bold, then the
+  start of the body, each two lines at most. An app to make shows rows (Reads, Refreshes, Saved in) instead. The
+  account goes in grey on the footer's left.
+- **The action's own verb.** The footer has Not now as text and one black split button: Save draft, Send, Move, Add
+  event, Delete, Make app, or Allow when nothing better fits. Its arrow holds the rarer choices:
+  - "*Verb*, and don't ask again", with a line saying exactly what stops asking ("“Write drafts” in Outlook won't ask
+    again"). It isn't offered for sending or deleting.
+  - "*Verb* all N", while the same action waits more than once (pi runs a message's tool calls together).
+  - "Change it first…", which puts the cursor in the composer.
+- **The composer answers too.** ⌘↩ gives the main answer to the first card waiting. While a card waits, the
+  placeholder reads "Or tell it what to change…", and typing then ↩ answers no with those words as the reason. The
+  model gets the reason, and so does the grey line. ⌥↩ still steers, and a /command still sends.
+- **Answered, one grey line in the past tense:** "Saved a draft to **ana@…** in Outlook", "Didn't save the draft to
+  **ana@…** · “your words”", "… · the turn was stopped". No card stays behind. An allowed app leaves nothing, because
+  its live card follows.
+- **Drawn as SwiftUI, hosted in the transcript** (`PiopioTranscript/ApprovalCard.swift`), not text with links:
+  - the first click on an inactive window reaches its buttons;
+  - Tab reaches them;
+  - VoiceOver reads the card as one group, "Waiting for you: …", with real buttons;
+  - a new ask is announced ("Piopio asks: …. Command-Return: Save draft.").
+- **Words from the engine.** The `ask` field of `ApprovalItem` holds the question, the past-tense lines, the verb and the
+  quote. Each tool writes its own in `connectors/tools.ts`, and `make_app` builds its own in `runtimes/build.ts`. An
+  approval without `ask` asks with its title and Allow: agents' approvals (06 AS1), sites, apps' own MCP tools, and
+  older sessions.
+- **Where it applies:**
+  - Chats: connected apps, sites and `make_app`.
+  - Agents' own conversations: AS1 approvals. Their arrow holds the agent's "Always allow …" and Change it first…,
+    which replaces Edit….
+  - Build keeps its composer tray for commands, diffs and plans (docs/design/plan-flow).
+  - Needs you, notifications and the menu bar are as before.

@@ -24,7 +24,7 @@ import { backgroundExtension, confine, diagnosticsExtension, ProcessManager, pro
 import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
 import { approvalsExtension, checkpointsExtension, goalExtension, notifyExtension, planExtension, presentExtension, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
-import type { ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
+import type { ApprovalAsk, ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -475,8 +475,11 @@ export class BuildRuntime implements Runtime {
 		return this.session.resourceLoader.getSkills().skills.map((s) => s.baseDir);
 	}
 
-	/** A card in the transcript (Allow · Deny · Allow, don't ask again) until answered, or the turn stops. */
-	approvalCard(_callId: string, signal: AbortSignal | undefined, request: { tool: string; title: string; args: Record<string, unknown>; always: string }): Promise<{ approved: boolean; always?: boolean; reason?: string }> {
+	/**
+	 * A card in the transcript until answered, or the turn stops (docs/design/approvals, design 2): the sentence and
+	 * quote of `ask`, Not now and the action's verb, and "don't ask again" in the button's menu when `always` says what.
+	 */
+	approvalCard(_callId: string, signal: AbortSignal | undefined, request: { tool: string; title: string; args: Record<string, unknown>; always: string; ask?: ApprovalAsk }): Promise<{ approved: boolean; always?: boolean; reason?: string }> {
 		const id = `conn_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 		const item: ApprovalItem = {
 			kind: "approval",
@@ -490,6 +493,7 @@ export class BuildRuntime implements Runtime {
 			expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
 			always: request.always,
 			source: "connector",
+			...(request.ask ? { ask: request.ask } : {}),
 		};
 		return new Promise((resolve) => {
 			this.approvals.set(id, { item, resolve });
@@ -1332,9 +1336,21 @@ function notifyBridge(o: BuildOpenOptions, broker: PromptBroker, runtime: () => 
 	};
 }
 
+/** Making an app asks with what it reads, when it refreshes and where it's saved (docs/spec/35 §17). */
+function makeAppAsk(args: Record<string, unknown>): ApprovalAsk {
+	const card = (args.card ?? {}) as { title?: string; reads?: string[]; refresh?: string; where?: string };
+	const title = card.title ?? String(args.title ?? "App");
+	const rows = [
+		{ label: "Reads", value: (card.reads ?? []).join(", ") },
+		{ label: "Refreshes", value: card.refresh ?? "" },
+		{ label: "Saved in", value: card.where ?? "" },
+	].filter((r) => r.value);
+	return { question: `Make an app, **${title}**?`, done: `Made **${title}**`, notDone: `Didn't make **${title}**`, verb: "Make app", ...(rows.length ? { rows } : {}) };
+}
+
 /** A chat's extensions (ChatProfile): its prompt and tools, and cards in the transcript where Build would ask. */
 function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () => BuildRuntime | undefined) {
-	const card = (callId: string, signal: AbortSignal | undefined) => (request: { tool: string; title: string; args: Record<string, unknown>; always: string }) => runtime()!.approvalCard(callId, signal, request);
+	const card = (callId: string, signal: AbortSignal | undefined) => (request: { tool: string; title: string; args: Record<string, unknown>; always: string; ask?: ApprovalAsk }) => runtime()!.approvalCard(callId, signal, request);
 	return [
 		...piBuiltins(),
 		chatPromptExtension(o.chat!.web),
@@ -1347,7 +1363,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		guardsExtension(),
 		chatProfileExtension(o.hub, { ...o.webOptions, scope: o.ref.id }, () => false),
 		codingVisualsExtension(o.visuals),
-		...(o.apps ? [codingAppsExtension(o.apps.service, o.apps.where, (callId, signal) => (request) => card(callId, signal)({ ...request, always: "" }))] : []),
+		...(o.apps ? [codingAppsExtension(o.apps.service, o.apps.where, (callId, signal) => (request) => card(callId, signal)({ ...request, always: "", ask: makeAppAsk(request.args) }))] : []),
 		...(o.images ? [imagesExtension(o.images)] : []),
 		// Questions for the user get the question card, as in Build, not a form drawn with show_visual.
 		notifyExtension(notifyBridge(o, broker, runtime)),
@@ -1357,7 +1373,9 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 						o.connectors,
 						(callId, signal) => (request) => {
 							const label = o.connectors!.definition(request.connector)?.name ?? request.connector;
-							return card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAllowAlways ? `Don't ask again for this in ${label}` : "" });
+							const what = o.connectors!.groupFor(request.connector, request.tool)?.label;
+							const always = what ? `“${what}” in ${label} won't ask again` : `${label} won't ask again for this`;
+							return card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAllowAlways ? always : "", ...(request.ask ? { ask: request.ask } : {}) });
 						},
 						(id) => o.toolsOff?.().includes(`connector:${id}`) ?? false,
 					),

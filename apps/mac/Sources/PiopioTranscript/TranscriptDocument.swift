@@ -23,8 +23,18 @@ public final class TranscriptDocument {
         didSet {
             // A subagent's transcript: its first message is Piopio's brief (docs/spec/37).
             if renderer.briefFrom != nil { renderer.briefId = items.first { if case .user = $0 { true } else { false } }?.id }
+            let waiting: [ApprovalItem] = items.compactMap { if case .approval(let a) = $0, a.status == .pending { a } else { nil } }
+            if waiting.map(\.approvalId) != pendingApprovals.items.map(\.approvalId) {
+                pendingApprovals.items = waiting
+                onPendingApprovals?(waiting)
+            }
         }
     }
+    /// What waits on your OK in this conversation, oldest first (the asking cards, docs/design/approvals): ⌘↩ in the
+    /// composer answers the first, and typing there answers it no with your words.
+    public let pendingApprovals = PendingApprovals()
+    /// Called when that list changes.
+    public var onPendingApprovals: (([ApprovalItem]) -> Void)?
     /// Who wrote this conversation's first message, when it isn't you: a subagent's is Piopio's brief.
     public var briefFrom: String? {
         get { renderer.briefFrom }
@@ -891,6 +901,10 @@ public final class TranscriptDocument {
             (value as? UserImagesAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? AutomationCardAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? SideOfferAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
+            if let ask = (value as? ApprovalCardAttachment)?.model {
+                ask.onAction = { [weak self] action in self?.handle(action) }
+                ask.pending = pendingApprovals
+            }
             (value as? LearnCardAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? SubagentRowAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             if let visual = (value as? VisualAttachment)?.model {

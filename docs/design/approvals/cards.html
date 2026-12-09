@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Piopio · The asking card, three designs</title>
+<style>
+  :root {
+    --win: #FCFCFB; --side: #F4F4F2; --field: #FFFFFF; --bubble: #F0F0ED; --sel: rgba(0,0,0,.05);
+    --fg: #1F1F1E; --fg2: #6B6B67; --fg3: #9B9B96; --line: rgba(0,0,0,.08); --line2: rgba(0,0,0,.055);
+    --inv: #1F1F1E; --invfg: #FCFCFB; --accent: #2F6FEB;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #E6E6E2; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
+  header.page { padding: 32px 40px 6px; max-width: 1200px; }
+  h1 { font-size: 24px; margin: 0 0 8px; font-weight: 680; letter-spacing: -.2px; }
+  header.page p { margin: 0 0 8px; color: var(--fg2); max-width: 900px; line-height: 1.55; font-size: 13.5px; }
+  nav.toc { padding: 2px 40px 0; display: flex; gap: 20px; font-size: 13px; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  section.design { padding: 30px 40px 26px; border-top: .5px solid rgba(0,0,0,.12); margin-top: 22px; }
+  section.design > h2 { font-size: 19px; margin: 0 0 4px; font-weight: 680; letter-spacing: -.15px; }
+  section.design > p.lede { margin: 0 0 20px; color: var(--fg2); max-width: 900px; line-height: 1.55; font-size: 13.5px; }
+  .layout { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .label { font-size: 12px; color: var(--fg2); margin: 0 0 8px; font-weight: 600; letter-spacing: .1px; }
+  .label span { font-weight: 400; color: var(--fg3); }
+  .stack { display: flex; flex-direction: column; gap: 22px; width: 520px; }
+  .pad { background: var(--win); border-radius: 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.09), 0 6px 18px rgba(0,0,0,.05); padding: 22px 24px; }
+
+  /* conversation frame */
+  .frame { width: 600px; height: 660px; background: var(--win); border-radius: 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.1), 0 10px 30px rgba(0,0,0,.08); overflow: hidden; display: flex; flex-direction: column; }
+  .bar { height: 46px; flex: 0 0 46px; display: flex; align-items: center; padding: 0 20px; gap: 8px; }
+  .bar b { font-weight: 600; font-size: 13.5px; }
+  .bar .sub { color: var(--fg3); font-size: 12px; }
+  .scroll { flex: 1; overflow: hidden; padding: 8px 36px 0; display: flex; flex-direction: column; }
+  .scroll .spacer { flex: 1; }
+  .user { margin-left: auto; width: max-content; max-width: 80%; background: var(--bubble); border-radius: 12px; padding: 9px 14px; font-size: 14.5px; line-height: 1.5; margin-bottom: 16px; }
+  .grey { color: var(--fg3); font-size: 13px; margin: 2px 0 12px; }
+  .answer { font-size: 14.5px; line-height: 1.6; margin: 4px 0 14px; }
+  .composer { margin: 10px 28px 18px; background: var(--field); border: .5px solid var(--line); border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.04); padding: 12px 14px 10px; }
+  .ph { color: var(--fg3); font-size: 14px; }
+  .crow { display: flex; align-items: center; gap: 14px; margin-top: 14px; color: var(--fg2); font-size: 12.5px; }
+  .crow .stop { margin-left: auto; width: 26px; height: 26px; border-radius: 50%; background: var(--inv); position: relative; }
+  .crow .stop::after { content: ""; position: absolute; left: 9px; top: 9px; width: 8px; height: 8px; background: var(--invfg); border-radius: 1.5px; }
+
+  /* shared bits */
+  .ico { width: 15px; height: 15px; color: var(--fg2); flex: 0 0 auto; display: inline-block; vertical-align: -3px; }
+  .ico.s { width: 13px; height: 13px; vertical-align: -2px; color: var(--fg3); }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .btn { background: var(--inv); color: var(--invfg); border-radius: 8px; padding: 5px 12px; font-size: 12.5px; font-weight: 550; white-space: nowrap; line-height: 1.35; }
+  .btn .k { color: rgba(255,255,255,.55); font-weight: 400; margin-left: 3px; }
+  .txt { color: var(--fg2); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .fg2 { color: var(--fg2); } .fg3 { color: var(--fg3); }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+  .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .switch { width: 26px; height: 15px; border-radius: 8px; background: rgba(0,0,0,.1); position: relative; display: inline-block; flex: 0 0 auto; }
+  .switch::after { content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 .5px 1.5px rgba(0,0,0,.25); }
+
+  /* ── 1 · The draft itself ───────────────────────── */
+  .sheet { background: var(--field); border-radius: 14px; box-shadow: 0 0 0 .5px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.03), 0 8px 24px rgba(0,0,0,.05); overflow: hidden; }
+  .sheet .top { display: flex; align-items: center; gap: 8px; padding: 13px 18px 0; font-size: 12.5px; }
+  .sheet .top .kind { color: var(--fg); font-weight: 600; }
+  .sheet .top .where { color: var(--fg3); }
+  .sheet .top .wait { margin-left: auto; color: var(--fg3); font-size: 12px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .sheet .hdr { margin: 10px 18px 0; border-top: .5px solid var(--line2); }
+  .sheet .f { display: flex; gap: 12px; padding: 7px 0; border-bottom: .5px solid var(--line2); font-size: 13px; line-height: 1.45; }
+  .sheet .f .l { width: 50px; flex: 0 0 50px; color: var(--fg3); }
+  .sheet .f .v { flex: 1; min-width: 0; }
+  .sheet .f .v.subj { font-weight: 600; }
+  .sheet .body { padding: 11px 18px 0; font-size: 13.5px; line-height: 1.6; color: var(--fg2); max-height: 78px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); }
+  .sheet .more { padding: 2px 18px 0; font-size: 12px; color: var(--fg3); }
+  .sheet .acts { display: flex; align-items: center; gap: 18px; padding: 14px 18px 15px; }
+  .sheet .acts .always { display: flex; align-items: center; gap: 7px; color: var(--fg2); font-size: 12.5px; }
+  .sheet .acts .r { margin-left: auto; display: flex; align-items: center; gap: 18px; }
+  .deck { position: relative; padding-bottom: 12px; }
+  .deck .ghost { position: absolute; left: 14px; right: 14px; bottom: 0; height: 30px; background: var(--field); border-radius: 0 0 14px 14px; box-shadow: 0 0 0 .5px rgba(0,0,0,.07), 0 4px 12px rgba(0,0,0,.04); }
+  .deck .ghost.g2 { left: 26px; right: 26px; bottom: -6px; opacity: .7; }
+  .deck .sheet { position: relative; z-index: 1; }
+  .slip { display: flex; align-items: center; gap: 9px; background: var(--field); border-radius: 10px; box-shadow: 0 0 0 .5px rgba(0,0,0,.07); padding: 9px 14px; font-size: 13px; }
+  .slip .what { color: var(--fg); font-weight: 500; white-space: nowrap; }
+  .slip .chev { margin-left: auto; color: var(--fg3); }
+  .check { width: 14px; height: 14px; color: var(--fg2); flex: 0 0 auto; }
+
+  /* ── 2 · A sentence and a split button ─────────── */
+  .ask2 { background: var(--field); border-radius: 12px; box-shadow: 0 0 0 .5px var(--line); padding: 15px 16px 14px; }
+  .ask2 .say { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; color: var(--fg2); }
+  .ask2 .say b { color: var(--fg); font-weight: 600; }
+  .ask2 .say .ico { margin-top: 2px; }
+  .ask2 .quote { margin: 12px 0 0 25px; background: var(--bubble); border-radius: 9px; padding: 10px 13px 11px; }
+  .ask2 .quote .s { font-size: 13px; font-weight: 600; line-height: 1.45; }
+  .ask2 .quote .b { font-size: 12.5px; color: var(--fg2); line-height: 1.5; margin-top: 3px; }
+  .ask2 .quote .row { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-bottom: .5px solid var(--line); font-size: 13px; }
+  .ask2 .quote .row:last-child { border-bottom: 0; padding-bottom: 1px; }
+  .ask2 .quote .row:first-child { padding-top: 0; }
+  .ask2 .quote .row .n { width: 44px; flex: 0 0 44px; font-weight: 600; }
+  .ask2 .quote .row .x { color: var(--fg3); font-size: 12px; }
+  .ask2 .foot { display: flex; align-items: center; gap: 16px; margin: 13px 0 0 25px; }
+  .ask2 .foot .acct { color: var(--fg3); font-size: 12px; }
+  .ask2 .foot .r { margin-left: auto; display: flex; align-items: center; gap: 16px; position: relative; }
+  .split { display: inline-flex; align-items: stretch; background: var(--inv); color: var(--invfg); border-radius: 8px; font-size: 12.5px; font-weight: 550; line-height: 1.35; white-space: nowrap; }
+  .split .m { padding: 5px 10px 5px 12px; }
+  .split .m .k { color: rgba(255,255,255,.55); font-weight: 400; margin-left: 3px; }
+  .split .c { padding: 5px 8px; border-left: 1px solid rgba(255,255,255,.2); display: flex; align-items: center; }
+  .split .c svg { width: 9px; height: 9px; }
+  .menu { position: absolute; right: 0; top: 34px; width: 300px; background: var(--field); border-radius: 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.1), 0 10px 30px rgba(0,0,0,.13); padding: 6px; z-index: 3; }
+  .menu .mi { padding: 6px 10px; border-radius: 7px; font-size: 13px; display: flex; flex-direction: column; }
+  .menu .mi small { color: var(--fg3); font-size: 11.5px; margin-top: 1px; }
+  .menu .mi.on { background: var(--sel); }
+  .menu .mi .kk { position: absolute; right: 16px; color: var(--fg3); font-size: 12px; }
+  .menu .sep { height: .5px; background: var(--line); margin: 5px 8px; }
+  .said { display: flex; align-items: flex-start; gap: 10px; color: var(--fg3); font-size: 13px; line-height: 1.45; }
+  .said .ico { color: var(--fg3); margin-top: 1px; }
+  .said b { color: var(--fg2); font-weight: 500; }
+
+  /* ── 3 · One line that opens ───────────────────── */
+  .ask3 { background: var(--field); border-radius: 12px; box-shadow: 0 0 0 .5px var(--line), 0 1px 3px rgba(0,0,0,.03); }
+  .ask3 .line { display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; }
+  .ask3 .glyph { width: 30px; height: 30px; border-radius: 50%; background: var(--bubble); display: flex; align-items: center; justify-content: center; flex: 0 0 30px; position: relative; }
+  .ask3 .glyph .ico { width: 15px; height: 15px; }
+  .ask3 .glyph .dot { position: absolute; right: -1px; top: -1px; box-shadow: 0 0 0 2px var(--field); }
+  .ask3 .txt2 { flex: 1; min-width: 0; }
+  .ask3 .t1 { font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+  .ask3 .t2 { font-size: 12.5px; color: var(--fg3); line-height: 1.4; margin-top: 1px; }
+  .ask3 .r { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; }
+  .ask3 .open { border-top: .5px solid var(--line2); padding: 12px 16px 14px 56px; font-size: 13px; line-height: 1.6; color: var(--fg2); }
+  .ask3 .open .subj { color: var(--fg); font-weight: 500; margin-bottom: 4px; }
+  .ask3 .disc { color: var(--fg3); font-size: 11px; }
+  .ask3 .sub { border-top: .5px solid var(--line2); }
+  .ask3 .sub .line { padding-top: 9px; padding-bottom: 9px; }
+  .ask3 .grp { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; font-size: 13px; }
+  .done3 { display: flex; align-items: center; gap: 10px; color: var(--fg3); font-size: 13px; padding: 0 2px; }
+  .done3 .ico { color: var(--fg3); }
+  .done3 .what { color: var(--fg2); }
+  .offer { margin: 6px 0 0 25px; font-size: 12.5px; color: var(--fg3); }
+  .offer a { color: var(--accent); text-decoration: none; }
+
+  .notes { display: grid; grid-template-columns: repeat(3, minmax(0, 360px)); gap: 10px 30px; margin-top: 24px; font-size: 13px; color: var(--fg2); line-height: 1.55; }
+  .notes h4 { margin: 0 0 3px; color: var(--fg); font-size: 13px; font-weight: 650; }
+  .notes p { margin: 0; }
+  kbd { font: 11.5px ui-monospace, "SF Mono", Menlo, monospace; background: var(--field); border: .5px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--fg); }
+  .shared { padding: 26px 40px 40px; border-top: .5px solid rgba(0,0,0,.12); margin-top: 22px; }
+  .shared h2 { font-size: 17px; margin: 0 0 10px; font-weight: 680; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mail" viewBox="0 0 16 16"><rect x="1.75" y="3.25" width="12.5" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M2.4 4.4 8 8.6l5.6-4.2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M2 6.5h12M5.2 1.8v2.4M10.8 1.8v2.4" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></symbol>
+  <symbol id="globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M1.8 8h12.4M8 1.8c1.8 1.9 2.6 4 2.6 6.2S9.8 12.3 8 14.2M8 1.8C6.2 3.7 5.4 5.8 5.4 8s.8 4.3 2.6 6.2" fill="none" stroke="currentColor" stroke-width="1.15"/></symbol>
+  <symbol id="tick" viewBox="0 0 16 16"><path d="M3.5 8.4 6.6 11.4 12.5 4.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="no" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.15"/><path d="M4 12 12 4" stroke="currentColor" stroke-width="1.15"/></symbol>
+  <symbol id="down" viewBox="0 0 10 10"><path d="M2 3.6 5 6.6l3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="page">
+  <h1>The asking card, three designs</h1>
+  <p>Direction C from <a href="approvals.html" style="color:var(--accent);text-decoration:none">One way of asking</a>: the ask stays in the conversation, as something you read before you say yes. Here are three ways to draw that card. Each one shows the Outlook draft with a long subject, what's left once you answer, three drafts at once, and a different kind of ask (moving a calendar event) to check that the design holds beyond email.</p>
+</header>
+<nav class="toc"><a href="#d1">1 · The draft itself</a><a href="#d2">2 · A sentence and a split button</a><a href="#d3">3 · One line that opens</a><a href="#shared">Same in all three</a></nav>
+
+<!-- ═════════════════════════════ 1 ═════════════════════════════ -->
+<section class="design" id="d1">
+  <h2>1 · The draft itself</h2>
+  <p class="lede">The card is the thing that will be saved, drawn on a sheet of paper: a white sheet with a soft shadow, mail headers as hairline rows, and the body fading out. You approve what you can see. The answers sit under the sheet: “Don't ask again” as a small switch on the left, “Don't save” and <b>Save draft</b> on the right.</p>
+  <div class="layout">
+    <div>
+      <div class="label">In the conversation <span>· waiting</span></div>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="sheet">
+            <div class="top"><svg class="ico"><use href="#mail"/></svg><span class="kind">New draft</span><span class="where">Outlook · m.ruiz@outlook.com</span><span class="wait"><span class="dot"></span>Waiting for you</span></div>
+            <div class="hdr">
+              <div class="f"><span class="l">To</span><span class="v">Ana García <span class="fg3">ana.garcia@northwind-partners.com</span></span></div>
+              <div class="f"><span class="l">Subject</span><span class="v subj">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span></div>
+            </div>
+            <div class="body">Hi Ana,<br>The Q4 numbers are ready. I've put the revised forecast in the shared folder, now with Lisbon's figures, and the board pack is updated to match. Let me know if anything looks off before Thursday.</div>
+            <div class="more">Show the whole draft</div>
+            <div class="acts">
+              <span class="always"><span class="switch"></span>Don't ask again for drafts</span>
+              <span class="r"><span class="txt">Don't save</span><span class="btn">Save draft<span class="k">⌘↩</span></span></span>
+            </div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer"><div class="ph">Or tell it what to change…</div><div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="stop" style="margin-left:0"></span></div></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div>
+        <div class="label">Answered <span>· the sheet folds into a slip</span></div>
+        <div class="pad" style="display:flex;flex-direction:column;gap:10px">
+          <div class="slip"><svg class="check"><use href="#tick"/></svg><span class="what">Draft saved</span><span class="one fg3">Re: Q4 numbers for the board pack, revised forecast…</span><span class="chev">›</span></div>
+          <div class="slip"><svg class="check" style="color:var(--fg3)"><use href="#no"/></svg><span class="what fg2" style="color:var(--fg2)">Not saved</span><span class="one fg3">You said “not Luis, Marta handles this now”</span><span class="chev">›</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="label">Three at once <span>· a small deck, one on top</span></div>
+        <div class="pad">
+          <div class="deck">
+            <div class="ghost g2"></div><div class="ghost"></div>
+            <div class="sheet">
+              <div class="top"><svg class="ico"><use href="#mail"/></svg><span class="kind">New draft</span><span class="where">1 of 3</span><span class="wait">‹ &nbsp;›</span></div>
+              <div class="hdr">
+                <div class="f"><span class="l">To</span><span class="v">Ana García</span></div>
+                <div class="f"><span class="l">Subject</span><span class="v subj">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span></div>
+              </div>
+              <div class="acts"><span class="txt">Save all 3</span><span class="r"><span class="txt">Don't save</span><span class="btn">Save draft<span class="k">⌘↩</span></span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="label">Another kind <span>· moving an event</span></div>
+        <div class="pad">
+          <div class="sheet">
+            <div class="top"><svg class="ico"><use href="#cal"/></svg><span class="kind">Move event</span><span class="where">Outlook calendar</span><span class="wait"><span class="dot"></span>Waiting for you</span></div>
+            <div class="hdr">
+              <div class="f"><span class="l">Event</span><span class="v subj">Weekly sync with the Lisbon office and the finance team</span></div>
+              <div class="f"><span class="l">When</span><span class="v"><span class="fg3" style="text-decoration:line-through">Thu 16:00–17:00</span>&nbsp; Thu 17:00–18:00</span></div>
+            </div>
+            <div class="acts"><span class="always"><span class="switch"></span>Don't ask again for moves</span><span class="r"><span class="txt">Don't move</span><span class="btn">Move<span class="k">⌘↩</span></span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Why it works</h4><p>What you're deciding about is right there, set like the thing itself. The verbs are the action's own (“Save draft”, “Move”), so there's no Allow / Deny to translate.</p></div>
+    <div><h4>Don't ask again</h4><p>A switch, off each time, that goes with whichever answer you give. Sending and deleting have no switch; a grey “Sending always asks” sits there instead.</p></div>
+    <div><h4>Watch out for</h4><p>It's the largest of the three: an email of 6 lines takes about 230pt. Each kind needs its own sheet (email, event, command, site, app), and commands may look odd as “paper”.</p></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════ 2 ═════════════════════════════ -->
+<section class="design" id="d2">
+  <h2>2 · A sentence and a split button</h2>
+  <p class="lede">Piopio says what it wants to do in one plain sentence, with the names in bold. What it will write sits underneath as a quote on a soft grey ground. There is one black button, and its small arrow holds the rarer choices: don't ask again, and edit first. Once answered, the card turns back into a sentence in the past tense, a grey line like any other step.</p>
+  <div class="layout">
+    <div>
+      <div class="label">In the conversation <span>· waiting, with the menu open</span></div>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="ask2">
+            <div class="say"><svg class="ico"><use href="#mail"/></svg><span>Save a draft to <b>Ana García</b> in <b>Outlook</b>?</span></div>
+            <div class="quote">
+              <div class="s clamp2">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</div>
+              <div class="b clamp2">Hi Ana, the Q4 numbers are ready. I've put the revised forecast in the shared folder, now with Lisbon's figures, and the board pack is updated to match…</div>
+            </div>
+            <div class="foot">
+              <span class="acct">m.ruiz@outlook.com</span>
+              <span class="r"><span class="txt">Not now</span><span class="split"><span class="m">Save draft<span class="k">⌘↩</span></span><span class="c"><svg><use href="#down"/></svg></span></span>
+                <div class="menu">
+                  <div class="mi">Save draft</div>
+                  <div class="mi on">Save, and don't ask again<small>Drafts in this Outlook account save without asking</small></div>
+                  <div class="sep"></div>
+                  <div class="mi">Change it first…<small>Tell it what to change, in the box below</small></div>
+                </div>
+              </span>
+            </div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer"><div class="ph">Or tell it what to change…</div><div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="stop" style="margin-left:0"></span></div></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div>
+        <div class="label">Answered <span>· back to a sentence</span></div>
+        <div class="pad" style="display:flex;flex-direction:column;gap:12px">
+          <div class="said"><svg class="ico"><use href="#mail"/></svg><span class="one">Saved a draft to <b>Ana García</b> in Outlook · Re: Q4 numbers for the board pack, revised forecast… ›</span></div>
+          <div class="said"><svg class="ico"><use href="#mail"/></svg><span class="one">Didn't save the draft to <b>Luis</b> · “not Luis, Marta handles this now” ›</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="label">Three at once <span>· one sentence, a list in the quote</span></div>
+        <div class="pad">
+          <div class="ask2">
+            <div class="say"><svg class="ico"><use href="#mail"/></svg><span>Save <b>3 drafts</b> in <b>Outlook</b>?</span></div>
+            <div class="quote">
+              <div class="row"><span class="n">Ana</span><span class="one" style="flex:1">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</span><span class="x">✕</span></div>
+              <div class="row"><span class="n">Luis</span><span class="one" style="flex:1">Re: Venue for the offsite</span><span class="x">✕</span></div>
+              <div class="row"><span class="n">Marta</span><span class="one" style="flex:1">Re: Contract renewal, two questions</span><span class="x">✕</span></div>
+            </div>
+            <div class="foot"><span class="acct">✕ leaves one out · click a row to read it</span><span class="r"><span class="txt">Not now</span><span class="split"><span class="m">Save 3 drafts<span class="k">⌘↩</span></span><span class="c"><svg><use href="#down"/></svg></span></span></span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="label">Another kind <span>· moving an event</span></div>
+        <div class="pad">
+          <div class="ask2">
+            <div class="say"><svg class="ico"><use href="#cal"/></svg><span>Move <b>Weekly sync with the Lisbon office and the finance team</b> to <b>Thursday 17:00</b>?</span></div>
+            <div class="quote"><div class="b" style="margin:0">Now Thu 16:00–17:00 · 6 people · they'll get the update</div></div>
+            <div class="foot"><span class="acct">Outlook calendar</span><span class="r"><span class="txt">Not now</span><span class="split"><span class="m">Move<span class="k">⌘↩</span></span><span class="c"><svg><use href="#down"/></svg></span></span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Why it works</h4><p>It reads like a person asking (“Save a draft to Ana García in Outlook?”), and the long subject moves out of the question into the quote. One button carries the answer; the rare choices don't clutter the card.</p></div>
+    <div><h4>Don't ask again</h4><p>In the button's menu: “Save, and don't ask again”, with a line saying exactly what stops asking. For sending and deleting the arrow isn't there.</p></div>
+    <div><h4>Watch out for</h4><p>A choice hidden in a menu is found less often (that's partly the point). The sentence has to be written well for every action, and that copy lives in the engine.</p></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════ 3 ═════════════════════════════ -->
+<section class="design" id="d3">
+  <h2>3 · One line that opens</h2>
+  <p class="lede">The most compact: one row, like a macOS notification, with a round glyph carrying the blue dot. The action and who it's for go first, the subject second, the answers on the right. The row opens to show the whole draft. “Don't ask again” isn't asked up front: once you've said yes, the line left behind offers it once.</p>
+  <div class="layout">
+    <div>
+      <div class="label">In the conversation <span>· waiting, opened</span></div>
+      <div class="frame">
+        <div class="bar"><b>Reply to Ana about the Q4 numbers</b></div>
+        <div class="scroll">
+          <div class="user">Draft a reply to Ana: the Q4 numbers are ready, I'll look at it before it goes</div>
+          <div class="grey">Read your mail ›</div>
+          <div class="ask3">
+            <div class="line">
+              <span class="glyph"><svg class="ico"><use href="#mail"/></svg><span class="dot"></span></span>
+              <span class="txt2"><div class="t1">Save a draft to Ana García</div><div class="t2 one">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</div></span>
+              <span class="r"><span class="txt">Don't save</span><span class="btn">Save<span class="k">⌘↩</span></span></span>
+            </div>
+            <div class="open">
+              <div class="subj">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</div>
+              Hi Ana,<br>The Q4 numbers are ready. I've put the revised forecast in the shared folder, now with Lisbon's figures, and the board pack is updated to match. Let me know if anything looks off before Thursday.
+              <div class="fg3" style="font-size:12px;margin-top:8px">To ana.garcia@northwind-partners.com · from m.ruiz@outlook.com in Outlook</div>
+            </div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+        <div class="composer"><div class="ph">Or tell it what to change…</div><div class="crow"><span>+</span><span style="margin-left:auto">Sonnet 5.5</span><span class="stop" style="margin-left:0"></span></div></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div>
+        <div class="label">Answered <span>· a grey line, and a one-time offer</span></div>
+        <div class="pad" style="display:flex;flex-direction:column;gap:6px">
+          <div class="done3"><svg class="ico"><use href="#tick"/></svg><span class="what">Saved a draft to Ana García</span><span class="one">· Re: Q4 numbers for the board pack…</span><span>›</span></div>
+          <div class="offer">Save drafts without asking next time? <a>Don't ask again</a></div>
+          <div class="done3" style="margin-top:10px"><svg class="ico"><use href="#no"/></svg><span class="what">Didn't save the draft to Luis</span><span class="one">· “not Luis, Marta handles this now”</span><span>›</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="label">Three at once <span>· one group, a row each</span></div>
+        <div class="pad">
+          <div class="ask3">
+            <div class="grp"><span class="glyph" style="width:30px;height:30px;border-radius:50%;background:var(--bubble);display:flex;align-items:center;justify-content:center;position:relative"><svg class="ico"><use href="#mail"/></svg><span class="dot" style="position:absolute;right:-1px;top:-1px;box-shadow:0 0 0 2px var(--field)"></span></span><span style="font-weight:600;font-size:13.5px">3 drafts to save in Outlook</span><span class="r" style="margin-left:auto;display:flex;gap:14px;align-items:center"><span class="txt">Don't save any</span><span class="btn">Save all<span class="k">⌘↩</span></span></span></div>
+            <div class="sub"><div class="line" style="padding-left:56px"><span class="txt2"><div class="t1" style="font-weight:500;font-size:13px">Ana García</div><div class="t2 one">Re: Q4 numbers for the board pack, revised forecast with the Lisbon office included</div></span><span class="r"><span class="txt">Don't save</span><span class="txt" style="color:var(--fg)">Save</span></span></div></div>
+            <div class="sub"><div class="line" style="padding-left:56px"><span class="txt2"><div class="t1" style="font-weight:500;font-size:13px">Luis Ortega</div><div class="t2 one">Re: Venue for the offsite</div></span><span class="r"><span class="txt">Don't save</span><span class="txt" style="color:var(--fg)">Save</span></span></div></div>
+            <div class="sub"><div class="line" style="padding-left:56px"><span class="txt2"><div class="t1" style="font-weight:500;font-size:13px">Marta Vidal</div><div class="t2 one">Re: Contract renewal, two questions</div></span><span class="r"><span class="txt">Don't save</span><span class="txt" style="color:var(--fg)">Save</span></span></div></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="label">Another kind <span>· moving an event</span></div>
+        <div class="pad">
+          <div class="ask3">
+            <div class="line">
+              <span class="glyph"><svg class="ico"><use href="#cal"/></svg><span class="dot"></span></span>
+              <span class="txt2"><div class="t1 one">Move “Weekly sync with the Lisbon office and the finance team”</div><div class="t2">Thu 16:00 → 17:00 · Outlook calendar</div></span>
+              <span class="r"><span class="txt">Don't move</span><span class="btn">Move<span class="k">⌘↩</span></span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Why it works</h4><p>It takes the least room, and the question is one line however long the subject is. Offering “don't ask again” after a yes means you only decide it once you've seen the action work.</p></div>
+    <div><h4>Don't ask again</h4><p>Offered once, on the line left after you said yes; it's gone when the next message arrives. It's also in Settings › Connectors, as today. Never offered for sending or deleting.</p></div>
+    <div><h4>Watch out for</h4><p>Folded, you approve a draft by its subject unless you open it. For a draft that may be fine (it isn't sent); for anything with more at stake the row should start open, as drawn.</p></div>
+  </div>
+</section>
+
+<section class="shared" id="shared">
+  <h2>Same in all three</h2>
+  <div class="notes" style="margin-top:0">
+    <div><h4>Where</h4><p>Chats and agents' conversations, for connected apps, sites and <span class="mono">make_app</span>. Needs you shows the same card. Build keeps its tray for commands and diffs. A connected app's ask in Build shows the same rows inside the tray.</p></div>
+    <div><h4>Keyboard</h4><p><kbd>⌘↩</kbd> gives the main answer to the newest card waiting. Typing in the composer and pressing <kbd>↩</kbd> says no, with your words as the reason (“Or tell it what to change…”). <kbd>Tab</kbd> reaches every button.</p></div>
+    <div><h4>VoiceOver</h4><p>The card is a SwiftUI view hosted in the transcript, not text with links. It's one group, named by its question, with real buttons. When an ask arrives, VoiceOver announces it: “Piopio asks: save a draft to Ana García in Outlook. Command-Return saves.”</p></div>
+  </div>
+</section>
+
+</body>
+</html>

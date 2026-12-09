@@ -242,46 +242,50 @@ nonisolated struct ItemRenderer: Sendable {
         }
     }
 
-    /// An agent asks before acting (06-agents §9 AS1, docs/design 2a): what it wants to do, Deny / Edit… / Approve.
-    /// Once answered, one line says how.
+    /// Something waits on your OK before it acts: a connected app's change, a site, an app to make, an agent's action
+    /// (docs/design/approvals, design 2). Waiting, it's the asking card; answered, one grey line in the past tense
+    /// ("Saved a draft to **ana@…** in Outlook", "Didn't save the draft to **ana@…** · “your reason”").
     private func approvalCard(_ a: ApprovalItem) -> NSAttributedString {
-        let state: String = switch a.status {
-        case .pending: ""
-        case .approved: a.editedArgs == nil ? "Allowed" : "Allowed with your changes"
-        case .denied: a.reason.map { "Denied (\($0))" } ?? "Denied"
-        case .expired: "No answer in 24 hours, not done"
-        case .cancelled: "Cancelled"
+        if a.status == .pending {
+            if compact { return actionCard(title: ApprovalWords(a).plainQuestion) }
+            return attachmentParagraph(ApprovalCardAttachment(model: ApprovalCardModel(a)), spacing: 14)
         }
-        if a.tool == "make_app", case .object(let args) = a.args, case .object(let card)? = args["card"] { return makeAppCard(a, card) }
-        if a.status != .pending { return note("\(state) · \(a.title)") }
-        let title = a.title.hasSuffix("?") ? a.title : a.title + "?"
-        let allow = CardButton(title: "Allow", action: .decideApproval(approvalId: a.approvalId, approve: true))
-        let deny = CardButton(title: "Deny", action: .decideApproval(approvalId: a.approvalId, approve: false))
-        if compact { return actionCard(title: title) }
-        if a.source == .connector {
-            // A connected app's change in a chat (docs/spec/12-connectors): Deny / Allow, and "don't ask again" for plain writes.
-            let always = a.always.isEmpty ? [] : [CardButton(title: "Allow, don't ask again", action: .allowAlways(approvalId: a.approvalId))]
-            return actionCard(title: title, secondary: [deny] + always, primary: allow)
-        }
-        return actionCard(title: title, meta: a.tool, secondary: [deny, CardButton(title: "Edit…", action: .editApproval(approvalId: a.approvalId))], primary: allow)
+        // A made app's own live card follows, so an allowed make_app leaves nothing.
+        if a.tool == "make_app", a.status == .approved { return NSAttributedString() }
+        return answeredLine(a)
     }
 
-    /// Making an app (docs/spec/35 §17, option A): what it reads, when it refreshes and where it's saved, then Not now /
-    /// Make app. Once made, the app's own live card follows, so this leaves nothing; not made, one line says so.
-    private func makeAppCard(_ a: ApprovalItem, _ card: [String: JSONValue]) -> NSAttributedString {
-        let title = card["title"]?.stringValue ?? "App"
-        switch a.status {
-        case .approved: return NSAttributedString()
-        case .pending: break
-        default: return note("Not made · \(title)")
+    /// How an approval was answered, as a grey line with the names it asked about in `fg2`.
+    func answeredLine(_ a: ApprovalItem) -> NSAttributedString {
+        let said = a.reason.flatMap { $0.isEmpty || $0 == "The turn was stopped." ? nil : " · “\($0)”" } ?? ""
+        let text: String
+        if let ask = a.ask {
+            text = switch a.status {
+            case .approved: a.editedArgs == nil ? ask.done : "\(ask.done) · with your changes"
+            case .denied: ask.notDone + said
+            case .expired: "\(ask.notDone) · no answer in 24 hours"
+            case .cancelled: "\(ask.notDone) · the turn was stopped"
+            case .pending: ask.question
+            }
+        } else {
+            let state: String = switch a.status {
+            case .pending: ""
+            case .approved: a.editedArgs == nil ? "Allowed" : "Allowed with your changes"
+            case .denied: "Not done"
+            case .expired: "No answer in 24 hours, not done"
+            case .cancelled: "Cancelled"
+            }
+            text = "\(state) · \(a.title)" + said
         }
-        let reads: [String] = if case .array(let r)? = card["reads"] { r.compactMap(\.stringValue) } else { [] }
-        let row = { (label: String, value: String) in (text: "\(label)  \(value)", color: DS.fg2) }
-        let lines = [row("Reads", reads.joined(separator: ", ")), row("Refreshes", card["refresh"]?.stringValue ?? ""), row("Saved in", card["where"]?.stringValue ?? "")]
-        if compact { return actionCard(title: "New app: \(title)") }
-        return actionCard(title: "New app: \(title)", lines: lines,
-                          secondary: [CardButton(title: "Not now", action: .decideApproval(approvalId: a.approvalId, approve: false))],
-                          primary: CardButton(title: "Make app", action: .decideApproval(approvalId: a.approvalId, approve: true), help: "Nothing is written or read before this"))
+        let m = NSMutableAttributedString(attributedString: ApprovalWords.sentence(text, size: 13, base: DS.fg3, strong: DS.fg2))
+        m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13), range: NSRange(location: 0, length: m.length))
+        m.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: m.length)) { value, range, _ in
+            if (value as? NSColor) == DS.fg2 { m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: .medium), range: range) }
+        }
+        let p = paragraph(spacing: 14, before: 6)
+        let out = NSMutableAttributedString(attributedString: line(m, p))
+        out.addAttribute(.piopioCard, value: CardStyle.note.rawValue, range: NSRange(location: 0, length: out.length))
+        return out
     }
 
     /// "From **Daily price check** · 08:00": a soft capsule above a message an automation sent; it opens the automation.

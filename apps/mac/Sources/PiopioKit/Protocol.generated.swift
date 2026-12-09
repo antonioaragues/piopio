@@ -852,6 +852,33 @@ public struct AppView: Codable, Sendable, Hashable {
     public init(path: String, title: String, html: String, sources: [AppSourceStatus], data: [String: JSONValue], stale: [String], allowed: Bool, updatedAt: String? = nil, undo: AppUndo? = nil, conversation: String? = nil, every: AppEvery? = nil) { self.path = path; self.title = title; self.html = html; self.sources = sources; self.data = data; self.stale = stale; self.allowed = allowed; self.updatedAt = updatedAt; self.undo = undo; self.conversation = conversation; self.every = every }
 }
 
+/// How a card asks, in words (docs/design/approvals, design 2): one sentence with the names in **bold**, what it will
+/// write quoted under it, and the action's own verb on the button. Without it the card asks with the item's title.
+public struct ApprovalAsk: Codable, Sendable, Hashable {
+    public struct Row: Codable, Sendable, Hashable {
+        public var label: String
+        public var value: String
+        public init(label: String, value: String) { self.label = label; self.value = value }
+    }
+    /// "Save a draft to **ana@example.com** in **Outlook**?"
+    public var question: String
+    /// Once done, in the past tense: "Saved a draft to **ana@example.com** in Outlook".
+    public var done: String
+    /// Not done: "Didn't save the draft to **ana@example.com**".
+    public var notDone: String
+    /// The black button: "Save draft".
+    public var verb: String
+    /// The quote's bold first line (an email's subject, an event's title).
+    public var heading: String?
+    /// The quote's text (the start of an email's body, an event's time).
+    public var text: String?
+    /// Facts as label and value (an app's Reads / Refreshes / Saved in).
+    public var rows: [Row]?
+    /// Grey, under the quote: where it happens ("m.ruiz@outlook.com").
+    public var context: String?
+    public init(question: String, done: String, notDone: String, verb: String, heading: String? = nil, text: String? = nil, rows: [Row]? = nil, context: String? = nil) { self.question = question; self.done = done; self.notDone = notDone; self.verb = verb; self.heading = heading; self.text = text; self.rows = rows; self.context = context }
+}
+
 /// An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered.
 public struct ApprovalItem: Codable, Sendable, Hashable, Identifiable {
     public enum Source: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -869,12 +896,14 @@ public struct ApprovalItem: Codable, Sendable, Hashable, Identifiable {
     public var editedArgs: JSONValue?
     public var reason: String?
     public var expiresAt: String
-    /// What "Always allow" would allow, in words.
+    /// What "Always allow" would allow, in words ("" when it can't be offered: sending, deleting).
     public var always: String
     /// "connector": a connected app's change in a chat (Allow / Deny, no editing; `sessions.decide`). Else an agent's.
     public var source: Source?
-    public init(id: String, at: String, approvalId: String, tool: String, title: String, args: JSONValue, status: ApprovalStatus, editedArgs: JSONValue? = nil, reason: String? = nil, expiresAt: String, always: String, source: Source? = nil) { self.id = id; self.at = at; self.approvalId = approvalId; self.tool = tool; self.title = title; self.args = args; self.status = status; self.editedArgs = editedArgs; self.reason = reason; self.expiresAt = expiresAt; self.always = always; self.source = source }
-    private enum CodingKeys: String, CodingKey { case id, at, approvalId, tool, title, args, status, editedArgs, reason, expiresAt, always, source, kind }
+    /// The card's sentence, quote and verb; absent, it asks with `title`.
+    public var ask: ApprovalAsk?
+    public init(id: String, at: String, approvalId: String, tool: String, title: String, args: JSONValue, status: ApprovalStatus, editedArgs: JSONValue? = nil, reason: String? = nil, expiresAt: String, always: String, source: Source? = nil, ask: ApprovalAsk? = nil) { self.id = id; self.at = at; self.approvalId = approvalId; self.tool = tool; self.title = title; self.args = args; self.status = status; self.editedArgs = editedArgs; self.reason = reason; self.expiresAt = expiresAt; self.always = always; self.source = source; self.ask = ask }
+    private enum CodingKeys: String, CodingKey { case id, at, approvalId, tool, title, args, status, editedArgs, reason, expiresAt, always, source, ask, kind }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
@@ -889,6 +918,7 @@ public struct ApprovalItem: Codable, Sendable, Hashable, Identifiable {
         self.expiresAt = try c.decode(String.self, forKey: .expiresAt)
         self.always = try c.decode(String.self, forKey: .always)
         self.source = try c.decodeIfPresent(Source.self, forKey: .source)
+        self.ask = try c.decodeIfPresent(ApprovalAsk.self, forKey: .ask)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -905,6 +935,7 @@ public struct ApprovalItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(self.expiresAt, forKey: .expiresAt)
         try c.encode(self.always, forKey: .always)
         try c.encodeIfPresent(self.source, forKey: .source)
+        try c.encodeIfPresent(self.ask, forKey: .ask)
     }
 }
 

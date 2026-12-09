@@ -314,7 +314,7 @@ private func expectConsistent(_ doc: TranscriptDocument) {
 /// with Piopio behind another app, Allow did nothing the first time (2026-12-10). On an action link the first click
 /// counts, as it does on a button; on plain text it only activates the window.
 @MainActor @Test func aCardsButtonsTakeTheClickThatActivatesTheWindow() async {
-    let card = TimelineItem.approval(ApprovalItem(id: "approval:a1", at: "", approvalId: "a1", tool: "mail_draft", title: "Save a draft to sam@example.com: “Hi”", args: .object([:]), status: .pending, expiresAt: "", always: "Always allow drafts", source: .connector))
+    let card = TimelineItem.tool(ToolItem(id: "t1", at: "", callId: "c1", tool: "offer_parallel", args: .object(["why": .string("Three parts"), "parts": .array([.string("a"), .string("b")])]), status: .done))
     let doc = await loaded([user("1", "Draft a note to Sam"), card])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = doc.scrollView
@@ -344,18 +344,67 @@ private func expectConsistent(_ doc: TranscriptDocument) {
         guard let url = value as? URL, TranscriptAction(url: url) != nil, let p = point(of: range) else { return }
         buttons.append(((storage.string as NSString).substring(with: range).trimmingCharacters(in: .whitespaces), p))
     }
-    #expect(buttons.map(\.0).contains("Deny"))
-    #expect(buttons.map(\.0).contains("Allow, don't ask again"))
-    #expect(buttons.contains { $0.0.contains("Allow") && !$0.0.contains("ask") })
+    #expect(buttons.map(\.0).contains("Do it here, one by one"))
+    #expect(buttons.contains { $0.0.contains("Work in parallel") })
     for (title, p) in buttons {
         #expect(firstClick(at: p), "\(title) takes the first click")
         let action = view.actionLink(at: view.convert(p, from: nil))
-        switch title {
-        case "Deny": #expect(action == .decideApproval(approvalId: "a1", approve: false))
-        case "Allow, don't ask again": #expect(action == .allowAlways(approvalId: "a1"))
-        default: #expect(action == .decideApproval(approvalId: "a1", approve: true), "\(title)")
-        }
+        if title.contains("Work in parallel") { #expect(action == .offer(kind: "parallel", callId: "c1")) }
+        else { #expect(action == .reply(text: "Do it here, one by one.")) }
     }
     let message = (storage.string as NSString).range(of: "Draft a note to Sam")
     #expect(!firstClick(at: point(of: message)!), "plain text only activates the window")
+}
+
+// MARK: The asking card (docs/design/approvals, design 2)
+
+private func draftApproval(_ id: String, status: ApprovalStatus = .pending, reason: String? = nil, ask: Bool = true) -> TimelineItem {
+    let words = ApprovalAsk(question: "Save a draft to **sam@example.com** in **Outlook**?", done: "Saved a draft to **sam@example.com** in Outlook",
+                            notDone: "Didn't save the draft to **sam@example.com**", verb: "Save draft", heading: "Re: Q4 numbers for the board pack",
+                            text: "Hi Sam, the numbers are ready.", context: "me@outlook.com")
+    return .approval(ApprovalItem(id: "approval:\(id)", at: "", approvalId: id, tool: "mail_draft", title: "Save a draft to sam@example.com: “Re: Q4”",
+                                  args: .object([:]), status: status, reason: reason, expiresAt: "", always: "“Write drafts” in Outlook won't ask again",
+                                  source: .connector, ask: ask ? words : nil))
+}
+
+/// Waiting, it's a hosted SwiftUI card (real buttons, so the first click and VoiceOver work), and the document lists
+/// it as pending, oldest first, for the composer's ⌘↩ and typed answer.
+@MainActor @Test func aPendingApprovalIsAHostedCardAndListedAsWaiting() async {
+    let doc = await loaded([user("1", "Draft replies"), draftApproval("a1"), draftApproval("a2")])
+    var cards: [ApprovalCardModel] = []
+    doc.textView.textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: doc.textView.textStorage!.length)) { value, _, _ in
+        if let card = (value as? ApprovalCardAttachment)?.model { cards.append(card) }
+    }
+    #expect(cards.map(\.item.approvalId) == ["a1", "a2"])
+    #expect(cards[0].words.verb == "Save draft")
+    #expect(cards[0].symbol == "envelope")
+    #expect(cards[0].pending === doc.pendingApprovals, "wired to the document's list")
+    #expect(doc.pendingApprovals.items.map(\.approvalId) == ["a1", "a2"])
+    #expect(doc.pendingApprovals.alike(cards[1].item).count == 2, "two drafts waiting: the menu offers Save draft all 2")
+    #expect(!doc.text.contains("Deny"), "no links drawn in the text")
+    #expect(AskHostingView(rootView: ApprovalCardView(model: cards[0])).acceptsFirstMouse(for: nil))
+    // Taller with a quote than without, and never less than the sentence and the footer.
+    let bare = ApprovalCardModel(ApprovalItem(id: "x", at: "", approvalId: "x", tool: "bash", title: "Run it", args: .object([:]), status: .pending, expiresAt: "", always: ""))
+    #expect(cards[0].height(width: 640) > bare.height(width: 640))
+    #expect(bare.height(width: 640) >= 15 + 18 + 13 + 26 + 14)
+}
+
+/// Answered, the card is gone: one grey line in the past tense, with your words when you said no.
+@MainActor @Test func anAnsweredApprovalIsAGreyLineInThePastTense() async {
+    let doc = await loaded([user("1", "Draft replies"), draftApproval("a1", status: .approved), draftApproval("a2", status: .denied, reason: "not Sam, Marta"),
+                            draftApproval("a3", status: .cancelled, reason: "The turn was stopped.")])
+    #expect(doc.text.contains("Saved a draft to sam@example.com in Outlook"))
+    #expect(doc.text.contains("Didn't save the draft to sam@example.com · “not Sam, Marta”"))
+    #expect(doc.text.contains("Didn't save the draft to sam@example.com · the turn was stopped"))
+    #expect(!doc.text.contains("**"))
+    #expect(doc.pendingApprovals.items.isEmpty)
+}
+
+/// Without its own words (an agent's approval, an older session), the card asks with the title and Allow.
+@Test func anApprovalWithoutWordsAsksWithItsTitle() {
+    let a = ApprovalItem(id: "approval:b", at: "", approvalId: "b", tool: "send_message", title: "Send to Marta: “Confirmed for Thursday”", args: .object([:]), status: .pending, expiresAt: "", always: "Always allow messages to Marta")
+    let words = ApprovalWords(a)
+    #expect(words.question == "Send to Marta: “Confirmed for Thursday”?")
+    #expect(words.verb == "Allow")
+    #expect(ApprovalWords.sentence("Save a draft to **Sam** in **Outlook**?", size: 14, base: .gray, strong: .black).string == "Save a draft to Sam in Outlook?")
 }

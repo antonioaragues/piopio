@@ -1319,7 +1319,7 @@ final class EngineController {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         // A connected app's change in a chat (docs/spec/12-connectors): the chat answers it.
         if agent.kind != .agent {
-            _ = try await client.call("sessions.decide", SessionDecideParams(ref: agent, approvalId: approvalId, approve: approve, always: always ? true : nil), as: SessionsDecideResult.self)
+            _ = try await client.call("sessions.decide", SessionDecideParams(ref: agent, approvalId: approvalId, approve: approve, always: always ? true : nil, reason: reason), as: SessionsDecideResult.self)
             return
         }
         let ref = ContainerRef(kind: .agent, id: agent.id)

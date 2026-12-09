@@ -338,6 +338,29 @@ export const StepsItem = named("StepsItem", Type.Object({
 /** Where an agent's approval stands. */
 export const ApprovalStatus = named("ApprovalStatus", literals("pending", "approved", "denied", "expired", "cancelled"));
 export type ApprovalStatus = Static<typeof ApprovalStatus>;
+/**
+ * How a card asks, in words (docs/design/approvals, design 2): one sentence with the names in **bold**, what it will
+ * write quoted under it, and the action's own verb on the button. Without it the card asks with the item's title.
+ */
+export const ApprovalAsk = named("ApprovalAsk", Type.Object({
+	/** "Save a draft to **ana@example.com** in **Outlook**?" */
+	question: Type.String(),
+	/** Once done, in the past tense: "Saved a draft to **ana@example.com** in Outlook". */
+	done: Type.String(),
+	/** Not done: "Didn't save the draft to **ana@example.com**". */
+	notDone: Type.String(),
+	/** The black button: "Save draft". */
+	verb: Type.String(),
+	/** The quote's bold first line (an email's subject, an event's title). */
+	heading: Type.Optional(Type.String()),
+	/** The quote's text (the start of an email's body, an event's time). */
+	text: Type.Optional(Type.String()),
+	/** Facts as label and value (an app's Reads / Refreshes / Saved in). */
+	rows: Type.Optional(Type.Array(Type.Object({ label: Type.String(), value: Type.String() }))),
+	/** Grey, under the quote: where it happens ("m.ruiz@outlook.com"). */
+	context: Type.Optional(Type.String()),
+}));
+export type ApprovalAsk = Static<typeof ApprovalAsk>;
 /** An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered. */
 export const ApprovalItem = named("ApprovalItem", Type.Object({
 	kind: Type.Literal("approval"),
@@ -352,10 +375,12 @@ export const ApprovalItem = named("ApprovalItem", Type.Object({
 	editedArgs: Type.Optional(Type.Unknown()),
 	reason: Type.Optional(Type.String()),
 	expiresAt: Type.String(),
-	/** What "Always allow" would allow, in words. */
+	/** What "Always allow" would allow, in words ("" when it can't be offered: sending, deleting). */
 	always: Type.String(),
 	/** "connector": a connected app's change in a chat (Allow / Deny, no editing; `sessions.decide`). Else an agent's. */
 	source: Type.Optional(Type.Literal("connector")),
+	/** The card's sentence, quote and verb; absent, it asks with `title`. */
+	ask: Type.Optional(ApprovalAsk),
 }));
 /** What an agent's tool changed, with Undo while it can be undone (06-agents §4.2 RC1–RC2). */
 export const ResultItem = named("ResultItem", Type.Object({
