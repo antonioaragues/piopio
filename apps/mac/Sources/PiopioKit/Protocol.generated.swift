@@ -2249,6 +2249,14 @@ public struct GitFile: Codable, Sendable, Hashable {
     public init(path: String, status: Status, staged: Bool, from: String? = nil, added: Int? = nil, removed: Int? = nil) { self.path = path; self.status = status; self.staged = staged; self.from = from; self.added = added; self.removed = removed }
 }
 
+/// The notification of `github.auth`.
+/// A step of signing in with GitHub started with `github.signIn`.
+public struct GitHubAuthNotification: Codable, Sendable, Hashable {
+    public var loginId: String
+    public var event: ProviderAuthEvent
+    public init(loginId: String, event: ProviderAuthEvent) { self.loginId = loginId; self.event = event }
+}
+
 /// The params of `github.clone`.
 /// Clones owner/name (or a URL) into ~/Piopio/<name> or `path`, and adds it as a project (G5).
 public struct GitHubCloneParams: Codable, Sendable, Hashable {
@@ -2311,6 +2319,13 @@ public struct GitHubRepo: Codable, Sendable, Hashable {
 public struct GitHubReposResult: Codable, Sendable, Hashable {
     public var repos: [GitHubRepo]
     public init(repos: [GitHubRepo]) { self.repos = repos }
+}
+
+/// The result of `github.signIn`.
+/// Starts signing in with GitHub by device code (G4); its steps arrive as `github.auth` with this `loginId`.
+public struct GitHubSignInResult: Codable, Sendable, Hashable {
+    public var loginId: String
+    public init(loginId: String) { self.loginId = loginId }
 }
 
 /// The result of `github.status`.
@@ -2870,7 +2885,7 @@ public struct ListSessionsResult: Codable, Sendable, Hashable {
     public init(sessions: [SessionSummary]) { self.sessions = sessions }
 }
 
-/// The params of `providers.cancelLogin` and `connectors.cancel`.
+/// The params of `providers.cancelLogin`, `connectors.cancel` and `github.cancelSignIn`.
 public struct LoginIdParams: Codable, Sendable, Hashable {
     public var loginId: String
     public init(loginId: String) { self.loginId = loginId }
@@ -6191,10 +6206,12 @@ public enum ProtocolTypes {
         "git.status": CwdParams.self,
         "git.suggestBranch": SuggestBranchParams.self,
         "git.sync": GitSyncParams.self,
+        "github.cancelSignIn": LoginIdParams.self,
         "github.clone": GitHubCloneParams.self,
         "github.issues": GitHubIssuesParams.self,
         "github.repos": Empty.self,
         "github.setToken": GitHubTokenParams.self,
+        "github.signIn": Empty.self,
         "github.signOut": Empty.self,
         "github.status": Empty.self,
         "home.agenda": HomeAgendaParams.self,
@@ -6427,10 +6444,12 @@ public enum ProtocolTypes {
         "git.status": GitStatus.self,
         "git.suggestBranch": SuggestBranchResult.self,
         "git.sync": GitSyncResult.self,
+        "github.cancelSignIn": Empty.self,
         "github.clone": GitHubCloneResult.self,
         "github.issues": GitHubIssuesResult.self,
         "github.repos": GitHubReposResult.self,
         "github.setToken": GitHubLogin.self,
+        "github.signIn": GitHubSignInResult.self,
         "github.signOut": Empty.self,
         "github.status": GitHubStatus.self,
         "home.agenda": HomeAgenda.self,
@@ -6596,6 +6615,7 @@ public enum ProtocolTypes {
         "catalog.changed": CatalogChanged.self,
         "connectors.auth": ConnectorAuthNotification.self,
         "connectors.changed": Empty.self,
+        "github.auth": GitHubAuthNotification.self,
         "inbox.changed": InboxChanged.self,
         "library.changed": Empty.self,
         "projects.changed": ProjectsChanged.self,

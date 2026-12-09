@@ -186,6 +186,10 @@ public actor EngineClient {
                     if let n = try? decoder.decode(NotificationEnvelope<ConnectorAuthNotification>.self, from: line) {
                         providersContinuation.yield(.connectorAuth(n.params))
                     }
+                } else if method == "github.auth" {
+                    if let n = try? decoder.decode(NotificationEnvelope<GitHubAuthNotification>.self, from: line) {
+                        providersContinuation.yield(.gitHubAuth(n.params))
+                    }
                 } else if method == "connectors.changed" {
                     providersContinuation.yield(.connectorsChanged)
                 } else if method == "work.changed" {

@@ -217,8 +217,30 @@ struct WorkPRSheet: View {
     }
 }
 
-/// GitHub's sign-in (G4): signed in through `gh`, a token of yours, or not at all.
-/// Connectors › GitHub (docs/spec/45 SA2): signed in through gh, or with a token kept in the Keychain.
+/// Signing in with GitHub by device code (G4), while it runs: the code to enter on github.com, then done or why not.
+@MainActor @Observable final class GitHubSignIn {
+    var loginId: String?
+    var code: String?
+    var verificationURL: URL?
+    var progress: String?
+    var finished = false
+    var error: String?
+
+    func apply(_ event: ProviderAuthEvent) {
+        switch event {
+        case .deviceCode(let userCode, let uri, _):
+            code = userCode
+            verificationURL = URL(string: uri)
+        case .progress(let message): progress = message
+        case .done: finished = true; error = nil
+        case .failed(let message): finished = true; error = message.isEmpty ? "Couldn't sign in." : message
+        default: break
+        }
+    }
+}
+
+/// GitHub's sign-in (G4): signed in through `gh`, with GitHub by device code, with a token of yours, or not at all.
+/// Connectors › GitHub (docs/spec/45 SA2): its own page.
 struct GitHubPane: View {
     let engine: EngineController
     let back: () -> Void
@@ -228,6 +250,9 @@ struct GitHubPane: View {
     @State private var token = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var copied = false
+
+    private var signingIn: GitHubSignIn? { engine.gitHubLogin }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -239,16 +264,23 @@ struct GitHubPane: View {
                     Image(systemName: status?.connected == true ? "checkmark.circle.fill" : "circle").foregroundStyle(status?.connected == true ? Color.dsGreen : Color.dsFg3)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(status?.connected == true ? "Signed in as \(status?.login ?? "")" : "Not signed in").font(.system(size: 13))
-                        Text(status?.via == .gh ? "Through the GitHub CLI (gh)." : status?.via == .token ? "With your token, kept in the Keychain." : (status?.error ?? "Sign in with `gh auth login` in Terminal, or add a token below.")).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                        Text(status?.via == .gh ? "Through the GitHub CLI (gh)." : status?.via == .token ? "Kept in the Keychain." : (status?.error ?? "Sign in with GitHub, or with `gh auth login` in Terminal.")).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
                     }
                     Spacer()
                     if status?.via == .token { Button("Sign out") { Task { await engine.signOutOfGitHub(); await reload() } }.buttonStyle(PillStyle(compact: true)) }
+                    if status?.connected != true, status?.via != .gh, signingIn == nil {
+                        Button("Sign in with GitHub…") { copied = false; Task { await engine.signInToGitHub() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
+                    }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 50)
+                if let signingIn {
+                    RowDivider(inset: 14)
+                    signInRow(signingIn).padding(.horizontal, 14).padding(.vertical, 12)
+                }
                 if status?.via != .gh {
                     RowDivider(inset: 14)
                     HStack(spacing: 8) {
-                        SecureField("Personal access token (repo, workflow)", text: $token).textFieldStyle(.roundedBorder)
+                        SecureField(status?.connected == true ? "Another personal access token (repo, workflow)" : "Or a personal access token (repo, workflow)", text: $token).textFieldStyle(.roundedBorder)
                         Button("Add") { add() }.buttonStyle(PillStyle(compact: true)).disabled(busy || token.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -264,7 +296,53 @@ struct GitHubPane: View {
                 }
             }
         }
-        .task { await reload() }
+        .task {
+            // A sign-in that finished while this page was closed: its row goes, the account shows.
+            if signingIn?.finished == true, signingIn?.error == nil { await engine.cancelGitHubSignIn() }
+            await reload()
+        }
+        .onChange(of: signingIn?.finished) { _, finished in
+            guard finished == true, signingIn?.error == nil else { return }
+            Task { await reload(); await engine.cancelGitHubSignIn() }
+        }
+        .onDisappear { if signingIn?.finished != false { Task { await engine.cancelGitHubSignIn() } } }
+    }
+
+    /// The device code and what to do with it; then why it failed, if it did.
+    @ViewBuilder private func signInRow(_ login: GitHubSignIn) -> some View {
+        if let failure = login.error {
+            HStack(spacing: 8) {
+                Label(failure, systemImage: "exclamationmark.triangle.fill").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Close") { Task { await engine.cancelGitHubSignIn() } }.buttonStyle(PillStyle(compact: true))
+                Button("Try Again") { copied = false; Task { await engine.signInToGitHub() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
+            }
+        } else if let code = login.code {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Enter this code on GitHub to sign in:").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                HStack(spacing: 10) {
+                    Text(code).font(.system(size: 22, weight: .semibold, design: .monospaced)).textSelection(.enabled)
+                    Spacer()
+                    Button("Cancel") { Task { await engine.cancelGitHubSignIn() } }.buttonStyle(PillStyle(compact: true))
+                    Button(copied ? "Open GitHub" : "Copy Code and Open GitHub") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(code, forType: .string)
+                        copied = true
+                        if let url = login.verificationURL { NSWorkspace.shared.open(url) }
+                    }
+                    .buttonStyle(PillStyle(kind: .primary, compact: true))
+                }
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(login.progress ?? (copied ? "Code copied. Waiting for GitHub…" : "Waiting for GitHub…")).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                }
+            }
+        } else {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Asking GitHub for a code…").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            }
+        }
     }
 
     private func reload() async { status = await engine.gitHubStatus() }

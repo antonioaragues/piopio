@@ -194,8 +194,10 @@ Three modes, set per session (default per project; global default = **Auto-edit*
 
 ### G4–G8 as built (2026-11-17)
 - **G4:** `github.ts` takes `gh auth token` when `gh` is signed in, else a token you paste in Settings → GitHub,
-  kept in Keychain (`github.token`, through the secret broker). The OAuth device flow is not built: it needs
-  Piopio's own OAuth App, which comes with the 1.0 release work. git gets the token as an `http.extraheader` for
+  kept in Keychain (`github.token`, through the secret broker). **Since 2026-12-09** also by the OAuth device flow,
+  with Piopio's own OAuth App (setup.md §13): Settings › Connectors › GitHub › Sign in with GitHub… shows a code,
+  Copy Code and Open GitHub takes you to github.com/login/device, and the token GitHub returns is checked and kept
+  under the same name (`github.signIn`, steps as `github.auth`; scopes `repo read:org workflow`). git gets the token as an `http.extraheader` for
   github.com only, so nothing is written to the remote URL or the git config.
 - **G5:** New project → "Clone from GitHub…": your repositories (searchable) or any URL, cloned into a folder you
   pick, which becomes the project.

@@ -50,6 +50,8 @@ final class EngineController {
     /// Connected apps (docs/spec/12-connectors) and the app sign-in in progress.
     private(set) var connectors: [ConnectorInfo] = []
     var connectorLogin: ConnectorLogin?
+    /// Signing in with GitHub by device code, while it runs (G4).
+    var gitHubLogin: GitHubSignIn?
     /// The engine has worked in this run (so a failure now is a crash, shown as a banner).
     private(set) var wasReady = false
     /// Latest session status per open thread (sidebar status dots).
@@ -447,6 +449,8 @@ final class EngineController {
                 case .connectorAuth(let auth):
                     if self.connectorLogin?.loginId == auth.loginId { self.connectorLogin?.apply(auth.event) }
                     if auth.event == .done { await self.loadConnectors() }
+                case .gitHubAuth(let auth):
+                    if self.gitHubLogin?.loginId == auth.loginId { self.gitHubLogin?.apply(auth.event) }
                 }
             }
         }
@@ -763,6 +767,24 @@ final class EngineController {
     func setGitHubToken(_ token: String) async throws -> String {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         return try await client.call("github.setToken", GitHubTokenParams(token: token), as: GitHubLogin.self).login
+    }
+
+    /// Signing in with GitHub by device code (G4): the code shows in Settings › Connectors › GitHub, `gitHubLogin` follows it.
+    func signInToGitHub() async {
+        guard let client else { return }
+        await cancelGitHubSignIn()
+        let state = GitHubSignIn()
+        gitHubLogin = state
+        do {
+            state.loginId = try await client.call("github.signIn", Empty(), as: GitHubSignInResult.self).loginId
+        } catch {
+            state.apply(.failed((error as? EngineError)?.message ?? error.localizedDescription))
+        }
+    }
+
+    func cancelGitHubSignIn() async {
+        if let id = gitHubLogin?.loginId, gitHubLogin?.finished == false { _ = try? await client?.call("github.cancelSignIn", LoginIdParams(loginId: id), as: Empty.self) }
+        gitHubLogin = nil
     }
 
     func signOutOfGitHub() async {

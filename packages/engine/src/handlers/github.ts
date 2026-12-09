@@ -23,6 +23,13 @@ export function githubHandlers(engine: Engine): Handlers<"github"> {
 			await engine.github.signOut();
 			return {} satisfies Result<"github.signOut">;
 		},
+		"github.signIn": async (_params, _call) => {
+			return { loginId: engine.github.signIn() } satisfies Result<"github.signIn">;
+		},
+		"github.cancelSignIn": async (params, _call) => {
+			engine.github.cancelSignIn((params as Params<"github.cancelSignIn">).loginId);
+			return {} satisfies Result<"github.cancelSignIn">;
+		},
 		"github.repos": async (_params, _call) => {
 			return { repos: await engine.github.repos() } satisfies Result<"github.repos">;
 		},

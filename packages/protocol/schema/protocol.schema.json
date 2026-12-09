@@ -44387,6 +44387,36 @@
 			"type": "object",
 			"properties": {}
 		},
+		"github.signIn.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"github.signIn.result": {
+			"type": "object",
+			"required": [
+				"loginId"
+			],
+			"properties": {
+				"loginId": {
+					"type": "string"
+				}
+			}
+		},
+		"github.cancelSignIn.params": {
+			"type": "object",
+			"required": [
+				"loginId"
+			],
+			"properties": {
+				"loginId": {
+					"type": "string"
+				}
+			}
+		},
+		"github.cancelSignIn.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"github.repos.params": {
 			"type": "object",
 			"properties": {}
@@ -65054,6 +65084,223 @@
 					"type": "string"
 				},
 				"connector": {
+					"type": "string"
+				},
+				"event": {
+					"anyOf": [
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"url"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "auth_url"
+								},
+								"url": {
+									"type": "string"
+								},
+								"instructions": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"userCode",
+								"verificationUri"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "device_code"
+								},
+								"userCode": {
+									"type": "string"
+								},
+								"verificationUri": {
+									"type": "string"
+								},
+								"expiresInSeconds": {
+									"type": "number"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "progress"
+								},
+								"message": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "info"
+								},
+								"message": {
+									"type": "string"
+								},
+								"links": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"url"
+										],
+										"properties": {
+											"url": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"promptId",
+								"kind",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "prompt"
+								},
+								"promptId": {
+									"type": "string"
+								},
+								"kind": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "text"
+										},
+										{
+											"type": "string",
+											"const": "secret"
+										},
+										{
+											"type": "string",
+											"const": "select"
+										},
+										{
+											"type": "string",
+											"const": "manual_code"
+										}
+									]
+								},
+								"message": {
+									"type": "string"
+								},
+								"placeholder": {
+									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"label"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											},
+											"description": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"promptId"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "prompt_closed"
+								},
+								"promptId": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "done"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "failed"
+								},
+								"message": {
+									"type": "string"
+								}
+							}
+						}
+					],
+					"title": "ProviderAuthEvent"
+				}
+			}
+		},
+		"github.auth.notification": {
+			"type": "object",
+			"required": [
+				"loginId",
+				"event"
+			],
+			"properties": {
+				"loginId": {
 					"type": "string"
 				},
 				"event": {

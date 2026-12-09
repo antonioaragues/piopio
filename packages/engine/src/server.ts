@@ -435,7 +435,13 @@ export class Engine {
 		});
 		// GitHub (docs/spec/05-build G4–G8): pull requests linked to conversations, polled for what happens on them.
 		// Its short-lived git sign-in file goes in this engine's data folder, not the default one.
-		this.github = new GitHub(this.secrets, { home: options.paths.home, ...options.github });
+		this.github = new GitHub(this.secrets, {
+			home: options.paths.home,
+			emit: (loginId, event) => {
+				for (const conn of this.authed) conn.notify("github.auth", { loginId, event });
+			},
+			...options.github,
+		});
 		this.sessions.github = this.github;
 		// The GitHub connector (docs/spec/12 C3) signs in with the same GitHub sign-in.
 		this.connectors.tokens.github = { get: async () => (await this.github.token())?.token, help: "Sign in to GitHub in Settings › Connectors › GitHub (or with `gh auth login`), then connect GitHub again." };

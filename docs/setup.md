@@ -4,7 +4,7 @@ Everything needed to build, run, sign, release and connect Piopio, in one place,
 remembered. Details that already have their own page are linked rather than repeated: [releasing.md](releasing.md),
 [ci.md](ci.md), [backup.md](backup.md).
 
-## Where things stand (2026-11-29)
+## Where things stand (2026-12-09)
 
 | Piece | State | Section |
 |---|---|---|
@@ -14,6 +14,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
 | Microsoft OAuth app (Outlook) | **Pending**: needs a free Azure account first | [8](#8-microsoft-oauth-app-pending) |
+| GitHub OAuth app (sign in by device code) | **Registered** (2026-12-09), device flow on; the client ID is in `github.ts` | [13](#13-github-oauth-app) |
 | Developer ID signing | **Done** (2026-11-29): certificate, both App IDs and both profiles; a test release signed and verified | [9](#9-releases) |
 | Notarization | **Not set** (`piopio-notary` profile not stored yet) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Not set** (`SPARKLE_*` empty in `project.yml`) | [9](#9-releases) |
@@ -274,3 +275,27 @@ runner is described in [ci.md](ci.md).
 ## 12. Backups
 
 Settings › Backup. What's included and what isn't (Keychain secrets aren't) is in [backup.md](backup.md).
+
+## 13. GitHub OAuth app
+
+Lets Settings › Connectors › GitHub sign in with GitHub by device code, for people without the GitHub CLI
+(docs/spec/05-build G4). Registered on 2026-12-09 under the owner's account.
+
+1. github.com/settings/applications/new (Settings › Developer settings › OAuth Apps › New OAuth App):
+   - Application name: Piopio. Homepage URL and callback URL: the repository's URL. The device flow never uses the
+     callback, but the form requires one.
+   - **Enable Device Flow:** on.
+2. Copy the **Client ID** into `GITHUB_CLIENT_ID` in `packages/engine/src/github.ts`. It's public, as the GitHub CLI's
+   is. **Don't generate a client secret**: the device flow doesn't use one.
+3. The scopes aren't part of the registration: Piopio asks for `repo read:org workflow` at each sign-in
+   (`GITHUB_SCOPES`).
+4. Optional: a logo on the app's page, shown on GitHub's authorization screen.
+
+To check it's still on without signing in (prints a code that expires unused; `device_flow_disabled` means step 1's
+checkbox is off):
+```bash
+curl -s -X POST https://github.com/login/device/code -H "Accept: application/json" -d client_id=Ov23liHGX8ViuudkZC8j
+```
+
+A signed-in `gh` still wins over this sign-in (`gh auth token` first). Someone who signed in through Piopio can see and
+revoke it at github.com/settings/applications.

@@ -2415,6 +2415,9 @@ export const methods = {
 	/** A personal access token, checked, then kept in the app's Keychain. */
 	"github.setToken": { params: Type.Object({ token: Type.String({ minLength: 1 }) }), result: Type.Object({ login: Type.String() }) },
 	"github.signOut": { params: Type.Object({}), result: Type.Object({}) },
+	/** Starts signing in with GitHub by device code (G4); its steps arrive as `github.auth` with this `loginId`. */
+	"github.signIn": { params: Type.Object({}), result: Type.Object({ loginId: Type.String() }) },
+	"github.cancelSignIn": { params: Type.Object({ loginId: Type.String() }), result: Type.Object({}) },
 	/** Your repositories, most recently updated first (G5). */
 	"github.repos": { params: Type.Object({}), result: Type.Object({ repos: Type.Array(Type.Object({ fullName: Type.String(), description: Type.Optional(Type.String()), private: Type.Boolean(), cloneUrl: Type.String(), updatedAt: Type.String(), defaultBranch: Type.String() })) }) },
 	/** The open issues of the GitHub repository a project's origin points to, most recently updated first (roadmap PAR7). */
@@ -2850,6 +2853,8 @@ export const notifications = {
 	"providers.auth": Type.Object({ loginId: Type.String(), provider: Type.String(), event: ProviderAuthEvent }),
 	/** A step of signing in to an app started with `connectors.connect`. */
 	"connectors.auth": Type.Object({ loginId: Type.String(), connector: Type.String(), event: ProviderAuthEvent }),
+	/** A step of signing in with GitHub started with `github.signIn`. */
+	"github.auth": Type.Object({ loginId: Type.String(), event: ProviderAuthEvent }),
 	/** Connected apps changed (accounts, settings, needs sign-in): list them again. */
 	"connectors.changed": Type.Object({}),
 	/** Providers or their models changed (connected, disconnected, needs attention): list them again. */

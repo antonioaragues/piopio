@@ -1,9 +1,8 @@
 /**
  * GitHub (docs/spec/05-build §8, G4–G8): who you are on GitHub, cloning, pull requests and what happens on them.
  *
- * - **G4 Auth:** `gh auth token` when the GitHub CLI is installed and signed in; else a token you paste, kept in the
- *   app's Keychain (`github.token`). The OAuth device flow waits for Piopio's own OAuth App (only the owner can
- *   register it).
+ * - **G4 Auth:** `gh auth token` when the GitHub CLI is installed and signed in; else a token from signing in with
+ *   GitHub by device code (Piopio's own OAuth App), or one you paste, kept in the app's Keychain (`github.token`).
  * - **G5 Clone** a repository of yours, or any URL.
  * - **G6 Create PR** from a branch: pushed with your token, then opened through the API.
  * - **G7** A PR's state, checks, reviews and comments. **G8** The failing checks' logs (GitHub Actions jobs).
@@ -15,16 +14,50 @@
  * The API and the token can be pointed elsewhere for tests (`api`, `token`).
  */
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ProviderAuthEvent } from "@piopio/protocol";
 import { EngineError } from "./models.js";
 import { git } from "./git.js";
 import { enginePaths } from "./paths.js";
 
 export const SECRET_GITHUB = "github.token";
 
-/** `home`: where git's short-lived sign-in file goes (Piopio's data folder by default, which the sandbox can't read). */
-export type GitHubOptions = { api?: string; token?: string; gh?: boolean; home?: string };
+/**
+ * Piopio's own GitHub OAuth App (registered by the owner 2026-12-09, device flow on; docs/setup.md §13). A client ID is
+ * public, as the GitHub CLI's is: the device flow has no secret.
+ */
+export const GITHUB_CLIENT_ID = "Ov23liHGX8ViuudkZC8j";
+/** What Piopio asks for: private repositories and pull requests, the orgs you're in, and changing workflow files. */
+export const GITHUB_SCOPES = "repo read:org workflow";
+
+/**
+ * `home`: where git's short-lived sign-in file goes (Piopio's data folder by default, which the sandbox can't read).
+ * `web`, `clientId` and `pollMs` (the length of one of GitHub's polling seconds) point the device flow elsewhere for
+ * tests; `emit` gets its steps.
+ */
+export type GitHubOptions = { api?: string; token?: string; gh?: boolean; home?: string; web?: string; clientId?: string; pollMs?: number; emit?: (loginId: string, event: ProviderAuthEvent) => void };
+
+/** What a device flow's error means, in words for the sign-in sheet. */
+function deviceError(error: string): string {
+	switch (error) {
+		case "expired_token": return "The code expired before it was entered. Try again for a new one.";
+		case "access_denied": return "Sign-in was cancelled on GitHub.";
+		case "device_flow_disabled": return "Piopio's GitHub app doesn't allow signing in by code. Add a token instead.";
+		case "incorrect_client_credentials": return "GitHub doesn't know Piopio's app. Add a token instead.";
+		default: return `GitHub didn't sign you in${error ? ` (${error})` : ""}. Try again, or add a token instead.`;
+	}
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+	return new Promise((resolve, reject) => {
+		if (signal.aborted) return reject(new Error("Cancelled."));
+		const timer = setTimeout(() => (signal.removeEventListener("abort", stop), resolve()), ms);
+		const stop = () => (clearTimeout(timer), reject(new Error("Cancelled.")));
+		signal.addEventListener("abort", stop, { once: true });
+	});
+}
 
 export type Repo = { owner: string; name: string };
 export type RepoInfo = { fullName: string; description?: string; private: boolean; cloneUrl: string; updatedAt: string; defaultBranch: string };
@@ -81,7 +114,7 @@ export class GitHub {
 
 	private async request<T>(path: string, init: { method?: string; body?: unknown; text?: boolean; accept?: string } = {}): Promise<T> {
 		const auth = await this.token();
-		if (!auth) throw new EngineError("AUTH", "Not signed in to GitHub: sign in with `gh auth login`, or add a token in Settings › Connectors › GitHub.");
+		if (!auth) throw new EngineError("AUTH", "Not signed in to GitHub: sign in from Settings › Connectors › GitHub.");
 		const res = await fetch(`${this.api}${path}`, {
 			method: init.method ?? "GET",
 			headers: { Authorization: `Bearer ${auth.token}`, Accept: init.accept ?? (init.text ? "application/vnd.github.v3.raw" : "application/vnd.github+json"), "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Piopio", ...(init.body ? { "Content-Type": "application/json" } : {}) },
@@ -127,7 +160,73 @@ export class GitHub {
 	}
 
 	async signOut(): Promise<void> {
+		this.cancelSignIn();
 		await this.secrets.delete(SECRET_GITHUB);
+	}
+
+	/**
+	 * Sign in with GitHub by device code (OAuth device flow, docs/spec/05-build G4): GitHub gives a code, you enter it
+	 * on github.com/login/device, and the token it returns is kept in the Keychain like a pasted one. Its steps go to
+	 * `emit` with the returned `loginId`. One at a time: starting again cancels the last.
+	 */
+	signIn(): string {
+		this.cancelSignIn();
+		const loginId = randomUUID();
+		const abort = new AbortController();
+		this.login = { id: loginId, abort };
+		const emit = (event: ProviderAuthEvent) => {
+			if (!abort.signal.aborted) this.options.emit?.(loginId, event);
+		};
+		void this.deviceFlow(emit, abort.signal)
+			.then(() => emit({ type: "done" }))
+			.catch((error: Error) => emit({ type: "failed", message: error.message }))
+			.finally(() => {
+				if (this.login?.id === loginId) this.login = undefined;
+			});
+		return loginId;
+	}
+
+	/** Stops a sign-in by device code (any, or the one with this id). */
+	cancelSignIn(loginId?: string): void {
+		if (!this.login || (loginId && this.login.id !== loginId)) return;
+		this.login.abort.abort();
+		this.login = undefined;
+	}
+
+	private login?: { id: string; abort: AbortController };
+
+	private async deviceFlow(emit: (event: ProviderAuthEvent) => void, signal: AbortSignal): Promise<void> {
+		const web = (this.options.web ?? "https://github.com").replace(/\/$/, "");
+		const clientId = this.options.clientId ?? GITHUB_CLIENT_ID;
+		const post = async (path: string, form: Record<string, string>) => {
+			const res = await fetch(`${web}${path}`, { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Piopio" }, body: new URLSearchParams(form).toString(), signal });
+			if (!res.ok) throw new EngineError("AUTH", `GitHub said ${res.status} when signing in.`);
+			return (await res.json()) as Record<string, unknown>;
+		};
+		const code = await post("/login/device/code", { client_id: clientId, scope: GITHUB_SCOPES });
+		if (typeof code.device_code !== "string" || typeof code.user_code !== "string") throw new EngineError("AUTH", deviceError(String(code.error ?? "")));
+		const expiresIn = typeof code.expires_in === "number" ? code.expires_in : 900;
+		emit({ type: "device_code", userCode: code.user_code, verificationUri: typeof code.verification_uri === "string" ? code.verification_uri : `${web}/login/device`, expiresInSeconds: expiresIn });
+		const pollMs = this.options.pollMs ?? 1000;
+		let interval = typeof code.interval === "number" ? code.interval : 5;
+		const end = Date.now() + expiresIn * 1000;
+		while (Date.now() < end) {
+			await sleep(interval * pollMs, signal);
+			const answer = await post("/login/oauth/access_token", { client_id: clientId, device_code: code.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" });
+			if (typeof answer.access_token === "string") {
+				emit({ type: "progress", message: "Signed in on GitHub. Checking the account…" });
+				await this.setToken(answer.access_token);
+				return;
+			}
+			if (answer.error === "authorization_pending") continue;
+			// GitHub asks for a longer wait, and says how long; else five more seconds.
+			if (answer.error === "slow_down") {
+				interval = typeof answer.interval === "number" ? answer.interval : interval + 5;
+				continue;
+			}
+			throw new EngineError("AUTH", deviceError(String(answer.error ?? "")));
+		}
+		throw new EngineError("AUTH", deviceError("expired_token"));
 	}
 
 	/**
