@@ -13,7 +13,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds and on a Developer ID build (2026-11-29: the signed helper read the real key) | [3](#3-signing-development-builds), [9](#9-releases) |
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
-| Microsoft OAuth app (Outlook) | **Registered** (2026-12-09); its client ID is built in. A real Outlook sign-in not tried yet | [8](#8-microsoft-oauth-app) |
+| Microsoft OAuth app (Outlook) | **Registered** (2026-12-09); its client ID is built in. **Tested** 2026-12-10 with a real Outlook.com account | [8](#8-microsoft-oauth-app) |
 | GitHub OAuth app (sign in by device code) | **Registered** (2026-12-09), device flow on; the client ID is in `github.ts` | [13](#13-github-oauth-app) |
 | Developer ID signing | **Done** (2026-11-29): certificate, both App IDs and both profiles; a test release signed and verified | [9](#9-releases) |
 | Notarization | **Not set** (`piopio-notary` profile not stored yet) | [9](#9-releases) |
