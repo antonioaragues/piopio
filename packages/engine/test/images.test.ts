@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { generateImages } from "@earendil-works/pi-ai/api/openrouter-images";
+import { generateImages } from "@earendil-works/pi-ai/api/openrouter-chat-images";
 import { DEFAULT_IMAGE_MODEL, imageModel, imageName, makeImages, readFrom, shortName } from "../src/images.js";
 import { durableImagesExtension, imagesExtension } from "../src/tools/images-tool.js";
 import { TelegramBot } from "@piopio/runtime";
@@ -11,7 +11,7 @@ import { TelegramBot } from "@piopio/runtime";
 // API (the code the app runs), with OpenRouter itself stubbed at fetch.
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d5a6b70000000049454e44ae426082", "hex");
-const OPENROUTER = { api: "openrouter-images", baseUrl: "https://openrouter.ai/api/v1", output: ["image", "text"] };
+const OPENROUTER = { api: "openrouter-chat-images", baseUrl: "https://openrouter.ai/api/v1", output: ["image", "text"] };
 const NANO = { ...OPENROUTER, provider: "openrouter", id: "google/gemini-3.1-flash-image", name: "Google: Nano Banana 2 (Gemini 3.1 Flash Image)", input: ["image", "text"], cost: { input: 0.5, output: 3, cacheRead: 0, cacheWrite: 0 } };
 const FLUX = { ...OPENROUTER, provider: "openrouter", id: "black-forest-labs/flux.2-pro", name: "Black Forest Labs: FLUX.2 Pro", input: ["text"], output: ["image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 

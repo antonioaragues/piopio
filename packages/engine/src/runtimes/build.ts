@@ -204,7 +204,8 @@ export class BuildRuntime implements Runtime {
 		const modelRuntime = await o.hub.buildRuntime();
 		const model = modelRuntime.getModel(o.model.provider, o.model.id);
 		if (!model) throw new EngineError("INVALID", `Unknown model ${o.model.provider}/${o.model.id}`);
-		const sessionManager = o.sessionFile ? SessionManager.open(o.sessionFile) : SessionManager.create(o.cwd, o.piSessionDir);
+		// pi ≥1.8 puts what an opened session creates in the cwd's default folder unless told otherwise: keep it beside the file.
+		const sessionManager = o.sessionFile ? SessionManager.open(o.sessionFile, dirname(o.sessionFile)) : SessionManager.create(o.cwd, o.piSessionDir);
 		// Piopio's extensions (approvals, notify) join the user's and the project's, discovered as in the CLI.
 		const broker = new PromptBroker();
 		// Commands the agent leaves running (05-build §9 TM4).
@@ -800,7 +801,7 @@ export class BuildRuntime implements Runtime {
 		const leaf = at > 0 ? branch[at - 1] : at === 0 ? undefined : branch[branch.length - 1];
 		if (!leaf) throw new EngineError("INVALID", "There's nothing in this conversation to copy yet.");
 		// The active branch alone, next to this file (as Branch does), then moved to the new folder with pi's own fork.
-		const cut = SessionManager.open(file).createBranchedSession(leaf.id);
+		const cut = SessionManager.open(file, dirname(file)).createBranchedSession(leaf.id);
 		if (!cut) throw new EngineError("INVALID", "Couldn't copy the conversation.");
 		try {
 			const copy = SessionManager.forkFrom(cut, cwd, sessionDir).getSessionFile();
@@ -1176,7 +1177,7 @@ export class BuildRuntime implements Runtime {
 		const file = this.session.sessionFile;
 		if (!leaf || !file) throw new EngineError("INVALID", "This session isn't saved yet.");
 		// A second manager on the same file, so the open session keeps writing to its own.
-		const path = SessionManager.open(file).createBranchedSession(leaf.id);
+		const path = SessionManager.open(file, dirname(file)).createBranchedSession(leaf.id);
 		if (!path) throw new EngineError("INVALID", "Couldn't create the new session.");
 		return path;
 	}

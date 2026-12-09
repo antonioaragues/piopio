@@ -121,7 +121,7 @@ make_image({
 - **The model:** Settings › Models › Images (`models.images` in the settings: a model or `"off"`); unset, Nano Banana
   2 (`google/gemini-3.1-flash-image`) when its provider is connected. With none, or Off, the tool answers why, and
   where to change it (§1.5 asked for the tool not to be offered: it's offered and says so instead, one rule fewer).
-- **What IG0 settled from pi's code** (`pi-ai api/openrouter-images.js`):
+- **What IG0 settled from pi's code** (`pi-ai api/openrouter-chat-images.js`; named `openrouter-images` before pi 1.8.0, which gave that name to OpenRouter's `POST /images`):
   - **Aspect:** pi's `aspectRatio` option (since pi 1.7.0; before it, Piopio added `image_config` in `onPayload`).
   - **Price:** since pi 1.7.0, pi uses what OpenRouter billed when the answer says (`cost.totalFromProvider`, with
     the upstream cost on the user's own key), else prices from tokens (image tokens at the image rate). Models sold

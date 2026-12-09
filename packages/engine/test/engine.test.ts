@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -252,8 +252,12 @@ describe("thread branches", () => {
 		await ask(a, ref, sub, "two");
 		const s = await settle(a, ref);
 		const firstAnswer = s.items.find((i) => i.kind === "assistant")!;
+		const chatFiles = () => (readdirSync(enginePaths(a.home).chatsDir, { recursive: true }) as string[]).filter((f) => f.endsWith(".jsonl"));
+		const before = chatFiles().length;
 		const { ref: copy } = await a.client.call("sessions.fork", { ref, itemId: firstAnswer.id });
 		expect(copy.id).not.toBe(ref.id);
+		// The branch lands beside the chat it came from, not in pi's default folder for the cwd (pi ≥1.8 moved that default).
+		expect(chatFiles().length).toBe(before + 1);
 		const forked: Snapshot = await a.client.call("sessions.open", { ref: copy });
 		expect(texts2(forked)).toEqual(["> one", "Echo: one"]);
 		expect(texts2(await settle(a, ref))).toEqual(["> one", "Echo: one", "> two", "Echo: two"]);
