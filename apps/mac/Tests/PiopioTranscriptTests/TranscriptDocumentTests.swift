@@ -309,3 +309,53 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     doc.textView.setSelectedRange(NSRange(location: 3, length: 0))
     #expect(painted() == 0)
 }
+
+/// A card's buttons are action links in the text, and a text view ignores the click that brings its window forward:
+/// with Piopio behind another app, Allow did nothing the first time (2026-12-10). On an action link the first click
+/// counts, as it does on a button; on plain text it only activates the window.
+@MainActor @Test func aCardsButtonsTakeTheClickThatActivatesTheWindow() async {
+    let card = TimelineItem.approval(ApprovalItem(id: "approval:a1", at: "", approvalId: "a1", tool: "mail_draft", title: "Save a draft to sam@example.com: “Hi”", args: .object([:]), status: .pending, expiresAt: "", always: "Always allow drafts", source: .connector))
+    let doc = await loaded([user("1", "Draft a note to Sam"), card])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = doc.scrollView
+    doc.scrollView.frame = window.contentView!.bounds
+    doc.layoutColumn(force: true)
+    let view = doc.textView as! TranscriptTextView
+    view.textLayoutManager!.ensureLayout(for: view.textLayoutManager!.documentRange)
+
+    /// The middle of a run of text in the window, from its range in the document.
+    func point(of range: NSRange) -> NSPoint? {
+        let layout = view.textLayoutManager!, content = layout.textContentManager!
+        guard let start = content.location(content.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: range.length), let r = NSTextRange(location: start, end: end) else { return nil }
+        var rect: CGRect?
+        layout.enumerateTextSegments(in: r, type: .standard, options: []) { _, frame, _, _ in rect = rect.map { $0.union(frame) } ?? frame; return true }
+        guard let rect else { return nil }
+        return view.convert(NSPoint(x: rect.midX + view.textContainerOrigin.x, y: rect.midY + view.textContainerOrigin.y), to: nil)
+    }
+    func firstClick(at p: NSPoint) -> Bool {
+        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: p, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        return view.acceptsFirstMouse(for: event)
+    }
+
+    var buttons: [(String, NSPoint)] = []
+    let storage = view.textStorage!
+    storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+        guard let url = value as? URL, TranscriptAction(url: url) != nil, let p = point(of: range) else { return }
+        buttons.append(((storage.string as NSString).substring(with: range).trimmingCharacters(in: .whitespaces), p))
+    }
+    #expect(buttons.map(\.0).contains("Deny"))
+    #expect(buttons.map(\.0).contains("Allow, don't ask again"))
+    #expect(buttons.contains { $0.0.contains("Allow") && !$0.0.contains("ask") })
+    for (title, p) in buttons {
+        #expect(firstClick(at: p), "\(title) takes the first click")
+        let action = view.actionLink(at: view.convert(p, from: nil))
+        switch title {
+        case "Deny": #expect(action == .decideApproval(approvalId: "a1", approve: false))
+        case "Allow, don't ask again": #expect(action == .allowAlways(approvalId: "a1"))
+        default: #expect(action == .decideApproval(approvalId: "a1", approve: true), "\(title)")
+        }
+    }
+    let message = (storage.string as NSString).range(of: "Draft a note to Sam")
+    #expect(!firstClick(at: point(of: message)!), "plain text only activates the window")
+}

@@ -586,6 +586,33 @@ final class TranscriptTextView: NSTextView {
         return true
     }
 
+    /// A card's buttons (Allow, Deny, Undo…) are Piopio's action links in this text, and a text view ignores the click
+    /// that brings its window forward: with Piopio behind another app, Allow did nothing the first time (2026-12-10).
+    /// A button takes that click, so on an action link this view does too; anywhere else the click only activates the
+    /// window, as before.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        if let event, actionLink(at: convert(event.locationInWindow, from: nil)) != nil { return true }
+        return super.acceptsFirstMouse(for: event)
+    }
+
+    /// The Piopio action under this point (in this view's coordinates), if there's one.
+    func actionLink(at point: NSPoint) -> TranscriptAction? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager, let storage = textStorage else { return nil }
+        let p = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        guard let fragment = layout.textLayoutFragment(for: p) else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        let local = CGPoint(x: p.x - frame.minX, y: p.y - frame.minY)
+        guard let line = fragment.textLineFragments.first(where: { $0.typographicBounds.contains(local) }) else { return nil }
+        let inLine = CGPoint(x: local.x - line.typographicBounds.minX, y: local.y - line.typographicBounds.minY)
+        let index = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location) + line.characterIndex(for: inLine)
+        // characterIndex(for:) gives the nearest edge between characters: the link may be the one before it.
+        for i in [index, index - 1] where i >= 0 && i < storage.length {
+            let link = storage.attribute(.link, at: i, effectiveRange: nil)
+            if let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:)), let action = TranscriptAction(url: url) { return action }
+        }
+        return nil
+    }
+
     override func mouseMoved(with event: NSEvent) {
         if !arrowIfNeeded(event) { super.mouseMoved(with: event) }
     }
