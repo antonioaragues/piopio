@@ -259,6 +259,22 @@ test("hand-off (SD4): a message you queue mid-turn is quoted to the model; the w
 	expect(kid.filter((i) => i.kind === "user").at(-1)!.text).toContain("What's left:\nFinish a.txt");
 }, 60_000);
 
+test("hand-off (SD4): the background commands still running in this conversation are named in the brief, as staying here", async () => {
+	const client = await start();
+	const dir = repo();
+	const parent = await conversation(client, dir);
+	const server = `call: bash | ${JSON.stringify({ command: "sleep 30", background: true, description: "The dev server" })}`;
+	await client.call("sessions.submit", { ref: parent, input: { text: `Build feature B.\n${server}\n$ sleep 2\n${handoff({ title: "Feature B", remaining: "Finish b.txt" })}` } });
+	await until(() => all(client, parent), (xs) => xs.some((i) => i.tool === "bash" && i.status === "running" && !i.output?.includes("background")));
+	await client.call("sessions.submit", { ref: parent, input: { text: "Now look at the logo." } });
+	const child = await until(() => sessions(client), (s) => s.some((x) => x.side?.state === "done")).then((s) => s.find((x) => x.side)!);
+	const brief = (await all(client, child.ref)).filter((i) => i.kind === "user").at(-1)!.text!;
+	expect(brief).toContain("What's left:\nFinish b.txt");
+	expect(brief).toContain("Still running in “");
+	expect(brief).toContain("- The dev server: `sleep 30`");
+	await client.call("sessions.abort", { ref: parent }).catch(() => {});
+}, 60_000);
+
 test("hand-off (SD4) in a worktree: the work in progress is committed and the side conversation's worktree starts there, merging to the same base", async () => {
 	const client = await start();
 	const dir = repo();

@@ -482,8 +482,9 @@ works can lead to a hand-off, not only a steered one (⌥↩).
 - **Not yet:**
   - The replay set (§12) has no mid-turn cases: how often a real model hands off, and wrongly, isn't measured. The
     owner's own mid-task messages are the cases to add.
-  - Background commands the parent started (05 §9 TM4) stay with the parent; the side conversation isn't told about
-    them.
+  - Background commands the parent started (05 §9 TM4) stay with the parent. *Since 2026-12-10* the brief names the
+    ones still running (description, command, addresses) as staying there, so the side conversation neither waits on
+    output it can't read nor starts a second server on a taken port; it still can't read or stop them.
   - The parent's worktree keeps the work-in-progress commit on its own branch, so merging both brings it once (it's
     the same commit). Nothing takes it back off the parent's branch.
 

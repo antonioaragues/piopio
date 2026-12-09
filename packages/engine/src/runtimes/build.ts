@@ -1206,6 +1206,11 @@ export class BuildRuntime implements Runtime {
 		};
 	}
 
+	/** The background commands still running (a hand-off says so to the side conversation, docs/spec/24 SD4). */
+	runningProcesses(): BackgroundProcess[] {
+		return this.processes?.list().filter((p) => p.status === "running") ?? [];
+	}
+
 	/** Ports this session's background commands serve on (the project preview, docs/spec/22 §6). */
 	previewPorts(): Promise<number[]> {
 		return this.processes?.ports() ?? Promise.resolve([]);

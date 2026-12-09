@@ -321,7 +321,13 @@ export class Children {
 			}
 			startAt = (await runGit(parent.cwd, ["rev-parse", "HEAD"])).trim();
 		}
-		const brief = `Carry on with “${title}”. It was handed off to you from “${parent.title}” when the user brought up something else there; that conversation answers it, so leave it alone here.\n\nWhat's left:\n${remaining}`;
+		// Its background commands stay with it (05 §9 TM4): say which, so the side conversation neither waits on output it
+		// can't read nor starts a second dev server on a port that's taken.
+		const running = inner instanceof BuildRuntime ? inner.runningProcesses() : [];
+		const theirs = running.length
+			? `\n\nStill running in “${parent.title}”, and staying there (you can't read or stop them; start your own if you need one):\n${running.map((p) => `- ${p.description ? `${p.description}: ` : ""}\`${p.command}\`${p.urls.length ? ` at ${p.urls.join(", ")}` : ""}`).join("\n")}`
+			: "";
+		const brief = `Carry on with “${title}”. It was handed off to you from “${parent.title}” when the user brought up something else there; that conversation answers it, so leave it alone here.\n\nWhat's left:\n${remaining}${theirs}`;
 		const child = await this.startSide(parentRef, { title, brief, workOn: startAt ? "worktree" : "here", context: "copy" }, "handoff", callId, { before: callId, ...(startAt ? { startAt } : {}) });
 		const where = child.worktree ? ` on ${child.worktree.branch}${startAt ? `, from the work in progress committed at ${startAt.slice(0, 7)}` : ""}` : " in this folder";
 		const next = queued.length ? "End your turn now with one short line; the user's message comes to you next." : "Now answer the user's latest message.";
