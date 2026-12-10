@@ -12,7 +12,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Dev builds signed with your team (no Keychain prompts) | Done (`Signing.local.xcconfig`) | [3](#3-signing-development-builds) |
 | Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds and on a Developer ID build (2026-11-29: the signed helper read the real key) | [3](#3-signing-development-builds), [9](#9-releases) |
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
-| Google agent client (Gmail and Drive over Google's MCP servers) | **To create**: a second client marked for AI agents | [7.7](#77-the-agent-client-gmail-and-drive-through-googles-mcp-servers) |
+| Google agent client (Gmail and Drive over Google's MCP servers) | **Created** 2026-12-10, its Client ID built in; the secret in the release Keychain item (`google-agent-client-secret`); a real sign-in not tried yet | [7.7](#77-the-agent-client-gmail-and-drive-through-googles-mcp-servers) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
 | Microsoft OAuth app (Outlook) | **Registered** (2026-12-09); its client ID is built in. **Tested** 2026-12-10 with a real Outlook.com account | [8](#8-microsoft-oauth-app) |
 | GitHub OAuth app (sign in by device code) | **Registered** (2026-12-09), device flow on; the client ID is in `github.ts` | [13](#13-github-oauth-app) |
@@ -229,9 +229,12 @@ deadline was 2026-11-12). So it's a **second client** in the same project, apart
 4. Copy the **Client ID** and the **secret**.
 5. **Try it:** Settings › Connectors › Gmail › Developer setup… Paste both, then Connect. Do the same for Google
    Drive with the same client. Your account must be a test user (Audience).
-6. **Built in:** the Client ID goes into `BUILT_IN_CLIENTS` for `gmail` and `google-drive` (`connectors/hub.ts`). The
-   secret goes in the release Keychain item like Calendar's (7.6), as `google-agent-client-secret`, for release builds.
-   Until then, Developer setup holds yours.
+6. **Built in (done 2026-12-10):** the Client ID is `GOOGLE_AGENT` in `connectors/hub.ts`, for `gmail` and
+   `google-drive`. For release builds, store the secret once; `scripts/bundle-engine.sh` puts it in the engine bundle:
+   ```bash
+   security add-generic-password -s "Piopio release" -a google-agent-client-secret -w
+   ```
+   A Debug build runs the engine unbundled, without the secret: there, paste the Client ID and the secret in Developer setup.
 
 A failed sign-in that says the token is invalid usually means step 3's checkbox is off. A 403 from a tool means step
 1's MCP API isn't enabled.

@@ -40,18 +40,30 @@ type State = {
 /** An MCP app's account as conversations use it: its tools and how to call them. */
 export type McpUse = { account: Account; def: McpConnector; tools: McpToolInfo[]; call: McpCall };
 
-/** Google's client secret, put in by the release bundle (scripts/bundle-engine.sh) and kept out of git. */
+/** Google's client secrets, put in by the release bundle (scripts/bundle-engine.sh) and kept out of git. */
 declare const PIOPIO_GOOGLE_CLIENT_SECRET: string | undefined;
+declare const PIOPIO_GOOGLE_AGENT_CLIENT_SECRET: string | undefined;
 const GOOGLE_CLIENT_SECRET = typeof PIOPIO_GOOGLE_CLIENT_SECRET === "string" && PIOPIO_GOOGLE_CLIENT_SECRET ? PIOPIO_GOOGLE_CLIENT_SECRET : undefined;
+const GOOGLE_AGENT_CLIENT_SECRET = typeof PIOPIO_GOOGLE_AGENT_CLIENT_SECRET === "string" && PIOPIO_GOOGLE_AGENT_CLIENT_SECRET ? PIOPIO_GOOGLE_AGENT_CLIENT_SECRET : undefined;
+
+/**
+ * Piopio's Google client marked "for an AI-powered agent", which Google's MCP servers require (setup.md §7.7, created
+ * 2026-12-10): Gmail and Google Drive share it. A desktop client, so its secret isn't confidential, but it stays out of
+ * git like Calendar's.
+ */
+const GOOGLE_AGENT = { id: "340136059233-f1i7ma0711ittveqtou7fm5v5hnicnfc.apps.googleusercontent.com", ...(GOOGLE_AGENT_CLIENT_SECRET ? { secret: GOOGLE_AGENT_CLIENT_SECRET } : {}) };
 
 /**
  * OAuth clients Piopio ships with (docs/spec/12 §2). Google's is a "Desktop app" client, which still needs its secret
  * at the token step: release builds carry it, and a dev build without it takes yours from Developer setup.
- * Microsoft's (Outlook, registered 2026-12-09, docs/setup.md §8) is a public client with PKCE and no secret.
+ * Microsoft's (Outlook, registered 2026-12-09, docs/setup.md §8) is a public client with PKCE and no secret. Gmail and
+ * Google Drive use Google's agent client (GOOGLE_AGENT).
  */
 const BUILT_IN_CLIENTS: Record<string, { id: string; secret?: string }> = {
 	"google-calendar": { id: "340136059233-fo92kn03aag7ta03bu60otbi5sc7r0he.apps.googleusercontent.com", ...(GOOGLE_CLIENT_SECRET ? { secret: GOOGLE_CLIENT_SECRET } : {}) },
 	outlook: { id: "47e8aeb1-b4f6-4373-95d7-912abddc47b6" },
+	gmail: GOOGLE_AGENT,
+	"google-drive": GOOGLE_AGENT,
 };
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
