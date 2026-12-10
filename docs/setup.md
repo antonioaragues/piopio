@@ -176,7 +176,9 @@ Lets anyone connect Google Calendar without a Google Cloud project of their own 
 ### 7.3 Testing mode limits
 
 - Only test users can sign in (up to 100), and they see the "unverified app" warning.
-- **Sign-ins expire after 7 days.** Connectors then show Reconnect.
+- **Sign-ins expire after 7 days**, for Calendar's client and the agent client (Gmail, Drive) alike. Connectors then
+  show Reconnect, with Google's reason ("Token has been expired or revoked."). Reconnecting works at once since
+  2026-12-11; before, the engine kept the ended tokens in memory and asked again in a loop until it restarted.
 
 ### 7.4 Google's review (pending)
 

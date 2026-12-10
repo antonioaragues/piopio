@@ -2620,6 +2620,8 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		const { createServer } = await import("node:http");
 		const calls: Call[] = [];
 		let tokens = 0;
+		/** Access tokens the fake now refuses, and whether it refuses refreshes (Google's Testing mode after 7 days). */
+		const ended = { revoked: new Set<string>(), refuseRefresh: false };
 		const day = new Date();
 		day.setHours(0, 0, 0, 0);
 		const at = (h: number) => new Date(day.getTime() + 86_400_000 + h * 3_600_000).toISOString();
@@ -2636,8 +2638,11 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 					back.searchParams.set("state", url.searchParams.get("state")!);
 					return void res.writeHead(302, { location: back.toString() }).end();
 				}
-				if (url.pathname.endsWith("/token")) return send(200, { access_token: `tok${++tokens}`, refresh_token: "refresh-1", expires_in: 3600 });
-				if (req.headers.authorization?.startsWith("Bearer tok") !== true) return send(401, { error: "no token" });
+				if (url.pathname.endsWith("/token")) {
+					if (ended.refuseRefresh && new URLSearchParams(body).get("grant_type") === "refresh_token") return send(400, { error: "invalid_grant", error_description: "Token has been expired or revoked." });
+					return send(200, { access_token: `tok${++tokens}`, refresh_token: "refresh-1", expires_in: 3600 });
+				}
+				if (req.headers.authorization?.startsWith("Bearer tok") !== true || ended.revoked.has(req.headers.authorization.slice(7))) return send(401, { error: "no token" });
 				// Google
 				if (url.pathname === "/g/oauth2/v3/userinfo") return send(200, { sub: "g123", email: "me@gmail.com" });
 				if (url.pathname === "/g/calendar/v3/users/me/calendarList") return send(200, { items: [{ id: "primary", summary: "me@gmail.com", primary: true }] });
@@ -2657,6 +2662,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		return {
 			calls,
 			at,
+			ended,
 			endpoints: {
 				"google-calendar": { authorizeUrl: `${base}/g/authorize`, tokenUrl: `${base}/g/token`, apiBase: `${base}/g` },
 				outlook: { authorizeUrl: `${base}/m/authorize`, tokenUrl: `${base}/m/token`, apiBase: `${base}/m` },
@@ -2690,6 +2696,27 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		await a.client.call("connectors.configure", { connector: "outlook", clientId: "m-client" });
 		return { a, apps };
 	}
+
+	test("signing in again replaces the tokens the engine holds, so an ended sign-in doesn't loop (2026-12-11)", async () => {
+		const { a, apps } = await withApps();
+		expect(await connect(a, "google-calendar")).toEqual({ type: "done" });
+		const hub = a.engine.connectors;
+		const account = hub.accounts("google-calendar")[0]!;
+		const read = () => hub.authorized(account)("/calendar/v3/users/me/calendarList");
+		expect((await read()).status).toBe(200);
+		// Google's Testing mode ends the refresh token after 7 days: the access token and its refresh are both refused,
+		// and the reason reaches the user.
+		apps.ended.revoked.add("tok1");
+		apps.ended.refuseRefresh = true;
+		await expect(read()).rejects.toThrow("Google Calendar (me@gmail.com) needs you to sign in again (Google Calendar said: Token has been expired or revoked.)");
+		// Signing in again works at once: the engine drops the tokens it held, instead of refusing again and again.
+		expect(await connect(a, "google-calendar")).toEqual({ type: "done" });
+		const after = await read();
+		expect(after.status).toBe(200);
+		expect(apps.calls.filter((c) => c.path.endsWith("/calendarList")).length).toBeGreaterThanOrEqual(3);
+		expect(hub.problem(account.id)).toBeUndefined();
+		apps.close();
+	}, 30_000);
 
 	test("signing in stores the account and its tokens in the Keychain; both calendars are read in one call", async () => {
 		const { a, apps } = await withApps();

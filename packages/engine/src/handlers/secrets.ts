@@ -12,6 +12,7 @@ export function secretsHandlers(engine: Engine): Handlers<"secrets"> {
 		"secrets.changed": async (params, _call) => {
 			const p = params as Params<"secrets.changed">;
 			await engine.hub.forgetSecret(p.name);
+			engine.connectors.forgetSecret(p.name);
 			await engine.hub.connected();
 			for (const c of engine.authed) c.notify("providers.changed", {});
 			return {};

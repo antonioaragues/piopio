@@ -325,6 +325,9 @@ export class ConnectorHub {
 			const who = await def.identify(fetchFor);
 			const account: Account = { id: `${def.id}:${who.id}`, connector: def.id, label: who.label, addedAt: new Date().toISOString() };
 			await this.secrets.set(this.secretName(account.id), JSON.stringify(tokens));
+			// The new tokens replace any the engine holds for this account: with the old ones cached, every request used
+			// the expired token, its refresh was refused, and it asked to sign in again, in a loop (2026-12-11).
+			this.apiTokens.set(account.id, tokens);
 			this.state.accounts = [...this.state.accounts.filter((a) => a.id !== account.id), account];
 			this.problems.delete(account.id);
 			current = tokens;
@@ -334,10 +337,16 @@ export class ConnectorHub {
 		}
 	}
 
+	/** A secret changed outside the engine (the app's Keychain): an account's tokens are read from it again. */
+	forgetSecret(name: string): void {
+		for (const account of this.state.accounts) if (this.secretName(account.id) === name) this.apiTokens.delete(account.id);
+	}
+
 	async disconnect(accountId: string): Promise<void> {
 		await this.mcp.get(accountId)?.close();
 		this.mcp.delete(accountId);
 		await this.secrets.delete(this.secretName(accountId));
+		this.apiTokens.delete(accountId);
 		this.state.accounts = this.state.accounts.filter((a) => a.id !== accountId);
 		if (this.state.calendars) delete this.state.calendars[accountId];
 		this.problems.delete(accountId);
@@ -354,7 +363,7 @@ export class ConnectorHub {
 	private async token(def: ApiConnector, form: Record<string, string>): Promise<Tokens> {
 		const response = await this.fetchImpl(def.oauth.tokenUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form), signal: AbortSignal.timeout(20_000) });
 		const body = (await response.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
-		if (!response.ok || !body.access_token) throw new TokenRefused(`${def.name} didn't complete the sign-in: ${body.error_description ?? body.error ?? response.status}`, response.status);
+		if (!response.ok || !body.access_token) throw new TokenRefused(`${def.name} didn't complete the sign-in: ${body.error_description ?? body.error ?? response.status}`, response.status, body.error_description ?? body.error);
 		return { access: body.access_token, ...(body.refresh_token ? { refresh: body.refresh_token } : {}), expires: Date.now() + (body.expires_in ?? 3600) * 1000 };
 	}
 
@@ -394,7 +403,8 @@ export class ConnectorHub {
 			} catch (error) {
 				// Only the provider refusing the refresh token means signing in again. No network (just after a wake), a
 				// timeout or its server failing is for later: the account is still connected.
-				if (error instanceof TokenRefused && error.status >= 400 && error.status < 500) throw new NeedsSignIn(`${def.name} (${account.label}) needs you to sign in again.`);
+				// Say why: "Token has been expired or revoked." is Google's Testing mode ending refresh tokens after 7 days.
+				if (error instanceof TokenRefused && error.status >= 400 && error.status < 500) throw new NeedsSignIn(`${def.name} (${account.label}) needs you to sign in again${error.reason ? ` (${def.name} said: ${error.reason})` : ""}.`);
 				throw new Error(`${def.name} couldn't renew its sign-in just now (${(error as Error).message}). Try again in a moment.`);
 			}
 		};
@@ -563,6 +573,8 @@ class TokenRefused extends Error {
 	constructor(
 		message: string,
 		readonly status: number,
+		/** The provider's own words ("Token has been expired or revoked."). */
+		readonly reason?: string,
 	) {
 		super(message);
 	}
