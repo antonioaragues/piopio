@@ -150,7 +150,7 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
   - **A "send" group for MCP apps** that have tools going out in the user's name: Gmail's send, reply and forward,
     Drive's access requests. They ask, or are off, never run on their own.
   - Needs a second client marked for AI agents (setup.md §7.7). Until it's built in, Developer setup holds yours.
-    Tested against a fake Google only; not against Google's servers yet.
+    **Gmail tested 2026-12-11** with the user's real account through Google's server; Drive not tried yet.
   - **Not yet:** Calendar on its MCP server. Piopio's calendar tools and Apps read every calendar through one
     interface (C1), so it moves once the real `list_events` answers have been seen. Slack waits until after the
     launch (its server needs a published Slack app).

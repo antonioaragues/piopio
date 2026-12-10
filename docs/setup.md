@@ -12,7 +12,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Dev builds signed with your team (no Keychain prompts) | Done (`Signing.local.xcconfig`) | [3](#3-signing-development-builds) |
 | Background engine reads secrets with the app closed (`piopio-secrets`) | Done on team-signed dev builds and on a Developer ID build (2026-11-29: the signed helper read the real key) | [3](#3-signing-development-builds), [9](#9-releases) |
 | Google OAuth app | Registered, **in Testing**; tried with a real account | [7](#7-google-oauth-app) |
-| Google agent client (Gmail and Drive over Google's MCP servers) | **Created** 2026-12-10, its Client ID built in; the secret in the release Keychain item (`google-agent-client-secret`); a real sign-in not tried yet | [7.7](#77-the-agent-client-gmail-and-drive-through-googles-mcp-servers) |
+| Google agent client (Gmail and Drive over Google's MCP servers) | **Created** 2026-12-10, its Client ID built in; the secret stored in the release Keychain item (`google-agent-client-secret`). **Gmail tested** 2026-12-11 with a real account; Drive not yet | [7.7](#77-the-agent-client-gmail-and-drive-through-googles-mcp-servers) |
 | Google's review (so anyone can sign in) | **Pending**: needs a homepage and privacy policy on a verified domain | [7.4](#74-googles-review-pending) |
 | Microsoft OAuth app (Outlook) | **Registered** (2026-12-09); its client ID is built in. **Tested** 2026-12-10 with a real Outlook.com account | [8](#8-microsoft-oauth-app) |
 | GitHub OAuth app (sign in by device code) | **Registered** (2026-12-09), device flow on; the client ID is in `github.ts` | [13](#13-github-oauth-app) |
