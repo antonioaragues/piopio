@@ -154,24 +154,47 @@ export async function fetchPage(rawUrl: string, options: { allowPrivate: boolean
 	return { error: "Too many redirects." };
 }
 
-async function readCapped(response: Response, max: number): Promise<string> {
-	if (!response.body) return "";
+/** The body's first `max` bytes as text; the rest is never read. */
+export async function readCapped(response: Response, max: number): Promise<string> {
+	const { bytes } = await readBytes(response, max);
+	return new TextDecoder().decode(bytes);
+}
+
+/** The whole body as text, or undefined when it's over `max` bytes (reading stops there). */
+export async function readWithin(response: Response, max: number): Promise<string | undefined> {
+	const { bytes, over } = await readBytes(response, max);
+	return over ? undefined : new TextDecoder().decode(bytes);
+}
+
+async function readBytes(response: Response, max: number): Promise<{ bytes: Buffer; over: boolean }> {
+	if (!response.body) return { bytes: Buffer.alloc(0), over: false };
 	const reader = response.body.getReader();
 	const chunks: Uint8Array[] = [];
 	let total = 0;
-	while (total < max) {
+	let over = false;
+	for (;;) {
 		const { done, value } = await reader.read();
 		if (done) break;
 		chunks.push(value);
 		total += value.byteLength;
+		if (total > max) {
+			over = true;
+			break;
+		}
 	}
 	await reader.cancel().catch(() => undefined);
-	return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, max));
+	return { bytes: Buffer.concat(chunks).subarray(0, max), over };
+}
+
+/** Names that are this Mac or its network whatever DNS says (`localhost.` is `localhost`). */
+function localName(hostname: string): boolean {
+	const host = hostname.toLowerCase().replace(/\.$/, "");
+	return host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal");
 }
 
 export async function isPrivateHost(hostname: string): Promise<boolean> {
 	const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-	if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+	if (localName(host)) return true;
 	const addresses = isIP(host) ? [host] : await lookup(host, { all: true }).then((r) => r.map((a) => a.address)).catch(() => []);
 	return addresses.length === 0 || addresses.some(isPrivateAddress);
 }
@@ -195,13 +218,18 @@ export function isPrivateAddress(address: string): boolean {
 }
 
 
-/** Resolve once and pin the checked address to the actual connection, retaining hostname/TLS checks.
- * Redirects return to fetchPage and go through the same validation. No connection pool can reuse an
- * unchecked DNS result. Tests can inject fetchImpl; production always uses this transport.
+/**
+ * A request to a public address only: the name must not be a local one, and every address it resolves to must be
+ * public. Resolves once and pins the checked address to the actual connection, retaining hostname/TLS checks.
+ * Redirects are not followed: a caller that follows them (fetchPage) checks each hop the same way. No connection pool
+ * can reuse an unchecked DNS result. Every engine fetch of an address a model, a page or a client chose goes through
+ * this; tests can inject their own fetch instead.
  */
-const publicFetch: typeof fetch = async (input, init) => {
+export const publicFetch: typeof fetch = async (input, init) => {
 	const url = new URL(String(input));
+	if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Only http and https addresses.");
 	const host = url.hostname.replace(/^\[|\]$/g, "");
+	if (localName(host)) throw new Error("Refusing a local or private network address.");
 	const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
 	if (!addresses.length || addresses.some(a => isPrivateAddress(a.address))) throw new Error("Refusing a local or private network address.");
 	const address = addresses[0]!;

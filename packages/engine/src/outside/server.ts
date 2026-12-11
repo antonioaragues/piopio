@@ -20,6 +20,7 @@ import { CallToolRequestSchema, GetPromptRequestSchema, isInitializeRequest, Lis
 import type { OutsideAccess, OutsideScope } from "@piopio/protocol";
 import type { OutsideClient, OutsideStore, StoredGrant } from "./store.js";
 import { EngineError } from "../models.js";
+import { publicFetch, readWithin } from "../tools/web.js";
 import { agentAndMemoryTools, OutsideRefusal, readTools, type OutsideHost, type OutsideProject } from "./tools.js";
 import { WORK_TOOLS, workTools, type Attempts, type OutsideWorkHost } from "./work.js";
 
@@ -31,6 +32,11 @@ const CODE_MS = 60_000;
 const BAD_TOKENS_PER_MINUTE = 20;
 /** Tool calls a grant may make in a minute (41 §8). */
 export const CALLS_PER_MINUTE = 60;
+/** Sign-ins started (registrations and authorize pages) in a minute, and sign-ins waiting for an answer at once. */
+export const SIGN_INS_PER_MINUTE = 30;
+const MAX_PENDING = 20;
+/** A client ID metadata document, at most this big. */
+const MAX_CLIENT_DOCUMENT_BYTES = 100_000;
 
 export type Consent = (request: { client: string; redirect: string; requested: OutsideAccess; projects: { id: string; name: string }[]; agents?: { id: string; name: string }[] }) => Promise<{ decision: "allow" | "deny"; scope?: OutsideScope }>;
 
@@ -47,6 +53,7 @@ export class OutsideServer {
 	private readonly codes = new Map<string, Code>();
 	private readonly sessions = new Map<string, Session>();
 	private bad = { minute: 0, count: 0 };
+	private signIns = { minute: 0, count: 0 };
 	/** Each grant's latest attempt per conversation, and its calls this minute. */
 	private readonly attempts = new Map<string, Attempts>();
 	private readonly calls = new Map<string, { minute: number; count: number }>();
@@ -140,8 +147,11 @@ export class OutsideServer {
 		if (req.method === "OPTIONS") return void res.writeHead(204, cors()).end();
 		if (req.method === "GET" && path.startsWith("/.well-known/oauth-protected-resource")) return json(res, 200, this.resourceMetadata(), cors());
 		if (req.method === "GET" && (path.startsWith("/.well-known/oauth-authorization-server") || path.startsWith("/.well-known/openid-configuration"))) return json(res, 200, this.serverMetadata(), cors());
-		if (path === "/register" && req.method === "POST") return this.register(req, res);
-		if (path === "/authorize" && req.method === "GET") return this.authorize(url, res);
+		if ((path === "/register" && req.method === "POST") || (path === "/authorize" && req.method === "GET")) {
+			// Both store something (a client, a sign-in waiting for you) and the second may fetch a client's document.
+			if (!this.signInAllowed()) return void res.writeHead(429, { "retry-after": "60" }).end();
+			return path === "/register" ? this.register(req, res) : this.authorize(url, res);
+		}
 		if (path === "/authorize/wait" && req.method === "GET") return this.authorizeWait(url, res);
 		if (path === "/token" && req.method === "POST") return this.token(req, res);
 		if (path === "/mcp") return this.mcp(req, res);
@@ -187,17 +197,35 @@ export class OutsideServer {
 		});
 	}
 
-	/** A registered client, or one whose id is its metadata document's https URL (fetched and checked). */
+	/** One more sign-in started this minute, unless there were too many (or too many still wait for an answer). */
+	private signInAllowed(): boolean {
+		const now = Date.now();
+		for (const [id, p] of this.pending) if (p.expires < now) this.pending.delete(id);
+		for (const [code, c] of this.codes) if (c.expires < now) this.codes.delete(code);
+		const minute = Math.floor(now / 60_000);
+		if (this.signIns.minute !== minute) this.signIns = { minute, count: 0 };
+		if (this.signIns.count >= SIGN_INS_PER_MINUTE || this.pending.size >= MAX_PENDING) return false;
+		this.signIns.count++;
+		return true;
+	}
+
+	/**
+	 * A registered client, or one whose id is its metadata document's https URL (fetched and checked). The document is
+	 * fetched as web_fetch fetches: public addresses only, checked after DNS and pinned to the connection, no redirects,
+	 * and no more than its size limit read.
+	 */
 	private async clientFor(id: string): Promise<OutsideClient | undefined> {
 		const known = this.store.client(id);
 		if (known?.kind === "registered") return known;
 		if (!/^https:\/\/[^/]+\/./.test(id)) return undefined;
 		const host = new URL(id).hostname;
-		if (host === "localhost" || /^(127\.|10\.|192\.168\.|169\.254\.|\[)/.test(host)) return undefined;
 		try {
-			const response = await (this.options.fetch ?? fetch)(id, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(5000) });
-			const text = await response.text();
-			if (!response.ok || text.length > 100_000) return undefined;
+			const response = await (this.options.fetch ?? publicFetch)(id, { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(5000) });
+			const text = response.ok ? await readWithin(response, MAX_CLIENT_DOCUMENT_BYTES) : undefined;
+			if (text === undefined) {
+				await response.body?.cancel().catch(() => undefined);
+				return undefined;
+			}
 			const doc = JSON.parse(text) as { client_id?: unknown; client_name?: unknown; redirect_uris?: unknown };
 			const redirects = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.filter((u): u is string => typeof u === "string") : [];
 			if (doc.client_id !== id || !redirects.length || !redirects.every(redirectAllowed)) return undefined;

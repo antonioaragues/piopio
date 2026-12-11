@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { buildInput, sdkContent, sdkUser, sdkWithWords } from "../src/input.js";
 import { htmlToMarkdown } from "../src/tools/html.js";
-import { fetchPage, isPrivateHost, isPrivateAddress, parseSearchResponse } from "../src/tools/web.js";
+import { fetchPage, isPrivateHost, isPrivateAddress, parseSearchResponse, publicFetch, readCapped, readWithin } from "../src/tools/web.js";
 
 describe("htmlToMarkdown", () => {
 	test("keeps the main content as markdown and drops page chrome", () => {
@@ -95,4 +95,18 @@ test("canonical IPv4-mapped IPv6 cannot bypass local network protection", async 
 	expect(await isPrivateHost("does-not-exist.invalid")).toBe(true);
 	const redirect = (async () => new Response(null, { status: 302, headers: { location: "http://[::ffff:7f00:1]/" } })) as typeof fetch;
 	expect(await fetchPage("http://8.8.8.8/", { allowPrivate: false, fetchImpl: redirect })).toHaveProperty("error");
+});
+
+test("the public-only transport refuses local names and every private range before connecting", async () => {
+	for (const url of ["https://localhost./x", "https://app.localhost/x", "https://printer.local/x", "https://127.1/x", "https://0.0.0.0/x", "https://172.16.0.1/x", "https://100.64.0.1/x", "https://[::]/x", "https://[::ffff:127.0.0.1]/x", "file:///etc/passwd"]) {
+		await expect(publicFetch(url), url).rejects.toThrow();
+	}
+	expect(await isPrivateHost("localhost.")).toBe(true);
+});
+
+test("capped reads: the start of a long body, or nothing when it must fit whole", async () => {
+	const body = () => new Response("x".repeat(5000));
+	expect(await readCapped(body(), 100)).toBe("x".repeat(100));
+	expect(await readWithin(body(), 100)).toBeUndefined();
+	expect(await readWithin(body(), 5000)).toBe("x".repeat(5000));
 });
