@@ -15,7 +15,7 @@
 import type { ContainerRef } from "@piopio/protocol";
 import { outsideText } from "@piopio/pi-extensions";
 import type { GitHub, PrStatus } from "../github.js";
-import { git as runGit, status as gitStatus } from "../git.js";
+import { git as runGit, status as gitStatus, validBranch } from "../git.js";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { CatalogEntry } from "./catalog-entry.js";
@@ -63,6 +63,8 @@ export class PullRequests {
 		if (!head) throw new EngineError("INVALID", "Check out a branch first.");
 		let base = entry.worktree?.base;
 		if (!base) base = (await runGit(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).catch(() => "")).trim().replace(/^origin\//, "") || "main";
+		validBranch(head);
+		validBranch(base);
 		if (head === base) throw new EngineError("INVALID", `This conversation works on ${base} itself. Start it on a branch or in a worktree to open a pull request.`);
 		return { cwd, head, base };
 	}
@@ -97,9 +99,9 @@ export class PullRequests {
 	async draft(ref: ContainerRef): Promise<{ title: string; body: string; head: string; base: string }> {
 		const entry = this.host.entry(ref);
 		const { cwd, head, base } = await this.branches(entry);
-		const commits = (await runGit(cwd, ["log", "--format=- %s", `${base}..${head}`]).catch(() => "")).trim();
-		const stat = (await runGit(cwd, ["diff", "--stat", `${base}...${head}`]).catch(() => "")).trim();
-		const diff = (await runGit(cwd, ["diff", `${base}...${head}`]).catch(() => "")).slice(0, 20_000);
+		const commits = (await runGit(cwd, ["log", "--format=- %s", "--end-of-options", `${base}..${head}`]).catch(() => "")).trim();
+		const stat = (await runGit(cwd, ["diff", "--stat", "--end-of-options", `${base}...${head}`]).catch(() => "")).trim();
+		const diff = (await runGit(cwd, ["diff", "--end-of-options", `${base}...${head}`]).catch(() => "")).slice(0, 20_000);
 		const asked = [...(await this.host.runtime(ref)).snapshot().items].filter((i) => i.kind === "user").map((i) => (i.kind === "user" ? i.text : "")).slice(0, 3).join("\n\n").slice(0, 3000);
 		const reply = await this.host
 			.utility(
@@ -204,9 +206,9 @@ export class PullRequests {
 	private async pushFix(entry: CatalogEntry): Promise<void> {
 		if (!entry.pr || entry.pr.state !== "open") return;
 		const { cwd, head } = await this.branches(entry);
-		const ahead = Number((await runGit(cwd, ["rev-list", "--count", `origin/${head}..${head}`]).catch(() => "0")).trim()) || 0;
+		const ahead = Number((await runGit(cwd, ["rev-list", "--count", "--end-of-options", `origin/${head}..${head}`]).catch(() => "0")).trim()) || 0;
 		if (!ahead) return;
-		await this.gh().git(cwd, ["push", "--quiet", "origin", `${head}:${head}`]);
+		await this.gh().git(cwd, ["push", "--quiet", "--", "origin", `${head}:${head}`]);
 		this.host.notify(entry, `Pushed ${ahead} commit${ahead === 1 ? "" : "s"} to #${entry.pr.number}`);
 	}
 
