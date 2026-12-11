@@ -15,7 +15,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { credentialAt, credentialBelow, credentials, physical, projectControlAt, under, type PathContext } from "./paths.js";
+import { credentialAt, credentialBelow, credentials, physical, projectControlAt, under, unresolved, type PathContext } from "./paths.js";
 
 export type ApprovalMode = "read_only" | "ask" | "auto_edit" | "full_auto";
 export type RuleKind = "command" | "tool" | "path";
@@ -28,6 +28,10 @@ const WRITE_TOOLS = new Set(["edit", "write"]);
 /** Talking to the user is never something to approve. */
 const USER_TOOLS = new Set(["report_findings", "process_output", "process_stop", "process_list", "ask_user", "notify_user", "present_files", "show_visual", "update_goal", "create_task", "list_tasks", "message_task", "verdict", "schedule", "watch", "list_routines", "cancel_routine"]);
 /** Package runners and build tools: their rule keeps the subcommand ("pnpm vitest", "swift build"). */
+/** Programs that run whatever they're given: never an "always allow" of their own. */
+const SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "env", "xargs", "sudo", "su", "eval", "exec", "command", "builtin", "nohup", "time", "source", ".", "osascript", "open", "launchctl"]);
+/** Interpreters: allowed by script (`node build.js`), never by themselves (`node -e …`). */
+const INTERPRETERS = new Set(["node", "python", "python3", "ruby", "perl", "php", "lua", "deno", "bun", "bunx", "npx", "pnpx", "uv", "uvx", "swift", "java", "Rscript"]);
 const RUNNERS = new Set(["npm", "pnpm", "yarn", "npx", "bun", "bunx", "deno", "node", "cargo", "go", "swift", "make", "python", "python3", "uv", "pip", "git", "docker", "xcodebuild", "gradle", "mvn", "dotnet", "bundle", "rake"]);
 
 /** Tools that only read, whatever the session: allowed in Read only. */
@@ -38,18 +42,20 @@ const READ_ONLY_TOOLS = new Set(["browser_console", "browser_requests", "web_sea
 
 export function decide(mode: ApprovalMode, tool: string, input: Record<string, unknown>, cwd: string, rules: readonly Rule[], home = homedir(), readOnlyTool: (tool: string) => boolean = () => false): Decision {
 	if (USER_TOOLS.has(tool)) return { action: "allow" };
-	const logical = typeof input.path === "string" ? resolve(cwd, expandHome(input.path, home)) : undefined;
+	// As written (`..` kept), so `physical` follows each symlink before going up: `link/../x` is beside where link leads.
+	const raw = typeof input.path === "string" ? unresolved(cwd, expandHome(input.path, home)) : undefined;
+	const logical = raw && resolve(raw);
 	// Where the file really is: symlinks inside the project can point anywhere (a cloned repo can ship them).
-	const path = logical && physical(logical);
+	const path = raw && physical(raw);
 	const viaLink = Boolean(logical && path !== logical);
 	const context: PathContext = { home, cwd };
-	const credential = logical ? credentialAt(logical, context) : undefined;
+	const credential = raw ? credentialAt(raw, context) : undefined;
 	const secret = credential && `Touches ${credential.label}`;
 
 	if (READ_TOOLS.has(tool)) {
 		if (secret) return { action: "ask", reason: viaLink ? `${secret} (through a symlink)` : secret };
 		// grep, find and ls go through a folder: one that holds credentials (~, ~/.config) reaches them.
-		const below = logical && tool !== "read" ? credentialBelow(logical, context) : undefined;
+		const below = raw && tool !== "read" ? credentialBelow(raw, context) : undefined;
 		return below ? { action: "ask", reason: `Searches a folder that holds ${below.label}` } : { action: "allow" };
 	}
 
@@ -74,11 +80,11 @@ export function decide(mode: ApprovalMode, tool: string, input: Record<string, u
 	if (WRITE_TOOLS.has(tool)) {
 		if (secret) return { action: "ask", reason: viaLink ? `${secret} (through a symlink)` : secret };
 		// The project's agent setup runs code in later sessions, outside the sandbox: never changed without the user.
-		const control = logical && projectControlAt(logical, cwd);
+		const control = raw && projectControlAt(raw, cwd);
 		if (control) return { action: "ask", reason: `Changes ${control}, which runs in later sessions` };
 		if (path && !under(path, physical(resolve(cwd)))) {
 			if (rules.some((r) => r.kind === "path" && pathMatches(r.pattern, path))) return { action: "allow" };
-			return { action: "ask", reason: viaLink ? "Writes outside the project (through a symlink)" : "Writes outside the project", rule: { kind: "path", pattern: `${parentOf(path)}/**` } };
+			return { action: "ask", reason: viaLink ? "Writes outside the project (through a symlink)" : "Writes outside the project", rule: { kind: "path", pattern: pathRule(path, home, context) } };
 		}
 		if (mode === "ask") return { action: "ask" };
 		return { action: "allow" };
@@ -157,6 +163,9 @@ export function suggestCommandRule(command: string): Rule | undefined {
 	const words = segments[0]!.filter((w) => !/^[A-Z_][A-Z0-9_]*=/.test(w)); // skip FOO=bar prefixes
 	const [program, sub] = words;
 	if (!program) return undefined;
+	// A shell or an interpreter given code (`python3 -c`, `node -e`, `bash -c`, `env …`): "always allow python3" would
+	// allow any program at all (security audit 2026-12-11, M-15). Approved one at a time.
+	if (SHELLS.has(program) || (INTERPRETERS.has(program) && (!sub || sub.startsWith("-")))) return undefined;
 	const pattern = RUNNERS.has(program) && sub && !sub.startsWith("-") ? `${program} ${sub}` : program;
 	return { kind: "command", pattern };
 }
@@ -188,6 +197,19 @@ function namedCredential(command: string, cwd: string, home: string): string | u
 function pathMatches(pattern: string, path: string): boolean {
 	if (pattern.endsWith("/**")) return under(path, pattern.slice(0, -3));
 	return resolve(pattern) === resolve(path);
+}
+
+/**
+ * What "Always allow" allows for a write outside the project: the file's folder, unless that folder is the home folder,
+ * one right under it, the root or a folder right under the root (`/etc`, really `/private/etc`), or holds credentials;
+ * then the file alone. `~/**` let any later write anywhere in the
+ * home folder through, unconfined (security audit 2026-12-11, M-15).
+ */
+function pathRule(path: string, home: string, context: PathContext): string {
+	const parent = parentOf(path);
+	const realHome = physical(home);
+	const broad = parent === "/" || parent === realHome || parentOf(parent) === realHome || (!under(parent, realHome) && parent.split("/").length <= (parent.startsWith("/private/") ? 3 : 2));
+	return broad || credentialBelow(parent, context) ? path : `${parent}/**`;
 }
 
 function parentOf(path: string): string {
@@ -232,8 +254,9 @@ function parseCommands(command: string): string[][] | undefined {
 const READ_ONLY = new Set(["ls", "cat", "head", "tail", "grep", "rg", "find", "fd", "wc", "pwd", "echo", "which", "tree", "du", "stat", "cut", "jq", "diff", "basename", "dirname", "realpath"]);
 const READ_ONLY_SUB: Record<string, Set<string>> = {
 	git: new Set(["status", "log", "diff", "show", "blame", "ls-files", "rev-parse", "describe", "shortlog", "grep"]),
-	npm: new Set(["ls", "view", "outdated", "--version"]),
-	pnpm: new Set(["ls", "list", "why", "outdated", "--version"]),
+	// Not `view` or `outdated`: they ask a registry (any, with --registry), so what they're given leaves this Mac.
+	npm: new Set(["ls", "--version"]),
+	pnpm: new Set(["ls", "list", "why", "--version"]),
 	swift: new Set(["--version"]), node: new Set(["--version"]),
 };
 
@@ -253,11 +276,15 @@ const UNSAFE_OPTIONS: Record<string, { long?: string[]; short?: string; exact?: 
 	sort: { long: ["output", "compress-program", "files0-from"], short: "o" },
 	tree: { long: ["output"], short: "oRl" },
 	diff: { long: ["recursive"], short: "r" },
-	grep: { long: ["dereference-recursive"], short: "R" },
+	// BSD grep (macOS): -S follows every symlink in a recursive search, -O the ones named.
+	grep: { long: ["dereference-recursive"], short: "RS" },
+	ls: { long: ["dereference"], short: "L" },
+	wc: { long: ["files0-from"] },
 	rg: { long: ["pre", "hostname-bin", "follow"], short: "L" },
 	fd: { long: ["exec", "exec-batch", "follow"], short: "xXL" },
-	find: { exact: ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls", "-L", "-follow"] },
-	du: { long: ["dereference"], short: "L" },
+	// BSD find's leading options group (`-EL`, `-xL`): -L and -H follow symlinks. No primary has an uppercase L or H.
+	find: { exact: ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls", "-follow"], short: "LH" },
+	du: { long: ["dereference", "files0-from"], short: "L" },
 	file: { long: ["compile"], short: "C" },
 };
 
@@ -298,8 +325,8 @@ export function readsOnly(command: string, cwd: string, home: string): boolean {
 		if (program === "cd") {
 			// A glob would cd wherever it matches (a linked folder), and later parts would be checked from the wrong place.
 			if (args.length !== 1 || args[0]!.startsWith("-") || GLOB.test(args[0]!) || /^~[^/]/.test(args[0]!)) return false;
-			const to = resolve(here, expandHome(args[0]!, home));
-			if (!under(physical(to), project)) return false;
+			const to = physical(unresolved(here, expandHome(args[0]!, home)));
+			if (!under(to, project)) return false;
 			here = to;
 			continue;
 		}
@@ -311,14 +338,16 @@ export function readsOnly(command: string, cwd: string, home: string): boolean {
 
 /**
  * What in an argument may name a path: the argument, an option's value (`--file=x`), or a short option's attached value
- * (`-f~/.npmrc`, `-C/etc`). Patterns and other words are checked too; a word that isn't a path is harmless to check.
+ * (`-f~/.npmrc`, `-C/etc`, `-fvendor/.npmrc`). Patterns and other words are checked too; a word that isn't a path is
+ * harmless to check.
  */
 function pathCandidates(arg: string): string[] {
 	if (!arg.startsWith("-")) return [arg];
 	const out: string[] = [];
 	if (arg.includes("=")) out.push(arg.slice(arg.indexOf("=") + 1));
-	const attached = /^-[A-Za-z]+([~./].*)$/.exec(arg);
-	if (attached) out.push(attached[1]!);
+	// A short option's value can start after any of the letters (`-f<file>`, `-rf<file>`), and needn't start with ~ . /
+	// (`-fvendor/.npmrc`): every tail is checked; a tail that isn't a path is harmless to check.
+	if (/^-[A-Za-z]/.test(arg)) for (let i = 2; i < arg.length; i++) out.push(arg.slice(i));
 	return out.filter(Boolean);
 }
 
@@ -331,7 +360,7 @@ function readableArgument(value: string, here: string, home: string, context: Pa
 	// `~user`, `~+`, `~-`: someone else's home folder or the shell's folder stack, not something to resolve here.
 	if (/^~[^/]/.test(value)) return false;
 	const word = expandHome(value, home);
-	const paths = GLOB.test(word) ? globMatches(word, here) : [resolve(here, word)];
+	const paths = GLOB.test(word) ? globMatches(word, here) : [unresolved(here, word)];
 	if (!paths) return false;
 	return paths.every((path) => !credentialAt(path, context) && !credentialBelow(path, context));
 }

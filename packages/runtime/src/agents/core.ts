@@ -17,7 +17,7 @@ import type { TimelineItem } from "@piopio/protocol";
 import { TimelineBuilder } from "../timeline/builder.js";
 import { messagesFromEntries, type Entry } from "../timeline/durable-view.js";
 import { contentText, type PiContentBlock } from "../timeline/messages.js";
-import { ApprovalDecided, Safety, type Approval, type ResultCard, type SafetyState, type UndoRecord } from "./safety.js";
+import { AGENT_TOOL_ACCESS, ApprovalDecided, Safety, type Approval, type ResultCard, type SafetyState, type UndoRecord } from "./safety.js";
 import { describeChange, learnFacts, unlearn, type Complete, type LearnedChange } from "../memory/learn.js";
 import { APPLE_TOOLS, AppUnavailable, appleTools, type AppToolResult } from "./apple.js";
 import { Peers, type Directory, type Envelope, type PeerState } from "./peers.js";
@@ -866,9 +866,14 @@ export class AgentCore {
 		});
 		this.fileTools = files.all;
 		const p = this.proactive.tools;
+		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, p.send, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
+		// Who besides the owner may use each tool is decided in one table (safety.ts AGENT_TOOL_ACCESS): a tool that isn't
+		// there stops the agent here, in every test that starts one, rather than reaching contacts by default.
+		const undecided = tools.map((t) => t.name).filter((name) => !(name in AGENT_TOOL_ACCESS));
+		if (undecided.length) throw new Error(`Agent tools with no access rule: ${undecided.join(", ")}. Add them to AGENT_TOOL_ACCESS in runtime/src/agents/safety.ts.`);
 		return defineExtension({
 			name: "piopio-agent",
-			tools: [remember, recall, forget, ...files.all, setUp, askOwner, p.send, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell],
+			tools,
 			tasks: [this.proactive.scheduleTask, this.proactive.outboxTask, this.settledTask, this.turnTask],
 			// Approvals, the pause and the budget apply to every tool call (06 §9).
 			hooks: [

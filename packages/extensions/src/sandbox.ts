@@ -6,8 +6,9 @@
  *   too, so a confined command can't talk to the engine or take keys (`sandboxHidden`, from paths.ts `credentials`).
  * - The project's agent setup (paths.ts `PROJECT_CONTROL`: pi's extensions and settings, Claude Code's hooks, git's
  *   hooks) can't be written: it runs code in later sessions, outside the sandbox (`sandboxProtected`).
- * - Nothing confined starts a program outside the sandbox: LaunchServices (`open`) and Apple Events are refused, since
- *   what they start is launchd's child, not the command's; so are container runtimes' sockets (`docker run -v /:/host`).
+ * - Nothing confined starts a program outside the sandbox, or touches the clipboard: LaunchServices (`open`), Apple
+ *   Events and the pasteboard are refused (what LaunchServices and Apple Events start is launchd's child, not the
+ *   command's), and so are container runtimes' sockets (`docker run -v /:/host`).
  *   Programs the command starts itself inherit the sandbox (Piopio's secrets helper refuses to answer inside one).
  * - Everything else works as before: reading, the network, running tools. Writes are allowed in the project folder
  *   (the worktree for a worktree session, plus the repository's git folder), temporary folders and the usual package
@@ -131,6 +132,13 @@ export function containerSockets(home = homedir()): string[] {
  * `bootstrap`) already refuses sandboxed callers (checked 2026-12-11).
  */
 const LAUNCHING_SERVICES = '(global-name-regex #"^com\\.apple\\.(lsd|coreservices|CoreServices)\\.")';
+
+/**
+ * The pasteboard: a confined command could otherwise put text on the clipboard (a command the user then pastes into a
+ * terminal). Reading it is already refused with LaunchServices. Checked 2026-12-12: curl, Node's fetch, npm, swift
+ * build and xcodebuild don't use it.
+ */
+const PASTEBOARD = '(global-name-regex #"^com\\.apple\\.pasteboard")';
 
 function real(path: string): string {
 	try {
@@ -303,7 +311,7 @@ export const KEYCHAIN_TOOL = "/usr/bin/security";
  */
 export function seatbeltProfile(roots: readonly string[], hidden: readonly string[] = sandboxHidden(), readable: readonly string[] = [real(sandboxShimsDir())], filtered = false, protect: { subpaths: readonly string[]; literals: readonly string[] } = { subpaths: [], literals: [] }, sockets: readonly string[] = containerSockets()): string {
 	const subpaths = (paths: readonly string[]) => paths.map((p) => `(subpath ${sbpl(p)})`).join(" ");
-	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}))`, `(deny mach-lookup ${LAUNCHING_SERVICES})`];
+	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}))`, `(deny mach-lookup ${LAUNCHING_SERVICES} ${PASTEBOARD})`];
 	if (sockets.length) lines.push(`(deny network-outbound ${sockets.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);
 	if (hidden.length) {
 		lines.push(`(deny file-read-data file-write* ${subpaths(hidden)})`, `(deny network-outbound ${hidden.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);

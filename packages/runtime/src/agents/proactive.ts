@@ -224,7 +224,7 @@ export class Proactivity {
 
 	/**
 	 * Made by one of the agent's contacts, not the owner. Runs act for the owner, so these never run (AS2). Contacts
-	 * can't make reminders or watches any more (safety.ts `CONTACT_TOOLS`); this covers the ones made before.
+	 * can't make reminders or watches any more (safety.ts `AGENT_TOOL_ACCESS`); this covers the ones made before.
 	 */
 	private byContact(by: string): boolean {
 		const contact = this.def.contacts.find((c) => c.id === by);

@@ -238,7 +238,9 @@ export class Projects {
 		const entry = this.entryFor(cwd);
 		if (!entry) return this.trustedElsewhere(cwd) ? detectCheck(cwd) : undefined;
 		if (entry.check !== undefined) return entry.check || undefined;
-		if (entry.network === "filtered") return undefined;
+		// Filtered (from elsewhere, not trusted yet), or turned off without trusting it: not trusted. The network setting
+		// alone isn't trust: turning a filtered project's network off used to make its scripts run (audit 2026-12-11, M-12).
+		if (entry.network !== undefined && !this.trustedElsewhere(entry.path)) return undefined;
 		return detectCheck(entry.path);
 	}
 

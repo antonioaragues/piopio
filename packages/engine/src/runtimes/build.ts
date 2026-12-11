@@ -14,13 +14,12 @@ import {
 	createToolSearchExtension,
 	DefaultResourceLoader,
 	getAgentDir,
-	ProjectTrustStore,
 	SessionManager,
 	SettingsManager,
 	type AgentSession,
 	type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
-import { backgroundExtension, confine, diagnosticsExtension, ProcessManager, proxyEnv, readProjectFile, sandboxProfile, sandboxUnavailable, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
+import { backgroundExtension, diagnosticsExtension, ProcessManager, readProjectFile, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
 import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
 import { approvalsExtension, checkpointsExtension, goalExtension, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
@@ -52,6 +51,8 @@ import { ContextBreakdown } from "./context-breakdown.js";
 import { recorder } from "./recorder.js";
 import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
 import { promptSection, promptToolsExtension, type PromptEvent } from "../tools/prompt-sections.js";
+import { projectCommandLine } from "../project-commands.js";
+import { piTrust } from "../project-trust.js";
 
 type Input = SdkInput;
 
@@ -377,12 +378,9 @@ export class BuildRuntime implements Runtime {
 							diagnosticsExtension({
 								command: o.checkCommand,
 								shell: () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh",
-								wrap: (command, cwd) => {
-									const confined = (o.sandbox?.() ?? true) && o.approvals.mode() !== "full_auto" && process.platform === "darwin" && !sandboxUnavailable();
-									// Filtered (or off) like the session's commands: through its proxy, or nowhere outside this Mac.
-									const filtered = networkMode() !== "open";
-									return confined ? confine(command, sandboxProfile(cwd, { filtered }), settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh", undefined, filtered && filterPort ? proxyEnv(filterPort) : {}) : command;
-								},
+								// Filtered (or off) like the session's commands: through its proxy, or nowhere outside this Mac.
+								wrap: (command, cwd) =>
+									projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" }),
 							}),
 						]
 					: []),
@@ -395,15 +393,8 @@ export class BuildRuntime implements Runtime {
 		// Project trust, as the pi CLI decides it: the closest saved decision (~/.pi/agent/trust.json) for the
 		// project or a parent, else trusted only with defaultProjectTrust "always". Untrusted projects don't
 		// load their .pi extensions, settings, MCP servers, prompts or skills.
-		const trustStore = new ProjectTrustStore(agentDir);
-		const projectTrusted = () => {
-			for (let dir = o.trustPath ?? o.cwd; ; dir = dirname(dir)) {
-				const decision = trustStore.get(dir);
-				if (decision !== null) return decision;
-				if (dir === dirname(dir)) break;
-			}
-			return settingsManager.getDefaultProjectTrust() === "always";
-		};
+		// One rule for the whole engine (project-trust.ts `piTrust`).
+		const projectTrusted = () => piTrust(o.trustPath ?? o.cwd, agentDir) === true;
 		await resourceLoader.reload({ resolveProjectTrust: async () => projectTrusted() });
 		const { session } = await createAgentSession({
 			cwd: o.cwd,

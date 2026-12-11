@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
@@ -73,3 +73,21 @@ test("a network turned off stays off through trust, keeps Full access away, and 
 	expect(again.configure(p.id, { network: "open", approvalMode: "full_auto" })).toMatchObject({ network: "open", approvalMode: "full_auto" });
 });
 
+
+// Security audit 2026-12-11 (M-12): a detected check runs the repository's own scripts without asking. Turning an
+// untrusted project's network off isn't trusting it.
+test("a check is detected only in a trusted project, whatever its network", () => {
+	const base = realpathSync(mkdtempSync(join(tmpdir(), "piopio-net-check-")));
+	const agentDir = join(base, "agent");
+	mkdirSync(agentDir);
+	const projects = new Projects(join(base, "projects.json"), agentDir, join(base, "Piopio"));
+	const cloned = join(base, "cloned");
+	mkdirSync(cloned);
+	writeFileSync(join(cloned, "package.json"), JSON.stringify({ scripts: { typecheck: "tsc --noEmit" } }));
+	const project = projects.add(cloned);
+	expect(projects.checkFor(cloned)).toBeUndefined();
+	projects.configure(project.id, { network: "off" });
+	expect(projects.checkFor(cloned)).toBeUndefined();
+	projects.configure(project.id, { trust: true });
+	expect(projects.checkFor(cloned)).toBeDefined();
+});

@@ -14,36 +14,49 @@
  *   `readProjectFile`: a repository can ship `NOTES.md -> ~/.aws/credentials`, and a plain read sends that file to
  *   the model provider with nobody asked (security audit 2026-12-11, H-4).
  */
-import { closeSync, fstatSync, lstatSync, openSync, readlinkSync, readSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, lstatSync, openSync, readlinkSync, readSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /**
  * The physical location of `path`: symlinks resolved, including a dangling last link (writing through it creates
- * its target) and paths that don't exist yet (resolved from their closest existing folder).
+ * its target) and paths that don't exist yet (their missing part kept as written).
+ * Resolved one name at a time from the left, as the kernel does: `link/../.npmrc` is `.npmrc` beside where `link`
+ * really points, not the project's own `.npmrc`. Normalizing `..` first (`path.resolve`) made a read of `~/.npmrc` look
+ * like one inside the project (security audit 2026-12-11, H-9). So pass the path as written (`unresolved`), never
+ * `resolve()`d.
  */
 export function physical(path: string): string {
-	let dir = resolve(path);
-	const rest: string[] = [];
-	for (let hops = 0; hops < 64; hops++) {
-		try {
-			return join(realpathSync(dir), ...[...rest].reverse());
-		} catch {
-			try {
-				if (lstatSync(dir).isSymbolicLink()) {
-					dir = resolve(dirname(dir), readlinkSync(dir));
-					continue;
-				}
-			} catch {
-				// doesn't exist: try its folder
-			}
+	const pending = (isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`).split(sep).filter(Boolean);
+	let dir: string = sep;
+	for (let hops = 0; pending.length; ) {
+		const name = pending.shift()!;
+		if (name === ".") continue;
+		if (name === "..") {
+			dir = dirname(dir);
+			continue;
 		}
-		const parent = dirname(dir);
-		if (parent === dir) break;
-		rest.push(basename(dir));
-		dir = parent;
+		const next = join(dir, name);
+		let link: string | undefined;
+		try {
+			if (lstatSync(next).isSymbolicLink()) link = readlinkSync(next);
+		} catch {
+			// doesn't exist (yet): kept as written
+		}
+		if (link === undefined) {
+			dir = next;
+			continue;
+		}
+		if (++hops > 64) return resolve(path); // a loop: the kernel gives up too
+		pending.unshift(...link.split(sep).filter(Boolean));
+		if (isAbsolute(link)) dir = sep;
 	}
-	return resolve(path);
+	return dir;
+}
+
+/** `path` from `base` as written: `..` kept for `physical` to resolve where it really leads. */
+export function unresolved(base: string, path: string): string {
+	return isAbsolute(path) ? path : `${base}${sep}${path}`;
 }
 
 /**

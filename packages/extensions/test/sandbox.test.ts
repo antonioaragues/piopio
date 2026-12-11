@@ -150,6 +150,14 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		expect(existsSync(marker)).toBe(false);
 	});
 
+	// Not exercised with pbcopy: that would overwrite the clipboard of whoever runs the suite.
+	test("the profile refuses the pasteboard, and reading it gets nothing", () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "pio-paste-")));
+		const profile = sandboxProfile(project);
+		expect(profile).toContain('(global-name-regex #"^com\\.apple\\.pasteboard")');
+		expect(spawnSync("/bin/sh", ["-c", confine("pbpaste | wc -c", profile, "/bin/sh")], { cwd: project, encoding: "utf8" }).stdout.trim()).toBe("0");
+	});
+
 	test("container runtimes' sockets are refused; other sockets on this Mac aren't", async () => {
 		const base = realpathSync(mkdtempSync(join(tmpdir(), "pio-dock-")));
 		const home = join(base, "home");

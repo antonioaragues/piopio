@@ -59,6 +59,7 @@ import { type Library, LibrarySearch, type LibraryOrigin, NOTE_PROMPT, noteReque
 import type { HistoryBridge, HistoryHit } from "./tools/history.js";
 import type { TelegramChannels } from "./channels/manager.js";
 import type { AgentWatchers } from "./watchers.js";
+import { projectCommandLine } from "./project-commands.js";
 import { runCommand, type WorkHost, type WorkRunner } from "./work/runner.js";
 import type { BoardBridge } from "./work/extension.js";
 import type { Watchdog } from "./watchdog.js";
@@ -1542,7 +1543,12 @@ export class Sessions {
 			branchOf: async (cwd) => (await gitStatus(cwd)).branch,
 			addWorktree: (repo, path, branch, base) => addWorktree(repo, path, branch, base),
 			removeWorktree: (repo, path, branch, force) => removeWorktree(repo, path, branch, force),
-			run: (cwd, command) => runCommand(cwd, command),
+			// The project's own scripts, run by the engine with nobody asked: sandboxed like its commands (project-commands.ts).
+			// No network filter proxy here: a filtered project's checks reach only this Mac.
+			run: (cwd, command) => {
+				const shell = process.env.SHELL || "/bin/zsh";
+				return runCommand(cwd, projectCommandLine(command, cwd, { sandbox: this.chat?.settings.get().build?.sandbox !== false, mode: this.modeAt(cwd, this.policy.modeFor(cwd)), network: this.policy.networkFor?.(cwd) ?? "open", shell }));
+			},
 			project: options.project,
 			cost: async (id) => (await this.runtime({ kind: "build", id })).snapshot().state.usage?.costUsd ?? 0,
 			worktreesDir: options.worktreesDir,

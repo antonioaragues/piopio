@@ -6,7 +6,7 @@ export { subagentsExtension, type SubagentBridge, type TaskResult } from "./suba
 export { todosExtension, type Todo, type TodoStatus } from "./todos.js";
 export { notifyExtension, type NotifyBridge, type Question } from "./notify.js";
 export { commandSegments, readOnlyCommand, decide, deniedCommand, suggestCommandRule, type ApprovalMode, type Decision, type Rule, type RuleKind } from "./policy.js";
-export { credentialAt, credentialBelow, credentials, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, projectControlAt, projectPath, readProjectFile, under, within, type Credential, type PathContext } from "./paths.js";
+export { credentialAt, credentialBelow, credentials, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, projectControlAt, projectPath, readProjectFile, under, unresolved, within, type Credential, type PathContext } from "./paths.js";
 export { detectCheck, diagnosticsExtension, DIAGNOSTICS_ENTRY, MAX_CHECK_ROUNDS, problemsIn, runCheck, type DiagnosticsBridge } from "./diagnostics.js";
 export { backgroundExtension, MAX_RUNNING, ProcessManager, startedText, type BackgroundProcess } from "./background.js";
 export { confine, networkHint, OUTSIDE_PROJECT, proxyEnv, sandboxExtension, sandboxHidden, sandboxProfile, sandboxProtected, sandboxRoots, sandboxUnavailable, seatbeltProfile, shellQuote, type FilteredNetwork, type SandboxBridge } from "./sandbox.js";

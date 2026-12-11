@@ -1,5 +1,6 @@
 import { describe as group, expect, test } from "vitest";
-import { allowKey, matches, Safety } from "../src/agents/safety.js";
+import { AGENT_TOOL_ACCESS, allowKey, matches, Safety, toolAccess } from "../src/agents/safety.js";
+import { APPLE_TOOLS } from "../src/agents/apple.js";
 
 group("approval rules (06 §9 AS1)", () => {
 	test("tool names, recipients, methods and MCP tools", () => {
@@ -92,6 +93,12 @@ group("what a contact can't make the agent do (06 §9 AS2)", () => {
 		}
 		expect(await call(scout(), "send_message", { to: "owner", text: "done" })).toBeUndefined();
 		expect(await call(scout(), "send_message", { to: "maria", text: "hi" })).toEqual({ block: expect.stringContaining("anyone but your owner") });
+	});
+	test("every Apple tool has an access rule; a tool the engine adds is the owner's, other agents' but never a contact's", () => {
+		for (const t of APPLE_TOOLS) expect(AGENT_TOOL_ACCESS[t.name], t.name).toBeDefined();
+		expect(toolAccess("gmail_search")).toEqual({ contact: false, peer: true });
+		expect(toolAccess("web_fetch")).toEqual({ contact: true, peer: true });
+		expect(toolAccess("read_file")).toEqual({ contact: false, peer: false });
 	});
 	test("the owner, the agent's own runs and other agents of the owner still browse", async () => {
 		for (const who of [{ contact: { id: "owner", name: "Antonio", role: "owner" } }, {}, { contact: { id: "maria", name: "María", role: "contact" }, peerId: "scout" }]) {
