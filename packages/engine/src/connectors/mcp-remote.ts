@@ -18,9 +18,35 @@ import {
 } from "@earendil-works/pi-mcp/oauth";
 import type { ProviderAuthEvent } from "@piopio/protocol";
 import type { Access, CapabilityGroup } from "./permissions.js";
-import type { McpCall, McpConnector, McpToolInfo } from "./types.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { Elicit, McpCall, McpConnector, McpToolInfo } from "./types.js";
 
 const CLIENT = { name: "Piopio", version: "1.0.0" };
+
+/** Piopio answers form elicitation: a server's question with one choice to pick (Google's approvals). */
+export const ELICITING = { elicitation: { form: {} } };
+
+type ElicitParams = { message?: string; mode?: string; requestedSchema?: { properties?: Record<string, { enum?: unknown[]; enumNames?: unknown[]; oneOf?: { const?: unknown; title?: unknown }[]; title?: unknown }> } };
+
+/**
+ * Answers a server's `elicitation/create`: a form with one choice (an enum, with `enumNames` or titled `oneOf`) goes to
+ * `ask`; anything else, or no one to ask, is declined, so the server goes on without what it asked for.
+ */
+export async function answerElicitation(params: unknown, app: string, ask: Elicit | undefined): Promise<{ action: "accept" | "decline"; content?: Record<string, string> }> {
+	const p = (params ?? {}) as ElicitParams;
+	const fields = Object.entries(p.requestedSchema?.properties ?? {});
+	if (!ask || (p.mode !== undefined && p.mode !== "form") || fields.length !== 1) return { action: "decline" };
+	const [key, field] = fields[0]!;
+	const choices = field.oneOf?.length
+		? field.oneOf.map((o) => ({ value: String(o.const), label: String(o.title ?? o.const) }))
+		: (field.enum ?? []).map((v, i) => ({ value: String(v), label: String(field.enumNames?.[i] ?? v) }));
+	if (choices.length === 0) return { action: "decline" };
+	const chosen = await ask({ app, message: String(p.message ?? field.title ?? `${app} asks to go on.`), choices });
+	return chosen !== undefined && choices.some((c) => c.value === chosen) ? { action: "accept", content: { [key]: chosen } } : { action: "decline" };
+}
+
+/** Who answers the questions of the call in progress, across the account's one shared connection. */
+const asking = new AsyncLocalStorage<Elicit | undefined>();
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
 /** Where an account's OAuth state is kept: memory while signing in, then the Keychain. */
@@ -220,7 +246,9 @@ export class McpAccount {
 
 	private connect(): Promise<McpClient> {
 		this.client ??= (async () => {
-			const client = new McpClient({ ...CLIENT, requestTimeoutMs: 60_000 });
+			const client = new McpClient({ ...CLIENT, requestTimeoutMs: 60_000, capabilities: ELICITING });
+			// The question goes to whoever made the call it belongs to (their conversation's approval card).
+			client.setRequestHandler("elicitation/create", (params) => answerElicitation(params, this.def.name, asking.getStore()));
 			const store = this.store;
 			// Refreshes go to the same client the sign-in used (Piopio's own, for Google's servers).
 			const oauth = "io" in this.auth ? await this.auth.client?.() : undefined;
@@ -286,10 +314,11 @@ export class McpAccount {
 		}
 	}
 
-	readonly call: McpCall = async (tool, args) => {
+	readonly call: McpCall = async (tool, args, ask) => {
 		let result;
 		try {
-			result = await (await this.connect()).callTool(tool, args);
+			const client = await this.connect();
+			result = await asking.run(ask, () => client.callTool(tool, args));
 		} catch (error) {
 			// Not again by itself: the tool may have done its work before the answer was lost.
 			this.reset();

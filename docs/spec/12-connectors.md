@@ -142,8 +142,9 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
 - **C2:** Gmail (own Google project for now), Google Drive, Slack. **Decided 2026-12-10 (the user): Google's
   connectors move to Google's own MCP servers**, since from 2027-02-01 Google expects external agents there and REST
   drops to its lowest quota ([research](../research/connectors-google-slack-2026-12.md)). **Built the same day:**
-  - **Gmail and Google Drive** as MCP apps (`connectors/google-mcp.ts`) on `gmailmcp`/`drivemcp.googleapis.com/mcp/v1self`,
-    the endpoint for hosts without MCP form elicitation. Piopio asks before changes itself, by each tool's kind.
+  - **Gmail and Google Drive** as MCP apps (`connectors/google-mcp.ts`) on `gmailmcp`/`drivemcp.googleapis.com/mcp/v1`
+    (on `/mcp/v1self` until 2026-12-11, see Google's questions below). Piopio asks before changes itself, by each tool's
+    kind.
   - **A third way for an MCP app to sign in** (`mcp.client`): Piopio's own OAuth client, as API apps have, through
     pi-mcp's pre-registered client. It uses Google's OpenID metadata, PKCE, a loopback redirect, and the secret at the
     token step. Who signed in comes from userinfo. Google offers no client registration, so this is needed.
@@ -153,27 +154,30 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
     **Gmail tested 2026-12-11** with the user's real account through Google's server; Drive not tried yet.
   - **Google Calendar on its MCP server (built 2026-12-11).** It stays an API app inside Piopio: the calendar tools,
     Apps and the calendars card still read Google and Outlook through one `Calendar` (C1). Only what's behind it
-    changed: `connectors/google-calendar.ts` calls `calendarmcp.googleapis.com/mcp/v1self`'s `list_calendars`,
+    changed: `connectors/google-calendar.ts` calls `calendarmcp.googleapis.com/mcp/v1`'s `list_calendars`,
     `list_events`, `get_event`, `create_event` and `update_event`, one connection per read, with the agent client.
     Piopio's attendee list becomes the server's added and removed attendees. `list_calendars` doesn't say which
     calendars Google shows: your own (its id is your address) and the ones you subscribed to start on, Google's
-    holidays, birthdays and week numbers off. `/mcp/v1self` has no `delete_event`, so deleting goes through the
-    Calendar API with the same token. Calendar accounts signed in with the old client sign in again once.
-    **Events Google withholds from AI tools (seen 2026-12-11 with a real account):** one withheld event makes
-    the server refuse a whole `list_events` range ("one or more calendars are restricted by DLP or grounding
-    policies"), and one such calendar the whole `list_calendars` list. It isn't the setup: others hit it the same week
-    (nebari-dev/tapas#151 on `/mcp/v1` too, nightly-labs/openbot#27917 on a personal account), and Google documents
-    neither the message nor which events it covers. So: the list (names and colours only) comes from the Calendar API
-    when the server refuses it; a refused range is read a day at a time, then refused days are halved (`readAround`,
-    up to about 35 reads a calendar, a level at a time), and what stays refused is said as hours ("Google withheld its
-    events from Fri 11 Dec, 13:11 to 14:05"). Free time names what it couldn't check. With a real account the main
-    calendar went from nothing to everything but a few slots of a few hours; a shared calendar kept more, and a
-    subscribed one is refused whole. The withheld events are invitations from people outside the account, which
-    Google's approvals guide says need the user's approval before an AI tool reads them; `/mcp/v1self` can't ask, so
-    it refuses. This is an interim fallback until Piopio answers Google's approval requests (form elicitation on
-    `/mcp/v1`). **To see
-    with a real account:** whether `list_events` returns each instance of a recurring event (REST's
-    `singleEvents=true`) or only the series; whether answers come as structured content or JSON text (both are read).
+    holidays, birthdays and week numbers off. Deleting goes through the Calendar API with the same token: Google asks
+    for each delete, and Piopio already has. Calendar accounts signed in with the old client sign in again once.
+    Recurring events come one per occurrence (seen with a real account).
+  - **Google's questions (form elicitation), built 2026-12-11.** On `/mcp/v1self`, the endpoint for hosts that can't
+    answer questions, Google refused what it would have asked about: with a real account, calendar events owned
+    outside the account (invitations from other organizations, a shared calendar, a subscribed one) made it refuse
+    whole `list_events` ranges and `list_calendars` ("one or more calendars are restricted by DLP or grounding
+    policies"), so a whole calendar read as empty; Google's approvals guide says Gmail searches there leave such mail
+    out without saying so. Others hit the same that week (nebari-dev/tapas#151, nightly-labs/openbot#27917). So all
+    three apps moved to `/mcp/v1` and Piopio declares form elicitation (pi-mcp 1.8.0 answers it, on the stateless
+    revision's `input_required` and on server requests alike). A question goes to the conversation's approval card
+    (`elicitWith` in `connectors/tools.ts`): Allow is Google's "allow once", Always allow its "always allow this tool"
+    (remembered by Google for Piopio's agent client, not by Piopio, and the card says so), Don't allow its "don't
+    allow". One card per tool call, however many reads it makes. With no one to ask (Settings, Apps), the question is
+    declined. **With the real account, `/mcp/v1` read the whole week without asking at all:** 23 events across the
+    main, shared and subscribed calendars, nothing withheld, in about a second.
+  - **What's left of the fallback.** When a question is declined, or Google still refuses, the read goes on around it:
+    the calendar list from the Calendar API (names and colours only), a refused range read a day at a time and refused
+    days halved (`readAround`, up to about 35 reads a calendar), and what stays refused said as hours ("Google withheld
+    its events from Fri 11 Dec, 13:11 to 14:05"). Free time names what it couldn't check.
   - Slack waits until after the launch (its server needs a published Slack app).
 - **C3:** Linear, Notion, Jira and Confluence, GitHub, Sentry (built, above); Datadog next — apps with official servers you sign in to directly.
 - **Later:** a gallery others can add to, then a marketplace (§5).

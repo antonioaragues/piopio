@@ -2628,8 +2628,23 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		let tokens = 0;
 		/** Access tokens the fake now refuses, and whether it refuses refreshes (Google's Testing mode after 7 days). */
 		const ended = { revoked: new Set<string>(), refuseRefresh: false };
-		/** A calendar shared with you that Google refuses to AI tools, as it did on 2026-12-11. */
-		const policy = { restricted: false };
+		/**
+		 * `restricted`: a calendar shared with you that Google refuses to AI tools, as it did on 2026-12-11. `asks`: an
+		 * invitation from another company on your own calendar, 16:00–17:00, that Google asks you about first (form
+		 * elicitation, as its approvals guide shows it); `always` once you chose "Always allow this tool".
+		 */
+		const policy = { restricted: false, asks: false, always: false };
+		/** Google's questions, and the answers it got. */
+		const asked = { questions: 0, answers: [] as unknown[] };
+		const QUESTION = {
+			mode: "form",
+			message: "**Piopio** wants to read events owned by **people outside your account**.",
+			requestedSchema: {
+				type: "object",
+				properties: { approval_choice: { type: "string", title: "Allow access?", enum: ["ALLOW_ONCE", "ALLOW_TOOL_ALWAYS", "ALLOW_OWNER_ALWAYS", "DENY_ONCE"], enumNames: ["Allow once", "Always allow this tool", "Always allow for these owners", "Don't allow"] } },
+				required: ["approval_choice"],
+			},
+		};
 		const DLP = "Cannot complete request because one or more calendars are restricted by DLP or grounding policies.";
 		const day = new Date();
 		day.setHours(0, 0, 0, 0);
@@ -2659,16 +2674,35 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 				if (url.pathname.startsWith("/g/calendar/v3/calendars/") && req.method === "DELETE") return void res.writeHead(204).end();
 				// Google's Calendar MCP server, as its reference describes the answers (list_calendars as structured
 				// content, the rest as JSON text, to read both).
-				if (url.pathname === "/g/mcp/v1self") {
+				if (url.pathname === "/g/mcp/v1") {
 					if (req.method !== "POST") return void res.writeHead(405).end();
-					const msg = JSON.parse(body) as { id?: number; method: string; params?: { name?: string; arguments?: Record<string, unknown> } };
+					const msg = JSON.parse(body) as { id?: number; method: string; params?: { name?: string; arguments?: Record<string, unknown>; inputResponses?: Record<string, { action?: string; content?: Record<string, string> }> } };
 					if (msg.id === undefined) return void res.writeHead(202).end();
 					const reply = (result: unknown) => send(200, { jsonrpc: "2.0", id: msg.id, result });
 					const text = (value: unknown) => reply({ content: [{ type: "text", text: JSON.stringify(value) }] });
-					if (msg.method === "initialize") return reply({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "calendar", version: "1" } });
+					// The stateless revision, as Google's questions come in it: initialize names it, then server/discover.
+					if (msg.method === "initialize") return reply({ protocolVersion: "2026-07-28", capabilities: { tools: {} }, serverInfo: { name: "calendar", version: "1" } });
+					if (msg.method === "server/discover") return reply({ supportedVersions: ["2026-07-28"], capabilities: { tools: {} } });
 					if (msg.method !== "tools/call") return send(200, { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "no" } });
 					const args = msg.params?.arguments ?? {};
 					tools.push({ name: msg.params?.name ?? "", args });
+					// The invitation from another company: Google asks first, unless always allowed.
+					const touchesInvite = Date.parse(String(args.startTime)) < Date.parse(at(17)) && Date.parse(String(args.endTime)) > Date.parse(at(16));
+					let invite = false;
+					if (msg.params?.name === "list_events" && policy.asks && args.calendarId === "me@gmail.com" && touchesInvite) {
+						if (!policy.always) {
+							const answer = msg.params.inputResponses?.approval_choice;
+							if (!answer) {
+								asked.questions++;
+								return reply({ resultType: "input_required", inputRequests: { approval_choice: { method: "elicitation/create", params: QUESTION } }, requestState: "state-1" });
+							}
+							asked.answers.push(answer);
+							const choice = answer.action === "accept" ? answer.content?.approval_choice : undefined;
+							if (!choice || choice === "DENY_ONCE") return reply({ content: [{ type: "text", text: "Action canceled. The user declined the confirmation request." }], isError: true });
+							if (choice === "ALLOW_TOOL_ALWAYS") policy.always = true;
+						}
+						invite = true;
+					}
 					switch (msg.params?.name) {
 						case "list_calendars": {
 							if (policy.restricted) return reply({ content: [{ type: "text", text: DLP }], isError: true });
@@ -2676,6 +2710,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 							return reply({ content: [{ type: "text", text: JSON.stringify({ calendars }) }], structuredContent: { calendars } });
 						}
 						case "list_events":
+							if (invite) return text({ events: [dentist(), { id: "interview", summary: "Interview with Acme", start: { dateTime: at(16) }, end: { dateTime: at(17) } }] });
 							if (args.calendarId === "shared1@group.calendar.google.com") return reply({ content: [{ type: "text", text: DLP }], isError: true });
 							// An event on your own calendar that Google withholds, from 14:00 to 15:00.
 							if (policy.restricted && args.calendarId === "me@gmail.com" && Date.parse(String(args.startTime)) < Date.parse(at(15)) && Date.parse(String(args.endTime)) > Date.parse(at(14)))
@@ -2703,8 +2738,9 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 			at,
 			ended,
 			policy,
+			asked,
 			endpoints: {
-				"google-calendar": { authorizeUrl: `${base}/g/authorize`, tokenUrl: `${base}/g/token`, apiBase: `${base}/g`, mcpUrl: `${base}/g/mcp/v1self` },
+				"google-calendar": { authorizeUrl: `${base}/g/authorize`, tokenUrl: `${base}/g/token`, apiBase: `${base}/g`, mcpUrl: `${base}/g/mcp/v1` },
 				outlook: { authorizeUrl: `${base}/m/authorize`, tokenUrl: `${base}/m/token`, apiBase: `${base}/m` },
 			},
 			close: () => server.close(),
@@ -2949,13 +2985,63 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		const read = await events.run({ from: apps.at(0), to: apps.at(24) }, async () => ({ approved: true }));
 		expect(read.isError).toBeUndefined();
 		expect(read.text).toContain("Dentist");
-		expect(read.text).toContain("Google Calendar (me@gmail.com), Shared: Google doesn't let AI tools read this calendar");
+		expect(read.text).toContain("Google Calendar (me@gmail.com), Shared: Google didn't let Piopio read this calendar in this range");
 		// Your own calendar is read around the event Google withholds: the dentist still shows, and the hours missing are said.
-		expect(read.text).toMatch(/Google Calendar \(me@gmail\.com\), me@gmail\.com: Google withheld its events from .+ to .+ \(a DLP or grounding policy\)/);
+		expect(read.text).toMatch(/Google Calendar \(me@gmail\.com\), me@gmail\.com: Google withheld its events from .+ to .+ \(Google asks you first/);
 		const free = connectorTools(a.engine.connectors, "chat").find((t) => t.name === "calendar_free_time")!;
 		expect((await free.run({ from: apps.at(0), to: apps.at(24) }, async () => ({ approved: true }))).text).toContain("Not checked, so these may be busy:\nGoogle Calendar (me@gmail.com), Shared");
 		// The Calendar API was asked for the list only, never for events.
 		expect(apps.calls.filter((c) => c.path.startsWith("/g/calendar/v3/")).every((c) => c.path.endsWith("/calendarList"))).toBe(true);
+		apps.close();
+	}, 30_000);
+
+	test("Google asks before reading events owned by others: one card per read, its Always allow is Google's to remember, declined the rest still shows", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "google-calendar");
+		apps.policy.asks = true;
+		const events = connectorTools(a.engine.connectors, "chat").find((t) => t.name === "calendar_events")!;
+		const week = { from: apps.at(0), to: apps.at(24) };
+		const cards: { canAllowAlways: boolean; alwaysLabel?: string; ask?: { question: string; text?: string } }[] = [];
+		const answering = (answer: { approved: boolean; always?: boolean }) => async (card: (typeof cards)[number]) => (cards.push(card), answer);
+
+		// Declined: one card, though the range is then read in parts around the invitation; the rest still shows.
+		let read = await events.run(week, answering({ approved: false }));
+		expect(cards).toHaveLength(1);
+		expect(cards[0]).toMatchObject({ canAllowAlways: true, alwaysLabel: "Always allow this tool (Google Calendar remembers it)", ask: { question: "Google Calendar asks before Piopio goes on", text: "Piopio wants to read events owned by people outside your account." } });
+		expect(read.text).toContain("Dentist");
+		expect(read.text).not.toContain("Interview with Acme");
+		expect(read.text).toContain("me@gmail.com: Google withheld its events from");
+		expect(apps.asked.answers.length).toBeGreaterThan(1);
+		expect(apps.asked.answers.every((x) => JSON.stringify(x) === JSON.stringify({ action: "accept", content: { approval_choice: "DENY_ONCE" } }))).toBe(true);
+
+		// Allowed once: Google gets "Allow once", and asks again next time.
+		apps.asked.answers.length = 0;
+		read = await events.run(week, answering({ approved: true }));
+		expect(read.text).toContain("Interview with Acme");
+		expect(apps.asked.answers).toEqual([{ action: "accept", content: { approval_choice: "ALLOW_ONCE" } }]);
+		expect(cards).toHaveLength(2);
+
+		// Always: Google gets "Always allow this tool" and remembers it, so the next read asks nothing.
+		read = await events.run(week, answering({ approved: true, always: true }));
+		expect(apps.asked.answers.at(-1)).toEqual({ action: "accept", content: { approval_choice: "ALLOW_TOOL_ALWAYS" } });
+		expect(cards).toHaveLength(3);
+		read = await events.run(week, answering({ approved: false }));
+		expect(cards).toHaveLength(3);
+		expect(read.text).toContain("Interview with Acme");
+		// Piopio's own permission isn't changed by Google's "always": reading still runs as it did.
+		expect(a.engine.connectors.permission("google-calendar", "calendar_events")).toBe("runs");
+		apps.close();
+	}, 30_000);
+
+	test("with no one to answer (Settings, Apps), Google's question is declined and the read goes on without what it asked about", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "google-calendar");
+		apps.policy.asks = true;
+		const [cal] = a.engine.connectors.calendars("agent");
+		const read = await cal!.calendar.events({ from: new Date(apps.at(0)).toISOString(), to: new Date(apps.at(24)).toISOString() });
+		expect(read.map((e) => e.title)).toEqual(["Dentist"]);
+		expect(read.unread?.[0]).toMatch(/^me@gmail\.com: Google withheld its events from/);
+		expect(apps.asked.answers.every((x) => (x as { action: string }).action === "decline")).toBe(true);
 		apps.close();
 	}, 30_000);
 
@@ -3059,16 +3145,28 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 					return send(200, { access_token: "ya29.agent", refresh_token: "g-refresh", expires_in: 3600, token_type: "Bearer" });
 				}
 				if (url.pathname === "/userinfo") return req.headers.authorization === "Bearer ya29.agent" ? send(200, { sub: "g-sub", email: "me@gmail.com" }) : send(401, {});
-				if (url.pathname !== "/mcp/v1self") return send(404, {});
+				if (url.pathname !== "/mcp/v1") return send(404, {});
 				if (req.method !== "POST") return void res.writeHead(405).end();
 				const auth = req.headers.authorization;
 				if (auth !== "Bearer ya29.agent") return send(401, {}, { "www-authenticate": "Bearer" });
-				const msg = JSON.parse(body) as { id?: number; method: string; params?: { name?: string; arguments?: Record<string, unknown> } };
+				const msg = JSON.parse(body) as { id?: number; method: string; params?: { name?: string; arguments?: Record<string, unknown>; inputResponses?: Record<string, unknown> } };
 				if (msg.id === undefined) return void res.writeHead(202).end();
 				const reply = (result: unknown) => send(200, { jsonrpc: "2.0", id: msg.id, result });
-				if (msg.method === "initialize") return reply({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "gmail", version: "1" } });
+				// The stateless revision, as Google's questions come in it.
+				if (msg.method === "initialize") return reply({ protocolVersion: "2026-07-28", capabilities: { tools: {} }, serverInfo: { name: "gmail", version: "1" } });
+				if (msg.method === "server/discover") return reply({ supportedVersions: ["2026-07-28"], capabilities: { tools: {} } });
 				if (msg.method === "tools/list") return reply({ tools });
 				if (msg.method === "tools/call") {
+					// Mail from outside the account: Google asks first.
+					if (msg.params?.name === "search_threads" && msg.params.arguments?.query === "from:recruiter") {
+						const answer = msg.params.inputResponses?.approval_choice as { content?: { approval_choice?: string } } | undefined;
+						if (!answer)
+							return reply({
+								resultType: "input_required",
+								inputRequests: { approval_choice: { method: "elicitation/create", params: { mode: "form", message: "**Piopio** wants to read mail from **people outside your account**.", requestedSchema: { type: "object", properties: { approval_choice: { type: "string", enum: ["ALLOW_ONCE", "DENY_ONCE"], enumNames: ["Allow once", "Don't allow"] } } } } } },
+							});
+						return reply({ content: [{ type: "text", text: answer.content?.approval_choice === "ALLOW_ONCE" ? "Thread t2: Your interview" : "Action canceled. The user declined the confirmation request." }], isError: answer.content?.approval_choice !== "ALLOW_ONCE" });
+					}
 					calls.push({ tool: msg.params?.name, args: msg.params?.arguments, auth });
 					return reply({ content: [{ type: "text", text: msg.params?.name === "search_threads" ? "Thread t1: Invoice from Acme" : "ok" }] });
 				}
@@ -3077,7 +3175,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		});
 		await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
 		base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-		return { asked, calls, endpoints: { gmail: { mcpUrl: `${base}/mcp/v1self`, authServer: `${base}/oidc`, userinfo: `${base}/userinfo` } }, close: () => server.close() };
+		return { asked, calls, endpoints: { gmail: { mcpUrl: `${base}/mcp/v1`, authServer: `${base}/oidc`, userinfo: `${base}/userinfo` } }, close: () => server.close() };
 	}
 
 	test("Gmail signs in through Google's MCP server with Piopio's own client and secret (no registration), names the account from userinfo, and its sends ask", async () => {
@@ -3115,6 +3213,15 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		await a.client.call("sessions.submit", { ref, input: { text: `call: gmail_search_threads | {"query":"invoice"}` } });
 		expect((await finishedTools(a, ref, 1))[0]?.output).toContain("Invoice from Acme");
 		expect(google.calls.find((c) => c.tool === "search_threads")).toMatchObject({ args: { query: "invoice" }, auth: "Bearer ya29.agent" });
+
+		// Mail from outside the account: Google's question reaches this call's card (one connection serves every call).
+		const search = connectorTools(a.engine.connectors, "chat").find((t) => t.name === "gmail_search_threads")!;
+		const cards: string[] = [];
+		const allowed = await search.run({ query: "from:recruiter" }, async (card) => (cards.push(card.title), { approved: true }));
+		expect(allowed.text).toBe("Thread t2: Your interview");
+		expect(cards).toEqual(["Gmail asks: Piopio wants to read mail from people outside your account."]);
+		const declined = await search.run({ query: "from:recruiter" }, async () => ({ approved: false }));
+		expect(declined).toMatchObject({ text: "Action canceled. The user declined the confirmation request.", isError: true });
 		google.close();
 	}, 30_000);
 

@@ -217,10 +217,11 @@ Finally, update Developer setup in your Debug build.
 
 From 2027-02-01, Google expects external AI agents to use its Workspace MCP servers. REST callers drop to the lowest
 quota ([research](research/connectors-google-slack-2026-12.md)). Gmail and Google Drive connect that way
-(`connectors/google-mcp.ts`, endpoint `/mcp/v1self`). **Google Calendar too, since 2026-12-11**
-(`connectors/google-calendar.ts`): it keeps Piopio's own calendar tools, which call the Calendar MCP server's
-`list_calendars`, `list_events`, `get_event`, `create_event` and `update_event`. `/mcp/v1self` has no `delete_event`,
-so deleting an event is the one call left on the Calendar API (enabled since 7.1).
+(`connectors/google-mcp.ts`). **Google Calendar too, since 2026-12-11** (`connectors/google-calendar.ts`): it keeps
+Piopio's own calendar tools, which call the Calendar MCP server's `list_calendars`, `list_events`, `get_event`,
+`create_event` and `update_event`. Deleting an event is the one call left on the Calendar API (enabled since 7.1). All
+three use the `/mcp/v1` endpoint, where Google can ask the user before an AI tool reads what others own; Piopio shows
+the question as an approval card (spec 12 §3). On `/mcp/v1self` Google refused those reads instead.
 
 Google's MCP servers only accept a client marked as an AI agent, and an existing client can't be marked anymore (the
 deadline was 2026-11-12). So it's a **second client** in the same project, apart from Calendar's old one (7.1).

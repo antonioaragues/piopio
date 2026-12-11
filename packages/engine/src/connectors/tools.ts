@@ -9,15 +9,16 @@ import { Type, type TSchema } from "typebox";
 import type { Account, ConnectorHub } from "./hub.js";
 import { callTitle, modelName, splitTools } from "./mcp-remote.js";
 import { effective, type Access } from "./permissions.js";
-import type { Calendar, CalendarEvent, EventInput, Mailbox, McpToolInfo, ToolImage } from "./types.js";
+import type { Calendar, CalendarEvent, Elicit, EventInput, Mailbox, McpToolInfo, ToolImage } from "./types.js";
 
 export type { Access };
 
 /**
  * What a conversation shows to ask before a change; resolves true to go ahead. `title` is the whole action in one line
  * (Build's prompt, an agent's approval); `ask` is the same as a chat's card says it (docs/design/approvals).
+ * `alwaysLabel`: what "always" means when it isn't Piopio that remembers (an app's server, as Google's).
  */
-export type Confirm = (request: { tool: string; title: string; args: Record<string, unknown>; access: Access; connector: string; canAllowAlways: boolean; ask?: ApprovalAsk }) => Promise<{ approved: boolean; always?: boolean; reason?: string }>;
+export type Confirm = (request: { tool: string; title: string; args: Record<string, unknown>; access: Access; connector: string; canAllowAlways: boolean; alwaysLabel?: string; ask?: ApprovalAsk }) => Promise<{ approved: boolean; always?: boolean; reason?: string }>;
 
 export type ConnectorTool = {
 	name: string;
@@ -44,6 +45,38 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone() });
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone() });
 const span = (e: Pick<CalendarEvent, "start" | "end" | "allDay">) => (e.allDay ? `${day(e.start)}, all day` : `${day(e.start)} ${time(e.start)}–${time(e.end)}`);
+
+/**
+ * An app's server's question (Google's approvals) as the conversation's approval card: Allow is its "allow once",
+ * Always allow its broadest "always" (which the server remembers, not Piopio), and declining its "don't allow". One
+ * question per `elicit`: a read that asks several times (calendars read apart, a range read in parts) gets the first
+ * answer again instead of more cards.
+ */
+export function elicitWith(confirm: Confirm, connector: string, tool: string): Elicit {
+	let answered: Promise<{ approved: boolean; always?: boolean }> | undefined;
+	return async ({ app, message, choices }) => {
+		const find = (...values: string[]) => values.map((v) => choices.find((c) => c.value === v)).find((c) => c !== undefined);
+		const once = find("ALLOW_ONCE");
+		const always = find("ALLOW_TOOL_ALWAYS", "ALLOW_OWNER_ALWAYS", "ALLOW_AUDIENCE_ALWAYS", "ALLOW_RESOURCE_ALWAYS");
+		const deny = find("DENY_ONCE");
+		// Not an approval Piopio knows how to put to the user: declined.
+		if (!once && !always) return undefined;
+		const text = message.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+		answered ??= confirm({
+			tool,
+			title: `${app} asks: ${excerpt(text)}`,
+			args: {},
+			access: "read",
+			connector,
+			canAllowAlways: Boolean(always),
+			...(always ? { alwaysLabel: `${always.label} (${app} remembers it)` } : {}),
+			ask: { question: `${app} asks before Piopio goes on`, text: excerpt(text), done: `Allowed in ${app}`, notDone: `Not allowed in ${app}`, verb: once ? "Allow once" : "Allow", context: `Asked by ${app}, not by Piopio` },
+		});
+		const answer = await answered;
+		if (!answer.approved) return deny?.value;
+		return (answer.always && always ? always : (once ?? always))!.value;
+	};
+}
 
 /** The start of a text for a card's quote: one line, a few hundred characters at most. */
 const excerpt = (text: string) => {
@@ -147,7 +180,9 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				if (calendars().length === 0) return { text: "No calendar is connected. Tell the user they can connect Google Calendar or Outlook in Settings › Connectors.", isError: true };
 				const all = await readable(confirm, "calendar_events", calendars(), "Read your events");
 				if (typeof all === "string") return { text: all, isError: true };
-				const results = await Promise.allSettled(all.map(async (c) => ({ c, events: await c.calendar.events({ from: from.toISOString(), to: to.toISOString(), ...(args.query ? { query: String(args.query) } : {}) }) })));
+				const results = await Promise.allSettled(
+					all.map(async (c) => ({ c, events: await c.calendar.events({ from: from.toISOString(), to: to.toISOString(), ...(args.query ? { query: String(args.query) } : {}), ask: elicitWith(confirm, c.account.connector, "calendar_events") }) })),
+				);
 				const lines: { at: string; text: string }[] = [];
 				const problems: string[] = [];
 				for (const [i, r] of results.entries()) {
@@ -187,7 +222,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const unchecked: string[] = [];
 				const read = await Promise.all(
 					all.map((c) =>
-						c.calendar.events({ from: from.toISOString(), to: to.toISOString() }).then(
+						c.calendar.events({ from: from.toISOString(), to: to.toISOString(), ask: elicitWith(confirm, c.account.connector, "calendar_free_time") }).then(
 							(events) => (unchecked.push(...(events.unread ?? []).map((u) => `${where(c.account)}, ${u}`)), events),
 							(error: unknown) => (unchecked.push(`${where(c.account)}: ${(error as Error).message}`), []),
 						),
@@ -231,7 +266,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 					context: target.account.label,
 				});
 				if (declined) return { text: declined };
-				const created = await target.calendar.create(input);
+				const created = await target.calendar.create(input, elicitWith(confirm, target.account.connector, "calendar_create_event"));
 				return { text: `Created: ${eventLine(target.account, created)}` };
 			},
 		},
@@ -254,7 +289,8 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const { accountId, id } = parseId(args.id);
 				const { account, calendar } = calendarOf(accountId);
 				if (hub.permission(account.connector, "calendar_update_event") === "off") return { text: offText("calendar_update_event", account.connector) };
-				const before = await calendar.get(id);
+				const ask = elicitWith(confirm, account.connector, "calendar_update_event");
+				const before = await calendar.get(id, ask);
 				const patch: Partial<EventInput> = {};
 				for (const k of ["title", "start", "end", "location", "description"] as const) if (args[k] !== undefined) patch[k] = String(args[k]);
 				if (Array.isArray(args.attendees)) patch.attendees = args.attendees.map(String);
@@ -272,7 +308,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 					context: `${app(account)} · ${account.label}`,
 				});
 				if (declined) return { text: declined };
-				const after = await calendar.update(id, patch);
+				const after = await calendar.update(id, patch, ask);
 				return { text: `Changed: ${eventLine(account, after)}` };
 			},
 		},
@@ -287,7 +323,8 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const { accountId, id } = parseId(args.id);
 				const { account, calendar } = calendarOf(accountId);
 				if (hub.permission(account.connector, "calendar_delete_event") === "off") return { text: offText("calendar_delete_event", account.connector) };
-				const before = await calendar.get(id);
+				const ask = elicitWith(confirm, account.connector, "calendar_delete_event");
+				const before = await calendar.get(id, ask);
 				const declined = await gate(confirm, "calendar_delete_event", account.connector, "destructive", `Delete “${before.title}” · ${span(before)} from ${where(account)}`, args, {
 					question: `Delete **${before.title}** from ${app(account)}?`,
 					done: `Deleted **${before.title}**`,
@@ -298,7 +335,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 					context: account.label,
 				});
 				if (declined) return { text: declined };
-				await calendar.remove(id);
+				await calendar.remove(id, ask);
 				return { text: `Deleted “${before.title}” (${span(before)}).` };
 			},
 		},
@@ -420,7 +457,7 @@ function mcpTools(hub: ConnectorHub, scope: "chat" | "agent", off: (connector: s
 			if (hub.permission(def.id, name) === "off") return { text: offText(name, def.id), isError: true };
 			const declined = await gate(confirm, name, def.id, tool.access, callTitle(def, tool, args), args);
 			if (declined) return { text: declined };
-			const result = await account.call(tool.name, args);
+			const result = await account.call(tool.name, args, elicitWith(confirm, def.id, name));
 			return { text: result.text, ...(result.isError ? { isError: true } : {}), ...(result.images ? { images: result.images } : {}) };
 		};
 

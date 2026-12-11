@@ -5,20 +5,24 @@
  * tools, Apps, the calendars card), and signs in with Piopio's Google agent client, as Gmail and Drive do
  * (setup.md §7.7).
  *
- * The endpoint is `/mcp/v1self`, for hosts without MCP's form elicitation: Piopio asks before changes itself. It has
- * no `delete_event` (only `/mcp/v1` does, behind elicitation), so deleting an event is a REST call.
+ * The endpoint is `/mcp/v1`, with MCP's form elicitation: before an AI tool reads events owned outside the account
+ * (an invitation from another organization, a shared calendar, a subscribed one) Google asks the user, and
+ * Piopio puts the question on the conversation's approval card (`ask`). "Always allow" there is remembered by Google
+ * for Piopio's agent client. Deleting an event is still a REST call: Google asks for each delete, and Piopio already
+ * has.
  *
- * Google withholds some events from AI tools ("restricted by DLP or grounding policies", seen 2026-12-11 on the
- * account's own calendar, a shared one and a subscribed one): one such event makes it refuse a whole `list_events`
- * range, and one such calendar the whole `list_calendars` list. Then the list (names and colours, never events) comes
- * from the Calendar API, each calendar is read apart, and a refused range is halved until what Google withholds is
- * narrowed to a few hours (`readAround`), so the rest of the week still shows and the answer says which hours are
- * missing. Others found the same (nebari-dev/tapas#151, nightly-labs/openbot#27917); Google doesn't document it.
+ * When a question is declined, or no one is there to answer it, Google refuses what it asked about: one such event
+ * makes it refuse a whole `list_events` range ("restricted by DLP or grounding policies"), and one such calendar the
+ * whole `list_calendars` list (seen 2026-12-11 on `/mcp/v1self`, which can't ask). Then the read goes on around it:
+ * the list (names and colours, never events) from the Calendar API, each calendar read apart, and a refused range read
+ * a day at a time and halved until what Google withholds is narrowed to a few hours (`readAround`), said as hours.
+ * Others found the same (nebari-dev/tapas#151, nightly-labs/openbot#27917).
  */
 import { McpClient, StreamableHttpTransport } from "@earendil-works/pi-mcp";
-import type { ApiConnector, AuthorizedFetch, Calendar, CalendarEntry, CalendarEvent, CalendarEvents, EventInput } from "./types.js";
+import { answerElicitation, ELICITING } from "./mcp-remote.js";
+import type { ApiConnector, AuthorizedFetch, Calendar, CalendarEntry, CalendarEvent, CalendarEvents, Elicit, EventInput } from "./types.js";
 
-export const CALENDAR_MCP = "https://calendarmcp.googleapis.com/mcp/v1self";
+export const CALENDAR_MCP = "https://calendarmcp.googleapis.com/mcp/v1";
 
 type GTime = { dateTime?: string; date?: string; timeZone?: string };
 type GPerson = { email?: string; displayName?: string };
@@ -37,8 +41,12 @@ type GEvent = {
 /** list_calendars documents id, summary, description and timeZone; the rest is read when it's there. */
 type GCalendar = { id: string; summary?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; backgroundColor?: string };
 
-/** Google refusing a calendar to AI tools: "…restricted by DLP or grounding policies". */
-const RESTRICTED = /DLP|grounding polic/i;
+/**
+ * Google refusing a calendar or range to AI tools: "…restricted by DLP or grounding policies", or its approval
+ * declined ("The user declined the confirmation request") or not askable ("requires user confirmation, which this
+ * client does not support", where no one is there to answer).
+ */
+const RESTRICTED = /DLP|grounding polic|declined the confirmation|requires user confirmation/i;
 
 /** Halving reads of one calendar, at most, after the range and its days; and the shortest window it halves to. */
 const SPLITS = 20;
@@ -115,6 +123,9 @@ export async function readAround(read: (from: string, to: string) => Promise<GEv
 	return { events: [...events.values()], withheld };
 }
 
+/** Why, as the user can act on it: Google asks first for what's owned outside the account, or a policy keeps it back. */
+const WHY = "Google asks you first for events owned by others, and you didn't allow it here, or a policy withholds them";
+
 const moment = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 type CallResult = { content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
@@ -139,8 +150,9 @@ function answer<T>(result: CallResult, what: string): T {
  * One connection to the server for `work`, closed after: reads go across several calendars in one session. Requests go
  * through the account's authorized fetch, which adds the token and renews it.
  */
-async function session<T>(fetch: AuthorizedFetch, url: string, work: (call: Call) => Promise<T>): Promise<T> {
-	const client = new McpClient({ name: "Piopio", version: "1.0.0", requestTimeoutMs: 60_000 });
+async function session<T>(fetch: AuthorizedFetch, url: string, ask: Elicit | undefined, work: (call: Call) => Promise<T>): Promise<T> {
+	const client = new McpClient({ name: "Piopio", version: "1.0.0", requestTimeoutMs: 60_000, capabilities: ELICITING });
+	client.setRequestHandler("elicitation/create", (params) => answerElicitation(params, "Google Calendar", ask));
 	await client.connect(new StreamableHttpTransport({ url, openGetStream: false, fetch: (input, init) => fetch(String(input), init) }));
 	try {
 		return await work(async (tool, args, what) => answer(await client.callTool(tool, args), what));
@@ -227,9 +239,9 @@ function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: str
 	const nameOf = async (call: Call, id: string) => (id === "primary" ? context.email : ((names ?? new Map((await list(call)).map((c) => [c.id, c.name]))).get(id) ?? id));
 	const getRaw = (call: Call, cal: string, raw: string) => call<GEvent>("get_event", { calendarId: cal, eventId: raw }, "read the event");
 	return {
-		calendars: () => session(fetch, url, list),
-		events: ({ from, to, query, include }) =>
-			session(fetch, url, async (call): Promise<CalendarEvents> => {
+		calendars: () => session(fetch, url, undefined, list),
+		events: ({ from, to, query, include, ask }) =>
+			session(fetch, url, ask, async (call): Promise<CalendarEvents> => {
 				const calendars = (await list(call)).filter((c) => (include ? include(c.id, c.shown) : c.shown));
 				const unread: string[] = [];
 				const read = await Promise.allSettled(
@@ -238,8 +250,8 @@ function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: str
 							call<{ events?: GEvent[] }>("list_events", { calendarId: c.id, startTime: when(start), endTime: when(end), orderBy: "startTime", pageSize: 100, ...(query ? { fullText: query } : {}) }, "read events").then((d) => d.events ?? []);
 						const { events, withheld } = await readAround(range, from, to);
 						const whole = withheld.length === 1 && withheld[0]!.from <= Date.parse(from) && withheld[0]!.to >= Date.parse(to);
-						if (whole) throw new Error("Google doesn't let AI tools read this calendar in this range (a DLP or grounding policy)");
-						if (withheld.length) unread.push(`${c.name}: Google withheld its events ${withheld.map((w) => `from ${moment(w.from)} to ${moment(w.to)}`).join(", ")} (a DLP or grounding policy)`);
+						if (whole) throw new Error(`Google didn't let Piopio read this calendar in this range (${WHY})`);
+						if (withheld.length) unread.push(`${c.name}: Google withheld its events ${withheld.map((w) => `from ${moment(w.from)} to ${moment(w.to)}`).join(", ")} (${WHY})`);
 						return events.filter((e) => e.status !== "cancelled").map((e) => toEvent(e, c.id, c.name));
 					}),
 				);
@@ -251,19 +263,19 @@ function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: str
 				if (problems.length) events.unread = problems;
 				return events;
 			}),
-		get: (id) =>
-			session(fetch, url, async (call) => {
+		get: (id, ask) =>
+			session(fetch, url, ask, async (call) => {
 				const { calendar: cal, id: raw } = split(id);
 				return toEvent(await getRaw(call, cal, raw), cal, await nameOf(call, cal));
 			}),
-		create: (input) =>
-			session(fetch, url, async (call) => {
+		create: (input, ask) =>
+			session(fetch, url, ask, async (call) => {
 				const cal = input.calendar ?? "primary";
 				const args = { calendarId: cal, ...toArgs(input), ...(input.attendees?.length ? { attendees: input.attendees.map((email) => ({ email })) } : {}) };
 				return toEvent(await call<GEvent>("create_event", args, "create the event"), cal, await nameOf(call, cal));
 			}),
-		update: (id, patch) =>
-			session(fetch, url, async (call) => {
+		update: (id, patch, ask) =>
+			session(fetch, url, ask, async (call) => {
 				const { calendar: cal, id: raw } = split(id);
 				// Piopio's attendees are the whole list; the server takes who to add and who to remove.
 				let people = {};

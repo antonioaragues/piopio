@@ -512,9 +512,9 @@ export class ConnectorHub {
 
 	/** Calls through an account, noting when it needs a new sign-in (Settings shows it) and when it works again. */
 	private mcpCall(account: Account, def: McpConnector): McpCall {
-		return async (tool, args) => {
+		return async (tool, args, ask) => {
 			try {
-				const result = await this.mcpAccount(account, def).call(tool, args);
+				const result = await this.mcpAccount(account, def).call(tool, args, ask);
 				if (this.problems.delete(account.id)) this.onChange?.();
 				return result;
 			} catch (error) {

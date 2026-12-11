@@ -2,10 +2,12 @@
  * Gmail and Google Drive through Google's own MCP servers (docs/spec/12 C2, research/connectors-google-slack-2026-12):
  * from 2027-02-01 Google expects external AI agents to reach Workspace data this way, and REST callers drop to its
  * lowest quota. Google registers no clients on the spot, so they sign in with Piopio's own OAuth client, which Google
- * requires to be marked "for an AI-powered agent": a client of its own, apart from Calendar's (setup.md §7.7).
+ * requires to be marked "for an AI-powered agent": a client of its own, which Google Calendar shares (setup.md §7.7).
  *
- * The endpoint is `/mcp/v1self`, Google's for hosts without MCP's form elicitation (pi-mcp's client has none): Piopio
- * asks before changes itself, by each tool's kind, as for any MCP app.
+ * The endpoint is `/mcp/v1`, with MCP's form elicitation: Google asks the user before an AI tool reads mail or files
+ * owned outside the account, or shares something, and Piopio puts the question on the conversation's approval card
+ * (docs/spec/12 §3). `/mcp/v1self`, without it, leaves such mail out of searches without saying so, and refuses such
+ * calendar events. Piopio still asks before changes itself, by each tool's kind, as for any MCP app.
  */
 import type { McpConnector } from "./types.js";
 
@@ -27,7 +29,7 @@ export const gmail: McpConnector = {
 	description: "Your Gmail: search and read mail, write drafts, label and file messages, and send when you allow it.",
 	setupHelp: "Gmail signs in with Piopio's Google agent client. Until it ships in the app, add yours in Developer setup.",
 	mcp: {
-		url: "https://gmailmcp.googleapis.com/mcp/v1self",
+		url: "https://gmailmcp.googleapis.com/mcp/v1",
 		client: GOOGLE,
 		scope: `${WHO} https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.modify`,
 		prefix: "gmail",
@@ -47,7 +49,7 @@ export const googleDrive: McpConnector = {
 	description: "Your Google Drive: find and read files and Docs, create and update them, and share when you allow it.",
 	setupHelp: "Google Drive signs in with Piopio's Google agent client. Until it ships in the app, add yours in Developer setup.",
 	mcp: {
-		url: "https://drivemcp.googleapis.com/mcp/v1self",
+		url: "https://drivemcp.googleapis.com/mcp/v1",
 		client: GOOGLE,
 		scope: `${WHO} https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file`,
 		prefix: "gdrive",

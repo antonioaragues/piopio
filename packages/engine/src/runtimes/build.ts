@@ -1375,7 +1375,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 							const label = o.connectors!.definition(request.connector)?.name ?? request.connector;
 							const what = o.connectors!.groupFor(request.connector, request.tool)?.label;
 							const always = what ? `“${what}” in ${label} won't ask again` : `${label} won't ask again for this`;
-							return card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAllowAlways ? always : "", ...(request.ask ? { ask: request.ask } : {}) });
+							return card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAllowAlways ? (request.alwaysLabel ?? always) : "", ...(request.ask ? { ask: request.ask } : {}) });
 						},
 						(id) => o.toolsOff?.().includes(`connector:${id}`) ?? false,
 					),

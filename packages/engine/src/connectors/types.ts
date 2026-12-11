@@ -45,14 +45,18 @@ export type CalendarEntry = { id: string; name: string; primary: boolean; color?
 /** Events read, and the calendars of the account that couldn't be read, each with why ("Familia: …"). */
 export type CalendarEvents = CalendarEvent[] & { unread?: string[] };
 
+/**
+ * `ask`: who answers the app's own questions (Google's approvals), in a conversation; without it they're declined and
+ * what they'd open is left out.
+ */
 export interface Calendar {
 	calendars(): Promise<CalendarEntry[]>;
 	/** `include` picks the calendars to read (Settings › Connectors); without it, the ones the app shows. */
-	events(range: { from: string; to: string; query?: string; include?: (calendarId: string, shown: boolean) => boolean }): Promise<CalendarEvents>;
-	create(input: EventInput): Promise<CalendarEvent>;
-	update(id: string, patch: Partial<EventInput>): Promise<CalendarEvent>;
-	remove(id: string): Promise<void>;
-	get(id: string): Promise<CalendarEvent>;
+	events(range: { from: string; to: string; query?: string; include?: (calendarId: string, shown: boolean) => boolean; ask?: Elicit }): Promise<CalendarEvents>;
+	create(input: EventInput, ask?: Elicit): Promise<CalendarEvent>;
+	update(id: string, patch: Partial<EventInput>, ask?: Elicit): Promise<CalendarEvent>;
+	remove(id: string, ask?: Elicit): Promise<void>;
+	get(id: string, ask?: Elicit): Promise<CalendarEvent>;
 }
 
 export type MailMessage = { id: string; subject: string; from: string; to: string[]; received: string; preview: string; body?: string; isDraft?: boolean };
@@ -102,10 +106,19 @@ export type McpToolInfo = {
 	access: Access;
 };
 
-/** Calls one of the account's MCP tools; resolves to the text the model reads. */
 /** An image a tool answered with (a screenshot, a chart), as the server sent it, within pi-mcp's size limit. */
 export type ToolImage = { data: string; mimeType: string };
-export type McpCall = (tool: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean; images?: ToolImage[] }>;
+
+/**
+ * An app's server asking the user before it goes on (MCP form elicitation): Google's servers ask before an AI tool
+ * reads events or mail owned outside the account, or changes something shared (docs/spec/12 §3 C2). `message` is
+ * the server's own text (Markdown); `choices` its options, in its order ("ALLOW_ONCE" · "Allow once"). Resolves to the
+ * chosen option's value, or undefined to decline.
+ */
+export type Elicit = (question: { app: string; message: string; choices: { value: string; label: string }[] }) => Promise<string | undefined>;
+
+/** Calls one of the account's MCP tools; resolves to the text the model reads. `ask`: who answers the server's questions. */
+export type McpCall = (tool: string, args: Record<string, unknown>, ask?: Elicit) => Promise<{ text: string; isError: boolean; images?: ToolImage[] }>;
 
 /**
  * An app whose tools come from its own MCP server (docs/spec/12 §4): Piopio signs in through the server's OAuth
