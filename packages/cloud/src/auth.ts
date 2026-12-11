@@ -15,6 +15,15 @@ export async function sameSecret(a: string, b: string): Promise<boolean> {
 	return diff === 0;
 }
 
+/**
+ * What a connection keeps of the owner's token it signed in with: its SHA-256, hex. A socket outlives the token it was
+ * opened with (it hibernates, the object restarts), so each use compares this with the token the Worker has now.
+ */
+export async function tokenTag(token: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`piopio-owner:${token}`));
+	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** The bearer token in `Authorization: Bearer <token>`, if any. */
 export function bearer(request: Request): string | undefined {
 	const m = /^Bearer\s+(\S+)\s*$/i.exec(request.headers.get("Authorization") ?? "");

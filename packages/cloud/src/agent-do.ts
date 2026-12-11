@@ -17,7 +17,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
 import { alwaysLabel, modelOf, validate, type AgentDefinition, type MemoryRecord, type Reminder, DurableViewMapper, type DurableView, type Entry } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
-import { sameSecret } from "./auth.js";
+import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
 import type { Env } from "./env.js";
 import { createCloudModels, defaultModel } from "./models.js";
@@ -31,7 +31,8 @@ export const CLOUD_VERSION = "0.0.0";
 type Subscription = { id: string; session: string; conversation?: string; seq: number };
 /** Where a ref goes: pi's session, its public name, and the person who writes there (none for a run). */
 type Target = { session: string; conversation: string; contactId?: string };
-type ConnState = { authed?: boolean; subs?: Subscription[] };
+/** `owner`: the tag of the owner's token the connection signed in with (`tokenTag`); none before `engine.hello`. */
+type ConnState = { owner?: string; subs?: Subscription[] };
 type Connection = ReturnType<WebSockets["getConnections"]> extends IterableIterator<infer C> ? C : never;
 type ErrorCode = "NOT_FOUND" | "BUSY" | "AUTH" | "INVALID" | "INTERNAL";
 
@@ -183,6 +184,30 @@ export class AgentDO extends DurableObject<Env> {
 
 	readonly lifecycle = Lifecycle.install(this).use(this.harness).use(this.webSockets);
 
+	/** The tag of the owner's token as the Worker has it now: one per instance, as a changed secret starts a new one. */
+	private ownerTagNow?: string;
+
+	private async ownerTag(): Promise<string | undefined> {
+		if (!this.env.OWNER_TOKEN) return undefined;
+		return (this.ownerTagNow ??= await tokenTag(this.env.OWNER_TOKEN));
+	}
+
+	/**
+	 * Whether the connection signed in with the owner's token as it is now. One that signed in with another (the token
+	 * was changed since, while the socket slept) is closed with 1008 and has to sign in again.
+	 */
+	private async signedIn(connection: Connection): Promise<boolean> {
+		const now = await this.ownerTag();
+		const owner = ((connection.state ?? {}) as ConnState).owner;
+		if (now && owner && (await sameSecret(owner, now))) return true;
+		try {
+			connection.close(1008, "The owner token changed. Sign in again.");
+		} catch {
+			// Already closed.
+		}
+		return false;
+	}
+
 	private get agentId(): string {
 		return this.lifecycle.name;
 	}
@@ -194,6 +219,8 @@ export class AgentDO extends DurableObject<Env> {
 		await this.agent();
 		this.telegram.resume();
 		for (const connection of this.webSockets.getConnections<ConnState>()) {
+			// Signed in with a token the Worker no longer has (it was changed while the socket slept): closed.
+			if (connection.state?.owner && !(await this.signedIn(connection))) continue;
 			const subs = connection.state?.subs ?? [];
 			const live: Subscription[] = [];
 			for (const sub of subs) {
@@ -226,6 +253,11 @@ export class AgentDO extends DurableObject<Env> {
 		}
 		if (this.env.PIOPIO_TEST_HOOKS) {
 			if (url.pathname.startsWith("/__test/agent")) return this.agentTestRoute(url, request);
+			// The Worker's owner token as if it had been changed while sockets slept (a secret change starts a new instance).
+			if (url.pathname === "/__test/owner" && request.method === "POST") {
+				this.ownerTagNow = await tokenTag(String(((await request.json()) as { token?: unknown }).token ?? ""));
+				return Response.json({});
+			}
 			if (url.pathname === "/__test/status") {
 				return Response.json({
 					instanceId: this.instanceId,
@@ -301,6 +333,7 @@ export class AgentDO extends DurableObject<Env> {
 			if (id === undefined) return;
 			const code: ErrorCode = error instanceof RpcError ? error.code : "INTERNAL";
 			const rpcCode = code === "INVALID" ? -32602 : code === "NOT_FOUND" && error instanceof RpcError && error.message.startsWith("Unknown method") ? -32601 : -32000;
+			if (connection.readyState !== WebSocket.OPEN) return;
 			connection.send(JSON.stringify({ jsonrpc: "2.0", id, error: { code: rpcCode, message: error instanceof Error ? error.message : String(error), data: { code } } }));
 		}
 	}
@@ -316,7 +349,7 @@ export class AgentDO extends DurableObject<Env> {
 		if (method === "engine.hello") {
 			const p = params as Params<"engine.hello">;
 			if (!this.env.OWNER_TOKEN || !(await sameSecret(p.token, this.env.OWNER_TOKEN))) throw new RpcError("AUTH", "Bad owner token.");
-			connection.setState({ ...state, authed: true } satisfies ConnState);
+			connection.setState({ ...state, owner: (await this.ownerTag())! } satisfies ConnState);
 			const model = defaultModel(this.env);
 			return {
 				engineId: `cloud:${this.agentId}`,
@@ -326,7 +359,8 @@ export class AgentDO extends DurableObject<Env> {
 				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`] },
 			} satisfies Result<"engine.hello">;
 		}
-		if (!state.authed) throw new RpcError("AUTH", "Call engine.hello first.");
+		if (!state.owner) throw new RpcError("AUTH", "Call engine.hello first.");
+		if (!(await this.signedIn(connection))) throw new RpcError("AUTH", "The owner token changed. Sign in again.");
 
 		switch (method as MethodName) {
 			case "engine.status": {
@@ -577,7 +611,7 @@ export class AgentDO extends DurableObject<Env> {
 		for (const view of this.views.values()) await (await view.catch(() => undefined))?.close();
 		this.views.clear();
 		await this.harness.dispose();
-		for (const connection of this.webSockets.getConnections<ConnState>()) connection.setState({ authed: connection.state?.authed ?? false } satisfies ConnState);
+		for (const connection of this.webSockets.getConnections<ConnState>()) connection.setState({ ...(connection.state?.owner ? { owner: connection.state.owner } : {}) } satisfies ConnState);
 		await this.ctx.storage.deleteAlarm();
 		await this.ctx.storage.deleteAll();
 		await this.ctx.storage.put(RETIRED_KEY, new Date().toISOString());
@@ -671,6 +705,8 @@ export class AgentDO extends DurableObject<Env> {
 	}
 
 	private send(connection: Connection, sub: Subscription, events: SessionEvent[]): void {
+		// Events go only to a connection signed in with the owner's token as it is now (`signedIn` closes the others).
+		if (this.ownerTagNow !== undefined && ((connection.state ?? {}) as ConnState).owner !== this.ownerTagNow) return;
 		sub.seq += 1;
 		connection.send(JSON.stringify({ jsonrpc: "2.0", method: "session.events", params: { subscriptionId: sub.id, seq: sub.seq, events } }));
 		// Persist the sequence number so it continues after hibernation.
