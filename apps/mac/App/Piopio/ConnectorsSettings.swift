@@ -400,8 +400,6 @@ enum ConnectorCatalog {
     struct Soon: Identifiable { let id, name, line: String; let category: Category; let color: Color }
 
     static let soon: [Soon] = [
-        Soon(id: "gmail", name: "Gmail", line: "Search, read and draft email", category: .mail, color: Color(red: 0.86, green: 0.27, blue: 0.22)),
-        Soon(id: "drive", name: "Google Drive", line: "Find and read your files", category: .files, color: Color(red: 0.12, green: 0.63, blue: 0.33)),
         Soon(id: "slack", name: "Slack", line: "Read channels, send messages", category: .chat, color: Color(red: 0.38, green: 0.12, blue: 0.42)),
         Soon(id: "datadog", name: "Datadog", line: "Monitors, logs and incidents", category: .dev, color: Color(red: 0.39, green: 0.17, blue: 0.64)),
     ]
@@ -636,7 +634,8 @@ private struct ConnectStep: View {
             FinePrint("Safe defaults. You can change these any time.").padding(.top, 8)
             status.padding(.top, 14)
             HStack {
-                if !connector.ready {
+                // Also when it's your own client, which may be out of date (Calendar's old one, 2026-12-11).
+                if !connector.ready || connector.ownClient {
                     Button("Developer setup…") { developer = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 }
                 Spacer()
