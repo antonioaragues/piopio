@@ -35,3 +35,11 @@ apps/mac/App/Signing.local.xcconfig
 # The side-conversation replay set and its results are real messages from the owner's conversations: local only (docs/spec/24 §11).
 packages/engine/test/replay/side-offers.json
 packages/engine/test/replay/results/side-*.json
+
+# Planning notes and research: kept on this Mac for agents, not published.
+docs/spec/09-roadmap.md
+docs/status.md
+docs/launch-plan.md
+docs/history/
+docs/acceptance.md
+docs/research/

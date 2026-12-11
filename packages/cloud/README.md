@@ -2,7 +2,7 @@
 
 The Cloud Engine: a Cloudflare Worker with `RegistryDO` + one `AgentDO` per agent (PiHarness), channel webhooks and the Engine Protocol over WebSocket. Phase 5. See [docs/spec/02-architecture.md §5](../../docs/spec/02-architecture.md).
 
-**Today this is spikes S4 and S7** ([roadmap](../../docs/spec/09-roadmap.md), [Phase 5 plan](../../docs/spec/13-cloud-engine.md)): pi-durable inside a Durable Object through the Agents SDK `PiHarness`, an OpenRouter model through pi-ai, and a hibernatable WebSocket speaking a subset of the Engine Protocol.
+**Today this is spikes S4 and S7** ([Phase 5 plan](../../docs/spec/13-cloud-engine.md)): pi-durable inside a Durable Object through the Agents SDK `PiHarness`, an OpenRouter model through pi-ai, and a hibernatable WebSocket speaking a subset of the Engine Protocol.
 
 ## What's here
 

@@ -34,7 +34,7 @@
 Piopio is a front-end for the [pi](https://pi.dev) agent harnesses: `pi-coding-agent` for every conversation and `pi-durable` for agents. It brings coding sessions, everyday chat and long-running personal agents into one SwiftUI app, with conversations and memory stored on your Mac and credentials in the macOS Keychain.
 
 > [!NOTE]
-> **Personal alpha.** Build, conversations and projects, and local Agents are implemented (phases 1–4). Cloud is experimental. Real-provider compatibility, OS permissions and daily-use reliability still need broader validation. See [docs/status.md](docs/status.md) for what has and hasn't been checked.
+> **Personal alpha.** Build, conversations and projects, and local Agents are implemented (phases 1–4). Cloud is experimental. Real-provider compatibility, OS permissions and daily-use reliability still need broader validation.
 
 ## What it does
 
@@ -140,10 +140,8 @@ OpenRouter usage totals cover the API key, may include other apps and exclude ot
 ## Documentation
 
 - [Product specification](docs/spec/README.md): product, architecture, engine protocol and each area
-- [Current status](docs/status.md): what is implemented and what still needs acceptance
 - [Setting up Piopio](docs/setup.md): building, signing, secrets, OAuth apps, releases, in one place
 - [Releasing](docs/releasing.md), [backup](docs/backup.md) and [continuous integration](docs/ci.md)
-- [Acceptance pass](docs/acceptance.md): the eight real-model scenarios, with steps, pass criteria and evidence
 
 ## License
 

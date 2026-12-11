@@ -48,7 +48,7 @@ Or leave it off and start them by hand with `gh workflow run Checks` until you t
 ## What CI does not cover
 
 - **The GUI.** `scripts/app-smoke.sh` and `scripts/recovery-smoke.sh` open a real window and take a snapshot; they need a logged-in GUI session on that Mac and stay manual. Do not put them in a job that runs while you're working: they steal focus.
-- **The OS permission prompts** (notifications, Calendar, Reminders, Full Disk Access) and **VoiceOver**. Both are in the acceptance checklist in [status.md](status.md).
+- **The OS permission prompts** (notifications, Calendar, Reminders, Full Disk Access) and **VoiceOver**. Both are checked by hand.
 - **Real providers.** Live OpenRouter and provider sign-in tests are opt-in and need keys; they are not in CI.
 
 ## Running the same checks locally

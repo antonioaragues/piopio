@@ -5,4 +5,4 @@ proactivity (schedules, reminders and outbox), approvals and budgets, agent-to-a
 interfaces, and built-in memory with keyword/optional semantic recall and learned facts.
 
 Local Agents use this implementation. The Cloudflare package exercises it in a local Durable Object spike;
-production cloud deployment and channels are pending. See [current status](../../docs/status.md).
+production cloud deployment and channels are pending.
