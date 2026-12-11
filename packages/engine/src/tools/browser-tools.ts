@@ -199,10 +199,14 @@ runs a script in the page (it asks first).`;
 
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?|[a-z0-9-]+\.localhost)$/i;
 
-/** "localhost:5173" for a local http(s) URL, else undefined. */
+/**
+ * "localhost:5173" for a local http(s) URL, else undefined. Any other scheme is never local, whatever its host says
+ * (`javascript://localhost:5173/…` has one), so it goes through `checkUrl`, which refuses it.
+ */
 export function localTarget(raw: string): string | undefined {
 	try {
 		const url = new URL(raw);
+		if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
 		if (!LOCAL_HOST.test(url.hostname)) return undefined;
 		const port = url.port || (url.protocol === "https:" ? "443" : "80");
 		return `${url.hostname.replace("0.0.0.0", "localhost")}:${port}`;
