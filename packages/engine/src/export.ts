@@ -1,6 +1,7 @@
 /** Exports a session's visible transcript (the active branch) as Markdown, HTML or JSONL. */
 import { Marked, type Tokens } from "marked";
 import type { ApprovalItem, ResultItem, TimelineItem, ToolItem } from "@piopio/protocol";
+import { escapeHtml } from "./tools/html.js";
 import { replacedVisuals } from "./tools/visuals.js";
 
 export type ExportFormat = "markdown" | "html" | "jsonl";
@@ -59,7 +60,6 @@ export const visualMarker = (callId: string, format: "markdown" | "html") =>
  * only, pictures only data inside the page, and the page's Content-Security-Policy blocks scripts outside visuals.
  */
 const OWN_HTML = /^(<details><summary>Thinking<\/summary>|<\/details>|<div data-piopio-visual="[A-Za-z0-9_-]+"><\/div>)$/;
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /**
  * A link is kept only when it plainly starts with http:, https:, mailto: or # (a place on the page), as written, or is
  * a relative path with no ":" or "&" at all (nothing in it can turn into a scheme). Not

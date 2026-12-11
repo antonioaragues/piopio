@@ -1,6 +1,11 @@
 /** Readable markdown from an HTML page: the main content, without navigation, scripts or chrome. */
 import { HTMLElement, NodeType, parse, type Node } from "node-html-parser";
 
+/** Text made safe to put in HTML, in an element or a quoted attribute. The one escaper for pages Piopio writes. */
+export function escapeHtml(text: string): string {
+	return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
 const DROP = new Set(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg", "iframe", "template", "button", "select", "input", "dialog"]);
 
 export function htmlToMarkdown(html: string, baseUrl: string): { title: string; markdown: string } {

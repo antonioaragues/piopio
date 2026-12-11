@@ -20,6 +20,7 @@ import { CallToolRequestSchema, GetPromptRequestSchema, isInitializeRequest, Lis
 import type { OutsideAccess, OutsideScope } from "@piopio/protocol";
 import type { OutsideClient, OutsideStore, StoredGrant } from "./store.js";
 import { EngineError } from "../models.js";
+import { escapeHtml } from "../tools/html.js";
 import { publicFetch, readWithin } from "../tools/web.js";
 import { agentAndMemoryTools, OutsideRefusal, readTools, type OutsideHost, type OutsideProject } from "./tools.js";
 import { WORK_TOOLS, workTools, type Attempts, type OutsideWorkHost } from "./work.js";
@@ -249,12 +250,12 @@ export class OutsideServer {
 		const challenge = q.get("code_challenge");
 		if (!challenge || q.get("code_challenge_method") !== "S256") return redirect(res, back({ error: "invalid_request", error_description: "PKCE with S256 is required." }));
 		const consent = this.consent();
-		if (!consent) return page(res, 503, "Open Piopio to approve", `${escape(client.name)} wants to use Piopio. Open the Piopio app on this Mac, then connect again from ${escape(client.name)}.`);
+		if (!consent) return page(res, 503, "Open Piopio to approve", `${escapeHtml(client.name)} wants to use Piopio. Open the Piopio app on this Mac, then connect again from ${escapeHtml(client.name)}.`);
 		const id = randomBytes(16).toString("base64url");
 		const pending: Pending = { client, redirectUri, challenge, ...(state ? { state } : {}), expires: Date.now() + CONSENT_MS };
 		this.pending.set(id, pending);
 		void this.ask(consent, pending, back);
-		page(res, 200, "Approve in Piopio", `${escape(client.name)} wants to use Piopio. Answer in the Piopio app; this page goes on by itself.`, id);
+		page(res, 200, "Approve in Piopio", `${escapeHtml(client.name)} wants to use Piopio. Answer in the Piopio app; this page goes on by itself.`, id);
 	}
 
 	/** What the sheet offers: your projects and agents. */
@@ -526,9 +527,6 @@ function withParams(uri: string, params: Record<string, string>): string {
 	return u.toString();
 }
 
-function escape(text: string): string {
-	return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
 
 /** The authorize page: a line, and, while it waits, a script that goes on once you answered in the app. */
 function page(res: ServerResponse, status: number, title: string, line: string, waitId?: string): void {
