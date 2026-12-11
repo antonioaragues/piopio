@@ -75,7 +75,7 @@ struct FileContentView: View {
             }
             Group {
                 switch kind {
-                case .markdown: if showSource { CodeLines(url: url, line: line) } else { MarkdownDocument(url: url) }
+                case .markdown: if showSource { CodeLines(url: url, line: line) } else { MarkdownDocument(source: .file(url)) }
                 case .html: if showSource { CodeLines(url: url, line: line) } else { HTMLFile(url: url) }
                 case .pdf: PDFDocumentView(url: url)
                 case .image: ImageFile(url: url)
@@ -116,9 +116,10 @@ extension FileContentView {
     }
 }
 
-/// Markdown in the transcript's style, in a reading column; selectable.
-private struct MarkdownDocument: NSViewRepresentable {
-    let url: URL
+/// Markdown in the transcript's style, in a reading column; selectable. A file (the file viewer) or text (What's New).
+struct MarkdownDocument: NSViewRepresentable {
+    enum Source: Equatable { case file(URL), text(String) }
+    let source: Source
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = ReadingScrollView()
@@ -137,15 +138,15 @@ private struct MarkdownDocument: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let text = scroll.documentView as? NSTextView, context.coordinator.loaded != url else { return }
+        guard let text = scroll.documentView as? NSTextView, context.coordinator.loaded != source else { return }
         load(into: text)
-        context.coordinator.loaded = url
+        context.coordinator.loaded = source
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(url) }
+    func makeCoordinator() -> Coordinator { Coordinator(source) }
     final class Coordinator: NSObject, NSTextViewDelegate {
-        var loaded: URL?
-        init(_ url: URL) { loaded = url }
+        var loaded: Source?
+        init(_ source: Source) { loaded = source }
 
         /// A code block's Copy copies; other app links do nothing here; web links open in the browser.
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
@@ -161,11 +162,16 @@ private struct MarkdownDocument: NSViewRepresentable {
     }
 
     private func load(into text: NSTextView) {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-            text.string = "Can't read this file."
-            return
+        switch source {
+        case .text(let markdown):
+            text.textStorage?.setAttributedString(MarkdownRendering.attributed(markdown))
+        case .file(let url):
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+                text.string = "Can't read this file."
+                return
+            }
+            text.textStorage?.setAttributedString(MarkdownRendering.attributed(String(decoding: data.prefix(2_000_000), as: UTF8.self)))
         }
-        text.textStorage?.setAttributedString(MarkdownRendering.attributed(String(decoding: data.prefix(2_000_000), as: UTF8.self)))
     }
 
     /// Keeps a reading column of about 680pt, centered in whatever width the viewer has.

@@ -1,12 +1,19 @@
 # Releasing Piopio
 
-A release is a signed, notarized DMG plus an entry in the Sparkle appcast. `scripts/release.sh` does all of it.
+A release is a signed, notarized DMG, published as a GitHub release with the Sparkle appcast that installed copies
+read. `scripts/release.sh` does all of it:
 
 ```bash
-scripts/release.sh 0.1.0
+scripts/release.sh --publish 0.2.0
 ```
 
-Without any setup it still works: you get an **ad hoc** signed DMG that runs on this Mac (handy for testing packaging), with no notarization and no appcast.
+Installed copies check daily, download the update in the background and install it when Piopio quits (Settings ›
+General turns either off). On the first launch after an update, the What's New window shows the version's section of
+[CHANGELOG.md](../CHANGELOG.md); Help › What's New in Piopio shows every version.
+
+Without `--publish` the script builds into `apps/mac/App/build/release-local/` and publishes nothing. Without any
+setup you get an **ad hoc** signed DMG that runs on this Mac (handy for testing packaging), with no notarization and no
+updates.
 
 ## What's in the app
 
@@ -55,13 +62,27 @@ Updates are signed with an EdDSA key. Create it once; it goes into your login Ke
 apps/mac/App/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys
 ```
 
-Put the printed public key in `SPARKLE_PUBLIC_KEY` in `apps/mac/App/project.yml`. Back up the private key (`generate_keys -x <file>`): **if it's lost, existing installs can't be updated.**
+Its public key is the default `PIOPIO_SPARKLE_PUBLIC_KEY` in `scripts/release.sh` (`generate_keys -p` prints it). Back
+up the private key (`generate_keys -x <file>`) in a password manager: **if it's lost, existing installs can't be
+updated.** The first release that signs with it asks once for access to it in the keychain: choose Always Allow.
 
 ### 3. Feed URL
 
-Set `SPARKLE_FEED_URL` in `project.yml` to where `appcast.xml` will be served. For GitHub Releases, for example, that's `https://github.com/<owner>/piopio/releases/latest/download/appcast.xml`, with `PIOPIO_DOWNLOAD_URL_PREFIX=https://github.com/<owner>/piopio/releases/download/v<version>/`.
+The feed is the newest GitHub release's `appcast.xml`: `https://github.com/antonioaragues/piopio/releases/latest/download/appcast.xml`,
+the default `PIOPIO_FEED_URL` in `scripts/release.sh`. Each release uploads the whole appcast again, with the history
+kept in `apps/mac/App/build/release/updates/` (fetched from the live feed if that folder is gone), and each DMG under
+its own tag (`PIOPIO_DOWNLOAD_URL_PREFIX` defaults to `…/releases/download/v<version>/`).
 
-Until both the key and the feed URL are set, the app's updater stays off. "Check for Updates…" is disabled, and Settings › General says the build doesn't update itself.
+Only Developer ID builds get the feed and key by default, and only `--publish` writes to `release/updates/`, so a test
+build never points at the real feed or ends up in it; `--publish` also refuses an appcast that lists downloads outside
+GitHub. Debug builds and ad hoc builds don't update: "Check for Updates…" is disabled, and Settings › General says the
+build doesn't update itself.
+
+### This Mac's settings
+
+`scripts/release.env` (not committed) holds the signing identity, both provisioning profiles and the notary profile,
+so a release needs no variables. The environment wins over it: `PIOPIO_SIGN_IDENTITY=- scripts/release.sh 0.1.0` is
+an ad hoc build.
 
 ### 4. Google sign-in secret
 
@@ -90,15 +111,29 @@ A team-signed build also signs `piopio-secrets.app` (its own App ID, `app.piopio
 
 ## Each release
 
-```bash
-# Optional release notes, shown in the update window:
-echo "# Piopio 0.2.0 …" > apps/mac/App/build/release/updates/Piopio-0.2.0.md
-PIOPIO_SIGN_IDENTITY=… PIOPIO_NOTARY_PROFILE=piopio-notary PIOPIO_DOWNLOAD_URL_PREFIX=… scripts/release.sh 0.2.0
-```
+1. **Write what's new** in [CHANGELOG.md](../CHANGELOG.md): a `## 0.2.0 · 2026-12-20` section on top, for people who
+   use Piopio, not a commit list. `git log v0.1.0..HEAD --format=%s` is the raw material; an agent can draft it.
+   `swift test` checks the file's headings (`ChangelogTests`).
+2. **Bump** `MARKETING_VERSION` in `apps/mac/App/project.yml` to the same version, so Debug builds say it too.
+3. **Commit and push** to `main`.
+4. **Release:**
+   ```bash
+   scripts/release.sh --publish 0.2.0
+   ```
+   Before building, it checks: a Developer ID and notarization, the Google secret, `gh` signed in, no `v0.2.0` yet,
+   no uncommitted changes in `apps`, `packages`, `scripts` or `CHANGELOG.md`, `HEAD` pushed to `origin/main`, and the
+   version's section in CHANGELOG.md. Then it builds, signs, notarizes, makes the appcast (the section becomes the
+   update's notes) and creates the GitHub release `v0.2.0` at `HEAD` with the DMG, the new deltas and `appcast.xml`.
 
 - `CFBundleVersion` is the commit count (`PIOPIO_BUILD` overrides it). Sparkle compares it, so it has to grow.
-- `apps/mac/App/build/release/updates/` keeps every DMG, so `generate_appcast` can make delta updates. Upload the new DMG, any `.delta` files and `appcast.xml`.
+- `apps/mac/App/build/release/updates/` keeps every published DMG, so `generate_appcast` can make delta updates. On
+  another Mac the deltas are skipped; the history comes from the live feed.
 - The background engine (if on) is restarted by the app after an update: on launch, the app compares the engine's version with its own.
+- To test an update on this Mac without publishing: two ad hoc builds with
+  `PIOPIO_FEED_URL=http://127.0.0.1:8765/appcast.xml`, a throwaway key (`PIOPIO_SPARKLE_PUBLIC_KEY`,
+  `PIOPIO_SPARKLE_KEY_FILE`) and `PIOPIO_DOWNLOAD_URL_PREFIX=http://127.0.0.1:8765/`, then serve
+  `build/release-local/updates/` on that port. `PIOPIO_DEMO_CHECK_UPDATES=install` on the older app installs on quit;
+  `defaults write app.piopio.Piopio lastRunVersion 0.0.1` shows What's New at the next launch.
 
 ## Checking a build
 

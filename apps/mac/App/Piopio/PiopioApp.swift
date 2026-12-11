@@ -29,6 +29,7 @@ struct PiopioApp: App {
                     if engine.status != .ready { await engine.start() }
                     DebugAutomation.run(engine: engine)
                 }
+                .modifier(WhatsNewAtLaunch())
         }
         .defaultSize(width: 1280, height: 820)
         // The engine starts from this window, so it always opens at launch, even if the app quit without it.
@@ -69,6 +70,9 @@ struct PiopioApp: App {
                     .keyboardShortcut("o", modifiers: [.command, .shift])
                 Divider()
             }
+            CommandGroup(after: .help) {
+                WhatsNewButton()
+            }
             CommandGroup(after: .textEditing) {
                 Button("Command Palette") { NotificationCenter.default.post(name: .showPalette, object: false) }
                     .keyboardShortcut("k")
@@ -88,6 +92,15 @@ struct PiopioApp: App {
         Settings {
             SettingsView(engine: engine).tint(Color.dsInv)
         }
+        .restorationBehavior(.disabled)
+
+        // What's new (CHANGELOG.md): after an update, and from Help.
+        Window("What's New in Piopio", id: WhatsNew.windowID) {
+            WhatsNewView().tint(Color.dsInv)
+        }
+        .defaultSize(width: 600, height: 680)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
         .restorationBehavior(.disabled)
     }
 }

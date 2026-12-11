@@ -1,34 +1,77 @@
 #!/usr/bin/env bash
-# Builds a distributable Piopio: Release app with the bundled engine → signed → DMG → notarized → appcast entry.
-# See docs/releasing.md for the one-time setup.
+# Builds a distributable Piopio: Release app with the bundled engine → signed → DMG → notarized → appcast entry, and
+# with --publish, a GitHub release that installed copies update from. See docs/releasing.md.
 #
-#   scripts/release.sh <version>            e.g. scripts/release.sh 0.1.0
+#   scripts/release.sh <version>             e.g. scripts/release.sh 0.1.0
+#   scripts/release.sh --publish <version>   the same, then the GitHub release v<version> (the update feed)
 #
-# Env (all optional; without them you get an ad-hoc signed DMG for local testing):
+# Settings come from the environment, or from scripts/release.env (not committed) if it exists. Without them you get
+# an ad hoc signed DMG for local testing, with no updates.
 #   PIOPIO_SIGN_IDENTITY        "Developer ID Application: Name (TEAMID)"   (default "-": ad hoc)
 #   PIOPIO_PROVISIONING_PROFILE Developer ID provisioning profile for app.piopio.Piopio (required with an identity)
 #   PIOPIO_SECRETS_PROVISIONING_PROFILE  … for app.piopio.Piopio.secrets, the background engine's secrets helper
 #   PIOPIO_NOTARY_PROFILE       notarytool keychain profile (xcrun notarytool store-credentials)
 #   PIOPIO_BUILD                CFBundleVersion (default: commit count, so it always grows)
-#   PIOPIO_FEED_URL             overrides SPARKLE_FEED_URL from project.yml
-#   PIOPIO_SPARKLE_PUBLIC_KEY   overrides SPARKLE_PUBLIC_KEY from project.yml
+#   PIOPIO_FEED_URL             the appcast the app reads (default for a Developer ID build: the GitHub feed below)
+#   PIOPIO_SPARKLE_PUBLIC_KEY   the EdDSA public key (default for a Developer ID build: Piopio's, below)
 #   PIOPIO_SPARKLE_KEY_FILE     EdDSA private key file (default: the key generate_keys put in the login keychain)
-#   PIOPIO_DOWNLOAD_URL_PREFIX  where the DMGs are served, for the appcast (e.g. a GitHub release download URL)
+#   PIOPIO_DOWNLOAD_URL_PREFIX  where the DMGs are served, for the appcast (default with --publish: the GitHub release)
 #
-# Output in apps/mac/App/build/release/: Piopio.app, Piopio-<version>.dmg, and updates/ (every DMG + appcast.xml).
+# The release notes are the version's section of CHANGELOG.md ("## <version>"): an update needs one.
+# Output in apps/mac/App/build/release/: Piopio.app, Piopio-<version>.dmg, and updates/ (every published DMG, the
+# notes, deltas and appcast.xml: the feed's history). Without --publish it goes to build/release-local/ instead, so a
+# test build never ends up in the feed.
 set -euo pipefail
-version="${1:?usage: scripts/release.sh <version>}"
+publish=0
+[[ "${1:-}" == "--publish" ]] && { publish=1; shift; }
+version="${1:?usage: scripts/release.sh [--publish] <version>}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release: the version is three numbers, like 0.1.0" >&2; exit 1; }
 root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=/dev/null
+[[ -f "$root/scripts/release.env" ]] && source "$root/scripts/release.env"
 app_dir="$root/apps/mac/App"
 out="$app_dir/build/release"
+((publish)) || out="$app_dir/build/release-local"
 identity="${PIOPIO_SIGN_IDENTITY:--}"
 build="${PIOPIO_BUILD:-$(git -C "$root" rev-list --count HEAD)}"
 if [[ -z "${DEVELOPER_DIR:-}" && "$(xcode-select -p)" == /Library/Developer/CommandLineTools && -d /Applications/Xcode.app ]]; then
 	export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 step() { printf '› %s\n' "$*"; }
+fail() { echo "release: $*" >&2; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+
+# Where installed copies look for updates: the newest GitHub release's appcast.xml (each release carries the whole
+# feed). Only Developer ID builds get these by default, so an ad hoc test build never points at the real feed.
+repo="antonioaragues/piopio"
+if [[ "$identity" != "-" ]]; then
+	: "${PIOPIO_FEED_URL:=https://github.com/$repo/releases/latest/download/appcast.xml}"
+	: "${PIOPIO_SPARKLE_PUBLIC_KEY:=TktR8zzqKCRPt+w/kRxRM21amNxnKamgY8lL7UYs90Q=}"
+fi
+
+# The version's notes: its section of CHANGELOG.md, from "## <version>" to the next "## ".
+notes="$work/notes.md"
+awk -v v="$version" '
+	/^## / { inside = ($2 == v); next }
+	inside { print }
+' "$root/CHANGELOG.md" | sed -e '/./,$!d' >"$notes"
+[[ -s "$notes" ]] || [[ -z "${PIOPIO_SPARKLE_PUBLIC_KEY:-}" ]] || fail "CHANGELOG.md has no section \"## $version\": write what's new first"
+
+if ((publish)); then
+	[[ "$identity" != "-" ]] || fail "--publish needs a Developer ID (PIOPIO_SIGN_IDENTITY, scripts/release.env)"
+	[[ -n "${PIOPIO_NOTARY_PROFILE:-}" ]] || fail "--publish needs notarization (PIOPIO_NOTARY_PROFILE)"
+	security find-generic-password -s "Piopio release" -a google-agent-client-secret >/dev/null 2>&1 || [[ -n "${PIOPIO_GOOGLE_AGENT_CLIENT_SECRET:-}" ]] ||
+		fail "no Google agent client secret in the keychain (docs/releasing.md §4)"
+	gh auth status >/dev/null 2>&1 || fail "gh isn't signed in (gh auth login)"
+	! gh release view "v$version" --repo "$repo" >/dev/null 2>&1 || fail "v$version is already released"
+	# What's published is what's committed and pushed: the build is the working tree, the tag is HEAD.
+	[[ -z "$(git -C "$root" status --porcelain -- apps packages scripts CHANGELOG.md ':!scripts/release.env')" ]] ||
+		fail "uncommitted changes in apps, packages, scripts or CHANGELOG.md: commit them, or release from a clean checkout"
+	git -C "$root" fetch --quiet origin main
+	git -C "$root" merge-base --is-ancestor HEAD origin/main || fail "HEAD isn't on origin/main yet: push first"
+	: "${PIOPIO_DOWNLOAD_URL_PREFIX:=https://github.com/$repo/releases/download/v$version/}"
+fi
 
 step "building Piopio $version ($build)"
 overrides=(MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build")
@@ -127,13 +170,36 @@ fi
 public_key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist" 2>/dev/null || true)"
 if [[ -n "$public_key" ]]; then
 	step "updating the appcast"
+	# The feed keeps its history: without a local appcast (another Mac, a cleaned build folder), start from the live one.
+	if ((publish)) && [[ ! -f "$out/updates/appcast.xml" ]]; then
+		curl -fsSL "$PIOPIO_FEED_URL" -o "$out/updates/appcast.xml" 2>/dev/null || rm -f "$out/updates/appcast.xml"
+	fi
 	cp "$dmg" "$out/updates/"
-	appcast=("$app_dir/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast")
+	cp "$notes" "$out/updates/Piopio-$version.md"
+	touch "$work/before-appcast"
+	appcast=("$app_dir/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast" --embed-release-notes)
 	[[ -n "${PIOPIO_SPARKLE_KEY_FILE:-}" ]] && appcast+=(--ed-key-file "$PIOPIO_SPARKLE_KEY_FILE")
 	[[ -n "${PIOPIO_DOWNLOAD_URL_PREFIX:-}" ]] && appcast+=(--download-url-prefix "$PIOPIO_DOWNLOAD_URL_PREFIX")
 	"${appcast[@]}" "$out/updates"
+	if ((publish)); then
+		# Everything the public feed lists must be downloadable from GitHub (not a test build's localhost URL).
+		strays="$(grep -o 'url="[^"]*"' "$out/updates/appcast.xml" | grep -v "url=\"https://github.com/$repo/" || true)"
+		[[ -z "$strays" ]] || fail "the appcast lists downloads outside GitHub ($strays): clean $out/updates"
+	fi
 	echo "$out/updates/appcast.xml"
 else
 	step "skipping the appcast (no SUPublicEDKey in this build)"
+fi
+
+if ((publish)); then
+	step "publishing v$version on GitHub"
+	assets=("$dmg" "$out/updates/appcast.xml")
+	# The deltas this run made, from earlier versions to this one.
+	while IFS= read -r delta; do assets+=("$delta"); done < <(find "$out/updates" -maxdepth 1 -name '*.delta' -newer "$work/before-appcast")
+	gh release create "v$version" "${assets[@]}" --repo "$repo" --target "$(git -C "$root" rev-parse HEAD)" \
+		--title "Piopio $version" --notes-file "$notes"
+	# The feed is live once GitHub serves this release's appcast as the latest.
+	served="$(curl -fsSL "$PIOPIO_FEED_URL" | grep -c "<sparkle:shortVersionString>$version<" || true)"
+	((served > 0)) || echo "warning: $PIOPIO_FEED_URL doesn't list $version yet; check that v$version is the latest release" >&2
 fi
 echo "$dmg"

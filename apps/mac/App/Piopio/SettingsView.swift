@@ -131,15 +131,21 @@ private struct GeneralPane: View {
                 }
             }
             if updater.isConfigured {
-                SettingRow(title: "Check for updates automatically", subtitle: "Version \(updater.version)", last: true) {
+                SettingRow(title: "Check for updates automatically", subtitle: "Version \(updater.version)") {
+                    WhatsNewButton(title: "What's New").buttonStyle(PillStyle(compact: true))
                     Button("Check Now") { updater.checkForUpdates() }
                         .buttonStyle(PillStyle(compact: true))
                         .disabled(!updater.canCheck)
-                    Toggle("", isOn: Binding(get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0 }))
+                    Toggle("", isOn: Binding(get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0; tick += 1 }))
                         .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 }
+                ToggleRow(title: "Install updates automatically", subtitle: "Downloads them in the background and installs when you quit Piopio",
+                          last: true, isOn: Binding(get: { updater.installsAutomatically }, set: { updater.installsAutomatically = $0; tick += 1 }))
+                    .disabled(!updater.checksAutomatically)
             } else {
-                SettingRow(title: "Updates", subtitle: "Version \(updater.version) · this build doesn't update itself", last: true) { EmptyView() }
+                SettingRow(title: "Updates", subtitle: "Version \(updater.version) · this build doesn't update itself", last: true) {
+                    WhatsNewButton(title: "What's New").buttonStyle(PillStyle(compact: true))
+                }
             }
         }
         .id(tick)

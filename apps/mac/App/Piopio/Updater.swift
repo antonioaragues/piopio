@@ -23,6 +23,13 @@ final class AppUpdater {
         set { controller?.updater.automaticallyChecksForUpdates = newValue; canCheck = controller?.updater.canCheckForUpdates ?? false }
     }
 
+    /// Downloads in the background and installs when Piopio quits (Sparkle reminds you gently if it stays open for
+    /// days). On from the first launch (SUAutomaticallyUpdate); only while it checks automatically.
+    var installsAutomatically: Bool {
+        get { _ = canCheck; return controller?.updater.automaticallyDownloadsUpdates ?? false }
+        set { controller?.updater.automaticallyDownloadsUpdates = newValue; canCheck = controller?.updater.canCheckForUpdates ?? false }
+    }
+
     private init() {
         let info = Bundle.main.infoDictionary
         let feed = info?["SUFeedURL"] as? String ?? ""

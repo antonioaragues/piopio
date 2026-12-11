@@ -344,12 +344,23 @@ enum DebugAutomation {
         }
         // PIOPIO_DEMO_MEMORY_SEED=1: About me, and an agent with learned facts, one of them replaced (Settings › Memory).
         let seeded: Task<Void, Never>? = env["PIOPIO_DEMO_MEMORY_SEED"] == "1" && engine.status == .ready ? Task { await seedMemory(engine) } : nil
-        // PIOPIO_DEMO_SETTINGS=1: open Settings (snapshot it with PIOPIO_SNAPSHOT_WINDOW=key).
+        // PIOPIO_DEMO_SETTINGS=1: open Settings (snapshot it with PIOPIO_SNAPSHOT_WINDOW=key). PIOPIO_DEMO_SETTINGS_SCROLL=1
+        // scrolls the page to its end, to see its lower rows.
         if env["PIOPIO_DEMO_SETTINGS"] == "1" {
             Task {
                 await seeded?.value
                 try? await Task.sleep(for: .seconds(1))
                 ThreadModel.openSettings()
+                if env["PIOPIO_DEMO_SETTINGS_SCROLL"] == "1" {
+                    try? await Task.sleep(for: .seconds(2))
+                    func scrolls(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? [] + view.subviews.flatMap(scrolls) }
+                    let window = NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") ?? false) }
+                    if let page = window?.contentView.map(scrolls)?.max(by: { $0.frame.width < $1.frame.width }), let document = page.documentView {
+                        let end = document.isFlipped ? max(0, document.frame.height - page.contentView.bounds.height) : 0
+                        page.contentView.scroll(to: NSPoint(x: 0, y: end))
+                        page.reflectScrolledClipView(page.contentView)
+                    }
+                }
             }
         }
         // PIOPIO_DEMO_AUTOMATIONS=list|page|chat|setup|empty|ask|new|draft|draft-on|draft-empty: two agents (Rita, Coach) and a few automations, one made in
@@ -673,6 +684,8 @@ enum DebugAutomation {
         // A popover opened from another (an agent's models at the side of the picker).
         case "popover-last": NSApp.windows.last { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
         case "settings": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") ?? false) }
+        // What's New after an update (run with `defaults write <bundle id> lastRunVersion 0.0.1`).
+        case "whats-new": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.contains(WhatsNew.windowID) ?? false) }
         default: NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && ($0 is NSPanel) == wantsPanel && $0.attachedSheet == nil || ($0.isVisible && $0.attachedSheet != nil) })
         }
         guard let window = target,

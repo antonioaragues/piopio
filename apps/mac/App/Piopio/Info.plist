@@ -36,6 +36,10 @@
 	<string>$(PIOPIO_ENGINE_MAIN)</string>
 	<key>PiopioEngineVersion</key>
 	<string>$(MARKETING_VERSION)-$(CURRENT_PROJECT_VERSION)</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<key>SUFeedURL</key>
 	<string>$(SPARKLE_FEED_URL)</string>
 	<key>SUPublicEDKey</key>

@@ -17,8 +17,8 @@ remembered. Details that already have their own page are linked rather than repe
 | Microsoft OAuth app (Outlook) | **Registered** (2026-12-09); its client ID is built in. **Tested** 2026-12-10 with a real Outlook.com account | [8](#8-microsoft-oauth-app) |
 | GitHub OAuth app (sign in by device code) | **Registered** (2026-12-09), device flow on; the client ID is in `github.ts` | [13](#13-github-oauth-app) |
 | Developer ID signing | **Done** (2026-11-29): certificate, both App IDs and both profiles; a test release signed and verified | [9](#9-releases) |
-| Notarization | **Not set** (`piopio-notary` profile not stored yet) | [9](#9-releases) |
-| Sparkle updates (key and feed URL) | **Not set** (`SPARKLE_*` empty in `project.yml`) | [9](#9-releases) |
+| Notarization | **Set 2026-12-11** (`piopio-notary` in the login keychain, checked with `notarytool history`) | [9](#9-releases) |
+| Sparkle updates (key and feed URL) | **Set 2026-12-11**: key in the login keychain, feed on GitHub Releases (defaults in `scripts/release.sh`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
 
 Update this table when something changes.
@@ -286,26 +286,28 @@ All in [releasing.md](releasing.md). The one-time steps:
 1. Developer ID certificate. **Done 2026-11-29:** "Developer ID Application: Antonio Aragues", made in the portal
    from a certificate request (Xcode refused it as "Account Holder only" though the membership is an individual one),
    in the login keychain. It expires on 29 December 2027: renew it before then.
-2. `piopio-notary` notarization profile. **Not done.**
+2. `piopio-notary` notarization profile. **Done 2026-12-11:** an app-specific password ("Piopio notary") stored with
+   `notarytool store-credentials`; `notarytool history --keychain-profile piopio-notary` answers.
 3. Developer ID provisioning profiles. **Done 2026-11-29:** App IDs `app.piopio.Piopio` ("Piopio") and
    `app.piopio.Piopio.secrets` ("Piopio Secrets") registered on team `K46S8JRV6S`; profiles "Piopio Developer ID"
    and "Piopio Secrets Developer ID", downloaded as `~/Downloads/Piopio_Developer_ID.provisionprofile` and
    `~/Downloads/Piopio_Secrets_Developer_ID.provisionprofile` (keep them; the portal can download them again).
    Checked with a throwaway `scripts/release.sh 0.0.0`: both bundles signed with their profiles and the access group,
    `codesign --verify --deep --strict` passes, and the signed `piopio-secrets get` read the real OpenRouter key.
-4. Sparkle key and feed URL.
+4. Sparkle key and feed URL. **Key done 2026-12-11:** in the login keychain, the private key backed up in your password
+   manager. Public key `TktR8zzqKCRPt+w/kRxRM21amNxnKamgY8lL7UYs90Q=` (`generate_keys -p` prints it). Feed: the newest
+   GitHub release's `appcast.xml`. Both are the Developer ID defaults in `scripts/release.sh`.
+6. `scripts/release.env` on this Mac (not committed): the identity, both profiles and the notary profile, so
+   `scripts/release.sh --publish <version>` needs nothing else. **Done 2026-12-11.**
 5. The Google secret in the keychain (section 4).
 
-Each release:
+Each release: write its section in CHANGELOG.md, commit and push, then
 
 ```bash
-PIOPIO_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
-PIOPIO_PROVISIONING_PROFILE=<file>.provisionprofile PIOPIO_SECRETS_PROVISIONING_PROFILE=<file>.provisionprofile \
-PIOPIO_NOTARY_PROFILE=piopio-notary \
-PIOPIO_DOWNLOAD_URL_PREFIX=… scripts/release.sh <version>
+scripts/release.sh --publish <version>
 ```
 
-Without any of these variables, it makes an ad hoc DMG that only runs on this Mac.
+The steps and what the script checks first are in [releasing.md § Each release](releasing.md#each-release).
 
 ## 10. CI
 

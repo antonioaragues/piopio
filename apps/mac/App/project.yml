@@ -40,6 +40,10 @@ targets:
           copyFiles:
             destination: wrapper
             subpath: Contents/Library/LaunchAgents
+      # What's new (the repository's CHANGELOG.md): Help › What's New in Piopio, and the window after an update.
+      - path: ../../../CHANGELOG.md
+        type: file
+        buildPhase: resources
     dependencies:
       - package: PiopioPackage
         product: PiopioKit
@@ -95,6 +99,10 @@ targets:
         # Sparkle 2. Updates stay off while either is empty (see docs/releasing.md).
         SUFeedURL: $(SPARKLE_FEED_URL)
         SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        # Checks daily and installs on quit from the first launch, without Sparkle asking; Settings › General turns
+        # either off.
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
     # Ad hoc, or your team with a keychain access group (Signing.xcconfig, scripts/setup-signing.sh).
     configFiles:
       Debug: Signing.xcconfig
