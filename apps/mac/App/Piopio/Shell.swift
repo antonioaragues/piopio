@@ -40,6 +40,12 @@ struct SidebarToggle: View {
     var body: some View {
         Button { control.toggle() } label: { Image(systemName: "sidebar.left") }
             .buttonStyle(IconButtonStyle())
+            // The Update chip lives in the sidebar: while it's hidden, a yolk dot says an update waits.
+            .overlay(alignment: .topTrailing) {
+                if control.collapsed, AppUpdater.shared.pending != nil {
+                    Circle().fill(DataColor.yolk).frame(width: 7, height: 7).offset(x: -3, y: 4).allowsHitTesting(false)
+                }
+            }
             .help(control.collapsed ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)")
             .accessibilityLabel(control.collapsed ? "Show sidebar" : "Hide sidebar")
     }

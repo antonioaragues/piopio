@@ -148,12 +148,13 @@ struct RootView: View {
             engine.selectedThreadId = item.engineId
             // A project only redirects, so it's never where Back returns to.
             if case .project = SidebarItem(raw: old) { return }
-            if !SidebarItem(raw: old).isStart { previousRaw = old }
+            if !SidebarItem(raw: old).isTransient { previousRaw = old }
         }
         .onAppear {
             engine.selectedThreadId = item.engineId
             WindowOpener.shared.openMain = { [openWindow] in openWindow(id: "main") }
             WindowOpener.shared.openSettings = { [openSettings] in openSettings() }
+            WindowOpener.shared.openAbout = { [openWindow] in openWindow(id: AboutView.windowID) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .setMode)) { note in
             // Older entry points (automation, links) name a mode: the closest place in the one sidebar.
@@ -242,6 +243,20 @@ struct RootView: View {
             AppPage(engine: engine, path: path).id(path)
         case .overview(let agent):
             OverviewPage(engine: engine, agent: agent, item: itemBinding).id(agent ?? "")
+        case .whatsNew(let version):
+            if let release = WhatsNew.shared.release(version) {
+                WhatsNewPage(version: version, content: release.content, date: release.date.map(WhatsNew.date), earlier: WhatsNew.shared.earlier(than: version), back: back)
+                    .id(version)
+            } else {
+                missing
+            }
+        case .update:
+            if let info = AppUpdater.shared.pending?.info {
+                WhatsNewPage(version: info.version, content: info.notes, preInstall: true, back: back)
+            } else {
+                // Installed or gone (Sparkle's window took it): back to where you were.
+                Color.clear.onAppear { back() }
+            }
         case .index(.agents) where engine.agents.isEmpty:
             AgentsFirstRun(engine: engine, item: itemBinding)
         case .index(.chats) where engine.threads.isEmpty:
@@ -293,6 +308,11 @@ struct RootView: View {
         case .start(let kind):
             StartView(engine: engine, kind: kind, item: itemBinding)
         }
+    }
+
+    /// Back from a page you pass through (What's New, the update, a start page): where you were before it.
+    private func back() {
+        itemRaw = SidebarItem(raw: previousRaw).isTransient ? SidebarItem.home.raw : previousRaw
     }
 
     /// The open item's area when it's hidden (opened from a notification, a link or an automation).

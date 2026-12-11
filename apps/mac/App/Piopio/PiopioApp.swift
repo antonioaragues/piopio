@@ -22,7 +22,7 @@ struct PiopioApp: App {
                 .frame(minWidth: 760, minHeight: 480)
                 .task {
                     appDelegate.engine = engine
-                    _ = AppUpdater.shared
+                    AppUpdater.shared.engine = engine
                     if QuickChatController.shared == nil { _ = QuickChatController(engine: engine) }
                     Notifier.shared.setUp()
                     Notifier.shared.engine = engine
@@ -37,7 +37,10 @@ struct PiopioApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)
         .commands {
-            CommandGroup(after: .appInfo) {
+            // About Piopio (docs/design/updates ⑤) replaces the stock panel: the version, whether it's up to date,
+            // and every version's notes.
+            CommandGroup(replacing: .appInfo) {
+                AboutButton()
                 CheckForUpdatesButton()
             }
             CommandGroup(replacing: .newItem) {
@@ -70,9 +73,6 @@ struct PiopioApp: App {
                     .keyboardShortcut("o", modifiers: [.command, .shift])
                 Divider()
             }
-            CommandGroup(after: .help) {
-                WhatsNewButton()
-            }
             CommandGroup(after: .textEditing) {
                 Button("Command Palette") { NotificationCenter.default.post(name: .showPalette, object: false) }
                     .keyboardShortcut("k")
@@ -94,13 +94,11 @@ struct PiopioApp: App {
         }
         .restorationBehavior(.disabled)
 
-        // What's new (CHANGELOG.md): after an update, and from Help.
-        Window("What's New in Piopio", id: WhatsNew.windowID) {
-            WhatsNewView().tint(Color.dsInv)
+        Window("About Piopio", id: AboutView.windowID) {
+            AboutView().tint(Color.dsInv)
         }
-        .defaultSize(width: 600, height: 680)
         .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentMinSize)
+        .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
     }
 }
@@ -142,7 +140,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 alert.informativeText = "Let this finish before quitting."; alert.runModal()
                 return .terminateCancel
             }
-            if !engine.runsInBackground, ProcessInfo.processInfo.environment["PIOPIO_QUIT_AFTER_SNAPSHOT"] == nil {
+            // Restart to Update already waited for running work, or you chose Restart Now Anyway.
+            if !engine.runsInBackground, !AppUpdater.shared.restarting, ProcessInfo.processInfo.environment["PIOPIO_QUIT_AFTER_SNAPSHOT"] == nil {
                 let busy = engine.busySessions
                 if !busy.isEmpty {
                     let alert = NSAlert()

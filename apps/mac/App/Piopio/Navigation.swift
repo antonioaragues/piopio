@@ -31,6 +31,10 @@ enum SidebarItem: Hashable {
     /// Overview (docs/spec/34): what Piopio costs; filtered to one agent when given (its "$… this month" opens it).
     /// Not a sidebar row (OV1): the footer's cost line and ⌘K open it.
     case overview(String?)
+    /// What's New for a version (docs/design/updates ③): the sidebar row after an update, and About Piopio's pages.
+    case whatsNew(String)
+    /// The downloaded update before it's installed (docs/design/updates ②): the chip's "See every change".
+    case update
 
     var raw: String {
         switch self {
@@ -40,6 +44,8 @@ enum SidebarItem: Hashable {
         case .library: "library"
         case .app(let path): "app:\(path)"
         case .overview(let agent): agent.map { "overview:\($0)" } ?? "overview"
+        case .whatsNew(let version): "whatsnew:\(version)"
+        case .update: "update"
         case .index(let s): "index:\(s.rawValue)"
         case .project(let id): "project:\(id)"
         case .board(let id): "board:\(id)"
@@ -70,14 +76,16 @@ enum SidebarItem: Hashable {
         case "library": self = .library
         case "app": self = value.isEmpty ? .library : .app(value)
         case "overview": self = .overview(value.isEmpty ? nil : value)
+        case "whatsnew": self = value.isEmpty ? .home : .whatsNew(value)
+        case "update": self = .update
         default: self = .home
         }
     }
 
-    /// A page where something is being started (Esc goes back from it).
-    var isStart: Bool {
+    /// A page you pass through: Back (Esc, Close, Done) returns to where you were before it, never to it.
+    var isTransient: Bool {
         switch self {
-        case .start, .newSession: true
+        case .start, .newSession, .whatsNew, .update: true
         default: false
         }
     }

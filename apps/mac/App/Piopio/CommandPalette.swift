@@ -224,6 +224,8 @@ struct CommandPalette: View {
             Row(id: "c:activity", icon: "square.grid.3x3", title: "Activity", trailing: "Overview") { close(); OverviewTab.activity.open() },
             Row(id: "c:search", icon: "text.magnifyingglass", title: "Search Messages", trailing: "⇧⌘F") { mode = .messages; query = "" },
             Row(id: "c:settings", icon: "gearshape", title: "Settings", trailing: "⌘,") { ThreadModel.openSettings(); close() },
+            // About Piopio (docs/design/updates ⑤): the version, updates, and every version's notes.
+            Row(id: "c:whatsnew", icon: "sparkles", title: "What's New", trailing: "About Piopio") { close(); WindowOpener.shared.openAbout?() },
         ]
         if let thread {
             rows += [

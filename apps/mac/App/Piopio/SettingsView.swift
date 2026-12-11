@@ -132,7 +132,7 @@ private struct GeneralPane: View {
             }
             if updater.isConfigured {
                 SettingRow(title: "Check for updates automatically", subtitle: "Version \(updater.version)") {
-                    WhatsNewButton(title: "What's New").buttonStyle(PillStyle(compact: true))
+                    AboutButton(title: "What's New").buttonStyle(PillStyle(compact: true))
                     Button("Check Now") { updater.checkForUpdates() }
                         .buttonStyle(PillStyle(compact: true))
                         .disabled(!updater.canCheck)
@@ -144,7 +144,7 @@ private struct GeneralPane: View {
                     .disabled(!updater.checksAutomatically)
             } else {
                 SettingRow(title: "Updates", subtitle: "Version \(updater.version) · this build doesn't update itself", last: true) {
-                    WhatsNewButton(title: "What's New").buttonStyle(PillStyle(compact: true))
+                    AboutButton(title: "What's New").buttonStyle(PillStyle(compact: true))
                 }
             }
         }

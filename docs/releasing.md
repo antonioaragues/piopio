@@ -7,9 +7,17 @@ read. `scripts/release.sh` does all of it:
 scripts/release.sh --publish 0.2.0
 ```
 
-Installed copies check daily, download the update in the background and install it when Piopio quits (Settings ›
-General turns either off). On the first launch after an update, the What's New window shows the version's section of
-[CHANGELOG.md](../CHANGELOG.md); Help › What's New in Piopio shows every version.
+Installed copies check daily and download the update in the background (Settings › General turns either off). A
+downloaded update shows the yolk **Update** chip in the sidebar: its preview has **Restart to Update** (Sparkle's
+install-now, after anything running here finishes) and **See Every Change**; quitting installs it too. On the first
+launch after an update, the window opens on **What's new in 0.x**, which stays in the sidebar until you're done with
+it or for 3 days. **About Piopio** shows whether you're up to date and every version (docs/design/updates).
+
+Write the version's section of [CHANGELOG.md](../CHANGELOG.md) in the shape its top comment describes: a headline, a
+lead, one to three highlights with an SF Symbol (and optionally a picture in `docs/whats-new/<version>/` and a
+`piopio:` link), then `### Improvements` and `### Fixes`. ChangelogTests checks the shape and that pictures exist. The
+appcast gets the section as written (the app reads it for the chip's preview); the GitHub release gets a copy with the
+pictures linked at the tag and without the symbol names and `piopio:` links.
 
 Without `--publish` the script builds into `apps/mac/App/build/release-local/` and publishes nothing. Without any
 setup you get an **ad hoc** signed DMG that runs on this Mac (handy for testing packaging), with no notarization and no
@@ -132,8 +140,12 @@ A team-signed build also signs `piopio-secrets.app` (its own App ID, `app.piopio
 - To test an update on this Mac without publishing: two ad hoc builds with
   `PIOPIO_FEED_URL=http://127.0.0.1:8765/appcast.xml`, a throwaway key (`PIOPIO_SPARKLE_PUBLIC_KEY`,
   `PIOPIO_SPARKLE_KEY_FILE`) and `PIOPIO_DOWNLOAD_URL_PREFIX=http://127.0.0.1:8765/`, then serve
-  `build/release-local/updates/` on that port. `PIOPIO_DEMO_CHECK_UPDATES=install` on the older app installs on quit;
-  `defaults write app.piopio.Piopio lastRunVersion 0.0.1` shows What's New at the next launch.
+  `build/release-local/updates/` on that port. `PIOPIO_DEMO_CHECK_UPDATES=install` on the older app downloads it and
+  shows the Update chip; Restart to Update installs it. `defaults write app.piopio.Piopio lastRunVersion 0.0.1` shows
+  What's New at the next launch.
+- Without a feed (Debug builds), `PIOPIO_DEMO_UPDATE=ready|available|waiting|checking|failed` with
+  `PIOPIO_DEMO_UPDATE_NOTES=<a section's file>` fakes an update for the chip, its preview (`PIOPIO_DEMO_UPDATE_PREVIEW=1`),
+  the page and About (`PIOPIO_DEMO_ABOUT=1`); `PIOPIO_DEMO_WHATS_NEW=<version>` opens What's New with its sidebar row.
 
 ## Checking a build
 

@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Updates and What's New, three options</title>
+<meta name="claude:search" content="Design options for how a Mac app tells you an update is ready and shows what's new after it installs. Three mock-ups side by side: a quiet sidebar footer with a What's New page, a mascot on Home with highlight cards, and a toolbar chip with a guided tour sheet. Ends with a comparison table and a suggested release-notes format.">
+<style>
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --card:#ffffff; --menu:rgba(252,252,251,.97); --bubble:#f0f0ed; --yolk:#f5c542; --yolksoft:#fff4cf;
+  --scrim:rgba(0,0,0,.22);
+}
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211;
+  --card:#252524; --menu:rgba(44,44,42,.97); --bubble:#2b2b29; --yolk:#f5c542; --yolksoft:rgba(245,197,66,.16);
+  --scrim:rgba(0,0,0,.45);
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+main { max-width:1320px; margin:0 auto; padding:40px 24px 90px; }
+header.doc { display:flex; gap:20px; align-items:flex-start; margin-bottom:12px; }
+header.doc h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header.doc p { color:var(--fg2); margin:0 0 6px; max-width:860px; }
+.theme { margin-left:auto; color:var(--fg2); cursor:pointer; padding:3px 8px; border-radius:6px; user-select:none; white-space:nowrap; }
+.theme:hover { background:var(--chip); color:var(--fg); }
+.today { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:14px 18px; margin:18px 0 8px; max-width:860px; color:var(--fg2); }
+.today b { color:var(--fg); font-weight:600; }
+.today ul { margin:6px 0 0; padding-left:18px; }
+
+section.opt { margin-top:56px; }
+.label { display:flex; gap:12px; align-items:baseline; margin:0 0 4px; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; letter-spacing:.02em; }
+.label h2 { font-size:18px; margin:0; font-weight:600; }
+.pitch { color:var(--fg2); margin:0 0 16px; max-width:860px; }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+.cap { font-size:12px; color:var(--fg3); margin:0 0 8px; font-weight:500; }
+.note { color:var(--fg2); margin:14px 0 0; padding-left:18px; }
+.note li { margin:4px 0; }
+
+/* window */
+.win { background:var(--side); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 20px 50px rgba(0,0,0,.12); overflow:hidden; display:flex; height:600px; position:relative; }
+.side { width:200px; flex:none; display:flex; flex-direction:column; }
+.page { flex:1; background:var(--win); border-radius:10px; margin:8px 8px 8px 0; box-shadow:0 0 0 .5px var(--line); overflow:hidden; min-width:0; position:relative; display:flex; flex-direction:column; }
+.top { height:48px; display:flex; align-items:center; padding:0 12px; gap:6px; flex:none; }
+.lights i { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:6px; }
+.lights i:nth-child(1){background:#ec6a5e}.lights i:nth-child(2){background:#f4bf4f}.lights i:nth-child(3){background:#61c554}
+.top .sp { flex:1; }
+.ib { width:26px; height:26px; border-radius:7px; display:grid; place-items:center; color:var(--fg2); flex:none; }
+.rows { padding:0 8px; flex:1; overflow:hidden; }
+.pill { display:flex; align-items:center; gap:8px; height:30px; padding:0 12px; background:var(--field); border-radius:15px; color:var(--fg2); margin-bottom:6px; }
+.pill .k { margin-left:auto; color:var(--fg3); font-size:11px; }
+.row { display:flex; align-items:center; gap:9px; height:28px; padding:0 8px; border-radius:7px; white-space:nowrap; overflow:hidden; }
+.row.on { background:var(--chip); }
+.row .g { width:16px; display:grid; place-items:center; color:var(--fg2); flex:none; }
+.row .t { overflow:hidden; text-overflow:ellipsis; }
+.row .r { margin-left:auto; color:var(--fg3); font-size:11.5px; }
+.row .bdot { width:6px; height:6px; border-radius:50%; background:var(--accent); margin-left:auto; }
+.row .ydot { width:7px; height:7px; border-radius:50%; background:var(--yolk); margin-left:auto; }
+h4 { font-size:11.5px; color:var(--fg3); font-weight:500; margin:14px 8px 3px; }
+.av { width:16px; height:16px; border-radius:5px; color:#fff; font-size:9px; font-weight:600; display:grid; place-items:center; }
+
+.foot { height:54px; display:flex; align-items:center; gap:8px; padding:0 8px 0 12px; position:relative; flex:none; }
+.me { display:flex; align-items:center; gap:9px; padding:4px 6px 4px 4px; border-radius:8px; min-width:0; flex:1; }
+.me.on { background:var(--chip); }
+.circle { width:26px; height:26px; border-radius:50%; background:var(--chip); color:var(--fg2); font-size:11px; font-weight:500; display:grid; place-items:center; flex:none; position:relative; }
+.circle .badge { position:absolute; right:-1px; top:-1px; width:9px; height:9px; border-radius:50%; background:var(--yolk); box-shadow:0 0 0 2px var(--side); }
+.name { font-size:12.5px; line-height:1.2; }
+.where { font-size:11px; color:var(--fg3); line-height:1.3; white-space:nowrap; }
+.where.up { color:var(--fg); }
+.where.up i { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--yolk); margin-right:5px; vertical-align:1px; }
+
+/* surfaces */
+.pop { position:absolute; background:var(--menu); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 12px 34px rgba(0,0,0,.2); padding:14px 16px; backdrop-filter:blur(20px); z-index:3; }
+.pop h5 { margin:0 0 3px; font-size:13.5px; font-weight:600; }
+.pop p { margin:0; color:var(--fg2); font-size:12.5px; }
+.pop .act { display:flex; align-items:center; gap:12px; margin-top:12px; }
+.btn { background:var(--inv); color:var(--invfg); border-radius:8px; padding:5px 12px; font-size:12.5px; font-weight:500; white-space:nowrap; }
+.btn .k { opacity:.6; margin-left:6px; font-size:11px; }
+.txt { color:var(--fg2); font-size:12.5px; white-space:nowrap; }
+.lnk { color:var(--accent); font-size:12.5px; white-space:nowrap; }
+.sep { height:.5px; background:var(--line); margin:10px 0; }
+.mini { font-size:11.5px; color:var(--fg3); }
+
+/* toolbar inside the page */
+.tb { height:44px; display:flex; align-items:center; padding:0 14px; gap:8px; flex:none; border-bottom:.5px solid var(--line); }
+.tb .ttl { font-size:13px; font-weight:600; }
+.tb .sub { font-size:11.5px; color:var(--fg3); }
+.tb .sp { flex:1; }
+
+/* A · What's new page */
+.wn { padding:30px 34px 20px; overflow:hidden; flex:1; }
+.wn .ver { font-size:11.5px; color:var(--fg3); margin-bottom:6px; display:flex; gap:8px; align-items:center; }
+.wn .ver .tag { background:var(--yolksoft); color:var(--fg); border-radius:5px; padding:1px 6px; font-size:11px; font-weight:500; }
+.wn h3 { font-size:24px; font-weight:700; margin:0 0 6px; letter-spacing:-.01em; line-height:1.2; }
+.wn .lead { color:var(--fg2); font-size:13.5px; margin:0 0 20px; max-width:440px; }
+.hl { display:flex; gap:14px; padding:13px 0; border-top:.5px solid var(--line); }
+.hl .gl { width:34px; height:34px; border-radius:9px; background:var(--bubble); display:grid; place-items:center; color:var(--fg); flex:none; }
+.hl .bd { flex:1; min-width:0; }
+.hl .bd b { font-weight:600; font-size:13.5px; display:block; margin-bottom:1px; }
+.hl .bd span { color:var(--fg2); font-size:12.5px; }
+.hl .go { align-self:center; color:var(--fg2); font-size:12.5px; white-space:nowrap; padding:3px 8px; border-radius:6px; background:var(--chip); }
+.also { margin-top:10px; border-top:.5px solid var(--line); padding-top:12px; color:var(--fg2); font-size:12.5px; }
+.also b { color:var(--fg); font-weight:600; font-size:12px; display:block; margin-bottom:4px; }
+.also li { margin:2px 0; }
+.also ul { margin:0; padding-left:16px; }
+.earlier { margin-top:14px; color:var(--fg3); font-size:12px; display:flex; gap:14px; }
+
+/* B · Home */
+.home { flex:1; display:flex; flex-direction:column; align-items:center; padding:34px 30px 0; overflow:hidden; }
+.perch { display:flex; align-items:flex-end; gap:12px; width:100%; max-width:440px; margin-bottom:12px; }
+.perch img { width:58px; height:58px; flex:none; }
+.say { position:relative; background:var(--card); border-radius:14px; box-shadow:0 0 0 .5px var(--line), 0 2px 8px rgba(0,0,0,.05); padding:10px 13px; font-size:13px; flex:1; margin-bottom:14px; }
+.say:before { content:""; position:absolute; left:-6px; bottom:12px; width:12px; height:12px; background:var(--card); transform:rotate(45deg); box-shadow:-.5px .5px 0 var(--line); }
+.say b { font-weight:600; }
+.say .act { display:flex; gap:12px; align-items:center; margin-top:9px; }
+.greet { width:100%; max-width:440px; font-size:22px; font-weight:700; margin:0 0 2px; }
+.date { width:100%; max-width:440px; color:var(--fg3); font-size:12px; margin-bottom:14px; }
+.box { width:100%; max-width:440px; height:76px; border-radius:14px; background:var(--card); box-shadow:0 0 0 .5px var(--line), 0 2px 10px rgba(0,0,0,.04); color:var(--fg3); padding:11px 14px; font-size:13px; position:relative; flex:none; }
+.box .bar { position:absolute; left:14px; right:10px; bottom:9px; display:flex; align-items:center; gap:10px; font-size:12px; color:var(--fg2); }
+.box .send { margin-left:auto; width:24px; height:24px; border-radius:50%; background:var(--chip); }
+.htabs { width:100%; max-width:440px; display:flex; gap:4px; margin:12px 0 10px; font-size:12px; }
+.htabs span { padding:3px 9px; border-radius:6px; color:var(--fg2); }
+.htabs span.on { background:var(--chip); color:var(--fg); }
+.lrow { width:100%; max-width:440px; height:30px; display:flex; align-items:center; gap:8px; border-bottom:.5px solid var(--line); color:var(--fg2); font-size:12.5px; flex:none; }
+.lrow .r { margin-left:auto; color:var(--fg3); font-size:11.5px; }
+.cards { width:100%; max-width:440px; display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:6px; }
+.nc { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:10px; font-size:12px; display:flex; flex-direction:column; }
+.nc .art { height:58px; border-radius:8px; background:var(--bubble); margin-bottom:8px; position:relative; overflow:hidden; }
+.nc b { font-weight:600; font-size:12.5px; display:block; }
+.nc span { color:var(--fg2); line-height:1.35; flex:1; }
+.nc .go { color:var(--fg); font-size:12px; margin-top:6px; font-weight:500; }
+.cards-h { width:100%; max-width:440px; display:flex; align-items:baseline; gap:8px; margin:2px 0 8px; font-size:12px; color:var(--fg3); }
+.cards-h b { color:var(--fg); font-weight:600; font-size:12.5px; }
+.cards-h .x { margin-left:auto; }
+
+/* mini art */
+.art .ph { position:absolute; inset:10px 18px 10px 18px; border-radius:6px; background:linear-gradient(135deg, #f7d77a, #e9a35c 60%, #9f7cc9); }
+.art .ph:after { content:""; position:absolute; left:8px; bottom:7px; width:20px; height:12px; border-radius:50% 50% 0 0; background:rgba(255,255,255,.5); }
+.art .bars { position:absolute; left:12px; right:12px; bottom:10px; top:12px; display:flex; align-items:flex-end; gap:4px; }
+.art .bars i { flex:1; background:var(--fg3); opacity:.5; border-radius:2px 2px 0 0; }
+.art .bars i.y { background:var(--yolk); opacity:1; }
+.art .sh { position:absolute; inset:0; display:grid; place-items:center; color:var(--fg2); }
+
+/* C · toolbar chip + sheet */
+.upchip { display:flex; align-items:center; gap:5px; height:24px; padding:0 9px 0 7px; border-radius:12px; background:var(--yolksoft); color:var(--fg); font-size:11.5px; font-weight:500; white-space:nowrap; }
+.upchip svg { color:#c48a00; }
+:root[data-theme="dark"] .upchip svg { color:var(--yolk); }
+.ghost { flex:1; padding:26px 30px; }
+.ghost i { display:block; height:10px; border-radius:5px; background:var(--chip); margin:0 0 12px; }
+.scrim { position:absolute; inset:0; background:var(--scrim); z-index:2; }
+.sheet { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); width:560px; height:470px; background:var(--win); border-radius:14px; box-shadow:0 0 0 .5px var(--line), 0 24px 60px rgba(0,0,0,.3); z-index:3; display:flex; overflow:hidden; }
+.sheet .vers { width:130px; background:var(--side); padding:16px 8px; border-right:.5px solid var(--line); font-size:12px; flex:none; }
+.sheet .vers h6 { margin:0 8px 8px; font-size:11px; color:var(--fg3); font-weight:500; }
+.sheet .vers .v { padding:5px 8px; border-radius:6px; color:var(--fg2); display:flex; justify-content:space-between; }
+.sheet .vers .v.on { background:var(--chip); color:var(--fg); font-weight:500; }
+.sheet .vers .v em { font-style:normal; color:var(--fg3); font-size:11px; }
+.sheet .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+.stage { height:220px; margin:14px 14px 0; border-radius:10px; background:var(--bubble); position:relative; overflow:hidden; flex:none; }
+.stage .chat { position:absolute; left:28px; right:28px; top:22px; }
+.stage .msg { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:9px 11px; font-size:12px; width:220px; }
+.stage .msg .who { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--fg3); margin-bottom:6px; }
+.stage .msg .pic { height:96px; border-radius:8px; background:linear-gradient(135deg, #f7d77a, #e9a35c 55%, #9f7cc9); margin-top:7px; position:relative; }
+.stage .msg .pic:after { content:""; position:absolute; left:14px; bottom:10px; width:40px; height:22px; border-radius:50% 50% 0 0; background:rgba(255,255,255,.5); }
+.stage .you { position:absolute; right:28px; bottom:22px; background:var(--inv); color:var(--invfg); border-radius:12px; padding:7px 11px; font-size:12px; }
+.sheet .copy { padding:16px 22px 0; flex:1; }
+.sheet .copy .k { font-size:11px; color:var(--fg3); margin-bottom:4px; }
+.sheet .copy h3 { margin:0 0 5px; font-size:19px; font-weight:700; letter-spacing:-.01em; }
+.sheet .copy p { margin:0; color:var(--fg2); font-size:13px; }
+.sheet .nav { display:flex; align-items:center; gap:12px; padding:12px 18px 16px 22px; }
+.dots { display:flex; gap:5px; }
+.dots i { width:6px; height:6px; border-radius:50%; background:var(--line); }
+.dots i.on { background:var(--fg); }
+.sheet .nav .sp { flex:1; }
+.close { position:absolute; right:10px; top:10px; width:22px; height:22px; border-radius:50%; background:var(--card); box-shadow:0 0 0 .5px var(--line); display:grid; place-items:center; color:var(--fg2); z-index:2; }
+
+.cmp { margin-top:60px; max-width:1000px; }
+.cmp h2 { font-size:18px; font-weight:600; margin:0 0 10px; }
+.cmp table { border-collapse:collapse; width:100%; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); overflow:hidden; }
+.cmp td, .cmp th { text-align:left; padding:9px 12px; border-bottom:.5px solid var(--line); vertical-align:top; }
+.cmp tr:last-child td { border-bottom:none; }
+.cmp th { color:var(--fg3); font-weight:500; font-size:12px; }
+.cmp td:first-child { font-weight:500; white-space:nowrap; color:var(--fg2); }
+.common { margin-top:40px; max-width:1000px; }
+.common h2 { font-size:18px; font-weight:600; margin:0 0 8px; }
+.common p, .common li { color:var(--fg2); }
+.common ul { padding-left:18px; }
+.common li { margin:5px 0; }
+.common li b { color:var(--fg); font-weight:600; }
+code, pre { font-family:ui-monospace, "SF Mono", Menlo, monospace; font-size:12px; }
+pre { background:var(--card); box-shadow:0 0 0 .5px var(--line); border-radius:10px; padding:12px 14px; color:var(--fg); overflow:auto; }
+.rec { margin-top:40px; max-width:1000px; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:16px 20px; }
+.rec h2 { font-size:15px; margin:0 0 6px; font-weight:600; }
+.rec p { margin:0; color:var(--fg2); }
+svg { display:block; }
+@media (max-width: 1100px) { .pair { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.5 7.2 8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.6V10H6.4v3.5H3a.5.5 0 0 1-.5-.5Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-tray" viewBox="0 0 16 16"><path d="M2.5 9.5h3l1 1.6h3l1-1.6h3M3.6 3.5h8.8l1.1 6v3a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-3Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 16 16"><path d="M3 13V8M6.3 13V4M9.7 13V6.5M13 13V2.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.3c0-.4.3-.8.8-.8h3.4l1.3 1.4h5.7c.4 0 .8.3.8.8v6.6c0 .4-.4.8-.8.8H2.8a.8.8 0 0 1-.8-.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bubble" viewBox="0 0 16 16"><path d="M8 2.8c3.2 0 5.5 2 5.5 4.6S11.2 12 8 12c-.6 0-1.2 0-1.7-.2L3.2 13.2l.8-2.6C3 9.8 2.5 8.7 2.5 7.4 2.5 4.8 4.8 2.8 8 2.8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m10.2 10.2 3.3 3.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+    <symbol id="i-side" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6 3v10" stroke="currentColor" stroke-width="1.2"/></symbol>
+    <symbol id="i-compose" viewBox="0 0 16 16"><path d="M13 8.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3.5M11.4 2.6l2 2L8 10H6V8Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 1.8v1.7M8 12.5v1.7M14.2 8h-1.7M3.5 8H1.8M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2M12.4 12.4l-1.2-1.2M4.8 4.8 3.6 3.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-down" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.8v6M5.6 8.6 8 11l2.4-2.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 16 16"><path d="M7 2.5 8.2 6 11.5 7.2 8.2 8.4 7 12 5.8 8.4 2.5 7.2 5.8 6Z M12.2 10.2l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 18 18"><rect x="2.5" y="3.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="6.5" cy="7.3" r="1.3" fill="currentColor"/><path d="m3 13 3.8-3.6 2.6 2.4 2.3-2 3.3 3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 18 18"><path d="M9 2.3 14.5 4.3v4.2c0 3.4-2.3 6-5.5 7.2-3.2-1.2-5.5-3.8-5.5-7.2V4.3Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="m6.6 9 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chart18" viewBox="0 0 18 18"><path d="M3.5 14.5V10M7.2 14.5V5M10.8 14.5V8M14.5 14.5V3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 12 12"><path d="m3 3 6 6M9 3 3 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<main>
+<header class="doc">
+  <div>
+    <h1>Updates and What's New: three options</h1>
+    <p>Two problems to fix together: an update you can only act on from Settings, and a What's New that is a page of Markdown.
+       Each option shows the two moments side by side: <b>an update is ready</b> (left) and <b>the first launch after it</b> (right).
+       The notes are a made-up 0.2.0 so the layouts have something to hold.</p>
+  </div>
+  <span class="theme" onclick="const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'':'dark'">Light / Dark</span>
+</header>
+
+<div class="today">
+  <b>Today (0.1.0).</b> Sparkle checks daily, downloads in the background and installs when you quit. Nothing in the window says one is waiting.
+  <ul>
+    <li>To update now you go to Settings › General › Check Now, or the app menu.</li>
+    <li>After it installs, a separate window opens with the CHANGELOG section as Markdown: a heading, a subtitle, bullets.</li>
+  </ul>
+</div>
+
+<!-- ───────────────────────── A ───────────────────────── -->
+<section class="opt">
+  <div class="label"><b>A</b><h2>Quiet: the sidebar footer, then a page in the window</h2></div>
+  <p class="pitch">The update lives where your name and today's spend already are. One click restarts. What's New is a page in the content card, like Overview: a headline, three highlights you can open, then the small stuff.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Update ready · hover or click the footer</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span><span class="sp"></span><span class="ib"><svg width="16" height="16"><use href="#i-side"/></svg></span><span class="ib"><svg width="16" height="16"><use href="#i-compose"/></svg></span></div>
+          <div class="rows">
+            <div class="pill"><svg width="14" height="14"><use href="#i-search"/></svg>Search<span class="k">⌘K</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-home"/></svg></span><span class="t">Home</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-tray"/></svg></span><span class="t">Needs you</span><span class="r">2</span></div>
+            <h4>Projects</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">piopio</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">website</span></div>
+            <h4>Agents</h4>
+            <div class="row"><span class="av" style="background:#b79cf2">M</span><span class="t">Morning brief</span></div>
+            <div class="row"><span class="av" style="background:#7cb7a6">I</span><span class="t">Inbox watcher</span><span class="bdot"></span></div>
+            <h4>Chats</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-bubble"/></svg></span><span class="t">Kitchen renovation</span></div>
+          </div>
+          <div class="foot">
+            <div class="me on"><span class="circle">T<span class="badge"></span></span><div><div class="name">Toño</div><div class="where up"><i></i>Piopio 0.2 is ready</div></div></div>
+            <span class="ib"><svg width="16" height="16"><use href="#i-gear"/></svg></span>
+          </div>
+          <div class="pop" style="left:10px; bottom:60px; width:290px;">
+            <h5>Piopio 0.2 is ready</h5>
+            <p>Agents can send you pictures, Overview shows your agents' week, and Build's sandbox is tighter.</p>
+            <div class="act"><span class="btn">Restart now</span><span class="txt">When I quit</span><span class="sp" style="flex:1"></span><span class="lnk">What's new</span></div>
+            <div class="sep"></div>
+            <div class="mini">Takes a few seconds. Conversations come back as they were; the agent running in <b style="font-weight:500;color:var(--fg2)">Inbox watcher</b> finishes first.</div>
+          </div>
+        </div>
+        <div class="page"><div class="tb"><span class="ttl">Kitchen renovation</span><span class="sub">Chat</span></div><div class="ghost"><i style="width:70%"></i><i style="width:84%"></i><i style="width:52%"></i><i style="width:76%;margin-top:28px"></i><i style="width:60%"></i></div></div>
+      </div>
+      <ul class="note">
+        <li>The footer's second line swaps "This Mac · $1.20 today" for a yolk dot and "Piopio 0.2 is ready". No banner, no badge on the Dock.</li>
+        <li>The popover's text is the release's one-line summary from CHANGELOG.md.</li>
+        <li>"When I quit" is today's behavior and closes the popover; the dot stays until it installs.</li>
+        <li>Settings keeps the two switches. "Check for Updates…" stays in the app menu.</li>
+      </ul>
+    </div>
+    <div>
+      <p class="cap">After the restart · What's New opens as a page, and stays in the sidebar for a week</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span><span class="sp"></span><span class="ib"><svg width="16" height="16"><use href="#i-side"/></svg></span><span class="ib"><svg width="16" height="16"><use href="#i-compose"/></svg></span></div>
+          <div class="rows">
+            <div class="pill"><svg width="14" height="14"><use href="#i-search"/></svg>Search<span class="k">⌘K</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-home"/></svg></span><span class="t">Home</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-tray"/></svg></span><span class="t">Needs you</span><span class="r">2</span></div>
+            <div class="row on"><span class="g"><svg width="16" height="16"><use href="#i-sparkle"/></svg></span><span class="t">What's new in 0.2</span></div>
+            <h4>Projects</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">piopio</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">website</span></div>
+            <h4>Agents</h4>
+            <div class="row"><span class="av" style="background:#b79cf2">M</span><span class="t">Morning brief</span></div>
+            <div class="row"><span class="av" style="background:#7cb7a6">I</span><span class="t">Inbox watcher</span></div>
+          </div>
+          <div class="foot">
+            <div class="me"><span class="circle">T</span><div><div class="name">Toño</div><div class="where">This Mac · $1.20 today</div></div></div>
+            <span class="ib"><svg width="16" height="16"><use href="#i-gear"/></svg></span>
+          </div>
+        </div>
+        <div class="page">
+          <div class="wn">
+            <div class="ver"><span class="tag">New</span>Version 0.2.0 · 18 December · updated from 0.1.0</div>
+            <h3>Your agents can show you things now</h3>
+            <p class="lead">Pictures in agent messages, a week of agent work in Overview, and a Build sandbox that asks before it reaches the network.</p>
+            <div class="hl"><span class="gl"><svg width="18" height="18"><use href="#i-photo"/></svg></span><div class="bd"><b>Agents send pictures</b><span>A chart, a screenshot of a page that changed, a photo from Drive: right in the message.</span></div><span class="go">Open an agent</span></div>
+            <div class="hl"><span class="gl"><svg width="18" height="18"><use href="#i-chart18"/></svg></span><div class="bd"><b>Your agents' week</b><span>Overview counts runs, what they found and what they cost, per agent.</span></div><span class="go">See Overview</span></div>
+            <div class="hl"><span class="gl"><svg width="18" height="18"><use href="#i-shield"/></svg></span><div class="bd"><b>Safer Build commands</b><span>Commands can't reach the network or your other folders unless you allow it.</span></div><span class="go">Sandbox settings</span></div>
+            <div class="also"><b>Also</b><ul><li>Quick Chat remembers its last model.</li><li>Faster search across long conversations.</li><li>9 fixes, among them Gmail attachments over 10 MB.</li></ul></div>
+            <div class="earlier"><span>Earlier versions</span><span>Full notes on GitHub</span></div>
+          </div>
+        </div>
+      </div>
+      <ul class="note">
+        <li>A page, not a window: it sits in the content card and goes away like any page. Help › What's New opens it too.</li>
+        <li>Each highlight has a glyph and one action that takes you to the feature.</li>
+        <li>The sidebar row disappears once you open it, or after 7 days.</li>
+        <li>Skipped versions stack: "updated from 0.1.0" shows 0.1.1 and 0.2.0 one after the other.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── B ───────────────────────── -->
+<section class="opt">
+  <div class="label"><b>B</b><h2>Friendly: Piopio tells you on Home</h2></div>
+  <p class="pitch">The chick already lives on Home and talks in bubbles, so it brings the news. The update is a line it says; the new things are three cards under the box that you dismiss once seen.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Update ready · the chick's bubble on Home</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span><span class="sp"></span><span class="ib"><svg width="16" height="16"><use href="#i-side"/></svg></span><span class="ib"><svg width="16" height="16"><use href="#i-compose"/></svg></span></div>
+          <div class="rows">
+            <div class="pill"><svg width="14" height="14"><use href="#i-search"/></svg>Search<span class="k">⌘K</span></div>
+            <div class="row on"><span class="g"><svg width="16" height="16"><use href="#i-home"/></svg></span><span class="t">Home</span><span class="ydot"></span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-tray"/></svg></span><span class="t">Needs you</span><span class="r">2</span></div>
+            <h4>Projects</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">piopio</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">website</span></div>
+            <h4>Agents</h4>
+            <div class="row"><span class="av" style="background:#b79cf2">M</span><span class="t">Morning brief</span></div>
+            <div class="row"><span class="av" style="background:#7cb7a6">I</span><span class="t">Inbox watcher</span></div>
+            <h4>Chats</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-bubble"/></svg></span><span class="t">Kitchen renovation</span></div>
+          </div>
+          <div class="foot">
+            <div class="me"><span class="circle">T</span><div><div class="name">Toño</div><div class="where">This Mac · $1.20 today</div></div></div>
+            <span class="ib"><svg width="16" height="16"><use href="#i-gear"/></svg></span>
+          </div>
+        </div>
+        <div class="page">
+          <div class="home">
+            <div class="perch"><img src="assets/piopio.svg" alt=""><div class="say">I've got <b>version 0.2</b> ready, with pictures from agents. Restart when it suits you.<div class="act"><span class="btn">Restart now</span><span class="txt">Tonight</span><span class="txt">What's in it</span></div></div></div>
+            <div class="greet">Good evening, Toño</div>
+            <div class="date">Thursday 17 December</div>
+            <div class="box">Ask anything, start a session, or message an agent…<div class="bar"><span>+</span><span>New chat</span><span class="send"></span></div></div>
+            <div class="htabs"><span class="on">Needs you</span><span>Coming up</span><span>Recent</span></div>
+            <div class="lrow"><span style="width:6px;height:6px;border-radius:50%;background:var(--accent)"></span>Approve <code>npm publish</code><span class="r">piopio · 4m</span></div>
+            <div class="lrow"><span style="width:6px;height:6px;border-radius:50%;background:var(--accent)"></span>Inbox watcher asks about the invoice<span class="r">1h</span></div>
+          </div>
+        </div>
+      </div>
+      <ul class="note">
+        <li>Home gets a yolk dot in the sidebar so you notice from anywhere; it's the only place that says it.</li>
+        <li>"Tonight" means "when I quit" in words people use; the bubble goes away and the dot stays.</li>
+        <li>It never interrupts: no window, no popover, nothing outside Home.</li>
+      </ul>
+    </div>
+    <div>
+      <p class="cap">After the restart · "New in 0.2" cards under the box</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span><span class="sp"></span><span class="ib"><svg width="16" height="16"><use href="#i-side"/></svg></span><span class="ib"><svg width="16" height="16"><use href="#i-compose"/></svg></span></div>
+          <div class="rows">
+            <div class="pill"><svg width="14" height="14"><use href="#i-search"/></svg>Search<span class="k">⌘K</span></div>
+            <div class="row on"><span class="g"><svg width="16" height="16"><use href="#i-home"/></svg></span><span class="t">Home</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-tray"/></svg></span><span class="t">Needs you</span><span class="r">2</span></div>
+            <h4>Projects</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">piopio</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">website</span></div>
+            <h4>Agents</h4>
+            <div class="row"><span class="av" style="background:#b79cf2">M</span><span class="t">Morning brief</span></div>
+            <div class="row"><span class="av" style="background:#7cb7a6">I</span><span class="t">Inbox watcher</span></div>
+          </div>
+          <div class="foot">
+            <div class="me"><span class="circle">T</span><div><div class="name">Toño</div><div class="where">This Mac · $1.20 today</div></div></div>
+            <span class="ib"><svg width="16" height="16"><use href="#i-gear"/></svg></span>
+          </div>
+        </div>
+        <div class="page">
+          <div class="home">
+            <div class="perch"><img src="assets/piopio.svg" alt=""><div class="say">Done, I'm on <b>0.2</b>. Here's what I learned.</div></div>
+            <div class="greet">Good morning, Toño</div>
+            <div class="date">Friday 18 December</div>
+            <div class="box">Ask anything, start a session, or message an agent…<div class="bar"><span>+</span><span>New chat</span><span class="send"></span></div></div>
+            <div class="cards-h" style="margin-top:16px"><b>New in 0.2</b><span>3 things</span><span class="x">All notes · <span style="display:inline-flex;vertical-align:-2px"><svg width="12" height="12"><use href="#i-x"/></svg></span></span></div>
+            <div class="cards">
+              <div class="nc"><div class="art"><div class="ph"></div></div><b>Pictures</b><span>Agents can put images in their messages.</span><span class="go">Try it ›</span></div>
+              <div class="nc"><div class="art"><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i class="y" style="height:55%"></i><i style="height:85%"></i><i style="height:50%"></i></div></div><b>Agents' week</b><span>Runs and cost per agent in Overview.</span><span class="go">See it ›</span></div>
+              <div class="nc"><div class="art"><div class="sh"><svg width="26" height="26" viewBox="0 0 18 18"><use href="#i-shield"/></svg></div></div><b>Safer Build</b><span>No network unless you allow it.</span><span class="go">Settings ›</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="note">
+        <li>The cards take the place of the Needs you / Coming up tabs until you close them (✕) or open all three.</li>
+        <li>Each card has a small drawing made from the app's own parts, not a screenshot, so it works in dark mode.</li>
+        <li>"All notes" opens the full list (same page as Help › What's New, which can stay a window or become a page).</li>
+        <li>Fits the mascot-on-Home rule; nothing new elsewhere.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── C ───────────────────────── -->
+<section class="opt">
+  <div class="label"><b>C</b><h2>A moment: a toolbar chip, then a short tour</h2></div>
+  <p class="pitch">The update announces itself once in the top bar, and you can see what's in it before restarting. After the restart, a sheet walks through the highlights one at a time, with a drawing of each, and keeps every past version to the left.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Update ready · a chip by the compose button; click for a preview</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span><span class="sp"></span><span class="upchip"><svg width="13" height="13" viewBox="0 0 16 16"><use href="#i-down"/></svg>Update</span><span class="ib"><svg width="16" height="16"><use href="#i-compose"/></svg></span></div>
+          <div class="rows">
+            <div class="pill"><svg width="14" height="14"><use href="#i-search"/></svg>Search<span class="k">⌘K</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-home"/></svg></span><span class="t">Home</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-tray"/></svg></span><span class="t">Needs you</span><span class="r">2</span></div>
+            <h4>Projects</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">piopio</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">website</span></div>
+            <h4>Agents</h4>
+            <div class="row"><span class="av" style="background:#b79cf2">M</span><span class="t">Morning brief</span></div>
+            <div class="row"><span class="av" style="background:#7cb7a6">I</span><span class="t">Inbox watcher</span></div>
+            <h4>Chats</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-bubble"/></svg></span><span class="t">Kitchen renovation</span></div>
+          </div>
+          <div class="foot">
+            <div class="me"><span class="circle">T</span><div><div class="name">Toño</div><div class="where">This Mac · $1.20 today</div></div></div>
+            <span class="ib"><svg width="16" height="16"><use href="#i-gear"/></svg></span>
+          </div>
+          <div class="pop" style="left:72px; top:44px; width:330px; padding:0; overflow:hidden;">
+            <div style="height:92px; background:var(--bubble); position:relative; border-bottom:.5px solid var(--line);">
+              <div style="position:absolute; left:18px; top:14px; width:150px; background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line); padding:7px;"><div style="height:52px; border-radius:6px; background:linear-gradient(135deg,#f7d77a,#e9a35c 55%,#9f7cc9)"></div></div>
+              <div style="position:absolute; right:18px; bottom:14px; display:flex; align-items:flex-end; gap:4px; height:50px; width:110px;"><i style="flex:1;height:40%;background:var(--fg3);opacity:.5;border-radius:2px"></i><i style="flex:1;height:75%;background:var(--fg3);opacity:.5;border-radius:2px"></i><i style="flex:1;height:55%;background:var(--yolk);border-radius:2px"></i><i style="flex:1;height:90%;background:var(--fg3);opacity:.5;border-radius:2px"></i></div>
+            </div>
+            <div style="padding:12px 16px 14px;">
+              <div class="mini" style="margin-bottom:2px">0.2.0 · downloaded · 38 MB</div>
+              <h5>Your agents can show you things now</h5>
+              <p>Pictures from agents · your agents' week in Overview · safer Build commands · 12 more</p>
+              <div class="act"><span class="btn">Restart to update</span><span class="txt">When I quit</span><span style="flex:1"></span><span class="lnk">Skip</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="page"><div class="tb"><span class="ttl">piopio</span><span class="sub">Build · main</span></div><div class="ghost"><i style="width:70%"></i><i style="width:84%"></i><i style="width:52%"></i><i style="width:76%;margin-top:28px"></i><i style="width:60%"></i></div></div>
+      </div>
+      <ul class="note">
+        <li>The chip is the one yolk thing in the chrome, by the compose button, only while an update waits.</li>
+        <li>The preview uses the same drawings as the tour, so you know what you're restarting for.</li>
+        <li>"Skip" (this version) is Sparkle's own; the chip comes back for the next one.</li>
+      </ul>
+    </div>
+    <div>
+      <p class="cap">After the restart · a sheet over the window, one highlight per step</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span><span class="sp"></span><span class="ib"><svg width="16" height="16"><use href="#i-side"/></svg></span><span class="ib"><svg width="16" height="16"><use href="#i-compose"/></svg></span></div>
+          <div class="rows">
+            <div class="pill"><svg width="14" height="14"><use href="#i-search"/></svg>Search<span class="k">⌘K</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-home"/></svg></span><span class="t">Home</span></div>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-tray"/></svg></span><span class="t">Needs you</span></div>
+            <h4>Projects</h4>
+            <div class="row"><span class="g"><svg width="16" height="16"><use href="#i-folder"/></svg></span><span class="t">piopio</span></div>
+          </div>
+        </div>
+        <div class="page"><div class="tb"><span class="ttl">piopio</span><span class="sub">Build · main</span></div><div class="ghost"><i style="width:70%"></i><i style="width:84%"></i><i style="width:52%"></i></div></div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="vers">
+            <h6>Versions</h6>
+            <div class="v on">0.2.0 <em>new</em></div>
+            <div class="v">0.1.1</div>
+            <div class="v">0.1.0</div>
+          </div>
+          <div class="main">
+            <span class="close"><svg width="10" height="10" viewBox="0 0 12 12"><use href="#i-x"/></svg></span>
+            <div class="stage">
+              <div class="chat">
+                <div class="msg"><div class="who"><span class="av" style="background:#7cb7a6">I</span>Inbox watcher · 9:12</div>The listing you asked me to watch dropped its price. Here's the new photo:<div class="pic"></div></div>
+              </div>
+              <div class="you">Book Saturday</div>
+            </div>
+            <div class="copy">
+              <div class="k">1 of 3 · New in 0.2</div>
+              <h3>Agents send pictures</h3>
+              <p>A chart, a screenshot of a page that changed, a photo from Drive: agents can put them right in their messages, here and on Telegram.</p>
+            </div>
+            <div class="nav"><div class="dots"><i class="on"></i><i></i><i></i></div><span class="sp"></span><span class="txt">Try it</span><span class="btn">Next<span class="k">→</span></span></div>
+          </div>
+        </div>
+      </div>
+      <ul class="note">
+        <li>Three steps at most; the last one lists the "Also" items and says "Done".</li>
+        <li>The version list on the left is Help › What's New: every version, each one either a tour (if it had highlights) or plain notes.</li>
+        <li>Esc or ✕ closes it; it never opens again for that version.</li>
+        <li>Most visual and the most work per release: each highlight needs a drawing.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="cmp">
+  <h2>Side by side</h2>
+  <table>
+    <tr><th></th><th>A · Quiet</th><th>B · Friendly</th><th>C · A moment</th></tr>
+    <tr><td>Where you notice an update</td><td>Sidebar footer, every page</td><td>Home only (plus a dot on Home's row)</td><td>Top of the sidebar, every page</td></tr>
+    <tr><td>Clicks to update now</td><td>2 (footer, Restart now)</td><td>1 on Home</td><td>2 (chip, Restart)</td></tr>
+    <tr><td>See what's in it before restarting</td><td>One line</td><td>One line</td><td>Yes, with the drawings</td></tr>
+    <tr><td>What's New feels like</td><td>A page of Piopio, like Overview</td><td>A greeting from the chick</td><td>A product tour</td></tr>
+    <tr><td>Interrupts you</td><td>No</td><td>No</td><td>Once per version (a sheet)</td></tr>
+    <tr><td>Work per release</td><td>Headline + 3 highlights with a glyph and a link</td><td>Same, plus picking a drawing for each</td><td>Same, plus a drawing per highlight</td></tr>
+    <tr><td>Fits grey ink</td><td>Closest</td><td>Yes, through Home's mascot</td><td>Stretches it (yolk chip, tour sheet)</td></tr>
+  </table>
+</section>
+
+<section class="common">
+  <h2>The same in all three</h2>
+  <ul>
+    <li><b>Restart now really restarts.</b> Sparkle already downloads in the background. Its delegate's <code>willInstallUpdateOnQuit</code> hands over an install-now block; Piopio keeps it and the button calls it. Sparkle's own "update available" alert gives way to Piopio's surface (<code>standardUserDriverShouldHandleShowingScheduledUpdate</code> → false).</li>
+    <li><b>If something is running</b> (a Build turn, an agent run), Restart waits for it and says so; the agents in Cloudflare don't care.</li>
+    <li><b>Settings › General keeps only the switches</b> (check automatically, install automatically) and the version. "Check for Updates…" stays in the app menu.</li>
+    <li><b>CHANGELOG.md gets a little structure,</b> still plain Markdown the release script can use as the update's notes:</li>
+  </ul>
+<pre>## 0.2.0 · 2026-12-18
+
+# Your agents can show you things now
+
+Pictures in agent messages, a week of agent work in Overview, and a Build sandbox that asks first.
+
+- photo · **Agents send pictures** · A chart, a screenshot, a photo from Drive, right in the message. [Open an agent](piopio://agents)
+- chart.bar · **Your agents' week** · Overview counts runs, what they found and what they cost. [See Overview](piopio://overview)
+- lock.shield · **Safer Build commands** · No network or other folders unless you allow it. [Sandbox settings](piopio://settings/sandbox)
+
+### Also
+
+- Quick Chat remembers its last model.
+- 9 fixes, among them Gmail attachments over 10 MB.</pre>
+  <p>The title line, the lead and up to three highlights (an SF Symbol name, a title, a sentence, an optional link) are the "highlights"; everything under <code>### Also</code> is the small print. A version with no highlights still shows, as plain notes. ChangelogTests would check the shape.</p>
+</section>
+
+<div class="rec">
+  <h2>My pick</h2>
+  <p>A, with one piece of B: the footer and a What's New page are the calmest fit for grey ink and show on every page, and the page with three highlights and "go there" links fixes the blandness without a tour to maintain.
+     If you want more warmth, let Home's chick say the one line from B ("I'm on 0.2, here's what I learned") linking to that page.</p>
+</div>
+</main>
+</body>
+</html>

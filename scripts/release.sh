@@ -57,6 +57,15 @@ awk -v v="$version" '
 	inside { print }
 ' "$root/CHANGELOG.md" | sed -e '/./,$!d' >"$notes"
 [[ -s "$notes" ]] || [[ -z "${PIOPIO_SPARKLE_PUBLIC_KEY:-}" ]] || fail "CHANGELOG.md has no section \"## $version\": write what's new first"
+# The appcast carries the section as written: the app reads its symbols, highlights and links for the Update chip's
+# preview (docs/design/updates). GitHub's release page gets it for a browser: pictures from the tag, without the SF
+# Symbol names and the piopio: links that only the app can open.
+github_notes="$work/notes-github.md"
+sed -E \
+	-e "s#!\[([^]]*)\]\((docs/whats-new/[^)]*)\)#![\1](https://raw.githubusercontent.com/$repo/v$version/\2)#g" \
+	-e 's/ ?\[[^]]*\]\(piopio:[^)]*\)//g' \
+	-e 's/^- [A-Za-z0-9.]+ · \*\*/- **/' \
+	"$notes" >"$github_notes"
 
 if ((publish)); then
 	[[ "$identity" != "-" ]] || fail "--publish needs a Developer ID (PIOPIO_SIGN_IDENTITY, scripts/release.env)"
@@ -202,7 +211,7 @@ if ((publish)); then
 	# The deltas this run made, from earlier versions to this one.
 	while IFS= read -r delta; do assets+=("$delta"); done < <(find "$out/updates" -maxdepth 1 -name '*.delta' -newer "$work/before-appcast")
 	gh release create "v$version" "${assets[@]}" --repo "$repo" --target "$(git -C "$root" rev-parse HEAD)" \
-		--title "Piopio $version" --notes-file "$notes"
+		--title "Piopio $version" --notes-file "$github_notes"
 	# The feed is live once GitHub serves this release's appcast as the latest.
 	served="$(curl -fsSL "$PIOPIO_FEED_URL" | grep -c "<sparkle:shortVersionString>$version<" || true)"
 	((served > 0)) || echo "warning: $PIOPIO_FEED_URL doesn't list $version yet; check that v$version is the latest release" >&2

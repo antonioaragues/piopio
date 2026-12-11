@@ -295,6 +295,7 @@ final class WindowOpener {
     static let shared = WindowOpener()
     var openMain: (() -> Void)?
     var openSettings: (() -> Void)?
+    var openAbout: (() -> Void)?
 
     func showMain() {
         openMain?()

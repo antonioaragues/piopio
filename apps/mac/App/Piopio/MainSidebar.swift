@@ -30,9 +30,11 @@ struct MainSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The traffic lights' row: the toggle on the right (New sits beside Search).
-            HStack(spacing: 2) {
+            // The traffic lights' row: the Update chip while an update waits (docs/design/updates), then the toggle on
+            // the right (New sits beside Search).
+            HStack(spacing: 6) {
                 Spacer()
+                UpdateChip()
                 SidebarToggle()
             }
             .padding(.horizontal, 12)
@@ -45,6 +47,8 @@ struct MainSidebar: View {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     searchRow
                     navRow(.home, "Home", symbol: "house", count: engine.needsYouCount)
+                    // After an update, until you're done with it (docs/design/updates ③④).
+                    if let version = WhatsNew.shared.rowVersion { WhatsNewRow(version: version, item: $item) }
                     // Automations (docs/spec/27 AU10): what starts on its own, for Piopio and every agent.
                     automationsRow
                     // The Library (docs/spec/35 §4.4): what Piopio made, with your pins under it.
@@ -823,14 +827,14 @@ struct SidebarDot: View {
     }
 }
 
-private extension View {
+extension View {
     /// A sidebar row: radius 7, 6×8 padding, a grey fill when selected or under the pointer.
     func rowChrome(selected: Bool, leading: CGFloat = 8, height: CGFloat = 29) -> some View {
         modifier(RowChrome(selected: selected, leading: leading, height: height))
     }
 }
 
-private struct RowChrome: ViewModifier {
+struct RowChrome: ViewModifier {
     let selected: Bool
     let leading: CGFloat
     let height: CGFloat

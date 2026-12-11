@@ -627,6 +627,14 @@ enum DebugAutomation {
                 if check == "install" { AppUpdater.shared.installSilently() } else { AppUpdater.shared.checkForUpdates() }
             }
         }
+        // PIOPIO_DEMO_ABOUT=1: open About Piopio (snapshot it with PIOPIO_SNAPSHOT_WINDOW=about).
+        if env["PIOPIO_DEMO_ABOUT"] == "1" {
+            Task { try? await Task.sleep(for: .seconds(1)); WindowOpener.shared.openAbout?() }
+        }
+        // PIOPIO_DEMO_UPDATE_PREVIEW=1 (with PIOPIO_DEMO_UPDATE): open the Update chip's preview (PIOPIO_SNAPSHOT_WINDOW=popover).
+        if env["PIOPIO_DEMO_UPDATE_PREVIEW"] == "1" {
+            Task { try? await Task.sleep(for: .seconds(2)); NotificationCenter.default.post(name: .showUpdatePreview, object: nil) }
+        }
         if let path = env["PIOPIO_SNAPSHOT"] {
             let delay = Double(env["PIOPIO_SNAPSHOT_DELAY"] ?? "") ?? 6
             Task {
@@ -698,8 +706,8 @@ enum DebugAutomation {
         // A popover opened from another (an agent's models at the side of the picker).
         case "popover-last": NSApp.windows.last { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
         case "settings": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") ?? false) }
-        // What's New after an update (run with `defaults write <bundle id> lastRunVersion 0.0.1`).
-        case "whats-new": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.contains(WhatsNew.windowID) ?? false) }
+        // About Piopio (open it with PIOPIO_DEMO_ABOUT=1).
+        case "about": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.contains(AboutView.windowID) ?? false) }
         default: NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && ($0 is NSPanel) == wantsPanel && $0.attachedSheet == nil || ($0.isVisible && $0.attachedSheet != nil) })
         }
         guard let window = target,
