@@ -158,7 +158,12 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
     Piopio's attendee list becomes the server's added and removed attendees. `list_calendars` doesn't say which
     calendars Google shows: your own (its id is your address) and the ones you subscribed to start on, Google's
     holidays, birthdays and week numbers off. `/mcp/v1self` has no `delete_event`, so deleting goes through the
-    Calendar API with the same token. Calendar accounts signed in with the old client sign in again once. **To see
+    Calendar API with the same token. Calendar accounts signed in with the old client sign in again once.
+    **Calendars Google refuses to AI tools (seen 2026-12-11):** with a family calendar shared with the user,
+    `list_calendars` answered "one or more calendars are restricted by DLP or grounding policies" and refused the
+    whole list. Then the list (names and colours only) comes from the Calendar API, each calendar's events are read
+    apart through the server, and a refused calendar is named under "Couldn't read" (and under "Not checked" for free
+    time) while the others show. **To see
     with a real account:** whether `list_events` returns each instance of a recurring event (REST's
     `singleEvents=true`) or only the series; whether answers come as structured content or JSON text (both are read).
   - Slack waits until after the launch (its server needs a published Slack app).

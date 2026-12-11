@@ -151,13 +151,17 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const lines: { at: string; text: string }[] = [];
 				const problems: string[] = [];
 				for (const [i, r] of results.entries()) {
-					if (r.status === "fulfilled") for (const e of r.value.events) lines.push({ at: e.start, text: eventLine(r.value.c.account, e) });
-					else problems.push(`${where(all[i]!.account)}: ${(r.reason as Error).message}`);
+					if (r.status === "fulfilled") {
+						for (const e of r.value.events) lines.push({ at: e.start, text: eventLine(r.value.c.account, e) });
+						for (const unread of r.value.events.unread ?? []) problems.push(`${where(r.value.c.account)}, ${unread}`);
+					} else problems.push(`${where(all[i]!.account)}: ${(r.reason as Error).message}`);
 				}
 				lines.sort((a, b) => a.at.localeCompare(b.at));
 				const head = `It's now ${new Date().toLocaleString("en-GB", { timeZone: zone(), dateStyle: "full", timeStyle: "short" })}. Events from ${span({ start: from.toISOString(), end: to.toISOString(), allDay: false })} (times in ${zone()}):`;
 				const body = lines.length ? lines.map((l) => l.text).join("\n") : "No events.";
-				return { text: [head, body, ...(problems.length ? ["", "Couldn't read:", ...problems] : [])].join("\n"), ...(problems.length === all.length ? { isError: true } : {}) };
+				// An error only when no account could be read at all; a calendar left unread is reported, not a failure.
+				const failed = results.filter((r) => r.status === "rejected").length;
+				return { text: [head, body, ...(problems.length ? ["", "Couldn't read:", ...problems] : [])].join("\n"), ...(failed === all.length ? { isError: true } : {}) };
 			},
 		},
 		{
@@ -179,9 +183,20 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				if (calendars().length === 0) return { text: "No calendar is connected.", isError: true };
 				const all = await readable(confirm, "calendar_free_time", calendars(), "Look for free time");
 				if (typeof all === "string") return { text: all, isError: true };
-				const busy = (await Promise.all(all.map((c) => c.calendar.events({ from: from.toISOString(), to: to.toISOString() }).catch(() => [])))).flat().filter((e) => !e.allDay);
+				// A calendar that couldn't be read is named: its events aren't in the busy times, so a slot may not be free.
+				const unchecked: string[] = [];
+				const read = await Promise.all(
+					all.map((c) =>
+						c.calendar.events({ from: from.toISOString(), to: to.toISOString() }).then(
+							(events) => (unchecked.push(...(events.unread ?? []).map((u) => `${where(c.account)}, ${u}`)), events),
+							(error: unknown) => (unchecked.push(`${where(c.account)}: ${(error as Error).message}`), []),
+						),
+					),
+				);
+				const busy = read.flat().filter((e) => !e.allDay);
 				const slots = freeSlots(from, to, busy.map((e) => [new Date(e.start).getTime(), new Date(e.end).getTime()]), Number(args.minutes ?? 30), String(args.day_start ?? "09:00"), String(args.day_end ?? "19:00"));
-				return { text: slots.length ? `Free (times in ${zone()}):\n${slots.map(([s, e]) => `- ${day(new Date(s).toISOString())} ${time(new Date(s).toISOString())}–${time(new Date(e).toISOString())}`).join("\n")}` : "No free slots in that range." };
+				const text = slots.length ? `Free (times in ${zone()}):\n${slots.map(([s, e]) => `- ${day(new Date(s).toISOString())} ${time(new Date(s).toISOString())}–${time(new Date(e).toISOString())}`).join("\n")}` : "No free slots in that range.";
+				return { text: unchecked.length ? `${text}\n\nNot checked, so these may be busy:\n${unchecked.join("\n")}` : text };
 			},
 		},
 		{

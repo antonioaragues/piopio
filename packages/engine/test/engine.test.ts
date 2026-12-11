@@ -2628,6 +2628,9 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		let tokens = 0;
 		/** Access tokens the fake now refuses, and whether it refuses refreshes (Google's Testing mode after 7 days). */
 		const ended = { revoked: new Set<string>(), refuseRefresh: false };
+		/** A family calendar shared with you that Google refuses to AI tools, as it did on 2026-12-11. */
+		const policy = { restricted: false };
+		const DLP = "Cannot complete request because one or more calendars are restricted by DLP or grounding policies.";
 		const day = new Date();
 		day.setHours(0, 0, 0, 0);
 		const at = (h: number) => new Date(day.getTime() + 86_400_000 + h * 3_600_000).toISOString();
@@ -2651,7 +2654,8 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 				if (req.headers.authorization?.startsWith("Bearer tok") !== true || ended.revoked.has(req.headers.authorization.slice(7))) return send(401, { error: "no token" });
 				// Google
 				if (url.pathname === "/g/oauth2/v3/userinfo") return send(200, { sub: "g123", email: "me@gmail.com" });
-				if (url.pathname === "/g/calendar/v3/users/me/calendarList") return send(200, { items: [{ id: "me@gmail.com", summary: "me@gmail.com", primary: true }] });
+				if (url.pathname === "/g/calendar/v3/users/me/calendarList")
+					return send(200, { items: [{ id: "me@gmail.com", summary: "me@gmail.com", primary: true }, ...(policy.restricted ? [{ id: "family1@group.calendar.google.com", summary: "Familia", selected: true, backgroundColor: "#16a765" }] : [])] });
 				if (url.pathname.startsWith("/g/calendar/v3/calendars/") && req.method === "DELETE") return void res.writeHead(204).end();
 				// Google's Calendar MCP server, as its reference describes the answers (list_calendars as structured
 				// content, the rest as JSON text, to read both).
@@ -2667,10 +2671,12 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 					tools.push({ name: msg.params?.name ?? "", args });
 					switch (msg.params?.name) {
 						case "list_calendars": {
+							if (policy.restricted) return reply({ content: [{ type: "text", text: DLP }], isError: true });
 							const calendars = [{ id: "me@gmail.com", summary: "me@gmail.com", timeZone: "Europe/Madrid" }, { id: "es.spain#holiday@group.v.calendar.google.com", summary: "Holidays in Spain" }];
 							return reply({ content: [{ type: "text", text: JSON.stringify({ calendars }) }], structuredContent: { calendars } });
 						}
 						case "list_events":
+							if (args.calendarId === "family1@group.calendar.google.com") return reply({ content: [{ type: "text", text: DLP }], isError: true });
 							return text({ summary: "me@gmail.com", events: args.calendarId === "me@gmail.com" ? [dentist(), { id: "gone", status: "cancelled", summary: "Cancelled", start: { dateTime: at(8) }, end: { dateTime: at(9) } }] : [{ id: "h1", summary: "Holiday", start: { date: at(0).slice(0, 10) }, end: { date: at(24).slice(0, 10) } }] });
 						case "get_event":
 							return text(dentist());
@@ -2693,6 +2699,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 			tools,
 			at,
 			ended,
+			policy,
 			endpoints: {
 				"google-calendar": { authorizeUrl: `${base}/g/authorize`, tokenUrl: `${base}/g/token`, apiBase: `${base}/g`, mcpUrl: `${base}/g/mcp/v1self` },
 				outlook: { authorizeUrl: `${base}/m/authorize`, tokenUrl: `${base}/m/token`, apiBase: `${base}/m` },
@@ -2923,6 +2930,27 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 
 		await cal!.calendar.remove("me@gmail.com|e1");
 		expect(apps.calls.find((c) => c.method === "DELETE")?.path).toBe("/g/calendar/v3/calendars/me%40gmail.com/events/e1");
+		apps.close();
+	}, 30_000);
+
+	test("a calendar Google refuses to AI tools is named as unread, and the others still show (DLP, 2026-12-11)", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "google-calendar");
+		apps.policy.restricted = true;
+		// list_calendars refuses the whole list: it comes from the Calendar API instead, names only.
+		expect((await a.client.call("connectors.calendars", { accountId: "google-calendar:g123" })).calendars.map((c: { name: string; enabled: boolean }) => [c.name, c.enabled])).toEqual([
+			["me@gmail.com", true],
+			["Familia", true],
+		]);
+		const events = connectorTools(a.engine.connectors, "chat").find((t) => t.name === "calendar_events")!;
+		const read = await events.run({ from: apps.at(0), to: apps.at(24) }, async () => ({ approved: true }));
+		expect(read.isError).toBeUndefined();
+		expect(read.text).toContain("Dentist");
+		expect(read.text).toContain("Couldn't read:\nGoogle Calendar (me@gmail.com), Familia: Google doesn't let AI tools read this calendar");
+		const free = connectorTools(a.engine.connectors, "chat").find((t) => t.name === "calendar_free_time")!;
+		expect((await free.run({ from: apps.at(0), to: apps.at(24) }, async () => ({ approved: true }))).text).toContain("Not checked, so these may be busy:\nGoogle Calendar (me@gmail.com), Familia");
+		// The Calendar API was asked for the list only, never for events.
+		expect(apps.calls.filter((c) => c.path.startsWith("/g/calendar/v3/")).every((c) => c.path.endsWith("/calendarList"))).toBe(true);
 		apps.close();
 	}, 30_000);
 

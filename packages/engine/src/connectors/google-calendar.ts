@@ -6,10 +6,15 @@
  * (setup.md §7.7).
  *
  * The endpoint is `/mcp/v1self`, for hosts without MCP's form elicitation: Piopio asks before changes itself. It has
- * no `delete_event` (only `/mcp/v1` does, behind elicitation), so deleting an event is the one REST call left.
+ * no `delete_event` (only `/mcp/v1` does, behind elicitation), so deleting an event is a REST call.
+ *
+ * Google refuses some calendars to AI tools ("restricted by DLP or grounding policies", seen 2026-12-11 with a family
+ * calendar shared with the user), and one of them makes `list_calendars` refuse the whole list. Then the list (names
+ * and colours, never events) comes from the Calendar API, and each calendar's events are read apart, so a refused one
+ * is named as unread and the others still show.
  */
 import { McpClient, StreamableHttpTransport } from "@earendil-works/pi-mcp";
-import type { ApiConnector, AuthorizedFetch, Calendar, CalendarEntry, CalendarEvent, EventInput } from "./types.js";
+import type { ApiConnector, AuthorizedFetch, Calendar, CalendarEntry, CalendarEvent, CalendarEvents, EventInput } from "./types.js";
 
 export const CALENDAR_MCP = "https://calendarmcp.googleapis.com/mcp/v1self";
 
@@ -29,6 +34,9 @@ type GEvent = {
 };
 /** list_calendars documents id, summary, description and timeZone; the rest is read when it's there. */
 type GCalendar = { id: string; summary?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; backgroundColor?: string };
+
+/** Google refusing a calendar to AI tools: "…restricted by DLP or grounding policies". */
+const RESTRICTED = /DLP|grounding polic/i;
 
 type CallResult = { content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
 type Call = <T>(tool: string, args: Record<string, unknown>, what: string) => Promise<T>;
@@ -107,7 +115,13 @@ const EXTRA = /#(holiday|contacts|weeknum)@group\.v\.calendar\.google\.com$/;
 function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: string }): Calendar {
 	const url = context.mcpUrl ?? CALENDAR_MCP;
 	let names: Map<string, string> | undefined;
-	const list = async (call: Call): Promise<CalendarEntry[]> => {
+	/** The list from the Calendar API, when the server refuses it because of a restricted calendar. */
+	const listFromApi = async (): Promise<GCalendar[]> => {
+		const response = await fetch("/calendar/v3/users/me/calendarList");
+		if (!response.ok) throw new Error(`Google Calendar couldn't list your calendars (${response.status}): ${(await response.text()).slice(0, 200)}`);
+		return ((await response.json()) as { items?: GCalendar[] }).items ?? [];
+	};
+	const listFromMcp = async (call: Call): Promise<GCalendar[]> => {
 		const all: GCalendar[] = [];
 		let pageToken: string | undefined;
 		for (let page = 0; page < 5; page++) {
@@ -116,6 +130,13 @@ function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: str
 			pageToken = data.nextPageToken;
 			if (!pageToken) break;
 		}
+		return all;
+	};
+	const list = async (call: Call): Promise<CalendarEntry[]> => {
+		const all = await listFromMcp(call).catch((error: unknown) => {
+			if (RESTRICTED.test((error as Error).message)) return listFromApi();
+			throw error;
+		});
 		const items = all.map((c) => {
 			// Your own calendar's id is your address.
 			const primary = c.primary ?? c.id.toLowerCase() === context.email.toLowerCase();
@@ -129,9 +150,9 @@ function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: str
 	return {
 		calendars: () => session(fetch, url, list),
 		events: ({ from, to, query, include }) =>
-			session(fetch, url, async (call) => {
+			session(fetch, url, async (call): Promise<CalendarEvents> => {
 				const calendars = (await list(call)).filter((c) => (include ? include(c.id, c.shown) : c.shown));
-				const all = await Promise.all(
+				const read = await Promise.allSettled(
 					calendars.map(async (c) => {
 						const data = await call<{ events?: GEvent[] }>(
 							"list_events",
@@ -141,7 +162,12 @@ function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: str
 						return (data.events ?? []).filter((e) => e.status !== "cancelled").map((e) => toEvent(e, c.id, c.name));
 					}),
 				);
-				return all.flat();
+				// One calendar refused (a restricted one) doesn't hide the others; all refused is a failure.
+				const failed = read.flatMap((r, i) => (r.status === "rejected" ? [{ name: calendars[i]!.name, error: r.reason as Error }] : []));
+				if (calendars.length > 0 && failed.length === calendars.length) throw failed[0]!.error;
+				const events: CalendarEvents = read.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+				if (failed.length) events.unread = failed.map((f) => `${f.name}: ${RESTRICTED.test(f.error.message) ? "Google doesn't let AI tools read this calendar (a DLP or grounding policy)" : f.error.message}`);
+				return events;
 			}),
 		get: (id) =>
 			session(fetch, url, async (call) => {
