@@ -23,7 +23,7 @@ const DESCRIPTION = `Make a picture: an illustration, a photo-like image, a logo
 const PARAMETERS = Type.Object({
 	prompt: Type.String({ description: "What to draw, or the change to make, in full sentences." }),
 	aspect: Type.Optional(Type.Union(ASPECTS.map((a) => Type.Literal(a)), { description: "The shape: 1:1 (default), 3:2, 2:3, 16:9, 9:16, 4:3 or 3:4." })),
-	from: Type.Optional(Type.Array(Type.String(), { description: "Images to change or use as reference: paths in this folder, or absolute." })),
+	from: Type.Optional(Type.Array(Type.String(), { description: "Images to change or use as reference: paths in this folder, its pictures or attachments (relative, or absolute inside them)." })),
 	count: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_PER_CALL, description: `How many versions, 1 to ${MAX_PER_CALL} (default 1). Each one costs.` })),
 });
 
