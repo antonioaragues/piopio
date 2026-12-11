@@ -55,9 +55,13 @@ approvals, and how much disk it all takes. Every number is a link to the things 
 
 ## 4. Where it lives
 
-- **The sidebar footer.** A chart button beside Settings opens Overview, lit while it's open. The footer shows no
-  money: it reads "Antonio · This Mac" (changed 2026-11-24, OV8; the cost line was the only way in, and too hidden).
-  Mockups: [docs/design/overview-way-in/Sidebar.html](../design/overview-way-in/Sidebar.html), option B.
+- **The sidebar footer: you** (OV11, 2026-12-11). Under your name, a line says what Piopio is doing: "2 running ·
+  14 runs today" (sessions running now; agents' and automations' runs today), counts and never money, and "This Mac"
+  when it's quiet. A click opens **this month at a glance**: what Piopio spent and where it's heading, conversations
+  started, runs, the month's days as small bars in Overview's amount scale, and "Open Overview ⇧⌘O". Each number opens
+  its tab. Your name is lit while Overview is open; Settings' gear is the footer's only icon. Mockups:
+  [docs/design/overview-way-in/Sidebar-3.html](../design/overview-way-in/Sidebar-3.html), H + I (rounds 1 and 2 beside it).
+- **View › Overview, ⇧⌘O.**
 - **⌘K:** "Overview", "Spend", "Setup", "Activity".
 - **Not a sidebar row.** It's a page you open a few times a week, not a place you work (OV1).
 - **No cost on the main screens** (OV8): not in the sidebar, not on Home. A conversation's own cost stays in its
@@ -240,7 +244,7 @@ and 33's PS0; the cloud half of OV4 needs K1's sync.
 
 ## 10. What you see, in short
 
-- Sidebar footer: a chart button beside Settings opens Overview; no money in the sidebar (OV8).
+- Sidebar footer: your name over what Piopio is doing; a click shows this month at a glance and opens Overview (OV11).
 - Spend: four numbers, a chart of days, a list by what, budgets, at most three suggestions.
 - Setup: a map you hover and click, then the same facts as a table.
 - Activity: a year of days, plain groups of numbers with comparisons, Disk at the end.
@@ -260,6 +264,7 @@ The user took every proposal.
 | OV6 | **USD**, as providers bill. EUR comes later as an opt-in setting, because the rate needs a request |
 | OV7 | **Cheaper next time is on**, with at most three suggestions. Each shows the number it's based on and one action |
 | OV8 | (2026-11-24) **The way in is a chart button beside Settings** in the sidebar footer, and the sidebar shows no money. Replaces OV1's footer cost line; Overview still has no sidebar row |
+| OV11 | (2026-12-11) **The way in is you:** the chart button read as a second, unexplained icon. Your name in the footer carries a live line of counts (no money) and opens a glance at this month, with Open Overview and ⇧⌘O. The money shows only once you click. Replaces OV8's button |
 
 ## 12. Not verified
 

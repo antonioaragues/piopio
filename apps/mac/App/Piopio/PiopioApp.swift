@@ -64,6 +64,9 @@ struct PiopioApp: App {
             CommandGroup(before: .toolbar) {
                 Button("Toggle Sidebar") { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }
                     .keyboardShortcut("s", modifiers: [.control, .command])
+                // Overview (docs/spec/34 OV11): also from your name in the sidebar footer and from ⌘K.
+                Button("Overview") { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.overview(nil).raw) }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
                 Divider()
             }
             CommandGroup(after: .textEditing) {

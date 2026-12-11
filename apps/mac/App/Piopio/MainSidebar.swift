@@ -3,7 +3,7 @@ import PiopioTranscript
 import SwiftUI
 
 /// The one sidebar (docs/design/grey 9a): a 52pt top bar (traffic lights, toggle), Search ⌘K beside New (a round +), Home and Automations,
-/// then Pinned · Agents · Projects · Conversations (docs/spec/18 §21), and a footer with you, Overview and Settings.
+/// then Pinned · Agents · Projects · Conversations (docs/spec/18 §21), and a footer with you (the way into Overview) and Settings.
 /// Rows are plain: a 16pt outline glyph, the name, and status only as a blue dot (needs you) or a grey ring (running).
 /// Long lists show only what's live: a project's sessions that are running, waiting on you or touched in the last
 /// 3 days (the rest fold into "N earlier sessions"), and a few of each section ("N more ›" opens the full index).
@@ -93,36 +93,17 @@ struct MainSidebar: View {
         .padding(.bottom, 6)
     }
 
-    /// Avatar, name and where Piopio runs, then Overview and Settings. No money here: what Piopio costs lives in
-    /// Overview (docs/design/overview-way-in, B).
+    /// You (your name over what Piopio is doing; a click opens this month at a glance and the way into Overview,
+    /// docs/design/overview-way-in round 3, H + I), then Settings. No money in the sidebar itself (spec 34 OV8, OV11).
     private var footer: some View {
         HStack(spacing: 10) {
-            Text(String(HomeView.firstName.prefix(1)).uppercased())
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2)
-                .frame(width: 26, height: 26)
-                .background(Color.dsChip, in: Circle())
-            VStack(alignment: .leading, spacing: 1) {
-                Text(HomeView.firstName).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                Text(footerLine).font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1)
-            }
+            FooterMe(engine: engine, item: $item)
             Spacer(minLength: 4)
-            Button { item = .overview(nil) } label: { Image(systemName: "chart.bar") }
-                .buttonStyle(IconButtonStyle(on: { if case .overview = item { return true }; return false }()))
-                .help("Overview: what Piopio costs, what you've set up, what it has done")
-                .accessibilityLabel("Overview")
             Button { WindowOpener.shared.openSettings?() } label: { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle()).help("Settings (⌘,)").accessibilityLabel("Settings")
         }
         .padding(.leading, 16).padding(.trailing, 10)
         .frame(height: 52)
-    }
-
-    private var footerLine: String {
-        switch engine.status {
-        case .starting: "This Mac · starting…"
-        case .failed: "This Mac · engine stopped"
-        case .ready: "This Mac"
-        }
     }
 
     static func money(_ usd: Double) -> String {

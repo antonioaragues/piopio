@@ -217,7 +217,7 @@ struct CommandPalette: View {
         }
         rows += [
             Row(id: "c:library", icon: "books.vertical", title: "Library", trailing: nil) { close(); NotificationCenter.default.post(name: .selectItem, object: SidebarItem.library.raw) },
-            // Overview (docs/spec/34 §4): no sidebar row; the footer's cost line and these open it.
+            // Overview (docs/spec/34 §4): no sidebar row; your name in the footer, ⇧⌘O and these open it.
             Row(id: "c:overview", icon: "chart.bar", title: "Overview", trailing: nil) { close(); NotificationCenter.default.post(name: .selectItem, object: SidebarItem.overview(nil).raw) },
             Row(id: "c:spend", icon: "chart.bar", title: "Spend", trailing: "Overview") { close(); OverviewTab.spend.open() },
             Row(id: "c:setup", icon: "point.3.connected.trianglepath.dotted", title: "Setup", trailing: "Overview") { close(); OverviewTab.setup.open() },
