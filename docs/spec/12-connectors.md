@@ -159,11 +159,19 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
     calendars Google shows: your own (its id is your address) and the ones you subscribed to start on, Google's
     holidays, birthdays and week numbers off. `/mcp/v1self` has no `delete_event`, so deleting goes through the
     Calendar API with the same token. Calendar accounts signed in with the old client sign in again once.
-    **Calendars Google refuses to AI tools (seen 2026-12-11):** with a family calendar shared with the user,
-    `list_calendars` answered "one or more calendars are restricted by DLP or grounding policies" and refused the
-    whole list. Then the list (names and colours only) comes from the Calendar API, each calendar's events are read
-    apart through the server, and a refused calendar is named under "Couldn't read" (and under "Not checked" for free
-    time) while the others show. **To see
+    **Events Google withholds from AI tools (seen 2026-12-11 with a real account):** one withheld event makes
+    the server refuse a whole `list_events` range ("one or more calendars are restricted by DLP or grounding
+    policies"), and one such calendar the whole `list_calendars` list. It isn't the setup: others hit it the same week
+    (nebari-dev/tapas#151 on `/mcp/v1` too, nightly-labs/openbot#27917 on a personal account), and Google documents
+    neither the message nor which events it covers. So: the list (names and colours only) comes from the Calendar API
+    when the server refuses it; a refused range is read a day at a time, then refused days are halved (`readAround`,
+    up to about 35 reads a calendar, a level at a time), and what stays refused is said as hours ("Google withheld its
+    events from Fri 11 Dec, 13:11 to 14:05"). Free time names what it couldn't check. With a real account the main
+    calendar went from nothing to everything but a few slots of a few hours; a shared calendar kept more, and a
+    subscribed one is refused whole. The withheld events are invitations from people outside the account, which
+    Google's approvals guide says need the user's approval before an AI tool reads them; `/mcp/v1self` can't ask, so
+    it refuses. This is an interim fallback until Piopio answers Google's approval requests (form elicitation on
+    `/mcp/v1`). **To see
     with a real account:** whether `list_events` returns each instance of a recurring event (REST's
     `singleEvents=true`) or only the series; whether answers come as structured content or JSON text (both are read).
   - Slack waits until after the launch (its server needs a published Slack app).

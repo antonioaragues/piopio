@@ -8,10 +8,12 @@
  * The endpoint is `/mcp/v1self`, for hosts without MCP's form elicitation: Piopio asks before changes itself. It has
  * no `delete_event` (only `/mcp/v1` does, behind elicitation), so deleting an event is a REST call.
  *
- * Google refuses some calendars to AI tools ("restricted by DLP or grounding policies", seen 2026-12-11 with a family
- * calendar shared with the user), and one of them makes `list_calendars` refuse the whole list. Then the list (names
- * and colours, never events) comes from the Calendar API, and each calendar's events are read apart, so a refused one
- * is named as unread and the others still show.
+ * Google withholds some events from AI tools ("restricted by DLP or grounding policies", seen 2026-12-11 on the
+ * account's own calendar, a shared one and a subscribed one): one such event makes it refuse a whole `list_events`
+ * range, and one such calendar the whole `list_calendars` list. Then the list (names and colours, never events) comes
+ * from the Calendar API, each calendar is read apart, and a refused range is halved until what Google withholds is
+ * narrowed to a few hours (`readAround`), so the rest of the week still shows and the answer says which hours are
+ * missing. Others found the same (nebari-dev/tapas#151, nightly-labs/openbot#27917); Google doesn't document it.
  */
 import { McpClient, StreamableHttpTransport } from "@earendil-works/pi-mcp";
 import type { ApiConnector, AuthorizedFetch, Calendar, CalendarEntry, CalendarEvent, CalendarEvents, EventInput } from "./types.js";
@@ -37,6 +39,83 @@ type GCalendar = { id: string; summary?: string; summaryOverride?: string; prima
 
 /** Google refusing a calendar to AI tools: "…restricted by DLP or grounding policies". */
 const RESTRICTED = /DLP|grounding polic/i;
+
+/** Halving reads of one calendar, at most, after the range and its days; and the shortest window it halves to. */
+const SPLITS = 20;
+const SHORTEST_MS = 60 * 60_000;
+
+export type Window = { from: number; to: number };
+
+/** A range cut at local midnights (at most 14 days); undefined for a range within one day or longer than that. */
+function days(range: Window): Window[] | undefined {
+	const cuts: number[] = [];
+	const next = new Date(range.from);
+	next.setHours(24, 0, 0, 0);
+	while (next.getTime() < range.to && cuts.length < 14) {
+		cuts.push(next.getTime());
+		next.setDate(next.getDate() + 1);
+	}
+	if (cuts.length === 0 || next.getTime() < range.to) return undefined;
+	return [range.from, ...cuts].map((start, i) => ({ from: start, to: cuts[i] ?? range.to }));
+}
+
+/**
+ * One calendar's events from `from` to `to`, read around what Google withholds: a refused range is read a day at a
+ * time (a week is 7 reads, together), and a refused day is halved, a level at a time with the parts of a level read
+ * together, until a part is an hour long or the reads run out. An event that crosses a split is refused in both
+ * halves, so both go on narrowing. A calendar refused every day isn't read further: its refusal is all of the range.
+ * Events are kept once (one that crosses a split comes back from both halves); `withheld` is what stayed refused,
+ * joined where it touches.
+ */
+export async function readAround(read: (from: string, to: string) => Promise<GEvent[]>, from: string, to: string): Promise<{ events: GEvent[]; withheld: Window[] }> {
+	const events = new Map<string, GEvent>();
+	const refused: Window[] = [];
+	let level: Window[] = [{ from: Date.parse(from), to: Date.parse(to) }];
+	let reads = SPLITS + 15;
+	let answered = false;
+	for (let depth = 0; level.length > 0; depth++) {
+		// After the range and its days (or halves), nothing read: the calendar is refused whole.
+		if (depth >= 2 && !answered) {
+			refused.push(...level);
+			break;
+		}
+		const now = level.slice(0, reads);
+		refused.push(...level.slice(reads));
+		reads -= now.length;
+		const results = await Promise.all(
+			now.map((part) =>
+				read(new Date(part.from).toISOString(), new Date(part.to).toISOString()).then(
+					(found) => ({ part, found, error: undefined }),
+					(error: unknown) => ({ part, found: undefined, error: error as Error }),
+				),
+			),
+		);
+		const next: Window[] = [];
+		for (const { part, found, error } of results) {
+			if (found) {
+				for (const e of found) events.set(e.id, e);
+				answered = true;
+			} else if (!RESTRICTED.test(error!.message)) throw error;
+			else if (part.to - part.from <= SHORTEST_MS) refused.push(part);
+			else if (depth === 0 && days(part)) next.push(...days(part)!);
+			else {
+				// On a whole minute, so the times said back read cleanly.
+				const middle = part.from + Math.floor((part.to - part.from) / 2 / 60_000) * 60_000;
+				next.push({ from: part.from, to: middle }, { from: middle, to: part.to });
+			}
+		}
+		level = next;
+	}
+	const withheld: Window[] = [];
+	for (const w of refused.sort((a, b) => a.from - b.from)) {
+		const last = withheld.at(-1);
+		if (last && w.from <= last.to) last.to = Math.max(last.to, w.to);
+		else withheld.push({ ...w });
+	}
+	return { events: [...events.values()], withheld };
+}
+
+const moment = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 type CallResult = { content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
 type Call = <T>(tool: string, args: Record<string, unknown>, what: string) => Promise<T>;
@@ -152,21 +231,24 @@ function calendar(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: str
 		events: ({ from, to, query, include }) =>
 			session(fetch, url, async (call): Promise<CalendarEvents> => {
 				const calendars = (await list(call)).filter((c) => (include ? include(c.id, c.shown) : c.shown));
+				const unread: string[] = [];
 				const read = await Promise.allSettled(
 					calendars.map(async (c) => {
-						const data = await call<{ events?: GEvent[] }>(
-							"list_events",
-							{ calendarId: c.id, startTime: when(from), endTime: when(to), orderBy: "startTime", pageSize: 100, ...(query ? { fullText: query } : {}) },
-							"read events",
-						);
-						return (data.events ?? []).filter((e) => e.status !== "cancelled").map((e) => toEvent(e, c.id, c.name));
+						const range = (start: string, end: string) =>
+							call<{ events?: GEvent[] }>("list_events", { calendarId: c.id, startTime: when(start), endTime: when(end), orderBy: "startTime", pageSize: 100, ...(query ? { fullText: query } : {}) }, "read events").then((d) => d.events ?? []);
+						const { events, withheld } = await readAround(range, from, to);
+						const whole = withheld.length === 1 && withheld[0]!.from <= Date.parse(from) && withheld[0]!.to >= Date.parse(to);
+						if (whole) throw new Error("Google doesn't let AI tools read this calendar in this range (a DLP or grounding policy)");
+						if (withheld.length) unread.push(`${c.name}: Google withheld its events ${withheld.map((w) => `from ${moment(w.from)} to ${moment(w.to)}`).join(", ")} (a DLP or grounding policy)`);
+						return events.filter((e) => e.status !== "cancelled").map((e) => toEvent(e, c.id, c.name));
 					}),
 				);
-				// One calendar refused (a restricted one) doesn't hide the others; all refused is a failure.
+				// One calendar refused doesn't hide the others; all refused is a failure.
 				const failed = read.flatMap((r, i) => (r.status === "rejected" ? [{ name: calendars[i]!.name, error: r.reason as Error }] : []));
 				if (calendars.length > 0 && failed.length === calendars.length) throw failed[0]!.error;
-				const events: CalendarEvents = read.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-				if (failed.length) events.unread = failed.map((f) => `${f.name}: ${RESTRICTED.test(f.error.message) ? "Google doesn't let AI tools read this calendar (a DLP or grounding policy)" : f.error.message}`);
+				const events: CalendarEvents = read.flatMap((r) => (r.status === "fulfilled" ? r.value : [])).sort((a, b) => a.start.localeCompare(b.start));
+				const problems = [...failed.map((f) => `${f.name}: ${f.error.message}`), ...unread];
+				if (problems.length) events.unread = problems;
 				return events;
 			}),
 		get: (id) =>
