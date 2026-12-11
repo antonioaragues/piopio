@@ -19,7 +19,7 @@ export type SecretReader = { status(): Promise<boolean>; read(name: string): Pro
 export const ENV_FALLBACK: Record<string, string> = { [SECRET_OPENROUTER]: "OPENROUTER_API_KEY" };
 
 /** `piopio-secrets`' exit codes (apps/mac/Sources/PiopioKit/SecretsHelper.swift). */
-export const HELPER_EXIT = { found: 0, missing: 1, unavailable: 2 } as const;
+export const HELPER_EXIT = { found: 0, missing: 1, unavailable: 2, refused: 3 } as const;
 
 /** The helper at `path`, if there is one. An ad hoc build's helper has no access group: it answers "unavailable". */
 export function keychainHelper(path: string | undefined, timeoutMs = 10_000): SecretReader | undefined {
@@ -39,7 +39,8 @@ export function keychainHelper(path: string | undefined, timeoutMs = 10_000): Se
 			const { code, stdout } = await run(["get", name]);
 			if (code === HELPER_EXIT.found && stdout) return stdout;
 			if (code === HELPER_EXIT.missing) return null;
-			if (code === HELPER_EXIT.unavailable) status = Promise.resolve(false);
+			// Refused: this engine runs in a sandbox (a test, a dev copy started from a Build command). It never will read.
+			if (code === HELPER_EXIT.unavailable || code === HELPER_EXIT.refused) status = Promise.resolve(false);
 			return undefined;
 		},
 	};

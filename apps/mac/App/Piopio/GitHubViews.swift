@@ -101,7 +101,7 @@ struct PullRequestBlock: View {
                     Spacer(minLength: 8)
                     if pr.state == .open, pr.checks == .failing { Button("Fix CI") { address(.ci) }.buttonStyle(PillStyle(kind: .primary, compact: true)) }
                     if pr.state == .open, humanComments > 0 { Button("Address comments") { address(.comments) }.buttonStyle(PillStyle(compact: true)) }
-                    Button { if let url = URL(string: pr.url) { NSWorkspace.shared.open(url) } } label: { Image(systemName: "arrow.up.right.square") }
+                    Button { if let url = URL(string: pr.url), ContentLink.allows(url) { NSWorkspace.shared.open(url) } } label: { Image(systemName: "arrow.up.right.square") }
                         .buttonStyle(.plain).foregroundStyle(Color.dsFg2).help("Open on GitHub")
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -143,7 +143,7 @@ struct PullRequestBlock: View {
                     Text(c.name).font(.system(size: 12.5))
                     Text(c.status == .completed ? (c.conclusion ?? "done") : "running").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     Spacer()
-                    if let url = c.url.flatMap(URL.init(string:)) { Button("Details") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                    if let url = c.url.flatMap(URL.init(string:)), ContentLink.allows(url) { Button("Details") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 }
             }
             ForEach(s.comments.filter { !$0.bot }) { c in
@@ -199,7 +199,7 @@ struct WorkPRSheet: View {
                         defer { busy = false }
                         do {
                             let pr = try await engine.createWorkPR(work, title: title, body: prBody, draft: draft)
-                            if let url = URL(string: pr.url) { NSWorkspace.shared.open(url) }
+                            if let url = URL(string: pr.url), ContentLink.allows(url) { NSWorkspace.shared.open(url) }
                             done()
                         } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
                     }

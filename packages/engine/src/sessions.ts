@@ -39,7 +39,7 @@ import { sideExtension } from "./tools/side.js";
 import { consultExtension } from "./consult.js";
 import { findAgent, installedAgents, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
-import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom } from "@piopio/pi-extensions";
+import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile } from "@piopio/pi-extensions";
 import type { Runtime } from "./runtimes/runtime.js";
 import { aboutMeExtension, aboutMeSdkExtension, type AboutMe } from "./about-me.js";
 import type { Settings } from "./settings.js";
@@ -2177,12 +2177,8 @@ export class Sessions {
 			...(folder
 				? {
 						notes: () => {
-							const path = join(folder, NOTES_FILE);
-							try {
-								return { path, text: readFileSync(path, "utf8") };
-							} catch {
-								return undefined;
-							}
+							const text = readProjectFile(folder, NOTES_FILE);
+							return text === undefined ? undefined : { path: join(folder, NOTES_FILE), text };
 						},
 					}
 				: {}),

@@ -85,7 +85,21 @@ enum DebugAutomation {
         }
     }
 
+    /// Whether this build answers the `PIOPIO_DEMO_*`, `PIOPIO_SNAPSHOT*`, `PIOPIO_RECOVERY_REPORT` and `PIOPIO_FAUX`
+    /// variables: Debug builds, and local test builds (scripts/build-app.sh, an ad hoc scripts/release.sh) compiled with
+    /// `PIOPIO_AUTOMATION`. Never a Developer ID release: there, any program running as the user could start Piopio with
+    /// them and have it approve requests, send prompts and run commands with Piopio's permissions (security audit
+    /// 2026-12-11, H-1). Hooks elsewhere that only pick what a capture shows (a Settings page) stay; they act on nothing.
+    static var enabled: Bool {
+        #if DEBUG || PIOPIO_AUTOMATION
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static func run(engine: EngineController) {
+        guard enabled else { return }
         let env = ProcessInfo.processInfo.environment
         if let path = env["PIOPIO_RECOVERY_REPORT"] {
             Task { await DebugRecovery.run(engine, report: URL(fileURLWithPath: path)) }

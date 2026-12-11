@@ -58,7 +58,7 @@ final class EngineController {
     var liveStatus: [String: SessionStatus] = [:]
     var isLost: Bool { if case .failed = status { wasReady && !isMaintaining } else { false } }
     /// Scripted echo model instead of OpenRouter (`PIOPIO_FAUX=1`), for development.
-    let faux = ProcessInfo.processInfo.environment["PIOPIO_FAUX"] == "1"
+    let faux = DebugAutomation.enabled && ProcessInfo.processInfo.environment["PIOPIO_FAUX"] == "1"
 
     @ObservationIgnored private let scriptedSecrets = ScriptedSecrets()
     @ObservationIgnored private(set) var client: EngineClient?
@@ -485,6 +485,12 @@ final class EngineController {
             p.arguments = [main.path]
         }
         var env = ProcessInfo.processInfo.environment
+        // A release engine takes nothing from whoever started the app that changes what it runs: no NODE_OPTIONS
+        // (`--require` a script into the engine the app hands secrets to), no PIOPIO_* paths to other helpers (security
+        // audit 2026-12-11, H-1). Debug and local test builds keep them for development (`DebugAutomation.enabled`).
+        if !DebugAutomation.enabled {
+            for key in env.keys where key.hasPrefix("NODE_") || key.hasPrefix("PIOPIO_") { env.removeValue(forKey: key) }
+        }
         env["PIOPIO_HOME"] = home.path
         // Apple's on-device model for utility work (07-shared §1.3), next to the engine launcher.
         if env["PIOPIO_FM"] == nil, let fm = Bundle.main.url(forAuxiliaryExecutable: "piopio-fm") { env["PIOPIO_FM"] = fm.path }

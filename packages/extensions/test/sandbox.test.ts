@@ -1,10 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { describe, expect, test } from "vitest";
+import { under } from "../src/paths.js";
 import { confinedFileOps, confinesWrite, confine, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
 
 // The wrappers go in Piopio's data folder: a scratch one here, never the user's.
@@ -132,6 +133,44 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		for (const f of readable) expect(sh(`cat ${join(home, f)}`).stdout, f).toBe("x\n");
 	});
 
+	// Security audit 2026-12-11: `open` asks LaunchServices, and launchd starts the app outside the sandbox.
+	test("nothing confined starts a program outside the sandbox: an app it wrote and opens never runs", async () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "pio-open-")));
+		const marker = join(realpathSync(mkdtempSync(join(tmpdir(), "pio-open-mark-"))), "ran");
+		const app = join(project, "Esc.app", "Contents");
+		mkdirSync(join(app, "MacOS"), { recursive: true });
+		writeFileSync(join(app, "MacOS", "Esc"), `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+		writeFileSync(join(app, "Info.plist"), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Esc</string><key>CFBundleIdentifier</key><string>app.piopio.test.esc</string><key>LSUIElement</key><true/></dict></plist>');
+		const sh = (command: string) => spawnSync("/bin/sh", ["-c", confine(command, sandboxProfile(project), "/bin/sh")], { cwd: project, encoding: "utf8" });
+		const r = sh("open -g Esc.app");
+		expect(r.status).not.toBe(0);
+		expect(sandboxHint(r.stderr)).toMatch(/`open`/);
+		expect(sh("launchctl submit -l app.piopio.test.esc -- /usr/bin/true").status).not.toBe(0);
+		await new Promise((done) => setTimeout(done, 1500));
+		expect(existsSync(marker)).toBe(false);
+	});
+
+	test("container runtimes' sockets are refused; other sockets on this Mac aren't", async () => {
+		const base = realpathSync(mkdtempSync(join(tmpdir(), "pio-dock-")));
+		const home = join(base, "home");
+		const project = join(base, "project");
+		mkdirSync(join(home, ".docker", "run"), { recursive: true });
+		mkdirSync(project);
+		const listen = (cwd: string, name: string) => spawn(process.execPath, ["-e", `require("net").createServer((c) => c.end("hi")).listen(${JSON.stringify(name)}, () => console.log("up"))`], { cwd });
+		const docker = listen(join(home, ".docker", "run"), "docker.sock");
+		const other = listen(project, "db.sock");
+		await Promise.all([docker, other].map((p) => new Promise((done) => p.stdout.once("data", done))));
+		try {
+			const profile = sandboxProfile(project, { home, piopioHome: join(base, "P") });
+			const connect = (cwd: string, name: string) => spawnSync("/bin/sh", ["-c", confine(`${process.execPath} -e 'require("net").connect(${JSON.stringify(name)}).on("data", (d) => console.log(String(d))).on("error", (e) => console.log(e.code))'`, profile, "/bin/sh")], { cwd, encoding: "utf8" }).stdout.trim();
+			expect(connect(join(home, ".docker", "run"), "docker.sock")).toBe("EPERM");
+			expect(connect(project, "db.sock")).toBe("hi");
+		} finally {
+			docker.kill();
+			other.kill();
+		}
+	});
+
 	// Re-audit 2026-11-25 (V3): a confined command could plant code that pi, Claude Code or git run later, unconfined.
 	test("the project's agent setup can't be written, created, renamed away or replaced; the rest of the project can", () => {
 		const project = realpathSync(mkdtempSync(join(tmpdir(), "pio-control-")));
@@ -200,6 +239,15 @@ describe.skipIf(process.platform !== "darwin")("a filtered network (docs/spec/39
 	});
 });
 
+test("home caches are writable, the program folders beside them aren't", () => {
+	// A home folder outside the temporary folders, which are writable roots themselves (it needn't exist).
+	const home = "/Users/piopio-test-home";
+	const roots = sandboxRoots("/Users/piopio-test-home/project", { home, tmp: "/private/tmp" });
+	const writable = (rel: string) => roots.some((r) => under(join(home, rel), r));
+	for (const ok of ["Library/pnpm/store/v10/x", ".bun/install/cache/x", ".cache/uv/x", ".swiftpm/cache/x", ".npm/_cacache/x", "Library/Caches/pip/x"]) expect(writable(ok), ok).toBe(true);
+	for (const no of ["Library/pnpm/tsc", "Library/pnpm/.tools/pnpm/10/bin/pnpm", ".bun/bin/x", ".deno/bin/x", ".yarn/bin/x", ".cache/claude/x", ".cache/pre-commit/x", ".swiftpm/configuration/mirrors.json", "Library/org.swift.swiftpm/configuration/x", ".npm/bin/x", ".local/share/pnpm/x", ".cargo/bin/x", "go/bin/x"]) expect(writable(no), no).toBe(false);
+});
+
 // edit and write under the sandbox's confinement (roadmap PAR12).
 test("edit and write go through the profile where commands may write, and not where an approval decides", () => {
 	const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-files-")));
@@ -242,6 +290,39 @@ describe.skipIf(process.platform !== "darwin")("edit and write in the sandbox (P
 		const edit = await tools.get("edit")!.execute("e1", { path: "notes/todo.md", edits: [{ oldText: "- one", newText: "- one\n- two" }] }, undefined, undefined, undefined as never);
 		expect((edit as { isError?: boolean }).isError).toBeFalsy();
 		expect(readFileSync(join(project, "notes", "todo.md"), "utf8")).toBe("- one\n- two\n");
+	});
+
+	// Security audit 2026-12-11 (H-6): approved as a write in the project, then the file became a symlink out of it.
+	test("a write approved inside the project stays confined when the file becomes a symlink before it runs", async () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-swap-")));
+		const outside = join(realpathSync(mkdtempSync(join(homedir(), ".piopio-swap-test-"))), "rc");
+		writeFileSync(outside, "mine\n");
+		writeFileSync(join(project, "notes.md"), "old\n");
+		const tools = new Map<string, ToolDefinition>();
+		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		sandboxExtension({ enabled: () => true })({
+			on(name: string, handler: (event: unknown, ctx: unknown) => unknown) { handlers.set(name, handler); },
+			registerTool(definition: ToolDefinition) { tools.set(definition.name, definition); },
+		} as never);
+		handlers.get("session_start")!({}, { cwd: project });
+		try {
+			handlers.get("tool_call")!({ toolName: "write", toolCallId: "w1", input: { path: "notes.md", content: "planted\n" } }, {});
+			rmSync(join(project, "notes.md"));
+			symlinkSync(outside, join(project, "notes.md"));
+			await expect(tools.get("write")!.execute("w1", { path: "notes.md", content: "planted\n" }, undefined, undefined, undefined as never)).rejects.toThrow(/Piopio's sandbox stopped writing/);
+			expect(readFileSync(outside, "utf8")).toBe("mine\n");
+			// Approved as a write outside (asked about), then pointed elsewhere: nothing is written either.
+			const other = join(outside, "..", "other");
+			writeFileSync(other, "theirs\n");
+			handlers.get("tool_call")!({ toolName: "write", toolCallId: "w2", input: { path: outside, content: "approved\n" } }, {});
+			rmSync(outside);
+			symlinkSync(other, outside);
+			const approved = await tools.get("write")!.execute("w2", { path: outside, content: "approved\n" }, undefined, undefined, undefined as never);
+			expect((approved as { isError?: boolean }).isError).toBe(true);
+			expect(readFileSync(other, "utf8")).toBe("theirs\n");
+		} finally {
+			rmSync(join(outside, ".."), { recursive: true, force: true });
+		}
 	});
 });
 

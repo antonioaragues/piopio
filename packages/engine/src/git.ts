@@ -24,9 +24,26 @@ export type GitStatus = { repo: boolean; branch?: string; detached?: boolean; up
 export type GitBranch = { name: string; upstream?: string; lastCommitAt?: string; current: boolean };
 export type GitCommit = { hash: string; subject: string; at: string; files?: { path: string; added: number; removed: number }[] };
 
+/**
+ * What every git call of the engine's sets, so reading a repository never runs a program its `.git/config` names:
+ * a confined command may write that file (installs do: husky), and the engine's calls run outside the sandbox, often
+ * with nobody asking (a status for the sidebar). `core.fsmonitor` runs a command on status, diff and add (off here);
+ * `diff.external` and textconv drivers on diff, log and show (`--no-ext-diff --no-textconv` there: an empty
+ * `diff.external` would make git try to run ""). Hooks still run on the user's own commits and pushes, as in their
+ * terminal. Not covered: clean/smudge filters, which can run on status (named by `.gitattributes`; plan 2.5).
+ */
+export const SAFE_GIT_CONFIG = ["-c", "core.fsmonitor=false"] as const;
+
+/** `args` with the options that keep diff and log from running programs, for the commands that take them. */
+export function safeGitArgs(args: readonly string[]): string[] {
+	const [command, ...rest] = args;
+	const diffLike = command === "diff" || command === "log" || command === "show";
+	return [...SAFE_GIT_CONFIG, ...(command ? [command] : []), ...(diffLike ? ["--no-ext-diff", "--no-textconv"] : []), ...rest];
+}
+
 export async function git(cwd: string, args: string[], options: { stdin?: string; timeoutMs?: number; env?: Record<string, string> } = {}): Promise<string> {
 	return new Promise((resolve, reject) => {
-		const child = spawn("git", args, {
+		const child = spawn("git", safeGitArgs(args), {
 			cwd,
 			env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS: "", GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes", LC_ALL: "C", ...options.env },
 		});

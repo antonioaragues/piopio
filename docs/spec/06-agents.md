@@ -254,7 +254,15 @@ Email (Cloudflare Email Routing in, Email Workers/Resend out), Slack, Discord, S
   2. the **owner's preferred channel** (Telegram inline buttons / WhatsApp reply buttons: Approve / Deny).
   The first answer wins. Approval tokens are single-use and expire (default 24 h → denied).
   Locally (4.4) pi-durable's `beforeTool` hook parks the call (pi's gate: it sleeps on the signal `piopio.approval-decided`, keyed by the approval, with the 24 hours as its deadline), so no process waits and nothing counts as cut off when the engine restarts. The decision lives in the agent's state doc and is written in the same commit that delivers the signal; the woken call runs its hooks again and finds it, so a request answered after an engine restart still runs. Stopping the turn cancels the request. A tool that asks in the middle of its own call (the browser's site approval, 22 W3) parks the same way (2026-11-25): the app refuses to act before it asks, so the tool returns pi-durable's `sleep` on the same signal and runs again from the top when the owner answers. Rules are `tool` or `tool:qualifier`: `to_owner`, `to_non_owner`, `to:<contactId>`, an HTTP method, or `*`; and `mcp:<server>:<tool>`. The owner can approve as asked or with edited arguments, deny with a reason, or tick "Always allow …" (kept per agent: messages to one person, one tool, one HTTP method).
-- **AS2** Messages from non-owner contacts can never trigger: memory writes to the owner partition, `send_message` to other contacts, or `ask_agent`, unless explicitly enabled. (A contact's conversation may still message that contact or the owner.)
+- **AS2** What a conversation can make the agent do depends on who it's with (`runtime/agents/safety.ts` `refusalFor`):
+  - **The owner**, and the agent's automatic runs (which act for the owner): everything the agent has, under AS1.
+  - **A contact**: an allowlist only (`CONTACT_TOOLS`): talk, their own memory, the public web (`web_search`,
+    `web_fetch`), `send_message` to that contact or the owner, `ask_owner`, visuals. Connected apps, Apple apps,
+    files, the browser, Shortcuts, other agents and anything that sets up a later run (reminders, watches,
+    automations) are refused, and so is any tool added later until it's put on the list. A reminder or watch a
+    contact made before this (2026-12-12) never fires: runs act for the owner.
+  - **Another of the owner's agents** (`ask_agent`, CL8): this agent's own tools, under AS1, except those that set
+    up a later run or change the agent (`PEER_REFUSED`), and `send_message` to the owner only.
 - **AS3** **Budget:** a monthly $ cap per agent. At 80% the owner is notified. At 100% the agent replies with a canned "I'm out of budget" and stops runs, and the owner can raise the cap from the app or the channel.
 - **AS4** **Kill switch:** "Pause agent" (app or `/pause` from the owner on any channel) stops all runs and outbound immediately. Paused, fires are recorded as skipped runs, messages wait in the outbox, and people's messages are kept without a turn; `/resume` or the app's Resume starts it again and releases what was held.
 

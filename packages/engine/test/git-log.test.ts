@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { log, parseLog, parseNumstat, status } from "../src/git.js";
+import { diffForMessage, log, parseLog, parseNumstat, status } from "../src/git.js";
 
 test("numstat: counts per path, none for binary files", () => {
 	const m = parseNumstat("12\t3\tsrc/a.ts\n-\t-\timg.png\nnot a line\n");
@@ -35,4 +35,25 @@ test("a real repo: commits with their files, and +/− for what isn't saved yet"
 	const s = await status(dir);
 	expect(s.files.find((f) => f.path === "a.txt")).toMatchObject({ status: "modified", added: 2, removed: 1 });
 	expect(s.files.find((f) => f.path === "new.md")).toMatchObject({ status: "untracked", added: 3, removed: 0 });
+});
+
+// Security audit 2026-12-11: the engine's git runs outside the sandbox, often with nobody asking (the sidebar's status),
+// and a confined command may write .git/config. Reading a repository must not run what that file names.
+test("reading a repository never runs a program its .git/config names", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-gitcfg-"));
+	const marks = mkdtempSync(join(tmpdir(), "piopio-gitcfg-marks-"));
+	const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
+	run("init", "-q", "-b", "main");
+	writeFileSync(join(dir, "a.txt"), "one\n");
+	writeFileSync(join(dir, ".gitattributes"), "*.txt diff=evil\n");
+	run("add", "-A");
+	run("commit", "-qm", "Add a");
+	writeFileSync(join(dir, "a.txt"), "two\n");
+	run("config", "core.fsmonitor", `touch ${join(marks, "fsmonitor")}; false`);
+	run("config", "diff.external", `sh -c 'touch ${join(marks, "external")}'`);
+	run("config", "diff.evil.textconv", `sh -c 'touch ${join(marks, "textconv")}; cat "$1"' --`);
+	await status(dir);
+	await log(dir);
+	await diffForMessage(dir);
+	expect(readdirSync(marks)).toEqual([]);
 });

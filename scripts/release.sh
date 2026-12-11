@@ -78,6 +78,9 @@ overrides=(MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build")
 [[ -n "${PIOPIO_FEED_URL:-}" ]] && overrides+=(SPARKLE_FEED_URL="$PIOPIO_FEED_URL")
 [[ -n "${PIOPIO_SPARKLE_PUBLIC_KEY:-}" ]] && overrides+=(SPARKLE_PUBLIC_KEY="$PIOPIO_SPARKLE_PUBLIC_KEY")
 [[ -f "$app_dir/Signing.local.xcconfig" ]] && overrides+=(-allowProvisioningUpdates)
+# An ad hoc build is for testing updates on this Mac (docs/releasing.md): it answers the test hooks. A Developer ID
+# build never does (apps/mac/App/Piopio/DebugAutomation.swift `enabled`).
+[[ "$identity" == "-" ]] && overrides+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PIOPIO_AUTOMATION')
 (cd "$app_dir" && xcodegen generate --quiet)
 xcodebuild -project "$app_dir/Piopio.xcodeproj" -scheme Piopio -configuration Release -derivedDataPath "$app_dir/build" \
 	-destination "generic/platform=macOS" -quiet -skipPackagePluginValidation build "${overrides[@]}" 2>&1 | { grep -v -e DVTPlugIn -e CoreSimulator -e CoreDevice -e '^Details:' || true; }

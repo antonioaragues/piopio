@@ -1,5 +1,6 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 // A project's board (docs/spec/26): the tasks Piopio put there for helpers, as a kanban you can edit (19 TD5); the
@@ -290,7 +291,7 @@ struct LandingCard: View {
         do {
             let result = try await engine.land(work, action: action)
             if action == .push {
-                if let url = result.compareUrl.flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
+                if let url = result.compareUrl.flatMap(URL.init(string:)), ContentLink.allows(url) { NSWorkspace.shared.open(url) }
                 note = ("Pushed \(work.git?.branch ?? "the work branch")\(result.compareUrl != nil ? ": create the pull request in your browser." : ".")", false)
             } else {
                 note = ("Merged into \(work.git?.base ?? "the project")\(result.commit.map { " (\($0))" } ?? ""). Piopio knows.", false)

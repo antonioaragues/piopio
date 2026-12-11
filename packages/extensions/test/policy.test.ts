@@ -279,7 +279,7 @@ group("read-only commands can't run programs or reach credentials (re-audit V1)"
 
 // Re-audit 2026-11-25 (V3): an agent in Auto-edit could write .pi/extensions/x.ts, which pi loads unsandboxed next time.
 group("the project's agent setup is never changed without asking", () => {
-	test.each([".pi/extensions/evil.ts", ".pi/settings.json", ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/pre.sh", ".mcp.json", ".git/hooks/post-checkout", ".pi/SYSTEM.md"])("%s", (path) => {
+	test.each([".pi/extensions/evil.ts", ".pi/settings.json", ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/pre.sh", ".mcp.json", ".git/hooks/post-checkout", ".pi/SYSTEM.md", ".MCP.JSON", ".PI/Settings.json", ".Claude/hooks/pre.sh"])("%s", (path) => {
 		for (const mode of ["auto_edit", "full_auto"] as const) {
 			expect(decide(mode, "write", { path }, cwd, [], home)).toMatchObject({ action: "ask", reason: expect.stringContaining("runs in later sessions") });
 		}

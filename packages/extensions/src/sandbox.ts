@@ -6,6 +6,9 @@
  *   too, so a confined command can't talk to the engine or take keys (`sandboxHidden`, from paths.ts `credentials`).
  * - The project's agent setup (paths.ts `PROJECT_CONTROL`: pi's extensions and settings, Claude Code's hooks, git's
  *   hooks) can't be written: it runs code in later sessions, outside the sandbox (`sandboxProtected`).
+ * - Nothing confined starts a program outside the sandbox: LaunchServices (`open`) and Apple Events are refused, since
+ *   what they start is launchd's child, not the command's; so are container runtimes' sockets (`docker run -v /:/host`).
+ *   Programs the command starts itself inherit the sandbox (Piopio's secrets helper refuses to answer inside one).
  * - Everything else works as before: reading, the network, running tools. Writes are allowed in the project folder
  *   (the worktree for a worktree session, plus the repository's git folder), temporary folders and the usual package
  *   and build caches, so installs and builds keep working.
@@ -16,6 +19,10 @@
  *   folders: a path that leads elsewhere by the time it's written (a symlink swapped in after the approval's check)
  *   is refused, not followed. A path outside those folders, or one the profile keeps from commands (credentials, the
  *   project's agent setup), was asked about first (policy.ts), so once the user said yes it's written as before.
+ *   Which of the two a write is gets decided once, when the approval looks at it (`tool_call`), never again from the
+ *   file system when it runs: a file swapped for a symlink in between would otherwise turn a confined write into an
+ *   unconfined one (security audit 2026-12-11, H-6). An approved unconfined write still lands only where it was
+ *   approved to: if the path leads elsewhere by then, nothing is written.
  * - Full access, and the setting turned off, run commands as before.
  * - Tools that start their own macOS sandbox can't inside this one (macOS refuses a sandbox within a sandbox), so
  *   confined commands find `swift` and `xcodebuild` through small wrappers that turn theirs off (`SHIMS`). Their
@@ -29,7 +36,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { startedText, type ProcessManager } from "./background.js";
-import { credentials, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under } from "./paths.js";
+import { credentials, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under, underIgnoringCase } from "./paths.js";
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 export const OUTSIDE_PROJECT = "outside_project";
@@ -59,29 +66,71 @@ export function proxyEnv(port: number): Record<string, string> {
 	return { HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url, ALL_PROXY: url, all_proxy: url, NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1", NODE_USE_ENV_PROXY: "1" };
 }
 
-/** Caches and build folders under the home folder that installs and builds write to. */
+/**
+ * Caches and build folders under the home folder that installs and builds write to. Only folders of downloaded data:
+ * never a folder of programs something runs later outside the sandbox (a global `bin` on PATH, pnpm's own versions,
+ * another AI tool's runtime in ~/.cache, SwiftPM's mirrors in its configuration). A command writing one of those could
+ * plant code the user runs next. A tool whose cache isn't here gets "Operation not permitted" and the agent asks to run
+ * it outside the sandbox (security audit 2026-12-11, H-7).
+ */
 const HOME_CACHES = [
 	"Library/Caches",
 	"Library/Developer/Xcode/DerivedData",
-	"Library/org.swift.swiftpm",
-	"Library/pnpm",
-	".cache",
-	".npm",
+	"Library/org.swift.swiftpm/security",
+	"Library/pnpm/store",
+	".local/share/pnpm/store",
 	".pnpm-store",
-	".local/share/pnpm",
-	".yarn",
-	".bun",
-	".deno",
+	".npm/_cacache",
+	".npm/_logs",
+	".npm/_npx",
+	".yarn/berry/cache",
+	".bun/install/cache",
+	// Corepack's package managers. Like npx's packages (.npm/_npx), these are programs that run later outside the
+	// sandbox too; they stay writable because installs need them (plan 2.5: separate caches for confined commands).
+	".cache/node/corepack",
+	".cache/uv",
+	".cache/pip",
+	".cache/node-gyp",
+	".cache/puppeteer",
+	".cache/ms-playwright",
+	".cache/prisma",
+	".cache/huggingface",
+	".cache/bazel",
+	".cache/typescript",
+	".cache/go-build",
 	".cargo/registry",
 	".cargo/git",
 	"go/pkg",
-	".gradle",
-	".m2",
-	".swiftpm",
+	".gradle/caches",
+	".gradle/wrapper",
+	".m2/repository",
+	".swiftpm/cache",
+	".swiftpm/security",
 	".nuget/packages",
-	".pub-cache",
-	".cocoapods",
+	".pub-cache/hosted",
+	".pub-cache/git",
+	".cocoapods/repos",
 ];
+
+/**
+ * Sockets of container runtimes. A command that reaches one runs a container with the host's folders mounted
+ * (`docker run -v /:/host`): everything the sandbox refuses, at once. Docker Desktop, OrbStack, Colima, Rancher
+ * Desktop, Lima, Podman. Relative to the home folder, except the absolute ones.
+ */
+const CONTAINER_SOCKETS = ["/private/var/run/docker.sock", "/var/run/docker.sock", ".docker/run", ".orbstack/run", ".colima", ".rd", ".lima", ".local/share/containers", "Library/Containers/com.docker.docker"];
+
+/** The container runtimes' sockets for this home folder. */
+export function containerSockets(home = homedir()): string[] {
+	return CONTAINER_SOCKETS.map((p) => (p.startsWith("/") ? p : join(home, p)));
+}
+
+/**
+ * Mach services that start programs for whoever asks: LaunchServices (`open`, `open -a`, opening a document with its
+ * app) and Apple Events (`osascript -e 'tell application "Terminal" to do script …'`). What they start is launched by
+ * launchd, not by the command, so it runs outside the sandbox. launchd's own job submission (`launchctl submit`,
+ * `bootstrap`) already refuses sandboxed callers (checked 2026-12-11).
+ */
+const LAUNCHING_SERVICES = '(global-name-regex #"^com\\.apple\\.(lsd|coreservices|CoreServices)\\.")';
 
 function real(path: string): string {
 	try {
@@ -202,7 +251,7 @@ export function sandboxProtected(cwd: string): { subpaths: string[]; literals: s
 
 /** The profile for a command run in `cwd`: the roots it may write, what it can't read, what in the project it can't change. */
 export function sandboxProfile(cwd: string, options: { extra?: readonly string[]; filtered?: boolean; home?: string; piopioHome?: string; tmp?: string } = {}): string {
-	return seatbeltProfile(sandboxRoots(cwd, options), sandboxHidden(options), undefined, options.filtered ?? false, sandboxProtected(cwd));
+	return seatbeltProfile(sandboxRoots(cwd, options), sandboxHidden(options), undefined, options.filtered ?? false, sandboxProtected(cwd), containerSockets(options.home));
 }
 
 /** The private keys in ~/.ssh, whatever they're named: the files that start like one. */
@@ -252,9 +301,10 @@ export const KEYCHAIN_TOOL = "/usr/bin/security";
  * a rule for the same operation, so each allow names the operation its deny does; `protect` comes last, over the roots.
  * Use `sandboxProfile(cwd)`, which fills these in; this is the part that writes the rules.
  */
-export function seatbeltProfile(roots: readonly string[], hidden: readonly string[] = sandboxHidden(), readable: readonly string[] = [real(sandboxShimsDir())], filtered = false, protect: { subpaths: readonly string[]; literals: readonly string[] } = { subpaths: [], literals: [] }): string {
+export function seatbeltProfile(roots: readonly string[], hidden: readonly string[] = sandboxHidden(), readable: readonly string[] = [real(sandboxShimsDir())], filtered = false, protect: { subpaths: readonly string[]; literals: readonly string[] } = { subpaths: [], literals: [] }, sockets: readonly string[] = containerSockets()): string {
 	const subpaths = (paths: readonly string[]) => paths.map((p) => `(subpath ${sbpl(p)})`).join(" ");
-	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}))`];
+	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}))`, `(deny mach-lookup ${LAUNCHING_SERVICES})`];
+	if (sockets.length) lines.push(`(deny network-outbound ${sockets.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);
 	if (hidden.length) {
 		lines.push(`(deny file-read-data file-write* ${subpaths(hidden)})`, `(deny network-outbound ${hidden.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);
 		const within = (paths: readonly string[]) => paths.filter((r) => hidden.some((h) => r.startsWith(`${h}/`)));
@@ -279,15 +329,19 @@ export function seatbeltProfile(roots: readonly string[], hidden: readonly strin
  * Anywhere else the approval asked first (policy.ts), so the user's yes is what lets it through, as before.
  */
 export function confinesWrite(path: string, cwd: string, options: { extra?: readonly string[]; home?: string; piopioHome?: string; tmp?: string } = {}): boolean {
-	const home = options.home ?? homedir();
-	const target = physical(resolve(cwd, path.startsWith("~/") ? join(home, path.slice(2)) : path));
+	const target = writeTarget(path, cwd, options.home);
 	const roots = sandboxRoots(cwd, options);
 	if (!roots.some((r) => under(target, r))) return false;
 	const hidden = sandboxHidden(options);
 	// A root inside a hidden folder (a chat's scratch folder in Piopio's data) stays writable, as the profile says.
 	if (hidden.some((h) => under(target, h)) && !roots.some((r) => hidden.some((h) => r.startsWith(`${h}/`)) && under(target, r))) return false;
 	const { subpaths, literals } = sandboxProtected(cwd);
-	return !subpaths.some((p) => under(target, p)) && !literals.includes(target);
+	return !subpaths.some((p) => underIgnoringCase(target, p)) && !literals.some((l) => l.toLowerCase() === target.toLowerCase());
+}
+
+/** Where a write to `path` from `cwd` really lands: `~/` expanded, symlinks resolved. */
+export function writeTarget(path: string, cwd: string, home = homedir()): string {
+	return physical(resolve(cwd, path.startsWith("~/") ? join(home, path.slice(2)) : path));
 }
 
 /** Runs `args` under `profile`, with `input` on stdin; a refusal by the sandbox is an error that says so. */
@@ -347,9 +401,11 @@ export function sandboxUnavailable(): string | undefined {
 	return probed;
 }
 
-export const SANDBOX_GUIDELINE = `Commands run in a sandbox: they can read almost anything (not Piopio's own data, sign-ins and credentials: gh and git over HTTPS are signed out there) and use the network (in a project that isn't trusted yet, only package registries, GitHub and the sites the user allows: Piopio asks them about others; in a project whose network the user turned off, only this Mac), but write only inside the project folder, temporary folders and package/build caches. If a command must write elsewhere (a global install, a file in the home folder), run it again with ${OUTSIDE_PROJECT}: true; the user is asked first.`;
+export const SANDBOX_GUIDELINE = `Commands run in a sandbox: they can't open apps, files or URLs with \`open\`, script other apps (osascript), or use Docker; they can read almost anything (not Piopio's own data, sign-ins and credentials: gh and git over HTTPS are signed out there) and use the network (in a project that isn't trusted yet, only package registries, GitHub and the sites the user allows: Piopio asks them about others; in a project whose network the user turned off, only this Mac), but write only inside the project folder, temporary folders and package/build caches. If a command must write elsewhere (a global install, a file in the home folder), run it again with ${OUTSIDE_PROJECT}: true; the user is asked first.`;
 
 const NESTED_HINT = `\n\n[A tool tried to start its own macOS sandbox, which can't run inside Piopio's ("sandbox_apply: Operation not permitted"). Piopio already turns it off for swift and xcodebuild. For another tool, look for its flag that disables its own sandbox and run it again; Piopio's sandbox still keeps writes inside the project.]`;
+
+const OPEN_HINT = `\n\n[Inside Piopio's sandbox \`open\`, scripting other apps and Docker are refused: what they start would run outside the sandbox. To show the user a page or file, give them its address or path. If this really needs it, run it again with ${OUTSIDE_PROJECT}: true and the user will be asked.]`;
 
 const DENIED_HINT = `\n\n[Piopio's sandbox stopped a write outside the project, or a read of Piopio's own data or a sign-in file ("Operation not permitted"). If this command really has to do that, run it again with ${OUTSIDE_PROJECT}: true and the user will be asked. Otherwise write inside the project or a temporary folder.]`;
 
@@ -358,6 +414,7 @@ const SIGNED_OUT_HINT = `\n\n[Inside Piopio's sandbox gh and git over HTTPS are 
 /** What to add to a confined command's failure, so the agent knows what stopped it and what to do. */
 export function sandboxHint(output: string): string | undefined {
 	if (/sandbox_apply/.test(output)) return NESTED_HINT;
+	if (/kLS[A-Za-z]+Err|LSOpen|No application knows how to open|Cannot connect to the Docker daemon|docker\.sock/i.test(output)) return OPEN_HINT;
 	if (/no oauth token found|gh auth login|could not read Username|Authentication failed|terminal prompts disabled|Bad credentials|HTTP 401/i.test(output)) return SIGNED_OUT_HINT;
 	if (/Operation not permitted/.test(output)) return DENIED_HINT;
 	return undefined;
@@ -440,14 +497,30 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 				return result;
 			},
 		} as never);
+		// What each write and edit was approved as, by call: decided in tool_call (this extension's hook runs before the
+		// approvals extension's, both before the call runs), read once when it runs. No entry: confined.
+		const planned = new Map<string, { confined: boolean; target: string }>();
+		pi.on("tool_call", (event) => {
+			if (event.toolName !== "write" && event.toolName !== "edit") return undefined;
+			const path = String((event.input as { path?: unknown }).path ?? "");
+			const extra = bridge.extraRoots?.() ?? [];
+			planned.set(event.toolCallId, { confined: confinesWrite(path, cwd, { extra }), target: writeTarget(path, cwd) });
+			return undefined;
+		});
 		// edit and write (roadmap PAR12): their writes through the same profile, built for the folder they run in.
 		const fileTool = (make: (at: string, ops?: ReturnType<typeof confinedFileOps>) => { execute: (...args: never[]) => unknown }) => ({
 			...make(cwd),
 			async execute(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: never, ctx: never) {
 				const path = String((params as { path?: unknown }).path ?? "");
 				const extra = bridge.extraRoots?.() ?? [];
+				const plan = planned.get(toolCallId);
+				planned.delete(toolCallId);
 				// Off, Full access, or not on macOS (the suites on Linux CI): as before, as bash does.
-				if (!bridge.enabled() || process.platform !== "darwin" || !confinesWrite(path, cwd, { extra })) return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
+				if (!bridge.enabled() || process.platform !== "darwin") return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
+				if (plan && !plan.confined) {
+					if (writeTarget(path, cwd) !== plan.target) return { content: [{ type: "text", text: `Nothing was written: ${path} leads somewhere else than when it was approved (a symlink changed). Check the path and try again.` }], details: undefined, isError: true };
+					return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
+				}
 				const unavailable = sandboxUnavailable();
 				if (unavailable) return { content: [{ type: "text", text: `Nothing was written: Piopio's sandbox can't start on this Mac (${unavailable}). Tell the user; they can turn the sandbox off in Settings › Approvals.` }], details: undefined, isError: true };
 				return make(cwd, confinedFileOps(sandboxProfile(cwd, { extra }))).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);

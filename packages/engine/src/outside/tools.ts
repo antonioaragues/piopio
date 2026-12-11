@@ -15,6 +15,7 @@ import { recall } from "../tools/recall.js";
 import { NOTES_FILE } from "../runtimes/build.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readProjectFile } from "@piopio/pi-extensions";
 
 /** A project as the grant sees it. */
 export type OutsideProject = { id: string; name: string; path: string; approvalMode: ApprovalMode };
@@ -196,12 +197,8 @@ export function agentAndMemoryTools(host: OutsideHost, grant: () => { client: st
 						...(memory.notes && project
 							? {
 									notes: () => {
-										const path = join(project.path, NOTES_FILE);
-										try {
-											return { path, text: readFileSync(path, "utf8") };
-										} catch {
-											return undefined;
-										}
+										const text = readProjectFile(project.path, NOTES_FILE);
+										return text === undefined ? undefined : { path: join(project.path, NOTES_FILE), text };
 									},
 								}
 							: {}),

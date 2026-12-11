@@ -5,7 +5,7 @@
  *   gate: a sleep on a signal, with the 24 hours as its deadline) until the owner approves (as is, or edited) or
  *   denies. No process waits meanwhile. The decision lives in the agent's state doc and is written in the commit that
  *   delivers the signal; the woken call runs its hooks again and finds it.
- * - Contacts can't make the agent message third people (AS2).
+ * - Contacts and other agents can make it do only what `refusalFor` lets them (AS2): an allowlist for contacts.
  * - The month's spend comes from pi-durable's usage ledger. At 80% of the budget the owner is told; at 100% runs
  *   stop, tool calls are blocked and messages get a canned answer (AS3). Pausing stops everything at once (AS4).
  * - Tools that change something return a card and record how to reverse it; Undo works for 24 hours.
@@ -15,6 +15,47 @@ import type { Context } from "@earendil-works/chord/context";
 import { defineSignal, type ConversationId, type Harness, type HookApi, type JsonObject, type SignalResult } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
 import { contactFor, type AgentDefinition, type Contact } from "./definition.js";
+
+/**
+ * Who a conversation is with, for what they may make the agent do (AS2):
+ * - `owner`: the owner, and the agent's automatic runs, which act for the owner.
+ * - `contact`: anyone else the agent talks to (Telegram, WhatsApp, the app). Only `CONTACT_TOOLS`.
+ * - `peer`: another of the owner's agents asking (`ask_agent`). It may use this agent's own tools, as the owner set
+ *   them up (docs/spec/26 CL8), but nothing in `PEER_REFUSED`, and it messages only the owner.
+ */
+export type Caller = "owner" | "contact" | "peer";
+
+/**
+ * What a contact may make the agent do: talk, remember what they said (in their own memory), read the public web,
+ * message them or the owner, ask the owner. An allowlist, so a tool added later (a connected app, the browser, Apple
+ * apps, files, a run that acts for the owner) is refused to contacts until someone decides otherwise here. Before
+ * this, contacts were refused a short list, and could read the owner's mail through a connected app or schedule a
+ * reminder that ran with the owner's rights (security audit 2026-12-11, C-2).
+ */
+export const CONTACT_TOOLS: ReadonlySet<string> = new Set(["remember", "recall", "forget", "send_message", "web_search", "web_fetch", "ask_owner", "show_visual"]);
+
+/**
+ * What another agent can't make this one do, though the owner gave it the tool: set up something that runs later with
+ * the owner's rights (reminders, watches, automations), change its own setup, or run Shortcuts (C-3). Asking a third
+ * agent stays: chains are bounded by the hop limit, the rate and trace budgets, and each agent's own `acceptFrom`
+ * (docs/spec/06 AA4), and the agent asked judges the one asking it, not the first.
+ */
+export const PEER_REFUSED: ReadonlySet<string> = new Set(["schedule", "cancel_schedule", "watch", "automate", "change_automation", "cancel_automation", "set_up", "shortcuts_run"]);
+
+/** Why `caller` can't make the agent call `tool` with `args`, or undefined when it may. */
+export function refusalFor(caller: Caller, tool: string, args: JsonObject, who: { name: string; self?: string; owner?: string }): string | undefined {
+	if (caller === "owner") return undefined;
+	if (tool === "send_message" && args.to !== who.owner && (caller === "peer" || args.to !== who.self)) {
+		return caller === "peer" ? "Another agent's request can't make you write to anyone but your owner." : `Messages from ${who.name} can't make you write to other people.`;
+	}
+	if (caller === "contact" && !CONTACT_TOOLS.has(tool)) {
+		if (tool === "ask_agent" || tool === "tell_agent") return `Messages from ${who.name} can't make you contact other agents.`;
+		if (tool.startsWith("browser_")) return `Messages from ${who.name} can't make you use the browser: it's signed in for the owner. Read public pages with web_fetch if you have it.`;
+		return `Messages from ${who.name} can't make you use ${tool}: it acts for your owner. Answer from what you know, or tell them to ask your owner.`;
+	}
+	if (caller === "peer" && PEER_REFUSED.has(tool)) return `Another agent's request can't make you use ${tool}. Answer with what you can do now; your owner can set it up.`;
+	return undefined;
+}
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "cancelled";
 export type Approval = {
@@ -244,19 +285,10 @@ export class Safety {
 		}
 		const who = await this.host.whose(conversationId);
 		const owner = this.owner;
-		// AS2: a contact can't reach other agents through this one.
-		if ((call.name === "ask_agent" || call.name === "tell_agent") && who.contact && who.contact.role !== "owner" && !who.peerId) {
-			return { block: `Messages from ${who.contact.name} can't make you contact other agents.` };
-		}
-		// AS2: a contact can't make the agent message anyone but themselves and the owner.
-		if (call.name === "send_message" && who.contact && who.contact.role !== "owner" && args.to !== who.contact.id && args.to !== owner?.id) {
-			return { block: `Messages from ${who.contact.name} can't make you write to other people.` };
-		}
-		// AS2: a contact can't make the agent browse. Its browser is signed in (as the owner, or where the owner signed it
-		// in with Watch) and reading runs without asking, so a contact could read the owner's pages (re-audit 2026-11-25 V4).
-		if (call.name.startsWith("browser_") && who.contact && who.contact.role !== "owner" && !who.peerId) {
-			return { block: `Messages from ${who.contact.name} can't make you use the browser: it's signed in for the owner. Read public pages with web_fetch if you have it.` };
-		}
+		// AS2: what the person or agent this conversation is with may make the agent do (`refusalFor`).
+		const caller: Caller = who.peerId ? "peer" : who.contact && who.contact.role !== "owner" ? "contact" : "owner";
+		const refused = refusalFor(caller, call.name, args, { name: who.contact?.name ?? "this person", self: who.contact?.id, owner: owner?.id });
+		if (refused) return { block: refused };
 		const rule = (this.def.policies?.requireApproval ?? []).find((r) => matches(r, call.name, args, owner?.id ?? "owner"));
 		if (!rule) return undefined;
 		const asked = await this.request({ callId: call.id, tool: call.name, args, key: allowKey(call.name, args), rule, taskId: String(api.taskId) }, conversationId);

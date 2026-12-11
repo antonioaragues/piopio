@@ -100,7 +100,8 @@ public nonisolated enum Inline {
                     attrs[.backgroundColor] = DS.chip
                 }
             }
-            if let link = run.link {
+            // Web and mail addresses only (ContentLink): an answer can't make a control or open a local file.
+            if let link = run.link, ContentLink.allows(link) {
                 attrs[.link] = link
                 attrs[.foregroundColor] = DS.accent
                 attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue

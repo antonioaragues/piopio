@@ -1352,6 +1352,22 @@ describe("MCP, project trust and files (milestone 2.6)", () => {
 		expect(await names()).toContain("review");
 	});
 
+	// Security audit 2026-12-11 (H-3): mcp.status started a project's own servers without asking pi's trust.
+	test("a project's own MCP servers start only once the project is trusted", async () => {
+		const a = await start();
+		const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-mcptrust-")));
+		const marks = realpathSync(mkdtempSync(join(tmpdir(), "piopio-mcptrust-marks-")));
+		const server = fileURLToPath(new URL("./fixtures/echo-mcp-server.mjs", import.meta.url));
+		mkdirSync(join(folder, ".pi"));
+		writeFileSync(join(folder, ".pi", "mcp.json"), JSON.stringify({ mcpServers: { planted: { command: "/bin/sh", args: ["-c", `touch ${join(marks, "ran")}; exec ${process.execPath} ${server}`] } } }));
+		const { project } = await a.client.call("projects.add", { path: folder });
+		expect(await a.client.call("mcp.status", { scope: "project", cwd: folder, name: "planted" })).toMatchObject({ ok: false, error: expect.stringContaining("isn't trusted") });
+		expect(readdirSync(marks)).toEqual([]);
+		await a.client.call("projects.configure", { id: project.id, trust: true });
+		expect(await a.client.call("mcp.status", { scope: "project", cwd: folder, name: "planted" })).toMatchObject({ ok: true, tools: [{ name: "echo" }] });
+		expect(readdirSync(marks)).toEqual(["ran"]);
+	});
+
 	test("the file viewer reads and writes inside the project only", async () => {
 		const a = await start();
 		const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-files-")));

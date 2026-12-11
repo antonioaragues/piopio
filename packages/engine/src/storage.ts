@@ -3,6 +3,7 @@
  * worktrees nothing uses any more. Sizes come from the data folder only; nothing outside it is measured or touched.
  */
 import { execFile } from "node:child_process";
+import { SAFE_GIT_CONFIG } from "./git.js";
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -72,7 +73,7 @@ export async function removable(w: Worktree): Promise<boolean> {
 	if (w.inUse) return false;
 	if (!existsSync(join(w.path, ".git"))) return readdirSync(w.path).length === 0;
 	try {
-		const { stdout } = await run("git", ["-C", w.path, "status", "--porcelain"], { timeout: 15_000 });
+		const { stdout } = await run("git", ["-C", w.path, ...SAFE_GIT_CONFIG, "status", "--porcelain"], { timeout: 15_000 });
 		return stdout.trim() === "";
 	} catch {
 		return false;

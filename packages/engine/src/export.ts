@@ -55,14 +55,20 @@ export const visualMarker = (callId: string, format: "markdown" | "html") =>
 
 /**
  * The HTML export is opened in a browser and shared, and the transcript holds text from models, pages and files:
- * raw HTML is shown as text (only the export's own Thinking <details> stays), links and images keep safe URLs
- * only, and the page's Content-Security-Policy blocks scripts in any case.
+ * raw HTML is shown as text (only the export's own Thinking <details> stays), links keep plain web and mail addresses
+ * only, pictures only data inside the page, and the page's Content-Security-Policy blocks scripts outside visuals.
  */
 const OWN_HTML = /^(<details><summary>Thinking<\/summary>|<\/details>|<div data-piopio-visual="[A-Za-z0-9_-]+"><\/div>)$/;
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const scheme = (url: string) => /^([a-z][a-z0-9+.-]*):/i.exec(url.replace(/[\u0000-\u0020\u007f]/g, ""))?.[1]?.toLowerCase();
-const safeLink = (url: string) => [undefined, "http", "https", "mailto"].includes(scheme(url));
-const safeImage = (url: string) => ["http", "https"].includes(scheme(url) ?? "") || /^data:image\/(png|jpe?g|gif|webp);/i.test(url.trim());
+/**
+ * A link is kept only when it plainly starts with http:, https:, mailto: or # (a place on the page), as written, or is
+ * a relative path with no ":" or "&" at all (nothing in it can turn into a scheme). Not
+ * "anything without a dangerous scheme": marked keeps HTML entities in the address, and the browser decodes them, so
+ * `&#x6a;avascript:` had no scheme to the check and ran as `javascript:` (security audit 2026-12-11, H-10).
+ */
+const safeLink = (url: string) => /^(https?:|mailto:|#)/i.test(url) || /^[^:&\s\u0000-\u001f\u007f]+$/.test(url);
+/** Pictures only from inside the page: a remote one would tell its server who opened the export, and when. */
+const safeImage = (url: string) => /^data:image\/(png|jpe?g|gif|webp);/i.test(url);
 const safeMarked = new Marked({
 	gfm: true,
 	renderer: {
@@ -185,7 +191,7 @@ function htmlPage(title: string, body: string, visuals = false): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data:${visuals ? "; script-src 'unsafe-inline' data:; font-src data:; connect-src 'none'" : ""}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:${visuals ? "; script-src 'unsafe-inline' data:; font-src data:; connect-src 'none'" : ""}">
 <title>${esc}</title>
 <style>
 :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #fff; --code: #f2f2f4; }

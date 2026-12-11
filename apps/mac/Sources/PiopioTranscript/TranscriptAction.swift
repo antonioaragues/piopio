@@ -1,5 +1,24 @@
 import Foundation
 
+/// Links a model, a page or a file may put in the transcript (markdown in answers and tables): web and mail addresses
+/// only. Everything else is shown as plain text. `piopio-action:` is the transcript's own controls (Allow, Remember,
+/// Reply, open an attachment…): one in an answer looked like a link and acted like a button on one click. And a
+/// `file:` link to an app the agent wrote opened it outside every sandbox (security audit 2026-12-11, H-2). The real
+/// controls are made by the renderer itself (`TranscriptAction.url`), never parsed from text.
+public enum ContentLink {
+    public static func allows(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https" || scheme == "mailto"
+    }
+
+    /// `text` with every link it can't keep turned into plain text.
+    public static func filtered(_ text: AttributedString) -> AttributedString {
+        var out = text
+        for run in out.runs where run.link != nil && !allows(run.link!) { out[run.range].link = nil }
+        return out
+    }
+}
+
 /// Something the user clicked in the transcript. Copy is handled by the document itself.
 public enum TranscriptAction: Equatable, Sendable {
     case edit(itemId: String)

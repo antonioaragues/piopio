@@ -11,6 +11,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readProjectFile, within } from "@piopio/pi-extensions";
 
 /** What a helper does: a task's work, or a review of it. Merging is mechanical (the board, with the checks). */
 export type HelperKind = "build" | "review";
@@ -144,10 +145,10 @@ export function playbookFile(p: { id: string; name: string; description: string;
 }
 
 /** A SKILL.md written by `playbookFile`, or one you wrote the same way; undefined when it has no Planning section. */
-export function readPlaybook(file: string): Playbook | undefined {
+export function readPlaybook(file: string, contents?: string): Playbook | undefined {
 	let text: string;
 	try {
-		text = readFileSync(file, "utf8");
+		text = contents ?? readFileSync(file, "utf8");
 	} catch {
 		return undefined;
 	}
@@ -182,10 +183,15 @@ export function readPlaybook(file: string): Playbook | undefined {
 /** A project's own playbooks: its skills that are playbooks. */
 export function projectPlaybooks(cwd: string): Playbook[] {
 	const dir = join(cwd, ".pi", "skills");
-	if (!existsSync(dir)) return [];
+	if (!existsSync(dir) || !within(dir, cwd)) return [];
 	return readdirSync(dir)
 		.sort()
-		.map((name) => readPlaybook(join(dir, name, "SKILL.md")))
+		.map((name) => {
+			// The project's own file only (paths.ts readProjectFile): not one a symlink takes outside it.
+			const rel = join(".pi", "skills", name, "SKILL.md");
+			const text = readProjectFile(cwd, rel);
+			return text === undefined ? undefined : readPlaybook(join(cwd, rel), text);
+		})
 		.filter((p): p is Playbook => !!p);
 }
 

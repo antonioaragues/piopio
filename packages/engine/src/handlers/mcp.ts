@@ -34,6 +34,11 @@ export function mcpHandlers(engine: Engine): Handlers<"mcp"> {
 		"mcp.status": async (params, _call) => {
 			const p = params as Params<"mcp.status">;
 			const cwd = p.cwd ? engine.folder(p) : undefined;
+			// A project's own servers are its code: started only once pi would load them, whatever the client asked
+			// (security audit 2026-12-11, H-3; the app also waits, but the engine is where it's decided).
+			if (p.scope === "project" && (!cwd || !engine.projects.piTrusted(cwd))) {
+				return { ok: false, tools: [], error: "Not started: this project isn't trusted yet, and its servers run the project's own code. Trust it in Settings › Approvals first." } satisfies Result<"mcp.status">;
+			}
 			return (await engine.mcpStatus.get(`${p.scope}:${cwd ?? ""}:${p.name}`, engine.mcp.resolve(p.scope, cwd, p.name), p.refresh)) satisfies Result<"mcp.status">;
 		},
 		"mcp.setChat": async (params, _call) => {

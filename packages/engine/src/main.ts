@@ -47,6 +47,9 @@ const engine = new Engine({
 // Keys the dev fallback read from the environment (PIOPIO_ALLOW_ENV_SECRETS) stay the engine's: the commands, agents and
 // servers it starts don't inherit them (evals: secret-not-shown).
 for (const envName of Object.values(ENV_FALLBACK)) delete process.env[envName];
+// The broker holds the secrets helper's path now; the commands and agents the engine starts don't need to be told where
+// it is. (They can't use it either: run from inside a sandbox it refuses, apps/mac/Sources/PiopioKit/SecretsHelper.swift.)
+delete process.env.PIOPIO_SECRETS_HELPER;
 
 let stopping = false;
 async function shutdown(signal: string) {

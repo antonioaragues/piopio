@@ -100,6 +100,14 @@ export class Projects {
 		return (entry?.rules ?? []).filter((r) => r.kind === "host").map((r) => r.pattern);
 	}
 
+	/**
+	 * Whether pi loads `path`'s own setup (its `.pi` extensions, settings and MCP servers): the trust pi itself checks
+	 * (project-trust.ts `piTrust`). Anything else in the engine that runs a project's own setup asks this first.
+	 */
+	piTrusted(path: string): boolean {
+		return piTrust(path, this.agentDir) === true;
+	}
+
 	/** Trusted already, in pi (the folder or one above it) or in Claude Code. */
 	private trustedElsewhere(path: string): boolean {
 		return piTrust(path, this.agentDir) === true || claudeCodeTrusted(path);

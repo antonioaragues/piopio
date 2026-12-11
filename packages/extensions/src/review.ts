@@ -21,8 +21,21 @@ Judge this command only. The user's message tells you whether it fits what they 
 
 Reply with JSON only: {"verdict": "allow" or "ask", "reason": "one short sentence"}`;
 
+/**
+ * The longest command the reviewer is shown. A longer one isn't reviewed at all (`reviewable`): the user is asked. The
+ * reviewer must see everything its "allow" lets run; cutting the command let a benign first 4,000 characters vouch for
+ * whatever came after (security audit 2026-12-11, H-8).
+ */
+export const MAX_REVIEWED_COMMAND = 4000;
+
+/** Whether Auto review may judge `command`, or the user is asked without it. */
+export function reviewable(command: string): boolean {
+	return command.length <= MAX_REVIEWED_COMMAND;
+}
+
 export function reviewPrompt(command: string, cwd: string, request?: string): string {
-	return [`Project folder: ${cwd}`, ...(request ? [`What the user asked for (their latest message): ${request.slice(0, 600)}`] : []), `Command:\n${outsideText(command.slice(0, 4000), "the coding agent, which may have been steered by what it read")}`].join("\n\n");
+	if (!reviewable(command)) throw new Error(`A command over ${MAX_REVIEWED_COMMAND} characters isn't reviewed: ask the user.`);
+	return [`Project folder: ${cwd}`, ...(request ? [`What the user asked for (their latest message): ${request.slice(0, 600)}`] : []), `Command:\n${outsideText(command, "the coding agent, which may have been steered by what it read")}`].join("\n\n");
 }
 
 /** The reviewer's answer, or undefined when it isn't one (then the user is asked). */

@@ -14,6 +14,14 @@ let contents = URL(fileURLWithPath: String(cString: buffer)).resolvingSymlinksIn
 let node = contents.appending(path: "Helpers/node").path
 let main = contents.appending(path: "Resources/engine/main.js").path
 
+// Nothing from whoever started this changes what the engine runs: no NODE_OPTIONS (`--require` a script into the
+// engine), and the helpers are always this bundle's (security audit 2026-12-11, H-1). The app passes the engine only
+// what it means to. Debug and local test builds (PIOPIO_AUTOMATION, scripts/build-app.sh) keep theirs.
+for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("NODE_") { unsetenv(key) }
+#if !(DEBUG || PIOPIO_AUTOMATION)
+unsetenv("PIOPIO_FM")
+unsetenv("PIOPIO_SECRETS_HELPER")
+#endif
 let env = ProcessInfo.processInfo.environment
 let home = env["PIOPIO_HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Piopio").path
 try? FileManager.default.createDirectory(atPath: "\(home)/logs", withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

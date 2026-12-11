@@ -10,7 +10,7 @@ const items = [
 		status: "done",
 		parts: [
 			{ type: "thinking", text: "hmm" },
-			{ type: "text", text: '<iframe src="https://evil.example"></iframe>\n\n![pic](javascript:alert(3)) ![ok](https://example.com/p.png) [x](JaVa\nScRiPt:alert(4)) [rel](notes/a.md)' },
+			{ type: "text", text: '<iframe src="https://evil.example"></iframe>\n\n![pic](javascript:alert(3)) ![ok](https://example.com/p.png) [x](JaVa\nScRiPt:alert(4)) [rel](notes/a.md) [e1](&#x6a;avascript:alert(5)) [e2](java&#x73;cript:alert(6)) [e3](javascript&#58;alert(7)) [e4](&#106avascript:alert(8))' },
 		],
 	},
 ] as unknown as TimelineItem[];
@@ -19,15 +19,16 @@ test("the HTML export shows raw HTML as text, keeps safe links only and blocks s
 	const { content } = exportTranscript("<b>Title</b>", items, "html");
 	const body = content.slice(content.indexOf("<body>"));
 	expect(body).not.toMatch(/<script|<iframe|href="\s*javascript|src="\s*javascript/i);
-	expect(body.match(/<img [^>]*>/g)).toEqual(['<img src="https://example.com/p.png" alt="ok">']);
+	// Security audit 2026-12-11 (H-10): entities hid the scheme from the check, and remote pictures phoned home.
+	expect(body).not.toMatch(/href="[^"]*(&#|javascript)/i);
+	expect(body.match(/<img [^>]*>/g)).toBeNull();
 	expect(body).toContain("&lt;script&gt;");
 	expect(body).toContain("&lt;iframe");
 	expect(body).toContain('<a href="https://example.com/a">doc</a>');
 	expect(body).toContain('<a href="notes/a.md">rel</a>');
-	expect(body).toContain('<img src="https://example.com/p.png" alt="ok">');
 	expect(body).toContain("<strong>bold</strong>");
 	expect(body).toContain("<details><summary>Thinking</summary>");
-	expect(content).toContain(`Content-Security-Policy" content="default-src 'none'`);
+	expect(content).toContain(`Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`);
 	expect(content).toContain("<title>&lt;b&gt;Title&lt;/b&gt;</title>");
 });
 

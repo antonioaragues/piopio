@@ -16,5 +16,7 @@ xcodegen generate --quiet
 signing=()
 [[ -f Signing.local.xcconfig ]] && signing+=(-allowProvisioningUpdates -allowProvisioningDeviceRegistration)
 # SwiftTerm's build plugin only writes its own git version into a generated Swift file.
-xcodebuild -project Piopio.xcodeproj -scheme Piopio -configuration "$config" -derivedDataPath build -quiet -skipPackagePluginValidation ${signing[@]+"${signing[@]}"} build
+# A local build answers the test hooks (PIOPIO_DEMO_*, PIOPIO_FAUX…) even in Release, for scripts/app-smoke.sh; a
+# Developer ID release (scripts/release.sh) never does (apps/mac/App/Piopio/DebugAutomation.swift `enabled`).
+xcodebuild -project Piopio.xcodeproj -scheme Piopio -configuration "$config" -derivedDataPath build -quiet -skipPackagePluginValidation ${signing[@]+"${signing[@]}"} build 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PIOPIO_AUTOMATION'
 echo "$root/apps/mac/App/build/Build/Products/$config/Piopio.app"

@@ -45,3 +45,6 @@ docs/launch-plan.md
 docs/history/
 docs/acceptance.md
 docs/research/
+
+# Security audits and the plan that answers them: local until the fixes ship (docs/security/plan-2026-12.md).
+docs/security/

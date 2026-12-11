@@ -73,7 +73,7 @@ struct ReadBlock: View {
                 ForEach(shown(found.pages, "pages"), id: \.url) { page in
                     ReadRow(icon: "globe", title: page.untitled ? page.host : page.title, detail: page.untitled ? page.path : page.host,
                             trailing: nil, help: page.url) {
-                        if let url = URL(string: page.url) { NSWorkspace.shared.open(url) }
+                        if let url = URL(string: page.url), ContentLink.allows(url) { NSWorkspace.shared.open(url) }
                     }
                 }
                 more(found.pages.count, "pages")

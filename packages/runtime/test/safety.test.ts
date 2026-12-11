@@ -54,7 +54,7 @@ group("what a contact can't make the agent do (06 §9 AS2)", () => {
 		const host = {
 			harness: { usage: async () => ({ models: {}, tools: {} }) },
 			context: {},
-			definition: () => ({ name: "Ada", contacts: [], policies: {} }),
+			definition: () => ({ name: "Ada", contacts: [{ id: "owner", name: "Antonio", role: "owner" }, { id: "maria", name: "María", role: "contact" }], policies: {} }),
 			now: () => Date.parse("2026-11-25T12:00:00Z"),
 			read: async () => state,
 			write: async (change: (s: Record<string, unknown>) => void) => { const next = structuredClone(state); change(next); state = next; },
@@ -69,6 +69,29 @@ group("what a contact can't make the agent do (06 §9 AS2)", () => {
 		for (const tool of ["browser_open", "browser_read", "browser_screenshot", "browser_click"]) {
 			expect(await before(maria, tool), tool).toEqual({ block: expect.stringContaining("can't make you use the browser") });
 		}
+	});
+	// Security audit 2026-12-11 (C-2, C-3): a short blocklist let contacts reach connected apps, Apple apps, files and
+	// reminders that ran with the owner's rights, and let other agents set those up or message anyone.
+	const maria = () => safetyFor({ contact: { id: "maria", name: "María", role: "contact" } });
+	const scout = () => safetyFor({ contact: { id: "owner", name: "Antonio", role: "owner" }, peerId: "scout" });
+	const call = (safety: Safety, name: string, args: Record<string, unknown> = {}) => safety.beforeTool({ id: "c1", name, arguments: args }, { conversationId: "conv", taskId: "t" } as never, {} as never);
+	test("a contact gets only what's on the list: talk, their own memory, the public web, messages to them or the owner", async () => {
+		for (const tool of ["remember", "recall", "forget", "web_search", "web_fetch", "ask_owner", "show_visual"]) expect(await call(maria(), tool), tool).toBeUndefined();
+		expect(await call(maria(), "send_message", { to: "maria", text: "hi" })).toBeUndefined();
+		expect(await call(maria(), "send_message", { to: "owner", text: "hi" })).toBeUndefined();
+		expect(await call(maria(), "send_message", { to: "luis", text: "hi" })).toEqual({ block: expect.stringContaining("can't make you write to other people") });
+		for (const tool of ["gmail_search", "calendar_events", "linear_create_issue", "apple_notes_read", "shortcuts_run", "read_file", "list_files", "schedule", "watch", "automate", "http_request", "make_image", "codemode", "some_tool_added_later"]) {
+			expect(await call(maria(), tool), tool).toEqual({ block: expect.stringContaining("can't make you use") });
+		}
+		expect(await call(maria(), "ask_agent", { agent: "scout" })).toEqual({ block: expect.stringContaining("can't make you contact other agents") });
+	});
+	test("another agent uses this one's tools, but sets nothing up to run later and writes only to the owner", async () => {
+		for (const tool of ["web_fetch", "gmail_search", "apple_calendar_events", "browser_read", "recall", "ask_agent", "tell_agent"]) expect(await call(scout(), tool), tool).toBeUndefined();
+		for (const tool of ["schedule", "watch", "automate", "change_automation", "set_up", "shortcuts_run"]) {
+			expect(await call(scout(), tool), tool).toEqual({ block: expect.stringContaining("Another agent's request can't") });
+		}
+		expect(await call(scout(), "send_message", { to: "owner", text: "done" })).toBeUndefined();
+		expect(await call(scout(), "send_message", { to: "maria", text: "hi" })).toEqual({ block: expect.stringContaining("anyone but your owner") });
 	});
 	test("the owner, the agent's own runs and other agents of the owner still browse", async () => {
 		for (const who of [{ contact: { id: "owner", name: "Antonio", role: "owner" } }, {}, { contact: { id: "maria", name: "María", role: "contact" }, peerId: "scout" }]) {

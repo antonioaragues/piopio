@@ -10,8 +10,11 @@
  *   read of it reaches them). Don't keep a list of your own: add the location to `CREDENTIALS`.
  * - Files in a project that make code run in a later session are `PROJECT_CONTROL`: the agent's writes to them ask, and
  *   sandboxed commands can't write them.
+ * - Read a project's own file that Piopio puts in front of a model by itself (NOTES.md, a playbook) with
+ *   `readProjectFile`: a repository can ship `NOTES.md -> ~/.aws/credentials`, and a plain read sends that file to
+ *   the model provider with nobody asked (security audit 2026-12-11, H-4).
  */
-import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, lstatSync, openSync, readlinkSync, readSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
@@ -51,6 +54,15 @@ export function under(path: string, dir: string): boolean {
 	const p = resolve(path);
 	const d = resolve(dir);
 	return p === d || p.startsWith(d.endsWith(sep) ? d : d + sep);
+}
+
+/**
+ * `under`, ignoring case: macOS's file systems are case-insensitive by default, so `.MCP.JSON` is `.mcp.json` and
+ * `.PI/settings.json` is `.pi/settings.json` there. For checks that protect a path (the kernel's sandbox matches the
+ * same way, checked 2026-12-11); on a case-sensitive volume it only protects a little more.
+ */
+export function underIgnoringCase(path: string, dir: string): boolean {
+	return under(path.toLowerCase(), dir.toLowerCase());
 }
 
 /** Where `path` really is lies in `dir` (or is it): symlinks in either resolved. */
@@ -183,5 +195,30 @@ export function projectControlAt(path: string, project: string): string | undefi
 	const real = physical(path);
 	const logical = resolve(path);
 	const rootLogical = resolve(project);
-	return PROJECT_CONTROL.find((entry) => under(real, join(root, entry)) || under(logical, join(rootLogical, entry)));
+	return PROJECT_CONTROL.find((entry) => underIgnoringCase(real, join(root, entry)) || underIgnoringCase(logical, join(rootLogical, entry)));
+}
+
+/**
+ * The text of `rel` in `project`, read for Piopio's own use (put in a prompt, parsed as a playbook): undefined when it
+ * doesn't exist, isn't a regular file, leads outside the project, or is a credential. At most `maxBytes` are read.
+ */
+export function readProjectFile(project: string, rel: string, maxBytes = 256 * 1024, context: PathContext = {}): string | undefined {
+	const path = join(project, rel);
+	if (!within(path, project) || credentialAt(path, context)) return undefined;
+	let fd: number;
+	try {
+		fd = openSync(physical(path), "r");
+	} catch {
+		return undefined;
+	}
+	try {
+		if (!fstatSync(fd).isFile()) return undefined;
+		const buffer = Buffer.alloc(maxBytes);
+		const read = readSync(fd, buffer, 0, maxBytes, 0);
+		return buffer.subarray(0, read).toString("utf8");
+	} catch {
+		return undefined;
+	} finally {
+		closeSync(fd);
+	}
 }

@@ -222,6 +222,15 @@ export class Proactivity {
 		return this.def.contacts.find((c) => c.role === "owner")?.id ?? "owner";
 	}
 
+	/**
+	 * Made by one of the agent's contacts, not the owner. Runs act for the owner, so these never run (AS2). Contacts
+	 * can't make reminders or watches any more (safety.ts `CONTACT_TOOLS`); this covers the ones made before.
+	 */
+	private byContact(by: string): boolean {
+		const contact = this.def.contacts.find((c) => c.id === by);
+		return contact !== undefined && contact.role !== "owner";
+	}
+
 	/** What a schedule key stands for now (the definition or the reminders may have changed since). */
 	private async spec(key: string): Promise<{ kind: RunKind; source: string; prompt: string; deliverTo?: string; sig: string; once?: boolean; next(after: number): number | undefined; skip?(): Promise<boolean> } | undefined> {
 		const def = this.def;
@@ -254,7 +263,7 @@ export class Proactivity {
 			const r = ((await this.host.read()).reminders ?? []).find((x) => `rem:${x.id}` === key);
 			if (!r) return undefined;
 			const tz = r.tz ?? this.tz;
-			return { kind: "reminder", source: r.id, prompt: r.prompt, ...(r.deliverTo ? { deliverTo: r.deliverTo } : {}), sig: `${r.at ?? ""}|${r.cron ?? ""}|${tz}`, once: r.at !== undefined, next: (after) => (r.at !== undefined ? (r.at > after - 60_000 ? r.at : undefined) : nextFire(r.cron!, tz, after)) };
+			return { kind: "reminder", source: r.id, prompt: r.prompt, ...(r.deliverTo ? { deliverTo: r.deliverTo } : {}), sig: `${r.at ?? ""}|${r.cron ?? ""}|${tz}`, once: r.at !== undefined, next: (after) => (r.at !== undefined ? (r.at > after - 60_000 ? r.at : undefined) : nextFire(r.cron!, tz, after)), skip: async () => this.byContact(r.by) };
 		}
 		return undefined;
 	}
@@ -499,7 +508,7 @@ export class Proactivity {
 	/** Something a watch waits for happened: a run with its prompt and what happened. `key` makes a repeat a no-op. */
 	async fireWatch(id: string, happened: string, key: string): Promise<RunRecord | undefined> {
 		const w = (await this.watches()).find((x) => x.id === id);
-		if (!w) return undefined;
+		if (!w || this.byContact(w.by)) return undefined;
 		const detail = happened.length > 20_000 ? `${happened.slice(0, 20_000)}\n… (cut)` : happened;
 		const prompt = w.prompt.includes("{{body}}") ? w.prompt.replaceAll("{{body}}", detail) : `${w.prompt}\n\nWhat happened:\n${detail}`;
 		return this.startRun("trigger", w.id, prompt, w.deliverTo, `watch:${w.id}:${key}`);

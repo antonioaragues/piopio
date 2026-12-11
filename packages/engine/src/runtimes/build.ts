@@ -20,10 +20,10 @@ import {
 	type AgentSession,
 	type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
-import { backgroundExtension, confine, diagnosticsExtension, ProcessManager, proxyEnv, sandboxProfile, sandboxUnavailable, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
+import { backgroundExtension, confine, diagnosticsExtension, ProcessManager, proxyEnv, readProjectFile, sandboxProfile, sandboxUnavailable, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
 import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
-import { approvalsExtension, checkpointsExtension, goalExtension, notifyExtension, planExtension, presentExtension, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
+import { approvalsExtension, checkpointsExtension, goalExtension, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
 import type { ApprovalAsk, ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -298,7 +298,8 @@ export class BuildRuntime implements Runtime {
 					ask: async (request, signal) => {
 						let reason = request.reason;
 						// Auto review (extensions review.ts): only a plain command that Auto-edit would ask about.
-						if (o.review && o.approvals.mode() === "auto_edit" && request.tool === "bash" && !request.reason && request.input.outside_project !== true) {
+						// Too long to show the reviewer whole: asked, never judged on a part (review.ts `reviewable`).
+						if (o.review && o.approvals.mode() === "auto_edit" && request.tool === "bash" && !request.reason && request.input.outside_project !== true && reviewable(String(request.input.command ?? ""))) {
 							const command = String(request.input.command ?? "");
 							const verdict = await o.review(command, runtime?.lastUserText(), signal).catch(() => undefined);
 							if (verdict?.verdict === "allow") {
@@ -1262,15 +1263,11 @@ const MAX_NOTES = 6_000;
  * asked to add what later conversations need. A plain file: the user reads and edits it in Finder or any editor.
  */
 export function notesExtension(cwd: string): ExtensionFactory {
-	const file = join(cwd, NOTES_FILE);
 	return (pi) => {
 		pi.on("before_agent_start", (event) => {
-			let notes: string;
-			try {
-				notes = readFileSync(file, "utf8").trim();
-			} catch {
-				return undefined;
-			}
+			// Only the project's own file: not one a symlink takes elsewhere, nor a credential (readProjectFile).
+			const notes = readProjectFile(cwd, NOTES_FILE, 64 * 1024)?.trim();
+			if (notes === undefined) return undefined;
 			const shown = notes.length > MAX_NOTES ? `${notes.slice(0, MAX_NOTES)}\n\n[… the rest is in ${NOTES_FILE}]` : notes;
 			promptSection(event as unknown as PromptEvent, "project-notes", `This project keeps shared notes in ${NOTES_FILE}, read by every conversation here. When something comes up that later conversations will need (a decision, a number, a date, a preference), add it to ${NOTES_FILE} as one short line, if you can edit files. The notes now:\n\n${shown}`);
 			return undefined;
