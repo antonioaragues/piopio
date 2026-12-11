@@ -248,6 +248,7 @@ struct ConnectorDetailView: View {
     @State private var calendarsError: String?
     @State private var disconnecting = false
     @State private var switchingFrom: Set<String>?
+    @State private var developer = false
 
     private var hasCalendar: Bool { connector.capabilities.contains { $0.id.hasPrefix("calendar.") } }
 
@@ -273,6 +274,17 @@ struct ConnectorDetailView: View {
                     ListCard {
                         SettingRow(title: "GitHub sign-in", subtitle: "The same one Build uses for pull requests, checks and cloning", last: true) {
                             Button("Manage…", action: openGitHub).buttonStyle(PillStyle(compact: true))
+                        }
+                    }
+                }
+            } else if connector.ownClient {
+                // Your own OAuth client (Developer setup), so it can be changed once connected: Google Calendar moved
+                // to Google's agent client on 2026-12-11 (docs/setup.md §7.7).
+                VStack(alignment: .leading, spacing: 0) {
+                    CardTitle("Sign-in")
+                    ListCard {
+                        SettingRow(title: "Your OAuth client", subtitle: "Developer setup: the client this app signs in with. After changing it, sign in again.", last: true) {
+                            Button("Change…") { developer = true }.buttonStyle(PillStyle(compact: true))
                         }
                     }
                 }
@@ -333,6 +345,7 @@ struct ConnectorDetailView: View {
                 switched(added.id)
             }
         }
+        .sheet(isPresented: $developer) { ConnectorSetupSheet(engine: engine, connector: connector) }
         .alert("Disconnect \(connector.name) (\(account.label))?", isPresented: $disconnecting) {
             Button("Disconnect", role: .destructive) {
                 Task {
