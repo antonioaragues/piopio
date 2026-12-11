@@ -97,7 +97,7 @@ bundled engine, so try it on a Release build or with `PIOPIO_BUNDLE_ENGINE=YES`.
 | OpenRouter key (and other providers) | The app's Keychain | First launch, or Settings › Models |
 | Connector sign-ins (Google, Outlook, MCP apps) | The app's Keychain, `connector.<app>.<account>` | Settings › Connectors › Connect |
 | A development OAuth client's secret | The app's Keychain, `connector.<app>.clientSecret` | Settings › Connectors › *app* › Developer setup… |
-| **Google client secret for releases** | Login keychain, service `Piopio release`, account `google-client-secret` | `security add-generic-password -s "Piopio release" -a google-client-secret -w` (it prompts) |
+| **Google agent client secret for releases** | Login keychain, service `Piopio release`, account `google-agent-client-secret` | `security add-generic-password -s "Piopio release" -a google-agent-client-secret -w` (it prompts). The old `google-client-secret` item (Calendar's REST client) is no longer read since 2026-12-11 and can be deleted |
 | Notarization credentials | Login keychain profile `piopio-notary` | `xcrun notarytool store-credentials` ([releasing.md](releasing.md)) |
 | Sparkle EdDSA private key | Login keychain | Sparkle's `generate_keys`. **Back it up**: losing it means installed copies can't update |
 | Cloudflare API token (cloud agents) | The app's Keychain | Settings › This Mac & cloud ([spec 30](spec/30-cloud-target.md)) |
@@ -152,9 +152,12 @@ Lets anyone connect Google Calendar without a Google Cloud project of their own 
 - Google Cloud project **Piopio**. Audience **External**, publishing status **Testing**.
 - **Google Calendar API** enabled. Scopes on the consent screen: `openid`, `email`, `calendar.readonly` and
   `calendar.events`. These are "sensitive", which means a review but no security audit.
-- A **Desktop app** client. Its ID is in `BUILT_IN_CLIENTS` in `packages/engine/src/connectors/hub.ts`. Its
-  secret is kept out of git: release builds take it from `PIOPIO_GOOGLE_CLIENT_SECRET` or the login keychain
-  (section 4). A Debug build uses the one you entered in Developer setup.
+- A **Desktop app** client, Calendar's, used over REST until 2026-12-11. **Retired:** Calendar now signs in with the
+  agent client (7.7), like Gmail and Drive. The old client can be deleted in Google Cloud › Clients once nobody's
+  build uses it.
+- The agent client's ID is `GOOGLE_AGENT` in `packages/engine/src/connectors/hub.ts`. Its secret is kept out of git:
+  release builds take it from `PIOPIO_GOOGLE_AGENT_CLIENT_SECRET` or the login keychain (7.7). A Debug build uses the
+  one you entered in Developer setup.
 - Desktop clients accept `http://127.0.0.1:<any port>` as the redirect, which is what the engine uses, so there
   are no redirect URIs to register.
 
@@ -169,14 +172,15 @@ Lets anyone connect Google Calendar without a Google Cloud project of their own 
      gets `Error 403: access_denied` without it.
    - **Data access:** the scopes above.
    - **Clients › Create client** → Desktop app. Copy the secret right away.
-4. Test it: Settings › Connectors › Google Calendar › **Developer setup…** → paste the ID and secret → Sign in.
+4. Test it: Settings › Connectors › Google Calendar › **Developer setup…** → paste the agent client's ID and secret
+   (7.7) → Sign in.
    - Google warns that it "hasn't verified this app": click Advanced › Go to Piopio.
    - **Tick the calendar boxes.** Google lets users grant each scope separately.
 
 ### 7.3 Testing mode limits
 
 - Only test users can sign in (up to 100), and they see the "unverified app" warning.
-- **Sign-ins expire after 7 days**, for Calendar's client and the agent client (Gmail, Drive) alike. Connectors then
+- **Sign-ins expire after 7 days** with the agent client (Calendar, Gmail, Drive). Connectors then
   show Reconnect, with Google's reason ("Token has been expired or revoked."). Reconnecting works at once since
   2026-12-11; before, the engine kept the ended tokens in memory and asked again in a loop until it restarted.
 
@@ -213,13 +217,16 @@ Finally, update Developer setup in your Debug build.
 
 From 2027-02-01, Google expects external AI agents to use its Workspace MCP servers. REST callers drop to the lowest
 quota ([research](research/connectors-google-slack-2026-12.md)). Gmail and Google Drive connect that way
-(`connectors/google-mcp.ts`, endpoint `/mcp/v1self`). Calendar stays on REST until its MCP answers have been seen.
+(`connectors/google-mcp.ts`, endpoint `/mcp/v1self`). **Google Calendar too, since 2026-12-11**
+(`connectors/google-calendar.ts`): it keeps Piopio's own calendar tools, which call the Calendar MCP server's
+`list_calendars`, `list_events`, `get_event`, `create_event` and `update_event`. `/mcp/v1self` has no `delete_event`,
+so deleting an event is the one call left on the Calendar API (enabled since 7.1).
 
 Google's MCP servers only accept a client marked as an AI agent, and an existing client can't be marked anymore (the
-deadline was 2026-11-12). So it's a **second client** in the same project, apart from Calendar's.
+deadline was 2026-11-12). So it's a **second client** in the same project, apart from Calendar's old one (7.1).
 
-1. **APIs** (APIs & Services › Library), enable all four: Gmail API, **Gmail MCP API**, Google Drive API, **Drive
-   MCP API**. Also enable the Calendar MCP API now, for later.
+1. **APIs** (APIs & Services › Library), enable all of them: Gmail API, **Gmail MCP API**, Google Drive API, **Drive
+   MCP API**, Google Calendar API (7.1) and **Calendar MCP API**.
 2. **Google Auth Platform › Data Access › Add or remove scopes.** Add `gmail.readonly`, `gmail.compose`,
    `gmail.modify`, `drive.readonly` and `drive.file`. The Gmail scopes and `drive.readonly` are restricted. That's fine
    in Testing, and it's what Google's review (7.4) will look at later.
@@ -231,8 +238,8 @@ deadline was 2026-11-12). So it's a **second client** in the same project, apart
 4. Copy the **Client ID** and the **secret**.
 5. **Try it:** Settings › Connectors › Gmail › Developer setup… Paste both, then Connect. Do the same for Google
    Drive with the same client. Your account must be a test user (Audience).
-6. **Built in (done 2026-12-10):** the Client ID is `GOOGLE_AGENT` in `connectors/hub.ts`, for `gmail` and
-   `google-drive`. For release builds, store the secret once; `scripts/bundle-engine.sh` puts it in the engine bundle:
+6. **Built in (done 2026-12-10):** the Client ID is `GOOGLE_AGENT` in `connectors/hub.ts`, for `gmail`,
+   `google-drive` and, since 2026-12-11, `google-calendar`. For release builds, store the secret once; `scripts/bundle-engine.sh` puts it in the engine bundle:
    ```bash
    security add-generic-password -s "Piopio release" -a google-agent-client-secret -w
    ```

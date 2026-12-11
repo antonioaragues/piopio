@@ -57,7 +57,7 @@ What you can do at the end of C1, in any chat, notebook, Build session or agent:
 
 **Google registered (2026-11-22)**
 - Google Cloud project "Piopio": External, in Testing, Calendar API, scopes `calendar.readonly` and `calendar.events` only. Gmail and Drive scopes stay out of this review: they're restricted and need the yearly audit.
-- Its Desktop client ID is in `BUILT_IN_CLIENTS` (`connectors/hub.ts`). The secret stays out of git: release builds put it in from `PIOPIO_GOOGLE_CLIENT_SECRET` or the login keychain (docs/releasing.md §4), and a dev build without it takes yours from Developer setup.
+- Its Desktop client ID was in `BUILT_IN_CLIENTS` (`connectors/hub.ts`). **Since 2026-12-11** Calendar uses the agent client instead, through Google's MCP server (§3 C2); its secret goes in from `PIOPIO_GOOGLE_AGENT_CLIENT_SECRET` or the login keychain (docs/releasing.md §4), and a dev build without it takes yours from Developer setup.
 - **Tried with a real Google account**, through Developer setup: signing in, reading the week, free time, creating, moving and deleting an event with their approval cards.
 
 ## Linear: the first app with its own server (C3, 2026-11-21)
@@ -151,9 +151,17 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
     Drive's access requests. They ask, or are off, never run on their own.
   - Needs a second client marked for AI agents (setup.md §7.7). Until it's built in, Developer setup holds yours.
     **Gmail tested 2026-12-11** with the user's real account through Google's server; Drive not tried yet.
-  - **Not yet:** Calendar on its MCP server. Piopio's calendar tools and Apps read every calendar through one
-    interface (C1), so it moves once the real `list_events` answers have been seen. Slack waits until after the
-    launch (its server needs a published Slack app).
+  - **Google Calendar on its MCP server (built 2026-12-11).** It stays an API app inside Piopio: the calendar tools,
+    Apps and the calendars card still read Google and Outlook through one `Calendar` (C1). Only what's behind it
+    changed: `connectors/google-calendar.ts` calls `calendarmcp.googleapis.com/mcp/v1self`'s `list_calendars`,
+    `list_events`, `get_event`, `create_event` and `update_event`, one connection per read, with the agent client.
+    Piopio's attendee list becomes the server's added and removed attendees. `list_calendars` doesn't say which
+    calendars Google shows: your own (its id is your address) and the ones you subscribed to start on, Google's
+    holidays, birthdays and week numbers off. `/mcp/v1self` has no `delete_event`, so deleting goes through the
+    Calendar API with the same token. Calendar accounts signed in with the old client sign in again once. **To see
+    with a real account:** whether `list_events` returns each instance of a recurring event (REST's
+    `singleEvents=true`) or only the series; whether answers come as structured content or JSON text (both are read).
+  - Slack waits until after the launch (its server needs a published Slack app).
 - **C3:** Linear, Notion, Jira and Confluence, GitHub, Sentry (built, above); Datadog next — apps with official servers you sign in to directly.
 - **Later:** a gallery others can add to, then a marketplace (§5).
 

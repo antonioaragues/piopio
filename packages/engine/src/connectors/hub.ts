@@ -40,27 +40,25 @@ type State = {
 /** An MCP app's account as conversations use it: its tools and how to call them. */
 export type McpUse = { account: Account; def: McpConnector; tools: McpToolInfo[]; call: McpCall };
 
-/** Google's client secrets, put in by the release bundle (scripts/bundle-engine.sh) and kept out of git. */
-declare const PIOPIO_GOOGLE_CLIENT_SECRET: string | undefined;
+/** Google's client secret, put in by the release bundle (scripts/bundle-engine.sh) and kept out of git. */
 declare const PIOPIO_GOOGLE_AGENT_CLIENT_SECRET: string | undefined;
-const GOOGLE_CLIENT_SECRET = typeof PIOPIO_GOOGLE_CLIENT_SECRET === "string" && PIOPIO_GOOGLE_CLIENT_SECRET ? PIOPIO_GOOGLE_CLIENT_SECRET : undefined;
 const GOOGLE_AGENT_CLIENT_SECRET = typeof PIOPIO_GOOGLE_AGENT_CLIENT_SECRET === "string" && PIOPIO_GOOGLE_AGENT_CLIENT_SECRET ? PIOPIO_GOOGLE_AGENT_CLIENT_SECRET : undefined;
 
 /**
  * Piopio's Google client marked "for an AI-powered agent", which Google's MCP servers require (setup.md §7.7, created
- * 2026-12-10): Gmail and Google Drive share it. A desktop client, so its secret isn't confidential, but it stays out of
- * git like Calendar's.
+ * 2026-12-10): Gmail, Google Drive and Google Calendar share it. A desktop client, so its secret isn't confidential, but
+ * it stays out of git.
  */
 const GOOGLE_AGENT = { id: "340136059233-f1i7ma0711ittveqtou7fm5v5hnicnfc.apps.googleusercontent.com", ...(GOOGLE_AGENT_CLIENT_SECRET ? { secret: GOOGLE_AGENT_CLIENT_SECRET } : {}) };
 
 /**
- * OAuth clients Piopio ships with (docs/spec/12 §2). Google's is a "Desktop app" client, which still needs its secret
- * at the token step: release builds carry it, and a dev build without it takes yours from Developer setup.
- * Microsoft's (Outlook, registered 2026-12-09, docs/setup.md §8) is a public client with PKCE and no secret. Gmail and
- * Google Drive use Google's agent client (GOOGLE_AGENT).
+ * OAuth clients Piopio ships with (docs/spec/12 §2). Google's apps all go through Google's MCP servers with its agent
+ * client (GOOGLE_AGENT), a "Desktop app" client that still needs its secret at the token step: release builds carry
+ * it, and a dev build without it takes yours from Developer setup. Microsoft's (Outlook, registered 2026-12-09,
+ * docs/setup.md §8) is a public client with PKCE and no secret.
  */
 const BUILT_IN_CLIENTS: Record<string, { id: string; secret?: string }> = {
-	"google-calendar": { id: "340136059233-fo92kn03aag7ta03bu60otbi5sc7r0he.apps.googleusercontent.com", ...(GOOGLE_CLIENT_SECRET ? { secret: GOOGLE_CLIENT_SECRET } : {}) },
+	"google-calendar": GOOGLE_AGENT,
 	outlook: { id: "47e8aeb1-b4f6-4373-95d7-912abddc47b6" },
 	gmail: GOOGLE_AGENT,
 	"google-drive": GOOGLE_AGENT,
@@ -96,7 +94,7 @@ export class ConnectorHub {
 				const client = d.mcp.client && (o.authServer || o.userinfo) ? { ...d.mcp.client, ...(o.authServer ? { authServer: o.authServer } : {}), ...(o.userinfo ? { userinfo: o.userinfo } : {}) } : d.mcp.client;
 				return { ...d, mcp: { ...d.mcp, ...(o.mcpUrl ? { url: o.mcpUrl } : {}), ...(client ? { client } : {}) } };
 			}
-			return { ...d, apiBase: o.apiBase ?? d.apiBase, oauth: { ...d.oauth, ...(o.authorizeUrl ? { authorizeUrl: o.authorizeUrl } : {}), ...(o.tokenUrl ? { tokenUrl: o.tokenUrl } : {}) } };
+			return { ...d, apiBase: o.apiBase ?? d.apiBase, ...(o.mcpUrl ? { mcpUrl: o.mcpUrl } : {}), oauth: { ...d.oauth, ...(o.authorizeUrl ? { authorizeUrl: o.authorizeUrl } : {}), ...(o.tokenUrl ? { tokenUrl: o.tokenUrl } : {}) } };
 		});
 		const path = this.path;
 		// A damaged file is moved aside and the list starts empty; tokens stay in the Keychain.
@@ -233,7 +231,7 @@ export class ConnectorHub {
 		const def = account && this.definition(account.connector);
 		if (!account || !def || isMcp(def) || !def.calendar) return [];
 		const chosen = this.state.calendars?.[accountId] ?? {};
-		return (await def.calendar(this.authorized(account)).calendars()).map((c) => ({ ...c, enabled: chosen[c.id] ?? c.shown }));
+		return (await def.calendar(this.authorized(account), { email: account.label, ...(def.mcpUrl ? { mcpUrl: def.mcpUrl } : {}) }).calendars()).map((c) => ({ ...c, enabled: chosen[c.id] ?? c.shown }));
 	}
 
 	setCalendar(accountId: string, calendarId: string, enabled: boolean): void {
@@ -445,7 +443,7 @@ export class ConnectorHub {
 		return this.state.accounts.flatMap((account) => {
 			const def = this.definition(account.connector);
 			if (!def || isMcp(def) || !def.calendar || (scope === "chat" && (!this.settings(def.id).chats || off(def.id)))) return [];
-			const calendar = def.calendar(this.authorized(account));
+			const calendar = def.calendar(this.authorized(account), { email: account.label, ...(def.mcpUrl ? { mcpUrl: def.mcpUrl } : {}) });
 			const chosen = this.state.calendars?.[account.id];
 			// Calendars turned off in Settings aren't read.
 			const read: Calendar = chosen ? { ...calendar, events: (range) => calendar.events({ ...range, include: (id, shown) => chosen[id] ?? shown }) } : calendar;

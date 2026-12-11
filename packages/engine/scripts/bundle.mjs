@@ -58,8 +58,8 @@ const common = {
 	banner: { js: banner },
 	// pi's bundled-Node mode: user extensions get pi's packages as virtual modules instead of
 	// resolving them from a node_modules folder that the app doesn't ship.
-	// Google's OAuth client secrets (docs/spec/12 §2; the agent client's, setup.md §7.7) come from the environment, so they never sit in git.
-	define: { PI_BUNDLED_NODE: "true", PIOPIO_ENGINE_VERSION: JSON.stringify(version), PIOPIO_GOOGLE_CLIENT_SECRET: JSON.stringify(process.env.PIOPIO_GOOGLE_CLIENT_SECRET ?? ""), PIOPIO_GOOGLE_AGENT_CLIENT_SECRET: JSON.stringify(process.env.PIOPIO_GOOGLE_AGENT_CLIENT_SECRET ?? "") },
+	// Google's agent client secret (docs/setup.md §7.7) comes from the environment, so it never sits in git.
+	define: { PI_BUNDLED_NODE: "true", PIOPIO_ENGINE_VERSION: JSON.stringify(version), PIOPIO_GOOGLE_AGENT_CLIENT_SECRET: JSON.stringify(process.env.PIOPIO_GOOGLE_AGENT_CLIENT_SECRET ?? "") },
 	// jsonc-parser's default entry is a UMD file whose own `require` calls a bundle can't follow; its ESM build can.
 	// esbuild resolves an alias from the working directory, so that is the engine's (Xcode runs this from apps/mac/App).
 	alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },

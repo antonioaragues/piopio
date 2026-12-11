@@ -2615,10 +2615,16 @@ describe("custom endpoints (docs/spec/10-model-providers, P1)", () => {
 
 describe("connected apps (docs/spec/12-connectors C1)", () => {
 	type Call = { method: string; path: string; body: string };
-	/** One fake for Google and Microsoft: OAuth (authorize redirects straight back), userinfo, Calendar API v3 and Graph. */
+	/**
+	 * One fake for Google and Microsoft: OAuth (authorize redirects straight back), userinfo, Google's Calendar MCP server
+	 * (and the Calendar API, for deleting) and Graph.
+	 */
 	async function fakeApps() {
 		const { createServer } = await import("node:http");
 		const calls: Call[] = [];
+		/** Calls to the Calendar MCP server's tools. */
+		const tools: { name: string; args: Record<string, unknown> }[] = [];
+		const dentist = () => ({ id: "e1", status: "confirmed", summary: "Dentist", start: { dateTime: at(9) }, end: { dateTime: at(10) }, attendees: [{ email: "me@gmail.com" }, { email: "bo@example.com" }] });
 		let tokens = 0;
 		/** Access tokens the fake now refuses, and whether it refuses refreshes (Google's Testing mode after 7 days). */
 		const ended = { revoked: new Set<string>(), refuseRefresh: false };
@@ -2645,11 +2651,34 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 				if (req.headers.authorization?.startsWith("Bearer tok") !== true || ended.revoked.has(req.headers.authorization.slice(7))) return send(401, { error: "no token" });
 				// Google
 				if (url.pathname === "/g/oauth2/v3/userinfo") return send(200, { sub: "g123", email: "me@gmail.com" });
-				if (url.pathname === "/g/calendar/v3/users/me/calendarList") return send(200, { items: [{ id: "primary", summary: "me@gmail.com", primary: true }] });
-				if (url.pathname === "/g/calendar/v3/calendars/primary/events" && req.method === "GET") return send(200, { items: [{ id: "e1", summary: "Dentist", start: { dateTime: at(9) }, end: { dateTime: at(10) } }] });
-				if (url.pathname === "/g/calendar/v3/calendars/primary/events" && req.method === "POST") {
-					const b = JSON.parse(body) as { summary: string; start: unknown; end: unknown };
-					return send(200, { id: "e2", summary: b.summary, start: b.start, end: b.end });
+				if (url.pathname === "/g/calendar/v3/users/me/calendarList") return send(200, { items: [{ id: "me@gmail.com", summary: "me@gmail.com", primary: true }] });
+				if (url.pathname.startsWith("/g/calendar/v3/calendars/") && req.method === "DELETE") return void res.writeHead(204).end();
+				// Google's Calendar MCP server, as its reference describes the answers (list_calendars as structured
+				// content, the rest as JSON text, to read both).
+				if (url.pathname === "/g/mcp/v1self") {
+					if (req.method !== "POST") return void res.writeHead(405).end();
+					const msg = JSON.parse(body) as { id?: number; method: string; params?: { name?: string; arguments?: Record<string, unknown> } };
+					if (msg.id === undefined) return void res.writeHead(202).end();
+					const reply = (result: unknown) => send(200, { jsonrpc: "2.0", id: msg.id, result });
+					const text = (value: unknown) => reply({ content: [{ type: "text", text: JSON.stringify(value) }] });
+					if (msg.method === "initialize") return reply({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "calendar", version: "1" } });
+					if (msg.method !== "tools/call") return send(200, { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "no" } });
+					const args = msg.params?.arguments ?? {};
+					tools.push({ name: msg.params?.name ?? "", args });
+					switch (msg.params?.name) {
+						case "list_calendars": {
+							const calendars = [{ id: "me@gmail.com", summary: "me@gmail.com", timeZone: "Europe/Madrid" }, { id: "es.spain#holiday@group.v.calendar.google.com", summary: "Holidays in Spain" }];
+							return reply({ content: [{ type: "text", text: JSON.stringify({ calendars }) }], structuredContent: { calendars } });
+						}
+						case "list_events":
+							return text({ summary: "me@gmail.com", events: args.calendarId === "me@gmail.com" ? [dentist(), { id: "gone", status: "cancelled", summary: "Cancelled", start: { dateTime: at(8) }, end: { dateTime: at(9) } }] : [{ id: "h1", summary: "Holiday", start: { date: at(0).slice(0, 10) }, end: { date: at(24).slice(0, 10) } }] });
+						case "get_event":
+							return text(dentist());
+						case "create_event":
+						case "update_event":
+							return text({ ...dentist(), id: msg.params.name === "create_event" ? "e2" : String(args.eventId), summary: args.summary ?? "Dentist", start: { dateTime: args.startTime ?? at(9) }, end: { dateTime: args.endTime ?? at(10) } });
+					}
+					return reply({ content: [{ type: "text", text: "No such tool." }], isError: true });
 				}
 				// Microsoft Graph
 				if (url.pathname === "/m/v1.0/me") return send(200, { id: "m456", mail: "me@outlook.com" });
@@ -2661,10 +2690,11 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 		return {
 			calls,
+			tools,
 			at,
 			ended,
 			endpoints: {
-				"google-calendar": { authorizeUrl: `${base}/g/authorize`, tokenUrl: `${base}/g/token`, apiBase: `${base}/g` },
+				"google-calendar": { authorizeUrl: `${base}/g/authorize`, tokenUrl: `${base}/g/token`, apiBase: `${base}/g`, mcpUrl: `${base}/g/mcp/v1self` },
 				outlook: { authorizeUrl: `${base}/m/authorize`, tokenUrl: `${base}/m/token`, apiBase: `${base}/m` },
 			},
 			close: () => server.close(),
@@ -2789,9 +2819,13 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		expect((await run("calendar_events", {})).text).toContain("turned off");
 		await a.client.call("connectors.configure", { connector: "google-calendar", permissions: { calendar_events: "runs" } });
 
-		expect((await a.client.call("connectors.calendars", { accountId: "google-calendar:g123" })).calendars).toEqual([{ id: "primary", name: "me@gmail.com", primary: true, enabled: true }]);
-		await a.client.call("connectors.setCalendar", { accountId: "google-calendar:g123", calendarId: "primary", enabled: false });
-		const reads = () => apps.calls.filter((c) => c.method === "GET" && c.path.includes("/calendars/primary/events")).length;
+		// Your own calendar is the one named by your address; Google's holidays start off.
+		expect((await a.client.call("connectors.calendars", { accountId: "google-calendar:g123" })).calendars).toEqual([
+			{ id: "me@gmail.com", name: "me@gmail.com", primary: true, enabled: true },
+			{ id: "es.spain#holiday@group.v.calendar.google.com", name: "Holidays in Spain", primary: false, enabled: false },
+		]);
+		await a.client.call("connectors.setCalendar", { accountId: "google-calendar:g123", calendarId: "me@gmail.com", enabled: false });
+		const reads = () => apps.tools.filter((c) => c.name === "list_events").length;
 		const before = reads();
 		expect((await run("calendar_events", {})).text).not.toContain("Dentist");
 		expect(reads()).toBe(before);
@@ -2810,10 +2844,11 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		await until(() => approvals().some((x) => x.status === "pending"));
 		const pending = approvals().find((x) => x.status === "pending")!;
 		expect(pending).toMatchObject({ source: "connector", title: expect.stringContaining("Create “Call Ana”") });
-		expect(apps.calls.some((c) => c.method === "POST" && c.path.endsWith("/events"))).toBe(false);
+		const creates = () => apps.tools.filter((c) => c.name === "create_event");
+		expect(creates()).toEqual([]);
 		await a.client.call("sessions.decide", { ref, approvalId: pending.approvalId, approve: true });
-		await until(() => apps.calls.some((c) => c.method === "POST" && c.path.endsWith("/events")));
-		expect(JSON.parse(apps.calls.find((c) => c.method === "POST" && c.path.endsWith("/events"))!.body)).toMatchObject({ summary: "Call Ana" });
+		await until(() => creates().length > 0);
+		expect(creates()[0]!.args).toMatchObject({ calendarId: "primary", summary: "Call Ana" });
 
 		for (let i = 0; i < 100 && ((await a.client.call("sessions.open", { ref })) as Snapshot).state.status !== "idle"; i++) await new Promise((r) => setTimeout(r, 100));
 		await a.client.call("sessions.submit", { ref, input: { text: create("Skip this") } });
@@ -2826,7 +2861,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 			snap = await a.client.call("sessions.open", { ref });
 		}
 		expect(snap.items.some((x) => x.kind === "tool" && (x as { output?: string }).output?.includes("The user declined"))).toBe(true);
-		expect(apps.calls.filter((c) => c.method === "POST" && c.path.endsWith("/events")).length).toBe(1);
+		expect(creates().length).toBe(1);
 		apps.close();
 	}, 30_000);
 
@@ -2866,6 +2901,28 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		await a.client.call("connectors.disconnect", { accountId: "google-calendar:g123" });
 		expect(a.client.secrets[name]).toBeUndefined();
 		expect(hub.accounts()).toEqual([]);
+		apps.close();
+	}, 30_000);
+
+	test("Google Calendar goes through Google's MCP server: times as it takes them, attendees as added and removed, cancelled events dropped, deleting through the API", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "google-calendar");
+		const [cal] = a.engine.connectors.calendars("agent");
+		const events = await cal!.calendar.events({ from: new Date(apps.at(0)).toISOString(), to: new Date(apps.at(24)).toISOString() });
+		// The holidays calendar starts off, so only your own is read; its cancelled event isn't shown.
+		expect(events.map((e) => [e.id, e.title, e.calendar])).toEqual([["me@gmail.com|e1", "Dentist", "me@gmail.com"]]);
+		const listed = apps.tools.find((c) => c.name === "list_events")!.args;
+		expect(listed).toMatchObject({ calendarId: "me@gmail.com", orderBy: "startTime" });
+		expect(listed.startTime).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+
+		await cal!.calendar.update("me@gmail.com|e1", { attendees: ["bo@example.com", "Ana@example.com"] });
+		expect(apps.tools.find((c) => c.name === "update_event")!.args).toEqual({ calendarId: "me@gmail.com", eventId: "e1", addedAttendees: [{ email: "Ana@example.com" }], removedAttendeeEmails: ["me@gmail.com"] });
+
+		await cal!.calendar.create({ title: "Trip", start: "2026-12-20", end: "2026-12-22", allDay: true });
+		expect(apps.tools.find((c) => c.name === "create_event")!.args).toEqual({ calendarId: "primary", summary: "Trip", startTime: "2026-12-20T00:00:00", endTime: "2026-12-22T00:00:00", allDay: true });
+
+		await cal!.calendar.remove("me@gmail.com|e1");
+		expect(apps.calls.find((c) => c.method === "DELETE")?.path).toBe("/g/calendar/v3/calendars/me%40gmail.com/events/e1");
 		apps.close();
 	}, 30_000);
 

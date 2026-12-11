@@ -65,13 +65,13 @@ Until both the key and the feed URL are set, the app's updater stays off. "Check
 
 ### 4. Google sign-in secret
 
-Piopio's Google client ID is in the code (`connectors/hub.ts`), but its secret is kept out of git. The release bundle reads it from `PIOPIO_GOOGLE_CLIENT_SECRET`, or else from the login keychain. Store it there once:
+Piopio's Google agent client ID is in the code (`GOOGLE_AGENT` in `connectors/hub.ts`), but its secret is kept out of git. The release bundle reads it from `PIOPIO_GOOGLE_AGENT_CLIENT_SECRET`, or else from the login keychain. Store it there once:
 
 ```bash
-security add-generic-password -s "Piopio release" -a google-client-secret -w
+security add-generic-password -s "Piopio release" -a google-agent-client-secret -w
 ```
 
-It prompts for the secret: Google Cloud › Google Auth Platform › Clients › the Desktop client. Without it, the build prints a warning, and connecting Google Calendar needs Settings › Connectors › Developer setup.
+It prompts for the secret: Google Cloud › Google Auth Platform › Clients › "Piopio agent" (setup.md §7.7). Without it, the build prints a warning, and connecting Google Calendar, Gmail or Google Drive needs Settings › Connectors › Developer setup.
 
 ### Development builds
 

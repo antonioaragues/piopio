@@ -80,9 +80,12 @@ export type ApiConnector = ConnectorBase & {
 	oauth: OAuthConfig;
 	/** Where its API lives (overridable in tests). */
 	apiBase: string;
+	/** Its MCP server, for an app whose capability goes through one (Google Calendar); overridable in tests. */
+	mcpUrl?: string;
 	/** Who signed in: shown on the account ("antonio@gmail.com"). */
 	identify(fetch: AuthorizedFetch): Promise<{ id: string; label: string }>;
-	calendar?(fetch: AuthorizedFetch): Calendar;
+	/** `email`: who signed in (the account's label); `mcpUrl`: its MCP server, when it has one. */
+	calendar?(fetch: AuthorizedFetch, context: { email: string; mcpUrl?: string }): Calendar;
 	mailbox?(fetch: AuthorizedFetch): Mailbox;
 };
 
