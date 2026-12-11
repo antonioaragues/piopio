@@ -275,6 +275,36 @@ test("a client can be known by its metadata document's URL instead of registerin
 	expect((await client.call("outside.status")).grants[0].client).toBe("pi");
 }, 30_000);
 
+test("a client's metadata document is fetched from public addresses only, read up to its limit, and sign-ins are limited", async () => {
+	const a = await start();
+	const { url } = await a.client.call("outside.enable", { enabled: true });
+	const base = url.replace(/\/mcp$/, "");
+	const challenge = createHash("sha256").update("v".repeat(43)).digest("base64url");
+	const authorize = (id: string) => fetch(`${base}/authorize?${new URLSearchParams({ response_type: "code", client_id: id, redirect_uri: "http://127.0.0.1:8765/callback", code_challenge: challenge, code_challenge_method: "S256" })}`);
+	// Private ranges and local names never get a request (no outside fetch is injected here: the engine's own transport).
+	for (const id of ["https://172.16.0.1/client.json", "https://100.64.0.1/client.json", "https://0.0.0.0/client.json", "https://app.localhost/client.json", "https://127.1/client.json"]) expect((await authorize(id)).status, id).toBe(400);
+	// Then the minute's sign-ins run out.
+	let status = 0;
+	for (let i = 0; i < 40 && status !== 429; i++) status = (await authorize("https://172.16.0.1/client.json")).status;
+	expect(status).toBe(429);
+});
+
+test("a client's metadata document over its size limit isn't read whole", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-outside-big-"));
+	const id = "https://pi.example/oauth/client.json";
+	const paths = enginePaths(home);
+	const padding = " ".repeat(200_000);
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, outsideFetch: (async () => new Response(JSON.stringify({ client_id: id, client_name: "pi", redirect_uris: ["http://127.0.0.1:8765/callback"] }) + padding)) as typeof fetch });
+	await engine.listen();
+	const client = await TestClient.connect(paths.socket);
+	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: ["app.consent"] });
+	open.push({ home, engine, client });
+	const { url } = await client.call("outside.enable", { enabled: true });
+	const challenge = createHash("sha256").update("v".repeat(43)).digest("base64url");
+	const res = await fetch(`${url.replace(/\/mcp$/, "")}/authorize?${new URLSearchParams({ response_type: "code", client_id: id, redirect_uri: "http://127.0.0.1:8765/callback", code_challenge: challenge, code_challenge_method: "S256" })}`);
+	expect(res.status).toBe(400);
+});
+
 // MS1 (41 §4.2): start, send, wait and stop.
 
 /** A signed-in MCP client with this scope. */

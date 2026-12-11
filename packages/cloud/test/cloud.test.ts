@@ -67,6 +67,16 @@ describe("Engine Protocol over WebSocket", () => {
 		await expect(c.call("sessions.list", {})).rejects.toThrow(/Unknown method/);
 	});
 
+	test("a socket signed in with an owner token the Worker no longer has is closed (1008) and gets nothing more", async () => {
+		const agent = "rotated";
+		const c = await connect(agent);
+		await c.call("sessions.subscribe", { ref: ref(agent) });
+		const changed = await mf.dispatchFetch(`${base.href}__test/owner?agent=${agent}`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({ token: "a-new-owner-token" }) });
+		expect(changed.status).toBe(200);
+		await expect(c.call("agents.runs", { ref: ref(agent) })).rejects.toThrow();
+		expect(await c.closed).toMatchObject({ code: 1008 });
+	});
+
 	test("agents.runs: the agent's runs, held messages and what's next, only for this socket's agent", async () => {
 		const c = await connect("runs");
 		expect(await c.call("agents.runs", { ref: ref("runs") })).toEqual({ runs: [], outbox: [], upcoming: [] });

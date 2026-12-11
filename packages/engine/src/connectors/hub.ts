@@ -14,6 +14,7 @@ import { atlassian } from "./atlassian.js";
 import { github } from "./github.js";
 import { linear } from "./linear.js";
 import { sentry } from "./sentry.js";
+import { CALLBACK_HEADERS, callbackPage } from "./callback-page.js";
 import { McpAccount, McpNeedsSignIn, mcpGroups, memoryIO, type OAuthClient, signInMcp, type StateIO, toolInfos } from "./mcp-remote.js";
 import { notion } from "./notion.js";
 import { outlook } from "./outlook.js";
@@ -290,7 +291,7 @@ export class ConnectorHub {
 		const byToken = def.mcp.signIn === "token";
 		if (byToken) emit({ type: "progress", message: `Connecting with your ${def.name} sign-in…` });
 		const client = await this.oauthClient(def);
-		const state = byToken ? undefined : await signInMcp(def, def.mcp.url, signal, emit, page, client);
+		const state = byToken ? undefined : await signInMcp(def, def.mcp.url, signal, emit, client);
 		const io = memoryIO();
 		if (state) io.state = state;
 		const session = new McpAccount(def, def.mcp.url, byToken ? this.tokenAuth(def) : { io, client: async () => client }, this.options.fetchImpl);
@@ -598,10 +599,6 @@ class TokenRefused extends Error {
 }
 
 /** The browser page after a sign-in. */
-function page(title: string, text: string): string {
-	return `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system;margin:80px auto;max-width:420px;text-align:center"><h2>${title}</h2><p>${text}</p></body>`;
-}
-
 /** A one-shot loopback server for the OAuth redirect; resolves with the code once the browser comes back. */
 async function loopback(host: string, state: string, signal: AbortSignal): Promise<{ server: Server; port: number; code: Promise<string> }> {
 	let resolve!: (code: string) => void;
@@ -613,19 +610,18 @@ async function loopback(host: string, state: string, signal: AbortSignal): Promi
 	const server = createServer((req, res) => {
 		const url = new URL(req.url ?? "/", "http://localhost");
 		if (url.pathname !== "/callback") return void res.writeHead(404).end();
-		const page = (title: string, text: string) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system;margin:80px auto;max-width:420px;text-align:center"><h2>${title}</h2><p>${text}</p></body>`;
 		if (url.searchParams.get("state") !== state) {
-			res.writeHead(400, { "content-type": "text/html" }).end(page("Something went wrong", "This sign-in link is out of date. Start again from Piopio."));
+			res.writeHead(400, CALLBACK_HEADERS).end(callbackPage("Something went wrong", "This sign-in link is out of date. Start again from Piopio."));
 			return;
 		}
 		const error = url.searchParams.get("error");
 		const got = url.searchParams.get("code");
 		if (error || !got) {
-			res.writeHead(400, { "content-type": "text/html" }).end(page("Not connected", "The sign-in was cancelled or refused. You can close this tab."));
+			res.writeHead(400, CALLBACK_HEADERS).end(callbackPage("Not connected", "The sign-in was cancelled or refused. You can close this tab."));
 			reject(new Error(error === "access_denied" ? "The sign-in was cancelled." : `The sign-in failed: ${error ?? "no code"}.`));
 			return;
 		}
-		res.writeHead(200, { "content-type": "text/html" }).end(page("Connected", "You can close this tab and go back to Piopio."));
+		res.writeHead(200, CALLBACK_HEADERS).end(callbackPage("Connected", "You can close this tab and go back to Piopio."));
 		resolve(got);
 	});
 	signal.addEventListener("abort", () => reject(new Error("Cancelled.")), { once: true });

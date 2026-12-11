@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -94,6 +94,32 @@ test("changing an image: only real images in from go to the provider, read from 
 	await expect(makeImages(hub, DEFAULT_IMAGE_MODEL, { prompt: "x", from: ["nope.png"] }, { cwd: folder, folder: join(folder, "images"), scope: "s" })).rejects.toThrow(/There's no image at nope.png/);
 	expect(() => readFrom(["notes.png"], folder)).toThrow(/isn't a PNG, JPEG, WebP or GIF/);
 	expect(() => readFrom(["gone.png"], folder)).toThrow(/There's no image at gone.png/);
+});
+
+test("changing an image reads only from the conversation's folders, never a credential, whatever a path or a link says", () => {
+	const { folder } = setup(() => image());
+	const chat = join(folder, "chat");
+	const outside = join(folder, "elsewhere");
+	mkdirSync(chat);
+	mkdirSync(outside);
+	writeFileSync(join(outside, "secret.png"), PNG);
+	writeFileSync(join(chat, "mine.png"), PNG);
+	symlinkSync(join(outside, "secret.png"), join(chat, "link.png"));
+	expect(readFrom([join(chat, "mine.png")], chat)[0]!.path).toBe(join(chat, "mine.png"));
+	expect(() => readFrom([join(outside, "secret.png")], chat)).toThrow(/There's no image at/);
+	expect(() => readFrom(["../elsewhere/secret.png"], chat)).toThrow(/There's no image at/);
+	expect(() => readFrom(["link.png"], chat)).toThrow(/There's no image at/);
+	// A folder of keys inside the conversation's folder (its home, say) stays out.
+	const home = join(folder, "home");
+	mkdirSync(join(home, ".aws"), { recursive: true });
+	writeFileSync(join(home, ".aws", "key.png"), PNG);
+	const prior = process.env.HOME;
+	process.env.HOME = home;
+	try {
+		expect(() => readFrom([".aws/key.png"], home)).toThrow(/There's no image at/);
+	} finally {
+		process.env.HOME = prior;
+	}
 });
 
 test("the provider's refusal comes back as it is; an answer with no picture says what the model said", async () => {

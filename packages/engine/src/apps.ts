@@ -18,7 +18,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, watch, writeFileSync
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 import { calendarSpan, checkManifest, isCalendarSource, isFileSource, isPiopioSource, isScriptSource, isToolSource, MANIFEST_ID, MAX_APP_BYTES, MAX_SCRIPT_CALLS, MAX_SOURCE_BYTES, parseManifest, PIOPIO_SHAPES, piopioWords, RANGE_WORDS, scriptPath, sourcesHash, withManifest, type AppManifest, type AppSource, type CalendarSource, type PiopioAccess, type PiopioSource, type ScriptSource, type ToolSource } from "./app-manifest.js";
-import { readSource, sourcePath } from "./app-sources.js";
+import { physical, under, within } from "@piopio/pi-extensions";
+import { readSource, sourcePath, sourcePathProblem } from "./app-sources.js";
 import { readTool, readToolSource, runScript, type ToolAccess } from "./app-scripts.js";
 
 /** One event as a page gets it. */
@@ -216,9 +217,18 @@ export class Apps {
 				lines.push(`${src.accounts.map((a) => `${known.get(a)!.app} (${known.get(a)!.label})`).join(" and ")} for ${RANGE_WORDS[src.calendar]}`);
 				continue;
 			}
-			const from = isAbsolute(src.file) ? src.file : resolve(ctx.cwd, src.file);
-			const read = readSource(from, src.columns);
-			if ("error" in read) throw new Error(`The source “${name}”: ${read.error}`);
+			const named = isAbsolute(src.file) ? src.file : resolve(ctx.cwd, src.file);
+			// The conversation's own folder (where the file really is, symlinks resolved) is what the model may read
+			// already, so its files are checked now. A chat reads nothing else. A project's app may read a file elsewhere
+			// once the user allows the card that names it (where it really is, when a link in the project points there);
+			// before that nothing tells the model whether it exists or what it holds.
+			const inFolder = within(named, ctx.cwd);
+			if (chat && !inFolder) throw new Error(`The source “${name}”: an app made in a chat reads files in the chat's own folder only. Write or copy the data there first.`);
+			const from = inFolder || !under(named, ctx.cwd) ? named : physical(named);
+			const problem = inFolder ? undefined : sourcePathProblem(from);
+			if (problem) throw new Error(`The source “${name}”: ${problem}`);
+			const read = inFolder ? readSource(from, src.columns) : undefined;
+			if (read && "error" in read) throw new Error(`The source “${name}”: ${read.error}`);
 			if (chat && (from === chat || from.startsWith(`${chat}${sep}`))) {
 				// A chat's folder goes when the chat does: the app keeps its own copy (§14).
 				const to = unique(join(appDir, basename(from)), (p) => existsSync(p) || copies.some((c) => c.to === p));

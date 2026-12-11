@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ProviderAuthEvent } from "@piopio/protocol";
 import { EngineError } from "./models.js";
-import { git } from "./git.js";
+import { git, validBranch } from "./git.js";
 import { enginePaths } from "./paths.js";
 
 export const SECRET_GITHUB = "github.token";
@@ -279,8 +279,10 @@ export class GitHub {
 
 	/** Pushes `head` to origin, then opens the pull request into `base`. */
 	async createPullRequest(cwd: string, input: { head: string; base: string; title: string; body: string; draft?: boolean }): Promise<PullRequest> {
+		validBranch(input.head);
+		validBranch(input.base);
 		const repo = await this.repoOf(cwd);
-		await this.git(cwd, ["push", "--quiet", "-u", "origin", `${input.head}:${input.head}`]);
+		await this.git(cwd, ["push", "--quiet", "-u", "--", "origin", `${input.head}:${input.head}`]);
 		const pr = await this.request<RawPr>(`/repos/${repo.owner}/${repo.name}/pulls`, { method: "POST", body: { title: input.title, body: input.body, head: input.head, base: input.base, draft: input.draft ?? false } });
 		return toPr(`${repo.owner}/${repo.name}`, pr);
 	}

@@ -16,14 +16,26 @@ export function sourcePath(appPath: string, file: string): string {
 	return isAbsolute(file) ? file : resolve(dirname(appPath), file);
 }
 
+/**
+ * Why a file can't be a source, from its path alone (its kind; a key or credentials file), or undefined. Nothing is
+ * read, so it can be said before the user allowed the app.
+ */
+export function sourcePathProblem(path: string): string | undefined {
+	const name = basename(path);
+	const ext = extname(path).slice(1).toLowerCase();
+	if (!READABLE.has(ext)) return `${name} isn't a file an app can read (CSV, TSV, JSON, Markdown or text).`;
+	// Keys and credentials, wherever a symlink makes them look like they are: never an app's data.
+	const secret = credentialAt(path, { home: homedir() });
+	if (secret) return `${name} is a key or credentials file (in ${secret.label}), which apps don't read.`;
+	return undefined;
+}
+
 /** One source, read and checked: its data, or why it can't be used. */
 export function readSource(path: string, columns?: string[]): { data: unknown } | { error: string } {
 	const name = basename(path);
 	const ext = extname(path).slice(1).toLowerCase();
-	if (!READABLE.has(ext)) return { error: `${name} isn't a file an app can read (CSV, TSV, JSON, Markdown or text).` };
-	// Keys and credentials, wherever a symlink makes them look like they are: never an app's data.
-	const secret = credentialAt(path, { home: homedir() });
-	if (secret) return { error: `${name} is a key or credentials file (in ${secret.label}), which apps don't read.` };
+	const problem = sourcePathProblem(path);
+	if (problem) return { error: problem };
 	let size: number;
 	try {
 		const s = statSync(path);

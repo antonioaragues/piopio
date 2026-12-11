@@ -199,9 +199,8 @@ export function parseLog(out: string): GitCommit[] {
 /** Switches branch, or creates one (from `base`, default HEAD). Uncommitted changes come along, as with git. */
 export async function checkout(cwd: string, branch: string, create = false, base?: string): Promise<void> {
 	validBranch(branch);
-	// A base starting with "-" would be read as one of switch's options.
-	if (base?.startsWith("-")) throw new EngineError("INVALID", `“${base}” isn't a branch or commit to start from.`);
-	await git(cwd, create ? ["switch", "-c", branch, ...(base ? [base] : [])] : ["switch", branch]);
+	if (base !== undefined) validStart(base);
+	await git(cwd, create ? ["switch", "-c", branch, "--", ...(base ? [base] : [])] : ["switch", "--", branch]);
 }
 
 /** Commits `paths` (or everything that changed), including new and deleted files. Returns the new commit. */
@@ -257,7 +256,7 @@ export async function push(cwd: string): Promise<string> {
 	const remote = (await git(cwd, ["remote"])).split("\n").filter(Boolean);
 	if (!remote.length) throw new EngineError("INVALID", "This repository has no remote to push to.");
 	const target = remote.includes("origin") ? "origin" : remote[0]!;
-	return git(cwd, ["push", "-u", target, s.branch], { timeoutMs: 120_000 });
+	return git(cwd, ["push", "-u", "--", target, s.branch], { timeoutMs: 120_000 });
 }
 
 export const pull = (cwd: string) => git(cwd, ["pull", "--ff-only"], { timeoutMs: 120_000 });
@@ -268,8 +267,9 @@ export const fetchAll = (cwd: string) => git(cwd, ["fetch", "--all", "--prune"],
 /** A new worktree at `path` on a new branch from `base`. */
 export async function addWorktree(repo: string, path: string, branch: string, base: string): Promise<void> {
 	validBranch(branch);
+	validStart(base);
 	mkdirSync(dirname(path), { recursive: true });
-	await git(repo, ["worktree", "add", "-q", "-b", branch, path, base]);
+	await git(repo, ["worktree", "add", "-q", "-b", branch, "--", path, base]);
 }
 
 /**
@@ -277,11 +277,12 @@ export async function addWorktree(repo: string, path: string, branch: string, ba
  * The worktree must have no uncommitted changes, and the main checkout must be on `base`.
  */
 export async function mergeWorktree(repo: string, path: string, branch: string, base: string): Promise<void> {
+	validBranch(branch);
 	const tree = await status(path);
 	if (tree.files.length) throw new EngineError("CONFLICT", `Commit or discard the ${tree.files.length === 1 ? "change" : `${tree.files.length} changes`} in the worktree first.`);
 	const main = await status(repo);
 	if (main.branch !== base) throw new EngineError("CONFLICT", `The project is on ${main.branch ?? "a detached HEAD"}, not ${base}. Switch it to ${base} to merge.`);
-	await git(repo, ["merge", "--no-edit", branch]).catch(async (error) => {
+	await git(repo, ["merge", "--no-edit", "--", branch]).catch(async (error) => {
 		await git(repo, ["merge", "--abort"]).catch(() => undefined);
 		throw new EngineError("CONFLICT", `The merge has conflicts; nothing was changed. ${String((error as Error).message).split("\n")[0]}`);
 	});
@@ -290,10 +291,11 @@ export async function mergeWorktree(repo: string, path: string, branch: string, 
 
 /** Removes the worktree and its branch (`force`: even with unmerged or uncommitted work). */
 export async function removeWorktree(repo: string, path: string, branch: string, force: boolean): Promise<void> {
-	if (existsSync(path)) await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), path]);
+	validBranch(branch);
+	if (existsSync(path)) await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), "--", path]);
 	else await git(repo, ["worktree", "prune"]);
 	rmSync(path, { recursive: true, force: true });
-	await git(repo, ["branch", force ? "-D" : "-d", branch]).catch(() => undefined);
+	await git(repo, ["branch", force ? "-D" : "-d", "--", branch]).catch(() => undefined);
 }
 
 /** `piopio/<slug>` from a prompt: lowercase words, at most 5. */
@@ -309,8 +311,18 @@ export function branchName(prompt: string): string {
 	return `piopio/${words.join("-") || "session"}`;
 }
 
-function validBranch(name: string): void {
-	if (!name || /\s|\.\.|[~^:?*[\\]|^-|\/$|\.lock$|@\{/.test(name)) throw new EngineError("INVALID", `“${name}” isn't a valid branch name.`);
+/**
+ * A branch name git takes, and never one git would read as an option (a leading "-"). Every branch name that reaches
+ * git from a conversation, a client or GitHub is checked here, and the call puts "--" (or "--end-of-options") before
+ * it as well.
+ */
+export function validBranch(name: string): void {
+	if (!name || /\s|\.\.|[~^:?*[\\]|^-|\/$|\.lock$|@\{|[\x00-\x1f\x7f]/.test(name)) throw new EngineError("INVALID", `“${name}” isn't a valid branch name.`);
+}
+
+/** A branch or commit to start from: anything git reads as a revision, never as an option. */
+function validStart(rev: string): void {
+	if (!rev.trim() || rev.startsWith("-") || /[\s\x00-\x1f\x7f]/.test(rev)) throw new EngineError("INVALID", `“${rev}” isn't a branch or commit to start from.`);
 }
 
 /** Git's error, minus noise, with hints for the common cases. */

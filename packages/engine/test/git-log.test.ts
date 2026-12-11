@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { diffForMessage, log, parseLog, parseNumstat, status } from "../src/git.js";
+import { addWorktree, checkout, diffForMessage, log, mergeWorktree, parseLog, parseNumstat, removeWorktree, status, validBranch } from "../src/git.js";
+import { GitHub } from "../src/github.js";
 
 test("numstat: counts per path, none for binary files", () => {
 	const m = parseNumstat("12\t3\tsrc/a.ts\n-\t-\timg.png\nnot a line\n");
@@ -56,4 +57,29 @@ test("reading a repository never runs a program its .git/config names", async ()
 	await log(dir);
 	await diffForMessage(dir);
 	expect(readdirSync(marks)).toEqual([]);
+});
+
+test("branch names and starting points are never read as git's options", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-gitopts-"));
+	const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
+	run("init", "-q", "-b", "main");
+	run("commit", "-q", "--allow-empty", "-m", "a");
+	for (const bad of ["-D", "--output=/tmp/x", "a b", "a..b", "x\ny", ""]) expect(() => validBranch(bad), bad).toThrow(/isn't a valid branch name/);
+	validBranch("issue/7-checkout");
+	await expect(checkout(dir, "--orphan", true)).rejects.toThrow(/isn't a valid branch name/);
+	await expect(checkout(dir, "feature", true, "--detach")).rejects.toThrow(/isn't a branch or commit to start from/);
+	const wt = join(dir, "..", `${dir.split("/").pop()}-wt`);
+	await expect(addWorktree(dir, wt, "feature", "--detach")).rejects.toThrow(/isn't a branch or commit/);
+	await expect(addWorktree(dir, wt, "-f", "main")).rejects.toThrow(/isn't a valid branch name/);
+	await expect(mergeWorktree(dir, wt, "--abort", "main")).rejects.toThrow(/isn't a valid branch name/);
+	await expect(removeWorktree(dir, wt, "--all", true)).rejects.toThrow(/isn't a valid branch name/);
+	const gh = new GitHub({} as never);
+	await expect(gh.createPullRequest(dir, { head: "--mirror", base: "main", title: "t", body: "" })).rejects.toThrow(/isn't a valid branch name/);
+	await expect(gh.createPullRequest(dir, { head: "feature", base: "-x", title: "t", body: "" })).rejects.toThrow(/isn't a valid branch name/);
+	// Real names still work.
+	await addWorktree(dir, wt, "feature", "main");
+	expect(existsSync(wt)).toBe(true);
+	await removeWorktree(dir, wt, "feature", true);
+	await checkout(dir, "topic", true, "main");
+	expect((await status(dir)).branch).toBe("topic");
 });

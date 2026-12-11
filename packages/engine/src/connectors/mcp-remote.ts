@@ -17,6 +17,7 @@ import {
 	waitForLoopbackSignIn,
 } from "@earendil-works/pi-mcp/oauth";
 import type { ProviderAuthEvent } from "@piopio/protocol";
+import { callbackPage } from "./callback-page.js";
 import type { Access, CapabilityGroup } from "./permissions.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Elicit, McpCall, McpConnector, McpToolInfo } from "./types.js";
@@ -195,7 +196,7 @@ export function oauthSettings(def: McpConnector, client?: OAuthClient): McpOAuth
 }
 
 /** Signs in to an MCP server through the browser; resolves with the OAuth state to keep. */
-export async function signInMcp(def: McpConnector, url: string, signal: AbortSignal, emit: (e: ProviderAuthEvent) => void, page: (title: string, text: string) => string, client?: OAuthClient): Promise<McpOAuthState> {
+export async function signInMcp(def: McpConnector, url: string, signal: AbortSignal, emit: (e: ProviderAuthEvent) => void, client?: OAuthClient): Promise<McpOAuthState> {
 	const io = memoryIO();
 	const store = new LockedStore(io);
 	const settings = oauthSettings(def, client);
@@ -203,7 +204,7 @@ export async function signInMcp(def: McpConnector, url: string, signal: AbortSig
 		serverUrl: url,
 		store,
 		settings,
-		renderPage: (p) => (p.ok ? page("Connected", "You can close this tab and go back to Piopio.") : page("Not connected", `${p.message} You can close this tab.`)),
+		renderPage: (p) => (p.ok ? callbackPage("Connected", "You can close this tab and go back to Piopio.") : callbackPage("Not connected", `${p.message} You can close this tab.`)),
 	});
 	try {
 		const options = { serverUrl: url, store, settings, clientName: CLIENT.name, redirectUrl: loop.redirectUrl, signal };

@@ -33,7 +33,7 @@ const PARAMETERS = Type.Object({
 	sources: Type.Record(
 		Type.String(),
 		Type.Object({
-			file: Type.Optional(Type.String({ description: "A file source: the file, relative to your folder or absolute." })),
+			file: Type.Optional(Type.String({ description: "A file source: the file, relative to your folder or absolute (in a chat, inside the chat's folder)." })),
 			columns: Type.Optional(Type.Array(Type.String(), { description: "For a CSV or TSV: the columns the page needs." })),
 			calendar: Type.Optional(Type.Union([Type.Literal("today"), Type.Literal("tomorrow"), Type.Literal("this_week"), Type.Literal("next_7_days"), Type.Literal("this_month")], { description: "A calendar source: the span it reads." })),
 			accounts: Type.Optional(Type.Array(Type.String(), { description: "A calendar source: the accounts to read (all connected ones when left out)." })),

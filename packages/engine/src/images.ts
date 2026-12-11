@@ -10,10 +10,13 @@
  * - **Saved** in the conversation's place (IG7: `<project>/images/`, `~/Piopio/Images/`, a temporary chat's own folder),
  *   named from the prompt.
  * - **From:** images to change or use as reference: a path, or a name found in the conversation's folder, its pictures'
- *   folder or its attachments (a picture you attached is its `stored` name). Only image files go.
+ *   folder or its attachments (a picture you attached is its `stored` name). Only image files go, and only from those
+ *   folders (where a file really is, symlinks resolved), never from a place that holds keys or sign-ins: whatever is
+ *   read here goes to the image provider.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
+import { credentialAt, within } from "@piopio/pi-extensions";
 import type { ModelRef } from "@piopio/protocol";
 import type { ModelHub } from "./models.js";
 import { EngineError } from "./models.js";
@@ -60,18 +63,27 @@ function sniff(bytes: Buffer): string | undefined {
 	return undefined;
 }
 
-/** Where a `from` path is: absolute, or the first of `dirs` that has it. */
+/**
+ * Where a `from` path is: absolute, or the first of `dirs` that has it; either way a file in one of `dirs` (where it
+ * really is) and not a credential. Anything else is not found, so nothing tells whether it exists.
+ */
 export function findFrom(p: string, dirs: readonly string[]): string | undefined {
-	if (isAbsolute(p)) return existsSync(p) ? p : undefined;
-	return dirs.map((d) => resolve(d, p)).find((full) => existsSync(full) && statSync(full).isFile());
+	const candidates = isAbsolute(p) ? [p] : dirs.map((d) => resolve(d, p));
+	return candidates.find((full) => existsSync(full) && statSync(full).isFile() && allowedFrom(full, dirs));
 }
 
-/** The images in `from`, found in `dirs` (or absolute); throws with what's wrong. */
+/** In one of `dirs`, and no key or sign-in (a folder inside Piopio's own data, as attachments are, reads itself). */
+function allowedFrom(full: string, dirs: readonly string[]): boolean {
+	const dir = dirs.find((d) => within(full, d));
+	return dir !== undefined && !credentialAt(full, { cwd: dir });
+}
+
+/** The images in `from`, found in `dirs` (or absolute, inside them); throws with what's wrong. */
 export function readFrom(paths: readonly string[], dirs: string | readonly string[]): { path: string; mimeType: string; data: string }[] {
 	const where = typeof dirs === "string" ? [dirs] : dirs;
 	return paths.map((p) => {
 		const full = findFrom(p, where);
-		if (!full || !statSync(full).isFile()) throw new EngineError("INVALID", `There's no image at ${p}.`);
+		if (!full || !statSync(full).isFile()) throw new EngineError("INVALID", `There's no image at ${p} in this conversation's folder, its pictures or its attachments.`);
 		if (statSync(full).size > MAX_FROM_BYTES) throw new EngineError("INVALID", `${p} is over 10 MB.`);
 		const bytes = readFileSync(full);
 		const mimeType = sniff(bytes);
