@@ -265,6 +265,7 @@ did). A3 follows.
   reminders.
 - **Two budgets.** An automation's budget per run and its agent's monthly budget both apply, and the lower one stops
   the run. Is the per-run budget worth showing for agents, or only for Piopio in a project?
+  Whether work an agent's run starts elsewhere counts toward its stop is 09 HL8 (2026-12-09).
 - **The name.** "Automations" is chosen (AU12). Look at it again after A3, if people keep saying "routine" when they
   ask.
 

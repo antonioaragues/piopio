@@ -44,7 +44,7 @@ the question's words and "we're moving to Madrid" doesn't.
 | **Learned facts** | Atomic facts that change over time | "Alex lives in Madrid (since March; before: Valencia)" | Records with a time and what they replace | Agents (most), About me when learning is on. |
 | **Shared knowledge** | What a group of conversations agrees on | Decisions, budget, contacts of a renovation | A document people edit, with history | The notebook memory doc (exists). For projects, `AGENTS.md`. |
 | **Procedural** | How to do things; lessons | "Run `pnpm test:swift` after changing PiopioKit", "Ledger: invoices go to the accountant on the 1st" | Files, versioned | Build project lessons; agent instructions and skills. |
-| **Working** | The current conversation | — | The context window and compaction | pi handles it. Out of scope here. |
+| **Working** | The current conversation | — | The context window and compaction | pi handles it. Out of scope here; searching what a compaction dropped is 09 HL6 (2026-12-09). |
 
 **One rule follows from 01-product principle 4 (every memory write is visible):** memory that **people curate** is a
 document (markdown, versioned, edited in place: About me, the notebook doc, `AGENTS.md`); memory that **machines

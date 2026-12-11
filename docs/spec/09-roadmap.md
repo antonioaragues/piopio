@@ -26,6 +26,7 @@ A map of everything open, by track, and a proposed order. The order is a proposa
 | **G · Memory** | 14 | M0–M3 | **M4** past chats, **M5** project lessons, **M6** Hindsight |
 | **H · Small things** | Backlog below | Most of batch 1 and 2 | /goal in Chat built 2026-11-23 (32 CM4); voice (D5, 42 VC0–VC4), a composer that keeps formatting (D7), web search visible everywhere (D12), Q2 worktree wording, Q3 context files, Q4 where things run, F1 3D |
 | **I · Build parity** | 05, 22 §6, 31, 39 | Most of Claude Code's and Codex's surface (approvals, sandbox, plan, `/goal`, rewind, worktrees, diff review, PR loop, MCP, subagents); 31 A1–A3 (2026-11-20); 39 the filtered network for projects you haven't trusted, NF1–NF3 (2026-11-23) | **PAR1–PAR12** below (added 2026-11-20) |
+| **J · Harness learnings** | 14, 17, 26, 27, 32 | Short prompts with reasons and no shouting; `/goal` checks once, at the end; agents see the time | **HL1–HL8** below (added 2026-12-09) |
 
 ### Proposed order
 
@@ -96,6 +97,43 @@ validation, the agent checking its own work, long-running processes and cloud/pa
 
 **Proposed order:** PAR1 all along (what breaks goes first), then PAR2 → PAR3 (together they close run → see → fix),
 then PAR4. PAR5–PAR7 when daily use asks for them; PAR8 per spec 31; PAR10 after cloud K2–K3.
+
+### Track J · Harness learnings (2026-12-09)
+
+From [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) (Anthropic, 2026-12-08),
+checked against Piopio's code on 2026-12-09. The article's point: structure added to a harness to make up for a
+model's weaknesses (step-by-step processes, per-step reviewers, required delegation, emphasis words, hidden limits)
+starts holding back a newer model, so add it only where it still helps, and check again when the model changes. Most
+of its numbers come from one toy benchmark of the authors', for Claude models only.
+
+Piopio already follows most of it: `PIOPIO_GUIDELINES` is short and gives its reasons, there's no IMPORTANT or MUST
+in `packages/*/src`, `/goal` checks once at the end instead of after each step, and agents' messages carry the time.
+What's left:
+
+| ID | Gap | Where it stands | Size |
+|---|---|---|---|
+| **HL1** | **Budgets the model can see.** A model can't plan around a limit it isn't shown. In the article, a budget shown as too small made it stop early and leave hand-off notes nobody picked up (12 tickets: 41% done against 100%). Show each limit with what's left, keep the hard stop as a backstop, say whether to finish quickly or use what there is, and keep the limits large enough for the task | `/goal` shows "Round N of 25" but not its $5 cap (`goalPrompt` in `extensions/src/goal.ts`); an automation run's budget isn't in `runPrompt` and the model only finds out when `overBudget` (`runtime/src/agents/proactive.ts`) blocks its next tool call. Also: elapsed time in `/goal`'s continuation, and the agent's monthly budget when it's near | Small |
+| **HL2** | **Report a harness problem.** A tool for runs nobody watches (automations, heartbeats, `/goal` rounds, subagents) to say what's wrong with the task or its surroundings: a missing file, a broken credential, a tool that fails without saying so. It reaches the Inbox as its own kind, apart from what the agent tells the owner, so harness bugs surface from real runs (agents maintain Piopio's code) | Not built. Today an unattended run ends in "Nothing to report", a `send_message`, or `run_failed` | Small |
+| **HL3** | **Rules checked per model.** The right amount of structure depends on the model, and Piopio runs many: several rules came from DeepSeek runs (the "When you're done" block) and may only be overhead on Claude. Measure each rule before and after taking it out, per model, on score and cost; rules that help one model only go in that model's section. A first pass with the claude-api skill's `harness-audit` / `prompt-audit` | Not started; needs a small replay set of real tasks (with PAR1) | Medium |
+| **HL4** | **No review in the middle.** In the article a reviewer on each step cost 89% more with no gain; one check of the finished work against what done means is enough. Decide DP6 (Watchdog W6, the utility model's "on track / drifting / stuck" every 15 minutes) by measuring first, and keep PAR5's diagnostics (facts from the project's check, not a model's opinion) | W6 not built (17 §10); PAR5 built | Decision |
+| **HL5** | **Offered, not required.** Delegation and fixed roles only when the work's context splits, not as a required step: in the article, making delegation required cost 55% more. Check team playbooks (26 C3) and agent teams (19, 21) for roles that every job must go through | To check when C3 is designed | Decision |
+
+**Second source (added 2026-12-09):** [Harness as a Language](https://arxiv.org/html/2609.26891v3) (MIT CSAIL,
+workshop paper, v3). Its framework, JAZ, is a code-mode loop whose inputs and history are variables the model can
+search, with recursive calls and hooks (budgets, limits, tracing) scoped to a call and everything under it. With
+prompting alone it reports matching Letta/MemGPT on long-horizon memory (StuLife) at 0.2–0.3× the cost, and roughly
+tying ACE's self-improvement on AppWorld (within noise). One model family (GPT-5.4 nano), text and API tasks only, no
+permissions or GUI. The code-mode core isn't for Piopio (an unrestricted REPL, and away from pi); three ideas are:
+
+| ID | Gap | Where it stands | Size |
+|---|---|---|---|
+| **HL6** | **Search what compaction dropped.** The paper's largest effect: keeping the whole history searchable, instead of only its summary, took far-back recall from 38.5% to 72.5%. 14 §3.1 measured the same loss (a budgeted summary: 96% → 72% recall). Give the agent a tool that searches its own conversation's entries, including what a compaction summarized away, and one line in the prompt: search your history before answering about earlier work. Propose it to pi first (stay close to pi); a Piopio extension is the fallback. A spike first: a replay of long Build sessions with questions about early turns, recall before and after compaction, with and without the tool. Only if that falls short, the paper's other half: near a full window (it warns at 70%), the agent writes its own hand-off (progress, next steps, a reference to the history) instead of an automatic summary, which is close to 24 SD4 | Not built. pi's compaction replaces old turns with a summary; the turns stay in pi's session file, and pi-durable keeps them in the conversation's entries. Not M4: that's past chats across conversations; this is the one in front of the model | Spike, then small–medium |
+| **HL7** | **Evidence rules for saved playbooks.** When 26 C3's "Save how we did this as a playbook" proposes a skill diff, it follows the paper's self-improvement rules: an edit captures a pattern that holds for many tasks, not this one; every change cites concrete evidence from the run; no new tool or script unless it works every time. You still accept the diff | C3 not designed; prompt text only | Small |
+| **HL8** | **One budget across nested work.** The paper's `BudgetPool`: one limit that a task and everything it starts draw from. Confirm Piopio does this everywhere a budget stops work | A Piopio run's budget reads the ledger's `runCostUsd` (`engine/src/ledger.ts`), which counts its subagents and side conversations. An agent run's stop, `overBudget` in `runtime/src/agents/proactive.ts`, reads only its own conversation's usage (`spentIn`): to check whether work it starts elsewhere (a delegation to another agent) counts. Also to check: `/goal`'s $5 cap and its subagents | Check, then small |
+
+**Proposed order:** HL1 and HL2 now (small, and both make unattended runs easier to trust), HL8 with HL1 (the same
+budget code), HL3 and HL6's spike with PAR1's real use (both need long real sessions), HL4 before DP6 is built, HL5
+and HL7 with 26 C3.
 
 ### Only you can do
 - Register Piopio's Google and Microsoft OAuth apps (12, C1's "not done yet"). **Done:** Google 2026-11-22 (in Testing), Microsoft 2026-12-09; Google's review still waits on the domain.
