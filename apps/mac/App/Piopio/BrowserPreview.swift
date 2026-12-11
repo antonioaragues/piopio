@@ -24,11 +24,12 @@ struct BrowserPreview: Equatable {
         self.local = local
     }
 
-    /// "localhost:5173" for a local URL, nil for anything else.
-    @MainActor static func target(_ url: URL?) -> String? {
-        guard let url, let host = url.host(), BrowserTab.isLocal(host) else { return nil }
+    /// "localhost:5173" for a local URL (its host as the network sees it: `127.1` is `127.0.0.1`), nil for anything else.
+    static func target(_ url: URL?) -> String? {
+        guard let url, let raw = url.host(), LocalAddress.isLocal(raw) else { return nil }
+        let host = LocalAddress.canonicalHost(raw)
         let port = url.port ?? (url.scheme == "https" ? 443 : 80)
-        return "\(host == "0.0.0.0" ? "localhost" : host):\(port)"
+        return "\(host == "0.0.0.0" ? "localhost" : host.contains(":") ? "[\(host)]" : host):\(port)"
     }
 
     /// A fixed profile id per project, so its cookies and storage last between launches.
@@ -118,8 +119,11 @@ extension BrowserSession {
         preview.local.insert(target)
         let tab = previewTab(preview)
         current = tab
-        tab.view.load(URLRequest(url: url))
         center.reveal(id)
+        Task {
+            guard await center.keepOffLocal(tab.view, allowing: preview.local) else { return }
+            tab.view.load(URLRequest(url: url))
+        }
     }
 
     /// `browser_console`, `browser_requests` and `browser_eval`, on the preview tab showing a local page.

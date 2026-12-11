@@ -292,9 +292,22 @@ enum BrowserScript {
 			tag: el.tagName, editable: el.isContentEditable || ["INPUT", "TEXTAREA"].includes(el.tagName), name: nameOf(el, el.ownerDocument), role: isInteractive(el) || el.tagName.toLowerCase() };
 	}
 
+	// Whether keys would reach a password, code or payment field: the focused element followed down through open
+	// shadow roots and same-origin frames. Focus inside another site's frame can't be seen, so it counts as one.
 	function secretAtFocus() {
-		const el = document.activeElement;
-		return !!el && isSecret(el);
+		let el = document.activeElement;
+		for (let depth = 0; el && depth < 32; depth++) {
+			if (el.shadowRoot?.activeElement) { el = el.shadowRoot.activeElement; continue; }
+			if (el.tagName === "IFRAME" || el.tagName === "FRAME") {
+				let inner;
+				try { inner = el.contentDocument; } catch { inner = null; }
+				if (!inner) return true;
+				el = inner.activeElement;
+				continue;
+			}
+			return isSecret(el);
+		}
+		return false;
 	}
 
 	// Selects a field's text, so typing replaces it.

@@ -37,38 +37,31 @@ final class BrowserCenter {
 
     // MARK: Local addresses
 
-    /// Hosts of this Mac and private networks, as WebKit's URL filters write them (no "|": one rule each).
-    static let localHosts = [
-        #"localhost[:/]"#, #"[^/]*\.localhost[:/]"#, #"[^/]*\.local[:/]"#, #"0\."#, #"127\."#, #"10\."#, #"192\.168\."#, #"169\.254\."#,
-        #"172\.1[6-9]\."#, #"172\.2[0-9]\."#, #"172\.3[01]\."#,
-        #"100\.6[4-9]\."#, #"100\.[7-9][0-9]\."#, #"100\.1[01][0-9]\."#, #"100\.12[0-7]\."#,
-        #"\[::1\]"#, #"\[::ffff:"#, #"\[f[cd]"#, #"\[fe80"#,
-    ]
-
-    /// Every load to those hosts blocked, whatever asks for it: an iframe, a page's fetch or WebSocket, an image, a redirect.
-    static var noLocalRules: String {
-        let rules = localHosts.map { ["trigger": ["url-filter": "^[a-z]+://([^/@]*@)?\($0)"], "action": ["type": "block"]] }
-        // Encoded, not spliced: the filters' backslashes have to be escaped in JSON.
-        let data = (try? JSONSerialization.data(withJSONObject: rules)) ?? Data("[]".utf8)
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    @ObservationIgnored private var noLocal: WKContentRuleList?
-    @ObservationIgnored private var guarded: Set<ObjectIdentifier> = []
+    /// Compiled rules by the local addresses they let through (none for a plain tab), and each tab's rules now.
+    @ObservationIgnored private var ruleLists: [Set<String>: WKContentRuleList] = [:]
+    @ObservationIgnored private var guarded: [ObjectIdentifier: WKContentRuleList] = [:]
 
     /**
-     * Keeps a browser tab's pages off this Mac and private networks (audit H5): a page the model opens could otherwise
-     * reach a project's dev server or the router's admin page from an iframe or a script, which the check on the page's
-     * own address doesn't see. The project preview, whose job is a local address, has its own profile and none of this.
-     * False when WebKit didn't take the rules: the tab then loads nothing.
+     * Keeps a tab's every load off this Mac and private networks: a page could otherwise reach a project's dev server or
+     * the router's admin page from an iframe, a script, an image or a WebSocket, which the check on the page's own
+     * address doesn't see. A project preview's tab lets through its own addresses (`allowing`, "localhost:5173") and
+     * nothing else local. The hosts and ranges are `LocalAddress`'s. False when WebKit didn't take the rules: the tab
+     * then loads nothing.
      */
-    func keepOffLocal(_ view: WKWebView) async -> Bool {
-        if noLocal == nil {
-            noLocal = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "piopio.browser.no-local", encodedContentRuleList: Self.noLocalRules)
+    func keepOffLocal(_ view: WKWebView, allowing: Set<String> = []) async -> Bool {
+        if ruleLists[allowing] == nil {
+            let rules = LocalAddress.contentRules(allowing: allowing)
+            let id = "piopio.browser.no-local." + SHA256.hash(data: Data(rules.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+            ruleLists[allowing] = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: id, encodedContentRuleList: rules)
         }
-        guard let noLocal else { return false }
+        guard let list = ruleLists[allowing] else { return false }
         let controller = view.configuration.userContentController
-        if guarded.insert(ObjectIdentifier(controller)).inserted { controller.add(noLocal) }
+        let key = ObjectIdentifier(controller)
+        if guarded[key] !== list {
+            if let old = guarded[key] { controller.remove(old) }
+            controller.add(list)
+            guarded[key] = list
+        }
         return true
     }
 
@@ -307,7 +300,7 @@ final class BrowserSession {
         guard let url else { return }
         let tab = current ?? newTab()
         Task {
-            if tab.preview == nil { guard await center.keepOffLocal(tab.view) else { return } }
+            guard await center.keepOffLocal(tab.view, allowing: tab.preview?.local ?? []) else { return }
             tab.view.load(URLRequest(url: url))
         }
     }
@@ -466,7 +459,7 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownload
     @ObservationIgnored private var loadingNow = false
 
     func load(_ url: URL) async throws {
-        if preview == nil, await !session.center.keepOffLocal(view) {
+        if await !session.center.keepOffLocal(view, allowing: preview?.local ?? []) {
             throw BrowserError(message: "The browser can't open pages right now: Piopio couldn't keep them off local addresses. Quitting and reopening Piopio usually fixes it.")
         }
         try await navigate { $0.load(URLRequest(url: url)) }
@@ -564,8 +557,15 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownload
         case "browser_key":
             let keys = (a["keys"]?.stringValue ?? "").split(separator: " ").map(String.init)
             guard !keys.isEmpty else { throw BrowserError(message: "Say which keys.") }
-            if (try? await call("return __piopio.secretAtFocus()").boolValue) == true, keys.contains(where: { $0.count == 1 }) { throw Self.handOff }
-            for key in keys { press(key) }
+            if let paste = keys.first(where: BrowserKeys.isPaste) {
+                throw BrowserError(message: "\(paste) would paste the user's clipboard into the page, which Piopio never does. Type the text with browser_type.")
+            }
+            // Checked before each key: one (Tab, a click the page makes) can move focus into a secret field.
+            for key in keys {
+                if !BrowserKeys.movesOnly(key), (try? await call("return __piopio.secretAtFocus()").boolValue) != false { throw Self.handOff }
+                press(key)
+                try await Task.sleep(for: .milliseconds(30))
+            }
             said = "Pressed \(keys.joined(separator: " "))."
         default:
             throw BrowserError(message: "Unknown browser tool \(name).")
@@ -573,7 +573,8 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownload
         return withDialogs(said + "\n\n" + (try await changes(since: before, url: beforeURL)))
     }
 
-    static let handOff = BrowserError(message: "That's a password, code or payment field: the user fills it, never Piopio. Ask them to do it in the Browser panel, and continue when they say it's done.")
+    static let handOff = BrowserError(message: "That's a password, code or payment field (or a field in another site's frame, which Piopio can't check): the user fills it, never Piopio. Ask them to do it in the Browser panel, and continue when they say it's done.")
+
 
     /// Re-resolves a ref to where it is now (scrolled into view).
     private func target(_ ref: String) async throws -> JSONValue {
@@ -717,9 +718,10 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownload
         let scheme = navigationAction.request.url?.scheme?.lowercased() ?? ""
         // Only web pages: links that would open other apps (mailto:, custom schemes) aren't followed (spec 22 §4.1).
         guard ["http", "https", "about", "data", "blob"].contains(scheme) else { return .cancel }
-        if navigationAction.targetFrame?.isMainFrame != false, let host = navigationAction.request.url?.host(), Self.isLocal(host),
+        // Any frame's navigation, not only the page's: an iframe to a local address is kept out as a link is.
+        if let host = navigationAction.request.url?.host(), LocalAddress.isLocal(host),
            !(preview.map { p in BrowserPreview.target(navigationAction.request.url).map { p.local.contains($0) } ?? false } ?? false) {
-            dialogs.append("a link to \(host), a local address, was not followed")
+            dialogs.append(navigationAction.targetFrame?.isMainFrame == false ? "a frame's load of \(host), a local address, was blocked" : "a link to \(host), a local address, was not followed")
             return .cancel
         }
         return navigationAction.shouldPerformDownload ? .download : .allow
@@ -819,19 +821,6 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownload
         .deny
     }
 
-    /// Hosts the browser doesn't open from a page: this Mac and private networks (projects get theirs in W4).
-    static func isLocal(_ host: String) -> Bool {
-        let h = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        if h == "localhost" || h.hasSuffix(".localhost") || h.hasSuffix(".local") || h == "::1" || h == "0.0.0.0" { return true }
-        let parts = h.split(separator: ".").compactMap { Int($0) }
-        guard parts.count == 4 else { return h.hasPrefix("fe80:") || h.hasPrefix("fc") || h.hasPrefix("fd") }
-        switch (parts[0], parts[1]) {
-        case (127, _), (10, _), (0, _), (169, 254), (192, 168): return true
-        case (172, let b) where (16...31).contains(b): return true
-        case (100, let b) where (64...127).contains(b): return true
-        default: return false
-        }
-    }
 }
 
 extension JSONValue {
