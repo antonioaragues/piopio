@@ -9,3 +9,19 @@ allowBuilds:
   # wrangler/Miniflare (packages/cloud) need their platform binaries.
   esbuild: true
   workerd: true
+
+# Fixed releases of transitive dependencies, until the packages that bring them in (pi-ai's @google/genai and the MCP
+# SDK, pi-coding-agent, node-html-parser) update. Each override lifts only the affected versions, and stays in the
+# same major, except css-what: css-select 5 uses only parse, SelectorType and AttributeAction, unchanged in 8, which
+# is ESM that Node ≥ 22.12 loads with require(). Drop an entry once `corepack pnpm why <name>` shows nothing older.
+overrides:
+  "ws@>=8.0.0 <8.23.0": ^8.23.2
+  "cross-spawn@>=7.0.0 <7.1.1": ^7.1.2
+  "body-parser@>=2.0.0 <2.4.0": ^2.4.0
+  "hono@>=4.0.0 <4.13.16": ^4.13.24
+  "@hono/node-server@>=2.0.0 <2.1.6": ^2.1.11
+  "fast-uri@>=3.0.0 <3.1.9": ^3.1.9
+  "minimatch@>=11.0.6 <11.0.10": ^11.0.12
+  "css-what@<8.1.0": ^8.1.0
+  # Development only: miniflare (packages/cloud's local Workers runtime) pins undici exactly.
+  "miniflare>undici": ^7.30.5

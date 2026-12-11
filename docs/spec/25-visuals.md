@@ -348,7 +348,7 @@ when steps fold (`keepAlone`).
   browser; camera and microphone refused; no pop-ups; the wheel goes to the conversation.
 - **Libraries** (§5.2) in `VisualLibraries/`, 1.7 MB with their licences: Chart.js 4.4.7 (`piopio-lib://chart.js`),
   d3 7.9.0 (`piopio-lib://d3.js`), three.js r169 as a module (`piopio-lib://three.js` and OrbitControls under
-  `three/addons/`), KaTeX 0.16.11 (`piopio-lib://katex/katex.js`, `.css`, woff2 fonts). Served with CORS so modules
+  `three/addons/`), KaTeX 0.16.47 (`piopio-lib://katex/katex.js`, `.css`, woff2 fonts). Served with CORS so modules
   load. The file viewer serves them too, so a saved visual draws there.
 - **Talking back**: `piopio.send(text)` sends `text` as your message, only within 3 s of a click inside that visual
   (or a key press while it has focus) and once per click. Clicks are watched app-wide, because WebKit takes them in its

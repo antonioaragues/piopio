@@ -24,7 +24,7 @@ updates.
 | `Helpers/node` | Node 24 LTS, arm64, pinned with its checksum in `scripts/fetch-node.sh` |
 | `Resources/engine/` | The engine bundled by esbuild (`packages/engine/scripts/bundle.mjs`): `main.js`, the image worker, pi's docs (`pi/`) and two `.wasm` files |
 | `Library/LaunchAgents/app.piopio.engine.plist` | Background mode (Settings › Engines › Keep running when Piopio quits) |
-| `Frameworks/Sparkle.framework` | Updates (Sparkle 2.10.0, pinned in `apps/mac/App/project.yml`) |
+| `Frameworks/Sparkle.framework` | Updates (Sparkle 2.10.0, from `apps/mac/App/project.yml`, at the revision pinned in `apps/mac/App/Package.resolved`) |
 
 Release builds get the engine from the **Bundle engine** build phase. Debug builds run the repo's engine with Homebrew's Node; set `PIOPIO_BUNDLE_ENGINE=YES` to bundle there too. To run another engine build in a Debug app:
 

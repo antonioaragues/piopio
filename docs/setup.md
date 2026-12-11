@@ -40,6 +40,9 @@ scripts/build-app.sh   # engine + Xcode project (XcodeGen) + Piopio.app (Debug);
 ```
 
 - The Xcode project isn't committed: `apps/mac/App/project.yml` is the source and `build-app.sh` regenerates it.
+- **Swift packages** (Sparkle, SwiftTerm) build only at the revisions pinned in `apps/mac/App/Package.resolved`.
+  After changing a package in `project.yml`, run `scripts/generate-project.sh --update`, then `--verify` (each pin
+  is still its version's tag upstream; `scripts/release.sh` checks this too), and commit the new pins.
 - **Debug builds** run the repo's engine (`packages/engine/dist/main.js`) with Homebrew's Node. **Release builds**
   bundle their own Node and engine. `PIOPIO_BUNDLE_ENGINE=YES` bundles in Debug too.
 - **The engine outlives the app** (background mode). After rebuilding the engine, quit the app *and* its engine,
