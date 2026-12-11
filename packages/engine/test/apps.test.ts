@@ -110,6 +110,28 @@ describe("making an app", () => {
 		expect(plan.manifest.sources.budget!.file).toBe(drive);
 		expect((await apps.write(plan)).data.budget).toEqual({ month: 1100 });
 	});
+
+	it("a chat's app reads only the chat's folder; a project's file elsewhere isn't read before the user allows it", async () => {
+		const { apps, root } = setup();
+		const elsewhere = join(root, "Documents");
+		mkdirSync(elsewhere, { recursive: true });
+		writeFileSync(join(elsewhere, "salaries.csv"), "name,salary\nAna,1\n");
+		const chat = join(root, "home", "scratch", "c2");
+		mkdirSync(chat, { recursive: true });
+		symlinkSync(join(elsewhere, "salaries.csv"), join(chat, "linked.csv"));
+		for (const file of [join(elsewhere, "salaries.csv"), "../../../Documents/salaries.csv", "linked.csv", join(elsewhere, "nothing-here.csv")]) {
+			expect(() => apps.plan({ title: "Pay", html: PAGE, sources: { pay: { file } } }, { cwd: chat, chatFolder: chat }), file).toThrow(/reads files in the chat's own folder only/);
+		}
+		// In a project: a file elsewhere goes on the card as it is, whether or not it exists or has the columns.
+		const project = join(root, "proj2");
+		mkdirSync(project);
+		const missing = apps.plan({ title: "Gone", html: PAGE, sources: { pay: { file: join(elsewhere, "nothing-here.csv") } } }, { cwd: project });
+		expect(missing.card.reads).toEqual([join(elsewhere, "nothing-here.csv")]);
+		const wrong = apps.plan({ title: "Pay", html: PAGE, sources: { pay: { file: join(elsewhere, "salaries.csv"), columns: ["amount"] } } }, { cwd: project });
+		expect(wrong.summary).not.toMatch(/salary/);
+		// Once allowed, the app says what's wrong.
+		expect((await apps.write(wrong)).sources[0]).toMatchObject({ state: "failed", error: expect.stringContaining("no “amount” column") });
+	});
 });
 
 describe("when the data changes or goes wrong", () => {
