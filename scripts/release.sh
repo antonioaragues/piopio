@@ -81,9 +81,11 @@ overrides=(MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build")
 # An ad hoc build is for testing updates on this Mac (docs/releasing.md): it answers the test hooks. A Developer ID
 # build never does (apps/mac/App/Piopio/DebugAutomation.swift `enabled`).
 [[ "$identity" == "-" ]] && overrides+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PIOPIO_AUTOMATION')
-(cd "$app_dir" && xcodegen generate --quiet)
+# Packages come only from the committed pins, checked against their tags upstream (scripts/generate-project.sh), and
+# their plugins stay validated.
+"$root/scripts/generate-project.sh" --verify
 xcodebuild -project "$app_dir/Piopio.xcodeproj" -scheme Piopio -configuration Release -derivedDataPath "$app_dir/build" \
-	-destination "generic/platform=macOS" -quiet -skipPackagePluginValidation build "${overrides[@]}" 2>&1 | { grep -v -e DVTPlugIn -e CoreSimulator -e CoreDevice -e '^Details:' || true; }
+	-destination "generic/platform=macOS" -quiet -onlyUsePackageVersionsFromResolvedFile -packageFingerprintPolicy strict build "${overrides[@]}" 2>&1 | { grep -v -e DVTPlugIn -e CoreSimulator -e CoreDevice -e '^Details:' || true; }
 # pipefail: a failed build stops here rather than packaging whatever an earlier build left behind.
 built="$app_dir/build/Build/Products/Release/Piopio.app"
 [[ -x "$built/Contents/Helpers/node" ]] || { echo "release: the build has no bundled engine" >&2; exit 1; }

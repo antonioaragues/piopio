@@ -1,5 +1,6 @@
-# Xcode project for the Piopio app. Generate with: scripts/build-app.sh (or `xcodegen` in this folder).
-# The .xcodeproj is not committed; this file is the source of truth.
+# Xcode project for the Piopio app. Generate with: scripts/generate-project.sh (scripts/build-app.sh runs it).
+# The .xcodeproj is not committed; this file is the source of truth. The packages build at the revisions pinned in
+# Package.resolved (next to this file): after changing one here, run scripts/generate-project.sh --update.
 name: Piopio
 options:
   bundleIdPrefix: app.piopio
