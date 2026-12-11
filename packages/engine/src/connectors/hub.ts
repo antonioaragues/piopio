@@ -69,6 +69,20 @@ const LOGIN_TIMEOUT_MS = 5 * 60_000;
 type Emit = (loginId: string, connector: string, event: ProviderAuthEvent) => void;
 type Login = { connector: string; abort: AbortController };
 
+/**
+ * A sign-in kept for an app's server, still good when the app's address moved within that server: pi-mcp keeps the
+ * address with the sign-in and starts afresh for any other, so Gmail's and Drive's move from Google's `/mcp/v1self`
+ * to `/mcp/v1` (2026-12-11) asked everyone to sign in again. Same origin, same sign-in: its tokens and client go to the
+ * new address.
+ */
+export function carryOver(state: McpOAuthState, url: string): McpOAuthState {
+	const now = String(new URL(url));
+	if (!state.serverUrl || state.serverUrl === now || new URL(state.serverUrl).origin !== new URL(now).origin) return state;
+	// What was discovered for the old address (its protected resource) is found again for the new one.
+	const { discovery: _old, ...rest } = state;
+	return { ...rest, serverUrl: now };
+}
+
 export class ConnectorHub {
 	readonly definitions: ConnectorDefinition[];
 	private state: State = { accounts: [], settings: {} };
@@ -335,9 +349,14 @@ export class ConnectorHub {
 		}
 	}
 
-	/** A secret changed outside the engine (the app's Keychain): an account's tokens are read from it again. */
+	/** A secret changed outside the engine (the app's Keychain): an account's tokens, or its MCP sign-in, are read from it again. */
 	forgetSecret(name: string): void {
-		for (const account of this.state.accounts) if (this.secretName(account.id) === name) this.apiTokens.delete(account.id);
+		for (const account of this.state.accounts) {
+			if (this.secretName(account.id) !== name) continue;
+			this.apiTokens.delete(account.id);
+			void this.mcp.get(account.id)?.close();
+			this.mcp.delete(account.id);
+		}
 	}
 
 	async disconnect(accountId: string): Promise<void> {
@@ -498,7 +517,7 @@ export class ConnectorHub {
 			const io: StateIO = {
 				load: async () => {
 					const raw = await this.secrets.get(name, `Use ${def.name}`);
-					return raw ? (JSON.parse(raw) as McpOAuthState) : undefined;
+					return raw ? carryOver(JSON.parse(raw) as McpOAuthState, def.mcp.url) : undefined;
 				},
 				save: async (state) => {
 					await this.secrets.set(name, JSON.stringify(state));

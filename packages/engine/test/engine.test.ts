@@ -3115,6 +3115,8 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		const { createServer } = await import("node:http");
 		const asked: { authorize?: URLSearchParams; token?: URLSearchParams; basic?: string } = {};
 		const calls: { tool?: string; args?: unknown; auth?: string }[] = [];
+		/** The first access token has ended: only a renewed one opens the server. */
+		const tokens = { ended: false };
 		let base = "";
 		const tools = [
 			{ name: "search_threads", description: "Search threads", inputSchema: { type: "object", properties: { query: { type: "string" } } }, annotations: { readOnlyHint: true } },
@@ -3142,13 +3144,14 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 					asked.token = new URLSearchParams(body);
 					const basic = req.headers.authorization?.match(/^Basic (.+)$/)?.[1];
 					if (basic) asked.basic = Buffer.from(basic, "base64").toString();
-					return send(200, { access_token: "ya29.agent", refresh_token: "g-refresh", expires_in: 3600, token_type: "Bearer" });
+					const renewing = asked.token.get("grant_type") === "refresh_token";
+					return send(200, { access_token: renewing ? "ya29.renewed" : "ya29.agent", refresh_token: "g-refresh", expires_in: 3600, token_type: "Bearer" });
 				}
 				if (url.pathname === "/userinfo") return req.headers.authorization === "Bearer ya29.agent" ? send(200, { sub: "g-sub", email: "me@gmail.com" }) : send(401, {});
 				if (url.pathname !== "/mcp/v1") return send(404, {});
 				if (req.method !== "POST") return void res.writeHead(405).end();
 				const auth = req.headers.authorization;
-				if (auth !== "Bearer ya29.agent") return send(401, {}, { "www-authenticate": "Bearer" });
+				if (auth !== "Bearer ya29.renewed" && (auth !== "Bearer ya29.agent" || tokens.ended)) return send(401, {}, { "www-authenticate": "Bearer" });
 				const msg = JSON.parse(body) as { id?: number; method: string; params?: { name?: string; arguments?: Record<string, unknown>; inputResponses?: Record<string, unknown> } };
 				if (msg.id === undefined) return void res.writeHead(202).end();
 				const reply = (result: unknown) => send(200, { jsonrpc: "2.0", id: msg.id, result });
@@ -3175,7 +3178,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		});
 		await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
 		base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-		return { asked, calls, endpoints: { gmail: { mcpUrl: `${base}/mcp/v1`, authServer: `${base}/oidc`, userinfo: `${base}/userinfo` } }, close: () => server.close() };
+		return { asked, calls, tokens, endpoints: { gmail: { mcpUrl: `${base}/mcp/v1`, authServer: `${base}/oidc`, userinfo: `${base}/userinfo` } }, close: () => server.close() };
 	}
 
 	test("Gmail signs in through Google's MCP server with Piopio's own client and secret (no registration), names the account from userinfo, and its sends ask", async () => {
@@ -3207,12 +3210,21 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 			["gmail.delete", ["gmail_trash_thread"], "off", ["ask", "off"]],
 		]);
 
+		// A sign-in saved when Gmail was on Google's /mcp/v1self (until 2026-12-11) still works on /mcp/v1.
+		const saved = JSON.parse(a.client.secrets["connector.gmail.g-sub"]!);
+		// Its access token has ended, so the first call renews it: that's where the old address made it ask to sign in again.
+		a.client.secrets["connector.gmail.g-sub"] = JSON.stringify({ ...saved, serverUrl: saved.serverUrl.replace(/\/mcp\/v1$/, "/mcp/v1self"), tokensExpireAt: Date.now() - 60_000 });
+		expect(a.client.secrets["connector.gmail.g-sub"]).toContain("/mcp/v1self");
+		await a.client.call("secrets.changed", { name: "connector.gmail.g-sub" });
+		google.tokens.ended = true;
+
 		// A chat searches mail with the stored token.
 		const { ref } = await a.client.call("sessions.create", { kind: "thread" });
 		await a.client.call("sessions.subscribe", { ref });
 		await a.client.call("sessions.submit", { ref, input: { text: `call: gmail_search_threads | {"query":"invoice"}` } });
 		expect((await finishedTools(a, ref, 1))[0]?.output).toContain("Invoice from Acme");
-		expect(google.calls.find((c) => c.tool === "search_threads")).toMatchObject({ args: { query: "invoice" }, auth: "Bearer ya29.agent" });
+		expect(google.calls.find((c) => c.tool === "search_threads")).toMatchObject({ args: { query: "invoice" }, auth: "Bearer ya29.renewed" });
+		expect(JSON.parse(a.client.secrets["connector.gmail.g-sub"]!)).toMatchObject({ serverUrl: expect.stringMatching(/\/mcp\/v1$/), tokens: { access_token: "ya29.renewed" } });
 
 		// Mail from outside the account: Google's question reaches this call's card (one connection serves every call).
 		const search = connectorTools(a.engine.connectors, "chat").find((t) => t.name === "gmail_search_threads")!;

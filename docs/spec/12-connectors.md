@@ -174,6 +174,12 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
     allow". One card per tool call, however many reads it makes. With no one to ask (Settings, Apps), the question is
     declined. **With the real account, `/mcp/v1` read the whole week without asking at all:** 23 events across the
     main, shared and subscribed calendars, nothing withheld, in about a second.
+  - **Sign-ins follow the move.** pi-mcp keeps the server's address with an MCP sign-in, and renewing a token
+    discards a sign-in saved for another address: when the first token ended after the move, Gmail asked the user to
+    sign in again. A saved sign-in now goes to the app's new address when it's on the same origin (`carryOver` in
+    `connectors/hub.ts`), without the old address's discovery; a changed secret also closes the account's MCP
+    connection. **Gmail tested on `/mcp/v1` 2026-12-11** with the real account: a search returned recent threads from
+    senders outside the account.
   - **What's left of the fallback.** When a question is declined, or Google still refuses, the read goes on around it:
     the calendar list from the Calendar API (names and colours only), a refused range read a day at a time and refused
     days halved (`readAround`, up to about 35 reads a calendar), and what stays refused said as hours ("Google withheld
