@@ -6,7 +6,7 @@ do now, what changed for them), not a commit list. scripts/release.sh refuses to
 and uses it as the update's notes; the app shows it after the update and in Help › What's New in Piopio.
 -->
 
-## 0.1.0 · 2026-12-12
+## 0.1.0 · 2026-12-11
 
 The first release of Piopio: a Mac app for working with AI models on your own files, with agents that keep going when
 you're not looking.
