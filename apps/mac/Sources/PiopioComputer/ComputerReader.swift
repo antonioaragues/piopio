@@ -195,7 +195,14 @@ public final class ComputerReader: @unchecked Sendable {
             let font = attributed.attribute(NSAttributedString.Key("AXFont"), at: min(at, attributed.length - 1), effectiveRange: nil) as? [String: Any]
             let size = (font?["AXFontSize"] as? NSNumber)?.doubleValue ?? 0
             let name = (font?["AXFontName"] as? String) ?? ""
-            let bold = ["Bold", "Semibold", "Heavy", "Black", "Medium"].contains { name.localizedCaseInsensitiveContains($0) }
+            // The font's own weight when macOS knows the font (Notes' title font has no "Bold" in its name), its name else.
+            let bold: Bool
+            if let f = NSFont(name: name, size: CGFloat(max(size, 1))) {
+                let weight = (f.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any])?[.weight] as? CGFloat ?? 0
+                bold = weight >= NSFont.Weight.semibold.rawValue || f.fontDescriptor.symbolicTraits.contains(.bold)
+            } else {
+                bold = ["Bold", "Semibold", "Heavy", "Black"].contains { name.localizedCaseInsensitiveContains($0) }
+            }
             paragraphs.append(.init(text: words, size: size, bold: bold))
             location = NSMaxRange(line)
         }

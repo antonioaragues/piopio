@@ -300,6 +300,13 @@ reports them after a multi-line text; the check tells the model to trust them ov
 model selects lines (`computer_select`, new) and picks the app's Format menu item (Notes: Formato › Cuerpo). The
 "first line, then type the rest" attempt was removed: in Notes it didn't change the styles.
 
+The fourth Notes test worked: the check read "lines 1–8: 20 pt", the model selected lines 2–8 and applied the body
+style through the toolbar's Formato button, and the second check read "line 1: 20 pt · lines 2–8: 13 pt". Two
+findings: bold is now read from the font's weight (Notes' title font has no "Bold" in its name); and **an app in the
+background shows its menu items as disabled** when they depend on its first responder (Notes' Formato › Cuerpo), so
+`computer_menu` can fail beside you where a toolbar button works. A candidate for full control (U3): bring the app
+forward for that one menu item.
+
 Learned: an app launched from a terminal counts as the terminal for macOS permissions; launch test copies with
 `open -n -a … --env …` so Piopio is its own app.
 
