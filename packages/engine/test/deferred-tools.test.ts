@@ -10,6 +10,7 @@ import { afterEach, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { DEFERRED_TOOLS, firstSentence } from "../src/tools/deferred.js";
+import { NOT_HERE } from "../src/tools/chat-profile.js";
 import { TestClient } from "./client.js";
 
 /** One model request: its sections, and its declared tools with their declarations' size. */
@@ -147,6 +148,17 @@ test.each([
 	const a = await start();
 	await turn(a, kind === "build" ? await build(a) : await chat(a), "TEST:budget Hello");
 	expect(carried(a.requests.get("budget")![0]!)).toBeLessThan(budget);
+});
+
+test("Build on a Mac has bash but not pi's powershell, which runs only on Windows", async () => {
+	const a = await start();
+	await turn(a, await build(a), "TEST:shell Hello");
+	const first = a.requests.get("shell")![0]!;
+	expect(first.tools.has("bash")).toBe(true);
+	expect(first.tools.has("powershell")).toBe(process.platform === "win32");
+	expect(first.sections.rules ?? "").not.toContain("PowerShell");
+	expect(NOT_HERE("darwin")).toEqual(["powershell"]);
+	expect(NOT_HERE("win32")).toEqual([]);
 });
 
 test("the list's line for a tool is its description's first sentence", () => {

@@ -13,6 +13,11 @@ import { promptSection, type PromptEvent } from "./prompt-sections.js";
 /** What Read only takes away from a Build session, and what it adds. */
 export const READ_ONLY_OFF = ["bash", "powershell", "edit", "write"];
 export const READ_ONLY_ON = ["grep", "find", "ls"];
+/**
+ * pi's tools that run only on another system: its powershell is Windows-only (pi's `getPowerShellConfig` refuses
+ * elsewhere), so on a Mac it would cost every request its description and fail if the model chose it.
+ */
+export const NOT_HERE = (platform: NodeJS.Platform = process.platform) => (platform === "win32" ? [] : ["powershell"]);
 /** On in every Build mode: they only read (the policy asks for them in Ask, as for any network tool). */
 export const WEB_TOOLS = ["web_search", "web_fetch"];
 

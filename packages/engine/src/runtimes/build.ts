@@ -34,7 +34,7 @@ import { contentText, TimelineBuilder, type PiContentBlock, type PiMessage, type
 import { sdkMessages, SdkEventMapper } from "../timeline/pi-sdk.js";
 import { chatPromptExtension } from "../tools/chat-prompt.js";
 import { sdkAsSent, sdkContent, sdkUser, sdkWithWords, TYPED_ENTRY, type ContentBlock, type SdkInput } from "../input.js";
-import { chatProfileExtension, READ_ONLY_OFF, READ_ONLY_ON, WEB_TOOLS } from "../tools/chat-profile.js";
+import { chatProfileExtension, NOT_HERE, READ_ONLY_OFF, READ_ONLY_ON, WEB_TOOLS } from "../tools/chat-profile.js";
 import { skillSource } from "../tools/chat-resources.js";
 import type { WebOptions } from "../tools/web.js";
 import { buildPromptExtension } from "../tools/build-prompt.js";
@@ -998,6 +998,7 @@ export class BuildRuntime implements Runtime {
 		const active = new Set(this.session.getActiveToolNames());
 		if (readOnly) for (const name of READ_ONLY_OFF) active.delete(name);
 		for (const name of [...(readOnly ? READ_ONLY_ON : READ_ONLY_OFF), ...WEB_TOOLS]) if (known.has(name)) active.add(name);
+		for (const name of NOT_HERE()) active.delete(name);
 		this.session.setActiveToolsByName([...active].filter((name) => this.allowedTools?.(name) ?? true));
 	}
 
