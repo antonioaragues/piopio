@@ -244,5 +244,21 @@ Deliberate differences from §2–§5, for now:
 - Agents (U4) and Piopio's tools for coding agents (Claude Code, Codex) don't get computer use yet.
 - macOS's permissions aren't in Settings: they wait for U0b on macOS 27.3 (48 §2.1).
 
-**Next:** U0b on macOS 27.3; then U1's executor in the app (`app.tool` with the `computer` group: the map, the
-picture, the never list by what it sees, `needsApp`), which says `computer` in `engine.hello`.
+**U1, the app's side (2026-12-12).** The reading tools run in the app, still only with `PIOPIO_COMPUTER_USE=1`
+(the app says `computer` in `engine.hello` only then).
+
+| Piece | Where |
+|---|---|
+| Reading an app: its windows through Accessibility (bounded, secure fields never read, `AXManualAccessibility` for Chromium apps), one window's picture through ScreenCaptureKit with secure fields covered | `Sources/PiopioComputer/ComputerReader.swift` |
+| The map (refs stable per element, points in the picture), find, and the app's own check of the levels | `Sources/PiopioComputer/ComputerMap.swift` (`ComputerMap`, `ComputerGate`); `Tests/PiopioComputerTests` |
+| `app.tool` for `computer_apps`, `_see`, `_find`, `_wait`; `needsApp` | `App/Piopio/ComputerUse.swift` (`ComputerCenter`) |
+| Accessibility and Screen Recording rows (as up to macOS 27.2) | `ComputerUseSettings.swift` |
+| Which app a name means, in any language ("Calendar" finds "Calendario"); `ComputerUseProbe resolve` | `ComputerReader.app(named:)` |
+
+Checked 2026-12-12 with the faux model calling the tools in the Debug app: the engine reaches the app, `computer_apps`
+lists apps (window titles only for apps the conversation may see), a missing grant shows the card, and without
+Accessibility `computer_see` says how to allow it. **Not yet checked: reading a real window**, which needs
+Accessibility granted to the Debug app.
+
+**Next:** reading real windows with the permission granted (the fixture app and a few of yours); then U2's acting
+tools. U0b when macOS 27.3 ships.

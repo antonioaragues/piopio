@@ -373,6 +373,10 @@ final class EngineController {
             if method == "app.tool", params["groups"]?.arrayValue?.contains(where: { $0.stringValue == "browser" }) == true {
                 return await BrowserCenter.shared.handle(params)
             }
+            // Computer use: reading other apps (docs/spec/23 U1).
+            if method == "app.tool", params["groups"]?.arrayValue?.contains(where: { $0.stringValue == "computer" }) == true {
+                return await ComputerCenter.shared.handle(params)
+            }
             // Visuals the model just made, drawn and checked before anyone looks (docs/spec/25 §3.2).
             if method == "app.tool", params["groups"]?.arrayValue?.contains(where: { $0.stringValue == "visuals" }) == true {
                 return await VisualChecker.handle(params)
@@ -394,7 +398,7 @@ final class EngineController {
         }
         let hello: HelloResult
         do {
-            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals", "app.consent"])
+            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals", "app.consent"] + (ComputerCenter.available ? ["computer"] : []))
         } catch {
             await client.close()
             return nil

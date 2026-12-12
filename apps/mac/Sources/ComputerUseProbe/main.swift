@@ -1,12 +1,14 @@
 import AppKit
 import ApplicationServices
 import ScreenCaptureKit
+import PiopioComputer
 
 // Spike U0 (docs/spec/23 §8, docs/spikes/u0/README.md): the questions computer use's design rests on, answered on this
 // Mac with Apple's own APIs, before choosing Peekaboo's kit or a layer of our own.
 //
 //   ComputerUseProbe check [--prompt] [app…] Accessibility and Screen Recording granted to whatever runs this? Per app
 //                                            too (macOS 27.3's per-app override, spec 48 §2.1)
+//   ComputerUseProbe resolve <name>…        Which app each name means to computer use (ComputerReader.app(named:))
 //   ComputerUseProbe map <app> [--limit N]   An app's accessibility map, as the model would read it (read only)
 //   ComputerUseProbe capture <app> [--out D] Each of its windows alone (ScreenCaptureKit), as PNGs (read only)
 //   ComputerUseProbe apps <app>…             Map and capture stats for several real apps, as a Markdown table (read only)
@@ -346,6 +348,11 @@ case "check":
         let id = running(target)?.bundleIdentifier ?? target
         let ok = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionTargetBundleIdentifier": id] as CFDictionary)
         print("  for \(id): \(ok ? "granted" : "not granted")")
+    }
+case "resolve":
+    for q in positional.dropFirst() {
+        let app = ComputerReader.app(named: q)
+        print("\(q) → \(app.map { "\($0.name) [\($0.bundleID)]\(ComputerReader.englishName($0).map { " also “\($0)”" } ?? "")" } ?? "nothing")")
     }
 case "map":
     guard let name = positional.dropFirst().first, let app = running(name) else { print("No running app by that name."); exit(2) }

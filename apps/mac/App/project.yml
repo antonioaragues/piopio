@@ -54,6 +54,8 @@ targets:
         product: PiopioKit
       - package: PiopioPackage
         product: PiopioTranscript
+      - package: PiopioPackage
+        product: PiopioComputer
       - package: Sparkle
       - package: SwiftTerm
       - target: piopio-engine

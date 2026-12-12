@@ -1,3 +1,4 @@
+import PiopioComputer
 import PiopioKit
 import SwiftUI
 
@@ -5,16 +6,19 @@ import SwiftUI
 // switch (off until you turn it on, CU8), the apps you've given a level, the never list (shown, not editable),
 // browsers, the steps per turn and whether pictures are kept. The engine owns all of it (`computer.*`).
 //
-// macOS's own permissions are not here yet: macOS 27.3 changes them (spec 48 §2.1), and U0b decides what the rows say.
+// macOS's permissions as they work up to macOS 27.2 (Accessibility, Screen Recording). macOS 27.3 changes them
+// (spec 48 §2.1): U0b decides what these rows say then.
 
 struct ComputerUseSettingsPane: View {
     let engine: EngineController
     let back: () -> Void
     @State private var settings: ComputerSettings?
     @State private var error: String?
+    @State private var trusted = ComputerReader.trusted
+    @State private var canCapture = ComputerReader.canCapture
 
-    /// Until the app runs the tools (U1's executor, spec 23 §8), the page is for development only.
-    static var available: Bool { ProcessInfo.processInfo.environment["PIOPIO_COMPUTER_USE"] == "1" }
+    /// Shown while computer use is for development only (ComputerCenter.available).
+    static var available: Bool { ComputerCenter.available }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }.task { await load() }
@@ -30,12 +34,39 @@ struct ComputerUseSettingsPane: View {
                 }
             }
             .padding(.bottom, 22)
+            permissions
             apps(s)
             never(s)
             howItWorks(s)
         } else if let error {
             FinePrint(error)
         }
+    }
+
+    private var permissions: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle("macOS permissions")
+            ListCard {
+                SettingRow(title: "Accessibility", subtitle: "To read an app's windows and controls") {
+                    if trusted { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
+                    else { Button("Allow…") { ComputerReader.requestTrust(); open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true)) }
+                }
+                SettingRow(title: "Screen Recording", subtitle: "To take a picture of an app's window. Without it, it reads controls only", last: true) {
+                    if canCapture { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
+                    else { Button("Allow…") { _ = CGRequestScreenCaptureAccess(); open("Privacy_ScreenCapture") }.buttonStyle(PillStyle(compact: true)) }
+                }
+            }
+            FinePrint("macOS asks you in System Settings. Piopio sees the change when you come back here.").padding(.top, 8)
+        }
+        .padding(.bottom, 22)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            trusted = ComputerReader.trusted
+            canCapture = ComputerReader.canCapture
+        }
+    }
+
+    private func open(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(url) }
     }
 
     private func apps(_ s: ComputerSettings) -> some View {
