@@ -24,8 +24,28 @@ The list under the lead holds the highlights: one to three, the first is the big
 name and a bold title. A picture is optional: an app capture, 2x PNG, with an optional <name>-dark.png beside it, in
 docs/whats-new/<version>/ (bundled with the app). Without one, the symbol is drawn on a colour. The link is optional
 and goes last: piopio:<page> (overview, library, automations, index:agents…), piopio:settings:<page> (general,
-permissions…), or a web address. "### Improvements", "### Fixes" (or "### Also") hold the smaller changes.
+permissions…, or computer-use), or a web address. "### Improvements", "### Fixes" (or "### Also") hold the smaller changes.
 -->
+
+## 0.2.0
+
+# Piopio can use your Mac's apps
+
+Ask in a conversation and Piopio works in the app for you: it reads the window, presses, fills in and picks from
+menus, then checks the result before it answers. It asks before using each app, and it's off until you turn it on.
+
+- macwindow.on.rectangle · **Computer use** · One app at a time, in the background while you keep working. Delete,
+  send and the like ask first, and password fields stay closed to it. ![](docs/whats-new/0.2.0/computer-use.png)
+  [Turn it on](piopio:settings:computer-use)
+- person.crop.circle.badge.checkmark · **Agents use apps too** · Give an agent the apps it needs in its Setup. It
+  works in them only while you're at the Mac; when the Mac is locked, it waits for you in Needs you.
+- cursorarrow.motionlines · **The pointer when it's needed** · For a drag or a canvas, Piopio asks to take the pointer
+  for one step, with a border round the screen. Move the mouse and it stops.
+
+### Improvements
+
+- An answered permission card is a small box that says what you decided, with Change to revisit it.
+- Text in an app that looks like a key or a token is hidden before the model sees it.
 
 ## 0.1.1
 

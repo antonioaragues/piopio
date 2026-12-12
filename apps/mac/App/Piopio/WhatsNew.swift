@@ -111,9 +111,12 @@ final class WhatsNew {
         return NSImage(contentsOf: url)
     }
 
-    /// A highlight's link: piopio:<sidebar item>, piopio:settings:<page>, or a web address.
+    /// A highlight's link: piopio:<sidebar item>, piopio:settings:<page> (or :computer-use, inside Tools), or a web
+    /// address.
     static func open(_ url: String) {
-        if url.hasPrefix("piopio:settings:") {
+        if url == "piopio:settings:computer-use" {
+            openComputerUseSettings()
+        } else if url.hasPrefix("piopio:settings:") {
             let name = url.dropFirst("piopio:settings:".count).lowercased()
             let page = SettingsPage.allCases.first { "\($0)".lowercased() == name || $0.rawValue.lowercased() == name } ?? .general
             openSettings(page)
