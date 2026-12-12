@@ -763,6 +763,17 @@ public struct AppToolParams: Codable, Sendable, Hashable {
         public var local: [String]
         public init(profile: String, local: [String]) { self.profile = profile; self.local = local }
     }
+    public struct Computer: Codable, Sendable, Hashable {
+        public struct App: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var level: ComputerLevel
+            public init(id: String, level: ComputerLevel) { self.id = id; self.level = level }
+        }
+        public var apps: [App]
+        public var never: [String]
+        public var approved: String?
+        public init(apps: [App], never: [String], approved: String? = nil) { self.apps = apps; self.never = never; self.approved = approved }
+    }
     public var name: String
     public var args: JSONValue
     public var agent: Agent?
@@ -775,9 +786,14 @@ public struct AppToolParams: Codable, Sendable, Hashable {
     /// Browser, an agent (22 §7, W3): the profile its tabs use, `agent:<id>` for its own empty one. Unset: your
     /// profile, with your sign-ins.
     public var profile: String?
+    /// Computer use (23 §4.2, 48): the levels this call may use, by bundle id (the engine's grants, with terminals and
+    /// browsers already capped), the apps it must never touch, and `approved`, an app the user just allowed for this
+    /// one call (This time, an action in an "ask" app, or the pointer). The app refuses anything else and answers
+    /// `needsApp`.
+    public var computer: Computer?
     public var groups: [String]
     public var shortcuts: [String]
-    public init(name: String, args: JSONValue, agent: Agent? = nil, ref: ContainerRef? = nil, sites: [String]? = nil, preview: Preview? = nil, profile: String? = nil, groups: [String], shortcuts: [String]) { self.name = name; self.args = args; self.agent = agent; self.ref = ref; self.sites = sites; self.preview = preview; self.profile = profile; self.groups = groups; self.shortcuts = shortcuts }
+    public init(name: String, args: JSONValue, agent: Agent? = nil, ref: ContainerRef? = nil, sites: [String]? = nil, preview: Preview? = nil, profile: String? = nil, computer: Computer? = nil, groups: [String], shortcuts: [String]) { self.name = name; self.args = args; self.agent = agent; self.ref = ref; self.sites = sites; self.preview = preview; self.profile = profile; self.computer = computer; self.groups = groups; self.shortcuts = shortcuts }
 }
 
 /// The result of `app.tool`.
@@ -790,6 +806,16 @@ public struct AppToolResult: Codable, Sendable, Hashable {
         public var mimeType: String
         public var data: String
         public init(mimeType: String, data: String) { self.mimeType = mimeType; self.data = data }
+    }
+    public struct NeedsApp: Codable, Sendable, Hashable, Identifiable {
+        public enum Need: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case see, use, each, full
+            public var description: String { rawValue }
+        }
+        public var id: String
+        public var name: String
+        public var need: Need
+        public init(id: String, name: String, need: Need) { self.id = id; self.name = name; self.need = need }
     }
     public struct Card: Codable, Sendable, Hashable {
         public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -813,9 +839,12 @@ public struct AppToolResult: Codable, Sendable, Hashable {
     public var images: [Image]?
     /// Browser: nothing was done; acting needs the user's permission for this site first.
     public var needsSite: String?
+    /// Computer use: nothing was done; the app named needs the user first. `see` or `use`: a grant; `each`: this action
+    /// (the app is at "ask"); `full`: the real pointer for this step.
+    public var needsApp: NeedsApp?
     public var card: Card?
     public var undo: Undo?
-    public init(ok: Bool, output: String, images: [Image]? = nil, needsSite: String? = nil, card: Card? = nil, undo: Undo? = nil) { self.ok = ok; self.output = output; self.images = images; self.needsSite = needsSite; self.card = card; self.undo = undo }
+    public init(ok: Bool, output: String, images: [Image]? = nil, needsSite: String? = nil, needsApp: NeedsApp? = nil, card: Card? = nil, undo: Undo? = nil) { self.ok = ok; self.output = output; self.images = images; self.needsSite = needsSite; self.needsApp = needsApp; self.card = card; self.undo = undo }
 }
 
 public struct AppUndo: Codable, Sendable, Hashable {
@@ -1598,6 +1627,90 @@ public struct CompactionItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(self.summary, forKey: .summary)
         try c.encodeIfPresent(self.usage, forKey: .usage)
     }
+}
+
+/// An app by its bundle id, with the name the user knows it by.
+public struct ComputerApp: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
+}
+
+/// Computer use (docs/spec/23 §4.4, 48): what the model may do in one Mac app. `see`: read its windows; `ask`: read, and
+/// each action asks; `use`: act beside you; `full`: also take the real pointer without asking again; `blocked`: nothing.
+public enum ComputerLevel: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case see, ask, use, full, blocked
+    public var description: String { rawValue }
+}
+
+/// The params of `computer.setApp`.
+/// An app's level for every conversation; "none" removes it (then it asks). Apps on the never list refuse.
+public struct ComputerSetAppParams: Codable, Sendable, Hashable, Identifiable {
+    public enum Level: Codable, Sendable, Hashable {
+        case none
+        case computerLevel(ComputerLevel)
+        public init(from decoder: Decoder) throws {
+            if let text = try? decoder.singleValueContainer().decode(String.self) {
+                switch text {
+                case "none": self = .none; return
+                default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown value \(text)"))
+                }
+            }
+            self = .computerLevel(try ComputerLevel(from: decoder))
+        }
+        public func encode(to encoder: Encoder) throws {
+            switch self {
+            case .none: var c = encoder.singleValueContainer(); try c.encode("none")
+            case .computerLevel(let v): try v.encode(to: encoder)
+            }
+        }
+    }
+    public var id: String
+    public var name: String
+    public var level: Level
+    public init(id: String, name: String, level: Level) { self.id = id; self.name = name; self.level = level }
+}
+
+/// The params of `computer.set`.
+public struct ComputerSetParams: Codable, Sendable, Hashable {
+    public enum KeepPictures: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case conversation, sevenDays = "7d", none
+        public var description: String { rawValue }
+    }
+    public var enabled: Bool?
+    public var browsersAct: Bool?
+    public var steps: Int?
+    public var keepPictures: KeepPictures?
+    public init(enabled: Bool? = nil, browsersAct: Bool? = nil, steps: Int? = nil, keepPictures: KeepPictures? = nil) { self.enabled = enabled; self.browsersAct = browsersAct; self.steps = steps; self.keepPictures = keepPictures }
+}
+
+/// Settings › Computer use (23 §5): off until you turn it on (CU8).
+public struct ComputerSettings: Codable, Sendable, Hashable {
+    public struct App: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public var level: ComputerLevel
+        public init(id: String, name: String, level: ComputerLevel) { self.id = id; self.name = name; self.level = level }
+    }
+    public enum KeepPictures: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case conversation, sevenDays = "7d", none
+        public var description: String { rawValue }
+    }
+    public var enabled: Bool
+    /// Apps you've given a level (always), by bundle id.
+    public var apps: [App]
+    /// Never, whatever you allow (23 §4.2): shown, not editable.
+    public var never: [ComputerApp]
+    /// Terminals: every action asks, whatever the level.
+    public var askEveryTime: [ComputerApp]
+    /// Browsers are look-only unless this is on (CU6).
+    public var browsers: [ComputerApp]
+    public var browsersAct: Bool
+    /// Actions in one turn before it checks in (default 50).
+    public var steps: Int
+    /// Pictures of the windows it saw: with the conversation (default), 7 days, or not kept.
+    public var keepPictures: KeepPictures
+    public init(enabled: Bool, apps: [App], never: [ComputerApp], askEveryTime: [ComputerApp], browsers: [ComputerApp], browsersAct: Bool, steps: Int, keepPictures: KeepPictures) { self.enabled = enabled; self.apps = apps; self.never = never; self.askEveryTime = askEveryTime; self.browsers = browsers; self.browsersAct = browsersAct; self.steps = steps; self.keepPictures = keepPictures }
 }
 
 /// The params of `sessions.configure`.
@@ -2444,7 +2557,7 @@ public struct HelloParams: Codable, Sendable, Hashable {
     public var token: String
     public var client: String
     public var protocolVersion: String
-    /// Reverse requests this client answers besides `secrets.get` (§3.12): `app.tool`, `secrets.set` (also `secrets.delete`); `browser` when its `app.tool` runs the browser tools (22-browser).
+    /// Reverse requests this client answers besides `secrets.get` (§3.12): `app.tool`, `secrets.set` (also `secrets.delete`); `browser` when its `app.tool` runs the browser tools (22-browser); `computer` when it runs computer use's (23).
     public var services: [String]?
     public init(token: String, client: String, protocolVersion: String, services: [String]? = nil) { self.token = token; self.client = client; self.protocolVersion = protocolVersion; self.services = services }
 }
@@ -6215,6 +6328,9 @@ public enum ProtocolTypes {
         "cloud.setup": CloudSetupParams.self,
         "cloud.status": Empty.self,
         "cloud.update": Empty.self,
+        "computer.get": Empty.self,
+        "computer.set": ComputerSetParams.self,
+        "computer.setApp": ComputerSetAppParams.self,
         "connectors.calendars": ConnectorAccountParams.self,
         "connectors.cancel": LoginIdParams.self,
         "connectors.configure": ConnectorConfigureParams.self,
@@ -6453,6 +6569,9 @@ public enum ProtocolTypes {
         "cloud.setup": CloudSetupResult.self,
         "cloud.status": CloudStatus.self,
         "cloud.update": CloudStatus.self,
+        "computer.get": ComputerSettings.self,
+        "computer.set": ComputerSettings.self,
+        "computer.setApp": ComputerSettings.self,
         "connectors.calendars": ConnectorCalendarsResult.self,
         "connectors.cancel": Empty.self,
         "connectors.configure": Empty.self,

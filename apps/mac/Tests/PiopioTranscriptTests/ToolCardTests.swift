@@ -377,3 +377,30 @@ private func pngFile(width: Int, height: Int) -> String {
     }
     #expect(from?.path == before)
 }
+
+/// Computer use in the transcript (docs/spec/23 §5, design option A): the card says which app it's using and how far
+/// it got; each step is a sentence; done, it folds to "Used Sketch (3 steps)".
+@Test func computerUseReadsAsTheAppItsUsing() {
+    func step(_ id: String, _ tool: String, _ args: [String: JSONValue], _ status: ToolStatus = .done) -> ToolItem {
+        ToolItem(id: id, at: "", callId: id, tool: tool, args: .object(args.merging(["app": .string("Sketch")]) { a, _ in a }), status: status)
+    }
+    let see = step("a", "computer_see", [:])
+    let set = step("b", "computer_set", ["ref": .string("t7"), "value": .string("Header / Dark")])
+    let menu = step("c", "computer_menu", ["path": .array([.string("File"), .string("Export")])], .running)
+    #expect(ItemRenderer.toolTitle(see) == ("Looked at", "Sketch"))
+    #expect(ItemRenderer.toolTitle(set) == ("Set", "t7 to “Header / Dark”"))
+    #expect(ItemRenderer.toolTitle(menu) == ("Choosing", "File › Export"))
+
+    let working = ItemRenderer.stepsCard(StepsItem(id: "s", at: "", tools: [see, set, menu]))
+    #expect(working.title == "Using Sketch · 3 steps…")
+    #expect(working.working)
+    let looking = ItemRenderer.stepsCard(StepsItem(id: "s2", at: "", tools: [step("d", "computer_see", [:], .running)]))
+    #expect(looking.title == "Looking at Sketch…")
+
+    var doneMenu = menu
+    doneMenu.status = .done
+    let done = ItemRenderer.stepsCard(StepsItem(id: "s", at: "", tools: [see, set, doneMenu]))
+    #expect(done.title == "Used Sketch (3 steps)")
+    let onlyLooked = ItemRenderer.stepsCard(StepsItem(id: "s3", at: "", tools: [see]))
+    #expect(onlyLooked.title == "Looked at Sketch")
+}

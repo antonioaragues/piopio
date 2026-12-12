@@ -60,6 +60,7 @@ struct McpPane: View {
     @State private var importing: McpDetectResult.Found?
     @State private var showWaiting = false
     @State private var browser = false
+    @State private var computer = false
     @State private var sites: [BrowserSitesResult.Site] = []
     /// An MCP server a link asked for (SettingsTarget.mcpServer), opened once the list has it.
     @State private var pendingServer: String?
@@ -71,6 +72,8 @@ struct McpPane: View {
         Group {
             if browser {
                 BrowserSettingsPane(engine: engine) { browser = false; Task { await loadSites() } }
+            } else if computer {
+                ComputerUseSettingsPane(engine: engine) { computer = false }
             } else if let id = detail, let entry = entries.first(where: { $0.id == id }) {
                 McpServerDetail(engine: engine, entry: entry, status: statuses[id], back: { detail = nil }, changed: { Task { await refresh() } }) { refreshed in
                     statuses[id] = refreshed
@@ -89,6 +92,7 @@ struct McpPane: View {
             let env = ProcessInfo.processInfo.environment
             if env["PIOPIO_DEMO_ADD_MCP"] == "1" { adding = true }
             if let name = env["PIOPIO_DEMO_MCP_DETAIL"] { detail = entries.first { $0.server.name == name }?.id }
+            if env["PIOPIO_DEMO_COMPUTER_SETTINGS"] == "1", ComputerUseSettingsPane.available { computer = true }
         }
         .sheet(isPresented: $adding) {
             AddMcpServerView(engine: engine, back: nil, preset: preset) {
@@ -139,6 +143,15 @@ struct McpPane: View {
                     Text("Reads pages freely; asks the first time it clicks or types on a site")
                 } trailing: {
                     Text(sitesLine).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                }
+                if ComputerUseSettingsPane.available {
+                    SettingsListRow(name: "Computer use", open: { computer = true }) {
+                        MemoryTile(symbol: "macwindow.on.rectangle", color: .gray)
+                    } subtitle: {
+                        Text("Sees and uses apps on this Mac, one at a time, when you allow each")
+                    } trailing: {
+                        EmptyView()
+                    }
                 }
             }
         }

@@ -38,6 +38,7 @@ import type { SpendRange } from "@piopio/protocol";
 
 import { AppServices } from "./app-services.js";
 import { BrowserSites } from "./tools/browser-tools.js";
+import { ComputerUse } from "./tools/computer-tools.js";
 import { TelegramChannels } from "./channels/manager.js";
 import { AgentWatchers } from "./watchers.js";
 import { Automations } from "./automations/service.js";
@@ -111,6 +112,8 @@ export class Engine {
 	readonly projects: Projects;
 	readonly mcp: McpConfig;
 	readonly browserSites: BrowserSites;
+	/** Settings › Computer use and each conversation's grants (docs/spec/23). */
+	readonly computerUse: ComputerUse;
 	readonly settings: Settings;
 	readonly aboutMe: AboutMe;
 	readonly mcpStatus = new McpStatus();
@@ -211,6 +214,7 @@ export class Engine {
 		this.projects = new Projects(options.paths.projectsIndex, agentDir, options.paths.projectsRoot);
 		this.mcp = new McpConfig(agentDir);
 		this.browserSites = new BrowserSites(join(options.paths.home, "browser-sites.json"));
+		this.computerUse = new ComputerUse(join(options.paths.home, "computer-use.json"));
 		this.settings = new Settings(join(options.paths.home, "settings.json"));
 		this.hub.utilityChoice = () => this.settings.get().models?.utility;
 		this.memory = new MemoryProviders(
@@ -236,6 +240,7 @@ export class Engine {
 		this.sessions.chat = { settings: this.settings, aboutMe: this.aboutMe, mcpOff: () => notInChat(this.mcp, (name, server) => this.inChat(name, server)), resources: this.chatResources };
 		this.sessions.agentHost = { files: new AgentFiles(options.agentsDir), memory: this.memory, app: this.app };
 		this.sessions.browserSites = this.browserSites;
+		this.sessions.computerUse = this.computerUse;
 		if (options.agentAskTimeoutMs) this.sessions.agentAskTimeoutMs = options.agentAskTimeoutMs;
 		if (options.agentLearn) this.sessions.agentLearn = options.agentLearn;
 		// Agents on Telegram from this Mac (docs/spec/19 S4): polling, so no webhook or cloud.
@@ -737,7 +742,7 @@ export class Engine {
 							if (!Value.Check(reverseMethods["app.tool"].result, res)) throw new Error("The app's answer wasn't understood.");
 							return res;
 						},
-						{ browser: p.services.includes("browser"), visuals: p.services.includes("visuals") },
+						{ browser: p.services.includes("browser"), visuals: p.services.includes("visuals"), computer: p.services.includes("computer"), computerActs: p.services.includes("computer.act") },
 					);
 				}
 				// The Mac app asks you when a client wants to use Piopio from outside (docs/spec/41 §6.1).

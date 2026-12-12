@@ -11,6 +11,7 @@ import { sessionsHandlers } from "./sessions.js";
 import { learnHandlers } from "./learn.js";
 import { projectsHandlers } from "./projects.js";
 import { browserHandlers } from "./browser.js";
+import { computerHandlers } from "./computer.js";
 import { mcpHandlers } from "./mcp.js";
 import { packagesHandlers } from "./packages.js";
 import { hooksHandlers } from "./hooks.js";
@@ -47,6 +48,7 @@ export function handlersFor(engine: Engine): AllHandlers {
 		...learnHandlers(engine),
 		...projectsHandlers(engine),
 		...browserHandlers(engine),
+		...computerHandlers(engine),
 		...mcpHandlers(engine),
 		...packagesHandlers(engine),
 		...hooksHandlers(engine),

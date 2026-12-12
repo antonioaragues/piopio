@@ -9,14 +9,15 @@ import { AppUnavailable } from "@piopio/runtime";
 export type AppToolRequester = (params: ReverseParams<"app.tool">) => Promise<ReverseResult<"app.tool">>;
 
 export class AppServices {
-	private tools: { requester: AppToolRequester; browser: boolean; visuals: boolean }[] = [];
+	private tools: { requester: AppToolRequester; browser: boolean; visuals: boolean; computer: boolean; computerActs: boolean }[] = [];
 
 	/**
 	 * A client that answers `app.tool` (and the browser's tools when it said `browser`, the check of visuals when it said
-	 * `visuals`); returns an unregister function.
+	 * `visuals`, computer use's reading tools when it said `computer` and its acting ones with `computer.act`); returns
+	 * an unregister function.
 	 */
-	addToolServer(requester: AppToolRequester, options: { browser?: boolean; visuals?: boolean } = {}): () => void {
-		const entry = { requester, browser: options.browser ?? false, visuals: options.visuals ?? false };
+	addToolServer(requester: AppToolRequester, options: { browser?: boolean; visuals?: boolean; computer?: boolean; computerActs?: boolean } = {}): () => void {
+		const entry = { requester, browser: options.browser ?? false, visuals: options.visuals ?? false, computer: options.computer ?? false, computerActs: options.computerActs ?? false };
 		this.tools.push(entry);
 		return () => {
 			this.tools = this.tools.filter((r) => r !== entry);
@@ -27,11 +28,22 @@ export class AppServices {
 		return this.tools.length > 0;
 	}
 
+	/** A connected client runs computer use's tools (docs/spec/23): until one does, conversations don't get them. */
+	get computer(): boolean {
+		return this.tools.some((t) => t.computer);
+	}
+
+	/** A connected client can act in apps (computer use U2), not only look. */
+	get computerActs(): boolean {
+		return this.tools.some((t) => t.computerActs);
+	}
+
 	async tool(params: ReverseParams<"app.tool">): Promise<ReverseResult<"app.tool">> {
 		let last: unknown;
 		const browser = params.groups.includes("browser");
 		const visuals = params.groups.includes("visuals");
-		for (const { requester } of [...this.tools].reverse().filter((t) => (!browser || t.browser) && (!visuals || t.visuals))) {
+		const computer = params.groups.includes("computer");
+		for (const { requester } of [...this.tools].reverse().filter((t) => (!browser || t.browser) && (!visuals || t.visuals) && (!computer || t.computer))) {
 			try {
 				return await requester(params);
 			} catch (error) {

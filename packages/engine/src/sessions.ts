@@ -3,6 +3,7 @@
  * it moves to catalog.db (SQLite + FTS) with the Phase 1 sidebar.
  */
 import { browserCaller, type BrowserCall, type BrowserSites } from "./tools/browser-tools.js";
+import { computerCaller, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
 import type { ConnectorHub } from "./connectors/hub.js";
 import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync, type FSWatcher, statSync, utimesSync } from "node:fs";
@@ -1355,6 +1356,8 @@ export class Sessions {
 
 	/** Sites the browser may act on (docs/spec/22 §4.4); set by the engine. */
 	browserSites?: BrowserSites;
+	/** Settings › Computer use and each conversation's grants (docs/spec/23); set by the engine. */
+	computerUse?: ComputerUse;
 
 	/** The browser for a conversation or Build session, through the Mac app (docs/spec/22). */
 	private browserFor(ref: ContainerRef): { browser?: BrowserCall; browserPreview?: boolean } {
@@ -1379,6 +1382,18 @@ export class Sessions {
 			browser: browserCaller(app, ref, { allowPrivate: this.webOptions.allowPrivate ?? false, ...(this.browserSites ? { sites: this.browserSites } : {}), ...(preview ? { preview } : {}) }),
 			...(preview ? { browserPreview: true } : {}),
 		};
+	}
+
+	/**
+	 * Computer use for a chat or a Build session (docs/spec/23 CU2: conversations first, agents in U4). Only while it's on
+	 * in Settings and a connected app runs it, so a session opened otherwise has no computer tools; the acting tools only
+	 * when the app can act (U2). The steps per turn are read on every call.
+	 */
+	private computerFor(ref: ContainerRef): { computer?: ComputerCall; computerActs?: boolean; computerSteps?: () => number } {
+		const app = this.agentHost?.app;
+		const store = this.computerUse;
+		if (!app?.computer || !store?.enabled) return {};
+		return { computer: computerCaller(app, ref, store), computerActs: app.computerActs, computerSteps: () => store.settings().steps };
 	}
 
 	/**
@@ -1958,6 +1973,7 @@ export class Sessions {
 			webOptions: this.webOptions,
 			keepImages: toolImageKeeper(attachmentsDir(this.paths.home, entry.ref.id)),
 			...this.browserFor(entry.ref),
+			...this.computerFor(entry.ref),
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
@@ -2053,6 +2069,7 @@ export class Sessions {
 			webOptions: this.webOptions,
 			keepImages: toolImageKeeper(attachmentsDir(this.paths.home, entry.ref.id)),
 			...this.browserFor(entry.ref),
+			...this.computerFor(entry.ref),
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),

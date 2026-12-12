@@ -28,6 +28,37 @@ export const ContainerKind = named("ContainerKind", literals("build", "thread", 
 export type ContainerKind = Static<typeof ContainerKind>;
 
 export const ContainerRef = named("ContainerRef", Type.Object({ kind: ContainerKind, id: Type.String(), conversationId: Type.Optional(Type.String()) }));
+
+/**
+ * Computer use (docs/spec/23 §4.4, 48): what the model may do in one Mac app. `see`: read its windows; `ask`: read, and
+ * each action asks; `use`: act beside you; `full`: also take the real pointer without asking again; `blocked`: nothing.
+ */
+export const ComputerLevel = named("ComputerLevel", literals("see", "ask", "use", "full", "blocked"));
+export type ComputerLevel = Static<typeof ComputerLevel>;
+/** An app by its bundle id, with the name the user knows it by. */
+export const ComputerApp = named("ComputerApp", Type.Object({ id: Type.String(), name: Type.String() }));
+export type ComputerApp = Static<typeof ComputerApp>;
+/** Settings › Computer use (23 §5): off until you turn it on (CU8). */
+export const ComputerSettings = named(
+	"ComputerSettings",
+	Type.Object({
+		enabled: Type.Boolean(),
+		/** Apps you've given a level (always), by bundle id. */
+		apps: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), level: ComputerLevel })),
+		/** Never, whatever you allow (23 §4.2): shown, not editable. */
+		never: Type.Array(ComputerApp),
+		/** Terminals: every action asks, whatever the level. */
+		askEveryTime: Type.Array(ComputerApp),
+		/** Browsers are look-only unless this is on (CU6). */
+		browsers: Type.Array(ComputerApp),
+		browsersAct: Type.Boolean(),
+		/** Actions in one turn before it checks in (default 50). */
+		steps: Type.Integer({ minimum: 5, maximum: 500 }),
+		/** Pictures of the windows it saw: with the conversation (default), 7 days, or not kept. */
+		keepPictures: literals("conversation", "7d", "none"),
+	}),
+);
+export type ComputerSettings = Static<typeof ComputerSettings>;
 export type ContainerRef = Static<typeof ContainerRef>;
 
 export const ErrorCode = named("ErrorCode", literals("NOT_FOUND", "BUSY", "AUTH", "ENGINE_UNAVAILABLE", "MODEL_ERROR", "INVALID", "CONFLICT", "QUOTA", "INTERNAL"));
@@ -1635,7 +1666,7 @@ export const methods = {
 			token: Type.String(),
 			client: Type.String(),
 			protocolVersion: Type.String(),
-			/** Reverse requests this client answers besides `secrets.get` (§3.12): `app.tool`, `secrets.set` (also `secrets.delete`); `browser` when its `app.tool` runs the browser tools (22-browser). */
+			/** Reverse requests this client answers besides `secrets.get` (§3.12): `app.tool`, `secrets.set` (also `secrets.delete`); `browser` when its `app.tool` runs the browser tools (22-browser); `computer` when it runs computer use's (23). */
 			services: Type.Optional(Type.Array(Type.String())),
 		}),
 		result: Type.Object({ engineId: Type.String(), kind: Type.Union([Type.Literal("local"), Type.Literal("cloud")]), version: Type.String(), protocolVersion: Type.String(), capabilities: EngineCapabilities }),
@@ -2174,6 +2205,17 @@ export const methods = {
 	"browser.setSite": {
 		params: Type.Object({ site: Type.String(), level: literals("allowed", "blocked", "ask") }),
 		result: Type.Object({}),
+	},
+	/** Settings › Computer use (docs/spec/23 §5). */
+	"computer.get": { params: Type.Object({}), result: ComputerSettings },
+	"computer.set": {
+		params: Type.Object({ enabled: Type.Optional(Type.Boolean()), browsersAct: Type.Optional(Type.Boolean()), steps: Type.Optional(Type.Integer({ minimum: 5, maximum: 500 })), keepPictures: Type.Optional(literals("conversation", "7d", "none")) }),
+		result: ComputerSettings,
+	},
+	/** An app's level for every conversation; "none" removes it (then it asks). Apps on the never list refuse. */
+	"computer.setApp": {
+		params: Type.Object({ id: Type.String(), name: Type.String(), level: Type.Union([ComputerLevel, Type.Literal("none")]) }),
+		result: ComputerSettings,
 	},
 	"mcp.list": {
 		params: Type.Object({ cwd: Type.Optional(Type.String()) }),
@@ -2841,6 +2883,13 @@ export const reverseMethods = {
 			 * profile, with your sign-ins.
 			 */
 			profile: Type.Optional(Type.String()),
+			/**
+			 * Computer use (23 §4.2, 48): the levels this call may use, by bundle id (the engine's grants, with terminals and
+			 * browsers already capped), the apps it must never touch, and `approved`, an app the user just allowed for this
+			 * one call (This time, an action in an "ask" app, or the pointer). The app refuses anything else and answers
+			 * `needsApp`.
+			 */
+			computer: Type.Optional(Type.Object({ apps: Type.Array(Type.Object({ id: Type.String(), level: ComputerLevel })), never: Type.Array(Type.String()), approved: Type.Optional(Type.String()) })),
 			groups: Type.Array(Type.String()),
 			shortcuts: Type.Array(Type.String()),
 		}),
@@ -2851,6 +2900,11 @@ export const reverseMethods = {
 			images: Type.Optional(Type.Array(Type.Object({ mimeType: Type.String(), data: Type.String() }))),
 			/** Browser: nothing was done; acting needs the user's permission for this site first. */
 			needsSite: Type.Optional(Type.String()),
+			/**
+			 * Computer use: nothing was done; the app named needs the user first. `see` or `use`: a grant; `each`: this action
+			 * (the app is at "ask"); `full`: the real pointer for this step.
+			 */
+			needsApp: Type.Optional(Type.Object({ id: Type.String(), name: Type.String(), need: literals("see", "use", "each", "full") })),
 			card: Type.Optional(Type.Object({ kind: literals("reminder", "event", "contact", "note", "music", "shortcut"), title: Type.String(), detail: Type.Optional(Type.String()) })),
 			undo: Type.Optional(Type.Object({ name: Type.String(), args: Type.Unknown(), title: Type.String() })),
 		}),

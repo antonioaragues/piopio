@@ -223,3 +223,26 @@ If 22 hasn't shipped its W1 by then, U1 carries the shared protocol work.
 - `PeekabooAutomationKit`'s current API and whether it can be embedded without its agent (spike §6).
 - That pi passes images in tool results to every provider (also open in 22 §12).
 - The model and API facts in spike §1 were not re-checked for this draft.
+
+## 12. As built
+
+**U1, the engine's side and the transcript (2026-12-12).** Nothing runs in the app yet: no client says `computer`, so
+no conversation gets these tools, and Settings › Tools › Computer use shows only with `PIOPIO_COMPUTER_USE=1`.
+
+| Piece | Where |
+|---|---|
+| The tools (§3), grants and levels (§4.4), the never list, terminals and browsers (§4.2), the ask flow, the step budget | `packages/engine/src/tools/computer-tools.ts` (`ComputerUse`, `computerCaller`, `codingComputerExtension`); tests in `test/computer-use.test.ts` |
+| What travels with each call, and the app's `needsApp` answer | `app.tool`'s `computer` param and `needsApp` result (`packages/protocol`) |
+| Settings | `computer.get`, `computer.set`, `computer.setApp` (`handlers/computer.ts`); the file `computer-use.json`; `ComputerUseSettings.swift` |
+| Chats and Build sessions get the tools only while it's on and a client runs them (`sessions.ts` `computerFor`); the acting tools only when it said `computer.act` | `app-services.ts`, `runtimes/build.ts` |
+| The step card (design option A): "Using Sketch · 3 steps…", one sentence per step, "Used Sketch (3 steps)" when done | `ItemRenderer.computerStep`, `usingApp`, `activitySummary`; `ToolCardTests` |
+
+Deliberate differences from §2–§5, for now:
+- The grant card is the existing approval card: Allow means **in this conversation**, Always keeps it in Settings.
+  "This time" waits for the card's own design (Options.html ①).
+- A grant per conversation lasts until the engine restarts, as the browser's sites do.
+- Agents (U4) and Piopio's tools for coding agents (Claude Code, Codex) don't get computer use yet.
+- macOS's permissions aren't in Settings: they wait for U0b on macOS 27.3 (48 §2.1).
+
+**Next:** U0b on macOS 27.3; then U1's executor in the app (`app.tool` with the `computer` group: the map, the
+picture, the never list by what it sees, `needsApp`), which says `computer` in `engine.hello`.

@@ -1,6 +1,7 @@
 /** Build runtime: one pi-coding-agent SDK session, persisted as a pi CLI-compatible JSONL file. */
 import { codingConnectorsExtension } from "../connectors/extension.js";
 import { codingBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
+import { codingComputerExtension, DEFAULT_STEPS, type ComputerCall } from "../tools/computer-tools.js";
 import { codingVisualsExtension, type VisualCheck } from "../tools/visuals.js";
 import { codingAppsExtension } from "../tools/apps-tool.js";
 import { imagesExtension, type ImagesBridge } from "../tools/images-tool.js";
@@ -82,6 +83,11 @@ export type BuildOpenOptions = {
 	keepImages?: ToolImageKeeper;
 	/** The browser's tools (docs/spec/22), run by the Mac app for this session. */
 	browser?: BrowserCall;
+	/** Computer use (docs/spec/23), run by the Mac app: the reading tools, and the acting ones with `computerActs`. */
+	computer?: ComputerCall;
+	computerActs?: boolean;
+	/** Actions in apps per turn (Settings › Computer use). */
+	computerSteps?: () => number;
 	/** The check after the agent's edits (05-build "Diagnostics"): the command for this folder, or undefined for none. */
 	checkCommand?: (cwd: string) => string | undefined;
 	/** A Build session in a project: the browser has the project preview (docs/spec/22 §6). */
@@ -271,6 +277,18 @@ export class BuildRuntime implements Runtime {
 								const response = await broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId }, signal);
 								return { approved: response?.decision === "allow" || response?.decision === "always", ...(response?.decision === "always" ? { always: true } : {}), ...(response?.text ? { reason: response.text } : {}) };
 							}, Boolean(o.browserPreview)),
+						]
+					: []),
+				...(o.computer
+					? [
+							codingComputerExtension(
+								o.computer,
+								(callId, signal) => async (request) => {
+									const response = await broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId }, signal);
+									return { approved: response?.decision === "allow" || response?.decision === "always", ...(response?.decision === "always" && request.canAlways ? { always: true } : {}), ...(response?.text ? { reason: response.text } : {}) };
+								},
+								{ acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS) },
+							),
 						]
 					: []),
 				guardsExtension(),
@@ -1348,6 +1366,14 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		// The files it made, as cards to open or save (as Claude.ai's present_files).
 		presentExtension(),
 		...(o.browser ? [codingBrowserExtension(o.browser, (callId, signal) => (request) => card(callId, signal)({ ...request, always: `Always allow ${request.site}` }))] : []),
+		...(o.computer
+			? [
+					codingComputerExtension(o.computer, (callId, signal) => async (request) => {
+						const answer = await card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAlways ? "Always" : "" });
+						return { ...answer, ...(answer.always && !request.canAlways ? { always: false } : {}) };
+					}, { acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS) }),
+				]
+			: []),
 		guardsExtension(),
 		chatProfileExtension(o.hub, { ...o.webOptions, scope: o.ref.id }, () => false),
 		codingVisualsExtension(o.visuals),

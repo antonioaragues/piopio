@@ -478,6 +478,8 @@ nonisolated struct ItemRenderer: Sendable {
         card.failed = s.tools.contains { $0.status == .error }
         if waiting {
             card.title = "Waiting for you"
+        } else if let running, let using = usingApp(s.tools, running: running) {
+            card.title = using
         } else if let running {
             let (verb, raw) = toolTitle(running)
             card.title = relative(raw, root: root).isEmpty ? "\(verb)…" : "\(verb) \(relative(raw, root: root))…"
@@ -610,8 +612,17 @@ nonisolated struct ItemRenderer: Sendable {
             guard !calls.isEmpty else { continue }
             out.append(calls.contains { $0.status == .done } ? done : calls.contains { $0.status == .running || $0.status == .pendingApproval } ? doing : done)
         }
+        // Computer use (docs/spec/23 §5, design option A): "used Sketch (12 steps)", per app, in order.
+        let computer = tools.filter { $0.tool.hasPrefix("computer_") && $0.tool != "computer_apps" }
+        var appsUsed: [String] = []
+        for t in computer { if let app = t.args["app"]?.stringValue, !appsUsed.contains(app) { appsUsed.append(app) } }
+        for app in appsUsed {
+            let steps = computer.filter { $0.args["app"]?.stringValue == app }
+            let acted = steps.contains { !computerReads.contains($0.tool) }
+            out.append("\(acted ? "used" : "looked at") \(app)\(steps.count > 1 ? " (\(steps.count) steps)" : "")")
+        }
         let known = Set(["read", "edit", "write", "bash", "web_search", "web_fetch"]).union(apps.flatMap { $0.0 })
-        let others = tools.filter { !known.contains($0.tool) }.count
+        let others = tools.filter { !known.contains($0.tool) && !$0.tool.hasPrefix("computer_") }.count
         if others > 0 { out.append(out.isEmpty ? "\(others) step\(others == 1 ? "" : "s")" : "\(others) more") }
         return out
     }
@@ -931,6 +942,54 @@ nonisolated struct ItemRenderer: Sendable {
     }
 
     /// Human titles for known tools ("Searched the web" + the query); others show their name and status.
+    /// Computer use's reading tools: a stretch with only these "looked at" an app; any other "used" it.
+    static let computerReads: Set<String> = ["computer_apps", "computer_see", "computer_find", "computer_wait"]
+
+    /// While computer use works (docs/spec/23 §5, design option A): "Using Sketch · 12 steps…", counting this card's
+    /// steps in that app. Nil when the running step isn't computer use's.
+    static func usingApp(_ tools: [ToolItem], running: ToolItem) -> String? {
+        guard running.tool.hasPrefix("computer_"), let app = running.args["app"]?.stringValue, !app.isEmpty else { return nil }
+        let steps = tools.filter { $0.tool.hasPrefix("computer_") && $0.args["app"]?.stringValue == app }.count
+        let verb = tools.contains { $0.args["app"]?.stringValue == app && $0.tool.hasPrefix("computer_") && !computerReads.contains($0.tool) } ? "Using" : "Looking at"
+        return steps > 1 ? "\(verb) \(app) · \(steps) steps…" : "\(verb) \(app)…"
+    }
+
+    /// One step of computer use as a sentence: "Pressed b4", "Set n3 to “Header / Dark”", "Chose File › Export".
+    static func computerStep(_ t: ToolItem) -> (String, String) {
+        let running = t.status == .running
+        let failed = t.status == .error
+        let a = t.args
+        let app = a["app"]?.stringValue ?? ""
+        func quoted(_ key: String) -> String {
+            guard let v = a[key] else { return "" }
+            let text: String
+            switch v {
+            case .string(let s): text = s
+            case .number(let n): text = n == n.rounded() ? String(Int(n)) : String(n)
+            case .bool(let b): text = b ? "on" : "off"
+            default: text = ""
+            }
+            let short = text.count > 60 ? String(text.prefix(59)) + "…" : text
+            return "“\(short)”"
+        }
+        switch t.tool {
+        case "computer_apps": return (running ? "Listing apps" : "Listed apps", "")
+        case "computer_see": return (running ? "Looking at" : failed ? "Couldn't see" : "Looked at", app)
+        case "computer_find": return (running ? "Finding" : "Found", [quoted("text"), app.isEmpty ? "" : "in \(app)"].filter { !$0.isEmpty }.joined(separator: " "))
+        case "computer_wait": return (running ? "Waiting for" : "Waited for", [quoted("for"), app.isEmpty ? "" : "in \(app)"].filter { !$0.isEmpty }.joined(separator: " "))
+        case "computer_press": return (running ? "Pressing" : failed ? "Couldn't press" : "Pressed", a["ref"]?.stringValue ?? "")
+        case "computer_set": return (running ? "Setting" : failed ? "Couldn't set" : "Set", "\(a["ref"]?.stringValue ?? "") to \(quoted("value"))")
+        case "computer_menu": return (running ? "Choosing" : failed ? "Couldn't choose" : "Chose", a["path"]?.arrayValue?.compactMap(\.stringValue).joined(separator: " › ") ?? "")
+        case "computer_type": return (running ? "Typing" : failed ? "Couldn't type" : "Typed", quoted("text"))
+        case "computer_key": return (running ? "Pressing" : failed ? "Couldn't press" : "Pressed", a["keys"]?.stringValue ?? "")
+        case "computer_scroll": return (running ? "Scrolling" : "Scrolled", app)
+        case "computer_click": return (running ? "Clicking" : failed ? "Couldn't click" : "Clicked", app)
+        case "computer_drag": return (running ? "Dragging" : failed ? "Couldn't drag" : "Dragged", app)
+        case "computer_open": return (running ? "Opening" : failed ? "Couldn't open" : "Opened", app)
+        default: return (running ? "Using" : "Used", app)
+        }
+    }
+
     static func toolTitle(_ t: ToolItem) -> (String, String) {
         if t.status == .pendingApproval || t.status == .denied {
             // Approval rows still identify the actual command, not just a model-written description.
@@ -989,6 +1048,8 @@ nonisolated struct ItemRenderer: Sendable {
             return (activityLabel(t) ?? (running ? "Running a script" : failed ? "Script failed" : t.status == .interrupted ? "Script stopped" : "Ran a script"), "")
         case "tool_search":
             return (running ? "Finding tools" : "Found tools", t.args["query"]?.stringValue ?? "")
+        case let name where name.hasPrefix("computer_"):
+            return computerStep(t)
         case let name where name.hasPrefix("mcp__"):
             let parts = name.components(separatedBy: "__")
             let server = parts.count > 1 ? readableToolName(parts[1]) : "Connected app"
