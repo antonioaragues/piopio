@@ -322,6 +322,20 @@ runner is described in [ci.md](ci.md).
 
 - **Cloud agents:** Settings › This Mac & cloud, with one Cloudflare API token made from the "Edit Cloudflare
   Workers" template. Piopio deploys its own Worker. See [spec 30](spec/30-cloud-target.md).
+- **Your own server** (Piopio Server, [spec 33](spec/33-piopio-server.md)): the engine on a machine you rent or
+  have. Build the image with `scripts/server-image.sh [version]` (Docker with buildx; both architectures from one
+  bundle), then on the machine:
+
+  ```bash
+  docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=<its address> piopio-server
+  ```
+
+  `docker logs piopio` shows the pairing code and the certificate's fingerprint; `docker exec piopio piopio-server
+  pair` makes a new code. On the Mac: Settings › Cloud › Connect… › Your own server, with the address and the code.
+  The Mac pins the server's own certificate when it pairs; `PIOPIO_TLS_CERT` and `PIOPIO_TLS_KEY` give it yours
+  instead, and `PIOPIO_SERVER_HTTP=1` serves plain HTTP behind a proxy that does TLS. Without Docker:
+  `node <bundle>/server.js` (`PIOPIO_HOME` is its data folder). macOS's own `curl` (LibreSSL) can't talk TLS 1.3
+  to it; use `curl --tls-max 1.2 -k https://<address>/v1/health`.
 - **Telegram:** make a bot with @BotFather (`/newbot`) and paste its token in the agent's chat. Piopio connects
   it and answers with a pairing link.
 

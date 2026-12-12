@@ -366,11 +366,11 @@ private struct CloudCard: View {
         VStack(alignment: .leading, spacing: 8) {
             ListCard {
                 HStack(spacing: 12) {
-                    Image(systemName: "cloud.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg2)
+                    Image(systemName: cloud?.kind == .server ? "server.rack" : "cloud.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg2)
                         .frame(width: 34, height: 34).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
-                            Text("Cloudflare").font(.system(size: 13.5, weight: .semibold))
+                            Text(cloud?.kind == .server ? "Your own server" : "Cloudflare").font(.system(size: 13.5, weight: .semibold))
                             if cloud?.connected == true {
                                 if cloud?.reachable == true { StatusText(color: .dsFg3, text: "Connected").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                                 else { StatusText(color: .dsFg, text: "Can't reach it").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg) }
@@ -385,6 +385,10 @@ private struct CloudCard: View {
                         if cloud?.managed == true {
                             Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                                 .help("Upload this version of Piopio's Worker and your current OpenRouter key. Agents up there stay as they are.")
+                        } else if cloud?.kind == .server {
+                            // A server: Update gives it this Mac's current model key (its engine follows its image).
+                            Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
+                                .help("Give your server this Mac's current OpenRouter key. Agents there stay as they are.")
                         } else {
                             Button("Set Up Again…") { connecting = true }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                                 .help("Connect with a Cloudflare token, so Piopio can update it and its model key. On the same account, agents up there stay.")
@@ -411,6 +415,11 @@ private struct CloudCard: View {
                             }
                         }
                         if let e = cloud.error { Text(e).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+                        // Its own certificate, pinned when it paired: what to compare with the one it prints.
+                        if let fingerprint = cloud.fingerprint {
+                            Text("Certificate \(fingerprint.prefix(23))…").font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg3).textSelection(.enabled)
+                                .help("This Mac trusts only this certificate for your server: \(fingerprint)")
+                        }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -423,7 +432,7 @@ private struct CloudCard: View {
     }
 
     private func line(_ cloud: CloudStatus?) -> String {
-        guard let cloud, cloud.connected, let url = cloud.url else { return "Agents that keep going with your Mac off, in your own Cloudflare account" }
+        guard let cloud, cloud.connected, let url = cloud.url else { return "Agents that keep going with your Mac off, in your own Cloudflare account or on a machine you choose" }
         let host = URL(string: url)?.host ?? url
         return [host, cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
@@ -456,8 +465,14 @@ private struct CloudCard: View {
 /// deploys its Worker to that account, makes the owner token itself and gives it your OpenRouter key. A Worker you
 /// deployed by hand still connects by address and owner token, under Advanced.
 private struct CloudConnectSheet: View {
+    /// Where your cloud is (docs/spec/33 §9): Cloudflare runs it for you; your own server is a machine you choose.
+    enum Place: Hashable { case cloudflare, server }
+
     let engine: EngineController
     let done: () -> Void
+    @State private var place: Place = .cloudflare
+    @State private var serverAddress = ""
+    @State private var pairingCode = ""
     @State private var apiToken = ""
     @State private var accounts: [CloudSetupResult.Account]?
     @State private var account: String?
@@ -470,21 +485,38 @@ private struct CloudConnectSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Connect your cloud").font(.system(size: 15, weight: .semibold))
-            VStack(alignment: .leading, spacing: 6) {
-                point("checkmark.circle", "Agents you put there answer and run their automations with your Mac off.")
-                point("tray.full", "It runs in your own Cloudflare account. Their conversations and memory are kept there.")
-                point("key", "Cloud agents use your OpenRouter key, which Piopio gives your cloud.")
-                point("creditcard", "The free plan is enough to try. For daily use, Workers Paid is $5 a month.")
+            Picker("Where", selection: $place) {
+                Text("Cloudflare").tag(Place.cloudflare)
+                Text("Your own server").tag(Place.server)
             }
-            if advanced { byHand } else { withToken }
+            .pickerStyle(.segmented).labelsHidden().onChange(of: place) { _, _ in error = nil }
+            if place == .server {
+                VStack(alignment: .leading, spacing: 6) {
+                    point("checkmark.circle", "Agents you put there answer and run their automations with your Mac off.")
+                    point("externaldrive", "It runs on a machine you rent or have: a small VPS, a home server, a Mac mini. Their conversations and memory are kept there.")
+                    point("key", "It uses your OpenRouter key, which Piopio gives it when it pairs.")
+                }
+                ownServer
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    point("checkmark.circle", "Agents you put there answer and run their automations with your Mac off.")
+                    point("tray.full", "It runs in your own Cloudflare account. Their conversations and memory are kept there.")
+                    point("key", "Cloud agents use your OpenRouter key, which Piopio gives your cloud.")
+                    point("creditcard", "The free plan is enough to try. For daily use, Workers Paid is $5 a month.")
+                }
+                if advanced { byHand } else { withToken }
+            }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
             HStack {
-                Button(advanced ? "Use a Cloudflare token instead" : "Advanced: a Worker you deployed") { advanced.toggle(); error = nil }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                if place == .cloudflare {
+                    Button(advanced ? "Use a Cloudflare token instead" : "Advanced: a Worker you deployed") { advanced.toggle(); error = nil }
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                }
                 Spacer()
                 if busy {
                     ProgressView().controlSize(.small)
-                    if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                    if place == .server { Text("Pairing…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                    else if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 }
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
                 Button("Connect", action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
@@ -527,6 +559,37 @@ private struct CloudConnectSheet: View {
         }
     }
 
+    /// The one command that starts a server (docs/spec/33 §4, path C), then its address and the code it printed.
+    private static let runCommand = "docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=<its address> piopio-server"
+
+    private var ownServer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("1").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("On the server, start Piopio with this command. It prints a pairing code (`docker logs piopio`).").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        Text(Self.runCommand).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).lineLimit(3)
+                            .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        Button("Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(Self.runCommand, forType: .string)
+                        }
+                        .buttonStyle(PillStyle(compact: true))
+                    }
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Its address and the code. The code works once, for 15 minutes; `piopio-server pair` makes a new one.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    TextField("Address, like 203.0.113.7 or piopio.example.com", text: $serverAddress).textFieldStyle(.roundedBorder)
+                    TextField("Pairing code, like K7QF-2MXP", text: $pairingCode).textFieldStyle(.roundedBorder)
+                }
+            }
+        }
+    }
+
     private var byHand: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("The address and owner token of a Worker you deployed yourself (packages/cloud, node scripts/deploy.ts). Piopio can't update this one for you.")
@@ -537,6 +600,7 @@ private struct CloudConnectSheet: View {
     }
 
     private var ready: Bool {
+        if place == .server { return !serverAddress.trimmingCharacters(in: .whitespaces).isEmpty && !pairingCode.trimmingCharacters(in: .whitespaces).isEmpty }
         if advanced { return !url.trimmingCharacters(in: .whitespaces).isEmpty && !ownerToken.trimmingCharacters(in: .whitespaces).isEmpty }
         return !apiToken.trimmingCharacters(in: .whitespaces).isEmpty && (accounts == nil || account != nil)
     }
@@ -554,7 +618,10 @@ private struct CloudConnectSheet: View {
         Task {
             defer { busy = false }
             do {
-                if advanced {
+                if place == .server {
+                    try await engine.pairServer(url: serverAddress, code: pairingCode)
+                    done()
+                } else if advanced {
                     try await engine.connectCloud(url: url, token: ownerToken)
                     done()
                 } else if let several = try await engine.setupCloud(apiToken: apiToken, accountId: account) {

@@ -1,6 +1,7 @@
 # 33 · Piopio Server: your cloud on a machine you choose
 
-Status: draft 2026-11-21; **decided by the user the same day (§11, PS1–PS8, every recommendation accepted)**; not built.
+Status: draft 2026-11-21; **decided by the user the same day (§11, PS1–PS8, every recommendation accepted)**; **PS0
+built 2026-12-13 (§13)**, checked end to end with two real engines, not yet in a container (no Docker on the build Mac).
 It adds a second kind of cloud to 30 (the cloud target): besides your Cloudflare Worker, **a Piopio Server**, the
 engine running headless on a machine you rent or already have. The user's requirement for it, in their words: its
 deployment must be **very** simple. §4 weighs the options against that.
@@ -226,3 +227,56 @@ The user accepted every recommendation as written.
   `agents/websockets`) and how cleanly it splits into host and adapter.
 - Live View for the server's Chromium (a stream to the app's pane and the phone), which Browser Run gives the
   Worker for free.
+
+## 13. PS0 as built (2026-12-13)
+
+A Mac pairs with a server by its address and a code, moves an agent up, talks to it and brings it back.
+`packages/engine/test/server.test.ts` runs both engines for real (the faux model), the server behind its TLS front
+door with its own certificate.
+
+**Decided while building: the server is the engine, not a port of the Worker's object.** 33 §8 planned one agent host
+with a Durable Object adapter and a Node adapter. The engine already runs agents on Node with everything the Worker
+lacks (connectors, the browser, local MCP), so a server answers the Worker's agent methods with the engine's own
+agents, and what both clouds share went to `@piopio/runtime` instead: the agent core, the conversation view, the
+memory methods, the input builder and self-changes (30 §13's gaps, closed the day before). §8's adapter split is not
+needed.
+
+**What runs**
+- **`piopio-server`** (`packages/engine/src/host/main.ts`, `server.js` in the bundle): the engine with `host` set.
+  Its data folder is `PIOPIO_HOME` (`/data` in the image). The first start prints a pairing code and the
+  certificate's fingerprint; `piopio-server pair` makes a new code (pairing again replaces the Mac's token).
+- **The front door** (`host/front-door.ts`): the Worker's routes on HTTPS (`ws` for the sockets). `/v1/health` and
+  `POST /v1/pair` are open; `/v1/agents` and `/v1/ws` need the owner's token at the upgrade, and `engine.hello` checks
+  it again. Ten bad tokens or codes from one address in ten minutes lock it out for fifteen. A socket's connection is
+  the engine's own protocol connection, but nothing it offers is taken up: a Mac never answers for secrets, app tools
+  or consent on its server.
+- **Pairing** (`host/server-state.ts`): an eight-character code, once, for fifteen minutes, traded for a new owner
+  token kept in `server.json` (mode 600).
+- **TLS** (`host/tls.ts`): its own certificate, made with openssl at first start (EC P-256, ten years, the
+  `PIOPIO_PUBLIC_HOST` in it). The Mac pins it at pairing (`host/pinned.ts`: the certificate is the only one trusted,
+  its fingerprint checked in place of the host name), and Settings shows its fingerprint to compare with the one the
+  server printed. Your own certificate (`PIOPIO_TLS_CERT`, `PIOPIO_TLS_KEY`) is used as any https site, with no pin.
+  `PIOPIO_SERVER_HTTP=1` is plain HTTP for a proxy that does TLS.
+- **Secrets** (`host/secret-store.ts`): one AES-256-GCM file with its key beside it, both mode 600, registered as the
+  engine's only secret source. The Mac gives it its OpenRouter key at pairing and on Update (`server.secrets`, which
+  takes model providers' keys only).
+- **Hosting** (`sessions/hosted.ts`): `agents.deploy`, `export`, `retire`, `definition` and `status`, as the Worker
+  answers them. `moveUp` and `moveDown` on the Mac were split into `packAgent` and `unpackAgent`, and a server uses
+  the same two from the other side: an agent arriving there is unpacked as one coming back to the Mac is (its
+  schedules and reminders become automations, its memory and bot are kept), and one leaving is packed as one going up
+  is. Its definition revision and its own changes work as on the Worker. A memory view's `cloud` provider is the
+  server's built-in one.
+- **On the Mac:** Settings › Cloud › Connect… has Cloudflare and Your own server; the server side shows the one
+  command, then takes the address and the code (`cloud.pair`). The card says "Your own server", shows the pinned
+  certificate, and Update gives the server the current model key.
+- **The image** (`packages/engine/server/Dockerfile`, `scripts/server-image.sh`): Node 22 on Debian slim, with git,
+  Python, openssl and tini, running as a non-root user, from the engine's bundle (JavaScript and WASM, so one bundle
+  serves amd64 and arm64). **Not built yet:** this Mac has no Docker. `node <bundle>/server.js` was run and answered.
+
+**Not in PS0 yet**
+- Update (33 §6.3): the server's engine follows its image for now; downloading the release's engine and restarting
+  itself waits for releases that carry a server bundle.
+- Back up from the Mac (§6.4); Remove (only for Rent one, PS1).
+- Telegram by polling works as on the Mac (the engine's own), but no test runs a bot on a server yet.
+- Agents only: chats and Build on the server are PS3, and `engine.hello` says so (`runtimes: ["agent"]`).
+- Let's Encrypt for the IP address (§5, PS1's Rent one sets it up).

@@ -53,6 +53,21 @@ export interface AgentsHost {
 	cloud(): Sessions["cloud"];
 }
 
+/** An agent packed to go elsewhere (`packAgent`): what `agents.deploy` sends, with what stays behind. */
+export type AgentPack = {
+	definition: AgentDefinition;
+	instructions: string;
+	memory: CloudMemory[];
+	reminders: { id: string; prompt: string; at: number; tz?: string; deliverTo?: string; createdAt: string; by: string }[];
+	telegram?: { token: string };
+	/** Automations that can't go (they watch something here, or are off): kept to come back with it. */
+	parked: Automation[];
+	/** What it says about moving, in lines. */
+	lines: string[];
+	/** Its automations here, by id (removed once the pack arrived). */
+	automations: string[];
+};
+
 export class Agents {
 	/** Each agent's last valid definition, as the runtime uses it. */
 	private readonly definitions = new Map<string, { definition: AgentDefinition; instructions: string }>();
@@ -175,6 +190,8 @@ export class Agents {
 		entry.title = def.name;
 		this.setAgentInfo(entry, def);
 		entry.updatedAt = new Date().toISOString();
+		// Hosted for a Mac (a Piopio Server): a change that isn't the Mac's is the agent's own, which the Mac reads in.
+		if (entry.hosted && !this.macEditing.has(ref.id)) entry.hosted = { ...entry.hosted, revision: entry.hosted.revision + 1, changedBy: "cloud", message: message?.trim() || "Edit the definition" };
 		this.host.save();
 		this.host.changed(entry);
 		if (this.host.isOpen(ref.id)) await (await this.host.agent(ref)).reconfigure();
@@ -342,7 +359,7 @@ export class Agents {
 		if (status.inbox > 0) {
 			const inbox = await cloud.call(id, "inbox.list", {}).catch(() => undefined);
 			const seen = this.cloudApprovals.get(id) ?? new Set<string>();
-			for (const item of inbox?.items ?? []) {
+			for (const item of (inbox?.items ?? []).filter((i) => i.agent.id === id)) {
 				const a = item.approval;
 				if (!a || a.status !== "pending" || seen.has(a.approvalId)) continue;
 				seen.add(a.approvalId);
@@ -430,6 +447,98 @@ export class Agents {
 		return this.moveDown(entry, cloud);
 	}
 
+	/**
+	 * Everything an agent is, to send it elsewhere (your cloud, or from a server back to the Mac), read only: its
+	 * definition with its automations at a time as schedules, its one-off reminders, its memory from the built-in
+	 * provider, its Telegram bot's token. Automations that watch something here (a folder, your email, a URL) or are
+	 * off can't go: they're `parked`, kept to come back with it.
+	 */
+	async packAgent(id: string): Promise<AgentPack> {
+		const entry = this.host.entry({ kind: "agent", id });
+		const { definition, instructions } = this.agentDefinition(id);
+		const def = structuredClone(definition);
+		const lines: string[] = [];
+		const mine = this.host.automations()?.list().filter((a) => a.runsAs === id) ?? [];
+		const schedules: NonNullable<AgentDefinition["schedules"]> = [];
+		const reminders: AgentPack["reminders"] = [];
+		const parked: Automation[] = [];
+		for (const a of mine) {
+			if (a.on === "time" && a.enabled && a.cron) schedules.push({ id: a.id.toLowerCase().replace(/[^a-z0-9_-]/g, "") || "schedule", cron: a.cron, ...(a.tz ? { tz: a.tz } : {}), prompt: a.prompt, ...(a.deliverTo ? { deliverTo: a.deliverTo } : {}) });
+			else if (a.on === "time" && a.enabled && a.at !== undefined) reminders.push({ id: a.id, prompt: a.prompt, at: a.at, ...(a.tz ? { tz: a.tz } : {}), ...(a.deliverTo ? { deliverTo: a.deliverTo } : {}), createdAt: a.createdAt, by: a.by === "you" ? "owner" : a.by });
+			else {
+				parked.push(a);
+				lines.push(a.on === "time" ? `“${a.name}” is off, so it stays on this Mac.` : `“${a.name}” watches ${a.on === "folder" ? "a folder" : a.on === "email" ? "your email" : "a URL"} on this Mac, so it stays here, off, until ${entry.title} comes back.`);
+			}
+		}
+		def.schedules = schedules;
+		if (schedules.length || reminders.length) lines.push(`Automations: ${schedules.length + reminders.length} now run in the cloud.`);
+
+		// Memory, from the built-in provider (the others aren't reachable from elsewhere yet).
+		const provider = def.memory?.provider ?? "builtin";
+		const memory: CloudMemory[] = [];
+		const prefix = `${id}/`;
+		const builtin = this.services.memory.builtin;
+		if (provider === "builtin") {
+			for (const { bank } of builtin.banks().filter((b) => b.bank.startsWith(prefix))) {
+				let cursor: string | undefined;
+				do {
+					const page = await builtin.list(bank, { limit: 200, ...(cursor ? { cursor } : {}) });
+					for (const r of page.records) if (!r.endedAt) memory.push({ partition: bank.slice(prefix.length), text: r.text, kind: r.kind, createdBy: r.createdBy, at: r.at, ...(r.tags?.length ? { tags: r.tags } : {}), ...(r.pinned ? { pinned: true } : {}) });
+					cursor = page.cursor;
+				} while (cursor);
+			}
+		} else lines.push(`Its memory is in ${provider}, which the cloud can't reach yet: there it starts with none.`);
+
+		const bot = def.channels?.telegram?.bot;
+		const token = bot?.startsWith("secret:") ? await this.host.secrets()?.get(bot.slice("secret:".length), `Telegram for ${entry.title}`) : undefined;
+		return { definition: def, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}), parked, lines, automations: mine.map((a) => a.id) };
+	}
+
+	/** After a pack went elsewhere: its automations and memory leave this engine. */
+	clearPacked(id: string, pack: AgentPack): void {
+		for (const a of pack.automations) this.host.automations()?.remove(a);
+		const builtin = this.services.memory.builtin;
+		if ((pack.definition.memory?.provider ?? "builtin") === "builtin") for (const { bank } of builtin.banks().filter((b) => b.bank.startsWith(`${id}/`))) builtin.wipe(bank);
+	}
+
+	/**
+	 * An agent that arrives (back from your cloud, or on a server from the Mac): its definition saved in its folder
+	 * without schedules, which become automations here with its reminders (27's migration) and any `parked` ones; its
+	 * memory kept; its Telegram bot's token in this engine's secrets. The catalog entry must exist.
+	 */
+	async unpackAgent(id: string, pack: { definition: unknown; instructions: string; memory?: CloudMemory[]; reminders?: unknown[]; telegram?: { token: string } }, message: string, parked: Automation[] = []): Promise<{ definition: AgentDefinition; lines: string[] }> {
+		const entry = this.host.entry({ kind: "agent", id });
+		const arrived = pack.definition as AgentDefinition;
+		const lines: string[] = [];
+		const { fromAgent } = await import("../automations/migrate.js");
+		const migrated = fromAgent({ id, name: arrived.name, definition: arrived }, { reminders: (pack.reminders ?? []) as never[], watches: [], runs: [] }, Date.now());
+		const next = structuredClone(arrived);
+		delete next.schedules;
+		delete next.heartbeat;
+		delete next.triggers;
+		const secrets = this.host.secrets();
+		if (pack.telegram && secrets) {
+			const name = TelegramSecrets.secretName(id);
+			await secrets.set(name, pack.telegram.token);
+			next.channels = { ...next.channels, telegram: { bot: `secret:${name}` } };
+		}
+		await this.services.files.save(entry.agentFolder!, { definition: next, instructions: pack.instructions }, message);
+		this.definitions.set(id, { definition: next, instructions: pack.instructions });
+
+		const memory = pack.memory ?? [];
+		if ((next.memory?.provider ?? "builtin") === "builtin") {
+			const builtin = this.services.memory.builtin;
+			for (const r of memory) await builtin.retain(`${id}/${r.partition}`, { content: r.text, kind: r.kind as never, createdBy: r.createdBy, at: r.at, ...(r.tags ? { tags: r.tags } : {}), ...(r.pinned ? { pinned: true } : {}) });
+			if (memory.length) lines.push(`Memory: ${memory.length} ${memory.length === 1 ? "record" : "records"}.`);
+		}
+		const automations = this.host.automations();
+		if (automations && (migrated.automations.length || parked.length)) {
+			automations.adopt([...migrated.automations, ...parked], []);
+			lines.push(`Automations: ${migrated.automations.length + parked.length} run on this Mac again.`);
+		}
+		return { definition: next, lines };
+	}
+
 	private async moveUp(entry: CatalogEntry, cloud: CloudLink): Promise<string[]> {
 		const id = entry.ref.id;
 		const ref: ContainerRef = { kind: "agent", id };
@@ -451,48 +560,18 @@ export class Agents {
 			lines.push(`Its model (${model.modelId}) needs this Mac, so in the cloud it uses ${modelId}. Change it in its definition.`);
 		}
 
-		// Automations at a time go up as its schedules and reminders; the ones that watch something here stay, off.
-		const mine = this.host.automations()?.list().filter((a) => a.runsAs === id) ?? [];
-		const schedules: NonNullable<AgentDefinition["schedules"]> = [];
-		const reminders: { id: string; prompt: string; at: number; tz?: string; deliverTo?: string; createdAt: string; by: string }[] = [];
-		const parked: Automation[] = [];
-		for (const a of mine) {
-			if (a.on === "time" && a.enabled && a.cron) schedules.push({ id: a.id.toLowerCase().replace(/[^a-z0-9_-]/g, "") || "schedule", cron: a.cron, ...(a.tz ? { tz: a.tz } : {}), prompt: a.prompt, ...(a.deliverTo ? { deliverTo: a.deliverTo } : {}) });
-			else if (a.on === "time" && a.enabled && a.at !== undefined) reminders.push({ id: a.id, prompt: a.prompt, at: a.at, ...(a.tz ? { tz: a.tz } : {}), ...(a.deliverTo ? { deliverTo: a.deliverTo } : {}), createdAt: a.createdAt, by: a.by === "you" ? "owner" : a.by });
-			else {
-				parked.push(a);
-				lines.push(a.on === "time" ? `“${a.name}” is off, so it stays on this Mac.` : `“${a.name}” watches ${a.on === "folder" ? "a folder" : a.on === "email" ? "your email" : "a URL"} on this Mac, so it stays here, off, until ${entry.title} comes back.`);
-			}
-		}
-		def.schedules = schedules;
-		if (schedules.length || reminders.length) lines.push(`Automations: ${schedules.length + reminders.length} now run in the cloud.`);
+		// Its automations at a time, memory and Telegram bot go with it; what watches something here stays, off.
+		const pack = await this.packAgent(id);
+		pack.definition.models.default = def.models.default;
+		lines.push(...pack.lines);
+		const { memory, reminders, parked } = pack;
+		const token = pack.telegram?.token;
 
-		// Memory, from the built-in provider (the others aren't reachable from the cloud yet).
-		const provider = def.memory?.provider ?? "builtin";
-		const memory: CloudMemory[] = [];
-		const prefix = `${id}/`;
-		const builtin = this.services.memory.builtin;
-		if (provider === "builtin") {
-			for (const { bank } of builtin.banks().filter((b) => b.bank.startsWith(prefix))) {
-				let cursor: string | undefined;
-				do {
-					const page = await builtin.list(bank, { limit: 200, ...(cursor ? { cursor } : {}) });
-					for (const r of page.records) if (!r.endedAt) memory.push({ partition: bank.slice(prefix.length), text: r.text, kind: r.kind, createdBy: r.createdBy, at: r.at, ...(r.tags?.length ? { tags: r.tags } : {}), ...(r.pinned ? { pinned: true } : {}) });
-					cursor = page.cursor;
-				} while (cursor);
-			}
-		} else lines.push(`Its memory is in ${provider}, which the cloud can't reach yet: there it starts with none.`);
-
-		// Telegram: the cloud reads the bot by webhook; this Mac stops polling it.
-		const bot = def.channels?.telegram?.bot;
-		const token = bot?.startsWith("secret:") ? await this.host.secrets()?.get(bot.slice("secret:".length), `Telegram for ${entry.title}`) : undefined;
-
-		const deployed = await cloud.call(id, "agents.deploy", { ref, definition: def, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}) });
+		const deployed = await cloud.call(id, "agents.deploy", { ref, definition: pack.definition, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}) });
 		lines.push(...deployed.lines.filter((l) => !l.startsWith("Reminders:")));
 
 		// Up there now: nothing of it runs here.
-		for (const a of mine) this.host.automations()!.remove(a.id);
-		if (provider === "builtin") for (const { bank } of builtin.banks().filter((b) => b.bank.startsWith(prefix))) builtin.wipe(bank);
+		this.clearPacked(id, pack);
 		this.host.forgetOpen(id);
 		await local.close();
 		if (def.models.default !== definition.models.default) {
@@ -513,7 +592,6 @@ export class Agents {
 		const id = entry.ref.id;
 		const ref: ContainerRef = { kind: "agent", id };
 		const exported = await cloud.call(id, "agents.export", { ref });
-		const cloudDef = exported.definition as AgentDefinition;
 		const lines: string[] = [];
 
 		// Its conversations up there are kept as text in its folder (the Mac shows the ones from before it went up).
@@ -531,33 +609,11 @@ export class Agents {
 		}
 		if (kept.length) lines.push(`Its conversations in the cloud (with ${kept.join(", ")}) are saved as text in its folder, under cloud-conversations.`);
 
-		// The definition as the cloud had it; its schedules and reminders become automations here again.
-		const { fromAgent } = await import("../automations/migrate.js");
-		const migrated = fromAgent({ id, name: cloudDef.name, definition: cloudDef }, { reminders: exported.reminders as never[], watches: [], runs: [] }, Date.now());
-		const next = structuredClone(cloudDef);
-		delete next.schedules;
-		delete next.heartbeat;
-		delete next.triggers;
-		const secrets = this.host.secrets();
-		if (exported.telegram && secrets) {
-			const name = TelegramSecrets.secretName(id);
-			await secrets.set(name, exported.telegram.token);
-			next.channels = { ...next.channels, telegram: { bot: `secret:${name}` } };
-		}
-		await this.services.files.save(entry.agentFolder!, { definition: next, instructions: exported.instructions }, "Moved back from the cloud");
-		this.definitions.set(id, { definition: next, instructions: exported.instructions });
-
-		const builtin = this.services.memory.builtin;
-		if ((next.memory?.provider ?? "builtin") === "builtin") {
-			for (const r of exported.memory) await builtin.retain(`${id}/${r.partition}`, { content: r.text, kind: r.kind as never, createdBy: r.createdBy, at: r.at, ...(r.tags ? { tags: r.tags } : {}), ...(r.pinned ? { pinned: true } : {}) });
-			if (exported.memory.length) lines.push(`Memory: ${exported.memory.length} ${exported.memory.length === 1 ? "record" : "records"}.`);
-		}
-		const parked = entry.cloud?.parked ?? [];
-		const automations = this.host.automations();
-		if (automations && (migrated.automations.length || parked.length)) {
-			automations.adopt([...migrated.automations, ...parked], []);
-			lines.push(`Automations: ${migrated.automations.length + parked.length} run on this Mac again.`);
-		}
+		// The definition as the cloud had it; its schedules and reminders become automations here again, with the ones
+		// parked here while it was up there.
+		const unpacked = await this.unpackAgent(id, exported, "Moved back from the cloud", entry.cloud?.parked ?? []);
+		lines.push(...unpacked.lines);
+		const next = unpacked.definition;
 
 		await cloud.call(id, "agents.retire", { ref });
 		this.cloudApprovals.delete(id);
@@ -764,7 +820,8 @@ export class Agents {
 		// Agents in your cloud keep their own Inbox (docs/spec/30 K1); one that can't be reached right now shows none.
 		for (const entry of [...this.host.all()].filter((e) => e.ref.kind === "agent" && e.cloud)) {
 			const theirs = await this.host.cloud()?.call(entry.ref.id, "inbox.list", {}).catch(() => undefined);
-			if (theirs) items.push(...theirs.items.map((i) => ({ ...i, agent: entry.ref, agentName: entry.title })));
+			// A server answers for all the agents it hosts; a Worker's object only for its own.
+			if (theirs) items.push(...theirs.items.filter((i) => i.agent.id === entry.ref.id).map((i) => ({ ...i, agent: entry.ref, agentName: entry.title })));
 		}
 		items.sort((a, b) => b.at.localeCompare(a.at));
 		return { count: this.inboxCount(), items };
@@ -853,6 +910,80 @@ export class Agents {
 		} catch {
 			return { default: "", utility: "off" };
 		}
+	}
+
+	// ── Hosting, on a Piopio Server (sessions/hosted.ts) ──
+
+	/** Agents being changed by the Mac's deploy right now (a save in their name isn't the agent's own change). */
+	private readonly macEditing = new Set<string>();
+
+	/** Runs `change` as the Mac's edit of a hosted agent. */
+	async asMac<T>(id: string, change: () => Promise<T>): Promise<T> {
+		this.macEditing.add(id);
+		try {
+			return await change();
+		} finally {
+			this.macEditing.delete(id);
+		}
+	}
+
+	/** A catalog entry and folder for an agent made elsewhere (it keeps its id), before it's unpacked here. */
+	async adoptAgent(id: string, definition: AgentDefinition, instructions: string): Promise<void> {
+		if (this.host.has(id)) return;
+		const folder = this.services.files.folderFor(definition.slug || "agent");
+		const made = { definition: { ...structuredClone(definition), slug: basename(folder) }, instructions };
+		delete made.definition.schedules;
+		await this.services.files.create(folder, made);
+		this.definitions.set(id, made);
+		const now = new Date().toISOString();
+		const entry: CatalogEntry = { ref: { kind: "agent", id }, title: definition.name, createdAt: now, updatedAt: now, file: join(this.host.home(), "agents", `${id}.sqlite`), agentFolder: folder };
+		mkdirSync(dirname(entry.file!), { recursive: true });
+		this.setAgentInfo(entry, made.definition);
+		this.host.set(id, entry);
+		this.host.save();
+		this.host.changed(entry);
+	}
+
+	/** An agent's catalog entry, if there is one. */
+	entryOf(id: string): CatalogEntry | undefined {
+		const entry = this.host.get(id);
+		return entry?.ref.kind === "agent" ? entry : undefined;
+	}
+
+	/** Every agent's catalog entry. */
+	entries(): CatalogEntry[] {
+		return [...this.host.all()].filter((e) => e.ref.kind === "agent");
+	}
+
+	/** The entry changed out of band (hosting): saved and told to clients. */
+	touched(entry: CatalogEntry): void {
+		entry.updatedAt = new Date().toISOString();
+		this.host.save();
+		this.host.changed(entry);
+	}
+
+	/** Opens the agent (its automations, reminders and bot start). */
+	async open(id: string): Promise<void> {
+		await this.host.agent({ kind: "agent", id });
+		await this.host.telegram()?.sync();
+	}
+
+	/** Its Telegram bot stops here and its token goes from this engine's secrets. */
+	async forgetBot(id: string): Promise<void> {
+		const bot = this.definitions.get(id)?.definition.channels?.telegram?.bot;
+		if (bot?.startsWith("secret:")) await this.host.secrets()?.delete(bot.slice("secret:".length)).catch(() => undefined);
+	}
+
+	log(line: string): void {
+		this.host.log(line);
+	}
+
+	/** Paused, spend, the Inbox and what fires next, read from the running agent (opened if it isn't). */
+	async liveStatus(id: string): Promise<Omit<Result<"agents.status">, "definitionRevision">> {
+		const runtime = await this.host.agent({ kind: "agent", id });
+		const safety = await runtime.core.safety.status();
+		const next = (await runtime.runs()).upcoming.map((u) => u.next).filter((n): n is number => typeof n === "number").sort((a, b) => a - b)[0];
+		return { ...safety, ...(next && !safety.paused ? { nextRun: new Date(next).toISOString() } : {}) };
 	}
 
 	agentDefinition(id: string): { definition: AgentDefinition; instructions: string } {

@@ -9,8 +9,20 @@ import { TEMPLATES } from "@piopio/runtime";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
 
+/** Only a Piopio Server answers what a cloud answers; the Mac calls these on its cloud. */
+function hosting(engine: Engine): Engine["hosted"] {
+	if (!engine.hosting) throw new EngineError("INVALID", "Only your cloud answers this: this engine runs on your Mac.");
+	return engine.hosted;
+}
+
 export function agentsHandlers(engine: Engine): Handlers<"agents"> {
 	return {
+		// A Piopio Server's side of moving agents (docs/spec/33 PS0; sessions/hosted.ts).
+		"agents.deploy": async (params, _call) => hosting(engine).deploy(params as Params<"agents.deploy">),
+		"agents.export": async (params, _call) => hosting(engine).export(params as Params<"agents.export">),
+		"agents.retire": async (params, _call) => hosting(engine).retire(params as Params<"agents.retire">),
+		"agents.definition": async (params, _call) => hosting(engine).definition(params as Params<"agents.definition">),
+		"agents.status": async (params, _call) => hosting(engine).status(params as Params<"agents.status">),
 		"agents.templates": async (_params, _call) => {
 			return { templates: TEMPLATES.map(({ id, name, avatar, description, instructions, definition }) => ({ id, name, avatar, description, instructions, ...(definition.schedules?.[0] ? { schedule: definition.schedules[0].cron } : {}) })) } satisfies Result<"agents.templates">;
 		},

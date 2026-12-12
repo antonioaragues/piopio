@@ -8,13 +8,11 @@ export type Call = { conn: RpcConnection; owned: Set<string> };
 export type Handler<M extends MethodName> = (params: Params<M>, call: Call) => Promise<Result<M>>;
 
 /**
- * Methods only your cloud engine answers (docs/spec/30 K1, packages/cloud): the Mac's engine calls them there, it
- * doesn't serve them. A method the local engine should answer never goes here.
+ * Every method has a handler here. The ones a cloud answers (`agents.deploy`, `export`, `retire`, `definition`,
+ * `status`, `server.secrets`) are answered by an engine running as a Piopio Server (docs/spec/33), and refused by the
+ * Mac's, which calls them on its cloud instead.
  */
-export type CloudOnly = "agents.deploy" | "agents.export" | "agents.status" | "agents.retire" | "agents.definition";
-
-/** The methods this engine answers: all but the cloud's. */
-export type LocalMethod = Exclude<MethodName, CloudOnly>;
+export type LocalMethod = MethodName;
 
 /** The handlers of the methods whose name starts with `prefix.`, every one of them. */
 export type Handlers<Prefix extends string> = { [M in Extract<LocalMethod, `${Prefix}.${string}`>]: Handler<M> };

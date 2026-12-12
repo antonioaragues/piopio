@@ -815,6 +815,10 @@ export const CloudStatus = named("CloudStatus", Type.Object({
 	connectedAt: Type.Optional(Type.String()),
 	/** Piopio deployed it with your Cloudflare token, so it can update it (`cloud.update`). */
 	managed: Type.Optional(Type.Boolean()),
+	/** Which kind of cloud: your Cloudflare Worker, or a Piopio Server (docs/spec/33). Absent: a Worker. */
+	kind: Type.Optional(literals("worker", "server")),
+	/** A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it. */
+	fingerprint: Type.Optional(Type.String()),
 	/** The agents the Worker's registry lists. */
 	agents: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), avatar: Type.Optional(Type.String()), deployedAt: Type.String() })),
 }));
@@ -2714,6 +2718,14 @@ export const methods = {
 		}),
 		result: Type.Object({ deployedAt: Type.String(), lines: Type.Array(Type.String()), revision: Type.Optional(Type.Integer()) }),
 	},
+	/**
+	 * A Piopio Server (docs/spec/33 §6.1): the Mac gives it the keys its agents use (a model provider's), at pairing and on
+	 * Update, so they never drift from the Mac's. Only names it may hold: a model provider's key. A null value removes one.
+	 */
+	"server.secrets": {
+		params: Type.Object({ secrets: Type.Array(Type.Object({ name: Type.String(), value: Type.Union([Type.String(), Type.Null()]) })) }),
+		result: Type.Object({ names: Type.Array(Type.String()) }),
+	},
 	/** The cloud engine: the definition as it is up there, with the change that made it (the agent's own, or the Mac's). */
 	"agents.definition": {
 		params: Type.Object({ ref: ContainerRef }),
@@ -2753,6 +2765,11 @@ export const methods = {
 	"cloud.update": { params: Type.Object({}), result: CloudStatus },
 	/** Connects to a Worker already deployed: its address and owner token (checked before anything is saved). */
 	"cloud.connect": { params: Type.Object({ url: Type.String(), token: Type.String() }), result: CloudStatus },
+	/**
+	 * Pairs with a Piopio Server (docs/spec/33 §4.2): its address and the code it printed. The server gives this Mac its
+	 * owner token for the code (once); a certificate no authority signed is pinned; this Mac's model key goes to it.
+	 */
+	"cloud.pair": { params: Type.Object({ url: Type.String(), code: Type.String() }), result: CloudStatus },
 	/** Forgets the cloud on this Mac. Refused while agents run there (move them back first). */
 	"cloud.disconnect": { params: Type.Object({}), result: Type.Object({}) },
 	/** The agent's memory: its provider and partitions, each a bank (06 §8). */
@@ -2833,6 +2850,7 @@ export const SLOW_METHODS = [
 	"apps.refresh",
 	"automations.run",
 	"cloud.connect",
+	"cloud.pair",
 	"cloud.setup",
 	"cloud.update",
 	"endpoints.check",

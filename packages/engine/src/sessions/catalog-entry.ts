@@ -41,6 +41,11 @@ export type CatalogEntry = SessionSummary & {
 	 * at; a newer one there is a change the agent made itself, read into its folder (`pullCloudDefinition`).
 	 */
 	cloud?: { deployedAt: string; parked?: Automation[]; revision?: number };
+	/**
+	 * On a Piopio Server (docs/spec/33): an agent it hosts for a Mac. `revision` counts its definition's changes, and
+	 * `changedBy` says whose the last one was (the Mac's, or the agent's own here, which the Mac reads in).
+	 */
+	hosted?: { deployedAt: string; revision: number; changedBy: "mac" | "cloud"; message?: string };
 	/** A side conversation (docs/spec/24): its brief while queued, and who drove its last turn (a turn you drove doesn't wake its parent). */
 	sideBrief?: string;
 	sideBy?: "parent" | "you";

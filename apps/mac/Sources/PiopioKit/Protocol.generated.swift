@@ -1582,6 +1582,15 @@ public struct CloudMemory: Codable, Sendable, Hashable {
     public init(partition: String, text: String, kind: String, createdBy: CreatedBy, at: String, tags: [String]? = nil, pinned: Bool? = nil) { self.partition = partition; self.text = text; self.kind = kind; self.createdBy = createdBy; self.at = at; self.tags = tags; self.pinned = pinned }
 }
 
+/// The params of `cloud.pair`.
+/// Pairs with a Piopio Server (docs/spec/33 §4.2): its address and the code it printed. The server gives this Mac its
+/// owner token for the code (once); a certificate no authority signed is pinned; this Mac's model key goes to it.
+public struct CloudPairParams: Codable, Sendable, Hashable {
+    public var url: String
+    public var code: String
+    public init(url: String, code: String) { self.url = url; self.code = code }
+}
+
 /// The params of `cloud.setup`.
 /// Connect with a Cloudflare API token: Piopio deploys its Worker to your account, makes the owner token itself and
 /// gives it your OpenRouter key. With several accounts and no `accountId`, it returns `accounts` to pick from.
@@ -1607,6 +1616,10 @@ public struct CloudSetupResult: Codable, Sendable, Hashable {
 
 /// Your cloud as the Mac sees it (docs/spec/30 K1).
 public struct CloudStatus: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case worker, server
+        public var description: String { rawValue }
+    }
     public struct Agent: Codable, Sendable, Hashable, Identifiable {
         public var id: String
         public var name: String
@@ -1623,9 +1636,13 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     public var connectedAt: String?
     /// Piopio deployed it with your Cloudflare token, so it can update it (`cloud.update`).
     public var managed: Bool?
+    /// Which kind of cloud: your Cloudflare Worker, or a Piopio Server (docs/spec/33). Absent: a Worker.
+    public var kind: Kind?
+    /// A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it.
+    public var fingerprint: String?
     /// The agents the Worker's registry lists.
     public var agents: [Agent]
-    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.agents = agents }
+    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.kind = kind; self.fingerprint = fingerprint; self.agents = agents }
 }
 
 /// The result of `sessions.commands`.
@@ -4674,6 +4691,33 @@ public struct SecretsSetParams: Codable, Sendable, Hashable {
     public init(name: String, value: String) { self.name = name; self.value = value }
 }
 
+/// The params of `server.secrets`.
+/// A Piopio Server (docs/spec/33 §6.1): the Mac gives it the keys its agents use (a model provider's), at pairing and on
+/// Update, so they never drift from the Mac's. Only names it may hold: a model provider's key. A null value removes one.
+public struct ServerSecretsParams: Codable, Sendable, Hashable {
+    public struct Secret: Codable, Sendable, Hashable {
+        public var name: String
+        public var value: String?
+        public init(name: String, value: String?) { self.name = name; self.value = value }
+        private enum CodingKeys: String, CodingKey { case name, value }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.name, forKey: .name)
+            try c.encode(self.value, forKey: .value)
+        }
+    }
+    public var secrets: [Secret]
+    public init(secrets: [Secret]) { self.secrets = secrets }
+}
+
+/// The result of `server.secrets`.
+/// A Piopio Server (docs/spec/33 §6.1): the Mac gives it the keys its agents use (a model provider's), at pairing and on
+/// Update, so they never drift from the Mac's. Only names it may hold: a model provider's key. A null value removes one.
+public struct ServerSecretsResult: Codable, Sendable, Hashable {
+    public var names: [String]
+    public init(names: [String]) { self.names = names }
+}
+
 /// The notification of `session.attention`.
 /// A session needs you (it's waiting on a prompt) or told you something (notify_user). Sent to every client.
 public struct SessionAttention: Codable, Sendable, Hashable {
@@ -6343,6 +6387,7 @@ public enum ProtocolTypes {
         "catalog.search": SearchParams.self,
         "cloud.connect": CloudConnectParams.self,
         "cloud.disconnect": Empty.self,
+        "cloud.pair": CloudPairParams.self,
         "cloud.setup": CloudSetupParams.self,
         "cloud.status": Empty.self,
         "cloud.update": Empty.self,
@@ -6456,6 +6501,7 @@ public enum ProtocolTypes {
         "providers.setHidden": ProviderHiddenParams.self,
         "providers.verifyKey": ProviderKeyParams.self,
         "secrets.changed": SecretChangedParams.self,
+        "server.secrets": ServerSecretsParams.self,
         "sessions.abort": RefParams.self,
         "sessions.agentDraft": RefParams.self,
         "sessions.changes": ChangesParams.self,
@@ -6585,6 +6631,7 @@ public enum ProtocolTypes {
         "catalog.search": SearchResults.self,
         "cloud.connect": CloudStatus.self,
         "cloud.disconnect": Empty.self,
+        "cloud.pair": CloudStatus.self,
         "cloud.setup": CloudSetupResult.self,
         "cloud.status": CloudStatus.self,
         "cloud.update": CloudStatus.self,
@@ -6698,6 +6745,7 @@ public enum ProtocolTypes {
         "providers.setHidden": Empty.self,
         "providers.verifyKey": ProviderVerifyResult.self,
         "secrets.changed": Empty.self,
+        "server.secrets": ServerSecretsResult.self,
         "sessions.abort": Empty.self,
         "sessions.agentDraft": AgentDraftResult.self,
         "sessions.changes": ChangesResult.self,

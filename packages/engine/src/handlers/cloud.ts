@@ -26,6 +26,10 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			const p = params as Params<"cloud.connect">;
 			return (await engine.cloud.connect(p.url, p.token)) satisfies Result<"cloud.connect">;
 		},
+		"cloud.pair": async (params, _call) => {
+			const p = params as Params<"cloud.pair">;
+			return (await engine.cloud.pair(p.url, p.code)) satisfies Result<"cloud.pair">;
+		},
 		"cloud.disconnect": async (_params, _call) => {
 			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
 			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} in your cloud. Move ${up.length === 1 ? "it" : "them"} to this Mac first.`);

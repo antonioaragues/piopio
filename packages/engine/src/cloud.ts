@@ -19,6 +19,8 @@ import { Emitter } from "./runtimes/runtime.js";
 import type { SecretBroker } from "./secrets.js";
 import { CloudflareApi, deploy, readBundle, type WranglerConfig } from "./cloud-deploy.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
+import { pinnedFetch, pinnedWebSocket, presentedCertificate } from "./host/pinned.js";
+import { fingerprintOf } from "./host/tls.js";
 
 /** The Keychain item for the Worker's owner token. */
 export const SECRET_CLOUD = "CLOUD_OWNER_TOKEN";
@@ -26,9 +28,15 @@ export const SECRET_CLOUD = "CLOUD_OWNER_TOKEN";
 export const SECRET_CLOUDFLARE = "CLOUD_CLOUDFLARE_TOKEN";
 
 /** `accountId`: set when Piopio deployed the Worker itself (Connect with a Cloudflare token), so it can update it. */
-export type CloudConfig = { url: string; connectedAt: string; version?: string; accountId?: string };
+/**
+ * The cloud this Mac is connected to. `kind`: your Cloudflare Worker (absent: one from before servers) or a Piopio
+ * Server (docs/spec/33); `cert`: a server's certificate pinned when it paired, when no public authority signed it.
+ */
+export type CloudConfig = { url: string; connectedAt: string; version?: string; accountId?: string; kind?: "worker" | "server"; cert?: string };
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
+/** A server's own methods (`server.*`) go on a socket of their own, not an agent's. */
+const SERVER_SOCKET = "_server";
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
 
 /**
@@ -94,6 +102,12 @@ export class CloudLink {
 		return readJsonFile<CloudConfig | undefined>(this.options.file, () => undefined);
 	}
 
+	/** How to reach a cloud: as any https site, or pinned to the certificate a server presented when it paired. */
+	private transport(cert = this.config()?.cert): { fetch: Fetch; webSocket: (url: string, token: string) => Socket } {
+		if (cert) return { fetch: pinnedFetch(cert), webSocket: pinnedWebSocket(cert) };
+		return { fetch: this.fetchImpl, webSocket: this.options.webSocket ?? ((u, t) => new WebSocket(u, { headers: { Authorization: `Bearer ${t}` } } as unknown as string[])) };
+	}
+
 	get connected(): boolean {
 		return this.config() !== undefined;
 	}
@@ -108,16 +122,17 @@ export class CloudLink {
 	}
 
 	/** `/v1/health` (open), then `/v1/agents` (needs the token): the Worker answers, and the token is right. */
-	private async check(url: string, token: string): Promise<{ version?: string; agents: CloudStatus["agents"] }> {
+	private async check(url: string, token: string, cert = this.config()?.cert): Promise<{ version?: string; agents: CloudStatus["agents"] }> {
+		const fetchImpl = this.transport(cert).fetch;
 		let health: Response;
 		try {
-			health = await this.fetchImpl(`${url}/v1/health`, { signal: AbortSignal.timeout(10_000) });
+			health = await fetchImpl(`${url}/v1/health`, { signal: AbortSignal.timeout(10_000) });
 		} catch (error) {
 			throw new EngineError("ENGINE_UNAVAILABLE", `${url} didn't answer (${(error as Error).message}).`);
 		}
 		if (!health.ok) throw new EngineError("ENGINE_UNAVAILABLE", `${url}/v1/health answered ${health.status}. Is this a Piopio Worker?`);
 		const { version } = (await health.json().catch(() => ({}))) as { version?: string };
-		const res = await this.fetchImpl(`${url}/v1/agents`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+		const res = await fetchImpl(`${url}/v1/agents`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
 		if (res.status === 401) throw new EngineError("AUTH", "The Worker refused that owner token.");
 		if (res.status === 404) throw new EngineError("ENGINE_UNAVAILABLE", "This Worker is older than Piopio: it has no agent registry. Deploy it again (packages/cloud: node scripts/deploy.ts).");
 		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `${url}/v1/agents answered ${res.status}.`);
@@ -125,17 +140,62 @@ export class CloudLink {
 		return { ...(version ? { version } : {}), agents };
 	}
 
-	async connect(rawUrl: string, token: string, accountId?: string): Promise<CloudStatus> {
+	async connect(rawUrl: string, token: string, accountId?: string, server?: { cert?: string }): Promise<CloudStatus> {
 		const url = cloudOrigin(rawUrl);
 		if (!token.trim()) throw new EngineError("INVALID", "Paste the Worker's owner token (OWNER_TOKEN when it was deployed).");
-		const { version, agents } = await this.check(url, token.trim());
+		const { version, agents } = await this.check(url, token.trim(), server?.cert);
 		this.close();
 		await this.options.secrets.set(SECRET_CLOUD, token.trim());
-		const config: CloudConfig = { url, connectedAt: new Date().toISOString(), ...(version ? { version } : {}), ...(accountId ? { accountId } : {}) };
+		const config: CloudConfig = { url, connectedAt: new Date().toISOString(), ...(version ? { version } : {}), ...(accountId ? { accountId } : {}), kind: server ? "server" : "worker", ...(server?.cert ? { cert: server.cert } : {}) };
 		writeFileAtomic(this.options.file, JSON.stringify(config, null, "\t"));
 		// The old sockets are closed: what's open on them subscribes again through the new ones.
 		for (const reset of [...this.resets]) reset();
-		return { connected: true, url, reachable: true, ...(version ? { version } : {}), connectedAt: config.connectedAt, managed: Boolean(accountId), agents };
+		return { connected: true, url, reachable: true, ...(version ? { version } : {}), connectedAt: config.connectedAt, managed: Boolean(accountId), ...this.describe(config), agents };
+	}
+
+	/** What Settings shows of which cloud this is. */
+	private describe(config: CloudConfig): Pick<CloudStatus, "kind" | "fingerprint"> {
+		return { kind: config.kind ?? "worker", ...(config.cert ? { fingerprint: fingerprintOf(config.cert) } : {}) };
+	}
+
+	/**
+	 * Pairs with a Piopio Server (docs/spec/33 §4.2): the code it printed buys this Mac its owner token, once. A
+	 * certificate no public authority signed is pinned now (it's the one the server printed the fingerprint of). Then the
+	 * server gets this Mac's model key, as a Worker does at setup.
+	 */
+	async pair(rawUrl: string, code: string): Promise<CloudStatus> {
+		const url = cloudOrigin(rawUrl);
+		if (!code.trim()) throw new EngineError("INVALID", "Type the pairing code the server printed.");
+		let cert: string | undefined;
+		if (url.startsWith("https:")) {
+			try {
+				const presented = await presentedCertificate(url);
+				if (!presented.authorized) cert = presented.pem;
+			} catch (error) {
+				throw new EngineError("ENGINE_UNAVAILABLE", `${url} didn't answer (${(error as Error).message}). Is the server running, and its port open?`);
+			}
+		}
+		const fetchImpl = this.transport(cert).fetch;
+		let res: Response;
+		try {
+			res = await fetchImpl(`${url}/v1/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code.trim() }), signal: AbortSignal.timeout(15_000) });
+		} catch (error) {
+			throw new EngineError("ENGINE_UNAVAILABLE", `${url} didn't answer (${(error as Error).message}).`);
+		}
+		const body = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
+		if (res.status === 404) throw new EngineError("INVALID", `${url} isn't a Piopio Server (no pairing there).`);
+		if (!res.ok || !body.token) throw new EngineError(res.status === 401 ? "AUTH" : "ENGINE_UNAVAILABLE", body.error ?? `${url}/v1/pair answered ${res.status}.`);
+		const status = await this.connect(url, body.token, undefined, { ...(cert ? { cert } : {}) });
+		await this.giveServerKeys().catch((error: unknown) => this.options.log?.(`Cloud: couldn't give the server a model key: ${(error as Error).message}`));
+		return status;
+	}
+
+	/** A server's agents use the Mac's model keys: given at pairing and on Update, so they never drift from the Mac's. */
+	private async giveServerKeys(): Promise<void> {
+		this.options.secrets.forget(SECRET_OPENROUTER);
+		const key = await this.options.secrets.get(SECRET_OPENROUTER, "Give your server a model");
+		if (!key) return;
+		await this.agent(SERVER_SOCKET).call("server.secrets", { secrets: [{ name: SECRET_OPENROUTER, value: key }] });
 	}
 
 	/**
@@ -168,6 +228,12 @@ export class CloudLink {
 	async update(log?: (line: string) => void): Promise<CloudStatus> {
 		const config = this.config();
 		if (!config) throw new EngineError("INVALID", "No cloud is connected.");
+		// A server: its model key again (its own update follows the image, docs/spec/33 §6.3).
+		if (config.kind === "server") {
+			await this.giveServerKeys();
+			log?.("Gave the server this Mac's model key.");
+			return this.status();
+		}
 		const token = await this.options.secrets.get(SECRET_CLOUDFLARE, "Update your cloud");
 		if (!config.accountId || !token) throw new EngineError("INVALID", "This cloud was connected by its address and owner token, so Piopio can't update it. Connect it with a Cloudflare token instead (same account: its agents stay).");
 		this.options.secrets.forget(SECRET_CLOUD);
@@ -227,7 +293,7 @@ export class CloudLink {
 	async status(): Promise<CloudStatus> {
 		const config = this.config();
 		if (!config) return { connected: false, agents: [] };
-		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId) };
+		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config) };
 		try {
 			const { version, agents } = await this.check(config.url, await this.token());
 			return { ...base, reachable: true, ...(version ? { version } : {}), agents };
@@ -250,7 +316,7 @@ export class CloudLink {
 		let socket = this.sockets.get(id);
 		if (!socket) {
 			const url = `${config.url.replace(/^http/, "ws")}/v1/ws?agent=${encodeURIComponent(id)}`;
-			socket = new AgentSocket(url, () => this.token(), this.options.webSocket ?? ((u, t) => new WebSocket(u, { headers: { Authorization: `Bearer ${t}` } } as unknown as string[])), this.options.log);
+			socket = new AgentSocket(url, () => this.token(), this.transport(config.cert).webSocket, this.options.log);
 			this.sockets.set(id, socket);
 		}
 		return socket;

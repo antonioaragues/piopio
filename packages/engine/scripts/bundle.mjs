@@ -7,6 +7,7 @@
 //   <outDir>/package.json        {"type": "module"}, so node-worker.js loads as ESM
 //   <outDir>/main.js             the engine (run with the bundled node)
 //   <outDir>/cli.js              `piopio ask` (roadmap PAR11), run by Contents/Resources/bin/piopio
+//   <outDir>/server.js           piopio-server (docs/spec/33), the engine on a server
 //   <outDir>/node-worker.js      pi-durable's Photon image worker (resolved next to main.js)
 //   <outDir>/codemode-worker.js  pi's codemode script worker (resolved next to main.js)
 //   <outDir>/pi/                 pi-coding-agent's package.json, README, docs and examples (PI_PACKAGE_DIR)
@@ -68,6 +69,9 @@ const common = {
 	logLevel: "warning",
 };
 await build({ ...common, entryPoints: { main: join(engineDir, "dist/main.js") }, outdir: out });
+// piopio-server (docs/spec/33): the same engine behind the Worker's routes, for a machine you rent or have; the image
+// runs it (packages/engine/server/Dockerfile).
+await build({ ...common, entryPoints: { server: join(engineDir, "dist/host/main.js") }, outdir: out });
 await build({ ...common, entryPoints: { "node-worker": join(piDurable, "dist/images/node-worker.js") }, outdir: out, define: {} });
 // piopio ask (roadmap PAR11): the command line, a client of the engine; Contents/Resources/bin/piopio runs it.
 await build({ ...common, banner: {}, entryPoints: { cli: join(engineDir, "dist/cli.js") }, outdir: out, define: {} });
@@ -86,7 +90,12 @@ for (const [root, files] of [
 	const target = join(out, "node_modules", root.slice(root.lastIndexOf("node_modules/") + "node_modules/".length));
 	for (const file of files) cpSync(join(root, file), join(target, file));
 }
-// Piopio's Worker, deployed to your Cloudflare account from Settings › This Mac & cloud (docs/spec/30 K1).
+// Piopio's Worker, deployed to your Cloudflare account from Settings › This Mac & cloud (docs/spec/30 K1). A server's
+// image has no use for it (scripts/server-image.sh).
+if (process.env.PIOPIO_BUNDLE_NO_WORKER === "1") {
+	console.log(out);
+	process.exit(0);
+}
 const cloud = resolve(engineDir, "../cloud");
 if (!existsSync(join(cloud, "dist/index.js"))) throw new Error("packages/cloud/dist is missing: corepack pnpm --filter @piopio/cloud build");
 mkdirSync(join(out, "cloud-worker"), { recursive: true });

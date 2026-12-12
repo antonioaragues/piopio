@@ -93,16 +93,28 @@ export type EngineOptions = {
 	telegram?: { fetch?: typeof fetch; pollSeconds?: number; retryMs?: number };
 	/** Tests: how the engine reaches your cloud (a fake fetch, a WebSocket to Miniflare). */
 	cloud?: { fetch?: typeof fetch; webSocket?: (url: string, token: string) => WebSocket; workerDir?: string; healthRetryMs?: number };
+	/**
+	 * This engine is a Piopio Server (docs/spec/33): it hosts agents for a Mac, behind the front door (host/), with its
+	 * secrets in its own store instead of a Mac's Keychain.
+	 */
+	host?: {
+		secrets: { get(name: string): Promise<string | null>; set(name: string, value: string): Promise<void>; delete(name: string): Promise<void>; names(): string[] };
+		/** The owner's token as it is now: a front-door connection signs in with it. */
+		ownerToken(): string | undefined;
+	};
 	log?: (line: string) => void;
 };
 
 import { InputReceipts } from "./requests.js";
 import { CloudLink } from "./cloud.js";
+import { HostedAgents } from "./sessions/hosted.js";
 
 export class Engine {
 	private readonly inputReceipts: InputReceipts;
 	readonly id = randomUUID();
 	readonly secrets = new SecretBroker();
+	/** The agents this engine hosts for a Mac, when it's a Piopio Server (docs/spec/33); unused on a Mac. */
+	readonly hosted: HostedAgents;
 	cloud!: CloudLink;
 	private cloudTick?: NodeJS.Timeout;
 	readonly logins: LoginFlows;
@@ -152,6 +164,12 @@ export class Engine {
 	constructor(readonly options: EngineOptions) {
 		this.log = options.log ?? ((line) => process.stderr.write(`${line}\n`));
 		ensureDirs(options.paths);
+		// A server keeps its secrets itself (docs/spec/33 §6.1): its store answers as a Mac's Keychain does, and is the
+		// only one that does (front-door connections never register as secret sources).
+		if (options.host) {
+			const store = options.host.secrets;
+			this.secrets.addRequester((name) => store.get(name), { set: (name, value) => store.set(name, value), delete: (name) => store.delete(name) });
+		}
 		this.inputReceipts = new InputReceipts(join(options.paths.home, "requests.db"));
 		this.hub = new ModelHub(this.secrets, { faux: options.faux ?? false, home: options.paths.home, piAgentDir: options.piAgentDir ?? getAgentDir(), ...(options.remoteCatalog ? { remoteCatalog: true } : {}) });
 		this.connectors = new ConnectorHub(this.secrets, {
@@ -187,6 +205,7 @@ export class Engine {
 			...(options.trashDir ? { trashDir: options.trashDir } : {}),
 		}, { allowPrivate: options.allowPrivateFetch ?? false });
 		this.sessions.connectors = this.connectors;
+		this.hosted = new HostedAgents({ agents: this.sessions.agents, remove: (ref) => this.sessions.delete(ref) });
 		this.sessions.onChange((change) => {
 			for (const conn of this.authed) conn.notify("catalog.changed", change);
 		});
@@ -705,7 +724,7 @@ export class Engine {
 		}
 	}
 
-	private accept(holder: RpcConnectionFor): void {
+	private accept(holder: RpcConnectionFor, how: { remote?: boolean } = {}): void {
 		let authed = false;
 		const owned = new Set<string>();
 		let unregisterSecrets: (() => void) | undefined;
@@ -721,9 +740,13 @@ export class Engine {
 			}
 			if (method === "engine.hello") {
 				const p = params as Params<"engine.hello">;
-				if (!sameToken(p.token, this.token)) throw new EngineError("AUTH", "Bad engine token.");
+				// From a server's front door, the owner's token (checked there too); from this machine, the engine's.
+				const expected = how.remote ? this.options.host?.ownerToken() : this.token;
+				if (!expected || !sameToken(p.token, expected)) throw new EngineError("AUTH", how.remote ? "Bad owner token." : "Bad engine token.");
 				authed = true;
 				this.authed.add(conn);
+				// From a server's front door: signed in, and nothing else (no secrets, tools or consent from it).
+				if (how.remote) return this.hello();
 				// Clients offering `secrets.set` also store sign-ins and refreshed tokens (docs/spec/10 §10).
 				const writer = p.services?.includes("secrets.set")
 					? {
@@ -782,10 +805,11 @@ export class Engine {
 	private hello(): Result<"engine.hello"> {
 		return {
 			engineId: this.id,
-			kind: "local",
+			kind: this.hosting ? "cloud" : "local",
 			version: ENGINE_VERSION,
 			protocolVersion: PROTOCOL_VERSION,
-			capabilities: { runtimes: ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
+			// A server hosts agents for now (33 PS0); chats and Build there are PS3.
+			capabilities: { runtimes: this.hosting ? ["agent"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
 		};
 	}
 
@@ -799,6 +823,20 @@ export class Engine {
 	/** Every method's handler (handlers/<prefix>.ts, through handlers/index.ts). */
 	private readonly handlers: AllHandlers = handlersFor(this);
 
+	/** Whether this engine is a Piopio Server, hosting agents for a Mac (docs/spec/33). */
+	get hosting(): boolean {
+		return Boolean(this.options.host);
+	}
+
+	/**
+	 * A server's front door hands over a connection here (host/front-door.ts). It speaks the protocol as the Mac's app
+	 * does, but nothing it offers is taken up: a Mac connected to its server never answers for secrets, app tools or
+	 * consent there.
+	 */
+	acceptStream(stream: import("node:stream").Duplex): void {
+		this.accept(new RpcConnectionFor(stream), { remote: true });
+	}
+
 	private async handle(method: MethodName, params: unknown, conn: RpcConnection, owned: Set<string>): Promise<unknown> {
 		const handler = this.handlers[method as keyof AllHandlers] as Handler<MethodName> | undefined;
 		if (!handler) throw new MethodNotFound(`Unknown method ${method}`);
@@ -809,7 +847,7 @@ export class Engine {
 /** Small holder so the constructor can reference the stream before the connection exists. */
 export type { ConnectorEndpoints };
 class RpcConnectionFor {
-	constructor(readonly stream: import("node:net").Socket) {}
+	constructor(readonly stream: import("node:stream").Duplex) {}
 }
 
 /** The engine token, compared in constant time (hashed first, so lengths match). */

@@ -13,6 +13,7 @@
 			"apps.refresh",
 			"automations.run",
 			"cloud.connect",
+			"cloud.pair",
 			"cloud.setup",
 			"cloud.update",
 			"endpoints.check",
@@ -53689,6 +53690,53 @@
 				}
 			}
 		},
+		"server.secrets.params": {
+			"type": "object",
+			"required": [
+				"secrets"
+			],
+			"properties": {
+				"secrets": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"name",
+							"value"
+						],
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"value": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		"server.secrets.result": {
+			"type": "object",
+			"required": [
+				"names"
+			],
+			"properties": {
+				"names": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
 		"agents.definition.params": {
 			"type": "object",
 			"required": [
@@ -54033,6 +54081,21 @@
 				"managed": {
 					"type": "boolean"
 				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -54105,6 +54168,21 @@
 						},
 						"managed": {
 							"type": "boolean"
+						},
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "worker"
+								},
+								{
+									"type": "string",
+									"const": "server"
+								}
+							]
+						},
+						"fingerprint": {
+							"type": "string"
 						},
 						"agents": {
 							"type": "array",
@@ -54186,6 +54264,21 @@
 				"managed": {
 					"type": "boolean"
 				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -54256,6 +54349,107 @@
 				},
 				"managed": {
 					"type": "boolean"
+				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"deployedAt"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"avatar": {
+								"type": "string"
+							},
+							"deployedAt": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			},
+			"title": "CloudStatus"
+		},
+		"cloud.pair.params": {
+			"type": "object",
+			"required": [
+				"url",
+				"code"
+			],
+			"properties": {
+				"url": {
+					"type": "string"
+				},
+				"code": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.pair.result": {
+			"type": "object",
+			"required": [
+				"connected",
+				"agents"
+			],
+			"properties": {
+				"connected": {
+					"type": "boolean"
+				},
+				"url": {
+					"type": "string"
+				},
+				"reachable": {
+					"type": "boolean"
+				},
+				"version": {
+					"type": "string"
+				},
+				"error": {
+					"type": "string"
+				},
+				"connectedAt": {
+					"type": "string"
+				},
+				"managed": {
+					"type": "boolean"
+				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
 				},
 				"agents": {
 					"type": "array",

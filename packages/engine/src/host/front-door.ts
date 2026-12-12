@@ -1,0 +1,242 @@
+/**
+ * A Piopio Server's front door (docs/spec/33 §2, §8): the Worker's routes, on HTTP and WebSocket, in front of the
+ * engine. The Mac's CloudLink connects to it as it connects to a Worker, so nothing on the Mac changes but where it
+ * points.
+ *
+ * - `GET /v1/health`: the one open route.
+ * - `POST /v1/pair`: a pairing code the server printed, once, for the owner's token (33 §4.2).
+ * - `GET /v1/agents`: the agents hosted here (owner only).
+ * - `GET /v1/ws?agent=<id>`: the Engine Protocol over a WebSocket (owner only, checked at the upgrade and again by
+ *   `engine.hello`), one JSON-RPC message per text frame, as the Worker's.
+ *
+ * Who may use it (33 §6.2): the owner's token, from the first byte. Repeated bad tokens or codes from one address slow
+ * down and then lock that address out for a while.
+ */
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createTlsServer } from "node:https";
+import { Duplex } from "node:stream";
+import { WebSocketServer, type WebSocket } from "ws";
+
+/** What the front door needs of the engine behind it. */
+export interface HostedEngine {
+	/** A new protocol connection over this stream (LF-delimited JSON-RPC, as the engine's socket speaks). */
+	acceptStream(stream: Duplex): void;
+	/** The agents hosted here, for `GET /v1/agents` (the Worker's registry). */
+	hostedAgents(): { id: string; name: string; avatar?: string; deployedAt: string }[];
+}
+
+export type FrontDoorOptions = {
+	engine: HostedEngine;
+	version: string;
+	/** The owner's token as it is now (it changes when you pair again). */
+	ownerToken(): string | undefined;
+	/** Trades a pairing code for the owner's token; undefined when the code is wrong, used or expired. */
+	pair(code: string): string | undefined;
+	/** Its certificate and key (`tls.ts`); none: plain HTTP, for a proxy or private network that does TLS. */
+	tls?: { cert: string; key: string };
+	/** Tests: how many failures an address gets before it's locked out, and for how long. */
+	limits?: { failures: number; windowMs: number; lockMs: number };
+	log?: (line: string) => void;
+};
+
+const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Constant-time comparison of two secrets (hashed first, so their lengths don't show). */
+export function sameSecret(a: string, b: string): boolean {
+	return timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+}
+
+/** The bearer token in `Authorization: Bearer <token>`, if any. */
+function bearer(request: IncomingMessage): string | undefined {
+	return /^Bearer\s+(\S+)\s*$/i.exec(request.headers.authorization ?? "")?.[1];
+}
+
+/** Failures by address: slow, then locked out (33 §6.2). */
+class Doorman {
+	private readonly seen = new Map<string, { failures: number[]; lockedUntil?: number }>();
+	constructor(private readonly limits: { failures: number; windowMs: number; lockMs: number }) {}
+
+	locked(address: string): boolean {
+		const s = this.seen.get(address);
+		return Boolean(s?.lockedUntil && s.lockedUntil > Date.now());
+	}
+
+	failed(address: string): void {
+		const now = Date.now();
+		const s = this.seen.get(address) ?? { failures: [] };
+		s.failures = [...s.failures.filter((t) => now - t < this.limits.windowMs), now];
+		if (s.failures.length >= this.limits.failures) {
+			s.lockedUntil = now + this.limits.lockMs;
+			s.failures = [];
+		}
+		this.seen.set(address, s);
+		if (this.seen.size > 10_000) this.seen.delete(this.seen.keys().next().value!);
+	}
+
+	succeeded(address: string): void {
+		this.seen.delete(address);
+	}
+}
+
+/** A WebSocket as the byte stream the engine reads: each text frame is one line, each line written is one frame. */
+class FrameStream extends Duplex {
+	private buffer = "";
+	constructor(private readonly ws: WebSocket) {
+		super();
+		ws.on("message", (data, binary) => {
+			if (binary) {
+				ws.close(1003, "Binary frames are not supported.");
+				return;
+			}
+			// One message per frame; a newline inside one can't split it (JSON escapes them).
+			this.push(`${String(data).replace(/\n/g, " ")}\n`);
+		});
+		ws.on("close", () => {
+			this.push(null);
+			this.destroy();
+		});
+		ws.on("error", () => this.destroy());
+	}
+
+	override _read(): void {}
+
+	override _write(chunk: Buffer, _encoding: BufferEncoding, done: (error?: Error | null) => void): void {
+		this.buffer += chunk.toString("utf8");
+		let newline: number;
+		while ((newline = this.buffer.indexOf("\n")) !== -1) {
+			const line = this.buffer.slice(0, newline);
+			this.buffer = this.buffer.slice(newline + 1);
+			if (line && this.ws.readyState === this.ws.OPEN) this.ws.send(line);
+		}
+		done();
+	}
+
+	override _destroy(error: Error | null, done: (error?: Error | null) => void): void {
+		if (this.ws.readyState === this.ws.OPEN || this.ws.readyState === this.ws.CONNECTING) this.ws.close();
+		done(error);
+	}
+}
+
+export class FrontDoor {
+	private server?: Server;
+	private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
+	private readonly doorman: Doorman;
+
+	constructor(private readonly options: FrontDoorOptions) {
+		this.doorman = new Doorman(options.limits ?? { failures: 10, windowMs: 10 * 60_000, lockMs: 15 * 60_000 });
+	}
+
+	/** Listens on `port` (0: any free one); resolves with the port it got. */
+	async listen(port: number, host = "0.0.0.0"): Promise<number> {
+		const handle = (request: IncomingMessage, response: ServerResponse) => void this.route(request, response).catch((error: unknown) => this.fail(response, 500, (error as Error).message));
+		const server: Server = this.options.tls ? createTlsServer({ cert: this.options.tls.cert, key: this.options.tls.key, minVersion: "TLSv1.2" }, handle) : createServer(handle);
+		server.on("upgrade", (request, socket, head) => this.upgrade(request, socket as never, head));
+		await new Promise<void>((resolve, reject) => {
+			server.once("error", reject);
+			server.listen(port, host, () => resolve());
+		});
+		this.server = server;
+		const address = server.address();
+		return typeof address === "object" && address ? address.port : port;
+	}
+
+	async close(): Promise<void> {
+		for (const ws of this.sockets.clients) ws.terminate();
+		await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
+	}
+
+	private address(request: IncomingMessage): string {
+		return request.socket.remoteAddress ?? "unknown";
+	}
+
+	/** Undefined when the request carries the owner's token; otherwise why not (and the failure is counted). */
+	private refused(request: IncomingMessage): { status: number; error: string } | undefined {
+		const address = this.address(request);
+		if (this.doorman.locked(address)) return { status: 429, error: "Too many bad tokens from this address. Try again later." };
+		const owner = this.options.ownerToken();
+		if (!owner) return { status: 503, error: "This server isn't paired yet. Pair it with the code it printed." };
+		const token = bearer(request);
+		if (token && sameSecret(token, owner)) {
+			this.doorman.succeeded(address);
+			return undefined;
+		}
+		this.doorman.failed(address);
+		return { status: 401, error: token ? "Bad owner token." : "Send the owner token as Authorization: Bearer <token>." };
+	}
+
+	private async route(request: IncomingMessage, response: ServerResponse): Promise<void> {
+		const url = new URL(request.url ?? "/", "http://server");
+		if (url.pathname === "/v1/health") return this.json(response, 200, { ok: true, version: this.options.version, kind: "server", paired: Boolean(this.options.ownerToken()) });
+		if (url.pathname === "/v1/pair") {
+			if (request.method !== "POST") return this.fail(response, 405, "Method not allowed");
+			const address = this.address(request);
+			if (this.doorman.locked(address)) return this.fail(response, 429, "Too many bad codes from this address. Try again later.");
+			const body = await readBody(request, 4096).catch(() => undefined);
+			const code = (() => {
+				try {
+					return String((JSON.parse(body ?? "") as { code?: unknown }).code ?? "");
+				} catch {
+					return "";
+				}
+			})();
+			const token = code ? this.options.pair(code.trim().toUpperCase()) : undefined;
+			if (!token) {
+				this.doorman.failed(address);
+				return this.fail(response, 401, "That pairing code is wrong, used or expired. Run `piopio-server pair` on the server for a new one.");
+			}
+			this.doorman.succeeded(address);
+			return this.json(response, 200, { token });
+		}
+		if (url.pathname === "/v1/agents") {
+			const refused = this.refused(request);
+			if (refused) return this.fail(response, refused.status, refused.error);
+			if (request.method !== "GET") return this.fail(response, 405, "Method not allowed");
+			return this.json(response, 200, { agents: this.options.engine.hostedAgents() });
+		}
+		if (url.pathname === "/v1/ws") return this.fail(response, 426, "Expected a WebSocket upgrade");
+		return this.fail(response, 404, "Not found");
+	}
+
+	private upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
+		const url = new URL(request.url ?? "/", "http://server");
+		const reject = (status: number, error: string) => {
+			socket.end(`HTTP/1.1 ${status} ${status === 401 ? "Unauthorized" : status === 429 ? "Too Many Requests" : status === 503 ? "Service Unavailable" : "Bad Request"}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ error })}`);
+		};
+		if (url.pathname !== "/v1/ws") return reject(404, "Not found");
+		const refused = this.refused(request);
+		if (refused) return reject(refused.status, refused.error);
+		const agent = url.searchParams.get("agent") ?? "default";
+		if (!AGENT_ID.test(agent)) return reject(400, "Bad agent id");
+		this.sockets.handleUpgrade(request, socket as never, head, (ws) => this.options.engine.acceptStream(new FrameStream(ws)));
+	}
+
+	private json(response: ServerResponse, status: number, body: unknown): void {
+		response.writeHead(status, { "content-type": "application/json" });
+		response.end(JSON.stringify(body));
+	}
+
+	private fail(response: ServerResponse, status: number, error: string): void {
+		if (status === 401) response.setHeader("WWW-Authenticate", 'Bearer realm="piopio-server"');
+		if (status === 429) response.setHeader("retry-after", "900");
+		this.json(response, status, { error });
+	}
+}
+
+function readBody(request: IncomingMessage, limit: number): Promise<string> {
+	return new Promise((resolve, reject) => {
+		let size = 0;
+		const chunks: Buffer[] = [];
+		request.on("data", (chunk: Buffer) => {
+			size += chunk.length;
+			if (size > limit) {
+				reject(new Error("too large"));
+				request.destroy();
+				return;
+			}
+			chunks.push(chunk);
+		});
+		request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+		request.on("error", reject);
+	});
+}
