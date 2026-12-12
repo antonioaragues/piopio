@@ -200,6 +200,9 @@ if [[ -n "$public_key" ]]; then
 	[[ -n "${PIOPIO_SPARKLE_KEY_FILE:-}" ]] && appcast+=(--ed-key-file "$PIOPIO_SPARKLE_KEY_FILE")
 	[[ -n "${PIOPIO_DOWNLOAD_URL_PREFIX:-}" ]] && appcast+=(--download-url-prefix "$PIOPIO_DOWNLOAD_URL_PREFIX")
 	"${appcast[@]}" "$out/updates"
+	# generate_appcast puts every version's download under this run's prefix, but each DMG and each delta to it was
+	# uploaded with its own version's release: point every item's downloads at that release's tag.
+	perl -0pi -e 's{(<item>.*?</item>)}{my $i = $1; my ($v) = $i =~ m{<sparkle:shortVersionString>([^<]+)<}; $i =~ s{(/releases/download/)v[^/"]+/}{$1v$v/}g if defined $v; $i}gse' "$out/updates/appcast.xml"
 	if ((publish)); then
 		# Everything the public feed lists must be downloadable from GitHub (not a test build's localhost URL).
 		strays="$(grep -o 'url="[^"]*"' "$out/updates/appcast.xml" | grep -v "url=\"https://github.com/$repo/" || true)"
