@@ -229,6 +229,21 @@ describe("the tools the model gets (23 §3)", () => {
 		expect(await settle({ entries: [] })).toBeUndefined();
 	});
 
+	it("doesn't check what the model already looked at after its last action", async () => {
+		const { tools, on } = load(true);
+		const press = tools.find((t) => t.name === "computer_press")!;
+		const see = tools.find((t) => t.name === "computer_see")!;
+		const settle = on.agent_before_settle as (e: unknown) => Promise<unknown>;
+		on.before_agent_start?.({ systemPromptOptions: { sections: {} } });
+		await press.execute("c1", { app: "Sketch", ref: "b1" });
+		await see.execute("c2", { app: "Sketch", image: true });
+		expect(await settle({ entries: [] })).toBeUndefined();
+		// A look without a picture doesn't count.
+		await press.execute("c3", { app: "Sketch", ref: "b1" });
+		await see.execute("c4", { app: "Sketch" });
+		expect(await settle({ entries: [] })).toBeDefined();
+	});
+
 	it("only looks until the app can act (U2)", () => {
 		expect(load(false).tools.map((t) => t.name)).toEqual(["computer_apps", "computer_see", "computer_find", "computer_wait"]);
 		expect(load(true).tools.map((t) => t.name)).toContain("computer_press");

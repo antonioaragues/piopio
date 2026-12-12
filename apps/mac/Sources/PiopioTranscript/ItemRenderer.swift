@@ -475,7 +475,7 @@ nonisolated struct ItemRenderer: Sendable {
         }
         card.working = running != nil
         card.waiting = waiting
-        card.failed = s.tools.contains { $0.status == .error }
+        card.failed = s.tools.contains { $0.status == .error && !ComputerUseText.isFreshLook(tool: $0.tool, output: $0.output) }
         if waiting {
             card.title = "Waiting for you"
         } else if let running, let using = usingApp(s.tools, running: running) {
@@ -542,7 +542,7 @@ nonisolated struct ItemRenderer: Sendable {
         }
         let denied = tools.filter { $0.status == .denied }.count
         if denied > 0 { parts.append(ActivityPart(text: denied == 1 ? "you denied 1 step" : "you denied \(denied) steps")) }
-        let failed = tools.filter { $0.status == .error && $0.tool != "bash" }.count
+        let failed = tools.filter { $0.status == .error && $0.tool != "bash" && !ComputerUseText.isFreshLook(tool: $0.tool, output: $0.output) }.count
         if failed > 0 { parts.append(ActivityPart(text: failed == 1 ? "1 step failed" : "\(failed) steps failed", warning: true)) }
         if parts.isEmpty { parts.append(ActivityPart(text: "worked")) }
         parts[0].text = parts[0].text.prefix(1).uppercased() + parts[0].text.dropFirst()
@@ -824,7 +824,7 @@ nonisolated struct ItemRenderer: Sendable {
         let detail = relative(raw, root: root)
         // Steps quicker than a tenth of a second show no time.
         let duration = t.durationMs.map { $0 < 100 ? "" : $0 < 1000 ? String(format: "%.1fs", $0 / 1000) : String(format: "%.0fs", $0 / 1000) } ?? (t.status == .running ? "…" : "")
-        let failed = t.status == .error
+        let failed = t.status == .error && !ComputerUseText.isFreshLook(tool: t.tool, output: t.output)
         let card: DisclosureCard
         switch t.details {
         case .diff(_, let patch) where !patch.isEmpty && !failed:
@@ -960,6 +960,7 @@ nonisolated struct ItemRenderer: Sendable {
         let failed = t.status == .error
         let a = t.args
         let app = a["app"]?.stringValue ?? ""
+        if ComputerUseText.isFreshLook(tool: t.tool, output: t.output) { return ("Looked again at", app) }
         func quoted(_ key: String) -> String {
             guard let v = a[key] else { return "" }
             let text: String

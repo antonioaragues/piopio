@@ -84,9 +84,21 @@ actor ComputerCenter {
         }
         if ComputerReader.locked { return Self.reply(false, ComputerReaderError.locked.description) }
         guard ComputerReader.trusted else { return Self.reply(false, ComputerReaderError.notTrusted.description) }
+        // Permission first: an app this conversation may not use is asked about before anything else is looked up.
+        let need: ComputerGate.Need = Self.pointer.contains(name) ? .full : .use
+        let firstCheck = ComputerGate.check(app.bundleID, name: app.name, need: .use, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier)
+        if case .refused(let why) = firstCheck { return Self.reply(false, why) }
+        if case .needs(.use) = firstCheck { return Self.needs(app, .use, detail: "use \(app.name)") }
         let refs = refs[app.pid] ?? ComputerRefs()
         self.refs[app.pid] = refs
         let hands = hands, reader = reader
+        // Refs this Piopio never gave (the model read them before a restart): read the window again, don't fail.
+        if let ref = args["ref"]?.stringValue, !refs.issued(ref) {
+            if let fresh = try? await Task.detached(operation: { try reader.windows(app) }).value.first {
+                let map = ComputerMap.render(fresh.root, window: fresh.frame, refs: refs)
+                return Self.reply(false, "\(ComputerUseText.freshLook) Here is \(app.name) now, with fresh refs; act again with these:\n\n" + map.lines.joined(separator: "\n"))
+            }
+        }
 
         // What the action is, in words, and whether the destructive net catches it.
         var element: AXUIElement?
@@ -129,7 +141,6 @@ actor ComputerCenter {
             return Self.reply(false, error.localizedDescription)
         }
 
-        let need: ComputerGate.Need = Self.pointer.contains(name) ? .full : .use
         switch ComputerGate.check(app.bundleID, name: app.name, need: need, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier) {
         case .refused(let why): return Self.reply(false, why)
         case .needs(let need): return Self.needs(app, need, detail: detail)

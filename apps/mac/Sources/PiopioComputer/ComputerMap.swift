@@ -66,6 +66,14 @@ public final class ComputerRefs: @unchecked Sendable {
         return r
     }
 
+    /// Whether this table ever gave out `ref` (refs from before a restart weren't).
+    public func issued(_ ref: String) -> Bool {
+        let clean = ref.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
+        lock.lock()
+        defer { lock.unlock() }
+        return byKey.values.contains(clean)
+    }
+
     /// The key a ref was given, for acting on it (U2).
     public func key(for ref: String) -> AnyHashable? {
         lock.lock()

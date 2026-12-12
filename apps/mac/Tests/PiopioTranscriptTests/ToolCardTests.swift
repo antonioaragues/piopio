@@ -404,3 +404,11 @@ private func pngFile(width: Int, height: Int) -> String {
     let onlyLooked = ItemRenderer.stepsCard(StepsItem(id: "s3", at: "", tools: [see]))
     #expect(onlyLooked.title == "Looked at Sketch")
 }
+
+/// A ref from before Piopio restarted isn't a failure: the window was read again (the user's report, 2026-12-12).
+@Test func oldRefsReadAsALookNotAFailure() {
+    let t = ToolItem(id: "a", at: "", callId: "a", tool: "computer_select", args: .object(["app": .string("Notes"), "ref": .string("t1")]), status: .error, output: ComputerUseText.freshLook + " Here is Notas now…")
+    #expect(ItemRenderer.toolTitle(t) == ("Looked again at", "Notes"))
+    #expect(!ItemRenderer.toolCard(t).failed)
+    #expect(!ItemRenderer.stepsCard(StepsItem(id: "s", at: "", tools: [t])).failed)
+}

@@ -353,8 +353,9 @@ export function codingComputerExtension(call: ComputerCall, askFor: ((callId: st
 			return undefined;
 		});
 		// The check before answering (the user's idea after the Notes test, 2026-12-12: the model never looked at the
-		// note it had made all title). Once it acted in an app, the answer waits for one more look: the app's map and
-		// picture as they are now, and the request to compare and fix. Twice at most per message, so it can't loop.
+		// note it had made all title). Once it acted in an app and didn't look at it since (a picture after its last
+		// action counts), the answer waits for one more look: the app's map and picture as they are now, and the
+		// request to compare and fix. Twice at most per message, so it can't loop.
 		pi.on("agent_before_settle", async (event: unknown) => {
 			if (acted.size === 0 || checks >= CHECKS) return undefined;
 			checks++;
@@ -388,6 +389,8 @@ export function codingComputerExtension(call: ComputerCall, askFor: ((callId: st
 						const r = await call(tool.name, params as Record<string, unknown>, askFor?.(callId, signal));
 						const app = (params as { app?: unknown }).app;
 						if (COMPUTER_ACT_NAMES.includes(tool.name) && !r.isError && typeof app === "string") acted.add(app);
+						// It looked at the result itself (a picture after its last action): nothing left to check there.
+						if (tool.name === "computer_see" && (params as { image?: unknown }).image === true && !r.isError && typeof app === "string") acted.delete(app);
 						return {
 							content: [{ type: "text", text: r.text }, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))],
 							details: {},
