@@ -119,6 +119,23 @@ public final class ComputerHands: @unchecked Sendable {
             let err = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, NSNumber(value: n))
             guard err == .success else { throw ComputerActionError.failed("Couldn't set “\(name)” (\(err.rawValue)).") }
             return "Set “\(name)” to \(n)"
+        case "AXTextArea" where "\(value)".contains("\n"):
+            // Several lines at once take the first line's style in rich text apps (the Notes test, 2026-12-12: a whole
+            // note became its title). So: the first line as the value, then Return and the rest as typing, as a person
+            // would, and the app styles each paragraph its own way.
+            let text = "\(value)".replacingOccurrences(of: "\r\n", with: "\n")
+            let first = text.components(separatedBy: "\n")[0]
+            let rest = String(text.dropFirst(first.count))
+            AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let err = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, first as CFString)
+            guard err == .success else { throw ComputerActionError.failed("Couldn't set “\(name)” (\(err.rawValue)). Try pressing it, then computer_type.") }
+            var end = CFRange(location: (first as NSString).length, length: 0)
+            if let range = AXValueCreate(.cfRange, &end) { AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, range) }
+            Thread.sleep(forTimeInterval: 0.15)
+            var pid: pid_t = 0
+            AXUIElementGetPid(el, &pid)
+            Self.post(rest, to: pid)
+            return "Set “\(name.isEmpty ? "the text" : name)” to \(text.components(separatedBy: "\n").count) lines, starting “\(first.count > 50 ? String(first.prefix(49)) + "…" : first)”"
         default:
             let text = "\(value)"
             let err = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, text as CFString)
@@ -158,9 +175,19 @@ public final class ComputerHands: @unchecked Sendable {
         let root = AXUIElementCreateApplication(app.pid)
         let focused = ComputerReader.attr(root, kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
         if let focused, Self.secure(focused) { throw ComputerActionError.secure }
+        Self.post(text, to: app.pid)
+        let into = focused.map { el -> String in
+            let name = Self.label(el)
+            return name.isEmpty ? " into the focused \(ComputerMap.word(ComputerReader.string(el, kAXRoleAttribute) ?? "", subrole: nil))" : " into “\(name)”"
+        } ?? ""
+        return "Typed “\(text.count > 60 ? String(text.prefix(59)) + "…" : text)”\(into)"
+    }
+
+    /// Text as key events to a process: characters as Unicode, each line break as a Return key.
+    static func post(_ text: String, to pid: pid_t) {
         for (i, line) in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").enumerated() {
             if i > 0 {
-                for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.postToPid(app.pid) }
+                for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.postToPid(pid) }
                 usleep(20_000)
             }
             for ch in line.utf16 {
@@ -168,16 +195,11 @@ public final class ComputerHands: @unchecked Sendable {
                     guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
                     var unit = ch
                     e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
-                    e.postToPid(app.pid)
+                    e.postToPid(pid)
                 }
                 usleep(6_000)
             }
         }
-        let into = focused.map { el -> String in
-            let name = Self.label(el)
-            return name.isEmpty ? " into the focused \(ComputerMap.word(ComputerReader.string(el, kAXRoleAttribute) ?? "", subrole: nil))" : " into “\(name)”"
-        } ?? ""
-        return "Typed “\(text.count > 60 ? String(text.prefix(59)) + "…" : text)”\(into)"
     }
 
     /// Sends keys or shortcuts to the app's process.

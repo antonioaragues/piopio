@@ -101,3 +101,30 @@ public enum ComputerChanges {
         return s
     }
 }
+
+/// Keys, tokens and private keys in what an app shows (a note's preview, a settings field) are hidden before the model
+/// reads them (the Notes test, 2026-12-12: a note holding an API key reached the model in the note list's preview).
+/// Known prefixes, JWTs, PEM blocks, and long random-looking words. A net, not a guarantee: pictures aren't filtered.
+public enum ComputerSecrets {
+    public static let mark = "[hidden: looks like a key]"
+    static let patterns: [NSRegularExpression] = [
+        #"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"#,
+        #"\b(sk|rk|pk)[-_](live|test|ant|or|proj)?[-_]?[A-Za-z0-9_\-]{16,}"#,
+        #"\b(ghp|gho|ghu|ghs|ghr|github_pat|glpat|hf|fal|r8|xai|gsk|pplx|npm|pypi|shpat|sq0atp)[-_][A-Za-z0-9_\-]{12,}"#,
+        #"\bxox[abprs]-[A-Za-z0-9-]{10,}"#,
+        #"\bAKIA[0-9A-Z]{16}\b"#,
+        #"\bAIza[0-9A-Za-z_\-]{30,}"#,
+        #"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}"#,
+    ].map { try! NSRegularExpression(pattern: $0) }
+    /// A long word of letters and digits with no spaces or dots: an opaque token more often than not.
+    static let opaque = try! NSRegularExpression(pattern: #"\b(?=[A-Za-z0-9_\-]*[0-9])(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b"#)
+
+    public static func redact(_ s: String) -> String {
+        guard s.count >= 12 else { return s }
+        var out = s
+        for p in patterns + [opaque] {
+            out = p.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: mark)
+        }
+        return out
+    }
+}

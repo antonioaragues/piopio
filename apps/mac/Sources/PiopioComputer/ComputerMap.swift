@@ -148,9 +148,9 @@ public enum ComputerMap {
     /// One line for a node: `[b4] button "Export…" @(640,120)`, with value and state.
     static func line(_ n: ComputerNode, ref: String, window: CGRect, depth: Int) -> String {
         var s = "\(String(repeating: "  ", count: min(depth, 6)))[\(ref)] \(word(n.role, subrole: n.subrole))"
-        if !n.title.isEmpty { s += " \"\(clip(n.title, 80))\"" }
+        if !n.title.isEmpty { s += " \"\(clip(ComputerSecrets.redact(n.title), 80))\"" }
         // A secure field shows that it's there, never its value (23 §4.2).
-        if !n.secure, let v = n.value, !v.isEmpty, v != n.title { s += " \(ends(v))" }
+        if !n.secure, let v = n.value, !v.isEmpty, v != n.title { s += " \(ends(ComputerSecrets.redact(v)))" }
         var state: [String] = []
         if !n.enabled { state.append("disabled") }
         if n.focused { state.append("focused") }
@@ -205,7 +205,7 @@ public enum ComputerMap {
         var out: [String] = []
         func go(_ n: ComputerNode) {
             guard out.count < limit else { return }
-            let hay = [n.title, n.secure ? "" : (n.value ?? "")].joined(separator: " ").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            let hay = [ComputerSecrets.redact(n.title), n.secure ? "" : ComputerSecrets.redact(n.value ?? "")].joined(separator: " ").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             if !needle.isEmpty, hay.contains(needle), worthALine(n) || !n.title.isEmpty {
                 out.append(line(n, ref: refs.ref(for: n.key, role: n.role), window: window, depth: 0))
             }

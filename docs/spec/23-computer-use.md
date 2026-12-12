@@ -280,6 +280,14 @@ item, typing, all with "what changed" in the answer; a secure field refused; "De
 asking and "Delete 212 Items" asked. A menu item named "Reset count" asked too (as §4.3's list says). **Not seen
 yet:** the pill on screen (the shell can't picture the screen) and Stop.
 
+**The user's Notes tests (2026-12-12)** changed four things: one question per app where the conversation can act
+(using covers seeing; browsers stay look-only); a long value shows its start, end and length, so "what changed" isn't
+fooled by a text that starts the same; a line break is a Return key; and multi-line text in a text area is set as its
+first line plus the rest typed, so a rich text app styles each paragraph (Notes had made the whole note its title).
+They also showed **keys reaching the model**: a note holding an API key was in the note list's preview. Labels and
+values now pass through `ComputerSecrets.redact` (known key prefixes, JWTs, private keys, long opaque tokens) before
+any map line or search; pictures aren't filtered, so a window's picture can still show one.
+
 Learned: an app launched from a terminal counts as the terminal for macOS permissions; launch test copies with
 `open -n -a … --env …` so Piopio is its own app.
 

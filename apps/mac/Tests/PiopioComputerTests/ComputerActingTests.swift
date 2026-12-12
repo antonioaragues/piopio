@@ -33,3 +33,25 @@ import Testing
     #expect(ComputerChanges.report("Pressed “Add one”", before: before, after: after) == "Pressed “Add one”. Changed:\n[s1] text value=\"Count: 1\"\n(1 line gone from the map)")
     #expect(ComputerChanges.report("Pressed “Add one”", before: before, after: before).contains("Nothing changed"))
 }
+
+/// What reached the model from a note's preview on 2026-12-12, and others like it, comes out hidden.
+@Test func keysAndTokensAreHiddenFromTheMap() {
+    let samples = [
+        "Fal.ai key: fal_s8Hn2kLq9Zp3Xw7Vb4Nc1Md6",
+        "token ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
+        "AKIAIOSFODNN7EXAMPLE",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+        "secret 9f8e7d6c5b4a39281706f5e4d3c2b1a0ffeeddcc",
+    ]
+    for s in samples {
+        let r = ComputerSecrets.redact(s)
+        #expect(r.contains(ComputerSecrets.mark), "\(s) should be hidden")
+        #expect(!r.contains("s8Hn2k") && !r.contains("A1b2C3") && !r.contains("IOSFODNN") && !r.contains("dozjgN") && !r.contains("9f8e7d6c"))
+    }
+    for s in ["Piopio test", "Madrid, Saturday 12 December: clear and cold", "https://example.com/docs/getting-started", "Meeting at 10:30 with Ana", "Invoice A-311 for €1,240"] {
+        #expect(ComputerSecrets.redact(s) == s, "\(s) should stay")
+    }
+    let window = CGRect(x: 0, y: 0, width: 400, height: 400)
+    let line = ComputerMap.line(ComputerNode(role: "AXStaticText", value: samples[0], key: AnyHashable(1)), ref: "s7", window: window, depth: 0)
+    #expect(line.contains("Fal.ai key: [hidden: looks like a key]"))
+}
