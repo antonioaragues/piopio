@@ -299,6 +299,14 @@ function computerCall(appServices: AppServices, ref: ContainerRef, store: Comput
 
 export const COMPUTER_EXTENSION = "piopio-computer";
 
+/** Checks before answering, per message: the first, and one after a fix. */
+export const CHECKS = 2;
+
+const CHECK = `Before you answer, check your work. Below is each app you changed, as it is now: its map and a picture.
+Compare it with what the user asked: is everything where it should be, in the right style (a title only where a title
+belongs, body text as body text), with nothing duplicated or left over? If something is wrong, fix it now, then
+answer. If it's right, answer, and say what you checked.`;
+
 const SECTION = `# Using Mac apps
 You can see and use apps on the user's Mac, one app at a time, with their permission per app. Websites go to
 Piopio's own browser, not to Safari or Chrome (those you may only look at).
@@ -324,10 +332,34 @@ Piopio's own browser, not to Safari or Chrome (those you may only look at).
 export function codingComputerExtension(call: ComputerCall, askFor: ((callId: string, signal: AbortSignal | undefined) => ComputerAsk) | undefined, options: { acting: boolean; steps: () => number }): ExtensionFactory {
 	return (pi) => {
 		let used = 0;
+		// Apps acted in since the last check, and the checks this message had (CHECKS at most).
+		let acted = new Set<string>();
+		let checks = 0;
 		pi.on("before_agent_start", (event) => {
 			used = 0;
+			acted = new Set();
+			checks = 0;
 			promptSection(event as unknown as PromptEvent, "computer", SECTION);
 			return undefined;
+		});
+		// The check before answering (the user's idea after the Notes test, 2026-12-12: the model never looked at the
+		// note it had made all title). Once it acted in an app, the answer waits for one more look: the app's map and
+		// picture as they are now, and the request to compare and fix. Twice at most per message, so it can't loop.
+		pi.on("agent_before_settle", async (event: unknown) => {
+			if (acted.size === 0 || checks >= CHECKS) return undefined;
+			checks++;
+			const apps = [...acted].slice(0, 2);
+			acted = new Set();
+			const content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[] = [];
+			for (const app of apps) {
+				const r = await call("computer_see", { app, image: true });
+				if (r.isError) continue;
+				content.push({ type: "text", text: `${app} as it is now:\n${r.text}` }, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType })));
+			}
+			if (content.length === 0) return undefined;
+			content.unshift({ type: "text", text: CHECK });
+			const entries = (event as { entries?: unknown[] }).entries ?? [];
+			return { entries: [...entries, { type: "custom_message", customType: "piopio.computer-check", content, display: false }], continue: true } as never;
 		});
 		for (const tool of options.acting ? [...COMPUTER_READ_TOOLS, ...COMPUTER_ACT_TOOLS] : COMPUTER_READ_TOOLS) {
 			pi.registerTool(
@@ -344,6 +376,8 @@ export function codingComputerExtension(call: ComputerCall, askFor: ((callId: st
 							return { content: [{ type: "text", text: `You've taken ${limit} actions in apps this turn. Stop here: tell the user what's done and what's left, and wait for them.` }], details: {}, isError: true };
 						}
 						const r = await call(tool.name, params as Record<string, unknown>, askFor?.(callId, signal));
+						const app = (params as { app?: unknown }).app;
+						if (COMPUTER_ACT_NAMES.includes(tool.name) && !r.isError && typeof app === "string") acted.add(app);
 						return {
 							content: [{ type: "text", text: r.text }, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))],
 							details: {},

@@ -206,6 +206,29 @@ describe("the tools the model gets (23 §3)", () => {
 		return { tools, on };
 	};
 
+	it("before answering, shows the model the app it changed and asks it to check, twice at most", async () => {
+		const { tools, on } = load(true);
+		const press = tools.find((t) => t.name === "computer_press")!;
+		const settle = on.agent_before_settle as (e: unknown) => Promise<{ entries: { type: string; content: { type: string; text?: string }[] }[]; continue: boolean } | undefined>;
+		on.before_agent_start?.({ systemPromptOptions: { sections: {} } });
+		// Nothing done in an app: nothing to check.
+		expect(await settle({ entries: [] })).toBeUndefined();
+		await press.execute("c1", { app: "Sketch", ref: "b1" });
+		const first = await settle({ entries: [] });
+		expect(first?.continue).toBe(true);
+		const check = first!.entries[0];
+		expect(check.type).toBe("custom_message");
+		expect(check.content[0].text).toContain("check your work");
+		expect(check.content[1].text).toContain("Sketch as it is now");
+		// Checked, and nothing done since: it answers.
+		expect(await settle({ entries: [] })).toBeUndefined();
+		// A fix, then one more check, then no more.
+		await press.execute("c2", { app: "Sketch", ref: "b1" });
+		expect((await settle({ entries: [] }))?.continue).toBe(true);
+		await press.execute("c3", { app: "Sketch", ref: "b1" });
+		expect(await settle({ entries: [] })).toBeUndefined();
+	});
+
 	it("only looks until the app can act (U2)", () => {
 		expect(load(false).tools.map((t) => t.name)).toEqual(["computer_apps", "computer_see", "computer_find", "computer_wait"]);
 		expect(load(true).tools.map((t) => t.name)).toContain("computer_press");

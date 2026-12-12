@@ -288,6 +288,11 @@ They also showed **keys reaching the model**: a note holding an API key was in t
 values now pass through `ComputerSecrets.redact` (known key prefixes, JWTs, private keys, long opaque tokens) before
 any map line or search; pictures aren't filtered, so a window's picture can still show one.
 
+**The check before answering (the user's idea, 2026-12-12).** Once the model acted in an app, its answer waits for
+one more look: at pi's `agent_before_settle`, `codingComputerExtension` adds a hidden message with each changed app's
+map and picture (two apps at most) and asks it to compare with the request and fix what's wrong. Twice at most per
+message (`CHECKS`). Without Screen Recording the map goes alone.
+
 Learned: an app launched from a terminal counts as the terminal for macOS permissions; launch test copies with
 `open -n -a … --env …` so Piopio is its own app.
 
