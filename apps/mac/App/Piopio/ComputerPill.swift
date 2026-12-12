@@ -20,10 +20,13 @@ import SwiftUI
         var icon: NSImage?
         var steps = 0
         var ref: JSONValue = .null
+        /// Full control: Piopio has the real pointer for this step.
+        var pointer = false
     }
 
     /// An action is about to run in `app` for the conversation `ref`.
-    func acting(app: String, bundleID: String, ref: JSONValue) {
+    func acting(app: String, bundleID: String, ref: JSONValue, pointer: Bool = false) {
+        model.pointer = pointer
         if model.ref != ref || model.app != app { model.steps = 0 }
         model.app = app
         model.ref = ref
@@ -80,7 +83,7 @@ private struct PillView: View {
     var body: some View {
         HStack(spacing: 8) {
             if let icon = model.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
-            Text("Piopio is using \(model.app)").font(.system(size: 12.5, weight: .medium))
+            Text(model.pointer ? "Piopio has the pointer in \(model.app) · move the mouse to stop" : "Piopio is using \(model.app)").font(.system(size: 12.5, weight: .medium))
             Text("\(model.steps)").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).monospacedDigit()
             Button(action: stop) {
                 Text("Stop").font(.system(size: 12, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 3)
@@ -92,6 +95,7 @@ private struct PillView: View {
         .foregroundStyle(.white)
         .padding(.leading, 11).padding(.trailing, 5).padding(.vertical, 5)
         .background(Capsule().fill(Color(white: 0.12).opacity(0.92)))
+        .overlay(Capsule().strokeBorder(Color(red: 0.96, green: 0.77, blue: 0.26), lineWidth: model.pointer ? 1.5 : 0))
         .fixedSize()
         .padding(6)
     }

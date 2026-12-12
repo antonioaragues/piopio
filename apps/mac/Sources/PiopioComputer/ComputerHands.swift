@@ -11,7 +11,7 @@ import ApplicationServices
 // - Each method only acts; the caller checks grants, the never list and the destructive net first (ComputerCenter).
 
 public enum ComputerActionError: Error, CustomStringConvertible {
-    case staleRef(String), wrongApp(String), secure, notFound(String), failed(String), keys(String)
+    case staleRef(String), wrongApp(String), secure, notFound(String), failed(String), keys(String), disabled(String)
     public var description: String {
         switch self {
         case .staleRef(let r): "[\(r)] is gone (the window changed). Look again with computer_see."
@@ -20,6 +20,7 @@ public enum ComputerActionError: Error, CustomStringConvertible {
         case .notFound(let what): "Couldn't find \(what)."
         case .failed(let what): what
         case .keys(let piece): "Don't know the key “\(piece)”. Use names like Return, Tab, Escape, Up, cmd+s."
+        case .disabled(let path): "“\(path)” is disabled now."
         }
     }
 }
@@ -178,7 +179,7 @@ public final class ComputerHands: @unchecked Sendable {
                 throw ComputerActionError.notFound("“\(title)” in \(i == 0 ? "\(app.name)'s menu bar" : "“\(path[i - 1])”"). There: \(have)")
             }
             if i == path.count - 1 {
-                if (ComputerReader.attr(next, kAXEnabledAttribute) as? Bool) == false { throw ComputerActionError.failed("“\(path.joined(separator: " › "))” is disabled now.") }
+                if (ComputerReader.attr(next, kAXEnabledAttribute) as? Bool) == false { throw ComputerActionError.disabled(path.joined(separator: " › ")) }
                 let err = AXUIElementPerformAction(next, kAXPressAction as CFString)
                 guard err == .success else { throw ComputerActionError.failed("The menu item didn't go through (\(err.rawValue)).") }
             }

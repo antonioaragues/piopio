@@ -310,4 +310,18 @@ forward for that one menu item.
 Learned: an app launched from a terminal counts as the terminal for macOS permissions; launch test copies with
 `open -n -a … --env …` so Piopio is its own app.
 
-**Next:** U3 (full control: clicks and drags with the real pointer). U0b when macOS 27.3 ships.
+**U3, full control (2026-12-12).** `computer_click` and `computer_drag` need the pointer: the app asks ("Give Piopio
+the pointer in Fixture to click at (196, 330) in its window?") unless the app's level is Full control. A menu item
+that's disabled because the app is in the background is chosen again with the app forward, asking the same way.
+
+| Piece | Where |
+|---|---|
+| Clicks and drags at screen points from the picture's coordinates, stopping before any event once the pointer isn't where Piopio left it or Esc is down (and letting go of a held button) | `Sources/PiopioComputer/ComputerPointer.swift` |
+| One step at a time across the Mac; the yellow border on every screen; the pill saying it has the pointer; the app forward; afterwards the app you were in comes back and the pointer goes back, unless you took over | `App/Piopio/ComputerFullControl.swift`, `ComputerPill` |
+| Taking over pauses the run (as Stop) | `ComputerUse.swift` (`withPointer`) |
+
+Checked 2026-12-12 against the fixture's canvas with the faux model (level Full control, so no question): a click and a
+drag reached it, and the app in front before came back after. **Not checked yet:** stopping when the user moves the
+mouse (it needs someone at the mouse), and Notes' Formato › Cuerpo through the forward path.
+
+**Next:** U4 (agents). U0b when macOS 27.3 ships.

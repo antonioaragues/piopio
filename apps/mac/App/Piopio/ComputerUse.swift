@@ -31,7 +31,9 @@ actor ComputerCenter {
     private var stopped: [String: Date] = [:]
 
     static let reading: Set<String> = ["computer_see", "computer_find", "computer_wait"]
-    static let acting: Set<String> = ["computer_press", "computer_set", "computer_select", "computer_menu", "computer_type", "computer_key", "computer_scroll", "computer_open"]
+    static let acting: Set<String> = ["computer_press", "computer_set", "computer_select", "computer_menu", "computer_type", "computer_key", "computer_scroll", "computer_open", "computer_click", "computer_drag"]
+    /// Actions that need the real pointer (full control, U3).
+    static let pointer: Set<String> = ["computer_click", "computer_drag"]
 
     /// The pill's Stop: this conversation's next actions refuse, so the step in flight is the last one.
     func stop(_ refID: String) { stopped[refID] = Date() }
@@ -47,9 +49,6 @@ actor ComputerCenter {
         guard c != nil else { return Self.reply(false, "Computer use calls need the engine's grants.") }
 
         if name == "computer_apps" { return apps(levels: levels, never: never) }
-        if name == "computer_click" || name == "computer_drag" {
-            return Self.reply(false, "Clicking at a point needs the real pointer (full control), which this version doesn't have yet. Use refs from computer_see with computer_press, computer_set or computer_menu.")
-        }
         guard Self.reading.contains(name) || Self.acting.contains(name) else { return Self.reply(false, "Unknown computer tool \(name).") }
         guard let raw = args["app"]?.stringValue, !raw.isEmpty else { return Self.reply(false, "Say which app: its name as the Dock shows it.") }
         if name == "computer_open" { return await open(raw, params: params, levels: levels, never: never, approved: approved) }
@@ -114,6 +113,12 @@ actor ComputerCenter {
                 guard !path.isEmpty else { return Self.reply(false, "Give the menu path, like [\"File\", \"Export…\"].") }
                 detail = "choose \(path.joined(separator: " › "))"
                 risky = ComputerSafety.risky(path: path)
+            case "computer_click":
+                let x = Int(args["x"]?.numberValue ?? 0), y = Int(args["y"]?.numberValue ?? 0)
+                detail = "\((args["count"]?.numberValue ?? 1) >= 2 ? "double-click" : args["button"]?.stringValue == "right" ? "right-click" : "click") at (\(x), \(y)) in its window"
+            case "computer_drag":
+                let f = args["from"], t = args["to"]
+                detail = "drag from (\(Int(f?["x"]?.numberValue ?? 0)), \(Int(f?["y"]?.numberValue ?? 0))) to (\(Int(t?["x"]?.numberValue ?? 0)), \(Int(t?["y"]?.numberValue ?? 0)))"
             case "computer_type": detail = "type “\(Self.clip(args["text"]?.stringValue ?? ""))”"
             case "computer_key": detail = "press \(args["keys"]?.stringValue ?? "")"
             default: detail = "scroll"
@@ -124,11 +129,13 @@ actor ComputerCenter {
             return Self.reply(false, error.localizedDescription)
         }
 
-        switch ComputerGate.check(app.bundleID, name: app.name, need: .use, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier) {
+        let need: ComputerGate.Need = Self.pointer.contains(name) ? .full : .use
+        switch ComputerGate.check(app.bundleID, name: app.name, need: need, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier) {
         case .refused(let why): return Self.reply(false, why)
         case .needs(let need): return Self.needs(app, need, detail: detail)
         case .allowed: break
         }
+        if Self.pointer.contains(name) { return await withPointer(name, args, app, ref: params["ref"] ?? .null, refs: refs) }
         // 23 §4.3: a risky press asks for this one call, whatever the level.
         if risky, approved != app.bundleID { return Self.needs(app, .each, detail: detail) }
 
@@ -154,10 +161,62 @@ actor ComputerCenter {
             try? await Task.sleep(for: .milliseconds(400))
             let after = (try? await Task.detached { try reader.windows(app) }.value).map { ComputerMap.render($0[0].root, window: $0[0].frame, refs: refs).lines } ?? []
             return Self.reply(true, ComputerChanges.report(did, before: before, after: after))
+        } catch ComputerActionError.disabled(let path) where name == "computer_menu" && NSRunningApplication(processIdentifier: app.pid)?.isActive != true {
+            // An app in the background disables menu items that depend on its window (Notes' Formato › Cuerpo): the
+            // same item with the app forward, as a full control step, asking first unless the level allows it.
+            switch ComputerGate.check(app.bundleID, name: app.name, need: .full, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier) {
+            case .refused(let why): return Self.reply(false, why)
+            case .needs(let need): return Self.needs(app, need, detail: "bring \(app.name) forward to choose \(path) (its menus work only in front)")
+            case .allowed: break
+            }
+            let hands = hands
+            let menuPath = args["path"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            do {
+                let did = try await ComputerFullControl.shared.run(app, ref: params["ref"] ?? .null) { try hands.menu(app, path: menuPath) }
+                return Self.reply(true, "\(did) (with \(app.name) brought forward for a moment).")
+            } catch {
+                return Self.reply(false, "\(error)")
+            }
         } catch let error as ComputerActionError {
             return Self.reply(false, error.description)
         } catch {
             return Self.reply(false, "Couldn't do it in \(app.name): \(error.localizedDescription)")
+        }
+    }
+
+    /// A click or drag with the real pointer (full control, U3): the app forward, the border, and a stop on your input.
+    private func withPointer(_ name: String, _ args: JSONValue, _ app: ComputerTarget, ref: JSONValue, refs: ComputerRefs) async -> JSONValue {
+        let reader = reader
+        guard let window = try? await Task.detached(operation: { try reader.windows(app) }).value.first else { return Self.reply(false, ComputerReaderError.noWindow(app.name).description) }
+        let frame = window.frame
+        func point(_ v: JSONValue?) -> CGPoint { ComputerPointer.screenPoint(x: v?["x"]?.numberValue ?? 0, y: v?["y"]?.numberValue ?? 0, window: frame) }
+        let before = ComputerMap.render(window.root, window: frame, refs: refs).lines
+        let pointer = ComputerPointer.shared
+        do {
+            let did: String
+            if name == "computer_click" {
+                let at = point(args), right = args["button"]?.stringValue == "right", count = Int(args["count"]?.numberValue ?? 1)
+                did = try await ComputerFullControl.shared.run(app, ref: ref) {
+                    try pointer.click(at: at, right: right, count: count)
+                    return "\(count >= 2 ? "Double-clicked" : right ? "Right-clicked" : "Clicked") at (\(Int(args["x"]?.numberValue ?? 0)), \(Int(args["y"]?.numberValue ?? 0)))"
+                }
+            } else {
+                let a = point(args["from"]), b = point(args["to"])
+                did = try await ComputerFullControl.shared.run(app, ref: ref) {
+                    try pointer.drag(from: a, to: b)
+                    return "Dragged"
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            let after = (try? await Task.detached { try reader.windows(app) }.value).map { ComputerMap.render($0[0].root, window: $0[0].frame, refs: refs).lines } ?? []
+            return Self.reply(true, ComputerChanges.report(did, before: before, after: after))
+        } catch ComputerPointerError.tookOver {
+            // 23 §4.2: your input ends full control and pauses the run.
+            if let id = ref["id"]?.stringValue { stopped[id] = Date() }
+            await MainActor.run { ComputerPill.shared.onStop?(ref) }
+            return Self.reply(false, ComputerPointerError.tookOver.description + " Wait for the user to ask you to go on.")
+        } catch {
+            return Self.reply(false, "\(error)")
         }
     }
 

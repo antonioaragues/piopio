@@ -64,3 +64,12 @@ import Testing
     #expect(ComputerStyles.describe(right) == "line 1 “Piopio new 2”: 22 pt bold · lines 2–3: 13 pt regular")
     #expect(ComputerStyles.describe([]) == nil)
 }
+
+/// Full control's clicks land where the model pointed in the window's picture (ComputerMap's coordinates).
+@Test func picturePointsBecomeScreenPoints() {
+    // A 2560-point-wide window is pictured at 1280: a point in the picture is half its distance in the window.
+    let wide = CGRect(x: 100, y: 50, width: 2560, height: 1440)
+    #expect(ComputerPointer.screenPoint(x: 640, y: 100, window: wide) == CGPoint(x: 1380, y: 250))
+    let small = CGRect(x: 200, y: 200, width: 400, height: 552)
+    #expect(ComputerPointer.screenPoint(x: 196, y: 330, window: small) == CGPoint(x: 396, y: 530))
+}

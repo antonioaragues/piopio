@@ -247,7 +247,7 @@ export const COMPUTER_ACT_NAMES = COMPUTER_ACT_TOOLS.map((t) => t.name);
 function question(need: "see" | "use" | "each" | "full", name: string, tool: string, detail?: string): string {
 	if (need === "see") return `Let Piopio see ${name}?`;
 	if (need === "use") return `Let Piopio use ${name}?`;
-	if (need === "full") return `Give Piopio the pointer in ${name} for this step?`;
+	if (need === "full") return detail ? `Give Piopio the pointer in ${name} to ${detail}?` : `Give Piopio the pointer in ${name} for this step?`;
 	return `${name}: ${detail ?? COMPUTER_ACT_TOOLS.find((t) => t.name === tool)?.label.toLowerCase() ?? tool}?`;
 }
 
