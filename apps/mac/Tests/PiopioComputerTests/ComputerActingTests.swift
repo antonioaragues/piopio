@@ -55,3 +55,12 @@ import Testing
     let line = ComputerMap.line(ComputerNode(role: "AXStaticText", value: samples[0], key: AnyHashable(1)), ref: "s7", window: window, depth: 0)
     #expect(line.contains("Fal.ai key: [hidden: looks like a key]"))
 }
+
+@Test func paragraphStylesReadAsWords() {
+    typealias P = ComputerStyles.Paragraph
+    let allTitle = [P(text: "Piopio new 2", size: 22, bold: true), P(text: "Madrid, Saturday", size: 22, bold: true), P(text: "", size: 22, bold: true), P(text: "No rain", size: 22, bold: true)]
+    #expect(ComputerStyles.describe(allTitle) == "lines 1–4: 22 pt bold")
+    let right = [P(text: "Piopio new 2", size: 22, bold: true), P(text: "Madrid, Saturday", size: 13, bold: false), P(text: "No rain", size: 13, bold: false)]
+    #expect(ComputerStyles.describe(right) == "line 1 “Piopio new 2”: 22 pt bold · lines 2–3: 13 pt regular")
+    #expect(ComputerStyles.describe([]) == nil)
+}

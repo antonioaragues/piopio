@@ -24,6 +24,8 @@ public struct ComputerNode: @unchecked Sendable {
     public var frame: CGRect?
     public var actions: [String]
     public var children: [ComputerNode]
+    /// A text area's paragraph styles in words (ComputerStyles), when the app tells them.
+    public var styles: String?
     /// The identity the ref table keys on (a hash of the AXUIElement in the app; tests use any unique value).
     public var key: AnyHashable
 
@@ -156,6 +158,7 @@ public enum ComputerMap {
         if n.focused { state.append("focused") }
         if n.selected { state.append("selected") }
         if !state.isEmpty { s += " (\(state.joined(separator: ", ")))" }
+        if let styles = n.styles { s += " styles: \(styles)" }
         // Points only for what's in the window's picture (a menu item lives elsewhere on screen).
         if let f = n.frame, f.width > 0, f.height > 0, f.intersects(window) {
             let k = scale(for: window)

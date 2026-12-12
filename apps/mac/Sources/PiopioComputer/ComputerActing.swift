@@ -128,3 +128,29 @@ public enum ComputerSecrets {
         return out
     }
 }
+
+/// A text's paragraphs by style, in words: "line 1 “Piopio test”: 22 pt bold · lines 2–4: 13 pt regular". Read from the
+/// app's own fonts, so a check doesn't depend on the model's eyes (the Notes test, 2026-12-12: the picture showed the
+/// whole note as title and the model let it pass).
+public enum ComputerStyles {
+    public struct Paragraph: Equatable, Sendable {
+        public let text: String
+        public let size: Double
+        public let bold: Bool
+        public init(text: String, size: Double, bold: Bool) { self.text = text; self.size = size; self.bold = bold }
+    }
+
+    public static func describe(_ paragraphs: [Paragraph]) -> String? {
+        let numbered = paragraphs.enumerated().filter { !$0.element.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard !numbered.isEmpty else { return nil }
+        var groups: [(first: Int, last: Int, p: Paragraph)] = []
+        for (i, p) in numbered {
+            if let g = groups.last, g.p.size == p.size, g.p.bold == p.bold { groups[groups.count - 1].last = i } else { groups.append((i, i, p)) }
+        }
+        func style(_ p: Paragraph) -> String { "\(p.size == p.size.rounded() ? String(Int(p.size)) : String(format: "%.1f", p.size)) pt \(p.bold ? "bold" : "regular")" }
+        return groups.prefix(8).map { g in
+            let lines = g.first == g.last ? "line \(g.first + 1) “\(g.p.text.count > 24 ? String(g.p.text.prefix(23)) + "…" : g.p.text)”" : "lines \(g.first + 1)–\(g.last + 1)"
+            return "\(lines): \(style(g.p))"
+        }.joined(separator: " · ") + (groups.count > 8 ? " · …" : "")
+    }
+}

@@ -31,7 +31,7 @@ actor ComputerCenter {
     private var stopped: [String: Date] = [:]
 
     static let reading: Set<String> = ["computer_see", "computer_find", "computer_wait"]
-    static let acting: Set<String> = ["computer_press", "computer_set", "computer_menu", "computer_type", "computer_key", "computer_scroll", "computer_open"]
+    static let acting: Set<String> = ["computer_press", "computer_set", "computer_select", "computer_menu", "computer_type", "computer_key", "computer_scroll", "computer_open"]
 
     /// The pill's Stop: this conversation's next actions refuse, so the step in flight is the last one.
     func stop(_ refID: String) { stopped[refID] = Date() }
@@ -95,6 +95,10 @@ actor ComputerCenter {
         var risky = false
         do {
             switch name {
+            case "computer_select":
+                let el = try hands.element(args["ref"]?.stringValue ?? "", refs: refs, app: app)
+                element = el
+                detail = args["text"]?.stringValue.map { "select “\(Self.clip($0))”" } ?? "select lines \(Int(args["from"]?.numberValue ?? 1))–\(Int(args["to"]?.numberValue ?? args["from"]?.numberValue ?? 1))"
             case "computer_press", "computer_set":
                 let el = try hands.element(args["ref"]?.stringValue ?? "", refs: refs, app: app)
                 element = el
@@ -137,6 +141,7 @@ actor ComputerCenter {
                 switch name {
                 case "computer_press": return try hands.press(el!)
                 case "computer_set": return try hands.set(el!, Self.any(args["value"]))
+                case "computer_select": return try hands.select(el!, text: args["text"]?.stringValue, from: args["from"]?.numberValue.map(Int.init), to: args["to"]?.numberValue.map(Int.init))
                 case "computer_menu": return try hands.menu(app, path: args["path"]?.arrayValue?.compactMap(\.stringValue) ?? [])
                 case "computer_type": return try hands.type(app, args["text"]?.stringValue ?? "")
                 case "computer_key": return try hands.keys(app, args["keys"]?.stringValue ?? "")

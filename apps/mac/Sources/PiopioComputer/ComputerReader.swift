@@ -165,12 +165,41 @@ public final class ComputerReader: @unchecked Sendable {
                 children.append(node(c, depth: depth + 1, count: &count, menus: menus))
             }
         }
-        return ComputerNode(
+        var node = ComputerNode(
             role: role, subrole: subrole, title: title, value: value,
             enabled: (Self.attr(el, kAXEnabledAttribute) as? Bool) ?? true,
             focused: (Self.attr(el, kAXFocusedAttribute) as? Bool) ?? false,
             selected: (Self.attr(el, kAXSelectedAttribute) as? Bool) ?? false,
             frame: Self.frame(el), actions: Self.actions(el), children: children, key: AnyHashable(el))
+        if role == "AXTextArea", !secure, let v = value, v.contains("\n") || v.count > 0 { node.styles = Self.styles(el) }
+        return node
+    }
+
+    /// A text area's paragraph styles from its attributed string (font size and weight of each paragraph's start).
+    public static func styles(_ el: AXUIElement) -> String? {
+        guard let count = attr(el, kAXNumberOfCharactersAttribute) as? Int, count > 0 else { return nil }
+        var range = CFRange(location: 0, length: min(count, 8000))
+        guard let axRange = AXValueCreate(.cfRange, &range) else { return nil }
+        var out: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(el, kAXAttributedStringForRangeParameterizedAttribute as CFString, axRange, &out) == .success,
+              let attributed = out as? NSAttributedString else { return nil }
+        let text = attributed.string as NSString
+        var paragraphs: [ComputerStyles.Paragraph] = []
+        var location = 0
+        while location < text.length {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            let words = text.substring(with: line).trimmingCharacters(in: .newlines)
+            // The first non-space character's font stands for the paragraph.
+            var at = line.location
+            while at < NSMaxRange(line) - 1, let c = Unicode.Scalar(text.character(at: at)), CharacterSet.whitespaces.contains(c) { at += 1 }
+            let font = attributed.attribute(NSAttributedString.Key("AXFont"), at: min(at, attributed.length - 1), effectiveRange: nil) as? [String: Any]
+            let size = (font?["AXFontSize"] as? NSNumber)?.doubleValue ?? 0
+            let name = (font?["AXFontName"] as? String) ?? ""
+            let bold = ["Bold", "Semibold", "Heavy", "Black", "Medium"].contains { name.localizedCaseInsensitiveContains($0) }
+            paragraphs.append(.init(text: words, size: size, bold: bold))
+            location = NSMaxRange(line)
+        }
+        return ComputerStyles.describe(paragraphs)
     }
 
     // MARK: Pictures

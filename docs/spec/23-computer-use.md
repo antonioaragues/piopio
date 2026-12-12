@@ -293,6 +293,13 @@ one more look: at pi's `agent_before_settle`, `codingComputerExtension` adds a h
 map and picture (two apps at most) and asks it to compare with the request and fix what's wrong. Twice at most per
 message (`CHECKS`). Without Screen Recording the map goes alone.
 
+**Styles as facts (the third Notes test, 2026-12-12).** The check's picture showed the whole note as title; the model
+noticed ("the body appears bold… Hm") and let it pass. So a text area's map line now ends with `styles:`, each
+paragraph's font size and weight read from the app (`ComputerReader.styles`, `ComputerStyles`), and `computer_set`
+reports them after a multi-line text; the check tells the model to trust them over the picture. To fix a style the
+model selects lines (`computer_select`, new) and picks the app's Format menu item (Notes: Formato › Cuerpo). The
+"first line, then type the rest" attempt was removed: in Notes it didn't change the styles.
+
 Learned: an app launched from a terminal counts as the terminal for macOS permissions; launch test copies with
 `open -n -a … --env …` so Piopio is its own app.
 

@@ -979,6 +979,9 @@ nonisolated struct ItemRenderer: Sendable {
         case "computer_wait": return (running ? "Waiting for" : "Waited for", [quoted("for"), app.isEmpty ? "" : "in \(app)"].filter { !$0.isEmpty }.joined(separator: " "))
         case "computer_press": return (running ? "Pressing" : failed ? "Couldn't press" : "Pressed", a["ref"]?.stringValue ?? "")
         case "computer_set": return (running ? "Setting" : failed ? "Couldn't set" : "Set", "\(a["ref"]?.stringValue ?? "") to \(quoted("value"))")
+        case "computer_select":
+            let what = a["text"]?.stringValue.map { "“\($0.count > 40 ? String($0.prefix(39)) + "…" : $0)”" } ?? a["from"]?.numberValue.map { "lines \(Int($0))–\(Int(a["to"]?.numberValue ?? $0))" } ?? ""
+            return (running ? "Selecting" : failed ? "Couldn't select" : "Selected", what)
         case "computer_menu": return (running ? "Choosing" : failed ? "Couldn't choose" : "Chose", a["path"]?.arrayValue?.compactMap(\.stringValue).joined(separator: " › ") ?? "")
         case "computer_type": return (running ? "Typing" : failed ? "Couldn't type" : "Typed", quoted("text"))
         case "computer_key": return (running ? "Pressing" : failed ? "Couldn't press" : "Pressed", a["keys"]?.stringValue ?? "")

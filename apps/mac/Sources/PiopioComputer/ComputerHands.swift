@@ -119,29 +119,47 @@ public final class ComputerHands: @unchecked Sendable {
             let err = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, NSNumber(value: n))
             guard err == .success else { throw ComputerActionError.failed("Couldn't set “\(name)” (\(err.rawValue)).") }
             return "Set “\(name)” to \(n)"
-        case "AXTextArea" where "\(value)".contains("\n"):
-            // Several lines at once take the first line's style in rich text apps (the Notes test, 2026-12-12: a whole
-            // note became its title). So: the first line as the value, then Return and the rest as typing, as a person
-            // would, and the app styles each paragraph its own way.
-            let text = "\(value)".replacingOccurrences(of: "\r\n", with: "\n")
-            let first = text.components(separatedBy: "\n")[0]
-            let rest = String(text.dropFirst(first.count))
-            AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            let err = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, first as CFString)
-            guard err == .success else { throw ComputerActionError.failed("Couldn't set “\(name)” (\(err.rawValue)). Try pressing it, then computer_type.") }
-            var end = CFRange(location: (first as NSString).length, length: 0)
-            if let range = AXValueCreate(.cfRange, &end) { AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, range) }
-            Thread.sleep(forTimeInterval: 0.15)
-            var pid: pid_t = 0
-            AXUIElementGetPid(el, &pid)
-            Self.post(rest, to: pid)
-            return "Set “\(name.isEmpty ? "the text" : name)” to \(text.components(separatedBy: "\n").count) lines, starting “\(first.count > 50 ? String(first.prefix(49)) + "…" : first)”"
         default:
             let text = "\(value)"
             let err = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, text as CFString)
             guard err == .success else { throw ComputerActionError.failed("Couldn't set “\(name)” (\(err.rawValue)). Try pressing it, then computer_type.") }
-            return "Set “\(name.isEmpty ? "the field" : name)” to “\(text.count > 60 ? String(text.prefix(59)) + "…" : text)”"
+            var said = "Set “\(name.isEmpty ? "the field" : name)” to “\(text.count > 60 ? String(text.prefix(59)) + "…" : text)”"
+            // A rich text's paragraphs may all take the first one's style (Notes makes them all title): say so plainly.
+            if role == "AXTextArea", text.contains("\n") {
+                Thread.sleep(forTimeInterval: 0.2)
+                if let styles = ComputerReader.styles(el) { said += ". Styles now: \(styles)" }
+            }
+            return said
         }
+    }
+
+    /// Selects text in a text area: the first occurrence of `text`, or whole lines `from`…`to` (1-based).
+    public func select(_ el: AXUIElement, text: String?, from: Int?, to: Int?) throws -> String {
+        guard !Self.secure(el) else { throw ComputerActionError.secure }
+        let value = (ComputerReader.valueText(ComputerReader.attr(el, kAXValueAttribute)) ?? "") as NSString
+        var range: NSRange
+        var said: String
+        if let text, !text.isEmpty {
+            range = value.range(of: text, options: [.caseInsensitive])
+            guard range.location != NSNotFound else { throw ComputerActionError.notFound("“\(text)” in that text") }
+            said = "“\(text.count > 40 ? String(text.prefix(39)) + "…" : text)”"
+        } else if let from {
+            let last = max(from, to ?? from)
+            var starts: [Int] = [0]
+            for i in 0..<value.length where value.character(at: i) == 10 { starts.append(i + 1) }
+            guard from >= 1, from <= starts.count else { throw ComputerActionError.notFound("line \(from): the text has \(starts.count) lines") }
+            let end = last < starts.count ? starts[last] - 1 : value.length
+            range = NSRange(location: starts[from - 1], length: max(0, end - starts[from - 1]))
+            said = from == last ? "line \(from)" : "lines \(from)–\(min(last, starts.count))"
+        } else {
+            throw ComputerActionError.failed("Say what to select: `text`, or lines `from` and `to`.")
+        }
+        AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        var cf = CFRange(location: range.location, length: range.length)
+        guard let ax = AXValueCreate(.cfRange, &cf), AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, ax) == .success else {
+            throw ComputerActionError.failed("Couldn't select in that text.")
+        }
+        return "Selected \(said)"
     }
 
     /// Chooses a menu item by its path, from the app's menu bar, without bringing the app forward.

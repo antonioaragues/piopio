@@ -216,6 +216,12 @@ export const COMPUTER_ACT_TOOLS: ToolDef[] = [
 		description: "Sets a field's text, a checkbox (true or false), a slider, or a pop-up's choice, by ref. Never for passwords: secure fields refuse.",
 		parameters: Type.Object({ app, ref: Type.String(), value: Type.Union([Type.String(), Type.Number(), Type.Boolean()]) }),
 	},
+	{
+		name: "computer_select",
+		label: "Select text",
+		description: "Selects text in a text area (by ref): the first place it says `text`, or whole lines `from` to `to` (1-based, as the map's `styles:` counts them). Then a menu item (a Format menu's style) or keys act on the selection.",
+		parameters: Type.Object({ app, ref: Type.String(), text: opt(Type.String()), from: opt(Type.Integer({ minimum: 1 })), to: opt(Type.Integer({ minimum: 1 })) }),
+	},
 	{ name: "computer_menu", label: "Choose a menu item", description: 'Chooses a menu item by its path: ["File", "Export To", "PDF…"].', parameters: Type.Object({ app, path: Type.Array(Type.String(), { minItems: 1 }) }) },
 	{ name: "computer_type", label: "Type", description: "Types text into the app's focused field. Doesn't touch the clipboard. Never passwords.", parameters: Type.Object({ app, text: Type.String() }) },
 	{ name: "computer_key", label: "Press keys", description: 'Sends keys or a shortcut to the app: "Return", "Tab", "Escape", "cmd+s". Several separated by spaces.', parameters: Type.Object({ app, keys: Type.String() }) },
@@ -303,9 +309,10 @@ export const COMPUTER_EXTENSION = "piopio-computer";
 export const CHECKS = 2;
 
 const CHECK = `Before you answer, check your work. Below is each app you changed, as it is now: its map and a picture.
-Compare it with what the user asked: is everything where it should be, in the right style (a title only where a title
-belongs, body text as body text), with nothing duplicated or left over? If something is wrong, fix it now, then
-answer. If it's right, answer, and say what you checked.`;
+Compare it with what the user asked: is everything where it should be, in the right style, with nothing duplicated or
+left over? Read the \`styles:\` of each text you wrote, not only the picture: if lines that should be body text have the
+same size and weight as the title, they're wrong, however the picture looks to you. If something is wrong, fix it now,
+then answer. If it's right, answer, and say what you checked.`;
 
 const SECTION = `# Using Mac apps
 You can see and use apps on the user's Mac, one app at a time, with their permission per app. Websites go to
@@ -318,6 +325,9 @@ Piopio's own browser, not to Safari or Chrome (those you may only look at).
 - Trust the answer after an action: a long text shows as its start, its end and its length, so check those before
   doing anything again. Never repeat an action that may have worked; look first (computer_see).
 - Menu and button names are in the app's language (a Spanish Mac says "Archivo", "Nueva nota").
+- A text area's map line ends with \`styles:\`, each paragraph's font in words. A title is bigger or bolder than its
+  body; if body lines have the title's style, select them (computer_select with from/to) and choose the app's body style
+  from its Format menu (Notes: Formato › Cuerpo).
 - The first time you need an app, the user is asked. If they say no, don't try another way.
 - Stop and ask before anything that sends, buys, deletes, overwrites, publishes or accepts terms, even in an app you
   may use.
