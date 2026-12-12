@@ -905,9 +905,11 @@ public struct ApprovalAsk: Codable, Sendable, Hashable {
     public var text: String?
     /// Facts as label and value (an app's Reads / Refreshes / Saved in).
     public var rows: [Row]?
+    /// A Mac app's bundle id (computer use): its icon on the card and on the answered receipt, which offers Change.
+    public var appId: String?
     /// Grey, under the quote: where it happens ("m.ruiz@outlook.com").
     public var context: String?
-    public init(question: String, done: String, notDone: String, verb: String, heading: String? = nil, text: String? = nil, rows: [Row]? = nil, context: String? = nil) { self.question = question; self.done = done; self.notDone = notDone; self.verb = verb; self.heading = heading; self.text = text; self.rows = rows; self.context = context }
+    public init(question: String, done: String, notDone: String, verb: String, heading: String? = nil, text: String? = nil, rows: [Row]? = nil, appId: String? = nil, context: String? = nil) { self.question = question; self.done = done; self.notDone = notDone; self.verb = verb; self.heading = heading; self.text = text; self.rows = rows; self.appId = appId; self.context = context }
 }
 
 /// An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered.

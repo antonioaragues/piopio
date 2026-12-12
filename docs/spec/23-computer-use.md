@@ -324,4 +324,9 @@ Checked 2026-12-12 against the fixture's canvas with the faux model (level Full 
 drag reached it, and the app in front before came back after. **Not checked yet:** stopping when the user moves the
 mouse (it needs someone at the mouse), and Notes' Formato › Cuerpo through the forward path.
 
+**Answered cards as receipts (design A of design/computer-use/Approved.html, chosen 2026-12-12).** Every answered
+permission card in a chat is a quiet box: ✓ or ✕, the app's icon when it was about a Mac app (`ApprovalAsk.appId`),
+the decision as a statement ("Piopio can use **Notas**", `computerWords`), and for computer use **Change**, which opens
+Settings › Tools › Computer use. Older cards without their own words show their title after the ✓.
+
 **Next:** U4 (agents). U0b when macOS 27.3 ships.

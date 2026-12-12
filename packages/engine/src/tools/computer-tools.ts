@@ -167,8 +167,20 @@ export class ComputerUse {
 	}
 }
 
-/** What asking looks like for computer use: the card's question, and whether it may offer "Always". */
-export type ComputerAsk = (request: { app: string; tool: string; title: string; args: Record<string, unknown>; canAlways: boolean }) => Promise<{ approved: boolean; always?: boolean; reason?: string }>;
+/** What asking looks like for computer use: the card's question, its answered words, and whether it may offer "Always". */
+export type ComputerAsk = (request: { app: string; tool: string; title: string; args: Record<string, unknown>; canAlways: boolean; words: ComputerWords }) => Promise<{ approved: boolean; always?: boolean; reason?: string }>;
+/** The card's sentence before and after (ApprovalAsk): "Let Piopio use **Notas**?" → "Piopio can use **Notas**". */
+export type ComputerWords = { question: string; done: string; notDone: string; verb: string; appId: string };
+
+/** Statement words for the answered card (the user chose the receipt box, 2026-12-12: not the question repeated). */
+export function computerWords(need: "see" | "use" | "each" | "full", name: string, id: string, title: string, detail?: string): ComputerWords {
+	const app = `**${name}**`;
+	if (need === "see") return { question: title, done: `Piopio can see ${app}`, notDone: `You didn't let Piopio see ${app}`, verb: "Allow", appId: id };
+	if (need === "use") return { question: title, done: `Piopio can use ${app}`, notDone: `You didn't let Piopio use ${app}`, verb: "Allow", appId: id };
+	const what = detail ?? "this step";
+	if (need === "full") return { question: title, done: `Piopio had the pointer in ${app} to ${what}`, notDone: `You didn't give Piopio the pointer in ${app}`, verb: "Give it the pointer", appId: id };
+	return { question: title, done: `You let Piopio ${what} in ${app}`, notDone: `You didn't let Piopio ${what} in ${app}`, verb: "Allow", appId: id };
+}
 type Image = { mimeType: string; data: string };
 export type ComputerResult = { text: string; images: Image[]; isError?: boolean };
 export type ComputerCall = (name: string, args: Record<string, unknown>, ask?: ComputerAsk) => Promise<ComputerResult>;
@@ -290,7 +302,8 @@ function computerCall(appServices: AppServices, ref: ContainerRef, store: Comput
 				if (!ask || asked.has(need) || asked.size >= 3) return { text: `${appName} needs the user's permission (${need}), and it can't be asked here.`, images: [], isError: true };
 				asked.add(need);
 				const once = need === "each" || need === "full";
-				const answer = await ask({ app: id, tool: name, title: question(need, appName, name, detail), args, canAlways: !once });
+				const title = question(need, appName, name, detail);
+				const answer = await ask({ app: id, tool: name, title, args, canAlways: !once, words: computerWords(need, appName, id, title, detail) });
 				if (!answer.approved) return { text: `The user didn't let Piopio ${need === "see" ? "see" : "use"} ${appName}${answer.reason ? ` (${answer.reason})` : ""}. Don't try another way; ask them what to do.`, images: [], isError: true };
 				if (once) approved = id;
 				else if (answer.always) store.setApp(id, appName, need);

@@ -67,8 +67,9 @@ enum SettingsTarget: Hashable {
     /// Connectors › an app's account page (the connector's id: "google-calendar"), or GitHub's page.
     case connector(String)
     case gitHub
-    /// Tools › the Browser page, or an MCP server's page (its name).
+    /// Tools › the Browser page, the Computer use page, or an MCP server's page (its name).
     case browser
+    case computerUse
     case mcpServer(String)
     /// Skills & extensions › one of its four pages.
     case skillsList, subagents, hooks, packages
@@ -122,6 +123,9 @@ struct SettingsLink: Hashable {
 @MainActor func openSettings(_ page: SettingsPage, _ target: SettingsTarget? = nil) {
     openSettings(SettingsLink(page, target))
 }
+
+/// Settings › Tools › Computer use (the transcript's receipt has a Change link there).
+@MainActor func openComputerUseSettings() { openSettings(.tools, .computerUse) }
 
 /// "‹ Skills & extensions": the back link above a page pushed inside a Settings page.
 struct SettingsBackLink: View {

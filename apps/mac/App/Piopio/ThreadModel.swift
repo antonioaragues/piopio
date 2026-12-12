@@ -327,6 +327,8 @@ final class ThreadModel {
             Task { await call("sessions.switchBranch", SwitchBranchParams(ref: ref, branch: branch)) }
         case .openSettings:
             Self.openSettings()
+        case .openComputerUse:
+            openComputerUseSettings()
         case .chooseModel:
             showModelPicker = true
         case .showErrorDetail(let id):

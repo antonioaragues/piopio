@@ -1369,7 +1369,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		...(o.computer
 			? [
 					codingComputerExtension(o.computer, (callId, signal) => async (request) => {
-						const answer = await card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAlways ? "Always" : "" });
+						const answer = await card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAlways ? "Always" : "", ask: request.words });
 						return { ...answer, ...(answer.always && !request.canAlways ? { always: false } : {}) };
 					}, { acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS) }),
 				]

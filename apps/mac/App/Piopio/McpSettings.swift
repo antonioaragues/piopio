@@ -108,12 +108,13 @@ struct McpPane: View {
     private func take() {
         guard let target = router.take({ t in
             switch t {
-            case .browser, .mcpServer: true
+            case .browser, .computerUse, .mcpServer: true
             default: false
             }
         }) else { return }
         switch target {
         case .browser: browser = true
+        case .computerUse: computer = ComputerUseSettingsPane.available
         case .mcpServer(let name):
             pendingServer = name
             openPending()

@@ -255,8 +255,41 @@ nonisolated struct ItemRenderer: Sendable {
         return answeredLine(a)
     }
 
-    /// How an approval was answered, as a grey line with the names it asked about in `fg2`.
+    /// How an approval was answered (the receipt box, chosen 2026-12-12, docs/design/computer-use/Approved.html A): a
+    /// quiet box with ✓ or ✕, the app's icon when the card was about a Mac app, the decision said as a fact, and for
+    /// computer use a Change link to its Settings page.
     func answeredLine(_ a: ApprovalItem) -> NSAttributedString {
+        let sentence = answeredSentence(a)
+        let m = NSMutableAttributedString()
+        let (glyph, color): (String, NSColor) = switch a.status {
+        case .approved: ("✓", DS.green)
+        case .denied: ("✕", DS.red)
+        default: ("–", DS.fg3)
+        }
+        m.append(NSAttributedString(string: glyph + "  ", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: color]))
+        if let id = a.ask?.appId, let icon = Self.appIcon(id) {
+            let attachment = NSTextAttachment()
+            attachment.image = icon
+            attachment.bounds = CGRect(x: 0, y: -3, width: 16, height: 16)
+            m.append(NSAttributedString(attachment: attachment))
+            m.append(NSAttributedString(string: "  "))
+        }
+        m.append(sentence)
+        if a.ask?.appId != nil {
+            m.append(NSAttributedString(string: "   ", attributes: [.font: NSFont.systemFont(ofSize: 12.5)]))
+            m.append(NSAttributedString(string: "Change", attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: DS.fg3, .link: TranscriptAction.openComputerUse.url, .toolTip: "Settings › Tools › Computer use"]))
+        }
+        return card(m, .approval)
+    }
+
+    /// An app's icon by bundle id, for the receipt.
+    static func appIcon(_ bundleID: String) -> NSImage? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    /// The receipt's sentence: the card's own words in the past tense, or "Allowed" with its title for older cards.
+    func answeredSentence(_ a: ApprovalItem) -> NSAttributedString {
         let said = a.reason.flatMap { $0.isEmpty || $0 == "The turn was stopped." ? nil : " · “\($0)”" } ?? ""
         let text: String
         if let ask = a.ask {
@@ -268,24 +301,22 @@ nonisolated struct ItemRenderer: Sendable {
             case .pending: ask.question
             }
         } else {
-            let state: String = switch a.status {
-            case .pending: ""
-            case .approved: a.editedArgs == nil ? "Allowed" : "Allowed with your changes"
-            case .denied: "Not done"
-            case .expired: "No answer in 24 hours, not done"
-            case .cancelled: "Cancelled"
+            // The ✓ or ✕ before it says how it went: the title alone reads as a statement ("Send to María: “…”").
+            let title = a.title.hasSuffix("?") ? String(a.title.dropLast()) : a.title
+            text = switch a.status {
+            case .pending: title
+            case .approved: a.editedArgs == nil ? title : "\(title) · with your changes"
+            case .denied: "Not done · \(title)" + said
+            case .expired: "No answer in 24 hours, not done · \(title)"
+            case .cancelled: "Cancelled · \(title)"
             }
-            text = "\(state) · \(a.title)" + said
         }
-        let m = NSMutableAttributedString(attributedString: ApprovalWords.sentence(text, size: 13, base: DS.fg3, strong: DS.fg2))
+        let m = NSMutableAttributedString(attributedString: ApprovalWords.sentence(text, size: 13, base: DS.fg2, strong: DS.fg))
         m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13), range: NSRange(location: 0, length: m.length))
         m.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: m.length)) { value, range, _ in
-            if (value as? NSColor) == DS.fg2 { m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: .medium), range: range) }
+            if (value as? NSColor) == DS.fg { m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: .semibold), range: range) }
         }
-        let p = paragraph(spacing: 14, before: 6)
-        let out = NSMutableAttributedString(attributedString: line(m, p))
-        out.addAttribute(.piopioCard, value: CardStyle.note.rawValue, range: NSRange(location: 0, length: out.length))
-        return out
+        return m
     }
 
     /// "From **Daily price check** · 08:00": a soft capsule above a message an automation sent; it opens the automation.

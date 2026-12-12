@@ -388,6 +388,8 @@ export const ApprovalAsk = named("ApprovalAsk", Type.Object({
 	text: Type.Optional(Type.String()),
 	/** Facts as label and value (an app's Reads / Refreshes / Saved in). */
 	rows: Type.Optional(Type.Array(Type.Object({ label: Type.String(), value: Type.String() }))),
+	/** A Mac app's bundle id (computer use): its icon on the card and on the answered receipt, which offers Change. */
+	appId: Type.Optional(Type.String()),
 	/** Grey, under the quote: where it happens ("m.ruiz@outlook.com"). */
 	context: Type.Optional(Type.String()),
 }));
