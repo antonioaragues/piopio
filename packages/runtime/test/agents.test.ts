@@ -46,6 +46,15 @@ describe("agent definitions", () => {
 		expect(cronError("0 8 * *")).toContain("five fields");
 	});
 
+	test("with Apps on this Mac on, an app whose own tools are off is used by hand, not sent to Setup (docs/spec/23 U4)", () => {
+		const note = offSwitchesNote({ tools: { builtin: ["memory"], computer: { use: "asks" } } }, { mac: true });
+		expect(note).toContain("“Notes”");
+		expect(note).toContain("you can still use those apps themselves with your computer tools");
+		expect(note).not.toContain("When the owner asks for something one of these does");
+		// Without computer use, the old advice stands.
+		expect(offSwitchesNote({ tools: { builtin: ["memory"] } }, { mac: true })).toContain("turn on “Title” in your Setup tab");
+	});
+
 	test("the prompt names the Setup switches that are off, so a request for one gets “turn it on”", () => {
 		const tools = { builtin: ["web_search", "web_fetch", "memory", "send_message"] as const, apple: ["calendar"] as const };
 		const mac = offSwitchesNote({ tools: { builtin: [...tools.builtin], apple: [...tools.apple] } }, { mac: true });

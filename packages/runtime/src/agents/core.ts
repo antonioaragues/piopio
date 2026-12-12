@@ -197,7 +197,14 @@ export function offSwitchesNote(def: Pick<AgentDefinition, "tools">, where: { ma
 	const off = setupSwitches(def.tools, where).filter((s) => !s.on);
 	const now = "\n\nWhat you can do is the tools you're offered now. Your owner can switch tools on and off in your Setup at any time, so when your memory or your earlier messages say you can't do something, check your tools again before you say so.";
 	if (!off.length) return now;
-	return `${now}\n\nSwitched off in your Setup (What it can use), so you don't have these tools: ${off.map((s) => `“${s.title}” (${s.does})`).join("; ")}. When the owner asks for something one of these does, don't send them elsewhere or settle for less: say in a line that they can turn on “Title” in your Setup tab, then ask again; and do the part you can now.`;
+	const note = `${now}\n\nSwitched off in your Setup (What it can use), so you don't have these tools: ${off.map((s) => `“${s.title}” (${s.does})`).join("; ")}.`;
+	// With Apps on this Mac on (docs/spec/23 U4), an app whose own tools are off is still there to use by hand (Pinpin,
+	// 2026-12-12: it had computer use and kept saying Notes was switched off, as this note told it to).
+	const apps = def.tools.computer && where.mac ? off.filter((s) => SETUP_SWITCHES.find((x) => x.title === s.title)?.apple) : [];
+	if (apps.length) {
+		return `${note} Those are shortcuts into ${apps.map((s) => s.title).join(", ")}; you can still use ${apps.length === 1 ? "that app" : "those apps"} themselves with your computer tools (computer_see, computer_press, computer_set…), so do that instead of asking the owner to switch anything on. For the others, say in a line that they can turn on “Title” in your Setup tab, then ask again; and do the part you can now.`;
+	}
+	return `${note} When the owner asks for something one of these does, don't send them elsewhere or settle for less: say in a line that they can turn on “Title” in your Setup tab, then ask again; and do the part you can now.`;
 }
 
 /** What turning switches on and off changed, for a note in the owner's chat; undefined when nothing did. */
