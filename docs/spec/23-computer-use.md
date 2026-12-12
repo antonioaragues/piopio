@@ -244,8 +244,8 @@ Deliberate differences from §2–§5, for now:
 - Agents (U4) and Piopio's tools for coding agents (Claude Code, Codex) don't get computer use yet.
 - macOS's permissions aren't in Settings: they wait for U0b on macOS 27.3 (48 §2.1).
 
-**U1, the app's side (2026-12-12).** The reading tools run in the app, still only with `PIOPIO_COMPUTER_USE=1`
-(the app says `computer` in `engine.hello` only then).
+**U1, the app's side (2026-12-12).** The reading tools run in the app, still for development only: in Debug builds,
+or with `PIOPIO_COMPUTER_USE=1` (the app says `computer` in `engine.hello` only then).
 
 | Piece | Where |
 |---|---|
@@ -257,8 +257,11 @@ Deliberate differences from §2–§5, for now:
 
 Checked 2026-12-12 with the faux model calling the tools in the Debug app: the engine reaches the app, `computer_apps`
 lists apps (window titles only for apps the conversation may see), a missing grant shows the card, and without
-Accessibility `computer_see` says how to allow it. **Not yet checked: reading a real window**, which needs
-Accessibility granted to the Debug app.
+Accessibility `computer_see` says how to allow it. **The user's own check, the same day:** with Accessibility
+granted to the Debug app and their usual model, "look at my Notes window" asked to see Notas and answered from it.
 
-**Next:** reading real windows with the permission granted (the fixture app and a few of yours); then U2's acting
-tools. U0b when macOS 27.3 ships.
+Learned on the way: macOS grants Accessibility to one signed copy of the app. With several copies on the Mac (release
+builds, Debug) the switch in System Settings can be on for another one; removing it and adding the Debug copy fixed
+it. The Debug copy is signed with the developer certificate, so its grant survives rebuilds.
+
+**Next:** U2's acting tools (beside you). U0b when macOS 27.3 ships.
