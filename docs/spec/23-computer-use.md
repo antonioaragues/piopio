@@ -1,5 +1,9 @@
 # 23 — Computer use
 
+> **Since 48 (2026-12-12, draft):** macOS 27.3 replaces the Accessibility grant this spec asks for (§4.1) with
+> System & App Protection Override, scoped per app; implement-vs-integrate re-weighed; the cloud. See
+> [48-computer-use-build-and-cloud.md](48-computer-use-build-and-cloud.md).
+
 Status: draft 2026-11-12; **decided by the user 2026-12-01: §2's CU1–CU8 and §10's four questions, all as proposed**;
 nothing here is built. It turns the spike in [11-computer-use.md](11-computer-use.md)
 (models, open-source projects, the accessibility-first recommendation) into a design. Companion to
@@ -135,7 +139,9 @@ untrusted content. It never counts as an instruction from you and can't grant a 
   Sketch", the step count, **Stop**. Clicking it opens the conversation.
 - **The border** (full control): the whole screen gets a thin border and the pill adds "has the pointer — move the
   mouse to stop". Before each pointer action the target is ringed for a moment.
-- **In the conversation:** one folded line per stretch, "Used Sketch · 42 steps · 1m 10s". Opened, each step is a
+- **In the conversation** (confirmed 2026-12-12 over a side pane and a floating card, 48 §7; drawn as option A in
+  [design/computer-use](../design/computer-use/Options.html)): while it works, a live card with the step it's on,
+  the last few steps and the latest picture, with Stop. Then one folded line per stretch, "Used Sketch · 42 steps · 1m 10s". Opened, each step is a
   sentence ("Set Name to 'Header / Dark'") with the window's picture when one was taken. Agents' chats show the same.
 - **Hand-offs** as in the browser: a card with the window's picture and what it needs ("Type your password in the
   dialog, then Hand back"), also in Needs you for agents.

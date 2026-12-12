@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Computer use, design options</title>
+<meta name="claude:search" content="Design options for computer use in Piopio: how it looks while the model uses a Mac app (in the conversation, in a pane beside it, or out on the screen), the shared moments (asking for an app, full control, pausing, hand-offs, done), Settings, and computer use from the cloud (through your Mac or on a cloud computer).">
+<style>
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --card:#ffffff; --menu:rgba(252,252,251,.97); --bubble:#f0f0ed; --yolk:#f5c542; --yolksoft:#fff4cf;
+  --amber:#c98a12; --green:#3f9b5a; --red:#d0533f; --scrim:rgba(0,0,0,.22);
+  --desk1:#c8d2da; --desk2:#e6dccb; --appwin:#ffffff; --appside:#f3f3f3; --canvas:#e9e9ec;
+  --hud:rgba(30,30,29,.86); --hudfg:#f4f4f2;
+}
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211;
+  --card:#252524; --menu:rgba(44,44,42,.97); --bubble:#2b2b29; --yolk:#f5c542; --yolksoft:rgba(245,197,66,.16);
+  --amber:#e0a63a; --green:#5cb877; --red:#e2705e; --scrim:rgba(0,0,0,.45);
+  --desk1:#2a3038; --desk2:#3a342c; --appwin:#262626; --appside:#2e2e2e; --canvas:#1c1c1e;
+  --hud:rgba(245,245,243,.92); --hudfg:#1f1f1e;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+main { max-width:1340px; margin:0 auto; padding:40px 24px 90px; }
+header.doc { display:flex; gap:20px; align-items:flex-start; margin-bottom:12px; }
+header.doc h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header.doc p { color:var(--fg2); margin:0 0 6px; max-width:880px; }
+.theme { margin-left:auto; color:var(--fg2); cursor:pointer; padding:3px 8px; border-radius:6px; user-select:none; white-space:nowrap; }
+.theme:hover { background:var(--chip); color:var(--fg); }
+.today { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:14px 18px; margin:18px 0 8px; max-width:880px; color:var(--fg2); }
+.today b { color:var(--fg); font-weight:600; }
+.today ul { margin:6px 0 0; padding-left:18px; }
+.today li { margin:3px 0; }
+nav.toc { display:flex; gap:6px; flex-wrap:wrap; margin:16px 0 0; }
+nav.toc a { color:var(--fg2); text-decoration:none; padding:4px 10px; border-radius:8px; background:var(--chip); font-size:12.5px; }
+nav.toc a:hover { color:var(--fg); }
+
+h2.part { font-size:12px; color:var(--fg3); font-weight:600; letter-spacing:.06em; text-transform:uppercase; margin:72px 0 0; padding-top:18px; border-top:.5px solid var(--line); }
+section.opt { margin-top:40px; }
+.label { display:flex; gap:12px; align-items:baseline; margin:0 0 4px; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; letter-spacing:.02em; }
+.label h3 { font-size:18px; margin:0; font-weight:600; }
+.label .rec { font-size:11.5px; font-weight:500; background:var(--yolksoft); border-radius:6px; padding:1px 7px; }
+.pitch { color:var(--fg2); margin:0 0 16px; max-width:880px; }
+.pair { display:grid; grid-template-columns:1.15fr .85fr; gap:24px; }
+.pair.even { grid-template-columns:1fr 1fr; }
+.cap { font-size:12px; color:var(--fg3); margin:0 0 8px; font-weight:500; }
+.note { color:var(--fg2); margin:14px 0 0; padding-left:18px; max-width:1000px; }
+.note li { margin:4px 0; }
+.note b { color:var(--fg); font-weight:600; }
+
+/* ---------- Piopio window ---------- */
+.win { background:var(--side); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 20px 50px rgba(0,0,0,.12); overflow:hidden; display:flex; height:580px; position:relative; }
+.side { width:178px; flex:none; display:flex; flex-direction:column; }
+.page { flex:1; background:var(--win); border-radius:10px; margin:8px 8px 8px 0; box-shadow:0 0 0 .5px var(--line); overflow:hidden; min-width:0; position:relative; display:flex; flex-direction:column; }
+.split { flex:1; display:flex; gap:8px; margin:8px 8px 8px 0; min-width:0; }
+.split .page { margin:0; }
+.top { height:46px; display:flex; align-items:center; padding:0 12px; gap:6px; flex:none; }
+.lights i { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:6px; }
+.lights i:nth-child(1){background:#ec6a5e}.lights i:nth-child(2){background:#f4bf4f}.lights i:nth-child(3){background:#61c554}
+.top .sp { flex:1; }
+.rows { padding:0 8px; flex:1; overflow:hidden; }
+.search { display:flex; align-items:center; gap:7px; height:28px; padding:0 10px; background:var(--field); border-radius:14px; color:var(--fg2); margin-bottom:8px; font-size:12.5px; }
+.search .k { margin-left:auto; color:var(--fg3); font-size:11px; }
+.row { display:flex; align-items:center; gap:8px; height:27px; padding:0 8px; border-radius:7px; white-space:nowrap; overflow:hidden; font-size:12.5px; }
+.row.on { background:var(--chip); }
+.row .g { width:15px; height:15px; flex:none; display:grid; place-items:center; color:var(--fg2); }
+.row .t { overflow:hidden; text-overflow:ellipsis; }
+.row .r { margin-left:auto; color:var(--fg3); font-size:11px; }
+.row .ring { margin-left:auto; width:9px; height:9px; border-radius:50%; border:1.5px solid var(--fg3); border-top-color:transparent; flex:none; }
+.row .bdot { margin-left:auto; width:6px; height:6px; border-radius:50%; background:var(--accent); flex:none; }
+h4 { font-size:11.5px; color:var(--fg3); font-weight:500; margin:12px 8px 3px; }
+.av { width:15px; height:15px; border-radius:4px; color:#fff; font-size:8.5px; font-weight:600; display:grid; place-items:center; flex:none; }
+.foot { height:50px; display:flex; align-items:center; gap:8px; padding:0 10px; flex:none; }
+.circle { width:24px; height:24px; border-radius:50%; background:var(--chip); color:var(--fg2); font-size:11px; display:grid; place-items:center; flex:none; }
+.name { font-size:12px; line-height:1.2; }
+.where { font-size:10.5px; color:var(--fg3); }
+
+.tb { height:44px; display:flex; align-items:center; padding:0 14px; gap:8px; flex:none; }
+.tb .ttl { font-size:13px; font-weight:600; white-space:nowrap; }
+.tb .sub { font-size:11.5px; color:var(--fg3); white-space:nowrap; }
+.tb .sp { flex:1; }
+.tb .ic { width:22px; height:22px; border-radius:6px; display:grid; place-items:center; color:var(--fg2); }
+.tb .ic.on { background:var(--chip); color:var(--fg); }
+
+.col { flex:1; overflow:hidden; padding:6px 0 0; display:flex; flex-direction:column; align-items:center; }
+.col > * { width:calc(100% - 56px); max-width:470px; }
+.ub { align-self:flex-end; margin-right:28px; width:auto; max-width:330px; background:var(--bubble); border-radius:14px; padding:8px 12px; margin-bottom:14px; font-size:12.5px; }
+.at { font-size:12.5px; margin-bottom:12px; color:var(--fg); }
+.at.dim { color:var(--fg2); }
+.composer { margin:auto 0 12px; background:var(--card); border-radius:14px; box-shadow:0 0 0 .5px var(--line), 0 2px 10px rgba(0,0,0,.04); padding:10px 12px 8px; flex:none; }
+.composer .ph { color:var(--fg3); font-size:12.5px; margin-bottom:12px; }
+.composer .bar { display:flex; align-items:center; gap:10px; font-size:11.5px; color:var(--fg2); }
+.composer .bar .sp { flex:1; }
+.composer .send { width:22px; height:22px; border-radius:50%; background:var(--chip); }
+.composer .stop { width:22px; height:22px; border-radius:50%; background:var(--inv); display:grid; place-items:center; }
+.composer .stop i { width:7px; height:7px; background:var(--invfg); border-radius:1.5px; }
+
+/* buttons / text links */
+.btn { display:inline-flex; align-items:center; background:var(--inv); color:var(--invfg); border-radius:7px; padding:3px 10px; font-size:12px; font-weight:500; white-space:nowrap; }
+.btn.sm { padding:2px 8px; font-size:11.5px; }
+.txt { color:var(--fg2); font-size:12px; white-space:nowrap; }
+.lnk { color:var(--accent); font-size:12px; white-space:nowrap; }
+.tag { display:inline-flex; align-items:center; gap:4px; background:var(--chip); border-radius:5px; padding:1px 6px; font-size:11px; color:var(--fg2); white-space:nowrap; }
+.tag.y { background:var(--yolksoft); color:var(--fg); }
+.dot { display:inline-block; width:6px; height:6px; border-radius:50%; }
+.spin { display:inline-block; width:10px; height:10px; border-radius:50%; border:1.5px solid var(--fg3); border-top-color:transparent; flex:none; }
+
+/* app icon (a generic design app) */
+.ico { width:16px; height:16px; border-radius:4px; flex:none; background:linear-gradient(145deg,#f7b955,#e8793b); position:relative; }
+.ico:after { content:""; position:absolute; inset:4px; background:rgba(255,255,255,.85); transform:rotate(45deg); border-radius:1px; }
+.ico.num { background:linear-gradient(145deg,#5fc46d,#2f9a4b); }
+.ico.num:after { inset:4px 5px; transform:none; background:none; border-left:2px solid #fff; border-right:2px solid #fff; }
+.ico.lx { background:linear-gradient(145deg,#6f7d8c,#3e4955); }
+.ico.lx:after { inset:4px; transform:none; border-radius:2px; background:none; border:1.5px solid rgba(255,255,255,.85); }
+.ico.big { width:30px; height:30px; border-radius:7px; }
+.ico.big:after { inset:8px; }
+
+/* step card in the transcript */
+.steps { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); margin-bottom:12px; overflow:hidden; }
+.steps .h { display:flex; align-items:center; gap:8px; padding:9px 12px; font-size:12.5px; }
+.steps .h b { font-weight:600; }
+.steps .h .m { color:var(--fg3); font-size:11.5px; }
+.steps .h .sp { flex:1; }
+.steps .s { display:flex; align-items:center; gap:10px; padding:6px 12px; border-top:.5px solid var(--line); font-size:12px; color:var(--fg2); }
+.steps .s .n { width:16px; color:var(--fg3); font-size:11px; text-align:right; flex:none; }
+.steps .s.now { color:var(--fg); }
+.steps .thumb { width:44px; height:28px; border-radius:4px; background:var(--canvas); box-shadow:0 0 0 .5px var(--line); flex:none; margin-left:auto; position:relative; overflow:hidden; }
+.steps .thumb:before { content:""; position:absolute; left:0; top:0; bottom:0; width:12px; background:var(--appside); }
+.steps .shot { margin:0 12px 10px; height:120px; border-radius:8px; background:var(--canvas); box-shadow:0 0 0 .5px var(--line); position:relative; overflow:hidden; }
+.folded { display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--fg2); margin-bottom:12px; }
+.folded b { color:var(--fg); font-weight:500; }
+.folded .chev { color:var(--fg3); }
+
+/* ---------- Mac desktop ---------- */
+.desk { border-radius:12px; height:580px; position:relative; overflow:hidden; background:linear-gradient(160deg, var(--desk1), var(--desk2)); box-shadow:0 0 0 .5px var(--line), 0 20px 50px rgba(0,0,0,.12); }
+.menubar { height:22px; display:flex; align-items:center; gap:14px; padding:0 12px; font-size:11.5px; background:rgba(255,255,255,.35); backdrop-filter:blur(10px); color:#1f1f1e; }
+:root[data-theme="dark"] .menubar { background:rgba(0,0,0,.35); color:#eee; }
+.menubar b { font-weight:600; }
+.menubar .sp { flex:1; }
+.menubar .chick { width:12px; height:12px; border-radius:50%; background:var(--yolk); }
+.appw { position:absolute; background:var(--appwin); border-radius:10px; box-shadow:0 0 0 .5px rgba(0,0,0,.15), 0 14px 40px rgba(0,0,0,.22); overflow:hidden; display:flex; flex-direction:column; }
+.appw .bar { height:30px; display:flex; align-items:center; padding:0 10px; gap:8px; font-size:11.5px; color:var(--fg2); border-bottom:.5px solid var(--line); flex:none; }
+.appw .bar .lights i { width:9px; height:9px; margin-right:4px; }
+.appw .body { flex:1; display:flex; min-height:0; }
+.layers { width:34%; background:var(--appside); padding:8px 6px; font-size:10.5px; color:var(--fg2); overflow:hidden; }
+.layers div { height:19px; display:flex; align-items:center; gap:5px; padding:0 5px; border-radius:4px; white-space:nowrap; overflow:hidden; }
+.layers div i { width:9px; height:7px; border:1px solid var(--fg3); border-radius:1.5px; flex:none; }
+.layers .sel { background:#3b82f6; color:#fff; }
+.layers .sel i { border-color:#fff; }
+.layers .done { color:var(--fg); }
+.cv { flex:1; background:var(--canvas); position:relative; }
+.art1 { position:absolute; left:14%; top:14%; width:56%; height:22%; border-radius:6px; background:#2b2b31; }
+.art2 { position:absolute; left:14%; top:42%; width:56%; height:38%; border-radius:6px; background:var(--card); box-shadow:0 0 0 .5px var(--line); }
+.art2:before { content:""; position:absolute; left:10%; top:14%; width:50%; height:9%; border-radius:3px; background:var(--field); }
+.art2:after { content:""; position:absolute; left:10%; top:34%; width:70%; height:9%; border-radius:3px; background:var(--field); }
+.insp { width:25%; border-left:.5px solid var(--line); padding:8px; font-size:10px; color:var(--fg3); }
+.insp .f { height:18px; border-radius:4px; background:var(--field); margin:3px 0 8px; position:relative; color:var(--fg); font-size:10px; padding:2px 5px; white-space:nowrap; overflow:hidden; }
+.target { box-shadow:0 0 0 2px var(--yolk), 0 0 0 5px rgba(245,197,66,.35) !important; }
+.pwin { position:absolute; background:var(--side); border-radius:10px; box-shadow:0 0 0 .5px rgba(0,0,0,.15), 0 14px 40px rgba(0,0,0,.22); overflow:hidden; }
+.pwin .pg { position:absolute; left:52px; right:5px; top:5px; bottom:5px; background:var(--win); border-radius:7px; }
+.pwin .ln { position:absolute; height:6px; border-radius:3px; background:var(--chip); }
+
+/* the pill at the top of the screen */
+.cupill { position:absolute; top:30px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; height:30px; padding:0 6px 0 10px; border-radius:15px; background:var(--hud); color:var(--hudfg); font-size:12px; white-space:nowrap; box-shadow:0 8px 24px rgba(0,0,0,.25); z-index:4; }
+.cupill .n { opacity:.65; font-size:11.5px; }
+.cupill .stp { background:rgba(255,255,255,.16); border-radius:11px; padding:2px 9px; font-weight:500; }
+:root[data-theme="dark"] .cupill .stp { background:rgba(0,0,0,.08); }
+.cupill .y { width:7px; height:7px; border-radius:50%; background:var(--yolk); }
+.fullborder { position:absolute; inset:0; border:3px solid var(--yolk); border-radius:12px; pointer-events:none; z-index:3; }
+
+/* option C: a HUD docked to the app's window */
+.hud { position:absolute; width:250px; background:var(--hud); color:var(--hudfg); border-radius:12px; padding:10px 12px; font-size:11.5px; box-shadow:0 12px 34px rgba(0,0,0,.3); z-index:4; }
+.hud .t { display:flex; align-items:center; gap:7px; font-weight:600; font-size:12px; }
+.hud .t .sp { flex:1; }
+.hud .t .n { opacity:.6; font-weight:400; }
+.hud .now { margin:7px 0 6px; font-size:12.5px; }
+.hud .prev { opacity:.6; line-height:1.55; }
+.hud .acts { display:flex; gap:8px; margin-top:9px; align-items:center; }
+.hud .b { padding:2px 9px; border-radius:6px; background:rgba(255,255,255,.16); font-weight:500; }
+:root[data-theme="dark"] .hud .b { background:rgba(0,0,0,.08); }
+.hud .b.w { background:var(--hudfg); color:var(--hud); }
+:root[data-theme="dark"] .hud .b.w { color:#f4f4f2; }
+.hud .bar2 { height:3px; border-radius:2px; background:rgba(255,255,255,.18); margin-top:8px; overflow:hidden; }
+.hud .bar2 i { display:block; height:100%; width:28%; background:var(--yolk); }
+
+/* option B: the pane */
+.pane { width:52%; flex:none; background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line); display:flex; flex-direction:column; overflow:hidden; }
+.pane .tb { border-bottom:.5px solid var(--line); }
+.mirror { flex:1; background:var(--bubble); padding:14px; display:flex; flex-direction:column; min-height:0; }
+.mirror .appw { position:relative; flex:1; box-shadow:0 0 0 .5px var(--line), 0 6px 18px rgba(0,0,0,.08); }
+.say { position:absolute; background:var(--inv); color:var(--invfg); font-size:11px; padding:4px 8px; border-radius:7px; white-space:nowrap; z-index:2; }
+.tl { border-top:.5px solid var(--line); padding:6px 0; flex:none; }
+.tl .s { display:flex; align-items:center; gap:8px; padding:3px 14px; font-size:11.5px; color:var(--fg2); }
+.tl .s.now { color:var(--fg); }
+.tl .s .n { width:16px; text-align:right; color:var(--fg3); font-size:10.5px; }
+.seg { display:inline-flex; background:var(--chip); border-radius:7px; padding:2px; gap:2px; }
+.seg span { padding:1px 8px; border-radius:5px; font-size:11.5px; color:var(--fg2); }
+.seg span.on { background:var(--card); color:var(--fg); box-shadow:0 0 0 .5px var(--line); }
+
+/* cards for the shared moments */
+.grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; }
+.grid2 { display:grid; grid-template-columns:repeat(2, 1fr); gap:20px; }
+.stage { background:var(--win); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:18px 18px 16px; min-height:250px; position:relative; }
+.stage .k { font-size:11.5px; color:var(--fg3); margin-bottom:10px; }
+.ask { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:12px 14px; }
+.ask .hd { display:flex; align-items:center; gap:10px; }
+.ask .hd b { font-size:13px; font-weight:600; }
+.ask .bdot { width:6px; height:6px; border-radius:50%; background:var(--accent); flex:none; }
+.ask p { color:var(--fg2); font-size:12px; margin:7px 0 10px; }
+.ask .acts { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.ask .shot { height:110px; border-radius:8px; background:var(--canvas); box-shadow:0 0 0 .5px var(--line); position:relative; overflow:hidden; margin:8px 0 10px; }
+.sheetm { position:absolute; left:22%; top:14%; width:56%; height:68%; background:var(--appwin); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.18); padding:9px; font-size:10px; }
+.sheetm b { display:block; font-size:10.5px; margin-bottom:3px; }
+.sheetm .bb { position:absolute; right:9px; bottom:9px; display:flex; gap:5px; }
+.sheetm .bb span { padding:2px 7px; border-radius:4px; background:var(--field); font-size:9.5px; }
+.sheetm .bb span.def { background:#3b82f6; color:#fff; }
+.pwd { position:absolute; left:20%; top:22%; width:60%; height:56%; background:var(--appwin); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.18); padding:9px; font-size:10px; }
+.pwd .fld { height:16px; border-radius:4px; background:var(--field); margin-top:6px; filter:blur(.4px); }
+
+/* settings */
+.set { flex:1; overflow:hidden; padding:18px 26px; }
+.set h5 { font-size:20px; font-weight:700; margin:0 0 4px; }
+.set .lead { color:var(--fg2); font-size:12.5px; margin:0 0 14px; max-width:520px; }
+.set .gh { font-size:11.5px; color:var(--fg3); font-weight:500; margin:14px 2px 6px; }
+.box { background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line); margin-bottom:6px; padding:8px 12px; display:flex; align-items:center; gap:10px; font-size:12.5px; }
+.box .bd { flex:1; min-width:0; }
+.box .bd span { display:block; color:var(--fg3); font-size:11.5px; }
+.box .v { color:var(--fg2); font-size:12px; white-space:nowrap; }
+.tog { width:28px; height:16px; border-radius:8px; background:var(--inv); position:relative; flex:none; }
+.tog:after { content:""; position:absolute; right:2px; top:2px; width:12px; height:12px; border-radius:50%; background:var(--invfg); }
+.ok { color:var(--green); font-size:12px; white-space:nowrap; }
+.warn { color:var(--amber); font-size:12px; white-space:nowrap; }
+.lock { color:var(--fg3); font-size:11.5px; white-space:nowrap; }
+
+/* cloud desktop (Linux) */
+.lxd { background:linear-gradient(160deg,#55606d,#2f3a46); }
+.lxd .panel { height:18px; background:rgba(0,0,0,.35); color:#ddd; font-size:10px; display:flex; align-items:center; gap:10px; padding:0 8px; }
+.lxd .panel .sp { flex:1; }
+.sheetapp { position:absolute; left:6%; top:12%; right:6%; bottom:8%; background:#fff; border-radius:4px; box-shadow:0 6px 16px rgba(0,0,0,.35); overflow:hidden; display:flex; flex-direction:column; }
+.sheetapp .t { height:18px; background:#e9e9e9; font-size:9.5px; color:#555; display:flex; align-items:center; padding:0 8px; }
+.cells { flex:1; display:grid; grid-template-columns:28px repeat(5,1fr); grid-auto-rows:16px; font-size:9px; color:#444; }
+.cells span { border-right:.5px solid #e2e2e2; border-bottom:.5px solid #e2e2e2; padding:1px 4px; white-space:nowrap; overflow:hidden; }
+.cells .hh { background:#f3f3f3; color:#888; text-align:center; }
+.cells .hl { background:rgba(245,197,66,.35); }
+
+/* phone */
+.phone { width:250px; height:500px; border-radius:36px; background:#111; padding:10px; box-shadow:0 20px 50px rgba(0,0,0,.25); margin:0 auto; }
+.phone .scr { width:100%; height:100%; border-radius:28px; background:var(--win); overflow:hidden; display:flex; flex-direction:column; }
+.phone .st { height:30px; display:flex; align-items:center; justify-content:space-between; padding:0 22px; font-size:11px; font-weight:600; }
+.phone .ph { padding:6px 14px; font-weight:600; font-size:14px; border-bottom:.5px solid var(--line); display:flex; align-items:center; gap:8px; }
+.phone .bodyp { padding:12px; display:flex; flex-direction:column; gap:10px; }
+
+/* compare */
+.cmp { margin-top:40px; max-width:1100px; }
+.cmp h3 { font-size:18px; font-weight:600; margin:0 0 10px; }
+.cmp table { border-collapse:collapse; width:100%; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); overflow:hidden; }
+.cmp td, .cmp th { text-align:left; padding:9px 12px; border-bottom:.5px solid var(--line); vertical-align:top; font-size:12.5px; }
+.cmp tr:last-child td { border-bottom:none; }
+.cmp th { color:var(--fg3); font-weight:500; font-size:12px; }
+.cmp td:first-child { font-weight:500; white-space:nowrap; color:var(--fg2); }
+.verdict { margin-top:24px; max-width:1100px; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:16px 20px; }
+.verdict h3 { font-size:15px; margin:0 0 6px; font-weight:600; }
+.verdict p, .verdict li { color:var(--fg2); margin:4px 0; }
+.verdict b { color:var(--fg); }
+.verdict ul { margin:6px 0 0; padding-left:18px; }
+svg { display:block; }
+@media (max-width: 1100px) { .pair, .pair.even, .grid3, .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+
+<header class="doc">
+  <div>
+    <h1>Computer use: how it could look</h1>
+    <p>Piopio uses an app on your Mac (or a computer in your cloud) for you. Spec 23 decided <i>what</i> it does; this page draws <i>how it looks</i>, in three ways, plus the moments every option shares, Settings, and two ways to do it from the cloud.</p>
+    <p>Mock-ups in the grey-ink style, with the card layout. The example task throughout: <b>“Rename the 40 layers in Sketch to match the spec.”</b> Build-vs-integrate and the cloud are argued in <code>docs/spec/48-computer-use-build-and-cloud.md</code>.</p>
+  </div>
+  <span class="theme" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? '' : 'dark'">Light / Dark</span>
+</header>
+
+<div class="today">
+  <b>Already decided (spec 23, 2026-12-01), so every option keeps it:</b>
+  <ul>
+    <li>One app at a time, with a grant per app (See · Use; this time · this conversation · always).</li>
+    <li><b>Beside you</b> by default: the app stays in the background and your pointer never moves. <b>Full control</b> (the real pointer) only when you say, with a border round the screen.</li>
+    <li>A pill at the top of the screen whenever it acts, with Stop. Never Piopio itself, passwords, system prompts or password managers.</li>
+  </ul>
+  <nav class="toc">
+    <a href="#a">A · In the conversation</a><a href="#b">B · A pane beside it</a><a href="#c">C · Out on the screen</a>
+    <a href="#moments">Shared moments</a><a href="#settings">Settings</a><a href="#cloud">From the cloud</a><a href="#compare">Compare</a>
+  </nav>
+</div>
+
+<!-- ============================================================ -->
+<h2 class="part">1 · While it works: three ways to show it</h2>
+
+<!-- ---------- A ---------- -->
+<section class="opt" id="a">
+  <div class="label"><b>A</b><h3>In the conversation</h3><span class="rec">chosen 2026-12-12</span></div>
+  <p class="pitch">Spec 23 as written. The work is a live card in the transcript: the step it's on, the last few steps, the latest picture of the window. Outside Piopio only the pill says it's working. Quietest, and nothing new to learn, but you only see the app if you look at the app.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Piopio: the step card grows as it works</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span></div>
+          <div class="rows">
+            <div class="search">Search<span class="k">⌘K</span></div>
+            <div class="row"><span class="g">⌂</span><span class="t">Home</span></div>
+            <div class="row"><span class="g">◷</span><span class="t">Automations</span><span class="r">3</span></div>
+            <h4>Conversations</h4>
+            <div class="row on"><span class="g">▢</span><span class="t">Rename layers to spec</span><span class="ring"></span></div>
+            <div class="row"><span class="g">▢</span><span class="t">Weekly meal plan</span></div>
+            <div class="row"><span class="g">▢</span><span class="t">Electricity bill vs…</span></div>
+          </div>
+          <div class="foot"><span class="circle">A</span><div><div class="name">Antonio</div><div class="where">This Mac</div></div></div>
+        </div>
+        <div class="page">
+          <div class="tb"><span class="ttl">Rename layers to spec</span><span class="sub">Chat · now</span><span class="sp"></span><span class="ic">⌕</span><span class="ic">⋯</span></div>
+          <div class="col">
+            <div class="ub">Rename the 40 layers in Sketch to match the spec in naming.md</div>
+            <div class="at dim">I read naming.md: 40 names, grouped by screen. I'll rename them in Sketch's layer list, top to bottom.</div>
+            <div class="steps">
+              <div class="h"><span class="ico"></span><b>Using Sketch</b><span class="m">beside you · 12 of 40</span><span class="sp"></span><span class="spin"></span><span class="txt">Stop</span></div>
+              <div class="shot">
+                <div style="position:absolute;left:0;top:0;bottom:0;width:30%;background:var(--appside)"></div>
+                <div style="position:absolute;left:4%;top:18%;width:22%;height:9%;border-radius:3px;background:#3b82f6"></div>
+                <div class="art1" style="left:40%;width:40%"></div>
+              </div>
+              <div class="s now"><span class="n">12</span>Set Name to “Header / Dark”<span class="spin" style="margin-left:auto"></span></div>
+              <div class="s"><span class="n">11</span>Pressed layer “Rectangle 11”<span class="thumb"></span></div>
+              <div class="s"><span class="n">10</span>Set Name to “Header / Light”<span class="thumb"></span></div>
+            </div>
+            <div class="composer"><div class="ph">Add to the queue, or ⌥↩ to steer now…</div><div class="bar"><span>+</span><span class="sp"></span><span>Sonnet 5.5</span><span class="stop"><i></i></span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="cap">Your screen: Sketch stays behind; only the pill shows</p>
+      <div class="desk">
+        <div class="menubar"><b></b><b>Mail</b><span>File</span><span>Edit</span><span class="sp"></span><span class="chick"></span><span>Fri 10:42</span></div>
+        <div class="cupill"><span class="ico"></span>Piopio is using Sketch<span class="n">12</span><span class="stp">Stop</span></div>
+        <div class="appw" style="left:7%;top:12%;width:70%;height:56%">
+          <div class="bar"><span class="lights"><i></i><i></i><i></i></span>Sketch — App screens</div>
+          <div class="body">
+            <div class="layers"><div class="done"><i></i>Header / Light</div><div class="sel"><i></i>Rectangle 12</div><div><i></i>Rectangle 13</div><div><i></i>Group 4</div><div><i></i>Rectangle 15</div><div><i></i>Text 2</div></div>
+            <div class="cv"><div class="art1"></div><div class="art2"></div></div>
+          </div>
+        </div>
+        <div class="appw" style="left:28%;top:40%;width:66%;height:52%;">
+          <div class="bar"><span class="lights"><i></i><i></i><i></i></span>Mail — Inbox <span style="margin-left:auto">you're working here</span></div>
+          <div class="body"><div class="layers" style="width:30%"><div>Inbox</div><div>Drafts</div><div>Sent</div></div><div class="cv" style="background:var(--appwin)"><div class="art2" style="top:12%;height:30%;box-shadow:none"></div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="note">
+    <li><b>Good:</b> no new surface; agents' chats and the phone show the same card; works the same with the Mac locked or Piopio hidden (the card just waits).</li>
+    <li><b>Not so good:</b> to <i>watch</i> it you switch to Sketch, which brings it forward, which is exactly what “beside you” avoids. The thumbnail is small for checking 40 names.</li>
+  </ul>
+</section>
+
+<!-- ---------- B ---------- -->
+<section class="opt" id="b">
+  <div class="label"><b>B</b><h3>A pane beside the conversation</h3></div>
+  <p class="pitch">Like the built-in browser's pane (22), but for an app: Piopio mirrors the app's window live (ScreenCaptureKit, the window alone) and rings the control it's about to touch. You watch without bringing Sketch forward, and <b>Take over</b> jumps you to the real window. The same pane later shows a cloud computer (§4), so there's one place to watch any computer Piopio uses.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Piopio: the conversation left, the app's window right</p>
+      <div class="win">
+        <div class="side" style="width:150px">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span></div>
+          <div class="rows">
+            <div class="search">Search</div>
+            <div class="row"><span class="g">⌂</span><span class="t">Home</span></div>
+            <h4>Conversations</h4>
+            <div class="row on"><span class="g">▢</span><span class="t">Rename layers…</span><span class="ring"></span></div>
+            <div class="row"><span class="g">▢</span><span class="t">Weekly meal plan</span></div>
+          </div>
+        </div>
+        <div class="split">
+          <div class="page">
+            <div class="tb"><span class="ttl">Rename layers to spec</span><span class="sp"></span><span class="ic on">▣</span></div>
+            <div class="col">
+              <div class="ub" style="max-width:220px">Rename the 40 layers in Sketch to match naming.md</div>
+              <div class="at dim">40 names, grouped by screen. Renaming them top to bottom.</div>
+              <div class="folded"><span class="ico"></span><b>Using Sketch</b><span>· 12 of 40</span><span class="spin"></span></div>
+              <div class="composer"><div class="ph">Steer it…</div><div class="bar"><span>+</span><span class="sp"></span><span class="stop"><i></i></span></div></div>
+            </div>
+          </div>
+          <div class="pane">
+            <div class="tb"><span class="ico"></span><span class="ttl">Sketch</span><span class="tag">Beside you</span><span class="sp"></span><span class="txt">Take over</span><span class="btn sm">Stop</span></div>
+            <div class="mirror">
+              <div class="appw">
+                <div class="bar"><span class="lights"><i></i><i></i><i></i></span>App screens</div>
+                <div class="body">
+                  <div class="layers" style="width:40%"><div class="done"><i></i>Header / Light</div><div class="sel"><i></i>Rectangle 12</div><div><i></i>Rectangle 13</div><div><i></i>Group 4</div><div><i></i>Rectangle 15</div></div>
+                  <div class="cv"><div class="art1"></div><div class="art2"></div></div>
+                  <div class="insp" style="width:30%">Name<div class="f target">Header / Dark</div>Opacity<div class="f">100%</div></div>
+                </div>
+              </div>
+              <div class="say" style="right:44px;top:140px">Set Name</div>
+            </div>
+            <div class="tl">
+              <div class="s now"><span class="n">12</span>Set Name to “Header / Dark”</div>
+              <div class="s"><span class="n">11</span>Pressed “Rectangle 11”</div>
+              <div class="s"><span class="n">10</span>Set Name to “Header / Light”</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="cap">Your screen: the same pill; Sketch never comes forward</p>
+      <div class="desk">
+        <div class="menubar"><b></b><b>Piopio</b><span>File</span><span>Edit</span><span class="sp"></span><span class="chick"></span><span>Fri 10:42</span></div>
+        <div class="cupill"><span class="ico"></span>Piopio is using Sketch<span class="n">12</span><span class="stp">Stop</span></div>
+        <div class="appw" style="left:5%;top:14%;width:60%;height:50%;opacity:.95">
+          <div class="bar"><span class="lights"><i></i><i></i><i></i></span>Sketch — App screens</div>
+          <div class="body"><div class="layers"><div class="done"><i></i>Header / Light</div><div class="sel"><i></i>Rectangle 12</div><div><i></i>Rectangle 13</div></div><div class="cv"><div class="art1"></div><div class="art2"></div></div></div>
+        </div>
+        <div class="pwin" style="left:22%;top:34%;width:74%;height:58%">
+          <div class="pg"></div>
+          <div class="ln" style="left:60px;top:40px;width:40%"></div><div class="ln" style="left:60px;top:56px;width:30%"></div>
+          <div style="position:absolute;right:10px;top:10px;bottom:10px;width:46%;border-radius:6px;background:var(--bubble);box-shadow:0 0 0 .5px var(--line)"></div>
+        </div>
+        <div style="position:absolute;left:30%;bottom:16px;font-size:11px;color:var(--fg2);background:var(--card);padding:3px 8px;border-radius:6px;box-shadow:0 0 0 .5px var(--line)">Piopio in front, Sketch behind it, still being worked on</div>
+      </div>
+    </div>
+  </div>
+  <ul class="note">
+    <li><b>Good:</b> you see what it sees, live, at a readable size, without the app coming forward. The ring shows the <i>next</i> control before it's pressed, so Stop is meaningful. Same shape as the browser pane people already use.</li>
+    <li><b>Good for the cloud:</b> a cloud computer has no window on your screen; this pane is how you'd watch it anyway (§4, cloud B). One pane, two kinds of computer.</li>
+    <li><b>Not so good:</b> needs Screen Recording to mirror (without it, the pane shows the step list and the control map as text). Costs a little CPU while open (a few frames a second of one window, only while the pane is visible).</li>
+    <li>The pane closes itself when the work ends and leaves the folded line; reopening it scrubs through the pictures that were kept.</li>
+  </ul>
+</section>
+
+<!-- ---------- C ---------- -->
+<section class="opt" id="c">
+  <div class="label"><b>C</b><h3>Out on the screen</h3></div>
+  <p class="pitch">The work shows where the work is: a small floating card docked to the app's own window, with what it's doing now, the last steps and Pause/Stop. The conversation keeps a one-line folded step. Best when you're watching the app itself; it follows the window across Spaces.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Piopio: one folded line, the work is elsewhere</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span></div>
+          <div class="rows">
+            <div class="search">Search<span class="k">⌘K</span></div>
+            <div class="row"><span class="g">⌂</span><span class="t">Home</span></div>
+            <h4>Conversations</h4>
+            <div class="row on"><span class="g">▢</span><span class="t">Rename layers to spec</span><span class="ring"></span></div>
+            <div class="row"><span class="g">▢</span><span class="t">Weekly meal plan</span></div>
+          </div>
+          <div class="foot"><span class="circle">A</span><div><div class="name">Antonio</div><div class="where">This Mac</div></div></div>
+        </div>
+        <div class="page">
+          <div class="tb"><span class="ttl">Rename layers to spec</span><span class="sub">Chat · now</span><span class="sp"></span><span class="ic">⋯</span></div>
+          <div class="col">
+            <div class="ub">Rename the 40 layers in Sketch to match the spec in naming.md</div>
+            <div class="at dim">40 names, grouped by screen. I'll rename them top to bottom.</div>
+            <div class="folded"><span class="ico"></span><b>Working in Sketch</b><span>· 12 of 40</span><span class="spin"></span><span class="lnk" style="margin-left:auto">Show on screen</span></div>
+            <div class="composer"><div class="ph">Add to the queue, or ⌥↩ to steer now…</div><div class="bar"><span>+</span><span class="sp"></span><span>Sonnet 5.5</span><span class="stop"><i></i></span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="cap">Your screen: the card rides on Sketch's window</p>
+      <div class="desk">
+        <div class="menubar"><b></b><b>Sketch</b><span>File</span><span>Edit</span><span class="sp"></span><span class="chick"></span><span>Fri 10:42</span></div>
+        <div class="cupill"><span class="ico"></span>Piopio is using Sketch<span class="stp">Stop</span></div>
+        <div class="appw" style="left:5%;top:12%;width:86%;height:70%">
+          <div class="bar"><span class="lights"><i></i><i></i><i></i></span>Sketch — App screens</div>
+          <div class="body">
+            <div class="layers" style="width:28%"><div class="done"><i></i>Header / Light</div><div class="sel"><i></i>Rectangle 12</div><div><i></i>Rectangle 13</div><div><i></i>Group 4</div><div><i></i>Rectangle 15</div><div><i></i>Text 2</div></div>
+            <div class="cv"><div class="art1"></div><div class="art2"></div></div>
+            <div class="insp">Name<div class="f target">Header / Dark</div>Opacity<div class="f">100%</div></div>
+          </div>
+        </div>
+        <div class="hud" style="right:24px;bottom:48px">
+          <div class="t"><span class="y dot" style="background:var(--yolk)"></span>Piopio<span class="n">12 of 40</span><span class="sp"></span><span class="n">↗ chat</span></div>
+          <div class="now">Setting Name to “Header / Dark”</div>
+          <div class="prev">Pressed “Rectangle 11”<br>Set Name to “Header / Light”</div>
+          <div class="bar2"><i></i></div>
+          <div class="acts"><span class="b">Pause</span><span class="b w">Stop</span><span style="margin-left:auto;opacity:.6">esc</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="note">
+    <li><b>Good:</b> you watch the real app, at full size; the card says what's next in words. Natural for “show me how” (40), where you're looking at the app anyway.</li>
+    <li><b>Not so good:</b> it puts a Piopio window over another app's window, and it makes you look at Sketch, which tempts you to bring it forward (and stop “beside you”). Nothing to show for a cloud computer. Two stop controls on screen (pill and card).</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<h2 class="part" id="moments">2 · Moments every option shares</h2>
+<p class="pitch" style="margin-top:14px">These appear as cards in the transcript (and in Needs you for agents) whatever A, B or C does while it works.</p>
+
+<div class="grid3">
+  <div class="stage">
+    <div class="k">① The first time it needs an app</div>
+    <div class="ask">
+      <div class="hd"><span class="bdot"></span><span class="ico big"></span><div><b>Let Piopio use Sketch?</b><div class="txt">To rename 40 layers</div></div></div>
+      <p>It sees Sketch's windows only, nothing else on your screen, and acts beside you: Sketch stays behind and your pointer doesn't move.</p>
+      <div class="acts"><span class="btn">Allow in this conversation</span><span class="txt">This time</span><span class="txt">Always</span><span class="txt">No</span></div>
+    </div>
+    <p class="txt" style="white-space:normal;margin-top:10px">“Only look” offers <b>Let Piopio see Sketch?</b> with the same choices. First run of all adds the macOS permissions sheet first.</p>
+  </div>
+
+  <div class="stage">
+    <div class="k">② When it needs the pointer (full control)</div>
+    <div class="ask">
+      <div class="hd"><span class="bdot"></span><b>Give Piopio the pointer for this step?</b></div>
+      <p>Moving the frame on the canvas needs a real drag. Sketch comes to the front and the pointer moves on its own until it's done. Move the mouse or press esc to take it back.</p>
+      <div class="acts"><span class="btn">Give it the pointer</span><span class="txt">Skip this step</span><span class="txt">Stop</span></div>
+    </div>
+    <div class="desk" style="height:86px;margin-top:12px;border-radius:8px">
+      <div class="fullborder" style="border-radius:8px"></div>
+      <div class="cupill" style="top:10px;font-size:11px;height:24px"><span class="y"></span>Piopio has the pointer — move the mouse to stop</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="k">③ It pauses before something it can't undo</div>
+    <div class="ask">
+      <div class="hd"><span class="bdot"></span><b>Press “Delete” in Sketch?</b></div>
+      <div class="shot"><div class="sheetm"><b>Delete 212 items?</b>This can't be undone.<div class="bb"><span>Cancel</span><span class="def target">Delete</span></div></div></div>
+      <div class="acts"><span class="btn">Press it</span><span class="txt">Press Cancel instead</span><span class="txt">Stop</span></div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="k">④ A hand-off: something only you can do</div>
+    <div class="ask">
+      <div class="hd"><span class="bdot"></span><b>Sketch is asking for your password</b></div>
+      <div class="shot"><div class="pwd"><b>Sign in to sync</b><div class="fld"></div><div class="fld"></div></div></div>
+      <p style="margin-top:0">Piopio doesn't read or type passwords. Sign in in Sketch, then tell me to carry on.</p>
+      <div class="acts"><span class="btn">Show me Sketch</span><span class="txt">Done, carry on</span><span class="txt">Stop</span></div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="k">⑤ Done: one folded line, with undo when it can</div>
+    <div class="steps">
+      <div class="h"><span class="ico"></span><b>Used Sketch</b><span class="m">40 steps · 1m 52s</span><span class="sp"></span><span class="txt">Undo in Sketch</span><span class="txt">›</span></div>
+    </div>
+    <div class="at">Renamed all 40 layers. Two didn't match any name in naming.md (“Group 4” and “Text 2”), so I left them and listed them below.</div>
+    <p class="txt" style="white-space:normal">Opened, the line lists every step as a sentence with its picture (when pictures are kept). “Undo in Sketch” shows only while Sketch's undo stack still starts with these steps.</p>
+  </div>
+
+  <div class="stage">
+    <div class="k">⑥ It stops, and says why</div>
+    <div class="ask">
+      <div class="hd"><b>Stopped: you took over</b></div>
+      <p>You moved the mouse while it had the pointer. It finished 31 of 40; the next was “Rectangle 32”.</p>
+      <div class="acts"><span class="btn">Carry on</span><span class="txt">Leave it</span></div>
+    </div>
+    <div class="ask" style="margin-top:10px">
+      <div class="hd"><b>Waiting: your Mac is locked</b></div>
+      <p style="margin-bottom:0">It carries on when you unlock it. It never unlocks the Mac.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 class="part" id="settings">3 · Settings › Computer use</h2>
+<section class="opt" style="margin-top:20px">
+  <p class="pitch">Boxed rows, as Settings is now. Off until you turn it on (CU8). The never list is shown, not editable.</p>
+  <div class="pair even">
+    <div class="win" style="height:680px">
+      <div class="side" style="width:170px">
+        <div class="top"><span class="lights"><i></i><i></i><i></i></span></div>
+        <div class="rows">
+          <div class="row"><span class="t">General</span></div>
+          <div class="row"><span class="t">Models</span></div>
+          <div class="row"><span class="t">Tools</span></div>
+          <div class="row"><span class="t">Browser</span></div>
+          <div class="row on"><span class="t">Computer use</span></div>
+          <div class="row"><span class="t">This Mac &amp; cloud</span></div>
+        </div>
+      </div>
+      <div class="page">
+        <div class="set">
+          <h5>Computer use</h5>
+          <p class="lead">Piopio can see and use apps on this Mac, one at a time, when you allow each one. Pictures of the app's window go to the model this conversation already uses.</p>
+          <div class="box"><div class="bd">Let Piopio use apps<span>On since 12 Dec. It starts off on a new Mac</span></div><span class="tog"></span></div>
+          <div class="gh">macOS permissions</div>
+          <div class="box"><div class="bd">App control <span style="display:inline;color:var(--fg3)">(System &amp; App Protection Override, macOS 27.3)</span><span>To read and press controls. Choose the apps below there, “At Any Time”; never “every app”</span></div><span class="ok">Sketch, Numbers, Mail</span></div>
+          <div class="box"><div class="bd">Screen Recording<span>To see an app's window. Without it, it reads controls only</span></div><span class="lnk">Open System Settings</span></div>
+          <div class="gh">Apps</div>
+          <div class="box"><span class="ico"></span><div class="bd">Sketch</div><span class="v">Use ⌄</span></div>
+          <div class="box"><span class="ico num"></span><div class="bd">Numbers</div><span class="v">See ⌄</span></div>
+          <div class="box"><span class="ico" style="background:linear-gradient(145deg,#6aa9f7,#2f6fde)"></span><div class="bd">Mail<span>Asks before each action</span></div><span class="v">Ask each time ⌄</span></div>
+          <div class="box"><span class="ico lx"></span><div class="bd">Terminal<span>Always asks. Piopio's own shell is the better way</span></div><span class="lock">Asks every time</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="win" style="height:680px">
+      <div class="page" style="margin:8px">
+        <div class="set">
+          <div class="gh" style="margin-top:4px">Never, whatever you allow</div>
+          <div class="box"><div class="bd">Piopio itself, password and Touch ID prompts, the lock screen<span>So it can't approve its own requests</span></div><span class="lock">Built in</span></div>
+          <div class="box"><div class="bd">Passwords, Keychain Access, password managers<span>And secure fields in any app: never read, never typed into</span></div><span class="lock">Built in</span></div>
+          <div class="box"><div class="bd">System Settings › Privacy &amp; Security, Users &amp; Groups</div><span class="lock">Built in</span></div>
+          <div class="gh">Browsers</div>
+          <div class="box"><div class="bd">Safari, Chrome and other browsers<span>Websites go to Piopio's own browser</span></div><span class="v">Look only ⌄</span></div>
+          <div class="gh">How it works</div>
+          <div class="box"><div class="bd">Full control<span>Taking the real pointer always asks first</span></div><span class="v">Ask ⌄</span></div>
+          <div class="box"><div class="bd">Steps before it checks in</div><span class="v">50 ⌄</span></div>
+          <div class="box"><div class="bd">Keep pictures<span>Of the windows it saw, for the steps list</span></div><span class="v">With the conversation ⌄</span></div>
+          <div class="gh">Cloud computer <span class="tag" style="margin-left:4px">see §4</span></div>
+          <div class="box"><span class="ico lx"></span><div class="bd">A Linux desktop on your server<span>For agents that run while your Mac is off</span></div><span class="v">Off ⌄</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<h2 class="part" id="cloud">4 · Computer use from the cloud</h2>
+<p class="pitch" style="margin-top:14px">A cloud agent (or a conversation set to Cloud) has no screen of its own. There are only two honest answers: <b>borrow your Mac</b> while you're at it, or <b>give it its own computer</b> in your cloud. Spec 48 weighs them; here is how each looks.</p>
+
+<section class="opt">
+  <div class="label"><b>Cloud A</b><h3>Through your Mac</h3></div>
+  <p class="pitch">The agent runs in the cloud but uses an app on your Mac over the Mac Bridge (30 §5). Same grants, same pill, still attended: if the Mac is off or locked, it waits in Needs you. Works with the Worker and with a Piopio Server alike; nothing new to rent.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Mac: a cloud agent asks for an app on this Mac</p>
+      <div class="win">
+        <div class="side">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span></div>
+          <div class="rows">
+            <div class="search">Search<span class="k">⌘K</span></div>
+            <div class="row"><span class="g">⌂</span><span class="t">Home</span></div>
+            <div class="row"><span class="g">◉</span><span class="t">Needs you</span><span class="bdot"></span></div>
+            <h4>Agents</h4>
+            <div class="row on"><span class="av" style="background:#e0954a">I</span><span class="t">Invoices</span><span class="r">☁︎</span></div>
+            <div class="row"><span class="av" style="background:#5b8de0">R</span><span class="t">Rita</span><span class="r">☁︎</span></div>
+          </div>
+        </div>
+        <div class="page">
+          <div class="tb"><span class="ttl">Invoices</span><span class="sub">Cloud · monthly on the 1st</span><span class="sp"></span><span class="tag">☁︎ Always on</span></div>
+          <div class="col">
+            <div class="at dim">It's the 1st. Exporting November's invoices from Numbers, as every month.</div>
+            <div class="ask" style="margin-bottom:12px">
+              <div class="hd"><span class="bdot"></span><span class="ico big num"></span><div><b>Invoices wants to use Numbers on this Mac</b><div class="txt">From the cloud, through this Mac</div></div></div>
+              <p>It opens “Invoices 2026.numbers” and exports November as PDF. It works beside you; the pill shows while it does.</p>
+              <div class="acts"><span class="btn">Allow this time</span><span class="txt">Always for Invoices</span><span class="txt">Not now</span></div>
+            </div>
+            <div class="ask">
+              <div class="hd"><b>If this Mac is off or locked</b></div>
+              <p style="margin-bottom:0">The run waits here and in Needs you, on the phone too. It never wakes or unlocks the Mac.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="cap">Phone: approve now, it runs when the Mac is free</p>
+      <div class="phone"><div class="scr">
+        <div class="st"><span>9:02</span><span>●●●</span></div>
+        <div class="ph"><span class="av" style="background:#e0954a;width:20px;height:20px">I</span>Invoices</div>
+        <div class="bodyp">
+          <div class="ask">
+            <div class="hd"><span class="bdot"></span><b style="font-size:12.5px">Use Numbers on your MacBook?</b></div>
+            <p>To export November's invoices. Your Mac is locked: it starts when you unlock it.</p>
+            <div class="acts"><span class="btn">Allow</span><span class="txt">Not now</span></div>
+          </div>
+          <div class="folded" style="font-size:11.5px"><span class="ico num"></span><b>Waiting for your Mac</b></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <div class="label"><b>Cloud B</b><h3>A computer in your cloud</h3><span class="rec">for unattended work</span></div>
+  <p class="pitch">The agent gets its own Linux desktop (a browser, an office suite, any Linux app) on your Piopio Server, or in a Cloudflare container. Nobody's real desktop is driven unseen, so it can run unattended. You watch it from the step card (Watch opens it live in a window) or take over. Sign-ins live in that computer, not on your Mac.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Mac: the agent's computer, live, in the pane</p>
+      <div class="win">
+        <div class="side" style="width:150px">
+          <div class="top"><span class="lights"><i></i><i></i><i></i></span></div>
+          <div class="rows">
+            <div class="search">Search</div>
+            <h4>Agents</h4>
+            <div class="row on"><span class="av" style="background:#e0954a">I</span><span class="t">Invoices</span><span class="ring"></span></div>
+            <div class="row"><span class="av" style="background:#5b8de0">R</span><span class="t">Rita</span></div>
+          </div>
+        </div>
+        <div class="split">
+          <div class="page">
+            <div class="tb"><span class="ttl">Invoices</span><span class="sp"></span><span class="ic on">▣</span></div>
+            <div class="col">
+              <div class="at dim">Downloading November's invoices from the supplier portal and adding them to the sheet.</div>
+              <div class="folded"><span class="ico lx"></span><b>Using its computer</b><span>· 18 steps</span><span class="spin"></span></div>
+              <div class="composer"><div class="ph">Steer it…</div><div class="bar"><span>+</span><span class="sp"></span><span class="stop"><i></i></span></div></div>
+            </div>
+          </div>
+          <div class="pane" style="width:58%">
+            <div class="tb"><span class="ico lx"></span><span class="ttl">Its computer</span><span class="sp"></span><span class="seg"><span class="on">Watch</span><span>Take over</span></span></div>
+            <div class="mirror" style="padding:10px">
+              <div class="lxd" style="flex:1;border-radius:8px;position:relative;overflow:hidden">
+                <div class="panel"><span>Applications</span><span>Files</span><span class="sp"></span><span>09:04</span></div>
+                <div class="sheetapp">
+                  <div class="t">invoices-2026.ods — Spreadsheet</div>
+                  <div class="cells">
+                    <span class="hh"></span><span class="hh">A</span><span class="hh">B</span><span class="hh">C</span><span class="hh">D</span><span class="hh">E</span>
+                    <span class="hh">1</span><span><b>Supplier</b></span><span><b>No.</b></span><span><b>Date</b></span><span><b>Total</b></span><span></span>
+                    <span class="hh">2</span><span>Lumen SL</span><span>A-311</span><span>11-03</span><span>€1,240</span><span></span>
+                    <span class="hh">3</span><span>Norte Print</span><span>2207</span><span>11-12</span><span>€318</span><span></span>
+                    <span class="hh">4</span><span class="hl">Cablenet</span><span class="hl">CN-88</span><span class="hl">11-28</span><span class="hl target">€92</span><span></span>
+                    <span class="hh">5</span><span></span><span></span><span></span><span></span><span></span>
+                    <span class="hh">6</span><span></span><span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="tl">
+              <div class="s now"><span class="n">18</span>Typed “€92” in D4</div>
+              <div class="s"><span class="n">17</span>Read invoice CN-88.pdf</div>
+              <div class="s" style="color:var(--fg3)"><span class="n"></span>Linux · on your server, hel1 · awake 4 min</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="cap">Settings › This Mac &amp; cloud: turning it on</p>
+      <div class="win" style="height:580px">
+        <div class="page" style="margin:8px">
+          <div class="set">
+            <h5>Cloud computer</h5>
+            <p class="lead">A Linux desktop in your cloud that agents can use while your Mac is off. It has its own browser and apps; anything you sign in to there stays there.</p>
+            <div class="box"><span class="ico lx"></span><div class="bd">Where it runs<span>Your Piopio Server · hel1 · 4 GB</span></div><span class="v">Server ⌄</span></div>
+            <div class="box"><div class="bd">Size<span>Uses about 1 GB of the server's memory while it runs</span></div><span class="v">Standard ⌄</span></div>
+            <div class="box"><div class="bd">Sleeps after<span>Wakes when an agent needs it; its disk is kept</span></div><span class="v">10 minutes ⌄</span></div>
+            <div class="box"><div class="bd">Agents that can use it</div><span class="v">Invoices, Rita ⌄</span></div>
+            <div class="box"><div class="bd">Sign in to something there<span>Opens it in the pane with Take over</span></div><span class="lnk">Open</span></div>
+            <div class="gh">On Cloudflare instead</div>
+            <div class="box"><div class="bd">A container per agent<span>Billed by the minute while it runs; its disk is fresh after it sleeps, so sign-ins don't stay</span></div><span class="v">Off ⌄</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="note">
+    <li><b>With A chosen:</b> the pane drawn here becomes a window opened from the step card’s <b>Watch</b>, since a cloud computer has no window on your screen. <b>Watch</b> shows frames; <b>Take over</b> streams input to it (sign in, solve a hand-off) and pauses the agent until you hand it back.</li>
+    <li>On a phone the pane is a full-screen view with the same Watch / Take over.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section class="cmp" id="compare">
+  <h3>Compare: while it works</h3>
+  <table>
+    <tr><th></th><th>A · In the conversation</th><th>B · A pane beside it</th><th>C · Out on the screen</th></tr>
+    <tr><td>Watching it</td><td>A thumbnail per step</td><td>The window live, readable, next control ringed</td><td>The real app, full size</td></tr>
+    <tr><td>Keeps “beside you”</td><td>Yes, unless you go look</td><td>Yes: you never need to bring the app forward</td><td>Tempts you to bring it forward</td></tr>
+    <tr><td>Cloud computer</td><td>Thumbnails only</td><td>Same pane, with Take over</td><td>Nothing to dock to</td></tr>
+    <tr><td>Agents and phone</td><td>Same card</td><td>Card on the phone, pane on the Mac</td><td>Card only</td></tr>
+    <tr><td>Needs Screen Recording</td><td>For thumbnails</td><td>For the live view (text map without it)</td><td>No</td></tr>
+    <tr><td>New things to build</td><td>Step card</td><td>Step card + pane (reuses the browser pane's frame)</td><td>Step card + floating panel tracking another app's window</td></tr>
+    <tr><td>Matches today's app</td><td>Transcript cards</td><td>Browser pane (22)</td><td>Nothing yet (40's recorder would use it)</td></tr>
+  </table>
+  <div class="verdict">
+    <h3>Decided (2026-12-12)</h3>
+    <ul>
+      <li><b>A, the card in the conversation</b>, as spec 23 §5 says. B and C stay here for reference; C may come back for “show me how” (40), where watching the real app is the point.</li>
+      <li><b>Still open (spec 48 §7), suggested: from the cloud, Cloud A first</b> (it's only routing plus the grant card, on top of U2 and the Mac Bridge), <b>Cloud B on the Piopio Server next</b>, Cloudflare containers last or never. Reasons in spec 48.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

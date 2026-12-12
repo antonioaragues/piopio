@@ -146,6 +146,9 @@ promises what it can't do (the `watch` fix of 2026-11-19 is the first case of th
 
 ### 4.4 Computer use: later
 
+> **Since 48 (2026-12-12, draft):** the options below are weighed in
+> [48-computer-use-build-and-cloud.md](48-computer-use-build-and-cloud.md) §4–§5.
+
 **Decided (2026-11-19): not now.** Cloud agents and conversations don't get computer use in these phases, neither
 through the Mac Bridge nor on a cloud desktop. The options, for when it comes back:
 - **Through your Mac:** a cloud agent drives one of your Mac's apps over the Mac Bridge, attended, with 23's grants.

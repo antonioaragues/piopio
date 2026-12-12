@@ -5,7 +5,8 @@ import ScreenCaptureKit
 // Spike U0 (docs/spec/23 §8, docs/spikes/u0/README.md): the questions computer use's design rests on, answered on this
 // Mac with Apple's own APIs, before choosing Peekaboo's kit or a layer of our own.
 //
-//   ComputerUseProbe check [--prompt]        Accessibility and Screen Recording granted to whatever runs this?
+//   ComputerUseProbe check [--prompt] [app…] Accessibility and Screen Recording granted to whatever runs this? Per app
+//                                            too (macOS 27.3's per-app override, spec 48 §2.1)
 //   ComputerUseProbe map <app> [--limit N]   An app's accessibility map, as the model would read it (read only)
 //   ComputerUseProbe capture <app> [--out D] Each of its windows alone (ScreenCaptureKit), as PNGs (read only)
 //   ComputerUseProbe apps <app>…             Map and capture stats for several real apps, as a Markdown table (read only)
@@ -332,8 +333,20 @@ case "check":
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         _ = CGRequestScreenCaptureAccess()
     }
-    print("Accessibility: \(AXIsProcessTrusted() ? "granted" : "not granted")")
+    print("macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)")
+    print("Accessibility (AXIsProcessTrusted): \(AXIsProcessTrusted() ? "granted" : "not granted")")
+    print("Posting events (CGPreflightPostEventAccess): \(CGPreflightPostEventAccess() ? "granted" : "not granted")")
     print("Screen Recording: \(CGPreflightScreenCaptureAccess() ? "granted" : "not granted")")
+    // macOS 27.3 (spec 48 §2.1): control of other apps moves to System & App Protection Override, scoped per app, and
+    // AXIsProcessTrusted reportedly answers true if *any* app is allowed. Ask per target too; the key is passed as a
+    // string because its SDK constant may not exist yet. On 27.2 this call with that key crashes (checked 2026-12-12),
+    // so it only runs on 27.3 and later.
+    for target in positional.dropFirst() {
+        guard #available(macOS 27.3, *) else { print("  for \(target): per-app check needs macOS 27.3"); continue }
+        let id = running(target)?.bundleIdentifier ?? target
+        let ok = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionTargetBundleIdentifier": id] as CFDictionary)
+        print("  for \(id): \(ok ? "granted" : "not granted")")
+    }
 case "map":
     guard let name = positional.dropFirst().first, let app = running(name) else { print("No running app by that name."); exit(2) }
     let m = mapLines(app, limit: Int(option("limit") ?? "") ?? 3000)

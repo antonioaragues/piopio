@@ -78,6 +78,39 @@ the pictures.
 
 Paste the outputs into `results/` (or just send them to Piopio's conversation).
 
+## U0b · Again on macOS 27.3 (about 20 minutes, spec 48 §2.1)
+
+Part A ran on 27.2. macOS 27.3 moves control of other apps from **Accessibility** to a new **System & App
+Protection Override**, scoped per app (Ask First or At Any Time), with a menu-bar indicator while one app controls
+another; reports say the old prompts no longer appear. U1's first-run sheet depends on what really happens, so:
+
+1. Install macOS 27.3 (the release, or the beta if you're on it). Note the build:
+   `.build/debug/ComputerUseProbe check` prints it.
+2. Build both targets as in Part A, start the fixture, then:
+
+```bash
+.build/debug/ComputerUseProbe check --prompt ComputerUseFixture Finder
+```
+
+   Note **whether anything prompts**, and what System Settings shows: where Terminal (or iTerm) has to be added, the
+   **Choose Apps** list, and Ask First vs At Any Time. Allow the override for **ComputerUseFixture only**, At Any Time,
+   and Screen Recording with the + button if no prompt came.
+3. Run `check ComputerUseFixture Finder` again: the per-app lines should say granted for the fixture and not for
+   Finder. If both say the same, per-app checking doesn't work as reported.
+4. Run the battery and keep the result beside 27.2's:
+
+```bash
+.build/debug/ComputerUseProbe fixture --json ../../docs/spikes/u0/results/fixture-27.3.json
+```
+
+   While it runs, look at the menu bar: **does the control indicator appear**, and what does it say?
+5. Set the fixture to **Ask First** in System Settings and run the battery once more. Note what asks, and how often.
+6. Read-only, to see what an unscoped app gives: `map Notes --limit 20`. Does it still read Notes, or refuse?
+
+Send the outputs (or paste them in `results/`). What they decide: whether the sheet sends you to the override's
+Choose Apps, whether Piopio can check each app before it acts, and whether "beside you" still works with the
+override scoped to one app.
+
 ## Part B · Peekaboo on ten real tasks (about an hour)
 
 The spike's step 1 (11 §4): Peekaboo as an MCP server in a Build session, nothing built. Install it and its MCP server
