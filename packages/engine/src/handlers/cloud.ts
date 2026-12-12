@@ -30,6 +30,20 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			const p = params as Params<"cloud.pair">;
 			return (await engine.cloud.pair(p.url, p.code)) satisfies Result<"cloud.pair">;
 		},
+		"cloud.rentOptions": async (params, _call) => {
+			const p = params as Params<"cloud.rentOptions">;
+			return (await engine.cloud.rentOptions(p.apiToken)) satisfies Result<"cloud.rentOptions">;
+		},
+		"cloud.rent": async (params, _call) => {
+			const p = params as Params<"cloud.rent">;
+			return (await engine.cloud.rent(p.apiToken, { serverType: p.serverType, location: p.location })) satisfies Result<"cloud.rent">;
+		},
+		"cloud.remove": async (_params, _call) => {
+			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
+			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} on your server. Move ${up.length === 1 ? "it" : "them"} to this Mac first, then remove it.`);
+			await engine.cloud.removeServer();
+			return {} satisfies Result<"cloud.remove">;
+		},
 		"cloud.disconnect": async (_params, _call) => {
 			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
 			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} in your cloud. Move ${up.length === 1 ? "it" : "them"} to this Mac first.`);

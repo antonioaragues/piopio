@@ -51,8 +51,8 @@ import { WakeWatch } from "./wake.js";
 import { GitHub, type GitHubOptions } from "./github.js";
 
 /** Set by the release bundle (scripts/bundle.mjs); "dev" when running from tsc output. */
-declare const PIOPIO_ENGINE_VERSION: string | undefined;
-export const ENGINE_VERSION = typeof PIOPIO_ENGINE_VERSION === "string" ? PIOPIO_ENGINE_VERSION : "dev";
+import { ENGINE_VERSION } from "./version.js";
+export { ENGINE_VERSION };
 
 export type EngineOptions = {
 	/** Production process shutdown for offline backup/restore. */
@@ -92,7 +92,7 @@ export type EngineOptions = {
 	/** Telegram's API (tests: a fake one) and how long a poll waits. */
 	telegram?: { fetch?: typeof fetch; pollSeconds?: number; retryMs?: number };
 	/** Tests: how the engine reaches your cloud (a fake fetch, a WebSocket to Miniflare). */
-	cloud?: { fetch?: typeof fetch; webSocket?: (url: string, token: string) => WebSocket; workerDir?: string; healthRetryMs?: number };
+	cloud?: { fetch?: typeof fetch; webSocket?: (url: string, token: string) => WebSocket; workerDir?: string; healthRetryMs?: number; rent?: { api?: string; port?: number; waitMs?: number; retryMs?: number } };
 	/**
 	 * This engine is a Piopio Server (docs/spec/33): it hosts agents for a Mac, behind the front door (host/), with its
 	 * secrets in its own store instead of a Mac's Keychain.

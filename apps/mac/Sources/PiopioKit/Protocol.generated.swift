@@ -1591,6 +1591,62 @@ public struct CloudPairParams: Codable, Sendable, Hashable {
     public init(url: String, code: String) { self.url = url; self.code = code }
 }
 
+/// The params of `cloud.rentOptions`.
+/// Rent one (docs/spec/33 §4.1): the sizes and places a provider token can rent, with their monthly price, and the recommended one.
+public struct CloudRentOptionsParams: Codable, Sendable, Hashable {
+    public enum Provider: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case hetzner
+        public var description: String { rawValue }
+    }
+    public var provider: Provider
+    public var apiToken: String
+    public init(provider: Provider, apiToken: String) { self.provider = provider; self.apiToken = apiToken }
+}
+
+/// The result of `cloud.rentOptions`.
+/// Rent one (docs/spec/33 §4.1): the sizes and places a provider token can rent, with their monthly price, and the recommended one.
+public struct CloudRentOptionsResult: Codable, Sendable, Hashable {
+    public struct Option: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var label: String
+        public var cores: Double
+        public var memoryGB: Double
+        public var diskGB: Double
+        public var monthlyEur: Double?
+        public var locations: [String]
+        public init(id: String, label: String, cores: Double, memoryGB: Double, diskGB: Double, monthlyEur: Double? = nil, locations: [String]) { self.id = id; self.label = label; self.cores = cores; self.memoryGB = memoryGB; self.diskGB = diskGB; self.monthlyEur = monthlyEur; self.locations = locations }
+    }
+    public struct Recommended: Codable, Sendable, Hashable {
+        public var serverType: String
+        public var location: String
+        public init(serverType: String, location: String) { self.serverType = serverType; self.location = location }
+    }
+    public struct Location: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var label: String
+        public init(id: String, label: String) { self.id = id; self.label = label }
+    }
+    public var options: [Option]
+    public var recommended: Recommended?
+    public var locations: [Location]
+    public init(options: [Option], recommended: Recommended? = nil, locations: [Location]) { self.options = options; self.recommended = recommended; self.locations = locations }
+}
+
+/// The params of `cloud.rent`.
+/// Rents a server and pairs with it (docs/spec/33 §4.1): about three minutes. A machine that doesn't come up is
+/// deleted again, so nothing is billed for it.
+public struct CloudRentParams: Codable, Sendable, Hashable {
+    public enum Provider: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case hetzner
+        public var description: String { rawValue }
+    }
+    public var provider: Provider
+    public var apiToken: String
+    public var serverType: String
+    public var location: String
+    public init(provider: Provider, apiToken: String, serverType: String, location: String) { self.provider = provider; self.apiToken = apiToken; self.serverType = serverType; self.location = location }
+}
+
 /// The params of `cloud.setup`.
 /// Connect with a Cloudflare API token: Piopio deploys its Worker to your account, makes the owner token itself and
 /// gives it your OpenRouter key. With several accounts and no `accountId`, it returns `accounts` to pick from.
@@ -1620,6 +1676,18 @@ public struct CloudStatus: Codable, Sendable, Hashable {
         case worker, server
         public var description: String { rawValue }
     }
+    public struct Machine: Codable, Sendable, Hashable {
+        public enum Provider: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case hetzner
+            public var description: String { rawValue }
+        }
+        public var provider: Provider
+        public var name: String
+        public var location: String
+        public var serverType: String
+        public var monthlyEur: Double?
+        public init(provider: Provider, name: String, location: String, serverType: String, monthlyEur: Double? = nil) { self.provider = provider; self.name = name; self.location = location; self.serverType = serverType; self.monthlyEur = monthlyEur }
+    }
     public struct Agent: Codable, Sendable, Hashable, Identifiable {
         public var id: String
         public var name: String
@@ -1640,9 +1708,11 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     public var kind: Kind?
     /// A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it.
     public var fingerprint: String?
+    /// A server Piopio rented for you (docs/spec/33 §4.1): where, what size, what it costs a month. Remove deletes it.
+    public var machine: Machine?
     /// The agents the Worker's registry lists.
     public var agents: [Agent]
-    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.kind = kind; self.fingerprint = fingerprint; self.agents = agents }
+    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, machine: Machine? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.kind = kind; self.fingerprint = fingerprint; self.machine = machine; self.agents = agents }
 }
 
 /// The result of `sessions.commands`.
@@ -6388,6 +6458,9 @@ public enum ProtocolTypes {
         "cloud.connect": CloudConnectParams.self,
         "cloud.disconnect": Empty.self,
         "cloud.pair": CloudPairParams.self,
+        "cloud.remove": Empty.self,
+        "cloud.rent": CloudRentParams.self,
+        "cloud.rentOptions": CloudRentOptionsParams.self,
         "cloud.setup": CloudSetupParams.self,
         "cloud.status": Empty.self,
         "cloud.update": Empty.self,
@@ -6632,6 +6705,9 @@ public enum ProtocolTypes {
         "cloud.connect": CloudStatus.self,
         "cloud.disconnect": Empty.self,
         "cloud.pair": CloudStatus.self,
+        "cloud.remove": Empty.self,
+        "cloud.rent": CloudStatus.self,
+        "cloud.rentOptions": CloudRentOptionsResult.self,
         "cloud.setup": CloudSetupResult.self,
         "cloud.status": CloudStatus.self,
         "cloud.update": CloudStatus.self,

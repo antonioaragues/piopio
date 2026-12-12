@@ -21,18 +21,37 @@ import { CloudflareApi, deploy, readBundle, type WranglerConfig } from "./cloud-
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 import { pinnedFetch, pinnedWebSocket, presentedCertificate } from "./host/pinned.js";
 import { fingerprintOf } from "./host/tls.js";
+import { cloudInit, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
+import { ENGINE_VERSION } from "./version.js";
+
+/** A provider's refusal as the engine says it. */
+function rentError(error: unknown): never {
+	if (error instanceof RentError) throw new EngineError(error.kind === "auth" ? "AUTH" : error.kind === "not_found" ? "NOT_FOUND" : "ENGINE_UNAVAILABLE", error.message);
+	throw error;
+}
 
 /** The Keychain item for the Worker's owner token. */
 export const SECRET_CLOUD = "CLOUD_OWNER_TOKEN";
 /** The Keychain item for the Cloudflare API token Piopio deployed with (to update the Worker later). */
 export const SECRET_CLOUDFLARE = "CLOUD_CLOUDFLARE_TOKEN";
+/** The Hetzner Cloud API token Rent one used, kept to delete the server later (docs/spec/33 §4.1). */
+export const SECRET_HETZNER = "CLOUD_HETZNER_TOKEN";
 
 /** `accountId`: set when Piopio deployed the Worker itself (Connect with a Cloudflare token), so it can update it. */
 /**
  * The cloud this Mac is connected to. `kind`: your Cloudflare Worker (absent: one from before servers) or a Piopio
  * Server (docs/spec/33); `cert`: a server's certificate pinned when it paired, when no public authority signed it.
  */
-export type CloudConfig = { url: string; connectedAt: string; version?: string; accountId?: string; kind?: "worker" | "server"; cert?: string };
+export type CloudConfig = {
+	url: string;
+	connectedAt: string;
+	version?: string;
+	accountId?: string;
+	kind?: "worker" | "server";
+	cert?: string;
+	/** A server Piopio rented (docs/spec/33 §4.1): what Remove deletes. The provider's token is in the Keychain. */
+	machine?: { provider: "hetzner"; serverId: number; name: string; location: string; serverType: string; monthlyEur?: number };
+};
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 /** A server's own methods (`server.*`) go on a socket of their own, not an agent's. */
@@ -92,6 +111,8 @@ export class CloudLink {
 			healthRetryMs?: number;
 			/** Tests: a WebSocket that takes `{ headers }` (Node's does). */
 			webSocket?: (url: string, token: string) => Socket;
+			/** Tests: Rent one against a fake provider (its API, the port the server answers on, shorter waits). */
+			rent?: { api?: string; port?: number; waitMs?: number; retryMs?: number };
 			log?: (line: string) => void;
 		},
 	) {
@@ -154,8 +175,68 @@ export class CloudLink {
 	}
 
 	/** What Settings shows of which cloud this is. */
-	private describe(config: CloudConfig): Pick<CloudStatus, "kind" | "fingerprint"> {
-		return { kind: config.kind ?? "worker", ...(config.cert ? { fingerprint: fingerprintOf(config.cert) } : {}) };
+	private describe(config: CloudConfig): Pick<CloudStatus, "kind" | "fingerprint" | "machine"> {
+		const m = config.machine;
+		return { kind: config.kind ?? "worker", ...(config.cert ? { fingerprint: fingerprintOf(config.cert) } : {}), ...(m ? { machine: { provider: m.provider, name: m.name, location: m.location, serverType: m.serverType, ...(m.monthlyEur !== undefined ? { monthlyEur: m.monthlyEur } : {}) } } : {}) };
+	}
+
+	private hetzner(token: string): HetznerApi {
+		return new HetznerApi(token, this.fetchImpl, this.options.rent?.api);
+	}
+
+	/** Rent one, step 2 (33 §4.1): the sizes and places this token can rent, with prices, and the recommended one. */
+	async rentOptions(apiToken: string): Promise<Result<"cloud.rentOptions">> {
+		if (!apiToken.trim()) throw new EngineError("INVALID", "Paste the API token you made in Hetzner.");
+		return this.hetzner(apiToken.trim()).options().catch(rentError);
+	}
+
+	/**
+	 * Rent one (33 §4.1): the machine, with a first boot that runs the image with a code this Mac made; then wait for it
+	 * to answer and pair with that code. One that doesn't come up in time is deleted again, so nothing is billed for it.
+	 */
+	async rent(apiToken: string, choice: { serverType: string; location: string }, log?: (line: string) => void): Promise<CloudStatus> {
+		const token = apiToken.trim();
+		if (!token) throw new EngineError("INVALID", "Paste the API token you made in Hetzner.");
+		const api = this.hetzner(token);
+		const options = await api.options().catch(rentError);
+		const size = options.options.find((o) => o.id === choice.serverType);
+		if (!size || !size.locations.includes(choice.location)) throw new EngineError("INVALID", `${choice.serverType} can't be rented in ${choice.location}.`);
+		const code = newPairingCode();
+		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
+		const rented = await api.create(choice, cloudInit({ image: SERVER_IMAGE, version, code })).catch(rentError);
+		log?.(`Made ${rented.name} in ${rented.location} (${rented.ip}); it's installing itself.`);
+		await this.options.secrets.set(SECRET_HETZNER, token);
+		const url = `https://${rented.ip}${this.options.rent?.port ? `:${this.options.rent.port}` : ""}`;
+		const until = Date.now() + (this.options.rent?.waitMs ?? 8 * 60_000);
+		for (;;) {
+			try {
+				const status = await this.pair(url, code);
+				const config = this.config()!;
+				const machine: CloudConfig["machine"] = { provider: "hetzner", serverId: rented.serverId, name: rented.name, location: rented.location, serverType: rented.serverType, ...(size.monthlyEur !== undefined ? { monthlyEur: size.monthlyEur } : {}) };
+				writeFileAtomic(this.options.file, JSON.stringify({ ...config, machine }, null, "\t"));
+				log?.("Paired.");
+				return { ...status, ...this.describe({ ...config, machine }) };
+			} catch (error) {
+				// Still booting (no answer yet) is expected; a refused code or anything else isn't.
+				const waiting = error instanceof EngineError && error.code === "ENGINE_UNAVAILABLE";
+				if (!waiting || Date.now() > until) {
+					await api.remove(rented.serverId).catch(() => undefined);
+					throw new EngineError(waiting ? "ENGINE_UNAVAILABLE" : (error as EngineError).code ?? "INTERNAL", `${rented.name} didn't come up (${(error as Error).message}), so Piopio deleted it: nothing is billed for it. Try again, or another place.`);
+				}
+				await new Promise((r) => setTimeout(r, this.options.rent?.retryMs ?? 5_000));
+			}
+		}
+	}
+
+	/** Remove (33 §4.1 step 6): deletes the server Piopio rented, so its bill stops, then forgets it here. */
+	async removeServer(): Promise<void> {
+		const machine = this.config()?.machine;
+		if (!machine) throw new EngineError("INVALID", "Piopio didn't rent this server, so it can't delete it. Stop it where it runs, then Disconnect.");
+		const token = await this.options.secrets.get(SECRET_HETZNER, "Delete your server");
+		if (!token) throw new EngineError("AUTH", "Piopio can't read your Hetzner token from the Keychain. Delete the server in Hetzner's console, then Disconnect.");
+		await this.hetzner(token).remove(machine.serverId).catch(rentError);
+		await this.disconnect();
+		await this.options.secrets.delete(SECRET_HETZNER);
 	}
 
 	/**

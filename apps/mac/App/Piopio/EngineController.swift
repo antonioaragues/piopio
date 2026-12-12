@@ -864,6 +864,26 @@ final class EngineController {
         try? await refreshCatalog()
     }
 
+    /// Rent one (docs/spec/33 §4.1): what a Hetzner token can rent, with prices.
+    func rentOptions(apiToken: String) async throws -> CloudRentOptionsResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("cloud.rentOptions", CloudRentOptionsParams(provider: .hetzner, apiToken: apiToken), as: CloudRentOptionsResult.self)
+    }
+
+    /// Rents the server and pairs with it (a few minutes).
+    func rentServer(apiToken: String, serverType: String, location: String) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        cloud = try await client.call("cloud.rent", CloudRentParams(provider: .hetzner, apiToken: apiToken, serverType: serverType, location: location), as: CloudStatus.self)
+        try? await refreshCatalog()
+    }
+
+    /// Deletes the server Piopio rented (the bill stops) and forgets it.
+    func removeServer() async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("cloud.remove", Empty(), as: Empty.self)
+        cloud = CloudStatus(connected: false, agents: [])
+    }
+
     /// Connect with a Cloudflare token: Piopio deploys its Worker (accounts to pick from when there are several).
     func setupCloud(apiToken: String, accountId: String? = nil) async throws -> [CloudSetupResult.Account]? {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }

@@ -819,6 +819,8 @@ export const CloudStatus = named("CloudStatus", Type.Object({
 	kind: Type.Optional(literals("worker", "server")),
 	/** A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it. */
 	fingerprint: Type.Optional(Type.String()),
+	/** A server Piopio rented for you (docs/spec/33 §4.1): where, what size, what it costs a month. Remove deletes it. */
+	machine: Type.Optional(Type.Object({ provider: literals("hetzner"), name: Type.String(), location: Type.String(), serverType: Type.String(), monthlyEur: Type.Optional(Type.Number()) })),
 	/** The agents the Worker's registry lists. */
 	agents: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), avatar: Type.Optional(Type.String()), deployedAt: Type.String() })),
 }));
@@ -2770,6 +2772,22 @@ export const methods = {
 	 * owner token for the code (once); a certificate no authority signed is pinned; this Mac's model key goes to it.
 	 */
 	"cloud.pair": { params: Type.Object({ url: Type.String(), code: Type.String() }), result: CloudStatus },
+	/** Rent one (docs/spec/33 §4.1): the sizes and places a provider token can rent, with their monthly price, and the recommended one. */
+	"cloud.rentOptions": {
+		params: Type.Object({ provider: literals("hetzner"), apiToken: Type.String() }),
+		result: Type.Object({
+			options: Type.Array(Type.Object({ id: Type.String(), label: Type.String(), cores: Type.Number(), memoryGB: Type.Number(), diskGB: Type.Number(), monthlyEur: Type.Optional(Type.Number()), locations: Type.Array(Type.String()) })),
+			recommended: Type.Optional(Type.Object({ serverType: Type.String(), location: Type.String() })),
+			locations: Type.Array(Type.Object({ id: Type.String(), label: Type.String() })),
+		}),
+	},
+	/**
+	 * Rents a server and pairs with it (docs/spec/33 §4.1): about three minutes. A machine that doesn't come up is
+	 * deleted again, so nothing is billed for it.
+	 */
+	"cloud.rent": { params: Type.Object({ provider: literals("hetzner"), apiToken: Type.String(), serverType: Type.String(), location: Type.String() }), result: CloudStatus },
+	/** Deletes the server Piopio rented, so the bill stops, and forgets it. Refused while agents run there. */
+	"cloud.remove": { params: Type.Object({}), result: Type.Object({}) },
 	/** Forgets the cloud on this Mac. Refused while agents run there (move them back first). */
 	"cloud.disconnect": { params: Type.Object({}), result: Type.Object({}) },
 	/** The agent's memory: its provider and partitions, each a bank (06 §8). */
@@ -2851,6 +2869,8 @@ export const SLOW_METHODS = [
 	"automations.run",
 	"cloud.connect",
 	"cloud.pair",
+	"cloud.rent",
+	"cloud.remove",
 	"cloud.setup",
 	"cloud.update",
 	"endpoints.check",

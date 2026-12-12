@@ -4,7 +4,7 @@
  * an agent up, talks to it, reads its memory and its own changes, and brings it back. Both engines are real; the model
  * is the faux one.
  */
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -17,6 +17,10 @@ import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
 
 let server: Engine;
+let serverHome: string;
+/** Whether a rented "machine" boots (takes the Mac's code). */
+let boots = true;
+let hetzner: { url: string; created: { body: Record<string, unknown> }[]; deleted: string[]; close(): void };
 let door: FrontDoor;
 let state: ServerState;
 let store: FileSecretStore;
@@ -25,11 +29,45 @@ let url: string;
 let mac: Engine;
 let client: TestClient;
 
-const engineFor = (home: string, host?: ConstructorParameters<typeof Engine>[0]["host"]) =>
-	new Engine({ paths: enginePaths(home), faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, ...(host ? { host } : {}) });
+const engineFor = (home: string, host?: ConstructorParameters<typeof Engine>[0]["host"], cloud?: ConstructorParameters<typeof Engine>[0]["cloud"]) =>
+	new Engine({ paths: enginePaths(home), faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, ...(host ? { host } : {}), ...(cloud ? { cloud } : {}) });
+
+/**
+ * A fake Hetzner Cloud API: sizes and places, a firewall, and a "machine" that is this test's own server. Making one
+ * hands the code from its first-boot script to the server, as the image's `PIOPIO_PAIRING_CODE` does.
+ */
+async function fakeHetzner(onCreate: (code: string) => void) {
+	const { createServer } = await import("node:http");
+	const created: { body: Record<string, unknown> }[] = [];
+	const deleted: string[] = [];
+	const http = createServer((req, res) => {
+		let raw = "";
+		req.on("data", (c) => (raw += c));
+		req.on("end", () => {
+			const json = (status: number, body: unknown) => (res.writeHead(status, { "content-type": "application/json" }), res.end(JSON.stringify(body)));
+			if (req.headers.authorization !== "Bearer hz-token") return json(401, { error: { code: "unauthorized", message: "unable to authenticate" } });
+			const path = req.url ?? "";
+			if (path.startsWith("/server_types")) return json(200, { server_types: [{ name: "cx22", description: "CX22", cores: 2, memory: 4, disk: 40, architecture: "x86", prices: [{ location: "hel1", price_monthly: { gross: "4.5900" } }, { location: "fsn1", price_monthly: { gross: "4.5900" } }] }, { name: "cx11", description: "CX11", cores: 1, memory: 2, disk: 20, prices: [{ location: "hel1", price_monthly: { gross: "3.2900" } }] }] });
+			if (path.startsWith("/locations")) return json(200, { locations: [{ name: "hel1", city: "Helsinki", country: "FI" }, { name: "fsn1", city: "Falkenstein", country: "DE" }] });
+			if (path.startsWith("/firewalls") && req.method === "GET") return json(200, { firewalls: [] });
+			if (path === "/firewalls" && req.method === "POST") return json(201, { firewall: { id: 7 } });
+			if (path === "/servers" && req.method === "POST") {
+				const body = JSON.parse(raw) as Record<string, unknown>;
+				created.push({ body });
+				onCreate(/PIOPIO_PAIRING_CODE=(\S+)/.exec(String(body.user_data))![1]!);
+				return json(201, { server: { id: 42, public_net: { ipv4: { ip: "127.0.0.1" } } } });
+			}
+			if (path === "/servers/42" && req.method === "DELETE") return (deleted.push(path), json(200, { action: { id: 1 } }));
+			json(404, { error: { message: "not found" } });
+		});
+	});
+	await new Promise<void>((r) => http.listen(0, "127.0.0.1", () => r()));
+	const port = (http.address() as { port: number }).port;
+	return { url: `http://127.0.0.1:${port}`, created, deleted, close: () => http.close() };
+}
 
 beforeAll(async () => {
-	const serverHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-server-")));
+	serverHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-server-")));
 	state = new ServerState(serverHome);
 	store = new FileSecretStore(serverHome);
 	server = engineFor(serverHome, { secrets: store, ownerToken: () => state.ownerToken() });
@@ -40,7 +78,13 @@ beforeAll(async () => {
 	url = `https://127.0.0.1:${await door.listen(0, "127.0.0.1")}`;
 
 	const macHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-mac-")));
-	mac = engineFor(macHome);
+	hetzner = await fakeHetzner((code) => {
+		if (!boots) return;
+		// A fresh machine: nobody owns it yet, and its first boot takes the Mac's code.
+		rmSync(join(serverHome, "server.json"), { force: true });
+		state.useGivenCode(code);
+	});
+	mac = engineFor(macHome, undefined, { rent: { api: hetzner.url, port: Number(new URL(url).port), retryMs: 100, waitMs: 10_000 } });
 	await mac.listen();
 	client = await TestClient.connect(enginePaths(macHome).socket);
 	client.secrets["provider.openrouter.apiKey"] = "sk-or-test-not-a-real-key";
@@ -48,6 +92,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+	hetzner?.close();
 	client?.close();
 	await mac?.stop();
 	await door?.close();
@@ -150,6 +195,35 @@ test("pair, move an agent up, talk to it, its memory and own changes, bring it b
 	await client.call("cloud.disconnect");
 }, 120_000);
 
+test("Rent one: sizes with prices, a machine that pairs with the Mac's own code, and Remove deletes it", async () => {
+	await expect(client.call("cloud.rentOptions", { provider: "hetzner", apiToken: "wrong" })).rejects.toThrow(/Hetzner refused that token/);
+	const options = await client.call<{ options: { id: string; monthlyEur?: number }[]; recommended?: { serverType: string; location: string }; locations: { label: string }[] }>("cloud.rentOptions", { provider: "hetzner", apiToken: "hz-token" });
+	expect(options.options.map((o) => [o.id, o.monthlyEur])).toEqual([["cx11", 3.29], ["cx22", 4.59]]);
+	expect(options.recommended).toEqual({ serverType: "cx22", location: "hel1" });
+	expect(options.locations.map((l) => l.label)).toContain("Helsinki, FI");
+
+	const status = await client.call<{ kind: string; machine: { name: string; location: string; monthlyEur: number }; fingerprint: string }>("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" });
+	expect(status).toMatchObject({ kind: "server", fingerprint, machine: { location: "hel1", monthlyEur: 4.59 } });
+	expect(status.machine.name).toMatch(/^piopio-hel1-/);
+	// What the machine was made with: the image, the code, HTTPS only, and nothing else secret.
+	const made = hetzner.created[0]!.body;
+	expect(made).toMatchObject({ server_type: "cx22", location: "hel1", firewalls: [{ firewall: 7 }], labels: { "made-by": "piopio" } });
+	expect(String(made.user_data)).toMatch(/docker run .* -p 443:8443 .*PIOPIO_PAIRING_CODE=\S+ ghcr\.io\/antonioaragues\/piopio-server:latest/);
+	expect(String(made.user_data)).not.toContain("sk-or");
+	// The Mac gave it its key once paired, as with a server started by hand.
+	expect(await store.get("provider.openrouter.apiKey")).toBe("sk-or-test-not-a-real-key");
+
+	await client.call("cloud.remove");
+	expect(hetzner.deleted).toEqual(["/servers/42"]);
+	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+
+	// One that never takes the code is deleted again, so nothing is billed for it.
+	boots = false;
+	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/didn't come up .* Piopio deleted it/);
+	expect(hetzner.deleted).toEqual(["/servers/42", "/servers/42"]);
+	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+}, 60_000);
+
 test("a socket with a bad token is refused at the door, and the address is locked out after a few", async () => {
 	const { pinnedWebSocket } = await import("../src/host/pinned.js");
 	const pem = (await (await import("../src/host/pinned.js")).presentedCertificate(url)).pem;
@@ -160,6 +234,8 @@ test("a socket with a bad token is refused at the door, and the address is locke
 			ws.on("unexpected-response", (_req, res) => resolve(String(res.statusCode)));
 			ws.on("error", () => resolve("error"));
 		});
+	// A right token first: it clears what this address got wrong before (the refused code above).
+	expect(await open(state.ownerToken() ?? "")).toBe("open");
 	expect(await open("nope")).toBe("401");
 	expect(await open("nope")).toBe("401");
 	expect(await open("nope")).toBe("401");

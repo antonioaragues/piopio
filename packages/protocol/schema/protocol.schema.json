@@ -14,6 +14,8 @@
 			"automations.run",
 			"cloud.connect",
 			"cloud.pair",
+			"cloud.remove",
+			"cloud.rent",
 			"cloud.setup",
 			"cloud.update",
 			"endpoints.check",
@@ -54096,6 +54098,37 @@
 				"fingerprint": {
 					"type": "string"
 				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name",
+						"location",
+						"serverType"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -54183,6 +54216,37 @@
 						},
 						"fingerprint": {
 							"type": "string"
+						},
+						"machine": {
+							"type": "object",
+							"required": [
+								"provider",
+								"name",
+								"location",
+								"serverType"
+							],
+							"properties": {
+								"provider": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "hetzner"
+										}
+									]
+								},
+								"name": {
+									"type": "string"
+								},
+								"location": {
+									"type": "string"
+								},
+								"serverType": {
+									"type": "string"
+								},
+								"monthlyEur": {
+									"type": "number"
+								}
+							}
 						},
 						"agents": {
 							"type": "array",
@@ -54279,6 +54343,37 @@
 				"fingerprint": {
 					"type": "string"
 				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name",
+						"location",
+						"serverType"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -54364,6 +54459,37 @@
 				},
 				"fingerprint": {
 					"type": "string"
+				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name",
+						"location",
+						"serverType"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						}
+					}
 				},
 				"agents": {
 					"type": "array",
@@ -54451,6 +54577,37 @@
 				"fingerprint": {
 					"type": "string"
 				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name",
+						"location",
+						"serverType"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -54478,6 +54635,246 @@
 				}
 			},
 			"title": "CloudStatus"
+		},
+		"cloud.rentOptions.params": {
+			"type": "object",
+			"required": [
+				"provider",
+				"apiToken"
+			],
+			"properties": {
+				"provider": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "hetzner"
+						}
+					]
+				},
+				"apiToken": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.rentOptions.result": {
+			"type": "object",
+			"required": [
+				"options",
+				"locations"
+			],
+			"properties": {
+				"options": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"label",
+							"cores",
+							"memoryGB",
+							"diskGB",
+							"locations"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"label": {
+								"type": "string"
+							},
+							"cores": {
+								"type": "number"
+							},
+							"memoryGB": {
+								"type": "number"
+							},
+							"diskGB": {
+								"type": "number"
+							},
+							"monthlyEur": {
+								"type": "number"
+							},
+							"locations": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				},
+				"recommended": {
+					"type": "object",
+					"required": [
+						"serverType",
+						"location"
+					],
+					"properties": {
+						"serverType": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						}
+					}
+				},
+				"locations": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"label"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"label": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"cloud.rent.params": {
+			"type": "object",
+			"required": [
+				"provider",
+				"apiToken",
+				"serverType",
+				"location"
+			],
+			"properties": {
+				"provider": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "hetzner"
+						}
+					]
+				},
+				"apiToken": {
+					"type": "string"
+				},
+				"serverType": {
+					"type": "string"
+				},
+				"location": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.rent.result": {
+			"type": "object",
+			"required": [
+				"connected",
+				"agents"
+			],
+			"properties": {
+				"connected": {
+					"type": "boolean"
+				},
+				"url": {
+					"type": "string"
+				},
+				"reachable": {
+					"type": "boolean"
+				},
+				"version": {
+					"type": "string"
+				},
+				"error": {
+					"type": "string"
+				},
+				"connectedAt": {
+					"type": "string"
+				},
+				"managed": {
+					"type": "boolean"
+				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
+				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name",
+						"location",
+						"serverType"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						}
+					}
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"deployedAt"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"avatar": {
+								"type": "string"
+							},
+							"deployedAt": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			},
+			"title": "CloudStatus"
+		},
+		"cloud.remove.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.remove.result": {
+			"type": "object",
+			"properties": {}
 		},
 		"cloud.disconnect.params": {
 			"type": "object",

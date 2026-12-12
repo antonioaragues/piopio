@@ -358,6 +358,8 @@ private struct PermissionsPane: View {
 private struct CloudCard: View {
     let engine: EngineController
     @State private var connecting = false
+    /// The rented server Remove would delete, while its confirmation is up.
+    @State private var removing: CloudStatus.Machine?
     @State private var error: String?
     @State private var busy = false
 
@@ -392,6 +394,10 @@ private struct CloudCard: View {
                         } else {
                             Button("Set Up Again…") { connecting = true }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                                 .help("Connect with a Cloudflare token, so Piopio can update it and its model key. On the same account, agents up there stay.")
+                        }
+                        if let machine = cloud?.machine {
+                            Button("Remove…") { removing = machine }.buttonStyle(PillStyle(compact: true)).disabled(busy)
+                                .help("Delete \(machine.name) at Hetzner, so its bill stops.")
                         }
                         Button("Disconnect") { disconnect() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                     } else {
@@ -429,11 +435,20 @@ private struct CloudCard: View {
         }
         .task(id: engine.status) { await engine.loadCloud() }
         .sheet(isPresented: $connecting) { CloudConnectSheet(engine: engine) { connecting = false } }
+        .confirmationDialog(removing.map { "Delete \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("Delete the Server", role: .destructive) { remove() }
+            Button("Cancel", role: .cancel) { removing = nil }
+        } message: {
+            Text("Piopio deletes it at Hetzner, with everything on it, and its bill stops. This can't be undone. Move agents back to this Mac first.")
+        }
     }
 
     private func line(_ cloud: CloudStatus?) -> String {
         guard let cloud, cloud.connected, let url = cloud.url else { return "Agents that keep going with your Mac off, in your own Cloudflare account or on a machine you choose" }
         let host = URL(string: url)?.host ?? url
+        if let m = cloud.machine {
+            return ["Hetzner", m.location, m.serverType, m.monthlyEur.map { String(format: "€%.2f a month", $0) }, cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        }
         return [host, cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -448,6 +463,16 @@ private struct CloudCard: View {
         Task {
             defer { busy = false }
             do { try await engine.updateCloud() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
+
+    private func remove() {
+        removing = nil
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do { try await engine.removeServer() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
         }
     }
 
@@ -471,6 +496,12 @@ private struct CloudConnectSheet: View {
     let engine: EngineController
     let done: () -> Void
     @State private var place: Place = .cloudflare
+    /// Your own server: rent one from the app (the default, 33 PS3), or one you started yourself.
+    @State private var rentOne = true
+    @State private var hetznerToken = ""
+    @State private var rentChoices: CloudRentOptionsResult?
+    @State private var serverType: String?
+    @State private var location: String?
     @State private var serverAddress = ""
     @State private var pairingCode = ""
     @State private var apiToken = ""
@@ -496,7 +527,12 @@ private struct CloudConnectSheet: View {
                     point("externaldrive", "It runs on a machine you rent or have: a small VPS, a home server, a Mac mini. Their conversations and memory are kept there.")
                     point("key", "It uses your OpenRouter key, which Piopio gives it when it pairs.")
                 }
-                ownServer
+                Picker("How", selection: $rentOne) {
+                    Text("Rent one").tag(true)
+                    Text("One I started").tag(false)
+                }
+                .pickerStyle(.radioGroup).horizontalRadioGroupLayout().labelsHidden()
+                if rentOne { rent } else { ownServer }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     point("checkmark.circle", "Agents you put there answer and run their automations with your Mac off.")
@@ -515,11 +551,11 @@ private struct CloudConnectSheet: View {
                 Spacer()
                 if busy {
                     ProgressView().controlSize(.small)
-                    if place == .server { Text("Pairing…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                    if place == .server { Text(rentOne && rentChoices != nil ? "Renting and installing, a few minutes…" : "Pairing…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                     else if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 }
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                Button("Connect", action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
+                Button(place == .server && rentOne ? (rentChoices == nil ? "See Sizes" : "Rent") : "Connect", action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
             }
         }
         .padding(20)
@@ -554,6 +590,44 @@ private struct CloudConnectSheet: View {
                         ForEach(accounts) { a in Text(a.name).tag(Optional(a.id)) }
                     }
                     .fixedSize()
+                }
+            }
+        }
+    }
+
+    /// Rent one (docs/spec/33 §4.1): a Hetzner token, then a size and a place (the recommended ones chosen), with prices.
+    private var rent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("1").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("In Hetzner Cloud, open a project's Security › API tokens and create one with Read & Write. No account yet? Sign up there first.")
+                        .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    Button("Open Hetzner") { NSWorkspace.shared.open(URL(string: "https://console.hetzner.cloud/projects")!) }.buttonStyle(PillStyle(compact: true))
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Paste it here. Piopio keeps it in your Keychain, to delete the server when you remove it.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    SecureField("Hetzner API token", text: $hetznerToken).textFieldStyle(.roundedBorder)
+                        .onChange(of: hetznerToken) { _, _ in rentChoices = nil }
+                }
+            }
+            if let rentChoices {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("3").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Picker("Size", selection: $serverType) {
+                            ForEach(rentChoices.options) { o in
+                                Text("\(o.label) · \(Int(o.cores)) CPU, \(Int(o.memoryGB)) GB\(o.monthlyEur.map { String(format: " · €%.2f a month", $0) } ?? "")").tag(Optional(o.id))
+                            }
+                        }
+                        Picker("Place", selection: $location) {
+                            ForEach(rentChoices.locations.filter { l in rentChoices.options.first { $0.id == serverType }?.locations.contains(l.id) ?? true }) { l in Text(l.label).tag(Optional(l.id)) }
+                        }
+                        Text("It's billed by Hetzner until you remove it here.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    }
                 }
             }
         }
@@ -600,6 +674,7 @@ private struct CloudConnectSheet: View {
     }
 
     private var ready: Bool {
+        if place == .server && rentOne { return !hetznerToken.trimmingCharacters(in: .whitespaces).isEmpty && (rentChoices == nil || (serverType != nil && location != nil)) }
         if place == .server { return !serverAddress.trimmingCharacters(in: .whitespaces).isEmpty && !pairingCode.trimmingCharacters(in: .whitespaces).isEmpty }
         if advanced { return !url.trimmingCharacters(in: .whitespaces).isEmpty && !ownerToken.trimmingCharacters(in: .whitespaces).isEmpty }
         return !apiToken.trimmingCharacters(in: .whitespaces).isEmpty && (accounts == nil || account != nil)
@@ -618,7 +693,17 @@ private struct CloudConnectSheet: View {
         Task {
             defer { busy = false }
             do {
-                if place == .server {
+                if place == .server && rentOne {
+                    if rentChoices != nil, let serverType, let location {
+                        try await engine.rentServer(apiToken: hetznerToken, serverType: serverType, location: location)
+                        done()
+                    } else {
+                        let choices = try await engine.rentOptions(apiToken: hetznerToken)
+                        serverType = choices.recommended?.serverType ?? choices.options.first?.id
+                        location = choices.recommended?.location ?? choices.options.first?.locations.first
+                        rentChoices = choices
+                    }
+                } else if place == .server {
                     try await engine.pairServer(url: serverAddress, code: pairingCode)
                     done()
                 } else if advanced {

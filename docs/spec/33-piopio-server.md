@@ -1,7 +1,8 @@
 # 33 · Piopio Server: your cloud on a machine you choose
 
 Status: draft 2026-11-21; **decided by the user the same day (§11, PS1–PS8, every recommendation accepted)**; **PS0
-built 2026-12-13 (§13)**, checked end to end with two real engines, not yet in a container (no Docker on the build Mac).
+built 2026-12-13 (§13)**, checked end to end with two real engines, not yet in a container (no Docker on the build Mac);
+**PS1's Rent one built the same day against a fake Hetzner API (§14)**, never run on a real account.
 It adds a second kind of cloud to 30 (the cloud target): besides your Cloudflare Worker, **a Piopio Server**, the
 engine running headless on a machine you rent or already have. The user's requirement for it, in their words: its
 deployment must be **very** simple. §4 weighs the options against that.
@@ -280,3 +281,28 @@ needed.
 - Telegram by polling works as on the Mac (the engine's own), but no test runs a bot on a server yet.
 - Agents only: chats and Build on the server are PS3, and `engine.hello` says so (`runtimes: ["agent"]`).
 - Let's Encrypt for the IP address (§5, PS1's Rent one sets it up).
+
+## 14. PS1 as built (2026-12-13): Rent one on Hetzner
+
+**What you do:** Settings › Cloud › Connect… › Your own server › Rent one: Open Hetzner (a project's Security › API
+tokens, Read & Write), paste the token, See Sizes. The sizes come from Hetzner's API with their monthly price, cheapest
+first, and the recommended one (2 vCPU, 4 GB, 40 GB) and its first place are chosen. Rent. The card then says
+"Hetzner · hel1 · cx22 · €4.59 a month", and **Remove…** (a confirmation naming the machine, "can't be undone")
+deletes it at Hetzner and forgets it, refused while agents run there.
+
+**What Piopio does** (`host/rent.ts`, `CloudLink.rent`): a firewall `piopio-server` that lets in TCP 443 only (made
+once, labelled `made-by=piopio`), a Debian 12 machine with it and a first-boot script (cloud-init) that installs
+Docker and runs `ghcr.io/antonioaragues/piopio-server:<version>` (`latest` for a dev build; `PIOPIO_SERVER_IMAGE`
+overrides it) with `PIOPIO_PUBLIC_HOST` from Hetzner's metadata and a pairing code the Mac made
+(`PIOPIO_PAIRING_CODE`). The server takes that code once, only while nobody owns it, for fifteen minutes. The Mac
+waits for it to answer (eight minutes at most), pairs with the code, pins its certificate and gives it its model key,
+as with a server you started. **A machine that doesn't pair is deleted again**, so nothing is billed for it. The
+Hetzner token is kept in the Keychain (`CLOUD_HETZNER_TOKEN`) for Remove.
+
+**Hetzner keeps a machine's user data**, so the script holds only the one-time code; the owner token and model key
+never go in it (the test checks the script for a key).
+
+**Not verified:** a real Hetzner account (the user's block): the API's shapes were checked against Hetzner's docs
+and tools on 2026-12-13, not by a call. **The image isn't published** to `ghcr.io` yet, so Rent one can't work for
+real until a release publishes it (a public step: the user decides). DigitalOcean, backups (§6.4) and Let's Encrypt
+for the IP address wait.
