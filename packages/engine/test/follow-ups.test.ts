@@ -1,6 +1,18 @@
 import { expect, test } from "vitest";
 import type { TimelineItem } from "@piopio/protocol";
-import { FOLLOW_UPS_PROMPT, followUpsFit, parseFollowUps } from "../src/sessions.js";
+import { FOLLOW_UPS_PROMPT, followUpsFit, followUpsInput, parseFollowUps } from "../src/sessions.js";
+
+test("Ask next: a long answer's closing question reaches the utility model", () => {
+	const answer = `${"Here is the whole report. ".repeat(400)}Want me to open the pull request?`;
+	const input = followUpsInput("Review the branch", answer);
+	expect(input).toContain("Want me to open the pull request?");
+	expect(input).toContain("Here is the whole report.");
+	expect(input.length).toBeLessThan(3200);
+	// Short ones go whole, uncut.
+	expect(followUpsInput("Hi", "Which one?")).toBe("User: Hi\n\nAssistant: Which one?");
+	const question = `${"context ".repeat(500)}so, which database?`;
+	expect(followUpsInput(question, "ok")).toContain("so, which database?");
+});
 
 test("Ask next: suggestions only when the answer calls for a reply; [] means none", () => {
 	expect(FOLLOW_UPS_PROMPT).toContain("[] for none");

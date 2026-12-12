@@ -1153,7 +1153,8 @@ export class BuildRuntime implements Runtime {
 		const sm = this.session.sessionManager;
 		type Entry = TreeEntry;
 		const isUser = isUserEntry;
-		const children = (id: string | null) => (id ? (sm.getChildren(id) as unknown as Entry[]) : sm.getTree().map((n) => n.entry as unknown as Entry));
+		// One pass over the session: pi's getChildren scans every entry per call, which made this O(messages × entries).
+		const children = childrenIndex(sm.getEntries() as unknown as Entry[]);
 		// Where versions part: the first entry above that isn't a note (a typed command, a model change), and what follows it.
 		const forkPoint = (e: Entry): string | null => {
 			let id = e.parentId;
@@ -1167,7 +1168,7 @@ export class BuildRuntime implements Runtime {
 		const versionsAt = (id: string | null): Entry[] => children(id).flatMap((c) => (isNote(c) ? versionsAt(c.id) : isUser(c) ? [c] : []));
 		const newest = (id: string): string => {
 			for (;;) {
-				const kids = sm.getChildren(id) as unknown as Entry[];
+				const kids = children(id);
 				if (kids.length === 0) return id;
 				id = kids.reduce((a, b) => (b.timestamp > a.timestamp ? b : a)).id;
 			}
@@ -1314,6 +1315,30 @@ const isUserEntry = (e: TreeEntry) => e.type === "message" && e.message?.role ==
 
 /** Entries that aren't part of the conversation: Piopio's notes, pi's model and thinking changes, labels. */
 const isNote = (e: TreeEntry | undefined) => !!e && (e.message?.role === "system" || !["message", "custom_message", "compaction", "branch_summary"].includes(e.type));
+
+/**
+ * The children of each entry, built in one pass: what pi's `getChildren(id)` gives (in session order), and for `null`
+ * the roots as pi's `getTree()` counts them (no parent, its own parent, or a parent that isn't in the session; an
+ * orphan is also listed under its missing parent, as `getChildren` would). An entry is never its own child.
+ * pi's `getChildren` scans the whole session on each call; asked once per message of yours, that was quadratic.
+ */
+export function childrenIndex<E extends { id: string; parentId: string | null }>(entries: readonly E[]): (id: string | null) => E[] {
+	const ids = new Set(entries.map((e) => e.id));
+	const byParent = new Map<string | null, E[]>();
+	const add = (parent: string | null, e: E) => {
+		const list = byParent.get(parent);
+		if (list) list.push(e);
+		else byParent.set(parent, [e]);
+	};
+	for (const e of entries) {
+		if (e.parentId === null || e.parentId === e.id) add(null, e);
+		else {
+			if (!ids.has(e.parentId)) add(null, e);
+			add(e.parentId, e);
+		}
+	}
+	return (id) => byParent.get(id) ?? [];
+}
 
 /** The pi CLI's MCP servers, and codemode / tool search through which their tools are reached. */
 function piBuiltins() {

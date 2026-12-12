@@ -11,7 +11,8 @@ export const USER_ENTRY = "piopio.user";
 /** In a pi SDK session: a `/command` as you typed it, for the message (`entryId`) pi expanded it into. */
 export const TYPED_ENTRY = "piopio.typed";
 
-export const LIMITS = { textChars: 200_000, totalTextChars: 400_000, images: 10, imageBase64Bytes: 8 * 1024 * 1024 };
+/** Per message. `totalImageBase64Bytes` caps the images together: ten at the per-image limit were 80 MiB in one entry. */
+export const LIMITS = { textChars: 200_000, totalTextChars: 400_000, images: 10, imageBase64Bytes: 8 * 1024 * 1024, totalImageBase64Bytes: 32 * 1024 * 1024 };
 
 export type ContentBlock = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 export type UserEntryData = { text: string; attachments: AttachmentInfo[] };
@@ -21,6 +22,7 @@ export function buildInput(text: string, attachments: readonly (Attachment & { s
 	if (attachments.length === 0) return { content: text };
 	const images = attachments.filter((a) => a.kind === "image");
 	if (images.length > LIMITS.images) throw new EngineError("INVALID", `At most ${LIMITS.images} images per message.`);
+	if (images.reduce((sum, a) => sum + a.data.length, 0) > LIMITS.totalImageBase64Bytes) throw new EngineError("INVALID", "The images are too large together. Attach fewer or smaller images.");
 	const blocks: ContentBlock[] = [];
 	const infos: AttachmentInfo[] = [];
 	let totalText = 0;

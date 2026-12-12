@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildInput, sdkContent, sdkUser, sdkWithWords } from "../src/input.js";
+import { LIMITS, buildInput, sdkContent, sdkUser, sdkWithWords } from "../src/input.js";
 import { htmlToMarkdown } from "../src/tools/html.js";
 import { fetchPage, isPrivateHost, isPrivateAddress, parseSearchResponse, publicFetch, readCapped, readWithin } from "../src/tools/web.js";
 
@@ -59,6 +59,14 @@ test("attachments become content blocks with the words last; edits keep them", (
 	]);
 	expect(input.entry).toEqual({ kind: "piopio.user", data: { text: "What's in these?", attachments: [{ name: "notes.txt", kind: "text", size: 5 }, { name: "a.png", kind: "image", mimeType: "image/png", size: 3 }] } });
 	expect(buildInput("plain")).toEqual({ content: "plain" });
+});
+
+test("images are capped together, not only one by one", () => {
+	const image = (name: string, bytes: number) => ({ kind: "image" as const, name, mimeType: "image/jpeg", data: "A".repeat(bytes) });
+	const each = LIMITS.imageBase64Bytes - 1;
+	const fit = Math.floor(LIMITS.totalImageBase64Bytes / each);
+	expect(() => buildInput("look", Array.from({ length: fit }, (_, i) => image(`${i}.jpg`, each)))).not.toThrow();
+	expect(() => buildInput("look", Array.from({ length: fit + 1 }, (_, i) => image(`${i}.jpg`, each)))).toThrow(/too large together/);
 });
 
 test("a pi session's message carries its files as tags, read back as chips; an edit keeps them", () => {

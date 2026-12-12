@@ -1504,11 +1504,11 @@ export class Sessions {
 		const asked = [...items].reverse().find((i) => i.kind === "user");
 		if (!answer || answer.kind !== "assistant" || !asked || asked.kind !== "user") return;
 		if (!followUpsFit(items)) return;
-		const text = answer.parts.filter((p) => p.type === "text").map((p) => p.text).join("").slice(0, 4000);
+		const text = answer.parts.filter((p) => p.type === "text").map((p) => p.text).join("");
 		const reply = await this.hub
 			.utility(
 				FOLLOW_UPS_PROMPT,
-				`User: ${asked.text.slice(0, 1500)}\n\nAssistant: ${text}`,
+				followUpsInput(asked.text, text),
 				entry.ref.id,
 				{ model: runtime.snapshot().state.model ?? entry.model },
 			)
@@ -2251,7 +2251,8 @@ export class Sessions {
 	}
 
 	private save(): void {
-		writeFileAtomic(this.paths.catalogIndex, JSON.stringify([...this.entries.values()], null, "\t"));
+		// Unindented: written whole on every change, and only the engine and backups (which parse it) read it.
+		writeFileAtomic(this.paths.catalogIndex, JSON.stringify([...this.entries.values()]));
 		this.saveBackupExclusions();
 	}
 
@@ -2377,6 +2378,15 @@ export function followUpsFit(items: readonly TimelineItem[]): boolean {
 /** What the utility model is asked after an answer (suggestFollowUps). Empty when nothing calls for a reply. */
 export const FOLLOW_UPS_PROMPT =
 	"Decide whether the assistant's last answer calls for a quick reply from the user: it asks the user something, offers options, or proposes a next step the user would confirm. If it does, give up to three short replies the user might send, in the user's language, each under 7 words, concrete to this exchange. If the answer is complete and expects nothing (a finished task, a plain fact, a confirmation, a report), give none. Answer with a JSON array of strings only, [] for none.";
+
+/**
+ * What the utility model reads for suggestFollowUps: the question's end and the answer's start and end. What invites a
+ * reply ("Want me to…?", the options) is at the end of a long answer: reading only its first 4,000 characters missed it.
+ */
+export function followUpsInput(asked: string, answer: string): string {
+	const ends = (text: string, head: number, tail: number) => (text.length <= head + tail ? text : `${text.slice(0, head)}\n…\n${text.slice(-tail)}`);
+	return `User: ${ends(asked, 0, 1500)}\n\nAssistant: ${ends(answer, 1000, 2000)}`;
+}
 
 /** The replies in the utility model's answer (at most three), [] when it gave none, undefined when it isn't a list. */
 export function parseFollowUps(list: string): string[] | undefined {
