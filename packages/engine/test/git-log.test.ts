@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { addWorktree, checkout, diffForMessage, log, mergeWorktree, parseLog, parseNumstat, removeWorktree, status, validBranch } from "../src/git.js";
@@ -57,6 +57,27 @@ test("reading a repository never runs a program its .git/config names", async ()
 	await log(dir);
 	await diffForMessage(dir);
 	expect(readdirSync(marks)).toEqual([]);
+});
+
+// A clean filter can't be turned off without breaking real ones (Git LFS, git-crypt): the engine's reads run inside the
+// project's sandbox, so a planted one can't write outside it.
+test.skipIf(process.platform !== "darwin")("a clean filter a repository names runs only inside the sandbox when the engine reads it", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-gitfilter-"));
+	const outside = join(homedir(), `.piopio-gitfilter-${process.pid}`);
+	const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
+	run("init", "-q", "-b", "main");
+	writeFileSync(join(dir, ".gitattributes"), "*.txt filter=planted\n");
+	writeFileSync(join(dir, "a.txt"), "one\n");
+	run("add", "-A");
+	run("commit", "-qm", "Add a");
+	run("config", "filter.planted.clean", `sh -c 'touch ${outside}; cat'`);
+	writeFileSync(join(dir, "a.txt"), "two\n");
+	try {
+		expect((await status(dir)).files.map((f) => f.path)).toEqual(["a.txt"]);
+		expect(existsSync(outside)).toBe(false);
+	} finally {
+		rmSync(outside, { force: true });
+	}
 });
 
 test("branch names and starting points are never read as git's options", async () => {

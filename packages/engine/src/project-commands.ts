@@ -6,7 +6,7 @@
  * the project is in Full access or the sandbox is off. One place, so a new way of running project code starts here
  * (security audit 2026-12-11, H-5: the work board ran its checks unconfined).
  */
-import { confine, proxyEnv, sandboxProfile, sandboxUnavailable, type ApprovalMode } from "@piopio/pi-extensions";
+import { confine, proxyEnv, sandboxCacheEnv, sandboxProfile, sandboxUnavailable, type ApprovalMode } from "@piopio/pi-extensions";
 
 export type ProjectCommandPolicy = {
 	/** Settings › Approvals › Sandbox (on unless turned off). */
@@ -24,5 +24,5 @@ export function projectCommandLine(command: string, cwd: string, policy: Project
 	const confined = policy.sandbox && policy.mode !== "full_auto" && process.platform === "darwin" && !sandboxUnavailable();
 	if (!confined) return command;
 	const filtered = policy.network !== "open";
-	return confine(command, sandboxProfile(cwd, { filtered }), policy.shell, undefined, filtered && policy.filterPort ? proxyEnv(policy.filterPort) : {});
+	return confine(command, sandboxProfile(cwd, { filtered }), policy.shell, undefined, { ...sandboxCacheEnv(), ...(filtered && policy.filterPort ? proxyEnv(policy.filterPort) : {}) });
 }

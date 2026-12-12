@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { expect, test } from "vitest";
 import { Projects } from "../src/projects.js";
+import { codingAgentNetworkBlocking } from "../src/sessions.js";
 
 // Which projects' commands get the filtered network (docs/spec/39): ones you open or clone, until you trust them.
 test("a folder you open starts filtered unless it's trusted already; New project, trusting and the switch open it", () => {
@@ -90,4 +91,11 @@ test("a check is detected only in a trusted project, whatever its network", () =
 	expect(projects.checkFor(cloned)).toBeUndefined();
 	projects.configure(project.id, { trust: true });
 	expect(projects.checkFor(cloned)).toBeDefined();
+});
+
+// Security audit 2026-12-11: coding agents run their commands outside Piopio's sandbox and filter (39 §6).
+test("a coding agent starts only where the project's network is open", () => {
+	expect(codingAgentNetworkBlocking("open", "codex-cli")).toBeUndefined();
+	expect(codingAgentNetworkBlocking("filtered", "codex-cli")).toMatch(/^Codex runs its commands itself.*haven't trusted this project/);
+	expect(codingAgentNetworkBlocking("off", "claude-code")).toMatch(/^Claude Code .*can't keep this project's network off/);
 });

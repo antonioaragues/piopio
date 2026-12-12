@@ -325,7 +325,7 @@ export class Engine {
 			log: this.log,
 			agent: (id) => {
 				const a = this.sessions.agents.agentList().find((x) => x.id === id);
-				return a ? { id: a.id, name: a.name, telegram: Boolean(a.definition.channels?.telegram), ...(this.sessions.agents.isCloud(a.id) ? { cloud: true } : {}) } : undefined;
+				return a ? { id: a.id, name: a.name, telegram: Boolean(a.definition.channels?.telegram), contacts: a.definition.contacts.filter((c) => c.role !== "owner").map((c) => c.id), ...(this.sessions.agents.isCloud(a.id) ? { cloud: true } : {}) } : undefined;
 			},
 			project: (id) => {
 				try {

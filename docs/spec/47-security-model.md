@@ -26,19 +26,25 @@ project is in Full access or the sandbox is off (05 AP5, 39).
 - Writes land only in the project (or its worktree and git folder), temporary folders and package caches. The caches
   are data folders only, never a folder of programs that something runs later (a global `bin`).
 - Piopio's own data, sign-ins, credential files, SSH private keys and the Keychain tool are hidden (39 §1).
-- Nothing confined starts a program outside the sandbox: LaunchServices (`open`), Apple Events and container runtimes'
-  sockets are refused. The clipboard is refused too.
+- Nothing confined starts a program outside the sandbox: only a short list of system services answers a confined
+  command (users, logging, preferences, certificates, DNS, Xcode's), so LaunchServices (`open`), Apple Events,
+  Shortcuts, the clipboard and services that act with Piopio's own permissions don't. Container runtimes' sockets are
+  refused too.
+- Package managers and the packages `npx` runs are cached apart for confined commands (`~/Library/Caches/Piopio/
+  sandbox`): what a command leaves there only runs in the sandbox again.
 - Piopio's secrets helper answers nothing when it runs inside any sandbox, wherever its binary is.
 - `edit` and `write` are confined or not as decided when they were approved, never decided again from the file system
   when they run.
-- The engine's own git never runs programs a repository's `.git/config` names (fsmonitor, external diff, textconv).
+- The engine's own git never runs programs a repository's `.git/config` names (fsmonitor, external diff, textconv),
+  and its reads (status, diff, log…) run inside the project's sandbox, where a clean filter it names stays confined.
+- A write you approved outside the project lands on the file you approved, never through a symlink put there since.
 
 Where: `packages/extensions/src/sandbox.ts` (the profile), `paths.ts` (what's hidden and protected),
 `packages/engine/src/project-commands.ts` (project scripts the engine runs), `packages/engine/src/git.ts`,
 `apps/mac/Sources/PiopioKit/ProcessSandbox.swift` and `SecretsHelper.swift`.
 
-Not covered: the network on `localhost` (dev servers and tests need it), ssh-agent, caches that hold package-manager
-programs (corepack, npx), git clean/smudge filters.
+Not covered: the network on `localhost` (dev servers and tests need it), ssh-agent, other caches that hold code the
+user builds later (Cargo's sources, Go's build cache), the user's own git commands (they run in their terminal).
 
 ### G2 · Text is never a control
 
@@ -64,14 +70,15 @@ Where: `apps/mac/Sources/PiopioTranscript/TranscriptAction.swift`, `Styling.swif
 
 Where: `packages/engine/src/project-trust.ts`, `projects.ts`, `handlers/mcp.ts`, `packages/extensions/src/paths.ts`.
 
-Not covered: coding agents Piopio starts (Codex, Antigravity) apply their own trust in the project, and get the
-engine's environment.
+- Coding agents (Claude Code, Codex, Antigravity) run their commands themselves, outside Piopio's sandbox and network
+  filter, so they start only in a project whose network is open: one you trusted, or whose filter you turned off
+  (`codingAgentNetworkBlocking`). They don't load a project's own setup before it's trusted.
 
 ### G4 · An agent acts with the authority of whoever asked
 
 - The owner, and the agent's automatic runs: everything the agent has, under its approval rules (06 AS1).
 - A contact: an allowlist (06 AS2). Connected apps, Apple apps, files, the browser, Shortcuts, other agents and
-  anything that runs later are refused.
+  anything that runs later are refused. An automation a contact made before this never runs.
 - Another of the owner's agents: this agent's tools, except what runs later or changes the agent; messages only to the
   owner.
 - Every tool the agent runtime defines has an entry in one table. An agent with a tool missing from it doesn't start.

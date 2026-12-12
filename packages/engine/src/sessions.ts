@@ -83,6 +83,19 @@ import { Agents } from "./sessions/agents.js";
 export const TEMPORARY_MS = 24 * 60 * 60_000;
 
 /** Where Build sessions get their default approval mode and "always allow" rules (the projects). */
+/**
+ * Why a coding agent can't start in a project with this network (docs/spec/39 §6, 47 G3), or undefined. Coding agents
+ * run their commands in their own process, which Piopio's network filter doesn't see, so they wait for the project to
+ * be trusted (filtered) or its network turned on (off), as Full access does (39 NF3).
+ */
+export function codingAgentNetworkBlocking(network: "open" | "filtered" | "off", agent: string): string | undefined {
+	if (network === "open") return undefined;
+	const name = agent === "claude-code" ? "Claude Code" : agent.startsWith("codex") ? "Codex" : agent.startsWith("antigravity") ? "Antigravity" : "This coding agent";
+	return network === "filtered"
+		? `${name} runs its commands itself, outside Piopio's network filter, and you haven't trusted this project yet. Trust it (the project's settings › Permissions, or the banner above the conversation), or pick one of Piopio's own models, whose commands go through the filter.`
+		: `${name} runs its commands itself, so it can't keep this project's network off. Turn the network on in the project's settings › Permissions, or pick one of Piopio's own models.`;
+}
+
 export type ApprovalPolicy = {
 	/** The project that contains `cwd` (worktrees live under the project's id). */
 	projectFor(cwd: string): { id: string; path: string } | undefined;
@@ -2092,7 +2105,7 @@ export class Sessions {
 			this.save();
 		}
 		// The agent's own guards (CA13): its sandbox by Settings › Build, and checkpoints around each turn in a project.
-		const guards = { sandbox: () => this.chat?.settings.get().build?.sandbox !== false, ...(chat ? {} : { checkpoints: { store: this.checkpoints, cwd } }) };
+		const guards = { sandbox: () => this.chat?.settings.get().build?.sandbox !== false, ...(chat ? {} : { checkpoints: { store: this.checkpoints, cwd } }), networkBlocking: () => codingAgentNetworkBlocking(this.policy.networkFor?.(entry.projectPath ?? cwd) ?? "open", model.provider) };
 		// Antigravity CLI and Codex: over ACP (docs/spec/31 A3).
 		const acp = spec && this.hub.acpAgents.find((a) => a.spec.id === spec.id);
 		if (acp) {

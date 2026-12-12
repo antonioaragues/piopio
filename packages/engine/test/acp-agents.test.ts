@@ -50,7 +50,10 @@ const CODEX = { provider: "codex-cli", id: "gpt-6.2-sol" };
 async function project(a: Ctx) {
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-acp-project-")));
 	writeFileSync(join(folder, "package.json"), "{}");
-	await a.client.call("projects.add", { path: folder });
+	const { project } = await a.client.call("projects.add", { path: folder });
+	// A folder you add starts filtered until trusted, and coding agents start only with the network open (39 §6):
+	// open, not trusted, so the project's own setup still waits for trust.
+	await a.client.call("projects.configure", { id: project.id, network: "open" });
 	return folder;
 }
 
@@ -233,4 +236,21 @@ test.each([
 	expect(tool).toMatchObject({ tool: "bash", status: "done" });
 	expect(tool?.kind === "tool" && tool.output).toBe(`Shop ready at http://localhost:5173\nStill running in ${name} when its turn ended.`);
 	await stop(a);
+});
+
+// Security audit 2026-12-11: Codex runs its commands itself, where Piopio's network filter doesn't reach (39 §6).
+test("Codex doesn't start in a project whose network is filtered; it does once the project's network is open", { timeout: 30_000 }, async () => {
+	const a = await start();
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-acp-filtered-")));
+	const { project: added } = await a.client.call("projects.add", { path: folder });
+	expect(added.network).toBe("filtered");
+	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder, model: CODEX });
+	const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
+	await turn(a, ref, sub, "hello");
+	const errors = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((i) => (i.kind === "system" && i.level === "error" ? [i.text] : []));
+	expect(errors.at(-1)).toMatch(/Codex runs its commands itself, outside Piopio's network filter.*Trust it/);
+	await a.client.call("projects.configure", { id: added.id, trust: true });
+	await turn(a, ref, sub, "hello again");
+	const after = ((await a.client.call("sessions.open", { ref })) as Snapshot).items;
+	expect(after.at(-1)).toMatchObject({ kind: "assistant" });
 });

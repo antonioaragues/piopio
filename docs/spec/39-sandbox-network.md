@@ -74,8 +74,9 @@ user said no (or the run stopped), not to look for another way, and to tell the 
 - **Tools that ignore proxy variables fail closed**: Swift Package Manager and `xcodebuild` resolving packages, some
   native binaries. They fail to connect; rerun outside the sandbox (which asks), or trust the project.
 - **Git over SSH fails** in a filtered project (port 22, and no proxy for it): use HTTPS, or rerun outside.
-- **Coding agents** (Claude Code, Codex, Antigravity) don't run their commands in Piopio's sandbox, so they aren't
-  filtered (docs/spec/31).
+- **Coding agents** (Claude Code, Codex, Antigravity) don't run their commands in Piopio's sandbox, so they can't be
+  filtered (docs/spec/31). Since 2026-12-12 they don't start in a filtered project, nor one whose network is off: trust
+  it or turn its network on first, or use one of Piopio's own models (47 G3).
 - **An allowed site can still receive data** (an upload to an allowed host). The list is for getting packages, not a
   promise about where data can't go.
 - Any process of yours can use a session's proxy while it runs; it only reaches what that session may.
@@ -110,7 +111,7 @@ and build, or a check that the build works offline.
   on"), and turning the network off moves a project in Full auto to Auto-edit.
 - **Limits:** the same as §6. DNS lookups still go out. Running a command again outside the sandbox
   (`outside_project`) asks, as it does for any write outside, and runs with the network open. Coding agents (Claude
-  Code, Codex, Antigravity) and the terminal tab aren't covered. With the sandbox switched off in Settings there's
+  Code, Codex, Antigravity) don't start while it's off (§6); the terminal tab isn't covered. With the sandbox switched off in Settings there's
   nothing to turn off.
 - **`edit`/`write` under the sandbox's confinement** (PAR12's other half, built 2026-11-29): where commands may write,
   their writes go through the same profile (pi's own pluggable file operations, `confinedFileOps`), so the kernel

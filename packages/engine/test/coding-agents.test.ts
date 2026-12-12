@@ -51,7 +51,10 @@ const CLAUDE = { provider: "claude-code", id: "opus" };
 async function project(a: Ctx) {
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-cc-project-")));
 	writeFileSync(join(folder, "package.json"), "{}");
-	await a.client.call("projects.add", { path: folder });
+	const { project } = await a.client.call("projects.add", { path: folder });
+	// A folder you add starts filtered until trusted, and coding agents start only with the network open (39 §6):
+	// open, not trusted, so the project's own setup still waits for trust.
+	await a.client.call("projects.configure", { id: project.id, network: "open" });
 	return folder;
 }
 

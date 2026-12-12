@@ -16,7 +16,8 @@ import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { AutomationClock } from "./clock.js";
 
 /** `cloud`: it runs in your cloud (docs/spec/30 K1), which keeps its own automations. */
-export type AgentInfo = { id: string; name: string; telegram: boolean; cloud?: boolean };
+/** `contacts`: the ids of the agent's people other than its owner (an automation one of them made doesn't run, below). */
+export type AgentInfo = { id: string; name: string; telegram: boolean; cloud?: boolean; contacts?: string[] };
 
 export type AutomationsHost = {
 	file: string;
@@ -547,7 +548,11 @@ export class Automations {
 				run.summary = "Opened a conversation";
 				this.watchBudgets();
 			} else {
-				if (!this.host.agent(a.runsAs)) throw new EngineError("NOT_FOUND", "Its agent is gone.");
+				const agent = this.host.agent(a.runsAs);
+				if (!agent) throw new EngineError("NOT_FOUND", "Its agent is gone.");
+				// An agent's runs act for its owner (06 AS2): one a contact had it make (before contacts lost the tool,
+				// 2026-12-12) never runs. The owner can make it again.
+				if (agent.contacts?.includes(a.by)) throw new EngineError("INVALID", "Not run: one of the agent's contacts made it, and its runs act for you. Make it yourself if you want it.");
 				const started = await this.host.runAgent(a.runsAs, a, prompt, `auto:${a.id}:${key ?? `${cause}@${now}`}`);
 				run.agent = a.runsAs;
 				run.agentRun = started.runId;

@@ -123,6 +123,8 @@ export class AcpRuntime extends CodingAgentRuntime {
 		const cmd = this.options.agent.command();
 		if (!cmd || !status.path) throw new EngineError("AUTH", `${this.agentName} isn't installed on this Mac. Install it, or pick another model.`);
 		if (!status.signedIn) throw new EngineError("AUTH", status.problem ?? `${this.agentName} is signed out. Run \`${this.options.agent.spec.signIn}\` in Terminal to sign in, or pick another model.`);
+		const network = this.options.networkBlocking?.();
+		if (network) throw new EngineError("INVALID", network);
 		const conn = new AcpConnection(cmd.command, cmd.args, this.options.cwd);
 		this.conn = conn;
 		conn.onNotification = (method, params) => {

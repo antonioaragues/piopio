@@ -46,6 +46,12 @@ export type CodingAgentOptions = {
 	checkpoints?: { store: CheckpointStore; cwd: string };
 	/** Settings › Build › sandbox (default on): turns on the agent's own sandbox where Piopio chooses it (Claude Code). */
 	sandbox?: () => boolean;
+	/**
+	 * Why the project's network keeps the agent from starting, if it does: the agent runs its commands itself, outside
+	 * Piopio's sandbox and network filter, so in a project whose network is filtered or off it would reach anything
+	 * (docs/spec/39 §6, 47 G3). Read when a session starts.
+	 */
+	networkBlocking?: () => string | undefined;
 };
 
 export abstract class CodingAgentRuntime implements Runtime {

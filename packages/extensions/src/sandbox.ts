@@ -6,9 +6,10 @@
  *   too, so a confined command can't talk to the engine or take keys (`sandboxHidden`, from paths.ts `credentials`).
  * - The project's agent setup (paths.ts `PROJECT_CONTROL`: pi's extensions and settings, Claude Code's hooks, git's
  *   hooks) can't be written: it runs code in later sessions, outside the sandbox (`sandboxProtected`).
- * - Nothing confined starts a program outside the sandbox, or touches the clipboard: LaunchServices (`open`), Apple
- *   Events and the pasteboard are refused (what LaunchServices and Apple Events start is launchd's child, not the
- *   command's), and so are container runtimes' sockets (`docker run -v /:/host`).
+ * - Nothing confined starts a program outside the sandbox, or touches the clipboard: only the system services on a
+ *   short list answer it (`ALLOWED_SERVICES`); LaunchServices (`open`), Apple Events and the pasteboard never do
+ *   (what LaunchServices and Apple Events start is launchd's child, not the command's), and container runtimes'
+ *   sockets are refused (`docker run -v /:/host`).
  *   Programs the command starts itself inherit the sandbox (Piopio's secrets helper refuses to answer inside one).
  * - Everything else works as before: reading, the network, running tools. Writes are allowed in the project folder
  *   (the worktree for a worktree session, plus the repository's git folder), temporary folders and the usual package
@@ -30,10 +31,10 @@
  *   writes stay inside the project all the same.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { access, constants, readFile } from "node:fs/promises";
+import { access, constants, mkdir, open as fsOpen, readFile } from "node:fs/promises";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { startedText, type ProcessManager } from "./background.js";
@@ -81,14 +82,8 @@ const HOME_CACHES = [
 	"Library/pnpm/store",
 	".local/share/pnpm/store",
 	".pnpm-store",
-	".npm/_cacache",
-	".npm/_logs",
-	".npm/_npx",
 	".yarn/berry/cache",
 	".bun/install/cache",
-	// Corepack's package managers. Like npx's packages (.npm/_npx), these are programs that run later outside the
-	// sandbox too; they stay writable because installs need them (plan 2.5: separate caches for confined commands).
-	".cache/node/corepack",
 	".cache/uv",
 	".cache/pip",
 	".cache/node-gyp",
@@ -114,6 +109,17 @@ const HOME_CACHES = [
 ];
 
 /**
+ * Caches of programs, kept apart for confined commands: npm's (with the packages `npx` runs) and Corepack's (the package
+ * managers themselves). In the shared ones a confined command could leave a changed program that you, or Piopio, run
+ * later outside the sandbox; in these, what it leaves runs only in the sandbox again. Under ~/Library/Caches (a root),
+ * where nothing outside the sandbox looks. The first install in the sandbox downloads them again.
+ */
+export function sandboxCacheEnv(home = homedir()): Record<string, string> {
+	const base = join(home, "Library", "Caches", "Piopio", "sandbox");
+	return { npm_config_cache: join(base, "npm"), COREPACK_HOME: join(base, "corepack"), COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" };
+}
+
+/**
  * Sockets of container runtimes. A command that reaches one runs a container with the host's folders mounted
  * (`docker run -v /:/host`): everything the sandbox refuses, at once. Docker Desktop, OrbStack, Colima, Rancher
  * Desktop, Lima, Podman. Relative to the home folder, except the absolute ones.
@@ -132,6 +138,46 @@ export function containerSockets(home = homedir()): string[] {
  * `bootstrap`) already refuses sandboxed callers (checked 2026-12-11).
  */
 const LAUNCHING_SERVICES = '(global-name-regex #"^com\\.apple\\.(lsd|coreservices|CoreServices)\\.")';
+
+/**
+ * The system services a confined command may ask for; every other one is refused. A service acts with its own rights,
+ * or with Piopio's (the microphone, the screen and Shortcuts answer to the app that started the command), so a list of
+ * the ones to refuse would never be complete. These are what developer tools were seen to need (2026-12-12: node, npm,
+ * pnpm, curl, python3, pip, git over HTTPS, swift build, xcodebuild, simctl): users and groups, logging, preferences,
+ * certificates and TLS, DNS and network settings, file events, disk arbitration, Xcode's and the simulators' own.
+ * A tool that needs another fails with "Operation not permitted" or a connection error; the agent then asks to run it
+ * outside the sandbox. Add a service here when a common tool needs it and it starts nothing on its own.
+ */
+const ALLOWED_SERVICES = [
+	'(global-name "com.apple.bsd.dirhelper")',
+	'(global-name-regex #"^com\\.apple\\.system\\.opendirectoryd\\.")',
+	'(global-name "com.apple.system.notification_center")',
+	'(global-name-regex #"^com\\.apple\\.distributed_notifications")',
+	'(global-name "com.apple.logd")',
+	'(global-name "com.apple.system.logger")',
+	'(global-name "com.apple.diagnosticd")',
+	'(global-name "com.apple.analyticsd")',
+	'(global-name-regex #"^com\\.apple\\.cfprefsd\\.")',
+	'(global-name "com.apple.SecurityServer")',
+	'(global-name "com.apple.securityd.xpc")',
+	'(global-name-regex #"^com\\.apple\\.trustd")',
+	'(global-name "com.apple.TrustEvaluationAgent")',
+	'(global-name "com.apple.ocspd")',
+	'(global-name-regex #"^com\\.apple\\.security\\.syspolicy")',
+	'(global-name-regex #"^com\\.apple\\.SystemConfiguration\\.")',
+	'(global-name-regex #"^com\\.apple\\.dnssd\\.")',
+	'(global-name "com.apple.networkd")',
+	'(global-name "com.apple.FSEvents")',
+	'(global-name "com.apple.DiskArbitration.diskarbitrationd")',
+	'(global-name "com.apple.PowerManagement.control")',
+	'(global-name "com.apple.fonts")',
+	'(global-name "com.apple.cvmsServ")',
+	'(global-name "com.apple.containermanagerd")',
+	'(global-name "com.apple.mobileassetd.v2")',
+	'(global-name "com.apple.xpc.launchd.domain.system")',
+	'(global-name-regex #"^com\\.apple\\.dt\\.")',
+	'(global-name-regex #"^com\\.apple\\.CoreSimulator\\.")',
+].join(" ");
 
 /**
  * The pasteboard: a confined command could otherwise put text on the clipboard (a command the user then pastes into a
@@ -311,7 +357,7 @@ export const KEYCHAIN_TOOL = "/usr/bin/security";
  */
 export function seatbeltProfile(roots: readonly string[], hidden: readonly string[] = sandboxHidden(), readable: readonly string[] = [real(sandboxShimsDir())], filtered = false, protect: { subpaths: readonly string[]; literals: readonly string[] } = { subpaths: [], literals: [] }, sockets: readonly string[] = containerSockets()): string {
 	const subpaths = (paths: readonly string[]) => paths.map((p) => `(subpath ${sbpl(p)})`).join(" ");
-	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}))`, `(deny mach-lookup ${LAUNCHING_SERVICES} ${PASTEBOARD})`];
+	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}))`, "(deny mach-lookup)", `(allow mach-lookup ${ALLOWED_SERVICES})`, `(deny mach-lookup ${LAUNCHING_SERVICES} ${PASTEBOARD})`];
 	if (sockets.length) lines.push(`(deny network-outbound ${sockets.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);
 	if (hidden.length) {
 		lines.push(`(deny file-read-data file-write* ${subpaths(hidden)})`, `(deny network-outbound ${hidden.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);
@@ -366,6 +412,35 @@ function inProfile(profile: string, args: readonly string[], input: string | und
 		});
 		child.stdin.end(input ?? "");
 	});
+}
+
+/**
+ * `write`'s and `edit`'s file operations for a write the user approved outside the sandbox: on `target`, the file the
+ * approval resolved, never through a symlink at the last name (`O_NOFOLLOW`). The path the tool was given may have
+ * changed since; this writes where the user said yes or nowhere.
+ */
+export function pinnedFileOps(target: string) {
+	const open = async (flags: number) => fsOpen(target, flags | constants.O_NOFOLLOW, 0o644);
+	return {
+		writeFile: async (_absolutePath: string, content: string) => {
+			const file = await open(constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
+			try {
+				await file.writeFile(content);
+			} finally {
+				await file.close();
+			}
+		},
+		mkdir: async (_dir: string) => void (await mkdir(dirname(target), { recursive: true })),
+		readFile: async (_absolutePath: string) => {
+			const file = await open(constants.O_RDONLY);
+			try {
+				return await file.readFile();
+			} finally {
+				await file.close();
+			}
+		},
+		access: (_absolutePath: string) => access(target, constants.R_OK | constants.W_OK),
+	};
 }
 
 /** `write`'s and `edit`'s file operations inside the profile for `cwd`: the kernel checks where each write lands. */
@@ -445,7 +520,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 		let network: FilteredNetwork | undefined;
 		const line = (command: string, at: string) => {
 			const profile = sandboxProfile(at, { extra: bridge.extraRoots?.() ?? [], filtered: network !== undefined });
-			return confine(command, profile, shell(), sandboxShims(), network?.port ? proxyEnv(network.port) : {});
+			return confine(command, profile, shell(), sandboxShims(), { ...sandboxCacheEnv(), ...(network?.port ? proxyEnv(network.port) : {}) });
 		};
 		// A proxy that can't start still filters: nothing outside this Mac, rather than everything.
 		const readNetwork = async () => (network = bridge.network ? await bridge.network().catch((): FilteredNetwork => ({ refusedSince: () => [] })) : undefined);
@@ -527,7 +602,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 				if (!bridge.enabled() || process.platform !== "darwin") return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
 				if (plan && !plan.confined) {
 					if (writeTarget(path, cwd) !== plan.target) return { content: [{ type: "text", text: `Nothing was written: ${path} leads somewhere else than when it was approved (a symlink changed). Check the path and try again.` }], details: undefined, isError: true };
-					return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
+					return make(cwd, pinnedFileOps(plan.target)).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
 				}
 				const unavailable = sandboxUnavailable();
 				if (unavailable) return { content: [{ type: "text", text: `Nothing was written: Piopio's sandbox can't start on this Mac (${unavailable}). Tell the user; they can turn the sandbox off in Settings › Approvals.` }], details: undefined, isError: true };

@@ -234,6 +234,8 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		const status = await this.options.agent.status();
 		if (!status.path) throw new EngineError("AUTH", `${CLAUDE_CODE_NAME} isn't installed on this Mac. Install it, or pick another model.`);
 		if (!status.signedIn) throw new EngineError("AUTH", `${CLAUDE_CODE_NAME} is signed out. Run \`claude\` in Terminal to sign in, or pick another model.`);
+		const network = this.options.networkBlocking?.();
+		if (network) throw new EngineError("INVALID", network);
 		const query = await this.options.agent.queryFn();
 		const mode = this.options.chat ? "acceptEdits" : permissionMode(this.options.approvalMode());
 		this.querySandboxed = this.sandboxIn(this.currentMode());

@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { SANDBOX_EXEC, sandboxProfile, sandboxUnavailable } from "@piopio/pi-extensions";
 import { EngineError } from "./models.js";
 
 export type GitFile = {
@@ -30,7 +31,8 @@ export type GitCommit = { hash: string; subject: string; at: string; files?: { p
  * with nobody asking (a status for the sidebar). `core.fsmonitor` runs a command on status, diff and add (off here);
  * `diff.external` and textconv drivers on diff, log and show (`--no-ext-diff --no-textconv` there: an empty
  * `diff.external` would make git try to run ""). Hooks still run on the user's own commits and pushes, as in their
- * terminal. Not covered: clean/smudge filters, which can run on status (named by `.gitattributes`; plan 2.5).
+ * terminal. Clean/smudge filters, which status can run too, can't be turned off without breaking real ones (Git LFS,
+ * git-crypt): reads run inside the project's sandbox instead (`CONFINED_READS`), where a planted one stays confined.
  */
 export const SAFE_GIT_CONFIG = ["-c", "core.fsmonitor=false"] as const;
 
@@ -41,9 +43,26 @@ export function safeGitArgs(args: readonly string[]): string[] {
 	return [...SAFE_GIT_CONFIG, ...(command ? [command] : []), ...(diffLike ? ["--no-ext-diff", "--no-textconv"] : []), ...rest];
 }
 
+/**
+ * git commands that only look at the repository. The engine runs them on its own (the sidebar's status, a diff for a
+ * commit message), so they run inside the project's sandbox profile (packages/extensions sandbox.ts): whatever a
+ * repository's config makes them run (a clean filter on status) runs confined. Commands that change the repository
+ * or reach the network (commit, push, fetch) are the user's, and run as in their terminal.
+ */
+const CONFINED_READS = new Set(["status", "diff", "log", "show", "ls-files", "blame", "rev-parse", "rev-list", "merge-base", "for-each-ref", "branch", "describe", "cat-file", "symbolic-ref", "shortlog"]);
+
+/** The program and arguments for `git args` in `cwd`: a read inside the sandbox where there is one. */
+export function gitCommand(cwd: string, args: readonly string[]): { command: string; args: string[] } {
+	const full = safeGitArgs(args);
+	const read = CONFINED_READS.has(args[0] ?? "") && !(args[0] === "branch" && args.some((a) => !a.startsWith("-") || /^-(d|D|m|M|c|C|f)$|^--(delete|move|copy|force|set-upstream|unset-upstream|edit-description)/.test(a)));
+	if (!read || process.platform !== "darwin" || sandboxUnavailable()) return { command: "git", args: full };
+	return { command: SANDBOX_EXEC, args: ["-p", sandboxProfile(cwd), "git", ...full] };
+}
+
 export async function git(cwd: string, args: string[], options: { stdin?: string; timeoutMs?: number; env?: Record<string, string> } = {}): Promise<string> {
 	return new Promise((resolve, reject) => {
-		const child = spawn("git", safeGitArgs(args), {
+		const { command, args: argv } = gitCommand(cwd, args);
+		const child = spawn(command, argv, {
 			cwd,
 			env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS: "", GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes", LC_ALL: "C", ...options.env },
 		});

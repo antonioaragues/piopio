@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { describe, expect, test } from "vitest";
 import { under } from "../src/paths.js";
-import { confinedFileOps, confinesWrite, confine, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
+import { confinedFileOps, confinesWrite, confine, pinnedFileOps, sandboxCacheEnv, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
 
 // The wrappers go in Piopio's data folder: a scratch one here, never the user's.
 process.env.PIOPIO_HOME = realpathSync(mkdtempSync(join(tmpdir(), "pio-home-")));
@@ -151,6 +151,8 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		expect(r.status).not.toBe(0);
 		expect(sandboxHint(r.stderr)).toMatch(/`open`/);
 		expect(sh("launchctl submit -l app.piopio.test.esc -- /usr/bin/true").status).not.toBe(0);
+		// Services that act with the app's rights (Shortcuts runs the user's shortcuts) aren't on the allowed list.
+		expect(sh("shortcuts list").stderr + sh("shortcuts list").stdout).toMatch(/Couldn.t communicate|not permitted|Error/i);
 		await new Promise((done) => setTimeout(done, 1500));
 		expect(existsSync(marker)).toBe(false);
 	});
@@ -257,7 +259,10 @@ test("home caches are writable, the program folders beside them aren't", () => {
 	const home = "/Users/piopio-test-home";
 	const roots = sandboxRoots("/Users/piopio-test-home/project", { home, tmp: "/private/tmp" });
 	const writable = (rel: string) => roots.some((r) => under(join(home, rel), r));
-	for (const ok of ["Library/pnpm/store/v10/x", ".bun/install/cache/x", ".cache/uv/x", ".swiftpm/cache/x", ".npm/_cacache/x", "Library/Caches/pip/x"]) expect(writable(ok), ok).toBe(true);
+	for (const ok of ["Library/pnpm/store/v10/x", ".bun/install/cache/x", ".cache/uv/x", ".swiftpm/cache/x", "Library/Caches/pip/x"]) expect(writable(ok), ok).toBe(true);
+	// npm's and Corepack's caches hold programs: confined commands get their own, under a root (sandboxCacheEnv).
+	for (const no of [".npm/_npx/x", ".npm/_cacache/x", ".cache/node/corepack/v1/pnpm/x"]) expect(writable(no), no).toBe(false);
+	for (const own of Object.values(sandboxCacheEnv(home)).filter((v) => v.startsWith("/"))) expect(roots.some((r) => under(join(own, "x"), r)), own).toBe(true);
 	for (const no of ["Library/pnpm/tsc", "Library/pnpm/.tools/pnpm/10/bin/pnpm", ".bun/bin/x", ".deno/bin/x", ".yarn/bin/x", ".cache/claude/x", ".cache/pre-commit/x", ".swiftpm/configuration/mirrors.json", "Library/org.swift.swiftpm/configuration/x", ".npm/bin/x", ".local/share/pnpm/x", ".cargo/bin/x", "go/bin/x"]) expect(writable(no), no).toBe(false);
 });
 
@@ -303,6 +308,35 @@ describe.skipIf(process.platform !== "darwin")("edit and write in the sandbox (P
 		const edit = await tools.get("edit")!.execute("e1", { path: "notes/todo.md", edits: [{ oldText: "- one", newText: "- one\n- two" }] }, undefined, undefined, undefined as never);
 		expect((edit as { isError?: boolean }).isError).toBeFalsy();
 		expect(readFileSync(join(project, "notes", "todo.md"), "utf8")).toBe("- one\n- two\n");
+	});
+
+	test("a write approved outside the project lands on the approved file, and never through a symlink put in its place", async () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-pinned-")));
+		const outside = realpathSync(mkdtempSync(join(homedir(), ".piopio-pinned-test-")));
+		try {
+			const target = join(outside, "rc");
+			writeFileSync(target, "old\n");
+			const tools = new Map<string, ToolDefinition>();
+			const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+			sandboxExtension({ enabled: () => true })({
+				on(name: string, handler: (event: unknown, ctx: unknown) => unknown) { handlers.set(name, handler); },
+				registerTool(definition: ToolDefinition) { tools.set(definition.name, definition); },
+			} as never);
+			handlers.get("session_start")!({}, { cwd: project });
+			handlers.get("tool_call")!({ toolName: "write", toolCallId: "w1", input: { path: target, content: "approved\n" } }, {});
+			const result = await tools.get("write")!.execute("w1", { path: target, content: "approved\n" }, undefined, undefined, undefined as never);
+			expect((result as { isError?: boolean }).isError).toBeFalsy();
+			expect(readFileSync(target, "utf8")).toBe("approved\n");
+			// The last name swapped for a symlink between the check and the open: O_NOFOLLOW refuses it.
+			const other = join(outside, "other");
+			writeFileSync(other, "theirs\n");
+			rmSync(target);
+			symlinkSync(other, target);
+			await expect(pinnedFileOps(target).writeFile(target, "x")).rejects.toThrow(/ELOOP|symbolic link/);
+			expect(readFileSync(other, "utf8")).toBe("theirs\n");
+		} finally {
+			rmSync(outside, { recursive: true, force: true });
+		}
 	});
 
 	// Security audit 2026-12-11 (H-6): approved as a write in the project, then the file became a symlink out of it.
