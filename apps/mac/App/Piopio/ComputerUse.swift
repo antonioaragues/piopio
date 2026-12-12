@@ -2,11 +2,14 @@ import AppKit
 import PiopioComputer
 import PiopioKit
 
-// Computer use's reading tools in the app (docs/spec/23 U1): `app.tool` calls with the group `computer`. The engine
-// sends the levels this call may use and the never list (computer-tools.ts); this checks them again against the app
-// the model named (ComputerGate), reads it (ComputerReader) and answers, or answers `needsApp` and does nothing.
+// Computer use in the app (docs/spec/23 U1–U2): `app.tool` calls with the group `computer`. The engine sends the levels
+// this call may use and the never list (computer-tools.ts); this checks them again against the app the model named
+// (ComputerGate), then reads it (ComputerReader) or acts in it beside you (ComputerHands), or answers `needsApp` and
+// does nothing.
 //
-// Only reading for now: the acting tools (U2) aren't offered, because this app doesn't say `computer.act`.
+// Before every action: the app's level, a locked Mac, the user's Stop, and the destructive net (a risky press asks
+// for that one call, whatever the level, 23 §4.3). While acting, the pill shows (ComputerPill). Pointer actions
+// (computer_click, _drag) are U3's full control and aren't here yet.
 
 actor ComputerCenter {
     static let shared = ComputerCenter()
@@ -23,6 +26,15 @@ actor ComputerCenter {
 
     private var refs: [pid_t: ComputerRefs] = [:]
     private let reader = ComputerReader.shared
+    private let hands = ComputerHands.shared
+    /// Conversations whose acting the user stopped (the pill's Stop), and when: their actions refuse for a while.
+    private var stopped: [String: Date] = [:]
+
+    static let reading: Set<String> = ["computer_see", "computer_find", "computer_wait"]
+    static let acting: Set<String> = ["computer_press", "computer_set", "computer_menu", "computer_type", "computer_key", "computer_scroll", "computer_open"]
+
+    /// The pill's Stop: this conversation's next actions refuse, so the step in flight is the last one.
+    func stop(_ refID: String) { stopped[refID] = Date() }
 
     func handle(_ params: JSONValue) async -> JSONValue {
         let name = params["name"]?.stringValue ?? ""
@@ -35,11 +47,14 @@ actor ComputerCenter {
         guard c != nil else { return Self.reply(false, "Computer use calls need the engine's grants.") }
 
         if name == "computer_apps" { return apps(levels: levels, never: never) }
-        guard ["computer_see", "computer_find", "computer_wait"].contains(name) else {
-            return Self.reply(false, "This version of Piopio can look at apps but not act in them yet.")
+        if name == "computer_click" || name == "computer_drag" {
+            return Self.reply(false, "Clicking at a point needs the real pointer (full control), which this version doesn't have yet. Use refs from computer_see with computer_press, computer_set or computer_menu.")
         }
+        guard Self.reading.contains(name) || Self.acting.contains(name) else { return Self.reply(false, "Unknown computer tool \(name).") }
         guard let raw = args["app"]?.stringValue, !raw.isEmpty else { return Self.reply(false, "Say which app: its name as the Dock shows it.") }
-        guard let app = ComputerReader.app(named: raw) else { return Self.reply(false, "\(raw) isn't running. Ask the user to open it, or check the name with computer_apps.") }
+        if name == "computer_open" { return await open(raw, params: params, levels: levels, never: never, approved: approved) }
+        guard let app = ComputerReader.app(named: raw) else { return Self.reply(false, "\(raw) isn't running. Open it with computer_open, or check the name with computer_apps.") }
+        if Self.acting.contains(name) { return await act(name, args, app, params: params, levels: levels, never: never, approved: approved) }
         switch ComputerGate.check(app.bundleID, name: app.name, need: .see, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier) {
         case .refused(let why): return Self.reply(false, why)
         case .needs(let need):
@@ -58,6 +73,129 @@ actor ComputerCenter {
             return Self.reply(false, error.description)
         } catch {
             return Self.reply(false, "Couldn't read \(app.name): \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Acting (U2)
+
+    private func act(_ name: String, _ args: JSONValue, _ app: ComputerTarget, params: JSONValue, levels: [String: String], never: Set<String>, approved: String?) async -> JSONValue {
+        let refID = params["ref"]?["id"]?.stringValue ?? ""
+        if let at = stopped[refID], Date().timeIntervalSince(at) < 30 {
+            return Self.reply(false, "The user pressed Stop. Don't act in apps again until they ask you to go on.")
+        }
+        if ComputerReader.locked { return Self.reply(false, ComputerReaderError.locked.description) }
+        guard ComputerReader.trusted else { return Self.reply(false, ComputerReaderError.notTrusted.description) }
+        let refs = refs[app.pid] ?? ComputerRefs()
+        self.refs[app.pid] = refs
+        let hands = hands, reader = reader
+
+        // What the action is, in words, and whether the destructive net catches it.
+        var element: AXUIElement?
+        var detail: String
+        var risky = false
+        do {
+            switch name {
+            case "computer_press", "computer_set":
+                let el = try hands.element(args["ref"]?.stringValue ?? "", refs: refs, app: app)
+                element = el
+                let label = ComputerHands.label(el)
+                if name == "computer_press" {
+                    detail = "press “\(label.isEmpty ? (args["ref"]?.stringValue ?? "it") : label)”"
+                    risky = ComputerHands.risky(el)
+                } else {
+                    detail = "set “\(label)” to “\(Self.text(args["value"]))”"
+                }
+            case "computer_menu":
+                let path = args["path"]?.arrayValue?.compactMap(\.stringValue) ?? []
+                guard !path.isEmpty else { return Self.reply(false, "Give the menu path, like [\"File\", \"Export…\"].") }
+                detail = "choose \(path.joined(separator: " › "))"
+                risky = ComputerSafety.risky(path: path)
+            case "computer_type": detail = "type “\(Self.clip(args["text"]?.stringValue ?? ""))”"
+            case "computer_key": detail = "press \(args["keys"]?.stringValue ?? "")"
+            default: detail = "scroll"
+            }
+        } catch let error as ComputerActionError {
+            return Self.reply(false, error.description)
+        } catch {
+            return Self.reply(false, error.localizedDescription)
+        }
+
+        switch ComputerGate.check(app.bundleID, name: app.name, need: .use, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier) {
+        case .refused(let why): return Self.reply(false, why)
+        case .needs(let need): return Self.needs(app, need, detail: detail)
+        case .allowed: break
+        }
+        // 23 §4.3: a risky press asks for this one call, whatever the level.
+        if risky, approved != app.bundleID { return Self.needs(app, .each, detail: detail) }
+
+        let ref = params["ref"] ?? .null
+        await MainActor.run { ComputerPill.shared.acting(app: app.name, bundleID: app.bundleID, ref: ref) }
+        do {
+            let el = element
+            let before = (try? await Task.detached { try reader.windows(app) }.value).map { ComputerMap.render($0[0].root, window: $0[0].frame, refs: refs).lines } ?? []
+            let did: String = try await Task.detached {
+                switch name {
+                case "computer_press": return try hands.press(el!)
+                case "computer_set": return try hands.set(el!, Self.any(args["value"]))
+                case "computer_menu": return try hands.menu(app, path: args["path"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+                case "computer_type": return try hands.type(app, args["text"]?.stringValue ?? "")
+                case "computer_key": return try hands.keys(app, args["keys"]?.stringValue ?? "")
+                default:
+                    let around = try? args["ref"]?.stringValue.map { try hands.element($0, refs: refs, app: app) }
+                    return try hands.scroll(app, around: around ?? nil, by: args["by"]?.numberValue ?? 5)
+                }
+            }.value
+            // Let the app draw what the action did before reading it again.
+            try? await Task.sleep(for: .milliseconds(400))
+            let after = (try? await Task.detached { try reader.windows(app) }.value).map { ComputerMap.render($0[0].root, window: $0[0].frame, refs: refs).lines } ?? []
+            return Self.reply(true, ComputerChanges.report(did, before: before, after: after))
+        } catch let error as ComputerActionError {
+            return Self.reply(false, error.description)
+        } catch {
+            return Self.reply(false, "Couldn't do it in \(app.name): \(error.localizedDescription)")
+        }
+    }
+
+    /// computer_open: launches an app (or says it's running) without bringing it forward. Opening needs "use".
+    private func open(_ raw: String, params: JSONValue, levels: [String: String], never: Set<String>, approved: String?) async -> JSONValue {
+        if let running = ComputerReader.app(named: raw) { return Self.reply(true, "\(running.name) is already open.") }
+        guard let found = ComputerHands.installed(named: raw) else { return Self.reply(false, "No app called \(raw) is installed.") }
+        let target = ComputerTarget(pid: 0, bundleID: found.id, name: found.name)
+        switch ComputerGate.check(found.id, name: found.name, need: .use, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier) {
+        case .refused(let why): return Self.reply(false, why)
+        case .needs(let need): return Self.needs(target, need, detail: "open \(found.name)")
+        case .allowed: break
+        }
+        do {
+            let did = try await ComputerHands.open(bundleID: found.id)
+            try? await Task.sleep(for: .seconds(1))
+            return Self.reply(true, "\(did), behind your other windows. Look at it with computer_see.")
+        } catch {
+            return Self.reply(false, "Couldn't open \(found.name): \(error.localizedDescription)")
+        }
+    }
+
+    static func needs(_ app: ComputerTarget, _ need: ComputerGate.Need, detail: String) -> JSONValue {
+        .object(["ok": .bool(false), "output": .string("\(app.name) needs the user's permission first."), "needsApp": .object(["id": .string(app.bundleID), "name": .string(app.name), "need": .string(need.rawValue), "detail": .string(detail)])])
+    }
+
+    static func clip(_ s: String) -> String { s.count > 50 ? String(s.prefix(49)) + "…" : s }
+
+    static func text(_ v: JSONValue?) -> String {
+        switch v {
+        case .string(let s)?: clip(s)
+        case .number(let n)?: n == n.rounded() ? String(Int(n)) : String(n)
+        case .bool(let b)?: b ? "on" : "off"
+        default: ""
+        }
+    }
+
+    static func any(_ v: JSONValue?) -> Any {
+        switch v {
+        case .string(let s)?: s
+        case .number(let n)?: n
+        case .bool(let b)?: b
+        default: ""
         }
     }
 

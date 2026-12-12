@@ -55336,6 +55336,9 @@
 									"const": "full"
 								}
 							]
+						},
+						"detail": {
+							"type": "string"
 						}
 					}
 				},

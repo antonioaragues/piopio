@@ -237,12 +237,12 @@ export const COMPUTER_ACT_TOOLS: ToolDef[] = [
 
 export const COMPUTER_ACT_NAMES = COMPUTER_ACT_TOOLS.map((t) => t.name);
 
-/** The card's question for what the app needs (Options.html ①–③). */
-function question(need: "see" | "use" | "each" | "full", name: string, tool: string): string {
+/** The card's question for what the app needs (Options.html ①–③); `detail` is the action in the app's words. */
+function question(need: "see" | "use" | "each" | "full", name: string, tool: string, detail?: string): string {
 	if (need === "see") return `Let Piopio see ${name}?`;
 	if (need === "use") return `Let Piopio use ${name}?`;
 	if (need === "full") return `Give Piopio the pointer in ${name} for this step?`;
-	return `${name}: ${COMPUTER_ACT_TOOLS.find((t) => t.name === tool)?.label ?? tool}?`;
+	return `${name}: ${detail ?? COMPUTER_ACT_TOOLS.find((t) => t.name === tool)?.label.toLowerCase() ?? tool}?`;
 }
 
 /**
@@ -270,7 +270,7 @@ function computerCall(appServices: AppServices, ref: ContainerRef, store: Comput
 			for (;;) {
 				const r = await appServices.tool({ name, args, ref, groups: ["computer"], shortcuts: [], computer: { apps: store.levelsFor(ref.id), never, ...(approved ? { approved } : {}) } });
 				if (!r.needsApp) return { text: r.output, images: r.images ?? [], ...(r.ok ? {} : { isError: true }) };
-				const { id, name: appName, need } = r.needsApp;
+				const { id, name: appName, need, detail } = r.needsApp;
 				if (store.blocked(id)) return { text: `${appName} isn't available to computer use. Ask the user to do this step.`, images: [], isError: true };
 				if (need === "use" && capFor(id, store.settings().browsersAct) === "see") {
 					return { text: `${appName} is a browser: you may look at it, not act in it. Use Piopio's own browser (browser_open) for websites.`, images: [], isError: true };
@@ -278,7 +278,7 @@ function computerCall(appServices: AppServices, ref: ContainerRef, store: Comput
 				if (!ask || asked.has(need) || asked.size >= 3) return { text: `${appName} needs the user's permission (${need}), and it can't be asked here.`, images: [], isError: true };
 				asked.add(need);
 				const once = need === "each" || need === "full";
-				const answer = await ask({ app: id, tool: name, title: question(need, appName, name), args, canAlways: !once });
+				const answer = await ask({ app: id, tool: name, title: question(need, appName, name, detail), args, canAlways: !once });
 				if (!answer.approved) return { text: `The user didn't let Piopio ${need === "see" ? "see" : "use"} ${appName}${answer.reason ? ` (${answer.reason})` : ""}. Don't try another way; ask them what to do.`, images: [], isError: true };
 				if (once) approved = id;
 				else if (answer.always) store.setApp(id, appName, need);

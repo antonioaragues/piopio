@@ -2904,7 +2904,15 @@ export const reverseMethods = {
 			 * Computer use: nothing was done; the app named needs the user first. `see` or `use`: a grant; `each`: this action
 			 * (the app is at "ask"); `full`: the real pointer for this step.
 			 */
-			needsApp: Type.Optional(Type.Object({ id: Type.String(), name: Type.String(), need: literals("see", "use", "each", "full") })),
+			needsApp: Type.Optional(
+				Type.Object({
+					id: Type.String(),
+					name: Type.String(),
+					need: literals("see", "use", "each", "full"),
+					/** The action in words, for the question ("press “Delete 212 Items” in a sheet"). */
+					detail: Type.Optional(Type.String()),
+				}),
+			),
 			card: Type.Optional(Type.Object({ kind: literals("reminder", "event", "contact", "note", "music", "shortcut"), title: Type.String(), detail: Type.Optional(Type.String()) })),
 			undo: Type.Optional(Type.Object({ name: Type.String(), args: Type.Unknown(), title: Type.String() })),
 		}),

@@ -264,4 +264,23 @@ Learned on the way: macOS grants Accessibility to one signed copy of the app. Wi
 builds, Debug) the switch in System Settings can be on for another one; removing it and adding the Debug copy fixed
 it. The Debug copy is signed with the developer certificate, so its grant survives rebuilds.
 
-**Next:** U2's acting tools (beside you). U0b when macOS 27.3 ships.
+**U2, use beside you (2026-12-12).** Same development switch. The app says `computer.act`, so conversations get the
+acting tools.
+
+| Piece | Where |
+|---|---|
+| Press, set (text, checkbox, pop-up, slider), menu by path, type, keys, scroll, open: accessibility actions and events posted to the app's process; no pointer, no focus, no clipboard | `Sources/PiopioComputer/ComputerHands.swift` |
+| Shortcuts ("cmd+k", "⌘⇧S"), the destructive net's words (English and Spanish; a "…" button that only opens a confirmation doesn't ask), "what changed" after an action | `ComputerActing.swift`; `ComputerActingTests` |
+| Before each action: the level, a locked Mac, Stop, secure fields (a hand-off), and a risky press or menu item asking for that one call with the action in words (`needsApp.detail`: "Fixture: press “Delete 212 Items”?") | `ComputerUse.swift` (`act`), `computer-tools.ts` (`question`) |
+| The pill: top centre, every Space, never takes focus; Stop aborts the conversation's turn and refuses its next actions | `ComputerPill.swift`, wired in `EngineController` |
+
+Checked 2026-12-12 against ComputerUseFixture (wrapped as an app with a bundle id), driven by the faux model in the
+Debug app, the fixture behind Piopio the whole time: press, set a field, check a box, choose in a pop-up, ⌘K, a menu
+item, typing, all with "what changed" in the answer; a secure field refused; "Delete all…" opened its sheet without
+asking and "Delete 212 Items" asked. A menu item named "Reset count" asked too (as §4.3's list says). **Not seen
+yet:** the pill on screen (the shell can't picture the screen) and Stop.
+
+Learned: an app launched from a terminal counts as the terminal for macOS permissions; launch test copies with
+`open -n -a … --env …` so Piopio is its own app.
+
+**Next:** U3 (full control: clicks and drags with the real pointer). U0b when macOS 27.3 ships.

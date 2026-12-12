@@ -815,7 +815,9 @@ public struct AppToolResult: Codable, Sendable, Hashable {
         public var id: String
         public var name: String
         public var need: Need
-        public init(id: String, name: String, need: Need) { self.id = id; self.name = name; self.need = need }
+        /// The action in words, for the question ("press “Delete 212 Items” in a sheet").
+        public var detail: String?
+        public init(id: String, name: String, need: Need, detail: String? = nil) { self.id = id; self.name = name; self.need = need; self.detail = detail }
     }
     public struct Card: Codable, Sendable, Hashable {
         public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {

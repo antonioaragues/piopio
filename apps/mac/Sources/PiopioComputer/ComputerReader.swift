@@ -15,6 +15,7 @@ public struct ComputerTarget: Sendable, Equatable {
     public let pid: pid_t
     public let bundleID: String
     public let name: String
+    public init(pid: pid_t, bundleID: String, name: String) { self.pid = pid; self.bundleID = bundleID; self.name = name }
 }
 
 public struct ComputerWindow: Sendable {

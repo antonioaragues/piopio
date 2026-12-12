@@ -125,11 +125,30 @@ describe("asking for an app (23 §4.4, Options.html ①)", () => {
 		expect(await computerCaller(app, ref, s)("computer_type", { app: "Terminal", text: "ls" }, ask)).toMatchObject({ text: "done" });
 		expect(asked).toEqual([
 			{ title: "Let Piopio use Terminal?", canAlways: true },
-			{ title: "Terminal: Type?", canAlways: false },
+			{ title: "Terminal: type?", canAlways: false },
 		]);
 		expect(calls.at(-1)?.computer?.approved).toBe("com.apple.Terminal");
 		// "Always" was kept, but capped: a terminal stays at asking every time.
 		expect(s.settings().apps).toEqual([{ id: "com.apple.Terminal", name: "Terminal", level: "ask" }]);
+	});
+
+	it("asks about a risky press in the app's own words, for that call only", async () => {
+		const s = store();
+		s.grant("t1", "com.apple.Notes", "use");
+		const calls: Call[] = [];
+		const app = new AppServices();
+		app.addToolServer(async (params) => {
+			const c = params as unknown as Call;
+			calls.push(c);
+			return c.computer?.approved === "com.apple.Notes" ? { ok: true, output: "Pressed “Delete”" } : { ok: false, output: "", needsApp: { id: "com.apple.Notes", name: "Notas", need: "each" as const, detail: "press “Delete” in “Delete note?”" } };
+		}, { computer: true });
+		const asked: string[] = [];
+		const r = await computerCaller(app, ref, s)("computer_press", { app: "Notes", ref: "b9" }, async (q) => (asked.push(q.title), { approved: true, always: true }));
+		expect(r).toMatchObject({ text: "Pressed “Delete”" });
+		expect(asked).toEqual(["Notas: press “Delete” in “Delete note?”?"]);
+		// Approving one risky press doesn't change the app's level.
+		expect(s.settings().apps).toEqual([]);
+		expect(s.levelsFor("t1")).toEqual([{ id: "com.apple.Notes", level: "use" }]);
 	});
 
 	it("refuses acting in a browser without asking, and points to Piopio's own browser", async () => {

@@ -1,0 +1,103 @@
+import CoreGraphics
+import Foundation
+
+// What acting needs that isn't Accessibility (docs/spec/23 §3, §4.3, U2): shortcuts as key codes, the destructive net's
+// words, the words for a step, and "what changed" after an action. Plain values, so they can be tested.
+
+/// "cmd+shift+s", "Return", "Tab Tab" as key presses: each chord a key code and its modifier flags.
+public enum ComputerKeys {
+    public struct Chord: Equatable, Sendable {
+        public let code: CGKeyCode
+        public let flags: CGEventFlags
+        public static func == (a: Chord, b: Chord) -> Bool { a.code == b.code && a.flags.rawValue == b.flags.rawValue }
+    }
+
+    static let named: [String: CGKeyCode] = [
+        "return": 36, "enter": 36, "tab": 48, "space": 49, "backspace": 51, "delete": 51, "escape": 53, "esc": 53,
+        "forwarddelete": 117, "left": 123, "right": 124, "down": 125, "up": 126, "arrowleft": 123, "arrowright": 124,
+        "arrowdown": 125, "arrowup": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121,
+        "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111,
+    ]
+    /// The US layout's positions (what CGEvent key codes are).
+    static let characters: [Character: CGKeyCode] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14,
+        "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27,
+        "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41,
+        "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "`": 50,
+    ]
+    static let modifiers: [String: CGEventFlags] = [
+        "cmd": .maskCommand, "command": .maskCommand, "⌘": .maskCommand, "shift": .maskShift, "⇧": .maskShift,
+        "alt": .maskAlternate, "option": .maskAlternate, "opt": .maskAlternate, "⌥": .maskAlternate,
+        "ctrl": .maskControl, "control": .maskControl, "⌃": .maskControl, "fn": .maskSecondaryFn,
+    ]
+
+    /// Chords in order, or the first piece it doesn't know.
+    public static func parse(_ keys: String) -> Result<[Chord], ParseError> {
+        var out: [Chord] = []
+        for piece in keys.split(whereSeparator: \.isWhitespace) {
+            var flags: CGEventFlags = []
+            var code: CGKeyCode?
+            for raw in piece.split(separator: "+").map({ $0.lowercased() }) {
+                // The Mac's own way of writing them: "⌘⇧S".
+                var rest = Substring(raw)
+                while let first = rest.first, rest.count > 1, let m = modifiers[String(first)] { flags.insert(m); rest = rest.dropFirst() }
+                let part = String(rest)
+                if let m = modifiers[part] { flags.insert(m); continue }
+                if let n = named[part] { code = n; continue }
+                if part.count == 1, let c = characters[Character(part)] { code = c; continue }
+                return .failure(ParseError(piece: String(piece)))
+            }
+            guard let code else { return .failure(ParseError(piece: String(piece))) }
+            out.append(Chord(code: code, flags: flags))
+        }
+        return out.isEmpty ? .failure(ParseError(piece: keys)) : .success(out)
+    }
+
+    public struct ParseError: Error, Equatable { public let piece: String }
+}
+
+/// The destructive net (23 §4.3): labels that ask before a press, whatever the app's level. A net with holes (icons
+/// without labels, custom controls), not a guarantee.
+public enum ComputerSafety {
+    static let words = [
+        // Spec 23 §4.3's list, and a few more of the same kind. Not "OK"/"Aceptar", "Replace" or "Order": they're on
+        // every dialog and in harmless menus, and a net that always asks gets ignored.
+        "delete", "erase", "send", "pay", "buy", "purchase", "empty", "format", "reset", "sign out", "log out", "discard", "overwrite", "publish",
+        "eliminar", "borrar", "suprimir", "enviar", "pagar", "comprar", "vaciar", "formatear", "restablecer", "cerrar sesión", "descartar", "sobrescribir", "publicar",
+    ]
+
+    /// Whether a control's label starts a risky action ("Delete 212 Items", "Enviar", "Empty Trash").
+    public static func risky(_ label: String) -> Bool {
+        let l = label.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).trimmingCharacters(in: .whitespacesAndNewlines)
+        // "Delete all…" only opens a confirmation; the sheet's own button is what the net stops at.
+        guard !l.isEmpty, !l.hasSuffix("…"), !l.hasSuffix("...") else { return false }
+        return words.contains { w in
+            let f = w.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            return l == f || l.hasPrefix(f + " ") || l.hasPrefix(f + "…") || l.hasPrefix(f + "...") || l.contains(" " + f + " ") || l.hasSuffix(" " + f)
+        }
+    }
+
+    /// The words of a risky menu path: its last item.
+    public static func risky(path: [String]) -> Bool { path.last.map(risky) ?? false }
+}
+
+public enum ComputerChanges {
+    /// What an action changed in the map: lines that weren't there before (new controls, new values), and how many
+    /// went away. Refs are stable per element, so a control whose value changed shows as a new line.
+    public static func diff(before: [String], after: [String], limit: Int = 40) -> (added: [String], removed: Int) {
+        let trim = { (s: String) in s.trimmingCharacters(in: .whitespaces) }
+        let old = Set(before.map(trim)), new = Set(after.map(trim))
+        let added = after.map(trim).filter { !old.contains($0) }
+        return (Array(added.prefix(limit)), before.map(trim).filter { !new.contains($0) }.count)
+    }
+
+    /// The answer after an action: what it did, then what changed (or that nothing visibly did).
+    public static func report(_ did: String, before: [String], after: [String]) -> String {
+        let d = diff(before: before, after: after)
+        if d.added.isEmpty && d.removed == 0 { return "\(did). Nothing changed in the window's map (look again, or ask for a picture, if you expected a change)." }
+        var s = "\(did). Changed:"
+        s += "\n" + d.added.joined(separator: "\n")
+        if d.removed > 0 { s += "\n(\(d.removed) line\(d.removed == 1 ? "" : "s") gone from the map)" }
+        return s
+    }
+}

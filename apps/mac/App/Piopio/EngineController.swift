@@ -357,6 +357,16 @@ final class EngineController {
         guard FileManager.default.fileExists(atPath: socket.path) else { return nil }
         let client = EngineClient(socketPath: socket.path)
         let scripted = faux, temporarySecrets = scriptedSecrets
+        // The computer use pill's Stop (docs/spec/23 §5): no more actions for that conversation, and its turn stops.
+        ComputerPill.shared.onStop = { ref in
+            guard let id = ref["id"]?.stringValue else { return }
+            Task {
+                await ComputerCenter.shared.stop(id)
+                if let data = try? JSONEncoder().encode(ref), let container = try? JSONDecoder().decode(ContainerRef.self, from: data) {
+                    _ = try? await client.call("sessions.abort", RefParams(ref: container), as: Empty.self)
+                }
+            }
+        }
         await client.setReverseHandler { [weak self] method, params in
             // A client wants to use Piopio from outside (docs/spec/41 §6.1): you answer on a sheet.
             if method == "app.consent" {
@@ -398,7 +408,7 @@ final class EngineController {
         }
         let hello: HelloResult
         do {
-            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals", "app.consent"] + (ComputerCenter.available ? ["computer"] : []))
+            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals", "app.consent"] + (ComputerCenter.available ? ["computer", "computer.act"] : []))
         } catch {
             await client.close()
             return nil
