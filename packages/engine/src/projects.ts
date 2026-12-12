@@ -3,16 +3,18 @@
  * in ~/Piopio, with an AGENTS.md (what every conversation there is told) and a NOTES.md (what they keep for each
  * other). Kept in projects.json.
  */
-import { detectCheck } from "@piopio/pi-extensions";
+import { CODING_AGENT_SETUP, detectCheck, type CodingAgentId } from "@piopio/pi-extensions";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
-import { claudeCodeTrusted, hasClaudeCodeSetup, piTrust } from "./project-trust.js";
+import { agentSetupIn, agentTrusted, claudeCodeTrusted, piTrust } from "./project-trust.js";
 import type { ApprovalMode, ApprovalRule, ProjectInfo } from "@piopio/protocol";
 import { EngineError } from "./models.js";
 import { NOTES_FILE } from "./runtimes/build.js";
 import { newId } from "./sessions.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
+
+const CODING_AGENTS = Object.keys(CODING_AGENT_SETUP) as CodingAgentId[];
 
 type Lens = "build" | "chat";
 /**
@@ -80,8 +82,8 @@ export class Projects {
 	private describe(p: StoredProject): ProjectInfo {
 		const exists = existsSync(p.path);
 		const decision = exists ? this.trust.get(p.path) : null;
-		// Its own pi setup, or Claude Code hooks and MCP servers that Claude Code itself wasn't told to trust.
-		const needsTrust = exists && (hasTrustRequiringProjectResources(p.path) || (hasClaudeCodeSetup(p.path) && !claudeCodeTrusted(p.path)));
+		// Its own pi setup, or a coding agent's hooks and MCP servers that the agent itself wasn't told to trust.
+		const needsTrust = exists && (hasTrustRequiringProjectResources(p.path) || CODING_AGENTS.some((agent) => agentSetupIn(p.path, agent).length > 0 && !agentTrusted(agent, p.path)));
 		return { ...describe(p), trust: decision === true ? "trusted" : decision === false ? "untrusted" : "undecided", needsTrust, network: p.network ?? "open" };
 	}
 

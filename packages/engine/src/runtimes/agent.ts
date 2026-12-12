@@ -30,6 +30,11 @@ import { createWebExtension, type WebOptions } from "../tools/web.js";
 import { durableBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
 import { replacedVisuals } from "../tools/visuals.js";
 import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
+import { outsideText } from "@piopio/pi-extensions";
+import { OUTSIDE } from "../automations/service.js";
+
+/** What an event brings, at most 20,000 characters of it. */
+const cut = (text: string) => (text.length > 20_000 ? `${text.slice(0, 20_000)}\n… (cut)` : text);
 
 const ctx = BACKGROUND_CONTEXT;
 /** How much of a conversation a view loads: its newest entries (there is no loading earlier ones yet). */
@@ -338,7 +343,7 @@ export class AgentRuntime implements Runtime {
 			return run;
 		}
 		await this.ensureCredential();
-		const text = body.length > 20_000 ? `${body.slice(0, 20_000)}\n… (cut)` : body;
+		const text = outsideText(cut(body), OUTSIDE.webhook!);
 		const prompt = t.prompt.includes("{{body}}") ? t.prompt.replaceAll("{{body}}", text) : `${t.prompt}\n\n${text}`;
 		return this.core.proactive.startRun("trigger", t.id, prompt, undefined, deliveryId ? `trigger:${t.id}:${deliveryId}` : undefined);
 	}
@@ -366,10 +371,16 @@ export class AgentRuntime implements Runtime {
 		return { ...legacy, runs: legacy.runs.length ? legacy.runs : (await this.core.proactive.overview()).runs };
 	}
 
-	/** Something a routine waits for happened (a file, an email, a webhook): a run (docs/spec/19 S3). */
+	/**
+	 * Something a routine waits for happened (a file, an email, a webhook): a run (docs/spec/19 S3). What happened was
+	 * written by whoever sent the email, named the file or called the URL, so it goes in fenced as outside text, as an
+	 * automation's does (security audit 2026-12-11, M-13).
+	 */
 	async fireWatch(watchId: string, happened: string, key: string): Promise<RunRecord | undefined> {
 		await this.ensureCredential();
-		return this.core.proactive.fireWatch(watchId, happened, key);
+		const w = (await this.core.proactive.watches()).find((x) => x.id === watchId);
+		if (!w) return undefined;
+		return this.core.proactive.fireWatch(watchId, outsideText(cut(happened), OUTSIDE[w.on] ?? "something that happened"), key);
 	}
 
 	/** Its first words to the owner, written by the engine (an agent that interviews, docs/spec/19 S2). */

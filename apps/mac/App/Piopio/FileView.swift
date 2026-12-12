@@ -244,16 +244,18 @@ struct HTMLFile: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             Task { [weak self, weak webView] in
-                guard let webView else { return }
+                guard let webView, let page = self?.loaded?.resolvingSymlinksInPath() else { return }
+                // In a world of Piopio's own: the page's scripts can't change what `querySelectorAll` or `map` answer
+                // here. What the elements name is still the page's say, so `PageFiles` keeps only files it may read.
                 let names = (try? await webView.callAsyncJavaScript(
-                    "return [...document.querySelectorAll('link[href], script[src], img[src], source[src]')].map(e => e.href || e.src)", arguments: [:], in: nil, contentWorld: .page
+                    "return [...document.querySelectorAll('link[href], script[src], img[src], source[src]')].slice(0, 500).map(e => e.href || e.src)", arguments: [:], in: nil, contentWorld: .defaultClient
                 )) as? [String] ?? []
-                self?.watch([webView.url].compactMap { $0 } + names.compactMap(URL.init(string:)), in: webView)
+                self?.watch(PageFiles.watchable([page] + names.compactMap(URL.init(string:)), page: page), in: webView)
             }
         }
 
         private func watch(_ urls: [URL], in view: WKWebView) {
-            watched = Dictionary(urls.filter(\.isFileURL).map { ($0, Self.modified($0) ?? .distantPast) }, uniquingKeysWith: { a, _ in a })
+            watched = Dictionary(urls.map { ($0, Self.modified($0) ?? .distantPast) }, uniquingKeysWith: { a, _ in a })
             watching?.cancel()
             let files = Array(watched.keys)
             watching = Task { [weak self, weak view] in
@@ -277,10 +279,10 @@ struct HTMLFile: NSViewRepresentable {
         }
 
         /// The file itself, other pages and anchors in its folder: yes. A web link you clicked: your browser. Anything
-        /// else (a script sending the page somewhere, another scheme): no.
+        /// else (a file elsewhere, a script sending the page somewhere, another scheme): no.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let target = action.request.url else { return .cancel }
-            if target.isFileURL { return .allow }
+            if target.isFileURL { return loaded.map { PageFiles.allows(target, page: $0.resolvingSymlinksInPath()) } == true ? .allow : .cancel }
             if target.scheme == "about" { return .allow }
             if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(target.scheme?.lowercased() ?? "") {
                 NSWorkspace.shared.open(target)
@@ -293,14 +295,8 @@ struct HTMLFile: NSViewRepresentable {
         }
     }
 
-    /// The folder the page may read: its own, unless that's a home folder or above (a page in ~/Downloads may read
-    /// ~/Downloads, never all of ~), where it gets only itself.
-    static func readable(for url: URL) -> URL {
-        let folder = url.deletingLastPathComponent()
-        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath()
-        if folder.pathComponents.count <= home.pathComponents.count { return url }
-        return folder
-    }
+    /// The folder the page may read (`PageFiles.readable`).
+    static func readable(for url: URL) -> URL { PageFiles.readable(for: url) }
 
     /// Blocks every load that isn't a file or a bundled library: http(s), WebSockets, FTP, anything from elsewhere.
     static func offline() async -> WKContentRuleList? {

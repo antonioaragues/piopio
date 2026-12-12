@@ -10,7 +10,7 @@ import { EngineError } from "../models.js";
 import type { ApprovalMode } from "@piopio/protocol";
 import { emptyUsage, type PiContentBlock } from "@piopio/runtime";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import { bridgeScript, type ToolServer } from "../tool-server.js";
+import { bridgeScript, TOOLS_URL_VAR, type ToolServer } from "../tool-server.js";
 import { collectTools, PIOPIO_MCP, type CapturedTool } from "./claude-code-tools.js";
 import type { ToolAsk } from "./claude-code.js";
 import { CodingAgentRuntime, type CodingAgentOptions, type Input } from "./coding-agent-runtime.js";
@@ -36,6 +36,11 @@ export type AcpOpenOptions = CodingAgentOptions & {
 	/** Piopio's own tools (docs/spec/31 CA8), served to the agent as the MCP server "piopio" by `toolServer`. */
 	tools?: (ask: ToolAsk) => ExtensionFactory[];
 	toolServer?: ToolServer;
+	/**
+	 * The project's own setup files that keep the agent from starting (project-trust.ts `agentSetupBlocking`): an
+	 * untrusted project's hooks and MCP servers, which the agent would run as it starts. Asked at every start.
+	 */
+	setupBlocking?: () => string[];
 };
 
 const WRITES = new Set(["edit", "delete", "move", "execute"]);
@@ -87,6 +92,8 @@ export class AcpRuntime extends CodingAgentRuntime {
 	private starting?: Promise<void>;
 	/** Piopio's tools for this conversation, and their address at the tool server. */
 	private piopio?: { tools: CapturedTool[]; url: string; close: () => void; prompt: () => Promise<string> };
+	/** The agent's calls `piopioName` recognized as Piopio's own when they began: only these pass without asking. */
+	private readonly piopioIds = new Set<string>();
 	/** What Piopio's tools answered, by call: the card's output when the agent doesn't report it (Antigravity). */
 	private readonly piopioResults = new Map<string, string>();
 	/** The agent can load its session again: only then does its process end when the conversation is idle. */
@@ -125,6 +132,8 @@ export class AcpRuntime extends CodingAgentRuntime {
 		if (!status.signedIn) throw new EngineError("AUTH", status.problem ?? `${this.agentName} is signed out. Run \`${this.options.agent.spec.signIn}\` in Terminal to sign in, or pick another model.`);
 		const network = this.options.networkBlocking?.();
 		if (network) throw new EngineError("INVALID", network);
+		const blocking = this.options.setupBlocking?.() ?? [];
+		if (blocking.length) throw new EngineError("INVALID", `${this.agentName} would run this project's own setup (${blocking.join(", ")}) as it starts, and you haven't trusted the project. Trust it (the project's settings › Permissions, or the banner above the conversation), or pick another model.`);
 		const conn = new AcpConnection(cmd.command, cmd.args, this.options.cwd);
 		this.conn = conn;
 		conn.onNotification = (method, params) => {
@@ -193,7 +202,7 @@ export class AcpRuntime extends CodingAgentRuntime {
 			const served = await this.options.toolServer.register({ tools: () => tools, callIdFor: (name, args) => this.callIdFor(name, args), signal: () => this.turnAbort.signal });
 			this.piopio = { tools, prompt, ...served };
 		}
-		return http ? [{ type: "http", name: PIOPIO_MCP, url: this.piopio.url, headers: [] }] : [{ name: PIOPIO_MCP, command: process.execPath, args: [bridgeScript(), this.piopio.url], env: [] }];
+		return http ? [{ type: "http", name: PIOPIO_MCP, url: this.piopio.url, headers: [] }] : [{ name: PIOPIO_MCP, command: process.execPath, args: [bridgeScript()], env: [{ name: TOOLS_URL_VAR, value: this.piopio.url }] }];
 	}
 
 	/** One of Piopio's tools asks the user. */
@@ -378,7 +387,10 @@ export class AcpRuntime extends CodingAgentRuntime {
 		const { toolSummary: _summary, ...bare } = (call.rawInput ?? {}) as Record<string, unknown>;
 		const ownArgs = (call.rawInput?.arguments && typeof call.rawInput.arguments === "object" ? call.rawInput.arguments : bare) as Record<string, unknown>;
 		const tool = own ? { name: own, args: ownArgs } : acpTool(call);
-		if (own) this.piopioCalls.push({ id: call.toolCallId, name: own, input: JSON.stringify(ownArgs) });
+		if (own) {
+			this.piopioCalls.push({ id: call.toolCallId, name: own, input: JSON.stringify(ownArgs) });
+			this.piopioIds.add(call.toolCallId);
+		}
 		const s = this.current ?? this.beginAssistant();
 		s.blocks.push({ type: "toolCall", id: call.toolCallId, name: tool.name, arguments: tool.args });
 		this.tools.set(call.toolCallId, { name: tool.name, args: tool.args, at: Date.now(), terminal: call._meta?.terminal_output_delta?.data ?? "", done: false });
@@ -398,6 +410,7 @@ export class AcpRuntime extends CodingAgentRuntime {
 	private endTool(id: string, call: AcpToolCall, t: ToolState): void {
 		t.done = true;
 		this.tools.delete(id);
+		this.piopioIds.delete(id);
 		const texts = (call.content ?? []).flatMap((c) => (c.type === "content" && c.content.type === "text" ? [c.content.text ?? ""] : []));
 		const images = (call.content ?? []).flatMap((c) => (c.type === "content" && c.content.type === "image" && c.content.data ? [{ type: "image" as const, data: c.content.data, mimeType: c.content.mimeType ?? "image/png" }] : []));
 		// Codex reports an MCP tool's result as `rawOutput.result.content`.
@@ -422,9 +435,11 @@ export class AcpRuntime extends CodingAgentRuntime {
 		const call = (params.toolCall ?? {}) as AcpToolCall;
 		const options = (params.options as { optionId: string; name: string; kind: string }[] | undefined) ?? [];
 		const pick = (...kinds: string[]) => options.find((o) => kinds.includes(o.kind))?.optionId;
-		// Piopio's own tools ask the user themselves where they need to (docs/spec/31 CA8). Codex's request names only the call.
+		// Piopio's own tools ask the user themselves where they need to (docs/spec/31 CA8). Codex's request names only the
+		// call: then it's Piopio's only if `piopioName` said so when the call began, never because the name the card gives
+		// it matches (an agent's own tool titled "browser_open …" would be named `browser_open`; audit 2026-12-11, M-12).
 		const known = this.tools.get(call.toolCallId);
-		if (this.piopioName(call as AcpToolCall & { name?: string }) || (known && this.piopio?.tools.some((t) => t.name === known.name))) return { outcome: { outcome: "selected", optionId: pick("allow_once", "allow_always") } };
+		if (this.piopioName(call as AcpToolCall & { name?: string }) || this.piopioIds.has(call.toolCallId)) return { outcome: { outcome: "selected", optionId: pick("allow_once", "allow_always") } };
 		const reject = { outcome: { outcome: "selected", optionId: pick("reject_once", "reject_always") } };
 		// Read only refuses changes outright (an agent's "read-only" may still ask).
 		if (!this.options.chat && this.options.approvalMode() === "read_only" && WRITES.has(call.kind ?? "")) return pick("reject_once", "reject_always") ? reject : { outcome: { outcome: "cancelled" } };

@@ -1,12 +1,14 @@
 /**
- * A stdio MCP server that forwards to an HTTP one: `node mcp-bridge.js <url>`. For coding agents that start MCP
- * servers as commands but can't reach HTTP (Antigravity CLI), pointed at Piopio's tool server (tool-server.ts). Each
- * JSON-RPC line from the agent is POSTed as it is; the answer (plain JSON) goes back as a line. No imports from the
- * project: Node runs it as it is, and the app's bundle ships it next to the engine.
+ * A stdio MCP server that forwards to an HTTP one: `PIOPIO_TOOLS_URL=<url> node mcp-bridge.js`. For coding agents that
+ * start MCP servers as commands but can't reach HTTP (Antigravity CLI), pointed at Piopio's tool server
+ * (tool-server.ts). Each JSON-RPC line from the agent is POSTed as it is; the answer (plain JSON) goes back as a line.
+ * The address carries the conversation's secret, so it comes in the environment, which only the same user can read,
+ * never as an argument, which `ps` shows every user (security audit 2026-12-11, M-9). No imports from the project:
+ * Node runs it as it is, and the app's bundle ships it next to the engine.
  */
-const url = process.argv[2];
+const url = process.env.PIOPIO_TOOLS_URL; // tool-server.ts `TOOLS_URL_VAR`
 if (!url) {
-	process.stderr.write("usage: mcp-bridge <url>\n");
+	process.stderr.write("usage: PIOPIO_TOOLS_URL=<url> mcp-bridge\n");
 	process.exit(2);
 }
 

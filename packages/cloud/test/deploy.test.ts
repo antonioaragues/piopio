@@ -64,6 +64,7 @@ test("first deploy: upload with DO migration, secrets, workers.dev, health check
 		bindings: [
 			{ type: "durable_object_namespace", name: "AGENT", class_name: "AgentDO" },
 			{ type: "durable_object_namespace", name: "REGISTRY", class_name: "RegistryDO" },
+			{ type: "ratelimit", name: "REQUEST_LIMIT", namespace_id: "1001", simple: { limit: 300, period: 60 } },
 		],
 		keep_bindings: ["secret_text"],
 		migrations: { new_tag: "v2", steps: [{ new_sqlite_classes: ["AgentDO"] }, { new_sqlite_classes: ["RegistryDO"] }] },

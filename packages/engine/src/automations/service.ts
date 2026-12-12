@@ -83,8 +83,8 @@ export type AutomationInput = {
 type Store = { automations: Automation[]; fired: string[] };
 
 const MAX_RUNS = 100;
-/** Who wrote what an event brings, by the automation's trigger. */
-const OUTSIDE: Record<string, string> = {
+/** Who wrote what an event brings, by the automation's trigger (an agent's own watches too: runtimes/agent.ts). */
+export const OUTSIDE: Record<string, string> = {
 	email: "an email, written by whoever sent it",
 	folder: "a file's name, chosen by whoever made the file",
 	webhook: "a webhook's body, written by whoever called it",

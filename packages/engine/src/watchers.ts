@@ -9,6 +9,7 @@ import { existsSync, readdirSync, statSync, watch, type FSWatcher } from "node:f
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Watch } from "@piopio/runtime";
+import { credentialAt } from "@piopio/pi-extensions";
 import type { MailMessage } from "./connectors/types.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 
@@ -78,6 +79,13 @@ export class AgentWatchers {
 		const dir = w.folder!.startsWith("~/") ? join(homedir(), w.folder!.slice(2)) : w.folder!;
 		if (!existsSync(dir)) {
 			this.host.log(`Routine ${w.id}: the folder ${dir} doesn't exist.`);
+			return;
+		}
+		// Not a credential folder or Piopio's own data (~/.ssh, a keychain, ~/Library/Application Support/Piopio): its
+		// files' names and changes would reach the agent's runs (security audit 2026-12-11, M-13).
+		const credential = credentialAt(dir);
+		if (credential) {
+			this.host.log(`Routine ${w.id}: ${dir} holds ${credential.label}, which routines can't watch.`);
 			return;
 		}
 		try {

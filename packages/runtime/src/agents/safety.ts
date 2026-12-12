@@ -589,16 +589,33 @@ export function matches(rule: string, tool: string, args: Record<string, unknown
 /** What "Always allow" remembers: the tool, and for messages who they go to. */
 export function allowKey(tool: string, args: Record<string, unknown>): string {
 	if (tool === "send_message" && typeof args.to === "string") return `send_message:to:${args.to}`;
-	if (typeof args.method === "string") return `${tool}:${args.method.toUpperCase()}`;
+	// One shortcut, not every shortcut the definition allows (security audit 2026-12-11, M-16).
+	if (tool === "shortcuts_run" && typeof args.name === "string") return `shortcuts_run:name:${args.name}`;
+	// A method to one site: "Always allow" on a POST to one API isn't a POST anywhere (M-16).
+	if (typeof args.method === "string") {
+		const host = hostOf(args.url);
+		return `${tool}:${args.method.toUpperCase()}${host ? `:${host}` : ""}`;
+	}
 	return tool;
+}
+
+function hostOf(url: unknown): string | undefined {
+	if (typeof url !== "string") return undefined;
+	try {
+		return new URL(url).host.toLowerCase() || undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** "Always allow …" in words, for an allow key. */
 export function alwaysLabel(key: string, def: AgentDefinition): string {
-	const [tool, qualifier, value] = key.split(":");
+	const [tool, qualifier, ...rest] = key.split(":");
+	const value = rest.join(":");
 	if (tool === "send_message" && qualifier === "to") return `Always allow messages to ${def.contacts.find((c) => c.id === value)?.name ?? value}`;
+	if (tool === "shortcuts_run" && qualifier === "name") return `Always allow the shortcut “${value}”`;
 	if (tool === "browser_site" && qualifier) return `Always allow ${qualifier}`;
-	if (qualifier && /^[A-Z]+$/.test(qualifier)) return `Always allow ${qualifier} requests (${tool})`;
+	if (qualifier && /^[A-Z]+$/.test(qualifier)) return `Always allow ${qualifier} requests${value ? ` to ${value}` : ""} (${tool})`;
 	return `Always allow ${tool}`;
 }
 

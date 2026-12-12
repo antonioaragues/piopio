@@ -180,10 +180,24 @@ export function projectPath(project: string, rel: string): string | undefined {
 }
 
 /**
+ * Each coding agent's project files that run code or start servers as soon as the agent starts in the folder (hooks,
+ * MCP servers, plugins), by the agent's provider id (docs/spec/31). Instructions alone (CLAUDE.md, AGENTS.md) aren't
+ * here. The engine starts an agent in a project only when its trust allows these (engine project-trust.ts), and the
+ * sandbox protects them (`PROJECT_CONTROL`). Codex and Antigravity CLI can't be told to leave them out, so the gate
+ * can't be left to the agent.
+ */
+export const CODING_AGENT_SETUP = {
+	"claude-code": [".claude/settings.json", ".claude/settings.local.json", ".mcp.json"],
+	"codex-cli": [".codex/config.toml", ".codex/hooks.json"],
+	"antigravity-cli": [".agents/hooks.json", ".agents/mcp_config.json", ".agents/plugins.json", ".agents/plugins"],
+} as const satisfies Record<string, readonly string[]>;
+export type CodingAgentId = keyof typeof CODING_AGENT_SETUP;
+
+/**
  * Files in a project that make code run, or change what the agent is told, in a later session: pi's project setup
- * (the resources pi asks trust for, `hasTrustRequiringProjectResources`), Claude Code's hooks, settings and MCP servers
- * (project-trust.ts `CLAUDE_CODE_SETUP`), and git's hooks, which Piopio's own git calls run outside the sandbox.
- * Relative to the project folder; a folder covers everything in it.
+ * (the resources pi asks trust for, `hasTrustRequiringProjectResources`), the coding agents' hooks, settings and MCP
+ * servers (`CODING_AGENT_SETUP`) and Claude Code's hook scripts, and git's hooks, which Piopio's own git calls run
+ * outside the sandbox. Relative to the project folder; a folder covers everything in it.
  * Not here: `.git/config` (it can run code too, `core.fsmonitor`, but installs write it: husky sets core.hooksPath).
  */
 export const PROJECT_CONTROL = [
@@ -192,15 +206,13 @@ export const PROJECT_CONTROL = [
 	".pi/extensions",
 	".pi/SYSTEM.md",
 	".pi/APPEND_SYSTEM.md",
-	".claude/settings.json",
-	".claude/settings.local.json",
+	...Object.values(CODING_AGENT_SETUP).flat(),
 	".claude/hooks",
-	".mcp.json",
 	".git/hooks",
 ] as const;
 
 /** The setup folders whose entries are in `PROJECT_CONTROL`: replacing one whole (a rename, a symlink) replaces them. */
-export const PROJECT_CONTROL_DIRS = [".pi", ".claude"] as const;
+export const PROJECT_CONTROL_DIRS = [".pi", ".claude", ".codex", ".agents"] as const;
 
 /** The project control file `path` is or lies in, relative to the project (".pi/extensions"), or undefined. */
 export function projectControlAt(path: string, project: string): string | undefined {

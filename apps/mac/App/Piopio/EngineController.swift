@@ -125,8 +125,7 @@ final class EngineController {
 
     /// An encrypted backup of Piopio's data at `target`, opened only with `password` (BackupArchive).
     func createBackup(at target: URL, password: String) async throws {
-        var values = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "app.piopio.Piopio") ?? [:]
-        values.removeValue(forKey: "customEnginePath")
+        let values = BackupArchive.restorablePreferences(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "app.piopio.Piopio") ?? [:])
         let preferences = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
         try await offlineData { home in _ = try BackupArchive.create(home: home, at: target, password: password, preferences: preferences) }
     }
@@ -160,10 +159,14 @@ final class EngineController {
             }
             return previous
         }
-        if restorePreferences, let preferences, var values = try PropertyListSerialization.propertyList(from: preferences, options: [], format: nil) as? [String: Any] {
-            values.removeValue(forKey: "customEnginePath")
+        // Piopio's own preferences only, never its engine or update feed (BackupArchive.restorablePreferences, M-4).
+        if restorePreferences, let preferences, let restored = try PropertyListSerialization.propertyList(from: preferences, options: [], format: nil) as? [String: Any] {
+            // This Mac's other keys (Sparkle's state, window frames, a dev engine) stay as they are.
+            let domain = Bundle.main.bundleIdentifier ?? "app.piopio.Piopio"
+            var values = (UserDefaults.standard.persistentDomain(forName: domain) ?? [:]).filter { !BackupArchive.isPiopioPreference($0.key) }
+            values.merge(BackupArchive.restorablePreferences(restored)) { _, restored in restored }
             values["sidebarItem"] = "home"
-            UserDefaults.standard.setPersistentDomain(values, forName: Bundle.main.bundleIdentifier ?? "app.piopio.Piopio")
+            UserDefaults.standard.setPersistentDomain(values, forName: domain)
         }
         return previous
     }

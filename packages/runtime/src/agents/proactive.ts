@@ -447,18 +447,34 @@ export class Proactivity {
 		const quiet = def.policies?.quietHours;
 		if (quiet && inWindow(quiet, now, this.tz) && !(urgent && def.policies?.urgentBypassesQuiet)) return this.queue(to, text, from, windowEnd(quiet, now, this.tz), "quiet", urgent);
 		const today = dayOf(now, this.tz);
-		const state = await this.host.read();
 		const max = def.policies?.maxOutboundPerDay;
 		const perContact = def.policies?.maxOutboundPerContactPerDay;
-		const overall = max !== undefined && (state.sent?.[today] ?? 0) >= max;
-		if (overall || (perContact !== undefined && (state.sent?.[`${today}/${to}`] ?? 0) >= perContact)) {
-			if (state.limitNotice !== today) {
-				await this.notice(overall ? `${def.name} reached its limit of ${max} messages today; the rest wait until tomorrow.` : `${def.name} reached its limit of ${perContact} messages to ${this.name(to)} today; the rest wait until tomorrow.`);
-				await this.host.write((s) => void (s.limitNotice = today));
+		// Checked and counted in one write: two runs sending at once can't both take the last message of the day
+		// (security audit 2026-12-11, M-16). A delivery that fails gives its count back.
+		const day = today;
+		const pair = `${today}/${to}`;
+		let over: "overall" | "contact" | undefined;
+		let noticed = false;
+		await this.host.write((s) => {
+			if (max !== undefined && (s.sent?.[day] ?? 0) >= max) over = "overall";
+			else if (perContact !== undefined && (s.sent?.[pair] ?? 0) >= perContact) over = "contact";
+			if (over) {
+				noticed = s.limitNotice === day;
+				s.limitNotice = day;
+				return;
 			}
+			s.sent = { ...(s.sent ?? {}), [day]: (s.sent?.[day] ?? 0) + 1, [pair]: (s.sent?.[pair] ?? 0) + 1 };
+		});
+		if (over) {
+			if (!noticed) await this.notice(over === "overall" ? `${def.name} reached its limit of ${max} messages today; the rest wait until tomorrow.` : `${def.name} reached its limit of ${perContact} messages to ${this.name(to)} today; the rest wait until tomorrow.`);
 			return this.queue(to, text, from, nextDay(now, this.tz), "limit", urgent);
 		}
-		await this.deliver(to, text, from, today);
+		try {
+			await this.deliver(to, text, from);
+		} catch (error) {
+			await this.host.write((s) => void (s.sent = { ...(s.sent ?? {}), [day]: Math.max(0, (s.sent?.[day] ?? 1) - 1), [pair]: Math.max(0, (s.sent?.[pair] ?? 1) - 1) }));
+			throw error;
+		}
 		return { status: "sent" };
 	}
 
@@ -505,11 +521,15 @@ export class Proactivity {
 		return (await this.host.read()).watches ?? [];
 	}
 
-	/** Something a watch waits for happened: a run with its prompt and what happened. `key` makes a repeat a no-op. */
+	/**
+	 * Something a watch waits for happened: a run with its prompt and what happened. `key` makes a repeat a no-op.
+	 * `happened` comes as the host made it for a prompt: cut, and fenced as outside text (the engine's `outsideText`),
+	 * since whoever sent the email, named the file or called the URL wrote it. A cap stays here all the same.
+	 */
 	async fireWatch(id: string, happened: string, key: string): Promise<RunRecord | undefined> {
 		const w = (await this.watches()).find((x) => x.id === id);
 		if (!w || this.byContact(w.by)) return undefined;
-		const detail = happened.length > 20_000 ? `${happened.slice(0, 20_000)}\n… (cut)` : happened;
+		const detail = happened.length > 24_000 ? `${happened.slice(0, 24_000)}\n… (cut)` : happened;
 		const prompt = w.prompt.includes("{{body}}") ? w.prompt.replaceAll("{{body}}", detail) : `${w.prompt}\n\nWhat happened:\n${detail}`;
 		return this.startRun("trigger", w.id, prompt, w.deliverTo, `watch:${w.id}:${key}`);
 	}
@@ -545,12 +565,12 @@ export class Proactivity {
 		return sent;
 	}
 
-	private async deliver(to: string, text: string, from: string, today: string): Promise<void> {
+	/** Delivers a message `send` already counted against the day's limits. */
+	private async deliver(to: string, text: string, from: string): Promise<void> {
 		const conversation = await this.host.person(to);
 		const name = this.def.name;
 		await conversation.submit({ type: "write", entry: { kind: OUT_ENTRY, data: { text, from }, model: [{ role: "user", content: `(${name} sent this message on its own${from.startsWith("run_") ? ", from an automatic run" : ""}:)\n${text}`, timestamp: this.host.now() }] } } as never, this.host.context);
 		await this.host.write((s) => {
-			s.sent = { ...(s.sent ?? {}), [today]: (s.sent?.[today] ?? 0) + 1, [`${today}/${to}`]: (s.sent?.[`${today}/${to}`] ?? 0) + 1 };
 			const run = (s.runs ?? []).find((r) => r.id === from);
 			if (run) run.sent += 1;
 		});

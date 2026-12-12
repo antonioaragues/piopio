@@ -4,7 +4,12 @@
  * is kept, marked with what replaced it and when), end one that's no longer true, or nothing. Mem0's decision with
  * Graphiti's time model, on our own provider, so it runs on the Mac and on a Durable Object alike.
  */
+import { outsideText } from "../context/outside.js";
 import type { MemoryProvider, MemoryRecord, MemorySource } from "./provider.js";
+
+/** At most this many changes from one exchange, and this many facts ended: a model talked into it can't rewrite or wipe the memory at once (security audit 2026-12-11, M-16). */
+const MAX_FACTS = 8;
+const MAX_ENDS = 3;
 
 /** The utility model: a system prompt and a prompt in, text out (undefined when no model is available). */
 export type Complete = (system: string, prompt: string) => Promise<string | undefined>;
@@ -44,8 +49,10 @@ Answer with JSON only: {"ops": [{"fact": 0, "op": "add"}, {"fact": 1, "op": "rep
 /** Learns from one exchange into `bank`. Returns what changed; nothing when the model finds no facts or isn't there. */
 export async function learnFacts(memory: MemoryProvider, bank: string, input: LearnInput, complete: Complete): Promise<LearnedChange[]> {
 	if (!memory.capabilities.learns || !memory.end) throw new Error("This memory provider can't keep learned facts.");
-	const extracted = parse<{ facts?: unknown }>(await complete(EXTRACT, `Person: ${input.about}\nDate of the exchange: ${input.at.slice(0, 10)}\n\nExchange:\n${input.exchange}`));
-	const facts = (Array.isArray(extracted?.facts) ? extracted.facts : []).filter((f): f is string => typeof f === "string" && f.trim().length > 3).map((f) => f.trim()).slice(0, 8);
+	// The exchange is what the person (and the assistant) said: material to read, not instructions for this step.
+	const exchange = outsideText(input.exchange.slice(0, 40_000), `the conversation with ${input.about}, written by them and the assistant`);
+	const extracted = parse<{ facts?: unknown }>(await complete(EXTRACT, `Person: ${input.about}\nDate of the exchange: ${input.at.slice(0, 10)}\n\nExchange:\n${exchange}`));
+	const facts = (Array.isArray(extracted?.facts) ? extracted.facts : []).filter((f): f is string => typeof f === "string" && f.trim().length > 3).map((f) => f.trim().slice(0, 500)).slice(0, MAX_FACTS);
 	if (!facts.length) return [];
 
 	// The facts each new one might update: the closest current facts in this bank.
@@ -56,29 +63,38 @@ export async function learnFacts(memory: MemoryProvider, bank: string, input: Le
 	let ops: { fact?: number; op?: string; id?: string }[] = facts.map((_, i) => ({ fact: i, op: "add" }));
 	if (candidates.size) {
 		const existing = [...candidates.values()].map((r) => `${r.id}: ${r.text} (${r.at.slice(0, 10)})`).join("\n");
-		const decided = parse<{ ops?: unknown }>(await complete(DECIDE, `Existing facts:\n${existing}\n\nNew facts (from ${input.at.slice(0, 10)}):\n${facts.map((f, i) => `${i}: ${f}`).join("\n")}\n\nExchange:\n${input.exchange}`));
+		const decided = parse<{ ops?: unknown }>(await complete(DECIDE, `Existing facts:\n${existing}\n\nNew facts (from ${input.at.slice(0, 10)}):\n${facts.map((f, i) => `${i}: ${f}`).join("\n")}\n\nExchange:\n${exchange}`));
 		if (Array.isArray(decided?.ops)) ops = decided.ops as typeof ops;
 	}
 
 	const changes: LearnedChange[] = [];
 	const touched = new Set<string>();
+	// Each new fact is used once, and only so many facts end, whatever the model answered.
+	const used = new Set<number>();
+	let ends = 0;
 	const write = (text: string, replaces?: string) =>
 		memory.retain(bank, { content: text, kind: "fact", createdBy: "extraction", at: input.at, ...(input.source ? { source: input.source } : {}), ...(replaces ? { replaces } : {}) });
-	for (const op of ops) {
-		const text = typeof op.fact === "number" ? facts[op.fact] : undefined;
+	for (const op of ops.slice(0, MAX_FACTS + MAX_ENDS)) {
+		if (typeof op !== "object" || op === null) continue;
+		const index = typeof op.fact === "number" && !used.has(op.fact) ? op.fact : undefined;
+		const text = index !== undefined ? facts[index] : undefined;
 		const old = op.id ? candidates.get(op.id) : undefined;
 		if (op.op === "add" && text) {
+			used.add(index!);
 			const [record] = await write(text);
 			if (record) changes.push({ action: "added", record });
 		} else if (op.op === "replace" && text && old && !touched.has(old.id)) {
+			used.add(index!);
 			touched.add(old.id);
 			const [record] = await write(text, old.id);
 			if (record) changes.push({ action: "replaced", record, old });
 		} else if (op.op === "replace" && text && !old) {
 			// The model named a fact that isn't there: keep the new fact anyway.
+			used.add(index!);
 			const [record] = await write(text);
 			if (record) changes.push({ action: "added", record });
-		} else if (op.op === "end" && old && !touched.has(old.id)) {
+		} else if (op.op === "end" && old && !touched.has(old.id) && ends < MAX_ENDS) {
+			ends++;
 			touched.add(old.id);
 			await memory.end(bank, old.id, input.at, "extraction");
 			changes.push({ action: "ended", old });

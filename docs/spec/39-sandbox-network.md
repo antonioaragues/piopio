@@ -34,7 +34,12 @@ Stored as `network: "filtered"` (or `"off"`) on the project (`projects.json`); `
 
 ## 3. What a filtered command can reach
 
-- **This Mac** (`localhost`, any port): dev servers, tests that start one, the proxy itself.
+- **This Mac** (`localhost`, any port but a few): dev servers, tests that start one, the proxy itself. Not the ports of
+  the usual local proxies and tunnels (SOCKS 1080, Squid 3128, Privoxy 8118, Tor 9050/9150, Clash, ShadowsocksX, v2ray),
+  which would carry a command past the filter, nor of servers that run code for whoever connects (Jupyter and Charles
+  8888, Chrome's DevTools 9222, Node's inspector 9229, Docker's API 2375/2376, kubectl proxy 8001): sandbox.ts
+  `LOCAL_REFUSED_PORTS` (security audit 2026-12-11, M-14). Not ssh-agent either: git over SSH can't leave a filtered
+  project anyway (§6).
 - **The built-in sites**, without asking (`BUILT_IN_HOSTS`, engine/network-filter.ts): npm's registry (npm, Yarn,
   pnpm, Bun), JSR and deno.land, nodejs.org (native modules' headers), PyPI and its files, crates.io, the Go module
   proxy and checksum DB, RubyGems, Maven Central and Gradle, and GitHub (github.com, api.github.com, codeload,
@@ -59,8 +64,10 @@ user said no (or the run stopped), not to look for another way, and to tell the 
   session opens filtered (or on the first command), closed with the session. HTTPS is a `CONNECT` tunnel: nothing is
   decrypted, the site's name is all it sees. Plain HTTP is forwarded.
 - **Sandbox** (extensions/sandbox.ts): `seatbeltProfile(…, filtered)` adds `(deny network-outbound (remote ip "*:*"))`
-  and `(allow network-outbound (remote ip "localhost:*"))`. Unix sockets (DNS, ssh-agent) aren't addresses and stay
-  allowed, the hidden ones refused. `confine(…, env)` sets `HTTP(S)_PROXY`, `ALL_PROXY` (and lower case), `NO_PROXY`
+  and `(allow network-outbound (remote ip "localhost:*"))`, then refuses `LOCAL_REFUSED_PORTS` one by one (Seatbelt
+  matches one port or every port, no ranges) and the ssh-agent's socket (`SSH_AUTH_SOCK` and launchd's). DNS goes
+  through the proxy (`mDNSResponder` refused); other unix sockets aren't addresses and stay allowed, the hidden ones
+  refused. `confine(…, env)` sets `HTTP(S)_PROXY`, `ALL_PROXY` (and lower case), `NO_PROXY`
   for this Mac, and `NODE_USE_ENV_PROXY=1` (Node's `fetch` reads the proxy only with it). Background commands and the
   check after edits get the same; a proxy that can't start leaves nothing outside this Mac reachable, rather than
   everything.
@@ -74,9 +81,12 @@ user said no (or the run stopped), not to look for another way, and to tell the 
 - **Tools that ignore proxy variables fail closed**: Swift Package Manager and `xcodebuild` resolving packages, some
   native binaries. They fail to connect; rerun outside the sandbox (which asks), or trust the project.
 - **Git over SSH fails** in a filtered project (port 22, and no proxy for it): use HTTPS, or rerun outside.
+- **A local proxy on another port** isn't covered: the refused ports are the usual ones, since tests and dev servers
+  need the rest of this Mac. Filtered is for a project you don't trust yet, not a boundary against software you run.
 - **Coding agents** (Claude Code, Codex, Antigravity) don't run their commands in Piopio's sandbox, so they can't be
   filtered (docs/spec/31). Since 2026-12-12 they don't start in a filtered project, nor one whose network is off: trust
-  it or turn its network on first, or use one of Piopio's own models (47 G3).
+  it or turn its network on first, or use one of Piopio's own models (47 G3). Their own setup in an untrusted project (hooks, MCP servers) doesn't load: Claude Code is
+  told to leave it out, and Codex and Antigravity CLI don't start over it until the project is trusted (31 CA13).
 - **An allowed site can still receive data** (an upload to an allowed host). The list is for getting packages, not a
   promise about where data can't go.
 - Any process of yours can use a session's proxy while it runs; it only reaches what that session may.

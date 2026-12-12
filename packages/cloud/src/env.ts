@@ -2,6 +2,11 @@ export interface Env {
 	AGENT: DurableObjectNamespace<import("./agent-do.js").AgentDO>;
 	/** One object ("registry"): the agents deployed here (docs/spec/30 K1). */
 	REGISTRY: DurableObjectNamespace<import("./registry-do.js").RegistryDO>;
+	/**
+	 * Cloudflare's rate limit (wrangler.json `ratelimits`): requests per client address a minute, before any object
+	 * wakes. Absent in tests that don't set it and on a Worker deployed before it existed: then nothing is limited.
+	 */
+	REQUEST_LIMIT?: RateLimit;
 	/** Owner bearer token, checked by `engine.hello`. */
 	OWNER_TOKEN: string;
 	OPENROUTER_API_KEY?: string;

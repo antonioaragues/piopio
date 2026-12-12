@@ -370,8 +370,13 @@ export function seatbeltProfile(roots: readonly string[], hidden: readonly strin
 	// A filtered network (docs/spec/39): no address but this Mac's, where dev servers, tests and the filter's proxy are.
 	// And no name lookups: a query for <data>.attacker.example reaches the attacker's DNS server through macOS's resolver,
 	// past the filter (re-audit 2026-11-25 V5). Names resolve in the proxy, which asks first; "localhost" still resolves
-	// (checked 2026-11-25: Node, curl). Other unix sockets (ssh-agent) aren't addresses; the hidden ones stay refused.
-	if (filtered) lines.push('(deny network-outbound (remote ip "*:*"))', '(allow network-outbound (remote ip "localhost:*"))', `(deny network-outbound (remote unix-socket (subpath ${sbpl(MDNS_RESPONDER)})))`);
+	// (checked 2026-11-25: Node, curl). Of this Mac, not the ports of local proxies and code-running servers, nor ssh-agent
+	// (`LOCAL_REFUSED_PORTS`, `sshAgentSockets`); other unix sockets aren't addresses, and the hidden ones stay refused.
+	if (filtered) {
+		lines.push('(deny network-outbound (remote ip "*:*"))', '(allow network-outbound (remote ip "localhost:*"))', `(deny network-outbound (remote unix-socket (subpath ${sbpl(MDNS_RESPONDER)})))`);
+		lines.push(`(deny network-outbound ${LOCAL_REFUSED_PORTS.map((port) => `(remote ip "localhost:${port}")`).join(" ")})`);
+		lines.push(`(deny network-outbound ${LAUNCHD_SSH_AGENT}${sshAgentSockets().map((p) => ` (remote unix-socket (path ${sbpl(p)}))`).join("")})`);
+	}
 	const protectedPaths = [...protect.subpaths.map((p) => `(subpath ${sbpl(p)})`), ...protect.literals.map((p) => `(literal ${sbpl(p)})`)];
 	if (protectedPaths.length) lines.push(`(deny file-write* ${protectedPaths.join(" ")})`);
 	return lines.join("\n");
@@ -455,6 +460,34 @@ export function confinedFileOps(profile: string) {
 
 /** macOS's resolver: every name lookup (getaddrinfo) is a message on this socket. */
 const MDNS_RESPONDER = "/private/var/run/mDNSResponder";
+
+/**
+ * Ports on this Mac a filtered command may not reach (security audit 2026-12-11, M-14): the usual local proxies and
+ * tunnels, which would carry it past the filter (SOCKS 1080, Squid 3128, Privoxy 8118, Charles 8888, Tor 9050/9150,
+ * Clash 7890/7891, ShadowsocksX 1086/1087, v2ray 10808/10809), and servers that run code outside the sandbox for
+ * whoever connects (Jupyter 8888, Chrome's DevTools 9222, Node's inspector 9229, Docker's API 2375/2376, kubectl
+ * proxy 8001). Seatbelt matches one port or every port, no ranges, so the rest of `localhost` stays open for dev
+ * servers and the tests that start one; a proxy on another port isn't covered (docs/spec/39 §6).
+ */
+export const LOCAL_REFUSED_PORTS = [1080, 1086, 1087, 2375, 2376, 3128, 7890, 7891, 8001, 8118, 8888, 9050, 9150, 9222, 9229, 10808, 10809] as const;
+
+/**
+ * The ssh-agent sockets a filtered command may not use: `SSH_AUTH_SOCK` (as given and as it really is) and launchd's
+ * agent, wherever it is this session. Git over SSH can't leave a filtered project anyway (port 22 has no proxy,
+ * docs/spec/39), so what's left of the agent there is signing in with your keys to something on this Mac.
+ */
+export function sshAgentSockets(env: NodeJS.ProcessEnv = process.env): string[] {
+	const sock = env.SSH_AUTH_SOCK;
+	if (!sock) return [];
+	let realSock = sock;
+	try {
+		realSock = realpathSync(sock);
+	} catch {}
+	return [...new Set([sock, realSock])];
+}
+
+/** launchd's ssh-agent socket (/private/tmp/com.apple.launchd.<random>/Listeners), as Seatbelt sees its path. */
+const LAUNCHD_SSH_AGENT = '(remote unix-socket (regex #"^/private/tmp/com\\.apple\\.launchd\\.[^/]+/Listeners$"))';
 
 /** A POSIX shell word. */
 export function shellQuote(value: string): string {

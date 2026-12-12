@@ -7,6 +7,8 @@
  *   plan: <step> | <step>…       a plan update
  *   call: <tool> | <JSON>        one of Piopio's tools, through the "piopio" MCP server the session was given (HTTP for
  *                                the Codex flavor, the stdio bridge for the Antigravity one, as the real agents)
+ *   own: <title>                 one of the agent's own tools (kind "other"), its permission request naming only the
+ *                                call, as Codex's do
  *   effort? / mode? / model?     answers with the session's setting
  *   process?                     answers with this process's id
  * No imports from the project: Node runs it as it is.
@@ -41,7 +43,9 @@ async function callPiopio(server: any, name: string, args: unknown): Promise<any
 		}
 		return result;
 	}
-	const child = spawn(server.command, server.args, { stdio: ["pipe", "pipe", "inherit"] });
+	// As the real agents do: the server's `env` entries on top of the agent's own environment.
+	const env = { ...process.env, ...Object.fromEntries((server.env ?? []).map((e: { name: string; value: string }) => [e.name, e.value])) };
+	const child = spawn(server.command, server.args, { env, stdio: ["pipe", "pipe", "inherit"] });
 	return new Promise((resolve) => {
 		let buf = "";
 		child.stdout.setEncoding("utf8");
@@ -131,6 +135,14 @@ async function prompt(sessionId: string, blocks: any[]) {
 			const server = s.mcp.find((m) => m.name === "piopio");
 			const r = server ? await callPiopio(server, call_[1]!, args) : { content: [{ type: "text", text: "No piopio server." }], isError: true };
 			update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: r?.isError ? "failed" : "completed", content: (r?.content ?? []).map((c: any) => ({ type: "content", content: c })) });
+			continue;
+		}
+		const own = /^own:\s*(.+)$/.exec(line);
+		if (own) {
+			const toolCallId = `call_fake_${++counter}`;
+			update(sessionId, { sessionUpdate: "tool_call", toolCallId, kind: "other", title: own[1], status: "pending", rawInput: {} });
+			const answer = await ask("session/request_permission", { sessionId, toolCall: { toolCallId }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] });
+			update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: answer?.outcome?.optionId === "allow" ? "completed" : "failed" });
 			continue;
 		}
 		// A command that keeps running past the turn (a dev server): it prints, and never reports an end.

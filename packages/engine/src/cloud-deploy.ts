@@ -21,6 +21,7 @@ export type WranglerConfig = {
 	compatibility_date: string;
 	compatibility_flags?: string[];
 	durable_objects?: { bindings: { name: string; class_name: string }[] };
+	ratelimits?: { name: string; namespace_id: string; simple: { limit: number; period: 10 | 60 } }[];
 	migrations?: ({ tag: string } & Record<string, unknown>)[];
 	observability?: { enabled: boolean };
 };
@@ -55,6 +56,8 @@ export function scriptMetadata(config: WranglerConfig, mainModule: string, migra
 		compatibility_flags: config.compatibility_flags ?? [],
 		bindings: [
 			...(config.durable_objects?.bindings ?? []).map((b) => ({ type: "durable_object_namespace", name: b.name, class_name: b.class_name })),
+			// As wrangler uploads them (its `ratelimits` metadata).
+			...(config.ratelimits ?? []).map((r) => ({ type: "ratelimit", name: r.name, namespace_id: r.namespace_id, simple: r.simple })),
 			...Object.entries(vars).map(([name, text]) => ({ type: "plain_text", name, text })),
 		],
 		// Secrets are set separately and must survive script updates.

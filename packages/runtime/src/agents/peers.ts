@@ -174,12 +174,18 @@ export class Peers {
 		const hop = (context?.hop ?? 0) + 1;
 		if (hop > MAX_HOPS) throw new Error(`Too many hops between agents (${hop} > ${MAX_HOPS}): answer with what you have.`);
 		const now = this.host.now();
-		const recent = (state.peerSent?.[target.id] ?? []).filter((t) => t > now - HOUR);
 		const perHour = this.def.policies?.agentMessagesPerHour ?? 30;
-		if (recent.length >= perHour) throw new Error(`You've written to ${target.name} ${recent.length} times in the last hour (limit ${perHour}).`);
 		const budget = this.def.policies?.traceBudgetUsd ?? 0.5;
 		const spent = await this.host.traceCost(traceId);
 		if (spent >= budget) throw new Error(`This exchange between agents has cost $${spent.toFixed(2)}, its limit is $${budget.toFixed(2)}.`);
+		// Checked and counted in one write, so messages sent at once can't all pass the hour's limit (audit M-16).
+		let over = 0;
+		await this.host.write((s) => {
+			const recent = (s.peerSent?.[target.id] ?? []).filter((t) => t > now - HOUR);
+			if (recent.length >= perHour) over = recent.length;
+			else s.peerSent = { ...(s.peerSent ?? {}), [target.id]: [...recent, now] };
+		});
+		if (over) throw new Error(`You've written to ${target.name} ${over} times in the last hour (limit ${perHour}).`);
 		const to = { id: target.id, name: target.name };
 		const envelope: Envelope = {
 			id: this.id("amsg"),
@@ -193,7 +199,6 @@ export class Peers {
 			...(mode === "ask" ? { requestId: this.id("ask") } : {}),
 			at: new Date(now).toISOString(),
 		};
-		await this.host.write((s) => void (s.peerSent = { ...(s.peerSent ?? {}), [target.id]: [...recent, now] }));
 		await this.log({ id: envelope.id, traceId, hop, ...(envelope.parent ? { parent: envelope.parent } : {}), mode, from: this.me, to, text, at: envelope.at, status: mode === "ask" ? "waiting" : "sent", side: "out" });
 		if (mode === "ask") await this.host.write((s) => void (s.asks = [...(s.asks ?? []), { requestId: envelope.requestId!, envelopeId: envelope.id, to, conversationId, question: text, status: "waiting" as const, ...(taskId ? { taskId } : {}) }].slice(-MAX_LOG)));
 		try {

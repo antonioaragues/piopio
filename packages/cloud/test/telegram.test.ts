@@ -93,6 +93,8 @@ test("pasting a bot token connects Telegram from the cloud; the owner pairs, wri
 	// Without the secret, or with a wrong one, nothing happens.
 	expect((await post(undefined, from(4242, "hi"))).status).toBe(401);
 	expect((await post("nope", from(4242, "hi"))).status).toBe(401);
+	// Nor one the right length that isn't the agent's (any well-formed guess is checked; a malformed one never wakes the registry).
+	expect((await post("0".repeat(64), from(4242, "hi"))).status).toBe(401);
 	// Nor for an agent with no webhook: the Worker turns it away without starting that agent (any name would start one).
 	const stranger = await mf.dispatchFetch(`${base.href}v1/channels/telegram/nobody-here`, { method: "POST", headers: { "content-type": "application/json", "X-Telegram-Bot-Api-Secret-Token": secret }, body: "{}" });
 	expect(stranger.status).toBe(401);

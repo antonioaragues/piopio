@@ -13,18 +13,32 @@ export { RegistryDO } from "./registry-do.js";
 import { REGISTRY_NAME } from "./registry-do.js";
 
 const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** The only shape of webhook secret Piopio sets (telegram.ts: 32 random bytes in hex). */
+const WEBHOOK_SECRET = /^[0-9a-f]{64}$/;
+
+/**
+ * Over Cloudflare's rate limit for this address (security audit 2026-12-11, M-18): checked before any object wakes,
+ * so nobody can keep the one registry object busy, or bill the account, with requests it will refuse anyway.
+ */
+async function limited(request: Request, env: Env): Promise<boolean> {
+	if (!env.REQUEST_LIMIT) return false;
+	const address = request.headers.get("cf-connecting-ip") ?? "unknown";
+	return !(await env.REQUEST_LIMIT.limit({ key: address })).success;
+}
 
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const url = new URL(request.url);
 		if (url.pathname === "/v1/health") return Response.json({ ok: true, version: CLOUD_VERSION });
+		if (await limited(request, env)) return new Response("Too many requests", { status: 429, headers: { "retry-after": "60" } });
 
 		// Telegram's webhook: no owner token (Telegram can't send one), so Telegram's secret header, checked here against
 		// the one the agent set: any name would otherwise start a new agent object, pi and all, before the agent said no.
+		// A header that isn't a secret Piopio could have set is turned away without asking the registry.
 		const telegram = /^\/v1\/channels\/telegram\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
 		if (telegram) {
 			const given = request.headers.get(SECRET_HEADER);
-			if (request.method !== "POST" || !given || !(await env.REGISTRY.getByName(REGISTRY_NAME).webhookAllowed(telegram[1]!, given))) return new Response("Unauthorized", { status: 401 });
+			if (request.method !== "POST" || !given || !WEBHOOK_SECRET.test(given) || !(await env.REGISTRY.getByName(REGISTRY_NAME).webhookAllowed(telegram[1]!, given))) return new Response("Unauthorized", { status: 401 });
 			return env.AGENT.getByName(telegram[1]!).fetch(request);
 		}
 

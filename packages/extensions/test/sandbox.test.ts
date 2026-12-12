@@ -1,12 +1,13 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
+import { createServer as netServer } from "node:net";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { describe, expect, test } from "vitest";
 import { under } from "../src/paths.js";
-import { confinedFileOps, confinesWrite, confine, pinnedFileOps, sandboxCacheEnv, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
+import { confinedFileOps, confinesWrite, confine, pinnedFileOps, sandboxCacheEnv, LOCAL_REFUSED_PORTS, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
 
 // The wrappers go in Piopio's data folder: a scratch one here, never the user's.
 process.env.PIOPIO_HOME = realpathSync(mkdtempSync(join(tmpdir(), "pio-home-")));
@@ -193,7 +194,7 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		mkdirSync(join(project, ".pi", "skills"), { recursive: true });
 		mkdirSync(join(project, ".claude"));
 		const sh = (command: string) => spawnSync("/bin/sh", ["-c", confine(command, sandboxProfile(project), "/bin/sh")], { cwd: project, encoding: "utf8" });
-		for (const command of ["mkdir .pi/extensions", "echo x > .pi/settings.json", "echo x > .claude/settings.json", "echo x > .claude/settings.local.json", "echo x > .mcp.json", "echo x > .git/hooks/post-checkout", "mv .pi .pi-old", "rm -rf .claude", "ln -s /tmp .pi/extensions"]) {
+		for (const command of ["mkdir .pi/extensions", "echo x > .pi/settings.json", "echo x > .claude/settings.json", "echo x > .claude/settings.local.json", "echo x > .mcp.json", "echo x > .git/hooks/post-checkout", "mv .pi .pi-old", "rm -rf .claude", "ln -s /tmp .pi/extensions", "mkdir -p .codex && echo x > .codex/config.toml", "mkdir -p .agents && echo x > .agents/hooks.json", "ln -s /tmp .agents"]) {
 			const r = sh(command);
 			expect(r.status, command).not.toBe(0);
 			expect(r.stderr, command).toContain("Operation not permitted");
@@ -213,6 +214,7 @@ test("a confined command's failure says what stopped it: signed out of GitHub, a
 });
 
 describe.skipIf(process.platform !== "darwin")("a filtered network (docs/spec/39)", () => {
+	const servers: Server[] = [];
 	test("nothing outside this Mac answers, a server on it does, and tools are pointed at the proxy", async () => {
 		const server = createServer((_req, res) => res.end("local"));
 		await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
@@ -240,6 +242,58 @@ describe.skipIf(process.platform !== "darwin")("a filtered network (docs/spec/39
 			expect(seatbeltProfile(sandboxRoots(project))).not.toContain("network-outbound (remote ip");
 		} finally {
 			server.close();
+		}
+	});
+
+	// Security audit 2026-12-11, M-14: a local proxy or a code-running server on this Mac would take a filtered command
+	// past the filter, and ssh-agent would sign in with the user's keys.
+	test("of this Mac, the ports of local proxies and debuggers and the ssh-agent are refused", async () => {
+		const base = realpathSync(mkdtempSync(join(tmpdir(), "pio-relay-")));
+		const relayPort = await new Promise<number | undefined>((resolve) => {
+			const tries = [...LOCAL_REFUSED_PORTS];
+			const next = () => {
+				const port = tries.shift();
+				if (port === undefined) return resolve(undefined);
+				const s = createServer((_req, res) => res.end("relay"));
+				s.once("error", next);
+				s.listen(port, "127.0.0.1", () => {
+					servers.push(s);
+					resolve(port);
+				});
+			};
+			next();
+		});
+		const dev = createServer((_req, res) => res.end("dev"));
+		await new Promise<void>((r) => dev.listen(0, "127.0.0.1", () => r()));
+		servers.push(dev);
+		const agentSock = join(base, "agent.sock");
+		const agent = netServer((c) => c.end("agent")).listen(agentSock);
+		await new Promise((r) => agent.once("listening", r));
+		const saved = process.env.SSH_AUTH_SOCK;
+		process.env.SSH_AUTH_SOCK = agentSock;
+		try {
+			// Not spawnSync: the servers answer from this process.
+			const run = (command: string, filtered: boolean) =>
+				new Promise<string>((resolve) => {
+					const child = spawn("/bin/sh", ["-c", confine(command, seatbeltProfile(sandboxRoots(base), undefined, undefined, filtered), "/bin/sh")], { cwd: base });
+					let out = "";
+					child.stdout.on("data", (d) => (out += d));
+					child.on("close", () => resolve(out.trim()));
+				});
+			const curl = (port: number) => `curl -s --noproxy '*' --max-time 5 http://127.0.0.1:${port}/ || echo refused`;
+			const sock = `${process.execPath} -e 'require("net").connect(process.env.SSH_AUTH_SOCK).on("data", (d) => console.log(String(d))).on("error", (e) => console.log(e.code))'`;
+			expect(relayPort).toBeDefined();
+			expect(await run(curl((dev.address() as { port: number }).port), true)).toBe("dev");
+			if (relayPort) expect(await run(curl(relayPort), true)).toBe("refused");
+			expect(await run(sock, true)).toBe("EPERM");
+			// An open network keeps both: git over SSH and the user's local tools work in a trusted project.
+			if (relayPort) expect(await run(curl(relayPort), false)).toBe("relay");
+			expect(await run(sock, false)).toBe("agent");
+		} finally {
+			if (saved === undefined) delete process.env.SSH_AUTH_SOCK;
+			else process.env.SSH_AUTH_SOCK = saved;
+			agent.close();
+			for (const s of servers.splice(0)) s.close();
 		}
 	});
 

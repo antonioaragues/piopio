@@ -3,6 +3,8 @@
  * loopback-only HTTP server (127.0.0.1, a port of its own, started when first needed) serves each open conversation's
  * tools at `/mcp/<secret>`, as MCP's Streamable HTTP without sessions (a fresh server per request, plain JSON answers).
  * An agent that can't reach HTTP gets the stdio bridge (`mcp-bridge.ts`) pointed at the same address.
+ * Only the agents on this Mac call it: a request with an `Origin` (a web page) or a `Host` other than the loopback
+ * address it listens on (DNS rebinding) is refused, and a body over `MAX_BODY` too (security audit 2026-12-11, M-9).
  */
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -15,8 +17,12 @@ import { piopioServer, type CapturedTool } from "./runtimes/claude-code-tools.js
 /** What a conversation serves: its tools, how a call finds the agent's tool call, and the turn's stop signal. */
 export type ToolRoute = { tools: () => readonly CapturedTool[]; callIdFor: (name: string, args: Record<string, unknown>) => string; signal: () => AbortSignal | undefined };
 
+/** The largest request body read: a tool call's arguments, far below it (a picture is passed by path, not inline). */
+export const MAX_BODY = 2 * 1024 * 1024;
+
 export class ToolServer {
 	private server?: Server;
+	private port?: number;
 	private starting?: Promise<number>;
 	private readonly routes = new Map<string, ToolRoute>();
 
@@ -32,7 +38,7 @@ export class ToolServer {
 		this.starting ??= new Promise((resolve, reject) => {
 			const server = createServer((req, res) => void this.handle(req, res));
 			server.once("error", reject);
-			server.listen(0, "127.0.0.1", () => resolve((server.address() as { port: number }).port));
+			server.listen(0, "127.0.0.1", () => resolve((this.port = (server.address() as { port: number }).port)));
 			this.server = server;
 		});
 		return this.starting;
@@ -49,11 +55,28 @@ export class ToolServer {
 			res.writeHead(405, { allow: "POST" }).end();
 			return;
 		}
-		let body = "";
-		for await (const chunk of req) body += chunk;
+		if (req.headers.origin !== undefined || (req.headers.host !== `127.0.0.1:${this.port}` && req.headers.host !== `localhost:${this.port}`)) {
+			res.writeHead(403).end();
+			return;
+		}
+		if (Number(req.headers["content-length"] ?? 0) > MAX_BODY) {
+			res.writeHead(413, { connection: "close" }).end();
+			return;
+		}
+		const chunks: Buffer[] = [];
+		let size = 0;
+		for await (const chunk of req as AsyncIterable<Buffer>) {
+			size += chunk.length;
+			if (size > MAX_BODY) {
+				res.writeHead(413, { connection: "close" }).end();
+				req.destroy();
+				return;
+			}
+			chunks.push(chunk);
+		}
 		let parsed: unknown;
 		try {
-			parsed = JSON.parse(body);
+			parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
 		} catch {
 			res.writeHead(400).end();
 			return;
@@ -73,9 +96,13 @@ export class ToolServer {
 		const server = this.server;
 		this.server = undefined;
 		this.starting = undefined;
+		this.port = undefined;
 		if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
 	}
 }
+
+/** The variable the stdio bridge reads the address from (mcp-bridge.ts): never an argument, which `ps` shows anyone. */
+export const TOOLS_URL_VAR = "PIOPIO_TOOLS_URL";
 
 /** The stdio bridge's script, next to this one (dist, the app's bundle) or as source (tests). */
 export function bridgeScript(): string {

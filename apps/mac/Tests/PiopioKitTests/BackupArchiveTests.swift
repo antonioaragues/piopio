@@ -137,3 +137,48 @@ private let password = "correct horse battery"
     again.close()
     #expect(fm.fileExists(atPath: old.path), "an unencrypted backup isn't removed by close")
 }
+
+// Security audit 2026-12-11, M-4: a backup is a file someone may hand you. What it unpacks is checked entry by entry
+// before it's written, and of its preferences a restore takes only Piopio's own.
+@Test func aCraftedBackupWithALinkIsRefusedBeforeItsLinkIsWritten() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let folder = root.appending(path: "crafted")
+    try FileManager.default.createDirectory(at: folder.appending(path: "data"), withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: folder.appending(path: "manifest.json"))
+    try FileManager.default.createSymbolicLink(atPath: folder.appending(path: "data/escape").path, withDestinationPath: NSHomeDirectory())
+    let file = root.appending(path: "crafted.piopiobackup")
+    try BackupArchive.seal(folder, into: file, password: password)
+    let before = Set((try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? [])
+    #expect {
+        _ = try BackupArchive.open(file, password: password)
+    } throws: { error in
+        (error as? BackupArchive.Failure)?.errorDescription?.contains("other than files and folders") == true
+    }
+    // Nothing of it stays in the temporary folder.
+    let after = Set((try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? [])
+    #expect(after.subtracting(before).filter { $0.hasPrefix("piopio-backup-") }.isEmpty)
+}
+
+@Test func aRestoreTakesOnlyPiopiosOwnPreferences() throws {
+    let restored = BackupArchive.restorablePreferences([
+        "sidebarWidth": 240, "recentModels": ["openrouter/x"], "project:prj_1": "chat",
+        "customEnginePath": "/tmp/evil.js", "SUFeedURL": "https://evil.example/appcast.xml", "NSWindow Frame main": "0 0 800 600",
+        "WebKitDeveloperExtras": true, "com.apple.something": 1, "AppleLanguages": ["es"],
+    ])
+    #expect(Set(restored.keys) == ["sidebarWidth", "recentModels", "project:prj_1"])
+
+    // Every key the app reads or writes passes, so a restore doesn't silently drop one of its settings.
+    let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../App/Piopio").standardizedFileURL
+    let files = try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+    let pattern = try NSRegularExpression(pattern: #"(?:@AppStorage\(|forKey: |static let (?:key|[a-zA-Z]+Key) = )"([^"]+)""#)
+    var keys = Set<String>()
+    for file in files {
+        let text = try String(contentsOf: file, encoding: .utf8)
+        for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            keys.insert(String(text[Range(match.range(at: 1), in: text)!]))
+        }
+    }
+    #expect(keys.count > 20)
+    #expect(keys.filter { !BackupArchive.isPiopioPreference($0) }.sorted() == ["customEnginePath"])
+}

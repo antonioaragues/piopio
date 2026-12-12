@@ -20,7 +20,7 @@ import { addWorktree, checkout, git as runGit, mergeWorktree, removeWorktree, st
 import { BuildRuntime, NOTES_FILE } from "./runtimes/build.js";
 import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
 import { CodingAgentRuntime } from "./runtimes/coding-agent-runtime.js";
-import { claudeCodeProjectAllowed } from "./project-trust.js";
+import { agentSetupBlocking, claudeCodeProjectAllowed } from "./project-trust.js";
 import { AcpRuntime } from "./runtimes/acp.js";
 import { acpSpec } from "./acp.js";
 import { ToolServer } from "./tool-server.js";
@@ -39,7 +39,7 @@ import { sideExtension } from "./tools/side.js";
 import { consultExtension } from "./consult.js";
 import { findAgent, installedAgents, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
-import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile } from "@piopio/pi-extensions";
+import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, type CodingAgentId } from "@piopio/pi-extensions";
 import type { Runtime } from "./runtimes/runtime.js";
 import { aboutMeExtension, aboutMeSdkExtension, type AboutMe } from "./about-me.js";
 import type { Settings } from "./settings.js";
@@ -2122,6 +2122,7 @@ export class Sessions {
 				onAttention: (message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "waiting", message }),
 				tools: (ask) => this.piopioTools(entry, ask),
 				toolServer: (this.toolServer ??= new ToolServer()),
+				setupBlocking: () => agentSetupBlocking(acp.spec.id as CodingAgentId, cwd, entry.projectPath ?? cwd, this.piOverrides.piAgentDir ?? getAgentDir()),
 				...guards,
 			});
 		}

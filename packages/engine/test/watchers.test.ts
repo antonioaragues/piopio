@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Watch } from "@piopio/runtime";
@@ -41,4 +41,39 @@ test("mail watches (automations, docs/spec/27 §5): new messages from someone or
 	expect(fired[0]!.happened).toContain("Subject: Your statement");
 	expect(matches({ from: "Ana <ana@example.com>", subject: "Invoice 12" }, { subject: "invoice" })).toBe(true);
 	expect(matches({ from: "Ana", subject: "Invoice" }, { from: "bank", subject: "invoice" })).toBe(false);
+});
+
+// Security audit 2026-12-11, M-13: a routine's runs would learn a credential folder's file names and changes.
+test("a folder routine can't watch a credential folder; another folder in the home folder it can", async () => {
+	const home = realpathSync(mkdtempSync(join(tmpdir(), "piopio-home-")));
+	mkdirSync(join(home, ".aws"));
+	mkdirSync(join(home, "Invoices"));
+	const saved = process.env.HOME;
+	process.env.HOME = home;
+	const logs: string[] = [];
+	const fired: string[] = [];
+	const watches: Watch[] = [
+		{ id: "w_aws", on: "folder", folder: "~/.aws", prompt: "Look", createdAt: "2026-12-12T08:00:00Z", by: "owner" },
+		{ id: "w_inv", on: "folder", folder: "~/Invoices", prompt: "Look", createdAt: "2026-12-12T08:00:00Z", by: "owner" },
+	];
+	const watchers = new AgentWatchers({
+		watches: async () => [{ agentId: "agt_x", watches }],
+		fire: async (_a, w, happened) => void fired.push(`${w}: ${happened}`),
+		mail: () => [],
+		stateFile: join(home, "watchers.json"),
+		log: (line) => void logs.push(line),
+		settleMs: 50,
+	});
+	try {
+		await watchers.sync();
+		writeFileSync(join(home, ".aws", "credentials"), "secret");
+		writeFileSync(join(home, "Invoices", "march.pdf"), "pdf");
+		await until(() => fired, (f) => f.length >= 1);
+		await new Promise((r) => setTimeout(r, 300));
+		expect(fired).toEqual([`w_inv: A file appeared in ${join(home, "Invoices")}: ${join(home, "Invoices", "march.pdf")}`]);
+		expect(logs).toContain(`Routine w_aws: ${join(home, ".aws")} holds ~/.aws, which routines can't watch.`);
+	} finally {
+		watchers.stop();
+		process.env.HOME = saved;
+	}
 });

@@ -116,7 +116,9 @@ conversations, no automations on a coding agent).
   that. Rather than rebuild Piopio's guards around another harness, Piopio turns on the agent's own: Claude Code's
   sandbox setting, Codex's `read-only` / `workspace-write` sandbox, and whatever Antigravity CLI offers beyond its modes
   (to check). It keeps what it already does from outside: approvals through `canUseTool` and ACP permission requests
-  (CA4), and project trust before loading a project's hooks and MCP servers (the 2026-11-22 security fixes). It adds
+  (CA4), and project trust before loading a project's hooks and MCP servers (the 2026-11-22 security fixes; for Codex
+  and Antigravity CLI, which can't be told to leave them out, the agent doesn't start over them until the project is
+  trusted). It adds
   checkpoints taken before and after each turn, which only need the project's folder. The conversation's toolbar says what guards it ("runs
   in Claude Code · its sandbox"), so choosing an agent never weakens the guards silently.
 - **CA14 One way to run a coding agent.** `external-agents.ts` (`claude -p` / `codex exec`, one unattended run per

@@ -1,5 +1,5 @@
 import { describe as group, expect, test } from "vitest";
-import { AGENT_TOOL_ACCESS, allowKey, matches, Safety, toolAccess } from "../src/agents/safety.js";
+import { AGENT_TOOL_ACCESS, allowKey, alwaysLabel, matches, Safety, toolAccess } from "../src/agents/safety.js";
 import { APPLE_TOOLS } from "../src/agents/apple.js";
 
 group("approval rules (06 §9 AS1)", () => {
@@ -22,6 +22,12 @@ group("approval rules (06 §9 AS1)", () => {
 	test("what Always allow remembers", () => {
 		expect(allowKey("send_message", { to: "maria", text: "hi" })).toBe("send_message:to:maria");
 		expect(allowKey("http_request", { method: "post" })).toBe("http_request:POST");
+		// Audit M-16: "Always allow" covers one site and one shortcut, not every one.
+		expect(allowKey("http_request", { method: "post", url: "https://API.example.com:8443/v1" })).toBe("http_request:POST:api.example.com:8443");
+		expect(allowKey("shortcuts_run", { name: "Lights off", input: "x" })).toBe("shortcuts_run:name:Lights off");
+		const def = { contacts: [] } as unknown as Parameters<typeof alwaysLabel>[1];
+		expect(alwaysLabel("http_request:POST:api.example.com:8443", def)).toBe("Always allow POST requests to api.example.com:8443 (http_request)");
+		expect(alwaysLabel("shortcuts_run:name:Lights off", def)).toBe("Always allow the shortcut “Lights off”");
 		expect(allowKey("schedule", { when: "x" })).toBe("schedule");
 	});
 });

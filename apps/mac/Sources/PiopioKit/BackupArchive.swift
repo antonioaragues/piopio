@@ -32,6 +32,52 @@ public enum BackupArchive {
         }
     }
     private static var fm: FileManager { FileManager() }
+
+    // MARK: What a restore takes (security audit 2026-12-11, M-4)
+
+    /// The most a backup may unpack to, and the most entries it may hold: checked entry by entry as it's decrypted,
+    /// before each is written, so a crafted file can't fill the disk or plant a link before `inspect` sees it.
+    public static let maxRestoreBytes: UInt64 = 64 * 1024 * 1024 * 1024
+    public static let maxRestoreEntries = 1_000_000
+    /// Preferences a restore never takes, though Piopio wrote them: the engine Piopio runs (a dev setting).
+    static let neverRestored: Set<String> = ["customEnginePath"]
+
+    /// Of a backup's preferences, the ones a restore puts back: Piopio's own (their keys start with a lowercase letter;
+    /// AppKit's, Sparkle's `SU…` and WebKit's start with a capital or are reverse-DNS), never `neverRestored`, and
+    /// only property-list values. A backup is a file someone may hand you: its preferences can't point Piopio at
+    /// another engine or update feed. The app's test checks every key it uses passes.
+    public static func restorablePreferences(_ values: [String: Any]) -> [String: Any] {
+        values.filter { key, value in isPiopioPreference(key) && PropertyListSerialization.propertyList(value, isValidFor: .binary) }
+    }
+
+    public static func isPiopioPreference(_ key: String) -> Bool {
+        guard let first = key.unicodeScalars.first, ("a"..."z").contains(first) else { return false }
+        return !neverRestored.contains(key) && !key.hasPrefix("com.") && !key.hasPrefix("org.")
+    }
+
+    /// Counts what an extraction writes and turns away what a backup never holds: anything but files and folders
+    /// (links, devices, pipes), a path out of the folder, too much.
+    final class ExtractionCheck: @unchecked Sendable {
+        private(set) var refused: String?
+        private var bytes: UInt64 = 0
+        private var entries = 0
+        private let typeKey = ArchiveHeader.FieldKey("TYP")
+        private let dataKey = ArchiveHeader.FieldKey("DAT")
+
+        func admit(_ header: ArchiveHeader, path: FilePath) -> Bool {
+            entries += 1
+            let type: UInt32? = if case .uint(_, let value)? = header.field(forKey: typeKey) { UInt32(truncatingIfNeeded: value) } else { nil }
+            if case .blob(_, let size, _)? = header.field(forKey: dataKey) { bytes += size }
+            if type != ArchiveHeader.EntryType.regularFile.rawValue && type != ArchiveHeader.EntryType.directory.rawValue {
+                refused = "This backup holds something other than files and folders (\(path.string)), which Piopio's backups never do."
+            } else if path.isAbsolute || path.components.contains(where: { $0.kind == .parentDirectory }) {
+                refused = "This backup holds a path outside its folder (\(path.string))."
+            } else if entries > BackupArchive.maxRestoreEntries || bytes > BackupArchive.maxRestoreBytes {
+                refused = "This backup is larger than any Piopio makes."
+            }
+            return refused == nil
+        }
+    }
     /// Never copied: what the engine makes again (its token, socket and lock, logs, the search index), the key that
     /// signs webhook trigger URLs (whoever has it can fire your automations: a restore makes a new one, so those URLs
     /// change), and the engine's list of what a backup leaves out (applied below, not kept).
@@ -196,7 +242,7 @@ public enum BackupArchive {
     /// What each entry keeps: its type, path, link, contents, mode, flags and times (not its owner).
     private static var fields: ArchiveHeader.FieldKeySet { ArchiveHeader.FieldKeySet("TYP,PAT,LNK,DEV,DAT,MOD,FLG,MTM,BTM,CTM")! }
 
-    private static func seal(_ folder: URL, into file: URL, password: String) throws {
+    static func seal(_ folder: URL, into file: URL, password: String) throws {
         let context = ArchiveEncryptionContext(profile: .hkdf_sha256_aesctr_hmac__scrypt__none, compressionAlgorithm: .lzfse)
         try context.setPassword(password)
         guard let output = ArchiveByteStream.fileStream(path: FilePath(file.path), mode: .writeOnly, options: [.create, .truncate], permissions: FilePermissions(rawValue: 0o600)),
@@ -221,11 +267,21 @@ public enum BackupArchive {
         do { try context.setPassword(password) } catch { throw Failure.wrongPassword }
         guard let decrypted = ArchiveByteStream.decryptionStream(readingFrom: input, encryptionContext: context) else { throw Failure.wrongPassword }
         defer { try? decrypted.close() }
+        // Each entry is checked before it's written (M-4): `inspect` comes after, and by then a link would be there.
+        let check = ExtractionCheck()
+        let filter: ArchiveHeader.EntryFilter = { message, path, data in
+            guard message == .extractBegin, case .header(let header)? = data else { return .ok }
+            return check.admit(header, path: path) ? .ok : .cancel
+        }
         guard let decoder = ArchiveStream.decodeStream(readingFrom: decrypted),
-              let extractor = ArchiveStream.extractStream(extractingTo: FilePath(folder.path), flags: [.ignoreOperationNotPermitted])
+              let extractor = ArchiveStream.extractStream(extractingTo: FilePath(folder.path), selectUsing: filter, flags: [.ignoreOperationNotPermitted])
         else { throw Failure.wrongPassword }
         defer { try? decoder.close(); try? extractor.close() }
-        do { _ = try ArchiveStream.process(readingFrom: decoder, writingTo: extractor) } catch { throw Failure.wrongPassword }
+        do { _ = try ArchiveStream.process(readingFrom: decoder, writingTo: extractor) } catch {
+            if let refused = check.refused { throw Failure.invalid(refused) }
+            throw Failure.wrongPassword
+        }
+        if let refused = check.refused { throw Failure.invalid(refused) }
     }
     public static func inspect(_ archive: URL) throws -> Manifest {
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: archive.appending(path: "manifest.json")))

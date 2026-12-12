@@ -43,8 +43,10 @@ Where: `packages/extensions/src/sandbox.ts` (the profile), `paths.ts` (what's hi
 `packages/engine/src/project-commands.ts` (project scripts the engine runs), `packages/engine/src/git.ts`,
 `apps/mac/Sources/PiopioKit/ProcessSandbox.swift` and `SecretsHelper.swift`.
 
-Not covered: the network on `localhost` (dev servers and tests need it), ssh-agent, other caches that hold code the
-user builds later (Cargo's sources, Go's build cache), the user's own git commands (they run in their terminal).
+Not covered: the network on `localhost` (dev servers and tests need it; in a filtered project the ports of the usual
+local proxies and code-running servers are refused, `LOCAL_REFUSED_PORTS`, but not every port), ssh-agent in an open
+project (git over SSH needs it; a filtered project's commands can't reach it), other caches that hold code the user
+builds later (Cargo's sources, Go's build cache), the user's own git commands (they run in their terminal).
 
 ### G2 · Text is never a control
 
@@ -72,7 +74,9 @@ Where: `packages/engine/src/project-trust.ts`, `projects.ts`, `handlers/mcp.ts`,
 
 - Coding agents (Claude Code, Codex, Antigravity) run their commands themselves, outside Piopio's sandbox and network
   filter, so they start only in a project whose network is open: one you trusted, or whose filter you turned off
-  (`codingAgentNetworkBlocking`). They don't load a project's own setup before it's trusted.
+  (`codingAgentNetworkBlocking`). They don't load a project's own setup before it's trusted: Claude Code is told to
+  leave it out, and Codex and Antigravity CLI, which can't be, don't start over it (`agentSetupBlocking`; the files are
+  pi-extensions `CODING_AGENT_SETUP`, which the sandbox also protects).
 
 ### G4 · An agent acts with the authority of whoever asked
 
