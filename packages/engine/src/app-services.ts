@@ -10,6 +10,17 @@ export type AppToolRequester = (params: ReverseParams<"app.tool">) => Promise<Re
 
 export class AppServices {
 	private tools: { requester: AppToolRequester; browser: boolean; visuals: boolean; computer: boolean; computerActs: boolean }[] = [];
+	private listeners = new Set<() => void>();
+
+	/** Called when a client starts or stops answering `app.tool` (what tools can be offered changes). */
+	onChange(listener: () => void): () => void {
+		this.listeners.add(listener);
+		return () => void this.listeners.delete(listener);
+	}
+
+	private changed(): void {
+		for (const l of this.listeners) l();
+	}
 
 	/**
 	 * A client that answers `app.tool` (and the browser's tools when it said `browser`, the check of visuals when it said
@@ -19,8 +30,10 @@ export class AppServices {
 	addToolServer(requester: AppToolRequester, options: { browser?: boolean; visuals?: boolean; computer?: boolean; computerActs?: boolean } = {}): () => void {
 		const entry = { requester, browser: options.browser ?? false, visuals: options.visuals ?? false, computer: options.computer ?? false, computerActs: options.computerActs ?? false };
 		this.tools.push(entry);
+		this.changed();
 		return () => {
 			this.tools = this.tools.filter((r) => r !== entry);
+			this.changed();
 		};
 	}
 

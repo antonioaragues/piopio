@@ -313,3 +313,18 @@ describe("agents use apps (docs/spec/23 U4)", () => {
 		expect(r).toMatchObject({ isError: true });
 	});
 });
+
+describe("the Mac app connecting (agents' tools follow it)", () => {
+	it("says when a client starts or stops serving app tools, and whether it runs computer use", () => {
+		const app = new AppServices();
+		let changes = 0;
+		app.onChange(() => changes++);
+		expect(app.computer).toBe(false);
+		const off = app.addToolServer(async () => ({ ok: true, output: "" }), { computer: true });
+		expect(changes).toBe(1);
+		expect(app.computer).toBe(true);
+		off();
+		expect(changes).toBe(2);
+		expect(app.computer).toBe(false);
+	});
+});

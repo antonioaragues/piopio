@@ -241,6 +241,8 @@ export class Engine {
 		this.sessions.agentHost = { files: new AgentFiles(options.agentsDir), memory: this.memory, app: this.app };
 		this.sessions.browserSites = this.browserSites;
 		this.sessions.computerUse = this.computerUse;
+		// What the Mac app serves decides some agents' tools (computer use): refresh them when it connects or leaves.
+		this.app.onChange(() => void this.sessions.reconfigureAgents());
 		if (options.agentAskTimeoutMs) this.sessions.agentAskTimeoutMs = options.agentAskTimeoutMs;
 		if (options.agentLearn) this.sessions.agentLearn = options.agentLearn;
 		// Agents on Telegram from this Mac (docs/spec/19 S4): polling, so no webhook or cloud.

@@ -1264,6 +1264,18 @@ export class Sessions {
 
 	// ── Agents (docs/spec/06-agents) ─────────────────────────────────────────
 
+	/**
+	 * Open agents take their tools again: the Mac app connected or left, so what it serves (computer use) changed.
+	 * Agents open when the engine starts, before the app connects (the first real computer use try, 2026-12-12).
+	 */
+	async reconfigureAgents(): Promise<void> {
+		for (const id of this.open.keys()) {
+			const entry = this.entries.get(id);
+			if (entry?.ref.kind !== "agent" || entry.cloud) continue;
+			await (await this.agent(entry.ref)).reconfigure().catch((error: unknown) => this.log(`Agents: couldn't refresh ${id}'s tools: ${(error as Error).message}`));
+		}
+	}
+
 	async agent(ref: ContainerRef): Promise<AgentRuntime> {
 		const cloud = this.entries.get(ref.id);
 		if (cloud?.cloud) throw new EngineError("INVALID", `${cloud.title} runs in your cloud, where this isn't available yet. Move it to this Mac for it.`);
