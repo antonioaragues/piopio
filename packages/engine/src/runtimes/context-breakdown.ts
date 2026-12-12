@@ -10,12 +10,15 @@ type Kind = Breakdown["groups"][number]["kind"];
 const kinds: Kind[] = ["instructions", "tools", "conversation", "toolUse", "attachments", "summaries"];
 
 // Match only complete, recognized prompt sections. Extensions can supply the rest as free text.
-const promptSections = /^(<(piopio|project_context|skills|mcp_servers)>\n[\s\S]*?\n<\/\2>)$/gm;
+// Since pi 1.9.0, connected MCP servers are listed in `codemode` (with the tools scripts can call), not `mcp_servers`.
+const promptSections = /^(<(piopio|project_context|skills|mcp_servers|codemode|model)>\n[\s\S]*?\n<\/\2>)$/gm;
 const promptLabels: Record<string, string> = {
 	piopio: "Piopio guidelines",
 	project_context: "Project instructions (AGENTS.md)",
 	skills: "Skill listings",
 	mcp_servers: "MCP server instructions",
+	codemode: "MCP servers and script tools",
+	model: "Model",
 };
 
 const textTokens = (text: string) => Math.ceil(text.length / 4);
@@ -40,7 +43,7 @@ function toolGroup(name: string): string {
 	return "Other tools";
 }
 
-function estimate(messages: Message[], base: Breakdown["groups"] = []): Breakdown["groups"] {
+export function estimate(messages: Message[], base: Breakdown["groups"] = []): Breakdown["groups"] {
 	const bins = new Map<Kind, Map<string, number>>(base.map((group) => [group.kind, new Map(group.parts.map((part) => [part.label, part.tokens]))]));
 	const add = (kind: Kind, label: string, tokens: number) => {
 		if (!tokens) return;

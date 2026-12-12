@@ -5,14 +5,14 @@
  * replace pi's preamble and documentation block, as pi's named sections (prompt-sections.ts, docs/spec/38 §8 R1).
  */
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import { modelLabel, TOOL_ACTIVITY } from "./build-prompt.js";
+import { TOOL_ACTIVITY } from "./build-prompt.js";
 import { piopioBase, promptSection, type PromptEvent } from "./prompt-sections.js";
 import { webSection } from "./web.js";
 import { WRITING } from "./writing.js";
 
-export function chatPreamble(model?: string): string {
-	const powered = model ? `, powered by ${/\bmodel$/i.test(model) ? model : `the ${model} model`}` : "";
-	return `You are the assistant in Piopio, a Mac app${powered}. This is a conversation without a project: you have none of the user's files to work on and no commands to run, only the tools below.`;
+/** The model is named by pi's own `<model>` section, as in Build (build-prompt.ts). */
+export function chatPreamble(): string {
+	return `You are the assistant in Piopio, a Mac app. This is a conversation without a project: you have none of the user's files to work on and no commands to run, only the tools below.`;
 }
 
 /** Making files in a chat (as Claude.ai's file creation): write them in the chat's own folder, then hand them over. */
@@ -29,9 +29,9 @@ ${WRITING}`;
 
 export function chatPromptExtension(web: () => boolean): ExtensionFactory {
 	return (pi) => {
-		pi.on("before_agent_start", (event, ctx) => {
+		pi.on("before_agent_start", (event) => {
 			const e = event as unknown as PromptEvent;
-			piopioBase(e, chatPreamble(modelLabel(ctx.model?.name ?? ctx.model?.id)), CHAT_GUIDELINES);
+			piopioBase(e, chatPreamble(), CHAT_GUIDELINES);
 			promptSection(e, "web", web() ? webSection() : undefined);
 			return undefined;
 		});

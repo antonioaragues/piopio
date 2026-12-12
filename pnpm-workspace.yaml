@@ -10,6 +10,16 @@ allowBuilds:
   esbuild: true
   workerd: true
 
+# agents 0.36.0 (packages/cloud's PiHarness) declares pi ~1.9.0; pi 1.10.0 adds to pi-durable (pending namespaces,
+# pi.tool 5) without changing what the harness calls. Drop this once an agents release declares ~1.10.
+peerDependencyRules:
+  allowedVersions:
+    "agents>@earendil-works/chord": "1.10.0"
+    "agents>@earendil-works/pi-ai": "1.10.0"
+    "agents>@earendil-works/pi-durable": "1.10.0"
+    "agents>@earendil-works/pi-schema": "1.10.0"
+    "agents>@earendil-works/pi-telemetry": "1.10.0"
+
 # Fixed releases of transitive dependencies, until the packages that bring them in (pi-ai's @google/genai and the MCP
 # SDK, pi-coding-agent, node-html-parser) update. Each override lifts only the affected versions, and stays in the
 # same major, except css-what: css-select 5 uses only parse, SelectorType and AttributeAction, unchanged in 8, which
@@ -25,3 +35,15 @@ overrides:
   "css-what@<8.1.0": ^8.1.0
   # Development only: miniflare (packages/cloud's local Workers runtime) pins undici exactly.
   "miniflare>undici": ^7.30.5
+
+minimumReleaseAgeExclude:
+  - '@earendil-works/chord@1.10.0'
+  - '@earendil-works/pi-agent-core@1.10.0'
+  - '@earendil-works/pi-ai@1.10.0'
+  - '@earendil-works/pi-codemode@1.10.0'
+  - '@earendil-works/pi-coding-agent@1.10.0'
+  - '@earendil-works/pi-durable@1.10.0'
+  - '@earendil-works/pi-mcp@1.10.0'
+  - '@earendil-works/pi-schema@1.10.0'
+  - '@earendil-works/pi-telemetry@1.10.0'
+  - '@earendil-works/pi-tui@1.10.0'

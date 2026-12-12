@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildPromptExtension, modelLabel, PI_PREAMBLE, PIOPIO_GUIDELINES } from "../src/tools/build-prompt.js";
+import { buildPromptExtension, PI_PREAMBLE, PIOPIO_GUIDELINES } from "../src/tools/build-prompt.js";
 import { chatPromptExtension } from "../src/tools/chat-prompt.js";
 import { promptToolsExtension, type PromptOptions } from "../src/tools/prompt-sections.js";
 
@@ -15,17 +15,17 @@ async function pi(): Promise<PiPrompt> {
 	return (await import(new URL("./core/system-prompt.js", entry).href)) as PiPrompt;
 }
 
-const INPUT = { cwd: "/p", selectedTools: ["read", "bash", "edit", "write"], toolSnippets: { read: "Read files" }, toolGuidelines: { edit: ["Read a file before editing it"] }, contextFiles: [{ path: "/p/AGENTS.md", content: "Use tabs." }] };
+const INPUT = { cwd: "/p", model: { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek: DeepSeek V4.1 Flash", provider: "openrouter" }, selectedTools: ["read", "bash", "edit", "write"], toolSnippets: { read: "Read files" }, toolGuidelines: { edit: ["Read a file before editing it"] }, contextFiles: [{ path: "/p/AGENTS.md", content: "Use tabs." }] };
 type Handler = (event: object, ctx: object) => unknown;
 
 /** Runs extensions' before_agent_start handlers in order on pi's options, as pi does, then renders with pi. */
-async function render(factories: ((p: never) => void)[], model = "Anthropic: Claude Haiku 5.5"): Promise<{ prompt: string; options: PromptOptions; returned: unknown[] }> {
+async function render(factories: ((p: never) => void)[]): Promise<{ prompt: string; options: PromptOptions; returned: unknown[] }> {
 	const p = await pi();
 	const options = p.normalizeBuildSystemPromptOptions(INPUT);
 	const handlers: Handler[] = [];
 	for (const f of factories) f({ on: (name: string, fn: Handler) => void (name === "before_agent_start" && handlers.push(fn)) } as never);
 	const returned: unknown[] = [];
-	for (const h of handlers) returned.push(await h({ systemPrompt: p.buildSystemPrompt(options), systemPromptOptions: options }, { model: { name: model, id: "x" } }));
+	for (const h of handlers) returned.push(await h({ systemPrompt: p.buildSystemPrompt(options), systemPromptOptions: options }, {}));
 	return { prompt: p.buildSystemPrompt(options), options, returned };
 }
 
@@ -35,10 +35,10 @@ test("Build's prompt: Piopio's preamble and guidelines replace pi's, and pi's to
 	// If pi changes its wording, this fails here instead of silently leaving pi's preamble and docs in every turn.
 	expect(plain.startsWith(PI_PREAMBLE)).toBe(true);
 	expect(plain).toContain("\n\n<docs>\n");
-	const { prompt, returned } = await render([buildPromptExtension(), promptToolsExtension()], "DeepSeek: DeepSeek V4.1 Flash");
+	const { prompt, returned } = await render([buildPromptExtension(), promptToolsExtension()]);
 	// Nothing is forced: pi's own sections carry it all, so pi sends only what changes (docs/spec/38 §8 R1).
 	expect(returned.every((r) => r === undefined)).toBe(true);
-	expect(prompt.startsWith("You are the agent in Piopio, a Mac app, powered by the DeepSeek V4.1 Flash model.")).toBe(true);
+	expect(prompt.startsWith("You are the agent in Piopio, a Mac app. You work in the user's folder")).toBe(true);
 	expect(prompt).not.toContain("running inside pi");
 	expect(prompt).not.toContain("<docs>");
 	expect(prompt).toContain("<tools>\n- read: Read files");
@@ -60,7 +60,7 @@ test("the tools list and rules Piopio keeps are pi's own, byte for byte", async 
 test("a chat's prompt: its preamble, its guidelines and the web, as sections", async () => {
 	const { prompt, returned } = await render([chatPromptExtension(() => true), promptToolsExtension()]);
 	expect(returned.every((r) => r === undefined)).toBe(true);
-	expect(prompt.startsWith("You are the assistant in Piopio, a Mac app, powered by the Claude Haiku 5.5 model.")).toBe(true);
+	expect(prompt.startsWith("You are the assistant in Piopio, a Mac app. This is a conversation")).toBe(true);
 	expect(prompt).toContain("<web>\n");
 	expect((await render([chatPromptExtension(() => false), promptToolsExtension()])).prompt).not.toContain("<web>");
 });
@@ -73,13 +73,10 @@ test("the guidelines carry the rules from real runs: stop when done, one push, n
 	expect(PIOPIO_GUIDELINES.length).toBeLessThan(3_200);
 });
 
-test("the extension names the session's model as the app does", async () => {
-	expect(modelLabel("DeepSeek: DeepSeek V4.1 Flash")).toBe("DeepSeek V4.1 Flash");
-	expect(modelLabel("Claude Haiku 5.5")).toBe("Claude Haiku 5.5");
-	expect(modelLabel(undefined)).toBeUndefined();
-	expect((await render([buildPromptExtension(), promptToolsExtension()])).prompt.startsWith("You are the agent in Piopio, a Mac app, powered by the Claude Haiku 5.5 model.")).toBe(true);
-});
-
-test("a model whose name already ends in 'model' isn't 'the … model model'", async () => {
-	expect((await render([buildPromptExtension(), promptToolsExtension()], "Faux Model")).prompt.startsWith("You are the agent in Piopio, a Mac app, powered by Faux Model.")).toBe(true);
+test("the model is named once, by pi's own <model> section (pi 1.9.1), in Build and in a chat", async () => {
+	for (const extension of [buildPromptExtension(), chatPromptExtension(() => false)]) {
+		const { prompt } = await render([extension, promptToolsExtension()]);
+		expect(prompt).toContain("<model>\nYou are powered by the model DeepSeek: DeepSeek V4.1 Flash (id: deepseek/deepseek-v4.1-flash, provider: openrouter).\n</model>");
+		expect(prompt.match(/DeepSeek V4\.1 Flash/g)).toHaveLength(1);
+	}
 });
