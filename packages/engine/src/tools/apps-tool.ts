@@ -57,6 +57,8 @@ export function codingAppsExtension(apps: Apps, where: () => MakeContext, confir
 				description: DESCRIPTION,
 				promptSnippet: `${MAKE_APP}: make an app that reads its data from files, the calendar, Piopio's own numbers (spending, activity, budgets, automations, agents) or connected apps' read tools, and stays current`,
 				parameters: PARAMETERS,
+				// Few turns make an app: its long description waits for tool_search (tools/deferred.ts).
+				exposure: "deferred",
 				async execute(callId, params, signal) {
 					const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], details: {}, ...(isError ? { isError: true } : {}) }) as never;
 					let plan;

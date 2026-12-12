@@ -6,6 +6,10 @@ interim one removed. W2 built 2026-11-15 (§15). W3 (agents) built 2026-11-23 (�
 is for websites, computer use is for Mac apps. §8 here holds the plumbing both share. Covers roadmap items B10 (web
 preview) and part of D10.
 
+**2026-12-12, tokens (Build and chats; agents unchanged):** only `browser_open` is declared up front, with a few-line
+browser section. The other browser tools are pi `deferred` tools: the first `browser_open` in a conversation loads them
+and returns the full browser rules with its result; from the next turn the section is the full one again.
+
 ## 1. The experience
 
 Piopio has a browser of its own. You can see it and use it, and so can the model.

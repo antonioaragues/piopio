@@ -54,7 +54,6 @@ export interface ChildrenHost {
 	/** A custom subagent's `model` as a model on this Mac, the conversation's provider first; undefined when none matches. */
 	modelNamed(text: string, near?: ModelRef): Promise<ModelRef | undefined>;
 	projectNamed(name: string): { id: string; path: string } | undefined;
-	projectNames(): string[];
 	/** `child` goes on from a copy of `parent`'s active branch, cut before the answer that made `beforeCall` (docs/spec/24 §4). */
 	copyHistory(parent: CatalogEntry, child: CatalogEntry, beforeCall?: string): Promise<void>;
 }
@@ -260,7 +259,8 @@ export class Children {
 		handoff: { before?: string; startAt?: string } = {},
 	): Promise<CatalogEntry> {
 		const parent = this.host.entry(parentRef);
-		if ((parent.ref.kind !== "build" && parent.ref.kind !== "thread") || parent.parent || parent.helper) throw new EngineError("INVALID", "Only your own conversations start side conversations.");
+		// Build sessions only (2026-12-12): chats have none.
+		if (parent.ref.kind !== "build" || parent.parent || parent.helper) throw new EngineError("INVALID", "Only your own Build sessions start side conversations.");
 		const brief = input.brief.trim();
 		if (!brief) throw new EngineError("INVALID", "Say what the side conversation should do.");
 		const first = brief.split("\n")[0]!.replace(/\s+/g, " ");
@@ -268,16 +268,16 @@ export class Children {
 		// In another of your projects when it's plainly about it (SCQ5, 26 CL11): that project's folder and permissions.
 		const elsewhere = input.project?.trim() ? this.host.projectNamed(input.project.trim()) : undefined;
 		if (input.project?.trim() && !elsewhere) throw new EngineError("NOT_FOUND", `No project called “${input.project.trim()}”.`);
-		const folder = elsewhere ? elsewhere.path : parent.ref.kind === "build" ? (parent.projectPath ?? parent.cwd!) : undefined;
-		const mode = elsewhere ? this.host.modeAt(elsewhere.path, this.host.defaultMode(elsewhere.path)) : folder ? this.host.modeAt(folder, parent.approvalMode ?? this.host.defaultMode(folder)) : parent.approvalMode;
+		const folder = elsewhere ? elsewhere.path : (parent.projectPath ?? parent.cwd!);
+		const mode = elsewhere ? this.host.modeAt(elsewhere.path, this.host.defaultMode(elsewhere.path)) : this.host.modeAt(folder, parent.approvalMode ?? this.host.defaultMode(folder));
 		let workOn: WorkOn | undefined;
 		const slug = title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "side";
 		const branch = `side/${slug}-${randomUUID().slice(0, 4)}`;
 		// Its branch merges where the parent's would: the parent's base, though it starts at the parent's work in progress.
 		if (handoff.startAt && parent.worktree) workOn = { kind: "worktree", branch, base: parent.worktree.base };
-		else if (folder && input.workOn !== "here" && mode !== "read_only" && (await gitStatus(folder)).repo) workOn = { kind: "worktree", branch };
+		else if (input.workOn !== "here" && mode !== "read_only" && (await gitStatus(folder)).repo) workOn = { kind: "worktree", branch };
 		const running = this.sidesOf(parent.ref.id).filter((s) => s.side!.state === "working").length;
-		const ref = await this.host.create({ kind: elsewhere ? "build" : parent.ref.kind, ...(folder ? { cwd: folder } : {}), ...(parent.model ? { model: parent.model } : {}), ...(parent.thinking ? { thinking: parent.thinking } : {}), ...(mode ? { approvalMode: mode } : {}), ...(parent.profile && !elsewhere ? { profile: parent.profile } : {}), title, ...(workOn ? { workOn } : {}), ...(handoff.startAt && workOn ? { startAt: handoff.startAt } : {}) });
+		const ref = await this.host.create({ kind: "build", cwd: folder, ...(parent.model ? { model: parent.model } : {}), ...(parent.thinking ? { thinking: parent.thinking } : {}), ...(mode ? { approvalMode: mode } : {}), ...(parent.profile && !elsewhere ? { profile: parent.profile } : {}), title, ...(workOn ? { workOn } : {}), ...(handoff.startAt && workOn ? { startAt: handoff.startAt } : {}) });
 		const child = this.host.entry(ref);
 		child.side = { parent: { id: parent.ref.id, title: parent.title }, how, state: running >= SIDE_MAX ? "queued" : "working", ...(from ? { from } : {}) };
 		child.sideBy = "parent";
@@ -583,7 +583,6 @@ export class Children {
 	sideBridge(entry: CatalogEntry): SideBridge {
 		return {
 			settings: () => this.sideSettings(),
-			projects: () => (entry.ref.kind === "thread" ? (this.host.projectNames() ?? []) : []),
 			list: () => [
 				...this.sidesOf(entry.ref.id).map((s) => this.sideLine(s)),
 				...(entry.sideProposals ?? []).filter((p) => Date.parse(p.expiresAt) > Date.now()).map((p) => ({ id: p.id, title: p.title, state: "proposed" })),

@@ -53,6 +53,8 @@ export function imagesExtension(bridge: ImagesBridge): ExtensionFactory {
 				description: DESCRIPTION,
 				promptSnippet: `${MAKE_IMAGE}: make a picture, or change one`,
 				parameters: PARAMETERS,
+				// Few turns make a picture: it waits for tool_search (tools/deferred.ts).
+				exposure: "deferred",
 				async execute(_callId, params, signal) {
 					const count = Math.min(params.count ?? 1, MAX_PER_CALL);
 					if (made + count > MAX_PER_TURN) return { content: [{ type: "text", text: `That's over ${MAX_PER_TURN} images in one turn. Show the user what you made and ask before making more.` }], details: {}, isError: true } as never;

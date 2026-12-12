@@ -52,6 +52,7 @@ import { ContextBreakdown } from "./context-breakdown.js";
 import { recorder } from "./recorder.js";
 import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
 import { promptSection, promptToolsExtension, type PromptEvent } from "../tools/prompt-sections.js";
+import { deferredToolsExtension } from "../tools/deferred.js";
 import { projectCommandLine } from "../project-commands.js";
 import { piTrust } from "../project-trust.js";
 
@@ -406,6 +407,8 @@ export class BuildRuntime implements Runtime {
 					: []),
 				subagentsExtension(o.runTask ? { run: o.runTask, ...(o.tasks ?? {}), ...(o.externalAgents?.length ? { agents: o.externalAgents } : {}), ...(o.namedAgents ? { named: o.namedAgents } : {}) } : undefined),
 				notifyExtension(notifyBridge(o, broker, () => runtime)),
+				// After every extension with a deferred tool: tool_search on, and the list of what waits for it.
+				deferredToolsExtension(),
 				// Last: pi's tools list and rules for Piopio's preamble, from the tools the others turned on.
 				promptToolsExtension(),
 			],
@@ -1448,11 +1451,13 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		...(o.history && !o.history.off() ? [historySdkExtension(o.history)] : []),
 		// /learn (docs/spec/14 M5): in a chat, facts about you and skills.
 		...(o.learn ? [learnSdkExtension(o.learn)] : []),
-		...(o.side ? [sideExtension(o.side)] : []),
+		// No side conversations in a chat (2026-12-12): a coding pattern, and its rules cost every request.
 		...(o.automations ? [automationsExtension(o.automations)] : []),
 		// /goal: it keeps going on its own until the goal is met (docs/spec/32 CM4), bounded as in Build.
 		goalExtension(),
 		...(o.chat!.extensions ?? []),
+		// After every extension with a deferred tool: tool_search on, and the list of what waits for it.
+		deferredToolsExtension(),
 		// Last: pi's tools list and rules for the chat's preamble, from the tools the others turned on.
 		promptToolsExtension(),
 	];

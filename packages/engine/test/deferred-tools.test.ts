@@ -1,0 +1,156 @@
+/**
+ * Tools that wait for tool_search (performance plan 2026-12, tools/deferred.ts): what Build and chats declare in their
+ * first request, how a deferred tool loads, and a budget for what every request carries before the conversation.
+ */
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fauxAssistantMessage, fauxToolCall, resolveTranscript, toToolDeclaration, type FauxResponseStep, type Tool } from "@earendil-works/pi-ai";
+import { afterEach, expect, test } from "vitest";
+import { enginePaths } from "../src/paths.js";
+import { Engine } from "../src/server.js";
+import { DEFERRED_TOOLS, firstSentence } from "../src/tools/deferred.js";
+import { TestClient } from "./client.js";
+
+/** One model request: its sections, and its declared tools with their declarations' size. */
+type Request = { sections: Record<string, string>; tools: Map<string, number> };
+type Ctx = { engine: Engine; client: TestClient; requests: Map<string, Request[]> };
+const open: Ctx[] = [];
+
+afterEach(async () => {
+	for (const ctx of open.splice(0)) {
+		ctx.client.close();
+		await ctx.engine.stop();
+	}
+});
+
+const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? content.map((c: { text?: string }) => c.text ?? "").join("") : "");
+
+/** Requests are kept under the `TEST:<name>` in a user message; `CALL <tool> <json>` as the last message calls it. */
+function reply(requests: Map<string, Request[]>): FauxResponseStep {
+	return (context) => {
+		const resolved = resolveTranscript(context, false);
+		const messages = resolved.messages as { role: string; content?: unknown; sections?: Record<string, string | null>; toolsAdded?: unknown[] }[];
+		const marker = messages.map((m) => (m.role === "user" ? /TEST:(\w+)/.exec(textOf(m.content))?.[1] : undefined)).find(Boolean);
+		const system = messages.filter((m) => m.role === "system");
+		if (marker && system.some((m) => (m.toolsAdded?.length ?? 0) > 3)) {
+			const sections: Record<string, string> = {};
+			for (const m of system) for (const [name, text] of Object.entries(m.sections ?? {})) text === null ? delete sections[name] : (sections[name] = text);
+			const tools = new Map<string, number>();
+			for (const m of system) for (const t of (m.toolsAdded ?? []) as Tool[]) tools.set(t.name, JSON.stringify(toToolDeclaration(t)).length);
+			requests.set(marker, [...(requests.get(marker) ?? []), { sections, tools }]);
+		}
+		const last = messages.at(-1);
+		const call = last?.role === "user" ? /^CALL (\w+) (\{.*\})$/m.exec(textOf(last.content)) : undefined;
+		if (call) return fauxAssistantMessage([fauxToolCall(call[1]!, JSON.parse(call[2]!))], { stopReason: "toolUse" });
+		return fauxAssistantMessage("Done.");
+	};
+}
+
+async function start(): Promise<Ctx> {
+	const home = mkdtempSync(join(tmpdir(), "piopio-deferred-"));
+	const paths = enginePaths(home);
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, log: () => {} });
+	await engine.listen();
+	const client = await TestClient.connect(paths.socket);
+	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0" });
+	const requests = new Map<string, Request[]>();
+	engine.hub.faux!.setResponses(Array.from({ length: 200 }, () => reply(requests)));
+	const ctx = { engine, client, requests };
+	open.push(ctx);
+	return ctx;
+}
+
+async function turn(a: Ctx, ref: unknown, text: string): Promise<void> {
+	const users = async () => ((await a.client.call("sessions.open", { ref })) as { items: { kind: string }[] }).items.filter((i) => i.kind === "user").length;
+	const before = await users();
+	await a.client.call("sessions.submit", { ref, input: { text } });
+	for (let i = 0; i < 300; i++) {
+		const s = (await a.client.call("sessions.open", { ref })) as { state: { status: string }; items: { kind: string }[] };
+		if (s.state.status === "idle" && (await users()) > before && s.items.at(-1)?.kind === "assistant") return;
+		await new Promise((r) => setTimeout(r, 30));
+	}
+	throw new Error(`no answer to ${text}`);
+}
+
+const build = async (a: Ctx) => {
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-deferred-build-")));
+	return ((await a.client.call("sessions.create", { kind: "build", cwd: folder })) as { ref: unknown }).ref;
+};
+const chat = async (a: Ctx) => ((await a.client.call("sessions.create", { kind: "thread", model: { provider: "faux", id: "faux-1" } })) as { ref: unknown }).ref;
+
+const BROWSER_REST = ["browser_read", "browser_map", "browser_find", "browser_screenshot", "browser_click", "browser_type"];
+/** Characters a request carries before the conversation: its sections and its tools' declarations (about 4 a token). */
+const carried = (r: Request) => Object.values(r.sections).join("").length + [...r.tools.values()].reduce((s, n) => s + n, 0);
+
+test.each(["build", "chat"] as const)("%s: the rarely used tools wait for tool_search, which is on, and are named in a short list", async (kind) => {
+	const a = await start();
+	const ref = kind === "build" ? await build(a) : await chat(a);
+	await turn(a, ref, "TEST:first Hello");
+	const first = a.requests.get("first")![0]!;
+	expect(first.tools.has("tool_search")).toBe(true);
+	for (const name of [...DEFERRED_TOOLS, ...BROWSER_REST]) expect(first.tools.has(name), name).toBe(false);
+	expect(first.tools.has("automate")).toBe(true);
+	expect(first.tools.has("browser_open")).toBe(true);
+	const list = first.sections["more-tools"] ?? "";
+	for (const name of DEFERRED_TOOLS) expect(list).toContain(`- ${name}: `);
+	expect(first.sections.browser).toContain("Opening one loads the other browser tools");
+});
+
+test("a chat has no side conversations; Build keeps them", async () => {
+	const a = await start();
+	await turn(a, await chat(a), "TEST:chat Hello");
+	await turn(a, await build(a), "TEST:build Hello");
+	const side = (r: Request) => [...r.tools.keys()].filter((n) => n.startsWith("side_"));
+	expect(side(a.requests.get("chat")![0]!)).toEqual([]);
+	expect(a.requests.get("chat")![0]!.sections["side-conversations"]).toBeUndefined();
+	expect(side(a.requests.get("build")![0]!)).toContain("side_start");
+	await expect(a.client.call("sessions.side.start", { ref: await chat(a), brief: "Something else" })).rejects.toThrow(/Build sessions/);
+});
+
+test("tool_search loads a deferred tool for the next request, and it stays", async () => {
+	const a = await start();
+	const ref = await chat(a);
+	await turn(a, ref, "TEST:search Hello");
+	await turn(a, ref, `CALL tool_search {"query":"make_app"}`);
+	await turn(a, ref, "Thanks");
+	const requests = a.requests.get("search")!;
+	expect(requests[0]!.tools.has("make_app")).toBe(false);
+	expect(requests.at(-1)!.tools.has("make_app")).toBe(true);
+	// The list doesn't change when one loads: the cached prefix stays.
+	expect(requests.at(-1)!.sections["more-tools"]).toBe(requests[0]!.sections["more-tools"]);
+});
+
+test("the first browser_open brings the other browser tools and how to use them", async () => {
+	const a = await start();
+	const ref = await build(a);
+	await turn(a, ref, "TEST:browser Hello");
+	await turn(a, ref, `CALL browser_open {"url":"https://example.com"}`);
+	await turn(a, ref, "Thanks");
+	const requests = a.requests.get("browser")!;
+	for (const name of BROWSER_REST) expect(requests.at(-1)!.tools.has(name), name).toBe(true);
+	expect(requests.at(-1)!.sections.browser).toContain("Act by ref");
+	const items = ((await a.client.call("sessions.open", { ref })) as { items: { kind: string; tool?: string; output?: string }[] }).items;
+	expect(items.find((i) => i.tool === "browser_open")?.output).toContain("The other browser tools are loaded now");
+});
+
+/**
+ * What every request carries before the conversation, on a fresh install (no connectors, agents or MCP servers). On
+ * 2026-12-12 it went from about 58k characters to 42k in Build, and from 49k to 25k in a chat, once the rarely used
+ * tools waited and chats lost side conversations. A new tool or section that pushes past this belongs behind
+ * tool_search (tools/deferred.ts), or the budget changes on purpose.
+ */
+test.each([
+	["build", 44_000],
+	["chat", 27_000],
+] as const)("%s: the fixed part of a request stays under its budget", async (kind, budget) => {
+	const a = await start();
+	await turn(a, kind === "build" ? await build(a) : await chat(a), "TEST:budget Hello");
+	expect(carried(a.requests.get("budget")![0]!)).toBeLessThan(budget);
+});
+
+test("the list's line for a tool is its description's first sentence", () => {
+	expect(firstSentence("Make a picture: an icon, or a change. It costs money.\n- prompt: …")).toBe("Make a picture: an icon, or a change.");
+	expect(firstSentence("Remove an automation, by id.")).toBe("Remove an automation, by id.");
+	expect(firstSentence("No full stop")).toBe("No full stop");
+});

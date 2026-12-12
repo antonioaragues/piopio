@@ -1221,6 +1221,9 @@ describe("MCP, project trust and files (milestone 2.6)", () => {
 		const thread = async () => {
 			const { ref } = await a.client.call("sessions.create", { kind: "thread" });
 			await a.client.call("sessions.subscribe", { ref });
+			// browser_click waits for tool_search until a page is opened (tools/deferred.ts): loaded first, as a model would.
+			await a.client.call("sessions.submit", { ref, input: { text: 'call: tool_search | {"query":"browser_click"}' } });
+			await finishedTools(a, ref, 1);
 			return ref;
 		};
 
@@ -1232,9 +1235,9 @@ describe("MCP, project trust and files (milestone 2.6)", () => {
 		expect(first).toMatchObject({ title: "Let Piopio click and type on example.com", always: "Always allow example.com" });
 		expect(done).toEqual([]);
 		await a.client.call("sessions.decide", { ref: one, approvalId: first.approvalId, approve: true });
-		expect((await finishedTools(a, one, 1))[0]).toMatchObject({ tool: "browser_click", status: "done", output: "Clicked e3." });
+		expect((await finishedTools(a, one, 2))[1]).toMatchObject({ tool: "browser_click", status: "done", output: "Clicked e3." });
 		await a.client.call("sessions.submit", { ref: one, input: { text: click } });
-		expect((await finishedTools(a, one, 2))[1]).toMatchObject({ status: "done" });
+		expect((await finishedTools(a, one, 3))[2]).toMatchObject({ status: "done" });
 		expect(approvals().filter((x) => x.status === "pending")).toEqual([]);
 
 		// Another conversation asks again; Deny tells the model not to try another way.
@@ -1242,20 +1245,20 @@ describe("MCP, project trust and files (milestone 2.6)", () => {
 		await a.client.call("sessions.submit", { ref: two, input: { text: click } });
 		await until(() => approvals().filter((x) => x.status === "pending").length === 1);
 		await a.client.call("sessions.decide", { ref: two, approvalId: approvals().find((x) => x.status === "pending")!.approvalId, approve: false });
-		expect((await finishedTools(a, two, 1))[0]).toMatchObject({ status: "error", output: expect.stringContaining("didn't let Piopio act on example.com") });
+		expect((await finishedTools(a, two, 2))[1]).toMatchObject({ status: "error", output: expect.stringContaining("didn't let Piopio act on example.com") });
 
 		// "Don't ask again" keeps the site for every conversation, and Settings lists it.
 		await a.client.call("sessions.submit", { ref: two, input: { text: click } });
 		await until(() => approvals().filter((x) => x.status === "pending").length === 1);
 		await a.client.call("sessions.decide", { ref: two, approvalId: approvals().find((x) => x.status === "pending")!.approvalId, approve: true, always: true });
-		expect((await finishedTools(a, two, 2))[1]).toMatchObject({ status: "done" });
+		expect((await finishedTools(a, two, 3))[2]).toMatchObject({ status: "done" });
 		expect((await a.client.call("browser.sites", {})).sites).toEqual([{ site: "example.com", level: "allowed" }]);
 
 		// A blocked site is refused without asking; reading tools never send sites.
 		site = "bank.example";
 		await a.client.call("browser.setSite", { site: "bank.example", level: "blocked" });
 		await a.client.call("sessions.submit", { ref: two, input: { text: click } });
-		expect((await finishedTools(a, two, 3))[2]).toMatchObject({ status: "error", output: expect.stringContaining("blocked in Settings") });
+		expect((await finishedTools(a, two, 4))[3]).toMatchObject({ status: "error", output: expect.stringContaining("blocked in Settings") });
 		expect(approvals().filter((x) => x.status === "pending")).toEqual([]);
 		await a.client.call("browser.setSite", { site: "example.com", level: "ask" });
 		expect((await a.client.call("browser.sites", {})).sites).toEqual([{ site: "bank.example", level: "blocked" }]);
@@ -3504,7 +3507,8 @@ test("make_app in a chat (docs/spec/35 §14): asks first, writes the app beside 
 	await a.client.call("sessions.subscribe", { ref });
 	const approvals = () => a.client.events.flatMap((n) => n.events).filter((e) => (e.type === "item.added" || e.type === "item.updated") && e.item.kind === "approval").map((e) => (e as { item: { approvalId: string; status: string; title: string } }).item);
 	const app = { title: "Spending", html: "<div id=n></div><script>piopio.onData((d) => { n.textContent = d.expenses.length; })</script>", sources: { expenses: { file: "expenses.csv", columns: ["category", "amount"] } } };
-	const script = ["write: expenses.csv | category,amount\\nFood,12\\nRent,800\\n", `call: make_app | ${JSON.stringify(app)}`].join("\n");
+	// make_app waits for tool_search (tools/deferred.ts): loaded first, as a model would.
+	const script = ["write: expenses.csv | category,amount\\nFood,12\\nRent,800\\n", 'call: tool_search | {"query":"make_app"}', `call: make_app | ${JSON.stringify(app)}`].join("\n");
 	await a.client.call("sessions.submit", { ref, input: { text: script } });
 	for (let i = 0; i < 100 && !approvals().some((x) => x.status === "pending"); i++) await new Promise((r) => setTimeout(r, 50));
 	const pending = approvals().find((x) => x.status === "pending")!;

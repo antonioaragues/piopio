@@ -457,7 +457,6 @@ export class Engine {
 			const p = this.projects.list().find((x) => x.missing !== true && (x.id === name || x.name.toLowerCase() === name.toLowerCase()));
 			return p ? { id: p.id, path: p.path } : undefined;
 		};
-		this.sessions.projectNames = () => this.projects.list().filter((x) => x.missing !== true).map((x) => x.name);
 		// Webhook automations: `/hooks/a/<id>/…`, or an address one had before (an agent's trigger, a project's routine).
 		this.hooks = new Hooks(join(options.paths.home, "hooks.key"), (first, second, body, delivery) => this.automations.fireHook(first, second, body, delivery), this.log);
 		this.sessions.hookUrl = (agent, trigger) => this.hooks.url(agent, trigger);

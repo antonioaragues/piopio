@@ -594,9 +594,9 @@ struct Composer: View {
         let message = text
         guard !(leading?.rest ?? message).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if !steer, answerTray() { return }
-        // `/side <what>` (docs/spec/24 §6): a side conversation with your words as its brief; this one goes on.
+        // `/side <what>` (docs/spec/24 §6): a side conversation with your words as its brief; this one goes on. Build only.
         let trimmedMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedMessage.hasPrefix("/side ") {
+        if isBuild, trimmedMessage.hasPrefix("/side ") {
             let brief = String(trimmedMessage.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !brief.isEmpty else { return }
             text = ""
@@ -878,7 +878,7 @@ struct BuiltInCommand: Hashable {
 
     static let all = [
         BuiltInCommand(name: "goal", summary: "Keep working until a goal is met", icon: "scope", keywords: ["done", "until", "finish"], hint: "What done looks like…", engine: true),
-        BuiltInCommand(name: "side", summary: "A side conversation for something else; this one goes on", icon: "bubble.left.and.text.bubble.right", keywords: ["btw", "aside", "meanwhile"], hint: "What the side conversation is about…"),
+        BuiltInCommand(name: "side", summary: "A side conversation for something else; this one goes on", icon: "bubble.left.and.text.bubble.right", keywords: ["btw", "aside", "meanwhile"], buildOnly: true, hint: "What the side conversation is about…"),
         BuiltInCommand(name: "automation", summary: "Make an automation: work that starts on its own, once or on a schedule", icon: "clock", keywords: ["schedule", "timer", "remind", "every", "later", "cron"], hint: "What, and when or how often…", engine: true),
         BuiltInCommand(name: "learn", summary: "Keep what this conversation taught: a rule for this project, or something about you", icon: "sparkles", keywords: ["remember", "rule", "agents.md", "about me", "skill"], hint: "What to keep, or nothing to look back…", engine: true),
         BuiltInCommand(name: "init", summary: "Write this project's AGENTS.md: how to build, test and run it, and its conventions", icon: "doc.text", keywords: ["agents.md", "instructions", "setup"], hint: "Anything it should know…", engine: true),

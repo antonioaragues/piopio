@@ -36,8 +36,6 @@ export interface SideBridge {
 	propose(callId: string, input: { title: string; brief: string; why: string; project?: string }): Promise<string>;
 	dismiss(id: string): Promise<string>;
 	settings(): SideSettings;
-	/** Your projects' names, for one that's plainly about another project (SCQ5, 26 CL11). */
-	projects(): string[];
 	send(id: string, message: string): Promise<string>;
 	read(id: string, from?: number): Promise<string>;
 	stop(id: string): Promise<string>;
@@ -48,7 +46,7 @@ export interface SideBridge {
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], details: {}, ...(isError ? { isError: true } : {}) });
 
 /** What the model is told (docs/spec/24 §3, §5), with this conversation's side conversations. */
-export function sidePrompt(lines: readonly SideLine[], settings: SideSettings = { onUnrelated: "off", propose: false }, projects: readonly string[] = [], canHandOff = true): string {
+export function sidePrompt(lines: readonly SideLine[], settings: SideSettings = { onUnrelated: "off", propose: false }, canHandOff = true): string {
 	const unrelated =
 		settings.onUnrelated === "ask"
 			? `\n- When the user's message is a new task (see below), your first action is side_offer with a short title and, as its brief, the part of their words that is the new task; then stop and wait. Don't read files or start the work first. They choose New conversation, or Do it here (then you do it here).`
@@ -64,9 +62,8 @@ export function sidePrompt(lines: readonly SideLine[], settings: SideSettings = 
 	const propose = settings.propose
 		? `\n- When you notice work outside what the user asked (a fix spotted in passing, the follow-up your own answer recommends), leave it as a card with side_propose: a title, a brief, and why in one line. At most three per turn, none twice, never for what you're about to do anyway. Work that only acts on what this conversation just found (the fix for what you just diagnosed) isn't proposed away: ask about it here instead. side_dismiss withdraws a proposal that went stale.`
 		: "";
-	const elsewhere = projects.length ? `\n- A task plainly about one of the user's projects (${projects.join(", ")}) can go there: give its name as project, and the side conversation works in that project's folder.` : "";
 	const rules = `- A side conversation is a conversation of its own, linked to this one, for a task of its own. It works beside this one and reports back.
-- Start one with side_start when the user asks for separate work in their message ("do that in its own conversation", "in the background", "in parallel", "separately"), or by /side. Give a short title and a brief: what to do, which files or area, and what done looks like, in your own words. The new conversation knows nothing of this one; don't write "as discussed". It can read this conversation with read_conversation if it needs the background.${unrelated}${newTask}${handoff}${propose}${elsewhere}
+- Start one with side_start when the user asks for separate work in their message ("do that in its own conversation", "in the background", "in parallel", "separately"), or by /side. Give a short title and a brief: what to do, which files or area, and what done looks like, in your own words. The new conversation knows nothing of this one; don't write "as discussed". It can read this conversation with read_conversation if it needs the background.${unrelated}${newTask}${handoff}${propose}
 - A piece of the task at hand is never a side conversation, however large: searching widely, the independent parts of one change, testing or reviewing what was just built. Do those here (a wide search can go to task, which only reads).
 - Messages that start with [Side] are reports from your side conversations, not the user. A report isn't proof: before telling the user something is done, check it with side_read (or the diff on its branch). When a report unblocks a step of what the user asked you here, carry on with it and say so in a line; otherwise report in a line or two. Start nothing the user didn't ask for.
 - side_send writes to one that has the context instead of starting another; side_stop stops its running turn. Its branch isn't in this checkout until the user merges it; merge only on their word.
@@ -82,7 +79,7 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 	const handoff = options.handoff ?? true;
 	return (pi) => {
 		pi.on("before_agent_start", (event) => {
-			promptSection(event as unknown as PromptEvent, "side-conversations", sidePrompt(bridge.list(), bridge.settings(), bridge.projects(), handoff));
+			promptSection(event as unknown as PromptEvent, "side-conversations", sidePrompt(bridge.list(), bridge.settings(), handoff));
 			return undefined;
 		});
 		// The user's words during this run (SD4): a second user message is one they steered in; a queued one is quoted

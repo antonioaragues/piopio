@@ -49,7 +49,7 @@ struct ChatPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Conversations", summary: "How conversations suggest replies and split off side conversations.")
+            SettingsHeader(title: "Conversations", summary: "How conversations suggest replies, and how Build sessions split off side conversations.")
             CardTitle("Suggestions")
             ListCard {
                 ToggleRow(title: "Suggest follow-up messages", subtitle: "A few replies under each answer", last: true, isOn: Binding(get: { settings?.chat.followUps ?? true }, set: { v in
@@ -57,8 +57,8 @@ struct ChatPane: View {
                 }))
             }
             .padding(.bottom, 22)
-            // Side conversations (docs/spec/24 §6): what happens when you bring up something unrelated.
-            CardTitle("Side conversations")
+            // Side conversations (docs/spec/24 §6): what happens when you bring up something unrelated. Build only (2026-12-12).
+            CardTitle("Side conversations in Build")
             ListCard {
                 SettingRow(title: "When I bring up something unrelated", subtitle: "A new subject can get its own conversation, linked to this one") {
                     Picker("", selection: Binding(get: { settings?.chat.sideOnUnrelated ?? .ask }, set: { v in

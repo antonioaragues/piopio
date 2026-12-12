@@ -194,24 +194,24 @@ test("proposed (SD3): a card you start or dismiss, withdrawn by Piopio, refused 
 	expect(xs.filter((i) => i.tool === "side_offer").at(-1)).toMatchObject({ status: "error", output: expect.stringContaining("turned these offers off") });
 }, 90_000);
 
-test("from a conversation with no project, a task about one of your projects goes there (SCQ5, 26 CL11)", async () => {
+test("a task about another of your projects goes there (SCQ5, 26 CL11)", async () => {
 	const client = await start();
+	const parent = await conversation(client, repo());
 	const dir = repo();
 	// Trusted, as your own projects are: Full access needs it (docs/spec/39).
 	const { project: added } = (await client.call("projects.add", { path: dir })) as { project: { id: string } };
 	await client.call("projects.configure", { id: added.id, trust: true });
 	const name = dir.split("/").pop()!;
-	const { ref: chat } = (await client.call("sessions.create", { kind: "thread" })) as { ref: Ref };
-	await client.call("sessions.submit", { ref: chat, input: { text: `In that project, add a changelog, separately.\n${sideStart({ title: "Changelog", brief: "write: CHANGELOG.md | # Changes", project: name })}` } });
+	await client.call("sessions.submit", { ref: parent, input: { text: `In that project, add a changelog, separately.\n${sideStart({ title: "Changelog", brief: "write: CHANGELOG.md | # Changes", project: name })}` } });
 	const child = await until(() => sessions(client), (s) => s.some((x) => x.side?.state === "done")).then((s) => s.find((x) => x.side)!);
-	expect(child).toMatchObject({ title: "Changelog", side: { parent: { id: chat.id }, how: "asked" }, worktree: { branch: expect.stringMatching(/^side\/changelog-/) } });
+	expect(child).toMatchObject({ title: "Changelog", side: { parent: { id: parent.id }, how: "asked" }, worktree: { branch: expect.stringMatching(/^side\/changelog-/) } });
 	expect(readFileSync(join(child.cwd!, "CHANGELOG.md"), "utf8")).toContain("# Changes");
-	// The note came back to the chat.
-	await until(() => items(client, chat), (x) => x.some((i) => i.kind === "user" && i.text?.startsWith("[Side] “Changelog”")));
+	// The note came back to the parent.
+	await until(() => items(client, parent), (x) => x.some((i) => i.kind === "user" && i.text?.startsWith("[Side] “Changelog”")));
 	// An unknown project is refused.
-	await idle(client, chat);
-	await client.call("sessions.submit", { ref: chat, input: { text: `Separately, please.\n${sideStart({ title: "X", brief: "x", project: "Nowhere" })}` } });
-	await until(() => items(client, chat), (x) => x.some((i) => i.tool === "side_start" && i.status === "error" && i.output?.includes("No project called “Nowhere”")));
+	await idle(client, parent);
+	await client.call("sessions.submit", { ref: parent, input: { text: `Separately, please.\n${sideStart({ title: "X", brief: "x", project: "Nowhere" })}` } });
+	await until(() => items(client, parent), (x) => x.some((i) => i.tool === "side_start" && i.status === "error" && i.output?.includes("No project called “Nowhere”")));
 }, 60_000);
 
 test("the rule names the tool its setting asks for: side_offer on Ask, side_start on Always start, neither when off", () => {

@@ -169,7 +169,6 @@ export class Sessions {
 		subagentNamed: (place, name) => this.subagentsAt(place).find((a) => a.name === name),
 		modelNamed: async (text, near) => matchModel(text, await this.hub.listModels().catch(() => []), near?.provider),
 		projectNamed: (name) => this.projectNamed?.(name),
-		projectNames: () => this.projectNames?.() ?? [],
 		copyHistory: (parent, child, beforeCall) => this.copyHistory(parent, child, beforeCall),
 	});
 
@@ -1258,8 +1257,6 @@ export class Sessions {
 
 	/** A project by name (or id), for a side conversation in another project; set by the engine. */
 	projectNamed?: (name: string) => { id: string; path: string } | undefined;
-	/** Your projects' names; set by the engine. */
-	projectNames?: () => string[];
 	/** You wrote in a conversation yourself (sessions/children.ts). */
 	youWrote(ref: ContainerRef): void {
 		this.children.youWrote(ref);
@@ -2107,8 +2104,7 @@ export class Sessions {
 			...this.imagesFor(entry),
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
-			// Side conversations (docs/spec/24), here or in one of your projects (SCQ5).
-			side: this.children.sideBridge(entry),
+			// No side conversations in a chat (2026-12-12, docs/spec/24): Build sessions only.
 			...(this.automations ? { automations: this.automationsBridge(entry) } : {}),
 			...(this.connectors ? { connectors: this.connectors } : {}),
 			// Global MCP servers that aren't on for chats (Settings › Tools) are refused, as are those turned off here.
@@ -2222,7 +2218,9 @@ export class Sessions {
 			// A review on a coding agent reports its findings the same way (05-build "Review by an agent").
 			...(entry.reviewFor ? [codeReviewExtension(this.reviewBridge(entry))] : []),
 			...(recall.aboutMe || recall.notes ? [recallExtension(recall)] : []),
-			...(own ? [consultExtension(this.agents.consultBridge(), () => entry.title), sideExtension(this.children.sideBridge(entry), { handoff: false })] : []),
+			...(own ? [consultExtension(this.agents.consultBridge(), () => entry.title)] : []),
+			// Side conversations: Build sessions only (2026-12-12).
+			...(own && entry.ref.kind === "build" ? [sideExtension(this.children.sideBridge(entry), { handoff: false })] : []),
 			...(own && this.automations ? [automationsExtension({ ...this.automationsBridge(entry), confirm: (request, callId, signal) => decision(request, callId, signal, false) })] : []),
 		];
 	}

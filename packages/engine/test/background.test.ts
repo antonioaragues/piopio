@@ -158,7 +158,12 @@ describe("the project preview (docs/spec/22 §6, roadmap PAR3)", () => {
 		const { ref, sub } = await session(a, "full_auto");
 		await a.client.call("sessions.submit", { ref, input: { text: call("bash", { command: SERVER, background: true }) } });
 		await stateWhere(a, sub, (s) => s.status === "idle" && s.processes?.[0]?.urls.length === 1);
-		const before = states(a, sub).length;
+		// The first browser_open brings the preview's tools (tools/deferred.ts); a model calls them once they're declared.
+		let before = states(a, sub).length;
+		await a.client.call("sessions.submit", { ref, input: { text: call("browser_open", { url: "http://localhost:4321/" }) } });
+		await stateWhere(a, sub, (s) => s.status === "idle" && states(a, sub).length > before + 1 && log.length === 2);
+		log.length = 0;
+		before = states(a, sub).length;
 		await a.client.call("sessions.submit", { ref, input: { text: [call("browser_open", { url: "http://localhost:4321/" }), `& ${call("browser_console", {})}`, `& ${call("browser_requests", {})}`].join("\n") } });
 		await stateWhere(a, sub, (s) => s.status === "idle" && states(a, sub).length > before + 2 && log.length === 6);
 		expect(log).toEqual(["start browser_open", "end browser_open", "start browser_console", "end browser_console", "start browser_requests", "end browser_requests"]);

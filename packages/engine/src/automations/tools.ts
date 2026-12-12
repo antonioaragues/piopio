@@ -163,6 +163,8 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 				label: "Automations",
 				description: "The user's automations: what starts each, who runs it, what it does, where the result goes, and when it runs next.",
 				promptSnippet: "list_automations: what runs on its own",
+				// Most turns only make one (automate): the rest wait for tool_search (tools/deferred.ts).
+				exposure: "deferred",
 				parameters: Type.Object({}),
 				async execute() {
 					return text(listText(service, service.list()));
@@ -175,6 +177,8 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 				label: "Change automation",
 				description: "Change an automation, by id: its time or event, prompt, name, who runs it, result, approval, budget, or pause it (enabled false) and resume it.",
 				promptSnippet: "change_automation: change or pause an automation",
+				// Most turns only make one (automate): the rest wait for tool_search (tools/deferred.ts).
+				exposure: "deferred",
 				parameters: Type.Object({ id: Type.String(), ...shared, prompt: Type.Optional(Type.String()), enabled: Type.Optional(Type.Boolean()) }),
 				async execute(callId, p, signal) {
 					try {
@@ -196,6 +200,8 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 				label: "Remove automation",
 				description: "Remove an automation, by id.",
 				promptSnippet: "cancel_automation: remove an automation",
+				// Most turns only make one (automate): the rest wait for tool_search (tools/deferred.ts).
+				exposure: "deferred",
 				parameters: Type.Object({ id: Type.String() }),
 				async execute(callId, p, signal) {
 					try {

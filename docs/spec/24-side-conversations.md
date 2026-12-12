@@ -1,6 +1,10 @@
 # 24 — Side conversations
 
-Status: decisions SC1–SC9 confirmed by the user 2026-11-12; the questions of §9 decided 2026-11-14; SD1–SD2 built 2026-11-17 (§10) and SD3 the same day, with its noticing rule untuned and its replay set not made yet (§11); SD4 built 2026-11-29 (§13). Reference: the Claude
+Status: decisions SC1–SC9 confirmed by the user 2026-11-12; the questions of §9 decided 2026-11-14; SD1–SD2 built 2026-11-17 (§10) and SD3 the same day, with its noticing rule untuned and its replay set not made yet (§11); SD4 built 2026-11-29 (§13).
+**2026-12-12: Build sessions only.** Chats lost side conversations: no side tools or rules in their requests (about
+2k tokens each), no `/side`, and `sessions.side.start` refuses a chat. The project list for SCQ5 went with them; a
+Build session still sends one to another project with `project`. Existing chats' side conversations stay as they are.
+Reference: the Claude
 desktop app, which opens a separate session when a request has nothing to do with the one you're in
 ([the card](../design/side-conversations/reference-card.png), [the note back](../design/side-conversations/reference-note.png)).
 
