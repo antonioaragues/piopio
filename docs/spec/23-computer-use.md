@@ -329,4 +329,13 @@ permission card in a chat is a quiet box: ✓ or ✕, the app's icon when it was
 the decision as a statement ("Piopio can use **Notas**", `computerWords`), and for computer use **Change**, which opens
 Settings › Tools › Computer use. Older cards without their own words show their title after the ✓.
 
-**Next:** U4 (agents). U0b when macOS 27.3 ships.
+**U4, agents (2026-12-12).** An agent's Setup has **Apps on this Mac**: Off, Asks, or Allowed with its apps at See or
+Use (`definition.tools.computer`). Its calls go through `agentComputerCaller`: its own apps, not your conversations'
+grants; Settings' blocks and the never list still win. Anything else asks the owner as the agent's other approvals do
+(`computer_app:<id>`, which Always allow remembers; one-off steps and the pointer as `computer_once`, never always),
+and the call parks until the answer (`durableComputerExtension`). **Attended only (CU1):** a locked Mac answers
+`needsApp` "away" and a closed Piopio is treated the same, so the run waits in Needs you ("Use Numbers on your Mac when
+you're back at it") instead of failing; in a conversation "away" is just an error. An owner's one-off yes lets that call
+through whatever it needed (`ComputerGate`). Checked by engine tests; **not yet with a real agent**.
+
+**Next:** a real agent's run; U0b when macOS 27.3 ships.

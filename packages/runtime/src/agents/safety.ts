@@ -615,6 +615,9 @@ export function alwaysLabel(key: string, def: AgentDefinition): string {
 	if (tool === "send_message" && qualifier === "to") return `Always allow messages to ${def.contacts.find((c) => c.id === value)?.name ?? value}`;
 	if (tool === "shortcuts_run" && qualifier === "name") return `Always allow the shortcut “${value}”`;
 	if (tool === "browser_site" && qualifier) return `Always allow ${qualifier}`;
+	// Computer use (docs/spec/23 U4): an app ("computer_app:<bundle id>"), or a one-off step that can't be always.
+	if (tool === "computer_app" && qualifier) return `Always allow ${def.tools.computer?.apps?.find((a) => a.id === qualifier)?.name ?? qualifier}`;
+	if (tool === "computer_once") return "";
 	if (qualifier && /^[A-Z]+$/.test(qualifier)) return `Always allow ${qualifier} requests${value ? ` to ${value}` : ""} (${tool})`;
 	return `Always allow ${tool}`;
 }
@@ -633,5 +636,13 @@ export function describe(tool: string, args: Record<string, unknown>, def: Agent
 	if (tool === "forget") return `Forget the fact ${clip(args.id, 40)}`;
 	if (tool === "http_request") return `${String(args.method ?? "GET").toUpperCase()} ${clip(args.url, 120)}`;
 	if (tool === "browser_site") return `Click and type on ${clip(args.site, 80)}${args.page ? ` (${clip(args.page, 100)})` : ""}`;
+	if (tool === "computer_app" || tool === "computer_once") {
+		const app = clip(args.name ?? args.app, 60);
+		if (args.need === "see") return `See ${app} on your Mac`;
+		if (args.need === "use") return `Use ${app} on your Mac`;
+		if (args.need === "full") return `Take the pointer in ${app} to ${clip(args.detail, 100)}`;
+		if (args.need === "away") return `Use ${app} on your Mac when you're back at it`;
+		return `${app}: ${clip(args.detail, 120)}`;
+	}
 	return `${tool}(${clip(JSON.stringify(args), 140)})`;
 }

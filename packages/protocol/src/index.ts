@@ -2904,13 +2904,14 @@ export const reverseMethods = {
 			needsSite: Type.Optional(Type.String()),
 			/**
 			 * Computer use: nothing was done; the app named needs the user first. `see` or `use`: a grant; `each`: this action
-			 * (the app is at "ask"); `full`: the real pointer for this step.
+			 * (the app is at "ask"); `full`: the real pointer for this step; `away`: the Mac is locked (23 CU1: nobody's
+			 * there to watch), so an agent waits for the owner.
 			 */
 			needsApp: Type.Optional(
 				Type.Object({
 					id: Type.String(),
 					name: Type.String(),
-					need: literals("see", "use", "each", "full"),
+					need: literals("see", "use", "each", "full", "away"),
 					/** The action in words, for the question ("press “Delete 212 Items” in a sheet"). */
 					detail: Type.Optional(Type.String()),
 				}),

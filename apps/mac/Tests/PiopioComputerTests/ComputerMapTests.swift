@@ -73,6 +73,10 @@ private func n(_ role: String, _ title: String = "", value: String? = nil, subro
     #expect(check(.use, "use") == .allowed)
     #expect(check(.use, "ask") == .needs(.each))
     #expect(check(.use, "ask", approved: "com.example.app") == .allowed)
+    // An agent's owner said yes to this one call: it goes through whatever it needed (docs/spec/23 U4).
+    #expect(check(.see, nil, approved: "com.example.app") == .allowed)
+    #expect(check(.full, "see", approved: "com.example.app") == .allowed)
+    #expect(check(.away, "use") == .needs(.away))
     #expect(check(.full, "use") == .needs(.full))
     #expect(check(.full, "full") == .allowed)
     if case .refused = check(.see, "blocked") {} else { Issue.record("blocked should refuse") }

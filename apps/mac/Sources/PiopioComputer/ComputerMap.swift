@@ -246,7 +246,7 @@ public enum ComputerMap {
 /// What a call may do in an app, from the levels the engine sent (23 §4.4). The engine owns the grants; this is the
 /// app's check that it doesn't do more than they allow.
 public enum ComputerGate {
-    public enum Need: String, Sendable { case see, use, each, full }
+    public enum Need: String, Sendable { case see, use, each, full, away }
     public enum Answer: Equatable, Sendable {
         case allowed
         /// The engine asks the user, then calls again.
@@ -260,6 +260,8 @@ public enum ComputerGate {
         if never.contains(id) || id == ownBundle { return .refused("\(name) is never available to computer use.") }
         let level = levels[id]
         if level == "blocked" { return .refused("\(name) is blocked in Settings › Computer use.") }
+        // The user (or an agent's owner) just allowed this one call, whatever it needed.
+        if approved == id { return .allowed }
         switch need {
         case .see:
             return level == nil ? .needs(.see) : .allowed
@@ -269,8 +271,9 @@ public enum ComputerGate {
             return .allowed
         case .full:
             guard let level, level != "see" else { return .needs(.use) }
-            if level == "full" || approved == id { return .allowed }
-            return .needs(.full)
+            return level == "full" ? .allowed : .needs(.full)
+        case .away:
+            return .needs(.away)
         }
     }
 }

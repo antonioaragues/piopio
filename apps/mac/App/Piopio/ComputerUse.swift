@@ -68,6 +68,8 @@ actor ComputerCenter {
             case "computer_find": return try await find(app, args, refs)
             default: return try await wait(app, args)
             }
+        } catch ComputerReaderError.locked {
+            return Self.needs(app, .away, detail: "look at \(app.name) when you're back")
         } catch let error as ComputerReaderError {
             return Self.reply(false, error.description)
         } catch {
@@ -82,7 +84,8 @@ actor ComputerCenter {
         if let at = stopped[refID], Date().timeIntervalSince(at) < 30 {
             return Self.reply(false, "The user pressed Stop. Don't act in apps again until they ask you to go on.")
         }
-        if ComputerReader.locked { return Self.reply(false, ComputerReaderError.locked.description) }
+        // 23 CU1: nobody's there to watch. A conversation says so; an agent waits for its owner (needsApp "away").
+        if ComputerReader.locked { return Self.needs(app, .away, detail: "use \(app.name) when you're back") }
         guard ComputerReader.trusted else { return Self.reply(false, ComputerReaderError.notTrusted.description) }
         // Permission first: an app this conversation may not use is asked about before anything else is looked up.
         let need: ComputerGate.Need = Self.pointer.contains(name) ? .full : .use

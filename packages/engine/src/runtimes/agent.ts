@@ -28,6 +28,7 @@ import { emptyUsage, TimelineBuilder, toUsage, type PiMessage, type PiUsage } fr
 import { groupSteps, StepsView } from "../timeline/steps.js";
 import { createWebExtension, type WebOptions } from "../tools/web.js";
 import { durableBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
+import { durableComputerExtension, type AgentComputerCall } from "../tools/computer-tools.js";
 import { replacedVisuals } from "../tools/visuals.js";
 import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
 import { outsideText } from "@piopio/pi-extensions";
@@ -85,6 +86,8 @@ export type AgentOpenOptions = {
 	appTool?: AgentCoreOptions["appTool"];
 	/** Piopio's browser through the Mac app (docs/spec/22 W3), offered when the definition turns it on. */
 	browser?: BrowserCall;
+	/** Apps on the owner's Mac through the Mac app (docs/spec/23 U4), offered when the definition turns it on. */
+	computer?: AgentComputerCall;
 	/** The other agents (06 §7). */
 	peers?: AgentCoreOptions["peers"];
 	askTimeoutMs?: number;
@@ -179,6 +182,18 @@ export class AgentRuntime implements Runtime {
 				}) as unknown as Extension)
 			: undefined;
 		const wantsBrowser = () => Boolean(browser && options.definition().tools.browser);
+		// Computer use (docs/spec/23 U4): an app it may not use yet, a step that takes the pointer, or a locked Mac asks
+		// the owner like its other approvals, and the call waits for the answer.
+		const computer = options.computer
+			? (durableComputerExtension(options.computer, (api, context) => async (request) => {
+					const core = runtime?.core;
+					if (!core) return { approved: false, reason: "the agent isn't ready" };
+					const app = request.need === "see" || request.need === "use";
+					const args = { app: request.id, name: request.name, need: request.need, ...(request.detail ? { detail: request.detail } : {}) };
+					return core.safety.ask({ callId: `${api.callId}:computer:${request.need}:${request.id}`, tool: app ? "computer_app" : "computer_once", args, key: app ? `computer_app:${request.id}` : `computer_once:${request.id}` }, api as never, context as never);
+				}) as unknown as Extension)
+			: undefined;
+		const wantsComputer = () => Boolean(computer && options.definition().tools.computer);
 		const images = options.images ? (durableImagesExtension(options.images) as unknown as Extension) : undefined;
 		const harness = await Harness.open(storage, { models: options.hub.models, registry }, ctx);
 		// The extra extensions (writing, About me, visuals) must be installed too, or their tools are never offered and
@@ -197,7 +212,7 @@ export class AgentRuntime implements Runtime {
 			extensions: () => {
 				const apps = appExtensions();
 				for (const e of apps) registry.install(e as never);
-				return [...(wantsWeb() ? [web] : []), ...(wantsBrowser() ? [browser!] : []), ...(images ? [images] : []), ...apps, ...extras()];
+				return [...(wantsWeb() ? [web] : []), ...(wantsBrowser() ? [browser!] : []), ...(wantsComputer() ? [computer!] : []), ...(images ? [images] : []), ...apps, ...extras()];
 			},
 			context: ctx,
 			...(options.now ? { now: options.now } : {}),
@@ -258,7 +273,7 @@ export class AgentRuntime implements Runtime {
 			...(options.files ? { files: options.files.bridge } : {}),
 			...(options.updateSelf ? { updateSelf: options.updateSelf } : {}),
 		});
-		for (const e of [web, core.extension, ...(browser ? [browser] : []), ...(images ? [images] : []), ...appExtensions()]) registry.install(e as never);
+		for (const e of [web, core.extension, ...(browser ? [browser] : []), ...(computer ? [computer] : []), ...(images ? [images] : []), ...appExtensions()]) registry.install(e as never);
 		runtime = new AgentRuntime(options, harness, core, storage);
 		runtime.owner = await runtime.view(ownerOf(options.definition()));
 		await core.configureAll();

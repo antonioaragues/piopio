@@ -3,7 +3,7 @@
  * it moves to catalog.db (SQLite + FTS) with the Phase 1 sidebar.
  */
 import { browserCaller, type BrowserCall, type BrowserSites } from "./tools/browser-tools.js";
-import { computerCaller, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
+import { agentComputerCaller, computerCaller, type AgentComputerCall, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
 import type { ConnectorHub } from "./connectors/hub.js";
 import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync, type FSWatcher, statSync, utimesSync } from "node:fs";
@@ -1420,6 +1420,18 @@ export class Sessions {
 		};
 	}
 
+	/**
+	 * An agent's computer use (docs/spec/23 U4): its Setup's apps, asking the owner for the rest, only while the owner
+	 * is at the Mac. Offered when the app runs computer use; the Setup is read on every call.
+	 */
+	private agentComputer(ref: ContainerRef): { computer?: AgentComputerCall } {
+		const app = this.agentHost?.app;
+		const store = this.computerUse;
+		if (!app?.computer || !store) return {};
+		const id = ref.id;
+		return { computer: agentComputerCaller(app, { kind: "agent", id }, store, () => this.agents.agentDefinition(id).definition.tools.computer) };
+	}
+
 	/** make_app for a conversation: where it is, and whether that's a chat's own folder (which goes with the chat). */
 	private appsFor(entry: CatalogEntry): { apps?: { service: Apps; where: () => MakeContext } } {
 		const service = this.apps;
@@ -1877,6 +1889,7 @@ export class Sessions {
 				onActivity: () => this.touch(entry.ref),
 				...(this.agentHost?.app ? { appTool: (call: Parameters<AppServices["tool"]>[0]) => this.agentHost!.app!.tool(call) } : {}),
 				...this.agentBrowser(entry.ref),
+				...this.agentComputer(entry.ref),
 				peers: this.agents.peerHost(),
 				...(this.connectors ? { connectors: this.connectors } : {}),
 				extraExtensions: () => this.agentExtras(),

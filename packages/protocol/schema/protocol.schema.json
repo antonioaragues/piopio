@@ -55373,6 +55373,10 @@
 								{
 									"type": "string",
 									"const": "full"
+								},
+								{
+									"type": "string",
+									"const": "away"
 								}
 							]
 						},

@@ -14,9 +14,15 @@ extension Notification.Name {
 /// agent.json v1, for the form editor. Fields the form doesn't edit pass through as JSON.
 struct AgentDef: Codable, Equatable {
     struct Models: Codable, Equatable { var `default`: String; var utility: String? }
-    struct Tools: Codable, Equatable { var builtin: [String]; var mcp: JSONValue?; var apple: [String]?; var shortcuts: [String]?; var browser: Browser?; var agents: [String]? }
+    struct Tools: Codable, Equatable { var builtin: [String]; var mcp: JSONValue?; var apple: [String]?; var shortcuts: [String]?; var browser: Browser?; var computer: Computer?; var agents: [String]? }
     /// Piopio's browser (docs/spec/22 W3): "asks" or "allowed" (its `sites` don't ask), and whose profile ("own", "yours").
     struct Browser: Codable, Equatable { var use: String; var sites: [String]?; var profile: String? }
+    /// Apps on your Mac (docs/spec/23 U4): "asks" or "allowed" (its `apps` run at their level without asking).
+    struct Computer: Codable, Equatable {
+        struct App: Codable, Equatable, Identifiable { var id: String; var name: String; var level: String }
+        var use: String
+        var apps: [App]?
+    }
     struct Contact: Codable, Equatable, Identifiable {
         var id: String
         var name: String

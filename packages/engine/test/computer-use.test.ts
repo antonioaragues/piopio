@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppUnavailable } from "@piopio/runtime";
 import { AppServices } from "../src/app-services.js";
-import { codingComputerExtension, ComputerUse, computerCaller, type ComputerAsk } from "../src/tools/computer-tools.js";
+import { agentComputerCaller, codingComputerExtension, ComputerUse, computerCaller, type AgentComputerRequest, type ComputerAsk } from "../src/tools/computer-tools.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -21,7 +21,7 @@ const store = (enabled = true) => {
 type Call = { name: string; computer?: { apps: { id: string; level: string }[]; never: string[]; approved?: string } };
 
 /** A fake Mac app: it needs `need` for `id` until the levels (or `approved`) it's sent allow it, then answers "done". */
-function fakeApp(id: string, name: string, needFor: (c: Call) => "see" | "use" | "each" | "full" | undefined) {
+function fakeApp(id: string, name: string, needFor: (c: Call) => "see" | "use" | "each" | "full" | "away" | undefined) {
 	const calls: Call[] = [];
 	const app = new AppServices();
 	app.addToolServer(
@@ -262,5 +262,54 @@ describe("the tools the model gets (23 §3)", () => {
 		expect(over.content[0].text).toContain("2 actions");
 		on.before_agent_start?.({ systemPromptOptions: { sections: {} } });
 		expect((await press.execute("c5", { app: "Sketch", ref: "b1" })).isError).toBeFalsy();
+	});
+});
+
+describe("agents use apps (docs/spec/23 U4)", () => {
+	const ref = { kind: "agent" as const, id: "invoices" };
+	const numbers = "com.apple.iWork.Numbers";
+
+	it("runs its Setup's apps at their level without asking, and asks the owner for the rest", async () => {
+		const s = store();
+		const { app, calls } = fakeApp(numbers, "Numbers", (c) => (c.computer?.approved === numbers || level(c, numbers) === "use" ? undefined : "use"));
+		const asked: AgentComputerRequest[] = [];
+		const ask = async (r: AgentComputerRequest) => (asked.push(r), { approved: true });
+		const allowed = agentComputerCaller(app, ref, s, () => ({ use: "allowed", apps: [{ id: numbers, name: "Numbers", level: "use" }] }));
+		expect(await allowed("computer_press", { app: "Numbers", ref: "b1" }, ask)).toMatchObject({ text: "done" });
+		expect(asked).toEqual([]);
+		const asks = agentComputerCaller(app, ref, s, () => ({ use: "asks" }));
+		expect(await asks("computer_press", { app: "Numbers", ref: "b1" }, ask)).toMatchObject({ text: "done" });
+		expect(asked).toEqual([{ id: numbers, name: "Numbers", need: "use" }]);
+		expect(calls.at(-1)?.computer?.approved).toBe(numbers);
+		// The owner's answer is the agent's: nothing goes in your conversations' grants or Settings.
+		expect(s.levelsFor("invoices")).toEqual([]);
+		expect(s.settings().apps).toEqual([]);
+	});
+
+	it("is off unless its Setup turns it on, and a block in Settings wins over its Setup", async () => {
+		const s = store();
+		const { app } = fakeApp(numbers, "Numbers", (c) => (level(c, numbers) === "blocked" ? "use" : undefined));
+		expect(await agentComputerCaller(app, ref, s, () => undefined)("computer_apps", {})).toMatchObject({ isError: true, text: expect.stringContaining("Setup") });
+		s.setApp(numbers, "Numbers", "blocked");
+		const r = await agentComputerCaller(app, ref, s, () => ({ use: "allowed", apps: [{ id: numbers, name: "Numbers", level: "use" }] }))("computer_press", { app: "Numbers", ref: "b1" }, async () => ({ approved: true }));
+		expect(r).toMatchObject({ isError: true, text: expect.stringContaining("isn't available") });
+	});
+
+	it("waits for the owner when the Mac is locked or Piopio is closed, instead of failing (CU1)", async () => {
+		const s = store();
+		let locked = true;
+		const { app } = fakeApp(numbers, "Numbers", () => (locked ? "away" : undefined));
+		const asked: string[] = [];
+		const call = agentComputerCaller(app, ref, s, () => ({ use: "allowed", apps: [{ id: numbers, name: "Numbers", level: "use" }] }));
+		expect(await call("computer_press", { app: "Numbers", ref: "b1" }, async (r) => (asked.push(r.need), (locked = false), { approved: true }))).toMatchObject({ text: "done" });
+		expect(asked).toEqual(["away"]);
+		const closed = new AppServices();
+		closed.addToolServer(async () => {
+			throw new AppUnavailable("closed");
+		}, { computer: true });
+		const waits: AgentComputerRequest[] = [];
+		const r = await agentComputerCaller(closed, ref, s, () => ({ use: "asks" }))("computer_see", { app: "Numbers" }, async (q) => (waits.push(q), { approved: false, reason: "waiting for the owner" }));
+		expect(waits).toEqual([{ id: "Numbers", name: "Numbers", need: "away" }]);
+		expect(r).toMatchObject({ isError: true });
 	});
 });

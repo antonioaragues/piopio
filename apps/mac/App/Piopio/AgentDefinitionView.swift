@@ -269,7 +269,50 @@ struct AgentDefinitionView: View {
                 .textFieldStyle(.roundedBorder).frame(width: 260)
             }
             browserRows
+            if ComputerCenter.available { computerRows }
         }
+    }
+
+    /// Apps on your Mac (docs/spec/23 U4): Off hides them; Asks asks you before it sees or uses any app; Allowed runs
+    /// the apps listed at their level. Only while you're at the Mac: a locked Mac makes it wait in Needs you.
+    @ViewBuilder private var computerRows: some View {
+        SetupRow("Apps on this Mac", subtitle: "Only while you're at the Mac; taking the pointer always asks") {
+            NeutralSegmented(selection: Binding(get: { def?.tools.computer?.use ?? "off" }, set: { v in
+                if v == "off" { def?.tools.computer = nil } else { def?.tools.computer = .init(use: v, apps: def?.tools.computer?.apps) }
+            }), options: [("off", "Off"), ("asks", "Asks"), ("allowed", "Allowed")])
+            .frame(width: 210)
+        }
+        if def?.tools.computer?.use == "allowed" {
+            ForEach(def?.tools.computer?.apps ?? []) { app in
+                SetupRow(app.name, subtitle: app.level == "see" ? "Looks without asking; acting asks" : "Works in it without asking; risky steps still ask") {
+                    Picker("", selection: Binding(get: { app.level }, set: { level in
+                        if let i = def?.tools.computer?.apps?.firstIndex(where: { $0.id == app.id }) { def?.tools.computer?.apps?[i].level = level }
+                    })) {
+                        Text("See").tag("see")
+                        Text("Use").tag("use")
+                    }
+                    .labelsHidden().fixedSize()
+                    Button { def?.tools.computer?.apps?.removeAll { $0.id == app.id } } label: { Image(systemName: "minus.circle.fill").foregroundStyle(Color.dsFg3) }
+                        .buttonStyle(.plain).help("Remove: it asks again")
+                }
+            }
+            SetupRow("Add an app", subtitle: "From the apps open now") {
+                Menu("Add") {
+                    ForEach(Self.openApps.filter { app in !(def?.tools.computer?.apps ?? []).contains { $0.id == app.id } }, id: \.id) { app in
+                        Button(app.name) { def?.tools.computer?.apps = (def?.tools.computer?.apps ?? []) + [.init(id: app.id, name: app.name, level: "use")] }
+                    }
+                }
+                .fixedSize()
+            }
+        }
+    }
+
+    /// Apps with a Dock icon that are open now, without Piopio.
+    private static var openApps: [(id: String, name: String)] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+            .map { ($0.bundleIdentifier!, $0.localizedName ?? $0.bundleIdentifier!) }
+            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }
 
     /// Piopio's browser (docs/spec/22 W3): Off hides it; Asks asks you before it clicks or types on a site; Allowed

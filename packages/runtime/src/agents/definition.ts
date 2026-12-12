@@ -90,6 +90,17 @@ export const AgentDefinition = Type.Object({
 				profile: Type.Optional(Type.Union([Type.Literal("own"), Type.Literal("yours")])),
 			}),
 		),
+		/**
+		 * Computer use (docs/spec/23 U4): apps on the owner's Mac, served by the Mac app, only while the owner is there
+		 * (CU1). "asks": every app asks the owner first (Always allow remembers it); "allowed": the listed `apps` run at
+		 * their level without asking, others ask. Taking the pointer always asks.
+		 */
+		computer: Type.Optional(
+			Type.Object({
+				use: Type.Union([Type.Literal("asks"), Type.Literal("allowed")]),
+				apps: Type.Optional(Type.Array(Type.Object({ id: Type.String({ minLength: 1 }), name: Type.String(), level: Type.Union([Type.Literal("see"), Type.Literal("use")]) }))),
+			}),
+		),
 		agents: Type.Optional(Type.Array(Type.String())),
 	}),
 	contacts: Type.Array(Contact),

@@ -809,7 +809,7 @@ public struct AppToolResult: Codable, Sendable, Hashable {
     }
     public struct NeedsApp: Codable, Sendable, Hashable, Identifiable {
         public enum Need: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case see, use, each, full
+            case see, use, each, full, away
             public var description: String { rawValue }
         }
         public var id: String
@@ -842,7 +842,8 @@ public struct AppToolResult: Codable, Sendable, Hashable {
     /// Browser: nothing was done; acting needs the user's permission for this site first.
     public var needsSite: String?
     /// Computer use: nothing was done; the app named needs the user first. `see` or `use`: a grant; `each`: this action
-    /// (the app is at "ask"); `full`: the real pointer for this step.
+    /// (the app is at "ask"); `full`: the real pointer for this step; `away`: the Mac is locked (23 CU1: nobody's
+    /// there to watch), so an agent waits for the owner.
     public var needsApp: NeedsApp?
     public var card: Card?
     public var undo: Undo?
