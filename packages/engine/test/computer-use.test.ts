@@ -286,6 +286,22 @@ describe("agents use apps (docs/spec/23 U4)", () => {
 		expect(s.settings().apps).toEqual([]);
 	});
 
+	it("asks once per app, and the owner's Allow covers the task for an hour (Pinpin asked 86 times)", async () => {
+		const s = store();
+		let t = 0;
+		const { app } = fakeApp(numbers, "Numbers", (c) => (c.computer?.approved === numbers || level(c, numbers) === "use" ? undefined : level(c, numbers) ? undefined : "see"));
+		const asked: AgentComputerRequest[] = [];
+		const call = agentComputerCaller(app, ref, s, () => ({ use: "asks" }), () => t);
+		const ask = async (r: AgentComputerRequest) => (asked.push(r), { approved: true });
+		await call("computer_see", { app: "Numbers" }, ask);
+		await call("computer_press", { app: "Numbers", ref: "b1" }, ask);
+		await call("computer_set", { app: "Numbers", ref: "t1", value: "x" }, ask);
+		expect(asked).toEqual([{ id: numbers, name: "Numbers", need: "use" }]);
+		t = 61 * 60_000;
+		await call("computer_press", { app: "Numbers", ref: "b1" }, ask);
+		expect(asked).toHaveLength(2);
+	});
+
 	it("is off unless its Setup turns it on, and a block in Settings wins over its Setup", async () => {
 		const s = store();
 		const { app } = fakeApp(numbers, "Numbers", (c) => (level(c, numbers) === "blocked" ? "use" : undefined));

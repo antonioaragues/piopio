@@ -425,7 +425,8 @@ export class Safety {
 				status: "pending",
 			};
 			await this.host.write((s) => void (s.approvals = [...(s.approvals ?? []), created].slice(-MAX_KEPT)));
-			await this.inbox({ kind: "approval", title: who.runLabel ? `${who.runLabel} · needs your OK` : `Approval · ${created.tool}`, body: created.title, needsYou: true, approvalId: created.id, conversation: who.runId ? `run:${who.runId}` : who.peerId ? `agent:${who.peerId}` : `person:${who.contact?.id ?? "owner"}` });
+			const plain = created.tool === "computer_app" || created.tool === "computer_once";
+			await this.inbox({ kind: "approval", title: who.runLabel ? `${who.runLabel} · needs your OK` : plain ? `${this.def.name} · needs your OK` : `Approval · ${created.tool}`, body: created.title, needsYou: true, approvalId: created.id, conversation: who.runId ? `run:${who.runId}` : who.peerId ? `agent:${who.peerId}` : `person:${who.contact?.id ?? "owner"}` });
 			this.host.onApproval?.(created);
 			approval = created;
 		} else if (approval.status === "pending" && call.taskId && approval.taskId !== call.taskId) {

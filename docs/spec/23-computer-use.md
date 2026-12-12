@@ -337,6 +337,10 @@ and the call parks until the answer (`durableComputerExtension`). **Attended onl
 `needsApp` "away" and a closed Piopio is treated the same, so the run waits in Needs you ("Use Numbers on your Mac when
 you're back at it") instead of failing; in a conversation "away" is just an error. An owner's one-off yes lets that call
 through whatever it needed (`ComputerGate`). Checked by engine tests. The first real try (Pinpin, 2026-12-12) got no tools: agents open when the engine starts,
-before the app connects, so "the app runs computer use" was false then. It's read on every turn now (`computerReady`).
+before the app connects, so "the app runs computer use" was false then. It's read on every turn now (`computerReady`). Then, three more things from Pinpin's runs: open agents
+reconfigure when the app connects (`AppServices.onChange`); with Apps on this Mac on, the "switched off in your Setup"
+note says an app whose own tools are off can still be used by hand (it kept sending the owner to Setup); and with
+**Asks**, one question per app ("Use Notas", which covers seeing) whose Allow lasts an hour (`AGENT_GRANT_MS`): an Allow
+for one step had made it ask 86 times for one note. Checked with Pinpin creating a note.
 
 **Next:** a real agent's run; U0b when macOS 27.3 ships.

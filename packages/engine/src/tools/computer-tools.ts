@@ -335,9 +335,14 @@ export type AgentComputerCall = (name: string, args: Record<string, unknown>, as
  * at once). Settings' blocks and the never list still win. The pointer always asks (23 §4.4). When the Mac is locked
  * or Piopio is closed, it asks to go on once the owner is back (CU1: attended only), instead of failing.
  */
-export function agentComputerCaller(appServices: AppServices, ref: ContainerRef, store: ComputerUse, setting: () => AgentComputerSetting | undefined): AgentComputerCall {
+/** How long the owner's "Allow" for an app lasts for an agent: the task at hand, not every step (Pinpin asked 86 times). */
+export const AGENT_GRANT_MS = 60 * 60_000;
+
+export function agentComputerCaller(appServices: AppServices, ref: ContainerRef, store: ComputerUse, setting: () => AgentComputerSetting | undefined, now: () => number = Date.now): AgentComputerCall {
 	let queue: Promise<unknown> = Promise.resolve();
 	const never = NEVER_APPS.map((a) => a.id);
+	// Apps the owner allowed for the task at hand, until when (an hour from the Allow). Always allow is the agent's own.
+	const granted = new Map<string, number>();
 	const call: AgentComputerCall = async (name, args, ask) => {
 		const s = setting();
 		if (!s) return { text: "Using apps on the Mac is off in this agent's Setup.", images: [], isError: true };
@@ -346,7 +351,9 @@ export function agentComputerCaller(appServices: AppServices, ref: ContainerRef,
 		const asked = new Set<string>();
 		for (;;) {
 			const browsersAct = store.settings().browsersAct;
-			const own = s.use === "allowed" ? (s.apps ?? []).flatMap((a) => (capFor(a.id, browsersAct) ? [{ id: a.id, level: lower(a.level, capFor(a.id, browsersAct)!) as ComputerLevel }] : [])) : [];
+			const setup = s.use === "allowed" ? (s.apps ?? []) : [];
+			const live = [...granted].filter(([, until]) => until > now()).map(([id]) => ({ id, level: "use" as const })).filter((g) => !setup.some((a) => a.id === g.id));
+			const own = [...setup, ...live].flatMap((a) => (capFor(a.id, browsersAct) ? [{ id: a.id, level: lower(a.level, capFor(a.id, browsersAct)!) as ComputerLevel }] : []));
 			const blocked = store.settings().apps.filter((a) => a.level === "blocked").map((a) => ({ id: a.id, level: "blocked" as ComputerLevel }));
 			let r: Awaited<ReturnType<AppServices["tool"]>>;
 			try {
@@ -357,7 +364,9 @@ export function agentComputerCaller(appServices: AppServices, ref: ContainerRef,
 				r = { ok: false, output: "", needsApp: { id: app, name: app, need: "away" } };
 			}
 			if (!r.needsApp) return { text: r.output, images: r.images ?? [], ...(r.ok ? {} : { isError: true }) };
-			const { id, name: appName, need, detail } = r.needsApp;
+			const { id, name: appName, detail } = r.needsApp;
+			// One question per app: using it covers seeing it (as in conversations), unless it's a look-only browser.
+			const need = r.needsApp.need === "see" && capFor(id, browsersAct) !== "see" ? "use" : r.needsApp.need;
 			if (store.blocked(id)) return { text: `${appName} isn't available to computer use. Tell the owner and leave this step to them.`, images: [], isError: true };
 			if (need === "use" && capFor(id, browsersAct) === "see") return { text: `${appName} is a browser: look at it, don't act in it. Use the browser tools for websites.`, images: [], isError: true };
 			if (!ask || asked.has(need) || asked.size >= 3) return { text: `${appName} needs the owner's OK (${need}), and it can't be asked here.`, images: [], isError: true };
@@ -365,6 +374,7 @@ export function agentComputerCaller(appServices: AppServices, ref: ContainerRef,
 			const answer = await ask({ id, name: appName, need, ...(detail ? { detail } : {}) });
 			if (!answer.approved) return { text: `The owner didn't let you ${need === "see" ? "see" : "use"} ${appName}${answer.reason ? ` (${answer.reason})` : ""}. Don't try another way.`, images: [], isError: true };
 			approved = id;
+			if (need === "see" || need === "use") granted.set(id, now() + AGENT_GRANT_MS);
 		}
 	};
 	return (name, args, ask) => {
