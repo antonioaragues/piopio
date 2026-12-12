@@ -336,6 +336,7 @@ grants; Settings' blocks and the never list still win. Anything else asks the ow
 and the call parks until the answer (`durableComputerExtension`). **Attended only (CU1):** a locked Mac answers
 `needsApp` "away" and a closed Piopio is treated the same, so the run waits in Needs you ("Use Numbers on your Mac when
 you're back at it") instead of failing; in a conversation "away" is just an error. An owner's one-off yes lets that call
-through whatever it needed (`ComputerGate`). Checked by engine tests; **not yet with a real agent**.
+through whatever it needed (`ComputerGate`). Checked by engine tests. The first real try (Pinpin, 2026-12-12) got no tools: agents open when the engine starts,
+before the app connects, so "the app runs computer use" was false then. It's read on every turn now (`computerReady`).
 
 **Next:** a real agent's run; U0b when macOS 27.3 ships.

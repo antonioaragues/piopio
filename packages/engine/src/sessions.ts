@@ -1422,14 +1422,16 @@ export class Sessions {
 
 	/**
 	 * An agent's computer use (docs/spec/23 U4): its Setup's apps, asking the owner for the rest, only while the owner
-	 * is at the Mac. Offered when the app runs computer use; the Setup is read on every call.
+	 * is at the Mac. Offered while the connected app runs computer use: `computerReady` is read on every turn, because
+	 * agents are opened when the engine starts, before the app connects (the first real try, 2026-12-12: an agent with
+	 * it on got no tools). The Setup is read on every call.
 	 */
-	private agentComputer(ref: ContainerRef): { computer?: AgentComputerCall } {
+	private agentComputer(ref: ContainerRef): { computer?: AgentComputerCall; computerReady?: () => boolean } {
 		const app = this.agentHost?.app;
 		const store = this.computerUse;
-		if (!app?.computer || !store) return {};
+		if (!app || !store) return {};
 		const id = ref.id;
-		return { computer: agentComputerCaller(app, { kind: "agent", id }, store, () => this.agents.agentDefinition(id).definition.tools.computer) };
+		return { computer: agentComputerCaller(app, { kind: "agent", id }, store, () => this.agents.agentDefinition(id).definition.tools.computer), computerReady: () => app.computer };
 	}
 
 	/** make_app for a conversation: where it is, and whether that's a chat's own folder (which goes with the chat). */

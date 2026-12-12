@@ -88,6 +88,8 @@ export type AgentOpenOptions = {
 	browser?: BrowserCall;
 	/** Apps on the owner's Mac through the Mac app (docs/spec/23 U4), offered when the definition turns it on. */
 	computer?: AgentComputerCall;
+	/** Whether a connected app runs computer use now (read each turn: the app connects after agents open). */
+	computerReady?: () => boolean;
 	/** The other agents (06 §7). */
 	peers?: AgentCoreOptions["peers"];
 	askTimeoutMs?: number;
@@ -193,7 +195,7 @@ export class AgentRuntime implements Runtime {
 					return core.safety.ask({ callId: `${api.callId}:computer:${request.need}:${request.id}`, tool: app ? "computer_app" : "computer_once", args, key: app ? `computer_app:${request.id}` : `computer_once:${request.id}` }, api as never, context as never);
 				}) as unknown as Extension)
 			: undefined;
-		const wantsComputer = () => Boolean(computer && options.definition().tools.computer);
+		const wantsComputer = () => Boolean(computer && options.definition().tools.computer && (options.computerReady?.() ?? true));
 		const images = options.images ? (durableImagesExtension(options.images) as unknown as Extension) : undefined;
 		const harness = await Harness.open(storage, { models: options.hub.models, registry }, ctx);
 		// The extra extensions (writing, About me, visuals) must be installed too, or their tools are never offered and
