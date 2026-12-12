@@ -131,6 +131,15 @@ public enum ComputerMap {
     /// Pictures are at most 1280 px wide (23 §3); coordinates follow the picture.
     public static func scale(for window: CGRect) -> CGFloat { min(1, 1280 / max(1, window.width)) }
 
+    /// A long value as its start, its end and its length: a change anywhere in a document shows in the map, so "what
+    /// changed" after typing isn't fooled by a text whose first words stayed the same.
+    static func ends(_ s: String) -> String {
+        let one = s.replacingOccurrences(of: "\n", with: " ⏎ ").trimmingCharacters(in: .whitespaces)
+        guard one.count > 80 else { return "value=\"\(one)\"" }
+        let lines = s.components(separatedBy: "\n").count
+        return "value=\"\(one.prefix(48))…\(one.suffix(28))\" (\(s.count) characters\(lines > 1 ? ", \(lines) lines" : ""))"
+    }
+
     static func clip(_ s: String, _ n: Int) -> String {
         let one = s.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         return one.count > n ? String(one.prefix(n - 1)) + "…" : one
@@ -141,7 +150,7 @@ public enum ComputerMap {
         var s = "\(String(repeating: "  ", count: min(depth, 6)))[\(ref)] \(word(n.role, subrole: n.subrole))"
         if !n.title.isEmpty { s += " \"\(clip(n.title, 80))\"" }
         // A secure field shows that it's there, never its value (23 §4.2).
-        if !n.secure, let v = n.value, !v.isEmpty, v != n.title { s += " value=\"\(clip(v, 80))\"" }
+        if !n.secure, let v = n.value, !v.isEmpty, v != n.title { s += " \(ends(v))" }
         var state: [String] = []
         if !n.enabled { state.append("disabled") }
         if n.focused { state.append("focused") }

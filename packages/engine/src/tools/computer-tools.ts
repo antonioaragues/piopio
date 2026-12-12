@@ -249,9 +249,9 @@ function question(need: "see" | "use" | "each" | "full", name: string, tool: str
  * Computer calls for one conversation, through the app. They run one at a time, in order: one user of the computer
  * at a time (23 §7), and an action's result is what the next read sees.
  */
-export function computerCaller(appServices: AppServices, ref: ContainerRef, store: ComputerUse): ComputerCall {
+export function computerCaller(appServices: AppServices, ref: ContainerRef, store: ComputerUse, options: { acting?: () => boolean } = {}): ComputerCall {
 	let queue: Promise<unknown> = Promise.resolve();
-	const call = computerCall(appServices, ref, store);
+	const call = computerCall(appServices, ref, store, options.acting ?? (() => false));
 	return (name, args, ask) => {
 		const result = queue.then(() => call(name, args, ask));
 		queue = result.catch(() => undefined);
@@ -259,7 +259,12 @@ export function computerCaller(appServices: AppServices, ref: ContainerRef, stor
 	};
 }
 
-function computerCall(appServices: AppServices, ref: ContainerRef, store: ComputerUse): ComputerCall {
+/**
+ * One question per app (the Notes test, 2026-12-12: "see Notas?" then "use Notas?" for one task was one too many):
+ * where the conversation can act, the first question is to use the app, which covers seeing it. Risky steps, a
+ * terminal's actions and the pointer still ask each time; an app capped at looking (a browser) is asked to be seen.
+ */
+function computerCall(appServices: AppServices, ref: ContainerRef, store: ComputerUse, acting: () => boolean): ComputerCall {
 	const never = NEVER_APPS.map((a) => a.id);
 	return async (name, args, ask) => {
 		if (!store.enabled) return { text: "Computer use is off. The user can turn it on in Settings › Computer use.", images: [], isError: true };
@@ -270,7 +275,8 @@ function computerCall(appServices: AppServices, ref: ContainerRef, store: Comput
 			for (;;) {
 				const r = await appServices.tool({ name, args, ref, groups: ["computer"], shortcuts: [], computer: { apps: store.levelsFor(ref.id), never, ...(approved ? { approved } : {}) } });
 				if (!r.needsApp) return { text: r.output, images: r.images ?? [], ...(r.ok ? {} : { isError: true }) };
-				const { id, name: appName, need, detail } = r.needsApp;
+				const { id, name: appName, detail } = r.needsApp;
+				const need = r.needsApp.need === "see" && acting() && capFor(id, store.settings().browsersAct) !== "see" ? "use" : r.needsApp.need;
 				if (store.blocked(id)) return { text: `${appName} isn't available to computer use. Ask the user to do this step.`, images: [], isError: true };
 				if (need === "use" && capFor(id, store.settings().browsersAct) === "see") {
 					return { text: `${appName} is a browser: you may look at it, not act in it. Use Piopio's own browser (browser_open) for websites.`, images: [], isError: true };
@@ -299,6 +305,11 @@ Piopio's own browser, not to Safari or Chrome (those you may only look at).
 - computer_see returns a map of the window: \`[b4] button "Export…"\`. Act by ref (computer_press, computer_set,
   computer_menu); each returns what changed. Ask for a picture (\`image: true\`) only when the map doesn't say enough,
   and use computer_click with points only for what has no ref.
+- To fill or replace a field's text, use computer_set on its ref, once: it replaces the whole text, line breaks
+  included. Use computer_type only to add at the cursor. Don't select all and retype.
+- Trust the answer after an action: a long text shows as its start, its end and its length, so check those before
+  doing anything again. Never repeat an action that may have worked; look first (computer_see).
+- Menu and button names are in the app's language (a Spanish Mac says "Archivo", "Nueva nota").
 - The first time you need an app, the user is asked. If they say no, don't try another way.
 - Stop and ask before anything that sends, buys, deletes, overwrites, publishes or accepts terms, even in an app you
   may use.

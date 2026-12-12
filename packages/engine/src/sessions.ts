@@ -1393,7 +1393,7 @@ export class Sessions {
 		const app = this.agentHost?.app;
 		const store = this.computerUse;
 		if (!app?.computer || !store?.enabled) return {};
-		return { computer: computerCaller(app, ref, store), computerActs: app.computerActs, computerSteps: () => store.settings().steps };
+		return { computer: computerCaller(app, ref, store, { acting: () => app.computerActs }), computerActs: app.computerActs, computerSteps: () => store.settings().steps };
 	}
 
 	/**

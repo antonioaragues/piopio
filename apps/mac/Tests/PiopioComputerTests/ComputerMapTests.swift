@@ -79,3 +79,13 @@ private func n(_ role: String, _ title: String = "", value: String? = nil, subro
     if case .refused = check(.see, "use", id: "com.apple.keychainaccess") {} else { Issue.record("never list should refuse") }
     if case .refused = check(.see, "use", id: "app.piopio") {} else { Issue.record("Piopio itself should refuse") }
 }
+
+/// A long text shows its start and its end, so a change at the end of a note shows as a change (the Notes test, 2026-12-12).
+@Test func aLongValueShowsBothEndsAndItsLength() {
+    let note = "Piopio test\nMadrid, Saturday: clear and cold, 2 °C rising to 13 °C.\nNo rain expected today at all.\nCold again overnight."
+    let line = ComputerMap.line(n("AXTextArea", value: note), ref: "t1", window: window, depth: 0)
+    #expect(line.contains("value=\"Piopio test ⏎ Madrid"))
+    #expect(line.contains("Cold again overnight.\" (\(note.count) characters, 4 lines)"))
+    let longer = ComputerMap.line(n("AXTextArea", value: note + " More."), ref: "t1", window: window, depth: 0)
+    #expect(longer != line)
+}

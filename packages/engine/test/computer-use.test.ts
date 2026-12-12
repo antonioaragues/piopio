@@ -151,6 +151,25 @@ describe("asking for an app (23 §4.4, Options.html ①)", () => {
 		expect(s.levelsFor("t1")).toEqual([{ id: "com.apple.Notes", level: "use" }]);
 	});
 
+	it("asks once per app where the conversation can act: using it covers seeing it", async () => {
+		const s = store();
+		const { app } = fakeApp("com.apple.Notes", "Notas", (c) => {
+			const l = level(c, "com.apple.Notes");
+			return l ? (l === "see" ? "use" : undefined) : "see";
+		});
+		const asked: string[] = [];
+		const call = computerCaller(app, ref, s, { acting: () => true });
+		const ask: ComputerAsk = async (r) => (asked.push(r.title), { approved: true });
+		expect(await call("computer_see", { app: "Notes" }, ask)).toMatchObject({ text: "done" });
+		expect(await call("computer_press", { app: "Notes", ref: "b4" }, ask)).toMatchObject({ text: "done" });
+		expect(asked).toEqual(["Let Piopio use Notas?"]);
+		// A browser is still only asked to be seen.
+		const { app: safari } = fakeApp("com.apple.Safari", "Safari", (c) => (level(c, "com.apple.Safari") ? undefined : "see"));
+		const titles: string[] = [];
+		await computerCaller(safari, ref, s, { acting: () => true })("computer_see", { app: "Safari" }, async (r) => (titles.push(r.title), { approved: true }));
+		expect(titles).toEqual(["Let Piopio see Safari?"]);
+	});
+
 	it("refuses acting in a browser without asking, and points to Piopio's own browser", async () => {
 		const s = store();
 		const { app } = fakeApp("com.apple.Safari", "Safari", () => "use");

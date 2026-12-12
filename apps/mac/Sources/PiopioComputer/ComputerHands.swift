@@ -152,20 +152,32 @@ public final class ComputerHands: @unchecked Sendable {
         return "Chose \(path.joined(separator: " › "))"
     }
 
-    /// Types into the app's focused field, as key events to its process (the clipboard is never used).
+    /// Types into the app's focused field, as key events to its process (the clipboard is never used). A line break is
+    /// a real Return key (a "\n" character typed as text isn't one in most apps).
     public func type(_ app: ComputerTarget, _ text: String) throws -> String {
         let root = AXUIElementCreateApplication(app.pid)
-        if let focused = ComputerReader.attr(root, kAXFocusedUIElementAttribute), Self.secure(focused as! AXUIElement) { throw ComputerActionError.secure }
-        for ch in text.utf16 {
-            for down in [true, false] {
-                guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
-                var unit = ch
-                e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
-                e.postToPid(app.pid)
+        let focused = ComputerReader.attr(root, kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
+        if let focused, Self.secure(focused) { throw ComputerActionError.secure }
+        for (i, line) in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").enumerated() {
+            if i > 0 {
+                for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.postToPid(app.pid) }
+                usleep(20_000)
             }
-            usleep(6_000)
+            for ch in line.utf16 {
+                for down in [true, false] {
+                    guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
+                    var unit = ch
+                    e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
+                    e.postToPid(app.pid)
+                }
+                usleep(6_000)
+            }
         }
-        return "Typed “\(text.count > 60 ? String(text.prefix(59)) + "…" : text)”"
+        let into = focused.map { el -> String in
+            let name = Self.label(el)
+            return name.isEmpty ? " into the focused \(ComputerMap.word(ComputerReader.string(el, kAXRoleAttribute) ?? "", subrole: nil))" : " into “\(name)”"
+        } ?? ""
+        return "Typed “\(text.count > 60 ? String(text.prefix(59)) + "…" : text)”\(into)"
     }
 
     /// Sends keys or shortcuts to the app's process.
