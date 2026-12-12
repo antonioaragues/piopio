@@ -41523,29 +41523,24 @@
 				"level": {
 					"anyOf": [
 						{
-							"anyOf": [
-								{
-									"type": "string",
-									"const": "see"
-								},
-								{
-									"type": "string",
-									"const": "ask"
-								},
-								{
-									"type": "string",
-									"const": "use"
-								},
-								{
-									"type": "string",
-									"const": "full"
-								},
-								{
-									"type": "string",
-									"const": "blocked"
-								}
-							],
-							"title": "ComputerLevel"
+							"type": "string",
+							"const": "see"
+						},
+						{
+							"type": "string",
+							"const": "ask"
+						},
+						{
+							"type": "string",
+							"const": "use"
+						},
+						{
+							"type": "string",
+							"const": "full"
+						},
+						{
+							"type": "string",
+							"const": "blocked"
 						},
 						{
 							"type": "string",

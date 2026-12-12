@@ -1651,24 +1651,9 @@ public enum ComputerLevel: String, Codable, Sendable, Hashable, CaseIterable, Cu
 /// The params of `computer.setApp`.
 /// An app's level for every conversation; "none" removes it (then it asks). Apps on the never list refuse.
 public struct ComputerSetAppParams: Codable, Sendable, Hashable, Identifiable {
-    public enum Level: Codable, Sendable, Hashable {
-        case none
-        case computerLevel(ComputerLevel)
-        public init(from decoder: Decoder) throws {
-            if let text = try? decoder.singleValueContainer().decode(String.self) {
-                switch text {
-                case "none": self = .none; return
-                default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown value \(text)"))
-                }
-            }
-            self = .computerLevel(try ComputerLevel(from: decoder))
-        }
-        public func encode(to encoder: Encoder) throws {
-            switch self {
-            case .none: var c = encoder.singleValueContainer(); try c.encode("none")
-            case .computerLevel(let v): try v.encode(to: encoder)
-            }
-        }
+    public enum Level: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case see, ask, use, full, blocked, none
+        public var description: String { rawValue }
     }
     public var id: String
     public var name: String

@@ -88,6 +88,8 @@ export type BuildOpenOptions = {
 	computerActs?: boolean;
 	/** Actions in apps per turn (Settings › Computer use). */
 	computerSteps?: () => number;
+	/** Whether it's on in Settings, read whenever the session loads its extensions. */
+	computerEnabled?: () => boolean;
 	/** The check after the agent's edits (05-build "Diagnostics"): the command for this folder, or undefined for none. */
 	checkCommand?: (cwd: string) => string | undefined;
 	/** A Build session in a project: the browser has the project preview (docs/spec/22 §6). */
@@ -287,7 +289,7 @@ export class BuildRuntime implements Runtime {
 									const response = await broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId }, signal);
 									return { approved: response?.decision === "allow" || response?.decision === "always", ...(response?.decision === "always" && request.canAlways ? { always: true } : {}), ...(response?.text ? { reason: response.text } : {}) };
 								},
-								{ acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS) },
+								{ acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS), ...(o.computerEnabled ? { enabled: o.computerEnabled } : {}) },
 							),
 						]
 					: []),
@@ -1371,7 +1373,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 					codingComputerExtension(o.computer, (callId, signal) => async (request) => {
 						const answer = await card(callId, signal)({ tool: request.tool, title: request.title, args: request.args, always: request.canAlways ? "Always" : "", ask: request.words });
 						return { ...answer, ...(answer.always && !request.canAlways ? { always: false } : {}) };
-					}, { acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS) }),
+					}, { acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS), ...(o.computerEnabled ? { enabled: o.computerEnabled } : {}) }),
 				]
 			: []),
 		guardsExtension(),

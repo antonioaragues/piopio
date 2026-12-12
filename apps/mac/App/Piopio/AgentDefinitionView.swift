@@ -269,7 +269,7 @@ struct AgentDefinitionView: View {
                 .textFieldStyle(.roundedBorder).frame(width: 260)
             }
             browserRows
-            if ComputerCenter.available { computerRows }
+            computerRows
         }
     }
 

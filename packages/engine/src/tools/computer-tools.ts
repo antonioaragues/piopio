@@ -427,6 +427,11 @@ left over? Read the \`styles:\` of each text you wrote, not only the picture: if
 same size and weight as the title, they're wrong, however the picture looks to you. If something is wrong, fix it now,
 then answer. If it's right, answer, and say what you checked.`;
 
+const OFF_SECTION = `# Using Mac apps
+Piopio can see and use apps on this Mac, but it's off. When the user asks you to do something in a Mac app (Notes,
+Numbers, Mail, any app), say in a line that they can turn it on in Settings › Tools › Computer use, and do the part you
+can without it.`;
+
 const SECTION = `# Using Mac apps
 You can see and use apps on the user's Mac, one app at a time, with their permission per app. Websites go to
 Piopio's own browser, not to Safari or Chrome (those you may only look at).
@@ -452,8 +457,17 @@ Piopio's own browser, not to Safari or Chrome (those you may only look at).
  * Chats and Build sessions (pi-coding-agent). `acting` adds the tools that act (U2); without it the model only looks.
  * `steps()` is the budget per turn (Settings), counted from the start of each turn.
  */
-export function codingComputerExtension(call: ComputerCall, askFor: ((callId: string, signal: AbortSignal | undefined) => ComputerAsk) | undefined, options: { acting: boolean; steps: () => number }): ExtensionFactory {
+export function codingComputerExtension(call: ComputerCall, askFor: ((callId: string, signal: AbortSignal | undefined) => ComputerAsk) | undefined, options: { acting: boolean; steps: () => number; enabled?: () => boolean }): ExtensionFactory {
 	return (pi) => {
+		// Off in Settings: no tools, one line so a request for an app gets "turn it on", not "I can't". Read each time
+		// pi loads the extensions, so turning it on reloads open conversations with the tools (handlers/computer.ts).
+		if (options.enabled && !options.enabled()) {
+			pi.on("before_agent_start", (event) => {
+				promptSection(event as unknown as PromptEvent, "computer", OFF_SECTION);
+				return undefined;
+			});
+			return;
+		}
 		let used = 0;
 		// Apps acted in since the last check, and the checks this message had (CHECKS at most).
 		let acted = new Set<string>();

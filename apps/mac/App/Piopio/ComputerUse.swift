@@ -14,15 +14,6 @@ import PiopioKit
 actor ComputerCenter {
     static let shared = ComputerCenter()
 
-    /// Until U1 ships (its first-run sheet, spec 23 §8, 48 §2.1), computer use is for development: the app says
-    /// `computer` to the engine, and Settings shows the page, only in Debug builds or with PIOPIO_COMPUTER_USE=1.
-    nonisolated static var available: Bool {
-        #if DEBUG
-        true
-        #else
-        ProcessInfo.processInfo.environment["PIOPIO_COMPUTER_USE"] == "1"
-        #endif
-    }
 
     private var refs: [pid_t: ComputerRefs] = [:]
     private let reader = ComputerReader.shared

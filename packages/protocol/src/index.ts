@@ -2216,7 +2216,7 @@ export const methods = {
 	},
 	/** An app's level for every conversation; "none" removes it (then it asks). Apps on the never list refuse. */
 	"computer.setApp": {
-		params: Type.Object({ id: Type.String(), name: Type.String(), level: Type.Union([ComputerLevel, Type.Literal("none")]) }),
+		params: Type.Object({ id: Type.String(), name: Type.String(), level: literals("see", "ask", "use", "full", "blocked", "none") }),
 		result: ComputerSettings,
 	},
 	"mcp.list": {

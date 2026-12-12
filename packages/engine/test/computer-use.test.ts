@@ -244,6 +244,18 @@ describe("the tools the model gets (23 §3)", () => {
 		expect(await settle({ entries: [] })).toBeDefined();
 	});
 
+	it("off in Settings, it offers no tools, only where to turn it on", () => {
+		const tools: { name: string }[] = [];
+		const on: Record<string, (e: unknown) => unknown> = {};
+		const pi = { on: (name: string, fn: (e: unknown) => unknown) => void (on[name] = fn), registerTool: (t: { name: string }) => void tools.push(t) };
+		const s = store(false);
+		codingComputerExtension(computerCaller(new AppServices(), { kind: "thread", id: "t1" }, s), undefined, { acting: true, steps: () => 50, enabled: () => s.enabled })(pi as never);
+		expect(tools).toEqual([]);
+		const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
+		on.before_agent_start?.(event);
+		expect(event.systemPromptOptions.sections.computer).toContain("Settings › Tools › Computer use");
+	});
+
 	it("only looks until the app can act (U2)", () => {
 		expect(load(false).tools.map((t) => t.name)).toEqual(["computer_apps", "computer_see", "computer_find", "computer_wait"]);
 		expect(load(true).tools.map((t) => t.name)).toContain("computer_press");

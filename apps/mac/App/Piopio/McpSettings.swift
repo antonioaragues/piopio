@@ -92,7 +92,7 @@ struct McpPane: View {
             let env = ProcessInfo.processInfo.environment
             if env["PIOPIO_DEMO_ADD_MCP"] == "1" { adding = true }
             if let name = env["PIOPIO_DEMO_MCP_DETAIL"] { detail = entries.first { $0.server.name == name }?.id }
-            if env["PIOPIO_DEMO_COMPUTER_SETTINGS"] == "1", ComputerUseSettingsPane.available { computer = true }
+            if env["PIOPIO_DEMO_COMPUTER_SETTINGS"] == "1" { computer = true }
         }
         .sheet(isPresented: $adding) {
             AddMcpServerView(engine: engine, back: nil, preset: preset) {
@@ -114,7 +114,7 @@ struct McpPane: View {
         }) else { return }
         switch target {
         case .browser: browser = true
-        case .computerUse: computer = ComputerUseSettingsPane.available
+        case .computerUse: computer = true
         case .mcpServer(let name):
             pendingServer = name
             openPending()
@@ -145,14 +145,12 @@ struct McpPane: View {
                 } trailing: {
                     Text(sitesLine).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 }
-                if ComputerUseSettingsPane.available {
-                    SettingsListRow(name: "Computer use", open: { computer = true }) {
-                        MemoryTile(symbol: "macwindow.on.rectangle", color: .gray)
-                    } subtitle: {
-                        Text("Sees and uses apps on this Mac, one at a time, when you allow each")
-                    } trailing: {
-                        EmptyView()
-                    }
+                SettingsListRow(name: "Computer use", open: { computer = true }) {
+                    MemoryTile(symbol: "macwindow.on.rectangle", color: .gray)
+                } subtitle: {
+                    Text("Sees and uses apps on this Mac, one at a time, when you allow each")
+                } trailing: {
+                    EmptyView()
                 }
             }
         }

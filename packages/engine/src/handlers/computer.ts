@@ -10,7 +10,17 @@ import type { Handlers } from "./types.js";
 export function computerHandlers(engine: Engine): Handlers<"computer"> {
 	return {
 		"computer.get": async (_params, _call) => engine.computerUse.settings(),
-		"computer.set": async (params, _call) => engine.computerUse.set(params as Params<"computer.set">),
+		"computer.set": async (params, _call) => {
+			const p = params as Params<"computer.set">;
+			const was = engine.computerUse.enabled;
+			const settings = engine.computerUse.set(p);
+			// Turned on or off: open conversations and agents take their tools again, so it works without a new chat.
+			if (p.enabled !== undefined && p.enabled !== was) {
+				await engine.sessions.reloadResources();
+				await engine.sessions.reconfigureAgents();
+			}
+			return settings;
+		},
 		"computer.setApp": async (params, _call) => {
 			const p = params as Params<"computer.setApp">;
 			return engine.computerUse.setApp(p.id, p.name, p.level);

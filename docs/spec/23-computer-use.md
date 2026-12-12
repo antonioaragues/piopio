@@ -226,6 +226,13 @@ If 22 hasn't shipped its W1 by then, U1 carries the shared protocol work.
 
 ## 12. As built
 
+**For everyone (2026-12-12, the user's choice).** The development switch is gone: every build offers Settings › Tools ›
+Computer use and agents' Apps on this Mac. It stays off until you turn it on, through the first-run sheet (CU8:
+one app at a time, beside you, where pictures go, the never list, attended only, and macOS's permissions as they
+work up to 27.2). Off, conversations get one line saying where to turn it on; turning it on or off reloads open
+conversations and agents, so no new chat is needed. U0b may change the permission rows when 27.3 ships. The notes
+below kept their dates: "development only" in them is history.
+
 **U1, the engine's side and the transcript (2026-12-12).** Nothing runs in the app yet: no client says `computer`, so
 no conversation gets these tools, and Settings › Tools › Computer use shows only with `PIOPIO_COMPUTER_USE=1`.
 

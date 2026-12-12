@@ -1397,15 +1397,16 @@ export class Sessions {
 	}
 
 	/**
-	 * Computer use for a chat or a Build session (docs/spec/23 CU2: conversations first, agents in U4). Only while it's on
-	 * in Settings and a connected app runs it, so a session opened otherwise has no computer tools; the acting tools only
+	 * Computer use for a chat or a Build session (docs/spec/23 CU2: conversations first, agents in U4), when a connected
+	 * app runs it. Its tools exist only while it's on in Settings (read when the session loads its extensions, which
+	 * turning it on or off does again); off, the model gets one line saying where to turn it on. The acting tools only
 	 * when the app can act (U2). The steps per turn are read on every call.
 	 */
-	private computerFor(ref: ContainerRef): { computer?: ComputerCall; computerActs?: boolean; computerSteps?: () => number } {
+	private computerFor(ref: ContainerRef): { computer?: ComputerCall; computerActs?: boolean; computerSteps?: () => number; computerEnabled?: () => boolean } {
 		const app = this.agentHost?.app;
 		const store = this.computerUse;
-		if (!app?.computer || !store?.enabled) return {};
-		return { computer: computerCaller(app, ref, store, { acting: () => app.computerActs }), computerActs: app.computerActs, computerSteps: () => store.settings().steps };
+		if (!app?.computer || !store) return {};
+		return { computer: computerCaller(app, ref, store, { acting: () => app.computerActs }), computerActs: app.computerActs, computerSteps: () => store.settings().steps, computerEnabled: () => store.enabled };
 	}
 
 	/**
@@ -1443,7 +1444,7 @@ export class Sessions {
 		const store = this.computerUse;
 		if (!app || !store) return {};
 		const id = ref.id;
-		return { computer: agentComputerCaller(app, { kind: "agent", id }, store, () => this.agents.agentDefinition(id).definition.tools.computer), computerReady: () => app.computer };
+		return { computer: agentComputerCaller(app, { kind: "agent", id }, store, () => this.agents.agentDefinition(id).definition.tools.computer), computerReady: () => app.computer && store.enabled };
 	}
 
 	/** make_app for a conversation: where it is, and whether that's a chat's own folder (which goes with the chat). */

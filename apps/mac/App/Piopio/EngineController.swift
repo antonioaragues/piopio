@@ -408,7 +408,7 @@ final class EngineController {
         }
         let hello: HelloResult
         do {
-            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals", "app.consent"] + (ComputerCenter.available ? ["computer", "computer.act"] : []))
+            hello = try await client.connectAndHello(client: "Piopio.app", tokenFile: home.appending(path: "engine.token"), services: ["app.tool", "secrets.set", "browser", "visuals", "app.consent", "computer", "computer.act"])
         } catch {
             await client.close()
             return nil
