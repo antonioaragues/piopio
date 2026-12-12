@@ -11,6 +11,7 @@ import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { DEFERRED_TOOLS, firstSentence } from "../src/tools/deferred.js";
 import { NOT_HERE } from "../src/tools/chat-profile.js";
+import { MANAGE } from "../src/tools/side.js";
 import { TestClient } from "./client.js";
 
 /** One model request: its sections, and its declared tools with their declarations' size. */
@@ -106,6 +107,9 @@ test("a chat has no side conversations; Build keeps them", async () => {
 	expect(side(a.requests.get("chat")![0]!)).toEqual([]);
 	expect(a.requests.get("chat")![0]!.sections["side-conversations"]).toBeUndefined();
 	expect(side(a.requests.get("build")![0]!)).toContain("side_start");
+	// The tools for side conversations that exist wait until there's one, and so do their rules.
+	for (const name of MANAGE) expect(side(a.requests.get("build")![0]!)).not.toContain(name);
+	expect(a.requests.get("build")![0]!.sections["side-conversations"]).not.toContain("[Side]");
 	await expect(a.client.call("sessions.side.start", { ref: await chat(a), brief: "Something else" })).rejects.toThrow(/Build sessions/);
 });
 
@@ -139,10 +143,11 @@ test("the first browser_open brings the other browser tools and how to use them"
  * What every request carries before the conversation, on a fresh install (no connectors, agents or MCP servers). On
  * 2026-12-12 it went from about 58k characters to 42k in Build, and from 49k to 25k in a chat, once the rarely used
  * tools waited and chats lost side conversations. A new tool or section that pushes past this belongs behind
- * tool_search (tools/deferred.ts), or the budget changes on purpose.
+ * tool_search (tools/deferred.ts), or the budget changes on purpose. Then ~39k in Build once side_send, side_read,
+ * side_stop and side_dismiss waited for a side conversation, and pi's Windows-only powershell left Macs.
  */
 test.each([
-	["build", 44_000],
+	["build", 41_000],
 	["chat", 27_000],
 ] as const)("%s: the fixed part of a request stays under its budget", async (kind, budget) => {
 	const a = await start();

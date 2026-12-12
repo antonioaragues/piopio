@@ -64,10 +64,10 @@ export function sidePrompt(lines: readonly SideLine[], settings: SideSettings = 
 		: "";
 	const rules = `- A side conversation is a conversation of its own, linked to this one, for a task of its own. It works beside this one and reports back.
 - Start one with side_start when the user asks for separate work in their message ("do that in its own conversation", "in the background", "in parallel", "separately"), or by /side. Give a short title and a brief: what to do, which files or area, and what done looks like, in your own words. The new conversation knows nothing of this one; don't write "as discussed". It can read this conversation with read_conversation if it needs the background.${unrelated}${newTask}${handoff}${propose}
-- A piece of the task at hand is never a side conversation, however large: searching widely, the independent parts of one change, testing or reviewing what was just built. Do those here (a wide search can go to task, which only reads).
+- A piece of the task at hand is never a side conversation, however large: searching widely, the independent parts of one change, testing or reviewing what was just built. Do those here (a wide search can go to task, which only reads).${lines.length ? `
 - Messages that start with [Side] are reports from your side conversations, not the user. A report isn't proof: before telling the user something is done, check it with side_read (or the diff on its branch). When a report unblocks a step of what the user asked you here, carry on with it and say so in a line; otherwise report in a line or two. Start nothing the user didn't ask for.
 - side_send writes to one that has the context instead of starting another; side_stop stops its running turn. Its branch isn't in this checkout until the user merges it; merge only on their word.
-${lines.length ? `Side conversations now:\n${lines.map((l) => `- ${l.id}: ${l.title} · ${l.state}${l.branch ? ` · ${l.branch}` : ""}${l.line ? ` · ${l.line}` : ""}`).join("\n")}` : ""}`;
+Side conversations now:\n${lines.map((l) => `- ${l.id}: ${l.title} · ${l.state}${l.branch ? ` · ${l.branch}` : ""}${l.line ? ` · ${l.line}` : ""}`).join("\n")}` : ""}`;
 	return rules;
 }
 
@@ -75,6 +75,9 @@ ${lines.length ? `Side conversations now:\n${lines.map((l) => `- ${l.id}: ${l.ti
  * `handoff` off (a coding agent's, 31 CA12): no side_handoff, which needs the agent's own tool results to hear what
  * the user wrote while it works.
  */
+/** The tools for side conversations that exist: declared once this conversation has one (or a proposal). */
+export const MANAGE = ["side_send", "side_read", "side_stop", "side_dismiss"];
+
 export function sideExtension(bridge: SideBridge, options: { handoff?: boolean } = {}): ExtensionFactory {
 	const handoff = options.handoff ?? true;
 	return (pi) => {
@@ -113,6 +116,24 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 				return text((error as Error).message, true);
 			}
 		};
+		// The tools for side conversations that exist (MANAGE) wait until this one has one, or a proposal: from then on
+		// they're declared, for the next model call (performance plan 2026-12).
+		const bring = () => {
+			if (!bridge.list().length) return;
+			const active = pi.getActiveTools();
+			const known = new Set(pi.getAllTools().map((t) => t.name));
+			const missing = MANAGE.filter((name) => known.has(name) && !active.includes(name));
+			if (missing.length) pi.setActiveTools([...active, ...missing]);
+		};
+		pi.on("before_agent_start", () => {
+			bring();
+			return undefined;
+		});
+		const thenBring = async <T>(work: Promise<T>): Promise<T> => {
+			const out = await work;
+			bring();
+			return out;
+		};
 		pi.registerTool(
 			defineTool({
 				name: "side_start",
@@ -127,7 +148,7 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 				}),
 				async execute(callId, params) {
 					return run(async () => {
-						const s = await bridge.start(params, callId);
+						const s = await thenBring(bridge.start(params, callId));
 						return `Started ${s.id} “${s.title}”${s.state === "queued" ? " (queued: others are running)" : ""}${s.branch ? ` on ${s.branch}` : ""}. Tell the user in a line; its report comes back here.`;
 					});
 				},
@@ -145,7 +166,7 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 				}),
 				async execute(callId, params) {
 					try {
-						const done = await bridge.handoff(callId, params, users > 1);
+						const done = await thenBring(bridge.handoff(callId, params, users > 1));
 						return { ...text(done.text), ...(done.endTurn ? { terminate: true } : {}) };
 					} catch (error) {
 						return text((error as Error).message, true);
@@ -182,13 +203,14 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 					project: Type.Optional(Type.String({ description: "Another of the user's projects, by name, when it's plainly about it" })),
 				}),
 				async execute(callId, params) {
-					return run(() => bridge.propose(callId, params));
+					return run(() => thenBring(bridge.propose(callId, params)));
 				},
 			}),
 		);
 		pi.registerTool(
 			defineTool({
 				name: "side_dismiss",
+				exposure: "deferred",
 				label: "Withdraw a proposal",
 				description: "Withdraw a proposal you made with side_propose that went stale (done here after all, or replaced by a better one), by its id.",
 				promptSnippet: "side_dismiss: withdraw a stale proposal",
@@ -201,6 +223,7 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 		pi.registerTool(
 			defineTool({
 				name: "side_send",
+				exposure: "deferred",
 				label: "Message a side conversation",
 				description: "Write to one of this conversation's side conversations: a follow-up, a correction, more context. Queued if it's busy.",
 				promptSnippet: "side_send: write to a side conversation",
@@ -213,6 +236,7 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 		pi.registerTool(
 			defineTool({
 				name: "side_read",
+				exposure: "deferred",
 				label: "Read a side conversation",
 				description: "One of this conversation's side conversations: its state, branch, changed files and last answer, as text. Long answers are cut; `from` reads on.",
 				promptSnippet: "side_read: read a side conversation",
@@ -225,6 +249,7 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 		pi.registerTool(
 			defineTool({
 				name: "side_stop",
+				exposure: "deferred",
 				label: "Stop a side conversation",
 				description: "Stop the running turn of one of this conversation's side conversations.",
 				promptSnippet: "side_stop: stop a side conversation's turn",

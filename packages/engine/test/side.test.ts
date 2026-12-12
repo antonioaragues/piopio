@@ -91,8 +91,9 @@ test("only on your words: a turn a board update started can't start one, and a s
 	const client = await start();
 	const dir = repo();
 	const parent = await conversation(client, dir);
-	await client.call("sessions.submit", { ref: parent, input: { text: `[Board] T1 is done.\n${sideStart({ title: "Nope", brief: "x" })}\ncall: side_read | ${JSON.stringify({ id: "ses_nope" })}` } });
-	const xs = await until(() => items(client, parent), (x) => x.filter((i) => i.kind === "tool" && i.status !== "running").length === 2);
+	// side_read waits until there's a side conversation; tool_search can still load it, so the id check matters.
+	await client.call("sessions.submit", { ref: parent, input: { text: `[Board] T1 is done.\n${sideStart({ title: "Nope", brief: "x" })}\ncall: tool_search | {"query":"side_read"}\ncall: side_read | ${JSON.stringify({ id: "ses_nope" })}` } });
+	const xs = await until(() => items(client, parent), (x) => x.filter((i) => i.kind === "tool" && i.status !== "running").length === 3);
 	expect(xs.find((i) => i.tool === "side_start")).toMatchObject({ status: "error", output: expect.stringContaining("only when the user asks for separate work") });
 	expect(xs.find((i) => i.tool === "side_read")).toMatchObject({ status: "error", output: expect.stringContaining("isn't one of this conversation's side conversations") });
 	expect((await sessions(client)).filter((s) => s.side)).toEqual([]);
