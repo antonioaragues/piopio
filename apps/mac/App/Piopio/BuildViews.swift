@@ -248,7 +248,7 @@ struct BuildSessionView: View {
             if status == .idle { Task { await git?.refresh() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await git?.refresh() } }
-        .sheet(isPresented: $committing) { if let git { CommitSheet(git: git) } }
+        .sheet(isPresented: $committing) { if let git { CommitSheet(git: git, session: session) } }
         .sheet(item: Binding(get: { session.viewing }, set: { session.viewing = $0 })) { target in
             if let cwd = summary.cwd { FileViewer(engine: engine, cwd: cwd, target: target) }
         }

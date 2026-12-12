@@ -488,9 +488,42 @@ struct AskBox: View {
             pendingChat = nil
         }
     }
+    /// The draft as you see it: text, files and where it goes, all saved together so it comes back whole (docs/ux-ui
+    /// audit 2026-12-12: a draft came back from Library without its README). A temporary chat's draft (no project) is
+    /// kept in memory only, with its mode, and never written to disk: leaving Home and coming back keeps it temporary,
+    /// and quitting Piopio discards it.
     private func saveHomeDraft() {
-        do { try DraftStore(home: engine.home).save(ComposerDraft(text: text, destination: pendingChat), for: draftKey) }
-        catch { sendError = "Couldn't save this draft: \(error.localizedDescription)" }
+        let draft = ComposerDraft(text: text, attachments: attachments.map(\.attachment), destination: pendingChat)
+        let store = DraftStore(home: engine.home)
+        let key = draftKey
+        if projectId == nil, temporary, target == .chat {
+            Self.temporaryDraft = draft.text.isEmpty && draft.attachments.isEmpty ? nil : draft
+            homeDraftSave?.cancel()
+            do { try store.save(ComposerDraft(), for: key) } catch { sendError = "Couldn't clear the saved draft: \(error.localizedDescription)" }
+            return
+        }
+        if projectId == nil { Self.temporaryDraft = nil }
+        // Attachments can be large (images as base64): encode off the main actor, once typing pauses.
+        homeDraftSave?.cancel()
+        homeDraftSave = Task {
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+                try await Self.draftWriter(store).save(draft, for: key)
+            } catch is CancellationError {} catch {
+                sendError = "Couldn't save this draft: \(error.localizedDescription)"
+            }
+        }
+    }
+    @State private var homeDraftSave: Task<Void, Never>?
+    /// A temporary chat's draft, for this run of Piopio only (see `saveHomeDraft`).
+    @MainActor private static var temporaryDraft: ComposerDraft?
+    @MainActor private static var writers: [URL: DraftWriter] = [:]
+    /// One writer per store, so saves land in order.
+    @MainActor private static func draftWriter(_ store: DraftStore) -> DraftWriter {
+        if let w = writers[store.directory] { return w }
+        let w = DraftWriter(store: store)
+        writers[store.directory] = w
+        return w
     }
     @State private var showModels = false
     @State private var attachments: [PendingAttachment] = []
@@ -542,7 +575,7 @@ struct AskBox: View {
                 // Attach, where it goes (18 §16) as a pill and permissions on the left; the model, muted, and send on
                 // the right (docs/design/home 3a).
                 HStack(spacing: 8) {
-                    if agent == nil { AttachButton(pick: attach, help: "Add files, photos or PDFs (⌘U)", size: 28) }
+                    AttachButton(pick: attach, help: "Add files, photos or PDFs (⌘U)", size: 28)
                     targetMenu
                     if project != nil {
                         if buildOn { permissionsMenu } else { Text(ApprovalMode.readOnly.title).font(.system(size: 13)).foregroundStyle(Color.dsFg3).padding(.horizontal, 6) }
@@ -593,8 +626,10 @@ struct AskBox: View {
             mention(t); saveHomeDraft()
             if restoring { restoring = false } else { perch?.model.typed(t) }
         }
+        .onChange(of: attachments) { _, _ in saveHomeDraft() }
         .onChange(of: targetRaw) { _, _ in mode = nil; workOn = .folder; plan = false; if target != .chat { temporary = false } }
-        .onChange(of: temporary) { _, on in if projectId == nil { StartDrafts.shared.temporaryChat = on } }
+        // Turning temporary on or off moves the draft between memory and disk.
+        .onChange(of: temporary) { _, on in if projectId == nil { StartDrafts.shared.temporaryChat = on; saveHomeDraft() } }
         // Only the box that made it temporary clears it: Home's box disappears after the New conversation page appears.
         .onDisappear { if projectId == nil, temporary { StartDrafts.shared.temporaryChat = false } }
         // New Temporary Chat while the New conversation page is already open (it opens there otherwise: onAppear).
@@ -606,9 +641,16 @@ struct AskBox: View {
         .onAppear {
             // A project page's box starts in its project each time it opens.
             if let projectId { targetRaw = "project:" + projectId }
-            // Home only shows while someone's at the Mac, so a draft that can't be read now is left for the next time.
-            if let saved = try? DraftStore(home: engine.home).load(draftKey) {
+            // A temporary draft from earlier in this run comes back temporary (it's never on disk).
+            if projectId == nil, let saved = Self.temporaryDraft {
                 if saved.text != text { restoring = true; text = saved.text }
+                attachments = saved.attachments.map { PendingAttachment(name: $0.name, attachment: $0) }
+                pendingChat = saved.destination
+                target = .chat; temporary = true
+            // Home only shows while someone's at the Mac, so a draft that can't be read now is left for the next time.
+            } else if let saved = try? DraftStore(home: engine.home).load(draftKey) {
+                if saved.text != text { restoring = true; text = saved.text }
+                attachments = saved.attachments.map { PendingAttachment(name: $0.name, attachment: $0) }
                 pendingChat = saved.destination
             }
             if case .project = target, project == nil { target = .chat }
@@ -626,7 +668,7 @@ struct AskBox: View {
     // MARK: Temporary (docs/spec/14 M4)
 
     private var temporaryLine: String {
-        "deleted 24 hours after your last message unless you keep it. Not searched by other conversations, and nothing goes to About me. \(modelLabel)'s provider still receives what you send."
+        "deleted 24 hours after your last message unless you keep it. This draft isn't saved: quitting Piopio discards it. Not searched by other conversations, and nothing goes to About me. \(modelLabel)'s provider still receives what you send."
     }
 
     // MARK: Where it goes
@@ -829,8 +871,8 @@ struct AskBox: View {
                 defer { sending = false }
                 let thread = engine.thread(ContainerRef(kind: .agent, id: id))
                 await thread.open()
-                if await thread.send(message) {
-                    text = ""; saveHomeDraft()
+                if await thread.send(message, attachments: attachments.map(\.attachment)) {
+                    text = ""; attachments = []; saveHomeDraft()
                     target = .chat
                     UserDefaults.standard.set("Chat", forKey: "agentTab")
                     withAnimation(StartMotion.morph) { item = .agent(id) }

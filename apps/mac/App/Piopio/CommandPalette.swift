@@ -176,10 +176,29 @@ struct CommandPalette: View {
                     })
                 }
             }
+            // Best match first, before the cut (ux-ui audit 2026-12-12): with 25 conversations about "budget", a file
+            // called "budget" was left out. The sort is stable, so each tier keeps the lists' own order.
+            if !q.isEmpty {
+                let ranked = destinations.enumerated().sorted { a, b in
+                    let (ra, rb) = (Self.rank(a.element.title, q), Self.rank(b.element.title, q))
+                    return ra != rb ? ra < rb : a.offset < b.offset
+                }
+                destinations = ranked.map(\.element)
+            }
             let goTo = Array(destinations.prefix(q.isEmpty ? 10 : 25))
             return [Group(id: "Results", rows: goTo + (q.count >= 2 ? messageRows : [])), Group(id: "Actions", rows: searchScope == .all ? actions : [])].filter { !$0.rows.isEmpty }
 
         }
+    }
+
+    /// How well `title` matches `q` (lowercased): 0 the whole name (a file's without its extension), 1 its start, 2 a
+    /// word's start, 3 anywhere.
+    static func rank(_ title: String, _ q: String) -> Int {
+        let t = title.lowercased()
+        if t == q || (t as NSString).deletingPathExtension == q { return 0 }
+        if t.hasPrefix(q) { return 1 }
+        if t.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(q) }) { return 2 }
+        return 3
     }
 
     private var messageRows: [Row] {

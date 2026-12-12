@@ -193,7 +193,8 @@ struct WaitingItem: View {
         HStack(spacing: 6) {
             switch entry.kind {
             case .approval:
-                Button("Not now") { decide(false) }.buttonStyle(HomePillStyle())
+                // It refuses: "Deny", as Build says (a "Not now" read as postponing; ux-ui audit 2026-12-12).
+                Button("Deny") { decide(false) }.buttonStyle(HomePillStyle())
                 Button("Allow") { decide(true) }.buttonStyle(HomePillStyle(primary: true))
             case .message:
                 TextField("", text: $reply, prompt: Text("Answer here…").foregroundStyle(Color.dsFg3))

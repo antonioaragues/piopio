@@ -190,16 +190,25 @@ struct GitMenu: View {
 
 // MARK: Commit (G2)
 
+/// Only what this session changed starts selected (ux-ui audit 2026-12-12): the working tree can hold edits from before
+/// the session, from you, or from another session in the same checkout, and a commit shouldn't take them by default.
+/// They're listed after, unchecked, to add on purpose.
 struct CommitSheet: View {
     let git: GitModel
+    /// The session the sheet was opened from: its changes since it started pick what starts selected.
+    var session: ThreadModel?
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<String> = []
+    /// Paths (as Git lists them) this session changed; nil until read.
+    @State private var mine: Set<String>?
     @State private var message = ""
     @State private var amend = false
     @State private var generating = false
     @State private var error: String?
 
     private var files: [GitFile] { git.status?.files ?? [] }
+    private var ours: [GitFile] { files.filter { mine?.contains($0.path) == true } }
+    private var others: [GitFile] { files.filter { mine?.contains($0.path) != true } }
     private var paths: [String]? { selected.count == files.count ? nil : Array(selected) }
 
     var body: some View {
@@ -207,14 +216,18 @@ struct CommitSheet: View {
             Text("Commit to \(git.status?.branch ?? "HEAD")").font(.system(size: 15, weight: .semibold))
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(files) { file in
-                        Toggle(isOn: Binding(get: { selected.contains(file.path) }, set: { on in if on { selected.insert(file.path) } else { selected.remove(file.path) } })) {
-                            HStack(spacing: 6) {
-                                Text(letter(file.status)).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).foregroundStyle(color(file.status)).frame(width: 14)
-                                Text(file.path).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-                            }
+                    if mine == nil {
+                        ForEach(files) { fileToggle($0) }
+                    } else {
+                        if !ours.isEmpty {
+                            groupTitle("Changed in this session")
+                            ForEach(ours) { fileToggle($0) }
                         }
-                        .toggleStyle(.checkbox)
+                        if !others.isEmpty {
+                            groupTitle(ours.isEmpty ? "Not changed in this session · choose what to commit" : "Not changed in this session")
+                                .padding(.top, ours.isEmpty ? 0 : 8)
+                            ForEach(others) { fileToggle($0) }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,8 +277,26 @@ struct CommitSheet: View {
         .frame(width: 520)
         .task {
             await git.refresh()
-            selected = Set(files.map(\.path))
+            // Git lists paths from the repository's root, a session from its folder (maybe a subfolder of it).
+            let changed = await session?.changes(since: .session).map(\.path) ?? []
+            let ours = files.map(\.path).filter { path in changed.contains { path == $0 || path.hasSuffix("/" + $0) } }
+            mine = Set(ours)
+            selected = Set(ours)
         }
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.dsFg2).padding(.bottom, 2)
+    }
+
+    private func fileToggle(_ file: GitFile) -> some View {
+        Toggle(isOn: Binding(get: { selected.contains(file.path) }, set: { on in if on { selected.insert(file.path) } else { selected.remove(file.path) } })) {
+            HStack(spacing: 6) {
+                Text(letter(file.status)).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).foregroundStyle(color(file.status)).frame(width: 14)
+                Text(file.path).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .toggleStyle(.checkbox)
     }
 
     private var canCommit: Bool { !selected.isEmpty && (!message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amend) && git.busy == nil }
