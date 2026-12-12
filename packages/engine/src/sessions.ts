@@ -73,6 +73,7 @@ import { type CloudLink } from "./cloud.js";
 import type { SecretBroker } from "./secrets.js";
 import { portsServedIn } from "./ports.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
+import { SaveTimes } from "./save-times.js";
 import { TEMPORARY_TITLE, type CatalogEntry } from "./sessions/catalog-entry.js";
 import { PullRequests } from "./sessions/pull-requests.js";
 import { SessionUsage } from "./sessions/usage.js";
@@ -274,6 +275,8 @@ export class Sessions {
 	onAutomationsMigrated?: (lines: string[]) => void;
 	/** The engine's log, set by the engine. */
 	log: (line: string) => void = () => {};
+	/** How long catalog saves take, a line in the log every 200 (performance plan 2026-12, Wave 2). */
+	private readonly saveTimes = new SaveTimes((line) => this.log(line));
 	/** Your cloud (docs/spec/30 K1) and the Keychain, set by the engine. */
 	cloud?: CloudLink;
 	/** The Library (docs/spec/35 §4), set by the engine: it reads what search reads; new files without a note get one. */
@@ -1510,7 +1513,7 @@ export class Sessions {
 				FOLLOW_UPS_PROMPT,
 				followUpsInput(asked.text, text),
 				entry.ref.id,
-				{ model: runtime.snapshot().state.model ?? entry.model },
+				{ model: runtime.snapshot().state.model ?? entry.model, purpose: "follow_ups" },
 			)
 			.catch(() => undefined);
 		const list = reply ? (/\[[\s\S]*\]/.exec(reply)?.[0] ?? "") : "";
@@ -1813,6 +1816,7 @@ export class Sessions {
 
 	async closeAll(): Promise<void> {
 		clearInterval(this.expiry);
+		this.saveTimes.flush();
 		this.watcher?.close();
 		const runtimes = await Promise.allSettled(this.open.values());
 		this.open.clear();
@@ -2252,7 +2256,11 @@ export class Sessions {
 
 	private save(): void {
 		// Unindented: written whole on every change, and only the engine and backups (which parse it) read it.
-		writeFileAtomic(this.paths.catalogIndex, JSON.stringify([...this.entries.values()]));
+		this.saveTimes.time(() => {
+			const text = JSON.stringify([...this.entries.values()]);
+			writeFileAtomic(this.paths.catalogIndex, text);
+			return Buffer.byteLength(text);
+		});
 		this.saveBackupExclusions();
 	}
 

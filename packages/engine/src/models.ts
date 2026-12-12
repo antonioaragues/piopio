@@ -523,7 +523,7 @@ export class ModelHub {
 	 * model's provider; with no provider connected, Apple's on-device model when it's there. The user can pin another
 	 * choice in Settings › Models (`choice` overrides it: an agent's own `models.utility`).
 	 */
-	async utility(systemPrompt: string, prompt: string, scope?: string, request: { model?: ModelRef; choice?: UtilityChoice } = {}): Promise<string | undefined> {
+	async utility(systemPrompt: string, prompt: string, scope?: string, request: { model?: ModelRef; choice?: UtilityChoice; purpose?: string } = {}): Promise<string | undefined> {
 		if (this.faux) return undefined;
 		const choice = request.choice ?? this.utilityChoice() ?? "auto";
 		if (choice === "off") return undefined;
@@ -545,6 +545,19 @@ export class ModelHub {
 		const estimated = reply.usage?.cost?.total;
 		const hasPricing = Object.values(model.cost).some(value => typeof value === "number" && value > 0);
 		this.ledger.recordCost("utility", `${ref.provider}/${ref.id}`, estimated === 0 && !hasPricing ? undefined : estimated, scope);
+		// The request log (performance plan 2026-12): `purpose` says which background job it was ("utility" when unnamed).
+		const u = reply.usage;
+		if (u) {
+			try {
+				this.ledger.recordRequest({
+					at: new Date().toISOString(), source: scope ?? "app", sourceKind: "utility", purpose: request.purpose ?? "utility", provider: ref.provider, model: ref.id,
+					input: u.input, output: u.output, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, ...(typeof estimated === "number" && estimated > 0 ? { usd: estimated } : {}),
+					stop: reply.stopReason, messages: 1, groups: { instructions: Math.ceil(systemPrompt.length / 4), conversation: Math.ceil(prompt.length / 4) }, tools: {},
+				});
+			} catch {
+				// A measurement: losing one row is fine.
+			}
+		}
 		if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new EngineError("MODEL_ERROR", reply.errorMessage ?? "The utility model failed.");
 		return reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 	}

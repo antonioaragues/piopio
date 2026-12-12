@@ -77,6 +77,20 @@ const FILE_TOOLS = new Set(["edit", "write", "multi_edit", "Edit", "Write", "Mul
 const COLUMNS = "id, at, place, kind, source, source_kind, project, agent, automation, provider, route, model, role, input, output, cache_read, cache_write, usd, plan, run";
 const DAY = 86_400_000;
 
+/** How long request mixes are kept: enough for a baseline and a before/after, not a history. */
+const REQUEST_MIX_DAYS = 90;
+
+/**
+ * One model request: the provider's counts (`input` is new input, apart from cache reads and writes) and Piopio's
+ * estimate of the input by category (`groups`: context-breakdown's kinds) and by tool name (`tools`), in estimated
+ * tokens (about 4 characters each: compare shares, not totals). `purpose` is "turn", or what a utility call was for.
+ */
+export type RequestMix = {
+	at: string; source: string; sourceKind: string; purpose: string; provider?: string; model?: string;
+	input: number; output: number; cacheRead: number; cacheWrite: number; usd?: number; stop?: string; messages?: number;
+	groups: Record<string, number>; tools: Record<string, number>;
+};
+
 /** Names for what rows point at, read when asked (an agent renamed since keeps its new name). */
 export type LedgerNames = { agent?(id: string): string | undefined; automation?(id: string): string | undefined };
 
@@ -114,7 +128,16 @@ export class UsageLedger {
 			-- checkpoints, undone results. Refs, names and numbers; no content.
 			CREATE TABLE IF NOT EXISTS activity (id TEXT PRIMARY KEY, at TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, status TEXT, value REAL);
 			CREATE INDEX IF NOT EXISTS activity_at ON activity (at);
+			-- What each model request carried (performance plan 2026-12, Wave 2): the provider's token counts beside
+			-- Piopio's estimate of where the input went, by category and by tool name. Numbers and names; no content.
+			CREATE TABLE IF NOT EXISTS request_mix (
+				id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, source TEXT NOT NULL, source_kind TEXT NOT NULL, purpose TEXT NOT NULL,
+				provider TEXT, model TEXT, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+				usd REAL, stop TEXT, messages INTEGER, groups TEXT NOT NULL, tools TEXT NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS request_mix_at ON request_mix (at);
 		`);
+		this.db.prepare("DELETE FROM request_mix WHERE at < ?").run(new Date(Date.now() - REQUEST_MIX_DAYS * DAY).toISOString());
 		// The activity index came after the ledger (2026-11-23), and files written came with v2: read every
 		// conversation again once to fill it.
 		// Rows came without their automation's run until 2026-11-29: the column, for the rows written from then on.
@@ -252,6 +275,25 @@ export class UsageLedger {
 	 */
 	recordCost(kind: CostKind, model: string, usd: number | undefined, scope = "app"): void {
 		this.recordExtra({ at: new Date().toISOString(), scope, kind, model, usd: typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null });
+	}
+
+	/** One model request's mix (`RequestMix`), as it ends. Kept for REQUEST_MIX_DAYS. */
+	recordRequest(row: RequestMix): void {
+		this.db
+			.prepare("INSERT INTO request_mix (at, source, source_kind, purpose, provider, model, input, output, cache_read, cache_write, usd, stop, messages, groups, tools) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+			.run(row.at, row.source, row.sourceKind, row.purpose, row.provider ?? null, row.model ?? null, row.input, row.output, row.cacheRead, row.cacheWrite, row.usd ?? null, row.stop ?? null, row.messages ?? null, JSON.stringify(row.groups), JSON.stringify(row.tools));
+	}
+
+	/** The request mixes from `from` on, oldest first (scripts/request-mix.mjs reads the same table). */
+	requests(from: Date): RequestMix[] {
+		const rows = this.db.prepare("SELECT * FROM request_mix WHERE at >= ? ORDER BY at, id").all(from.toISOString()) as Record<string, string | number | null>[];
+		return rows.map((r) => ({
+			at: r.at as string, source: r.source as string, sourceKind: r.source_kind as string, purpose: r.purpose as string,
+			...(r.provider ? { provider: r.provider as string } : {}), ...(r.model ? { model: r.model as string } : {}),
+			input: r.input as number, output: r.output as number, cacheRead: r.cache_read as number, cacheWrite: r.cache_write as number,
+			...(r.usd === null ? {} : { usd: r.usd as number }), ...(r.stop ? { stop: r.stop as string } : {}), ...(r.messages === null ? {} : { messages: r.messages as number }),
+			groups: JSON.parse(r.groups as string) as Record<string, number>, tools: JSON.parse(r.tools as string) as Record<string, number>,
+		}));
 	}
 
 	/**

@@ -104,6 +104,28 @@ export function estimate(messages: Message[], base: Breakdown["groups"] = []): B
 }
 
 /**
+ * Estimated tokens per tool name in a request: each call's arguments and each result (for the request log: which tools
+ * fill the context, at a finer grain than `estimate`'s groups). Names only, no content.
+ */
+export function toolTokens(messages: Message[]): Record<string, number> {
+	const out: Record<string, number> = {};
+	const add = (name: string, tokens: number) => {
+		if (tokens) out[name] = (out[name] ?? 0) + tokens;
+	};
+	for (const message of messages) {
+		if (message.role === "assistant") {
+			if (message.stopReason === "aborted" || message.stopReason === "error") continue;
+			for (const call of message.content) if (call.type === "toolCall") add(call.name, estimateTokens({ ...message, content: [call] }));
+		} else if (message.role === "toolResult") add(message.toolName, estimateTokens(message));
+		else if (message.role === "bashExecution" && !message.excludeFromContext) add("bash", estimateTokens(message));
+	}
+	return out;
+}
+
+/** What the request log keeps of one prepared request, until its answer brings the provider's usage. */
+export type PreparedRequest = { at: string; messages: number; groups: Record<string, number>; tools: Record<string, number> };
+
+/**
  * Spread pi's total over the categories by their estimated shares. The estimates count characters (about 4 per token)
  * and every earlier turn's thinking, while pi's total comes from the provider's usage, so they rarely add up on their own.
  */
@@ -120,6 +142,7 @@ export function scaleTo(groups: Breakdown["groups"], total: number): Breakdown["
 /** Keep only estimates from Pi's prepared request. After a reopen or a context rewrite, use the active projection. */
 export class ContextBreakdown {
 	private request?: { leaf: string; boundary?: string; groups: Breakdown["groups"] };
+	private prepared?: PreparedRequest;
 
 	constructor(private readonly session: AgentSession) {}
 
@@ -130,9 +153,18 @@ export class ContextBreakdown {
 			const prepared = transform ? await transform(messages, signal) : messages;
 			const entries = this.session.sessionManager.getBranch();
 			const leaf = entries.at(-1)?.id;
-			if (leaf) this.request = { leaf, boundary: this.boundary(entries), groups: estimate(prepared) };
+			const groups = estimate(prepared);
+			if (leaf) this.request = { leaf, boundary: this.boundary(entries), groups };
+			this.prepared = { at: new Date().toISOString(), messages: prepared.length, groups: Object.fromEntries(groups.map((g) => [g.kind, g.tokens])), tools: toolTokens(prepared) };
 			return prepared;
 		};
+	}
+
+	/** The last request pi prepared, once: its answer's `message_end` pairs it with the provider's usage. */
+	takePrepared(): PreparedRequest | undefined {
+		const prepared = this.prepared;
+		this.prepared = undefined;
+		return prepared;
 	}
 
 	/** The breakdown of `total`, pi's count of the tokens in context. */

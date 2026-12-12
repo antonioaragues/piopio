@@ -656,6 +656,7 @@ export class BuildRuntime implements Runtime {
 		const record = recorder("pi-sdk", this.ref.id);
 		this.unsubscribe = this.session.subscribe((event) => {
 			record?.(event);
+			if (event.type === "message_end" && event.message.role === "assistant") this.logRequest(event.message);
 			this.mapper.apply(event as never);
 			if (event.type === "message_end" || event.type === "agent_settled" || (event.type === "message_start" && event.message.role === "assistant")) {
 				this.builder.setState(this.context());
@@ -691,6 +692,27 @@ export class BuildRuntime implements Runtime {
 	}
 
 	/** The total follows pi's stats (the builder's own sum only covers what it has seen). */
+	/**
+	 * One request's mix for the usage ledger (performance plan 2026-12, Wave 2): what pi prepared, with what the provider
+	 * says it cost. An answer pi didn't prepare a request for (none pending) isn't logged. Never stops the turn.
+	 */
+	private logRequest(message: { provider?: string; model?: string; stopReason?: string; usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost?: { total?: number } } }): void {
+		const prepared = this.contextBreakdown.takePrepared();
+		if (!prepared || !message.usage) return;
+		const u = message.usage;
+		try {
+			this.hub.ledger.recordRequest({
+				at: prepared.at, source: this.ref.id, sourceKind: this.ref.kind, purpose: "turn",
+				...(message.provider ? { provider: message.provider } : {}), ...(message.model ? { model: message.model } : {}),
+				input: u.input, output: u.output, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite,
+				...(typeof u.cost?.total === "number" && u.cost.total > 0 ? { usd: u.cost.total } : {}),
+				...(message.stopReason ? { stop: message.stopReason } : {}), messages: prepared.messages, groups: prepared.groups, tools: prepared.tools,
+			});
+		} catch {
+			// A measurement: losing one row is fine.
+		}
+	}
+
 	private syncUsage(): void {
 		const usage = this.usage();
 		const shown = this.builder.usage;
