@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { type Params, type Result } from "@piopio/protocol";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
-import { StepsView } from "../timeline/steps.js";
+import { StepsView } from "@piopio/runtime";
 import { DeltaBatcher } from "../timeline/delta-batcher.js";
 import { fold } from "../timeline/fold.js";
 import type { Engine } from "../server.js";

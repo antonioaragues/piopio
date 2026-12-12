@@ -396,7 +396,7 @@ export class AgentSocket {
 		clearTimeout(waiter.timer);
 		if (message.error) {
 			const code = message.error.data?.code;
-			waiter.reject(new EngineError(code === "BUSY" || code === "AUTH" || code === "NOT_FOUND" || code === "INVALID" ? code : "INTERNAL", message.error.message));
+			waiter.reject(new EngineError(code === "BUSY" || code === "AUTH" || code === "NOT_FOUND" || code === "INVALID" || code === "CONFLICT" ? code : "INTERNAL", message.error.message));
 		} else waiter.resolve(message.result);
 	}
 
@@ -546,8 +546,9 @@ export class CloudAgentView implements Runtime {
 	}
 
 	async submit(text: string, options: SubmitOptions): Promise<{ disposition: "started" | "queued" }> {
-		if (options.attachments?.length) throw new EngineError("INVALID", "Attachments don't reach cloud agents yet; send the text alone.");
-		const result = await this.socket.call<Result<"sessions.submit">>("sessions.submit", { ref: this.ref, input: { text }, whenBusy: options.whenBusy, ...(options.requestId ? { clientRequestId: options.requestId } : {}) });
+		// The files go up inline, as the protocol carries them; where this Mac keeps its copy stays here.
+		const attachments = (options.attachments ?? []).map((a) => (a.kind === "image" ? { kind: a.kind, name: a.name, mimeType: a.mimeType, data: a.data } : { kind: a.kind, name: a.name, ...(a.mimeType ? { mimeType: a.mimeType } : {}), text: a.text }));
+		const result = await this.socket.call<Result<"sessions.submit">>("sessions.submit", { ref: this.ref, input: { text, ...(attachments.length ? { attachments } : {}) }, whenBusy: options.whenBusy, ...(options.requestId ? { clientRequestId: options.requestId } : {}) });
 		return { disposition: result.disposition === "queued" ? "queued" : "started" };
 	}
 

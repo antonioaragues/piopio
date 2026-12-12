@@ -12,7 +12,7 @@ import type { CloudMemory, ContainerRef, ModelRef, Params, Result } from "@piopi
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import { AgentRuntime } from "../runtimes/agent.js";
-import { alwaysLabel, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
+import { alwaysLabel, applySelfChange, type SelfChange, type AgentMemoryMethod, CLOUD_MEMORY, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
 import { exportTranscript } from "../export.js";
 import type { ConsultBridge } from "../consult.js";
 import { type Automation } from "../automations/model.js";
@@ -114,19 +114,12 @@ export class Agents {
 	}
 
 	/** `set_up` from the agent itself (docs/spec/19 S2): saved like an edit, and the interview ends once it has instructions. */
-	async updateAgentSelf(id: string, change: { name?: string; description?: string; avatar?: string; instructions?: string }) {
+	async updateAgentSelf(id: string, change: SelfChange) {
 		const { definition, instructions } = this.agentDefinition(id);
-		const body = instructions.replace(/^#[^\n]*\n+/, "").trim();
-		const previous = { name: definition.name, ...(definition.description ? { description: definition.description } : {}), ...(definition.avatar ? { avatar: definition.avatar } : {}), instructions: body };
-		const next = structuredClone(definition);
-		if (change.name) next.name = change.name;
-		if (change.description) next.description = change.description;
-		if (change.avatar) next.avatar = change.avatar;
-		if (change.instructions) delete next.interview;
-		const text = `# ${next.name}\n\n${change.instructions ?? body}\n`;
-		const result = await this.saveAgent({ kind: "agent", id }, next, text, change.instructions ? "Set itself up" : "Change its name or line");
+		const next = applySelfChange(definition, instructions, change);
+		const result = await this.saveAgent({ kind: "agent", id }, next.definition, next.instructions, next.message);
 		if (!result.saved && result.errors.length) throw new Error(result.errors.map((e) => e.message).join(" "));
-		return previous;
+		return next.previous;
 	}
 
 	/** The definition as it is on disk, its errors and history. */
@@ -155,6 +148,27 @@ export class Agents {
 		const errors = this.validateAgent(definition, ref.id);
 		if (!errors.length && def.id !== ref.id) errors.push({ path: "/id", message: "The id can't change." });
 		if (errors.length) return { errors, saved: false };
+		if (entry.cloud) {
+			// It runs in your cloud: the change goes up as data first (its schedules there stay unless this one has some),
+			// and is kept here once the cloud took it. Refused when the agent changed itself up there since this Mac's
+			// copy: that change is read in, and nothing of this edit is saved.
+			let revision: number | undefined;
+			try {
+				revision = (await this.cloudLink().call(ref.id, "agents.deploy", { ref: { kind: "agent", id: ref.id }, definition: def, instructions, ...(entry.cloud.revision !== undefined ? { baseRevision: entry.cloud.revision } : {}) })).revision;
+			} catch (error) {
+				if (error instanceof EngineError && error.code === "CONFLICT") await this.pullCloudDefinition(ref.id).catch(() => undefined);
+				throw error;
+			}
+			const saved = await this.services.files.save(entry.agentFolder!, { definition: def, instructions }, message?.trim() || "Edit the definition");
+			this.definitions.set(ref.id, { definition: def, instructions });
+			entry.title = def.name;
+			this.setAgentInfo(entry, def);
+			entry.updatedAt = new Date().toISOString();
+			if (revision !== undefined) entry.cloud = { ...entry.cloud, revision };
+			this.host.save();
+			this.host.changed(entry);
+			return { errors: [], saved };
+		}
 		const saved = await this.services.files.save(entry.agentFolder!, { definition: def, instructions }, message?.trim() || "Edit the definition");
 		const toolsBefore = this.definitions.get(ref.id)?.definition.tools;
 		this.definitions.set(ref.id, { definition: def, instructions });
@@ -163,11 +177,6 @@ export class Agents {
 		entry.updatedAt = new Date().toISOString();
 		this.host.save();
 		this.host.changed(entry);
-		if (entry.cloud) {
-			// It runs in your cloud: the change goes up as data (its schedules there stay unless this one has some).
-			await this.cloudLink().call(ref.id, "agents.deploy", { ref: { kind: "agent", id: ref.id }, definition: def, instructions });
-			return { errors: [], saved };
-		}
 		if (this.host.isOpen(ref.id)) await (await this.host.agent(ref)).reconfigure();
 		// Tools switched on or off: a note in the owner's chat, so the agent stops going by what it said before.
 		if (toolsBefore && JSON.stringify(toolsBefore) !== JSON.stringify(def.tools)) await (await this.host.agent(ref)).core.switchesChanged(toolsBefore).catch((error: unknown) => this.host.log(`Agents: couldn't note ${def.name}'s tool change: ${(error as Error).message}`));
@@ -318,8 +327,11 @@ export class Agents {
 		const cloud = this.host.cloud();
 		if (!entry?.cloud || !entry.agent || !cloud?.connected) return;
 		const ref: ContainerRef = { kind: "agent", id };
-		const status = await cloud.call(id, "agents.status", { ref }).catch(() => undefined);
-		if (!status || !this.host.get(id)?.cloud) return;
+		const read = await cloud.call(id, "agents.status", { ref }).catch(() => undefined);
+		if (!read || !this.host.get(id)?.cloud) return;
+		const { definitionRevision, ...status } = read;
+		// It changed its own definition up there (its set-up, a Telegram pairing): kept in its folder here too.
+		if (definitionRevision !== undefined && definitionRevision > (entry.cloud.revision ?? 0)) await this.pullCloudDefinition(id).catch((error: unknown) => this.host.log(`Cloud: couldn't read ${entry.title}'s definition: ${(error as Error).message}`));
 		const changed = JSON.stringify(status) !== JSON.stringify(entry.agent.status);
 		entry.agent.status = status;
 		if (changed) {
@@ -339,6 +351,33 @@ export class Agents {
 			this.cloudApprovals.set(id, seen);
 		}
 		this.host.onInbox({ count: this.inboxCount(), ...(fresh ? { approval: { agent: ref, agentName: entry.title, ...fresh } } : {}) });
+	}
+
+	/**
+	 * The cloud agent's definition as it is up there, kept in its folder when it's newer than this Mac's copy: a change
+	 * it made itself is saved with its own line in the history ("In your cloud: Set itself up").
+	 */
+	async pullCloudDefinition(id: string): Promise<boolean> {
+		const entry = this.host.get(id);
+		if (!entry?.cloud) return false;
+		const up = await this.cloudLink().call(id, "agents.definition", { ref: { kind: "agent", id } });
+		if (up.revision <= (entry.cloud.revision ?? 0)) return false;
+		const def = up.definition as AgentDefinition;
+		// Its shape only: its model may be one only the cloud reaches, as the move up already saved it.
+		const errors = validate(def);
+		if (errors.length) throw new EngineError("INVALID", `its definition up there doesn't validate here: ${errors[0]!.message}`);
+		const current = this.agentDefinition(id);
+		if (JSON.stringify(current.definition) !== JSON.stringify(def) || current.instructions !== up.instructions) {
+			await this.services.files.save(entry.agentFolder!, { definition: def, instructions: up.instructions }, up.changedBy === "cloud" ? `In your cloud: ${up.message ?? "it changed itself"}` : "From your cloud");
+			this.definitions.set(id, { definition: def, instructions: up.instructions });
+			entry.title = def.name;
+			this.setAgentInfo(entry, def);
+			entry.updatedAt = new Date().toISOString();
+		}
+		entry.cloud = { ...entry.cloud, revision: up.revision };
+		this.host.save();
+		this.host.changed(entry);
+		return true;
 	}
 
 	/** Every cloud agent's status (the engine's minute tick). */
@@ -461,7 +500,7 @@ export class Agents {
 			await this.services.files.save(entry.agentFolder!, { definition: next, instructions }, "Moved to the cloud: a model it can use there");
 			this.definitions.set(id, { definition: next, instructions });
 		}
-		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}) };
+		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}), ...(deployed.revision !== undefined ? { revision: deployed.revision } : {}) };
 		this.setAgentInfo(entry, this.agentDefinition(id).definition);
 		this.host.save();
 		this.host.changed(entry);
@@ -756,7 +795,15 @@ export class Agents {
 			{ id: "shared", label: "Shared", bank: `${def.id}/shared` },
 			...def.contacts.filter((c) => c.role === "contact").map((c) => ({ id: `contacts/${c.id}`, label: c.name, bank: `${def.id}/contacts/${c.id}` })),
 		];
-		return { provider: def.memory?.provider ?? "builtin", partitions };
+		// A cloud agent's memory is kept up there: its views ask the cloud (`cloudMemory`).
+		return { provider: this.isCloud(ref.id) ? CLOUD_MEMORY : (def.memory?.provider ?? "builtin"), partitions };
+	}
+
+	/** A memory view's call for a cloud agent's bank (`<agent id>/…`), answered by that agent's object. */
+	async cloudMemory<M extends AgentMemoryMethod>(method: M, params: Params<M>): Promise<Result<M>> {
+		const id = params.bank.split("/")[0]!;
+		if (!this.isCloud(id)) throw new EngineError("NOT_FOUND", "That memory isn't in your cloud.");
+		return this.cloudLink().call(id, method, params);
 	}
 
 	/** Settings › Memory: the agents that use memory, their partitions' names, and whether they learn by themselves. */
@@ -782,14 +829,20 @@ export class Agents {
 
 	private validateAgent(definition: unknown, id: string): DefinitionError[] {
 		const knownAgents = [...this.host.all()].filter((e) => e.ref.kind === "agent" && e.ref.id !== id).map((e) => e.ref.id);
-		return validate(definition, {
+		const cloud = this.isCloud(id);
+		const current = cloud ? this.definitions.get(id)?.definition.models : undefined;
+		const errors = validate(definition, {
 			unsupported: true,
 			knownAgents,
+			// In your cloud it reaches OpenRouter's models, and keeps the ones it has (the move up picked them there);
+			// on this Mac, the models this Mac has.
 			knownModels: (m) => {
 				const { provider, modelId } = modelOf(m);
+				if (cloud) return provider === "openrouter" || m === current?.default || m === current?.utility;
 				return Boolean(this.host.getModel(provider, modelId));
 			},
 		});
+		return cloud ? errors.map((e) => (e.path.startsWith("/models") && e.message.startsWith("Unknown model") ? { ...e, message: `${e.message} In your cloud it can use OpenRouter's models.` } : e)) : errors;
 	}
 
 	/** The last valid definition: from memory, else from disk (falling back to nothing usable). */

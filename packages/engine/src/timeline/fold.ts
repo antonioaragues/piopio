@@ -1,6 +1,6 @@
 /** How a turn's tool calls fold into steps lines for clients that ask for it (`fold` in sessions.open and sessions.subscribe). */
 import type { TimelineItem, ToolItem } from "@piopio/protocol";
-import { groupSteps } from "./steps.js";
+import { groupSteps } from "@piopio/runtime";
 import { replacedVisuals } from "../tools/visuals.js";
 
 /** Subagents keep their own card (it opens their session). */

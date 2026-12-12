@@ -37,9 +37,10 @@ export type CatalogEntry = SessionSummary & {
 	agentFolder?: string;
 	/**
 	 * Agents in your cloud (docs/spec/30 K1): when it went up, and its automations that need this Mac (a folder, an
-	 * email, a URL), kept here off until it comes back.
+	 * email, a URL), kept here off until it comes back. `revision`: the cloud's definition revision this Mac's copy is
+	 * at; a newer one there is a change the agent made itself, read into its folder (`pullCloudDefinition`).
 	 */
-	cloud?: { deployedAt: string; parked?: Automation[] };
+	cloud?: { deployedAt: string; parked?: Automation[]; revision?: number };
 	/** A side conversation (docs/spec/24): its brief while queued, and who drove its last turn (a turn you drove doesn't wake its parent). */
 	sideBrief?: string;
 	sideBy?: "parent" | "you";

@@ -53662,6 +53662,9 @@
 							"type": "string"
 						}
 					}
+				},
+				"baseRevision": {
+					"type": "integer"
 				}
 			}
 		},
@@ -53680,6 +53683,83 @@
 					"items": {
 						"type": "string"
 					}
+				},
+				"revision": {
+					"type": "integer"
+				}
+			}
+		},
+		"agents.definition.params": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"agents.definition.result": {
+			"type": "object",
+			"required": [
+				"definition",
+				"instructions",
+				"revision",
+				"changedBy"
+			],
+			"properties": {
+				"definition": {},
+				"instructions": {
+					"type": "string"
+				},
+				"revision": {
+					"type": "integer"
+				},
+				"changedBy": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "mac"
+						},
+						{
+							"type": "string",
+							"const": "cloud"
+						}
+					]
+				},
+				"message": {
+					"type": "string"
 				}
 			}
 		},
@@ -53870,6 +53950,9 @@
 				},
 				"nextRun": {
 					"type": "string"
+				},
+				"definitionRevision": {
+					"type": "integer"
 				}
 			}
 		},

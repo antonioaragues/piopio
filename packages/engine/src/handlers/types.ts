@@ -11,7 +11,7 @@ export type Handler<M extends MethodName> = (params: Params<M>, call: Call) => P
  * Methods only your cloud engine answers (docs/spec/30 K1, packages/cloud): the Mac's engine calls them there, it
  * doesn't serve them. A method the local engine should answer never goes here.
  */
-export type CloudOnly = "agents.deploy" | "agents.export" | "agents.status" | "agents.retire";
+export type CloudOnly = "agents.deploy" | "agents.export" | "agents.status" | "agents.retire" | "agents.definition";
 
 /** The methods this engine answers: all but the cloud's. */
 export type LocalMethod = Exclude<MethodName, CloudOnly>;

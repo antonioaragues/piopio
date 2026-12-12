@@ -8,33 +8,31 @@
  * reopens them and sends each subscriber a `resnapshot`.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, Harness, type ConversationWatch } from "@earendil-works/pi-durable";
-import { methods, PROTOCOL_VERSION, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent, type TimelineItem } from "@piopio/protocol";
+import { createRegistry, Harness } from "@earendil-works/pi-durable";
+import { methods, PROTOCOL_VERSION, type ContainerRef, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent } from "@piopio/protocol";
 import { PiHarness, ROOT_SESSION, type PiSession } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { alwaysLabel, modelOf, validate, type AgentDefinition, type MemoryRecord, type Reminder, DurableViewMapper, type DurableView, type Entry } from "@piopio/runtime";
+import { AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
 import type { Env } from "./env.js";
 import { createCloudModels, defaultModel } from "./models.js";
 import { REGISTRY_NAME } from "./registry-do.js";
-import { TimelineBuilder } from "@piopio/runtime";
-import { agentItem } from "./timeline/agent-items.js";
 
 export const CLOUD_VERSION = "0.0.0";
 
 /** `session`: pi's session id inside the object; `conversation`: what refs call it (`person:<id>`, `run:<id>`). */
 type Subscription = { id: string; session: string; conversation?: string; seq: number };
-/** Where a ref goes: pi's session, its public name, and the person who writes there (none for a run). */
-type Target = { session: string; conversation: string; contactId?: string };
+/** Where a ref goes: pi's session, its public name, and the person who writes there (none for a run, which names its run). */
+type Target = { session: string; conversation: string; contactId?: string; run?: RunRecord };
 /** `owner`: the tag of the owner's token the connection signed in with (`tokenTag`); none before `engine.hello`. */
 type ConnState = { owner?: string; subs?: Subscription[] };
 type Connection = ReturnType<WebSockets["getConnections"]> extends IterableIterator<infer C> ? C : never;
-type ErrorCode = "NOT_FOUND" | "BUSY" | "AUTH" | "INVALID" | "INTERNAL";
+type ErrorCode = "NOT_FOUND" | "BUSY" | "AUTH" | "INVALID" | "CONFLICT" | "INTERNAL";
 
 class RpcError extends Error {
 	constructor(
@@ -45,65 +43,28 @@ class RpcError extends Error {
 	}
 }
 
-/** How much of a conversation a view loads: its newest entries (there is no loading earlier ones yet). */
-const MAX_HISTORY = 5_000;
-
-/** A session's history: pi-durable's raw entries, the newest `MAX_HISTORY`, oldest first. */
-async function history(pi: Harness, session: string): Promise<Entry[] | undefined> {
-	const conversation = await pi.conversation(Number(session) as never, BACKGROUND_CONTEXT);
-	if (!conversation) return undefined;
-	const newest: Entry[] = [];
-	let cursor: unknown;
-	do {
-		const page = await conversation.entries({ order: "descending" }, 500, cursor as never, BACKGROUND_CONTEXT);
-		newest.push(...(page.items as unknown as Entry[]));
-		cursor = page.next;
-	} while (cursor && newest.length < MAX_HISTORY);
-	return newest.slice(0, MAX_HISTORY).reverse();
-}
-
-/** One pi session's state folded into a timeline, shared by its subscribers. */
-class SessionView {
-	readonly listeners = new Map<string, (events: SessionEvent[]) => void>();
-	private constructor(
-		readonly builder: TimelineBuilder,
-		private readonly watch: ConversationWatch,
-	) {}
-
-	/**
-	 * The history is read before the watch, so the watch's first value is as new or newer. It is the conversation's raw
-	 * entries, which a compaction never changes: the session's `messages()` is the model's context, so a chat read from
-	 * it lost everything a compaction had summarized (as the engine's did, packages/engine/src/runtimes/agent.ts).
-	 */
-	static async open(agentId: string, conversation: string, pi: PiSession, model: ModelRef, history: () => Promise<Entry[] | undefined>): Promise<SessionView> {
-		const transcript = (await history().catch(() => undefined)) ?? ((await pi.messages()) as unknown as Entry[]);
-		const watch = await pi.watch();
-		const builder = new TimelineBuilder({ kind: "agent", id: agentId, conversationId: conversation });
-		const mapper = new DurableViewMapper<TimelineItem>(builder, { ownItem: agentItem });
-		mapper.load(transcript, watch.value as unknown as DurableView, false);
-		builder.setState({ model });
-		builder.flush();
-		const view = new SessionView(builder, watch);
-		watch.start(async (call) => {
-			if (call.kind !== "value") return;
-			mapper.apply(call.value as unknown as DurableView);
-			const out = builder.flush();
-			if (out.length === 0) return;
-			for (const listener of view.listeners.values()) listener(out);
-		});
-		return view;
-	}
-
-	async close(): Promise<void> {
-		await this.watch.stop();
-	}
-}
-
 export class AgentDO extends DurableObject<Env> {
 	/** Changes on every cold start or wake, so tests can tell a hibernation from a warm object. */
 	readonly instanceId = crypto.randomUUID();
 	private readonly startedAt = Date.now();
-	private readonly views = new Map<string, Promise<SessionView>>();
+	/** Open conversations by pi session, drawn as the Mac draws them (`@piopio/runtime`'s view). */
+	private readonly views = new Map<string, Promise<AgentConversationView>>();
+	/** Each subscription's listener on its view, to stop it on unsubscribe. */
+	private readonly unlisten = new Map<string, () => void>();
+	/** What the views read of the agent; `live` routes approvals, undos and runs to them. */
+	private readonly viewHost: AgentViewHost = (() => {
+		const self = this;
+		return {
+			get ref(): ContainerRef {
+				return { kind: "agent", id: self.agentId };
+			},
+			definition: () => self.agentDef!.definition,
+			get core() {
+				return self.host!.core;
+			},
+			live: new Set<AgentConversationView>(),
+		};
+	})();
 
 	/** The agent (spike S7): its definition, and AgentCore on the harness pi opens with. */
 	private agentDef?: StoredAgent;
@@ -117,7 +78,23 @@ export class AgentDO extends DurableObject<Env> {
 			const pi = await Harness.open(storage, { models: await createCloudModels(this.env), registry, onWake }, context);
 			const model = defaultModel(this.env);
 			this.agentDef = (await this.ctx.storage.get<StoredAgent>(AGENT_KEY)) ?? defaultAgent(this.agentId, `${model.provider}:${model.id}`);
-			const host = new AgentHost(pi, () => this.agentDef!, this.ctx.storage, context, (to, text) => this.telegram.outbound(to, text));
+			const host = new AgentHost(pi, () => this.agentDef!, this.ctx.storage, context, {
+				onOutbound: (to, text) => this.telegram.outbound(to, text),
+				// Approvals, undos and runs show in the conversation they belong to, as on the Mac.
+				onApproval: (approval) => routeTo.approval(this.viewHost, approval),
+				onUndo: (undo) => routeTo.undo(this.viewHost, undo),
+				onRun: (run) => routeTo.run(this.viewHost, run),
+				// It sets itself up (19 S2) up here too: the Mac reads the change and keeps it in the agent's folder.
+				updateSelf: async (change) => {
+					let previous: SelfChange = {};
+					await this.changeItself((stored) => {
+						const next = applySelfChange(stored.definition, stored.instructions, change);
+						previous = next.previous;
+						return { ...stored, definition: next.definition, instructions: next.instructions };
+					}, applySelfChange(this.agentDef!.definition, this.agentDef!.instructions, change).message);
+					return previous;
+				},
+			});
 			registry.install(host.core.extension);
 			await host.core.configureAll();
 			this.host = host;
@@ -135,13 +112,11 @@ export class AgentDO extends DurableObject<Env> {
 			},
 			storage: this.ctx.storage,
 			definition: () => self.agentDef!.definition,
-			save: async (change) => {
-				const next = structuredClone(self.agentDef!);
-				change(next.definition);
-				await self.ctx.storage.put(AGENT_KEY, next);
-				self.agentDef = next;
-				await self.host?.core.configureAll();
-			},
+			save: (change, message) =>
+				self.changeItself((stored) => {
+					change(stored.definition);
+					return stored;
+				}, message),
 			origin: () => self.ctx.storage.get<string>(ORIGIN_KEY),
 			say: (contactId, text) => self.target({ kind: "agent", id: self.agentId, conversationId: `person:${contactId}` }).then((t) => self.say(t, text, { whenBusy: "followUp" })),
 			answer: async (owed) => (await self.harness.wait(owed.operationId, { session: owed.session })).text,
@@ -151,6 +126,23 @@ export class AgentDO extends DurableObject<Env> {
 			...(this.env.PIOPIO_TEST_TELEGRAM_API ? { api: this.env.PIOPIO_TEST_TELEGRAM_API } : {}),
 		});
 	})();
+
+	/**
+	 * The agent changed its own definition up here (its set-up, a Telegram pairing): saved with the next revision, as
+	 * its own change, so the Mac reads it (`agents.status`' `definitionRevision`, then `agents.definition`).
+	 */
+	private async changeItself(change: (stored: StoredAgent) => StoredAgent, message: string): Promise<void> {
+		const next = change(structuredClone(this.agentDef!));
+		// Only what this change broke: an agent nobody deployed has the object's name as its id, which a Mac's wouldn't.
+		const before = new Set(validate(this.agentDef!.definition).map((e) => `${e.path} ${e.message}`));
+		const errors = validate(next.definition).filter((e) => !before.has(`${e.path} ${e.message}`));
+		if (errors.length) throw new Error(`That change doesn't validate: ${errors.map((e) => `${e.path} ${e.message}`).join("; ")}`);
+		const stored: StoredAgent = { ...next, revision: (this.agentDef!.revision ?? 0) + 1, changedBy: "cloud", message };
+		await this.ctx.storage.put(AGENT_KEY, stored);
+		this.agentDef = stored;
+		await this.host?.core.configureAll();
+		for (const view of this.viewHost.live) await view.reloadSettings();
+	}
 
 	/** Whether pi is answering anyone: a person's conversation, or the root session. */
 	private async working(): Promise<boolean> {
@@ -234,7 +226,7 @@ export class AgentDO extends DurableObject<Env> {
 			if (live.length !== subs.length) connection.setState({ ...connection.state, subs: live } satisfies ConnState);
 			for (const sub of live) {
 				const view = await this.views.get(sub.session)!;
-				this.send(connection, sub, [{ type: "resnapshot", snapshot: view.builder.snapshot() }]);
+				this.send(connection, sub, [{ type: "resnapshot", snapshot: view.snapshot() }]);
 			}
 		}
 	}
@@ -381,13 +373,14 @@ export class AgentDO extends DurableObject<Env> {
 				const sub: Subscription = { id: `sub_${crypto.randomUUID().slice(0, 8)}`, session, conversation, seq: 0 };
 				const view = await this.attach(connection, sub);
 				connection.setState({ ...state, subs: [...(state.subs ?? []), sub] } satisfies ConnState);
-				return { subscriptionId: sub.id, snapshot: view.builder.snapshot() } satisfies Result<"sessions.subscribe">;
+				return { subscriptionId: sub.id, snapshot: view.snapshot() } satisfies Result<"sessions.subscribe">;
 			}
 			case "sessions.unsubscribe": {
 				const p = params as Params<"sessions.unsubscribe">;
 				const sub = state.subs?.find((s) => s.id === p.subscriptionId);
 				if (sub) {
-					(await this.views.get(sub.session))?.listeners.delete(sub.id);
+					this.unlisten.get(sub.id)?.();
+					this.unlisten.delete(sub.id);
 					connection.setState({ ...state, subs: state.subs!.filter((s) => s.id !== sub.id) } satisfies ConnState);
 				}
 				return {};
@@ -399,7 +392,7 @@ export class AgentDO extends DurableObject<Env> {
 				const busy = await this.harness.session(target.session).busy();
 				if (busy && p.whenBusy === "reject") throw new RpcError("BUSY", "The agent is busy.");
 				const whenBusy = p.whenBusy === "steer" ? "steer" : "followUp";
-				const started = await this.say(target, p.input.text, { whenBusy, ...(p.clientRequestId ? { operationId: p.clientRequestId } : {}) });
+				const started = await this.say(target, p.input.text, { whenBusy, ...(p.clientRequestId ? { operationId: p.clientRequestId } : {}) }, p.input.attachments);
 				return { accepted: true, disposition: busy && started !== undefined ? "queued" : "started" } satisfies Result<"sessions.submit">;
 			}
 			case "agents.runs": {
@@ -462,7 +455,7 @@ export class AgentDO extends DurableObject<Env> {
 				const host = await this.agent();
 				const safety = await host.core.safety.status();
 				const next = (await host.core.proactive.overview()).upcoming.map((u) => u.next).filter((n): n is number => typeof n === "number").sort((a, b) => a - b)[0];
-				return { ...safety, ...(next && !safety.paused ? { nextRun: new Date(next).toISOString() } : {}) } satisfies Result<"agents.status">;
+				return { ...safety, ...(next && !safety.paused ? { nextRun: new Date(next).toISOString() } : {}), definitionRevision: this.agentDef!.revision ?? 0 } satisfies Result<"agents.status">;
 			}
 			case "inbox.list":
 				return this.inbox();
@@ -476,6 +469,13 @@ export class AgentDO extends DurableObject<Env> {
 				return this.deploy(params as Params<"agents.deploy">);
 			case "agents.export":
 				return this.exportAgent(params as Params<"agents.export">);
+			case "agents.definition": {
+				const p = params as Params<"agents.definition">;
+				this.ownAgent(p.ref);
+				await this.agent();
+				const a = this.agentDef!;
+				return { definition: a.definition, instructions: a.instructions, revision: a.revision ?? 0, changedBy: a.changedBy ?? "mac", ...(a.message ? { message: a.message } : {}) } satisfies Result<"agents.definition">;
+			}
 			case "agents.retire":
 				return this.retire(params as Params<"agents.retire">);
 			case "agents.conversations": {
@@ -485,6 +485,23 @@ export class AgentDO extends DurableObject<Env> {
 				return {
 					people: this.agentDef!.definition.contacts.map((c) => ({ contactId: c.id, name: c.name, role: c.role, conversationId: `person:${c.id}`, started: people[c.id] !== undefined })),
 				} satisfies Result<"agents.conversations">;
+			}
+			case "memory.list":
+			case "memory.add":
+			case "memory.forget":
+			case "memory.update":
+			case "memory.history":
+			case "memory.recall": {
+				// The agent's memory views on the Mac (30 §13): only this agent's banks, from its own provider here.
+				const p = params as Params<"memory.list">;
+				if (!p.bank.startsWith(`${this.agentId}/`)) throw new RpcError("NOT_FOUND", `This socket serves agent ${this.agentId}'s memory.`);
+				const memory = (await this.agent()).memory;
+				const name = method.slice("memory.".length) as keyof typeof memoryMethods;
+				try {
+					return await (memoryMethods[name] as (m: typeof memory, p: unknown) => Promise<unknown>)(memory, params);
+				} catch (error) {
+					throw new RpcError("INVALID", (error as Error).message);
+				}
 			}
 			case "sessions.abort": {
 				const p = params as Params<"sessions.abort">;
@@ -552,8 +569,13 @@ export class AgentDO extends DurableObject<Env> {
 		const errors = validate(definition);
 		if (errors.length) throw new RpcError("INVALID", `The definition doesn't validate: ${errors.map((e) => `${e.path} ${e.message}`).join("; ")}`);
 		if (definition.id !== this.agentId) throw new RpcError("INVALID", `This object is agent ${this.agentId}, not ${definition.id}.`);
+		const before = (await this.ctx.storage.get(RETIRED_KEY)) ? undefined : await this.ctx.storage.get<StoredAgent>(AGENT_KEY);
+		// An edit made on the Mac before it read the agent's own latest change would undo it without anyone seeing.
+		if (p.baseRevision !== undefined && before?.changedBy === "cloud" && (before.revision ?? 0) > p.baseRevision) {
+			throw new RpcError("CONFLICT", `${before.definition.name} changed itself in your cloud since (${before.message ?? "a change"}). Its definition on the Mac is being updated; make your change again.`);
+		}
 		await this.ctx.storage.delete(RETIRED_KEY);
-		const stored: StoredAgent = { definition, instructions: p.instructions };
+		const stored: StoredAgent = { definition, instructions: p.instructions, revision: (before?.revision ?? 0) + 1, changedBy: "mac" };
 		await this.ctx.storage.put(AGENT_KEY, stored);
 		this.agentDef = stored;
 		const host = await this.agent();
@@ -576,7 +598,7 @@ export class AgentDO extends DurableObject<Env> {
 		if (p.telegram) lines.push(await this.telegram.connect(p.telegram.token));
 		const deployedAt = new Date().toISOString();
 		await this.env.REGISTRY.getByName(REGISTRY_NAME).put({ id: this.agentId, name: definition.name, ...(definition.avatar ? { avatar: definition.avatar } : {}), deployedAt });
-		return { deployedAt, lines };
+		return { deployedAt, lines, revision: stored.revision! };
 	}
 
 	/** Everything the Mac needs to run the agent again: read only, so a failed save on the Mac loses nothing here. */
@@ -608,8 +630,9 @@ export class AgentDO extends DurableObject<Env> {
 		await this.env.REGISTRY.getByName(REGISTRY_NAME).remove(this.agentId);
 		this.hostReady = undefined;
 		this.host = undefined;
-		for (const view of this.views.values()) await (await view.catch(() => undefined))?.close();
+		for (const view of this.views.values()) await (await view.catch(() => undefined))?.stop();
 		this.views.clear();
+		this.unlisten.clear();
 		await this.harness.dispose();
 		for (const connection of this.webSockets.getConnections<ConnState>()) connection.setState({ ...(connection.state?.owner ? { owner: connection.state.owner } : {}) } satisfies ConnState);
 		await this.ctx.storage.deleteAlarm();
@@ -659,7 +682,7 @@ export class AgentDO extends DurableObject<Env> {
 		if (conversation.startsWith("run:")) {
 			const run = (await core.proactive.overview()).runs.find((r) => r.id === conversation.slice("run:".length));
 			if (!run?.conversationId) throw new RpcError("NOT_FOUND", `No run ${conversation.slice("run:".length)}.`);
-			return { session: String(run.conversationId), conversation };
+			return { session: String(run.conversationId), conversation, run };
 		}
 		throw new RpcError("NOT_FOUND", "A conversation is person:<contact id> or run:<run id>.");
 	}
@@ -669,7 +692,16 @@ export class AgentDO extends DurableObject<Env> {
 	 * budget answer without a turn; otherwise memory is recalled before, and what was said is kept once it's answered.
 	 * False when no turn started.
 	 */
-	private async say(target: Target, text: string, options: { whenBusy: "followUp" | "steer"; operationId?: string }): Promise<{ operationId: string; session: string } | undefined> {
+	private async say(target: Target, text: string, options: { whenBusy: "followUp" | "steer"; operationId?: string }, attachments: Params<"sessions.submit">["input"]["attachments"] = []): Promise<{ operationId: string; session: string } | undefined> {
+		// What was attached goes in the message as on the Mac (images as image blocks, files as tagged text); checked
+		// before anything else, so a message that can't go changes nothing.
+		let input;
+		try {
+			input = buildInput(text, attachments);
+		} catch (error) {
+			if (error instanceof InputError) throw new RpcError("INVALID", error.message);
+			throw error;
+		}
 		const core = (await this.agent()).core;
 		const contactId = target.contactId!;
 		// The owner pasting a bot token connects Telegram; the token never reaches the model or the transcript.
@@ -680,27 +712,34 @@ export class AgentDO extends DurableObject<Env> {
 		}
 		if (await core.intercept(contactId, text)) return undefined;
 		await core.beforeTurn(contactId, Number(target.session) as never, text).catch(() => undefined);
-		const receipt = await this.harness.submit(text, { session: target.session, ...options });
+		const receipt = await this.harness.submit(input.content as never, { session: target.session, ...options, ...(input.entry ? { entry: input.entry as never } : {}) });
 		// What follows the answer (its memory, the budget) is the agent's own durable task (@piopio/runtime, `turnEnded`):
 		// it runs after the reply and an eviction doesn't lose it.
 		return { operationId: receipt.operationId, session: target.session };
 	}
 
 	/** Opens (or reuses) the session's view and routes its events to `sub` on `connection`. */
-	private async attach(connection: Connection, sub: Subscription): Promise<SessionView> {
+	private async attach(connection: Connection, sub: Subscription): Promise<AgentConversationView> {
 		let opening = this.views.get(sub.session);
 		if (!opening) {
-			opening = SessionView.open(this.agentId, sub.conversation ?? sub.session, this.harness.session(sub.session), this.modelRef(), async () => history((await this.agent()).pi, sub.session));
+			opening = (async () => {
+				const target = await this.target({ kind: "agent", id: this.agentId, ...(sub.conversation ? { conversationId: sub.conversation } : {}) });
+				const who: ConversationWho = target.run ? { run: target.run } : { contactId: target.contactId! };
+				const conversation = await (await this.agent()).pi.conversation(Number(sub.session) as never, BACKGROUND_CONTEXT);
+				if (!conversation) throw new Error("its conversation is gone");
+				return new AgentConversationView(this.viewHost, who, conversation, () => this.modelRef()).start();
+			})();
 			opening.catch(() => this.views.delete(sub.session));
 			this.views.set(sub.session, opening);
 		}
-		let view: SessionView;
+		let view: AgentConversationView;
 		try {
 			view = await opening;
 		} catch (error) {
 			throw new RpcError("NOT_FOUND", `No session ${sub.session}: ${error instanceof Error ? error.message : String(error)}`);
 		}
-		view.listeners.set(sub.id, (events) => this.send(connection, sub, events));
+		this.unlisten.get(sub.id)?.();
+		this.unlisten.set(sub.id, view.onEvents((events) => this.send(connection, sub, events)));
 		return view;
 	}
 
@@ -719,11 +758,14 @@ export class AgentDO extends DurableObject<Env> {
 		for (const sub of subs) {
 			const opening = this.views.get(sub.session);
 			const view = await opening?.catch(() => undefined);
+			this.unlisten.get(sub.id)?.();
+			this.unlisten.delete(sub.id);
 			if (!view) continue;
-			view.listeners.delete(sub.id);
-			if (view.listeners.size === 0 && this.views.get(sub.session) === opening) {
+			// The last subscriber of this conversation left: stop following it.
+			const others = [...this.webSockets.getConnections<ConnState>()].some((c) => c !== connection && (c.state?.subs ?? []).some((s) => s.session === sub.session));
+			if (!others && this.views.get(sub.session) === opening) {
 				this.views.delete(sub.session);
-				await view.close();
+				await view.stop();
 			}
 		}
 	}
@@ -735,4 +777,4 @@ const AGENT_KEY = "piopio:agent";
 /** Set when the agent moved back to the Mac (everything else was deleted). */
 const RETIRED_KEY = "piopio:retired";
 
-const SUPPORTED = new Set<string>(["engine.hello", "engine.status", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "agents.runs", "agents.conversations", "agents.deploy", "agents.export", "agents.retire", "agents.runNow", "agents.pause", "agents.decide", "agents.undo", "agents.status", "inbox.list", "inbox.read"]);
+const SUPPORTED = new Set<string>([...AGENT_MEMORY_METHODS, "engine.hello", "engine.status", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "agents.runs", "agents.conversations", "agents.deploy", "agents.export", "agents.definition", "agents.retire", "agents.runNow", "agents.pause", "agents.decide", "agents.undo", "agents.status", "inbox.list", "inbox.read"]);

@@ -23,3 +23,8 @@ export * from "./timeline/durable-view.js";
 export * from "./timeline/builder.js";
 export * from "./timeline/tool-details.js";
 export * from "./timeline/errors.js";
+export * from "./timeline/steps.js";
+export * from "./agents/conversation-view.js";
+export * from "./memory/methods.js";
+export * from "./timeline/input.js";
+export * from "./agents/self.js";

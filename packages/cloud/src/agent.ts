@@ -10,10 +10,14 @@
  */
 import type { Context } from "@earendil-works/chord/context";
 import type { Harness } from "@earendil-works/pi-durable";
-import { AgentCore, BuiltinMemory, newDefinition, type AgentDefinition, type Sql } from "@piopio/runtime";
+import { AgentCore, BuiltinMemory, newDefinition, type AgentCoreOptions, type AgentDefinition, type Sql } from "@piopio/runtime";
 
-/** The agent's definition, kept in the object's storage; a default one until the app deploys a real one. */
-export type StoredAgent = { definition: AgentDefinition; instructions: string };
+/**
+ * The agent's definition, kept in the object's storage; a default one until the app deploys a real one. `revision`
+ * counts its changes, `changedBy` says whose the last one was (the Mac's deploy, or the agent's own up here, which
+ * the Mac reads with `agents.definition` and keeps in the agent's folder).
+ */
+export type StoredAgent = { definition: AgentDefinition; instructions: string; revision?: number; changedBy?: "mac" | "cloud"; message?: string };
 
 export function defaultAgent(id: string, model: string): StoredAgent {
 	// The personal assistant: memory, reminders and messages on.
@@ -39,8 +43,8 @@ export class AgentHost {
 		private readonly agent: () => StoredAgent,
 		storage: DurableObjectStorage,
 		context: Context,
-		/** The agent sent someone a message on its own (a channel may deliver it). */
-		onOutbound?: (to: string, text: string) => void,
+		/** What the object follows: a message the agent sent on its own (a channel delivers it), approvals, undos, runs. */
+		hooks: Pick<AgentCoreOptions, "onOutbound" | "onApproval" | "onUndo" | "onRun" | "updateSelf"> = {},
 	) {
 		this.memory = new BuiltinMemory(durableSql(storage), () => crypto.randomUUID());
 		this.core = new AgentCore({
@@ -50,7 +54,7 @@ export class AgentHost {
 			memory: () => this.memory,
 			extensions: () => [],
 			context,
-			...(onOutbound ? { onOutbound: (to: string, text: string) => onOutbound(to, text) } : {}),
+			...hooks,
 		});
 	}
 }

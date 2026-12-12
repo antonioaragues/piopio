@@ -25,7 +25,7 @@ export type TelegramHost = {
 	storage: DurableObjectStorage;
 	definition(): AgentDefinition;
 	/** Saves a changed definition and reconfigures the agent's conversations. */
-	save(change: (def: AgentDefinition) => void): Promise<void>;
+	save(change: (def: AgentDefinition) => void, message: string): Promise<void>;
 	/** The Worker's public origin (https://piopio-cloud.<subdomain>.workers.dev), once a client has connected. */
 	origin(): Promise<string | undefined>;
 	/** A person's message, as from the socket; the operation when a turn started. */
@@ -94,7 +94,7 @@ export class CloudTelegram {
 		}
 		const code = randomHex(6);
 		await this.host.storage.put(KEY, { token, secret, ...(me.username ? { username: me.username } : {}), pairing: { code, until: Date.now() + PAIRING_MS }, seen: before?.seen ?? [], owed: [] } satisfies State);
-		await this.host.save((def) => void (def.channels = { ...def.channels, telegram: { bot: "secret:TELEGRAM_BOT" } }));
+		await this.host.save((def) => void (def.channels = { ...def.channels, telegram: { bot: "secret:TELEGRAM_BOT" } }), "Connected a Telegram bot");
 		const link = me.username ? `https://t.me/${me.username}?start=${code}` : undefined;
 		return link
 			? `Connected to @${me.username}, from the cloud. Open ${link} on your phone and tap Start: from then on I'll answer you there, even with your Mac off. If the chat opens without pairing, send me ${code} there. The link works for an hour.`
@@ -199,7 +199,7 @@ export class CloudTelegram {
 					owner.channels = { ...owner.channels, telegram: chatId };
 					owner.preferred = "telegram";
 				}
-			});
+			}, "Paired with its owner on Telegram");
 			await this.update((s) => void delete s.pairing);
 			const owner = def.contacts.find((c) => c.role === "owner");
 			const name = owner && owner.name !== "owner" ? ` ${owner.name}` : "";

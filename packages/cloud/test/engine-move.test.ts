@@ -108,6 +108,30 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	const run = await until(() => client.call<{ items: never[] }>("sessions.open", { ref: { ...ref, conversationId: `run:${runId}` } }).then((s) => text(s.items)), (s) => s.includes("Echo:"));
 	expect(run).toContain("Run your usual check now.");
 	expect((await client.call<{ items: { agent: { id: string } }[] }>("inbox.list")).items.filter((i) => i.agent.id === ref.id)).toEqual(expect.any(Array));
+	// Its memory view reads and changes the memory kept up there (30 §13's gap, closed 2026-12-12).
+	const memory = await client.call<{ provider: string; partitions: { bank: string }[] }>("agents.memory", { ref });
+	expect(memory.provider).toBe("cloud");
+	const bank = memory.partitions[0]!.bank;
+	await client.call("memory.add", { provider: "cloud", bank, text: "Ana takes the 8:10 train" });
+	const records = await client.call<{ records: { text: string }[] }>("memory.list", { provider: "cloud", bank });
+	expect(records.records.map((r) => r.text)).toEqual(expect.arrayContaining(["Ana lives in Bilbao", "Ana takes the 8:10 train"]));
+	await expect(client.call("memory.list", { provider: "cloud", bank: "agt_nobody/owner" })).rejects.toThrow(/isn't in your cloud/);
+	// It changes itself up there (19 S2's set_up): the Mac reads the change into its folder, with its own history line.
+	await client.call("sessions.submit", { ref: mine, input: { text: '/call set_up {"name":"Ayudante"}' } });
+	await client.waitFor((n) => JSON.stringify(n.events).includes("Done: Set up as Ayudante"), 15_000);
+	await client.call("agents.pause", { ref, paused: false }); // reads its status, as the minute tick does
+	const renamed = await client.call<{ definition: { name: string }; history: { message: string }[] }>("agents.get", { ref });
+	expect(renamed.definition.name).toBe("Ayudante");
+	expect(renamed.history[0]?.message).toBe("In your cloud: Change its name or line");
+	// An edit made on the Mac from before its latest change of its own is refused, and that change is read in.
+	await client.call("sessions.submit", { ref: mine, input: { text: '/call set_up {"description":"Keeps Ana on time"}' } });
+	await client.waitFor((n) => JSON.stringify(n.events).includes("Done: Updated how I"), 15_000);
+	const stale = await client.call<{ definition: Record<string, unknown>; instructions: string }>("agents.get", { ref });
+	await expect(client.call("agents.save", { ref, definition: { ...stale.definition, description: "From the Mac" }, instructions: stale.instructions })).rejects.toThrow(/changed itself in your cloud since/);
+	expect((await client.call<{ definition: { description?: string } }>("agents.get", { ref })).definition.description).toBe("Keeps Ana on time");
+	// Read in, the Mac's edit goes up.
+	const fresh = await client.call<{ definition: Record<string, unknown>; instructions: string }>("agents.get", { ref });
+	expect(await client.call("agents.save", { ref, definition: { ...fresh.definition, name: "Helper" }, instructions: fresh.instructions.replace("# Ayudante", "# Helper") })).toMatchObject({ saved: true });
 	// Automations for it are its own, up there: the Mac's list refuses one.
 	await expect(client.call("automations.add", { runsAs: ref.id, when: "0 9 * * *", prompt: "Stretch" })).rejects.toThrow(/runs in your cloud, which keeps its own automations/);
 
@@ -117,8 +141,8 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	// Back: memory, the schedule as an automation again, the parked folder one; the cloud's conversation as text.
 	const down = await client.call<{ lines: string[] }>("agents.move", { ref, to: "local" });
 	expect(down.lines[0]).toBe("Helper runs on this Mac again: it stops while your Mac sleeps or is off.");
-	// Memory comes back with what was said up there too (two messages and their answers).
-	expect(down.lines).toEqual(expect.arrayContaining([expect.stringMatching(/saved as text in its folder/), "Memory: 5 records.", "Automations: 2 run on this Mac again."]));
+	// Memory comes back with what was said up there too (four messages and their answers, and the fact added from the Mac).
+	expect(down.lines).toEqual(expect.arrayContaining([expect.stringMatching(/saved as text in its folder/), "Memory: 10 records.", "Automations: 2 run on this Mac again."]));
 	const back = (await client.call<{ automations: { runsAs: string; on: string; cron?: string }[] }>("automations.list", {})).automations.filter((a) => a.runsAs === ref.id);
 	expect(back.map((a) => a.on).sort()).toEqual(["folder", "time"]);
 	expect(back.find((a) => a.on === "time")?.cron).toBe("0 8 * * 1-5");

@@ -3,7 +3,7 @@ import { decide } from "@piopio/pi-extensions";
 import { AppServices } from "../src/app-services.js";
 import type { TimelineItem } from "@piopio/protocol";
 import { MAX_VISUAL_BYTES, replacedVisuals, showVisual, visualChecker, VISUALS_SECTION } from "../src/tools/visuals.js";
-import { groupSteps } from "../src/timeline/steps.js";
+import { groupSteps } from "@piopio/runtime";
 import { toMarkdown } from "../src/export.js";
 
 describe("show_visual (docs/spec/25)", () => {

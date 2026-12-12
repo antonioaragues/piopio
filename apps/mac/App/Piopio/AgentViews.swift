@@ -562,7 +562,7 @@ struct AgentMemoryView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Toggle("Facts only", isOn: $factsOnly).toggleStyle(.checkbox).font(.system(size: 12))
                 Spacer()
-                Text(info?.provider == "builtin" ? "Built-in memory" : "Provider: \(info?.provider ?? "")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text(info?.provider == "builtin" ? "Built-in memory" : info?.provider == "cloud" ? "Kept in your cloud" : "Provider: \(info?.provider ?? "")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
             }
             HStack {
                 TextField("Add a fact to this partition", text: $newFact).textFieldStyle(.roundedBorder).onSubmit(add)

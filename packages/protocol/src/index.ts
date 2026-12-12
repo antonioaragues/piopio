@@ -2702,8 +2702,22 @@ export const methods = {
 	},
 	/** The cloud engine (docs/spec/30 K1): the Mac's engine sends an agent up as data, with no Worker redeploy. */
 	"agents.deploy": {
-		params: Type.Object({ ref: ContainerRef, definition: Type.Unknown(), instructions: Type.String(), memory: Type.Optional(Type.Array(CloudMemory)), reminders: Type.Optional(Type.Array(Type.Unknown())), telegram: Type.Optional(Type.Object({ token: Type.String() })) }),
-		result: Type.Object({ deployedAt: Type.String(), lines: Type.Array(Type.String()) }),
+		params: Type.Object({
+			ref: ContainerRef,
+			definition: Type.Unknown(),
+			instructions: Type.String(),
+			memory: Type.Optional(Type.Array(CloudMemory)),
+			reminders: Type.Optional(Type.Array(Type.Unknown())),
+			telegram: Type.Optional(Type.Object({ token: Type.String() })),
+			/** The revision the Mac's copy is from: refused (CONFLICT) when the agent changed itself up there since. */
+			baseRevision: Type.Optional(Type.Integer()),
+		}),
+		result: Type.Object({ deployedAt: Type.String(), lines: Type.Array(Type.String()), revision: Type.Optional(Type.Integer()) }),
+	},
+	/** The cloud engine: the definition as it is up there, with the change that made it (the agent's own, or the Mac's). */
+	"agents.definition": {
+		params: Type.Object({ ref: ContainerRef }),
+		result: Type.Object({ definition: Type.Unknown(), instructions: Type.String(), revision: Type.Integer(), changedBy: literals("mac", "cloud"), message: Type.Optional(Type.String()) }),
 	},
 	/** The cloud engine: everything an agent has, to bring it back to the Mac (read only; `agents.retire` ends it there). */
 	"agents.export": {
@@ -2713,7 +2727,15 @@ export const methods = {
 	/** The cloud engine: paused, this month's spend and budget, Inbox items waiting, and what fires next (the catalog's `agent.status`). */
 	"agents.status": {
 		params: Type.Object({ ref: ContainerRef }),
-		result: Type.Object({ paused: Type.Boolean(), spendUsd: Type.Number(), budgetUsd: Type.Optional(Type.Number()), inbox: Type.Number(), nextRun: Type.Optional(Type.String()) }),
+		result: Type.Object({
+			paused: Type.Boolean(),
+			spendUsd: Type.Number(),
+			budgetUsd: Type.Optional(Type.Number()),
+			inbox: Type.Number(),
+			nextRun: Type.Optional(Type.String()),
+			/** A cloud agent's definition revision: newer than the Mac's copy when it changed itself up there. */
+			definitionRevision: Type.Optional(Type.Integer()),
+		}),
 	},
 	/** The cloud engine: the agent stops there and its data is deleted (after `agents.export` was saved on the Mac). */
 	"agents.retire": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({}) },

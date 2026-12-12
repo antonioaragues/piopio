@@ -2,7 +2,7 @@
  * Models for the cloud engine: OpenRouter through pi-ai (key from the `OPENROUTER_API_KEY` secret),
  * or pi-ai's faux provider when `PIOPIO_FAUX_MODEL` is set (local dev and tests, no key needed).
  */
-import { createModels, fauxAssistantMessage, fauxProvider, fauxText, InMemoryCredentialStore } from "@earendil-works/pi-ai";
+import { createModels, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import type { ModelRef } from "@piopio/protocol";
 import type { Env } from "./env.js";
@@ -37,14 +37,21 @@ function parseModel(value: string): ModelRef {
 	return { provider: value.slice(0, slash), id: value.slice(slash + 1) };
 }
 
-/** Faux model that answers "Echo: <last user text>" forever, as in packages/engine. */
+/**
+ * Faux model that answers "Echo: <last user text>" forever, as in packages/engine. A message `/call <tool> <json>`
+ * calls that tool once (tests of approvals and result cards), and the answer after it says "Done: <its result>".
+ */
 function installEcho(faux: ReturnType<typeof fauxProvider>): void {
+	const textOf = (content: unknown) => (typeof content === "string" ? content : Array.isArray(content) ? (content as { type: string; text?: string }[]).map((b) => b.text ?? "").join("") : "");
 	const step = (context: { messages: readonly { role: string; content: unknown }[] }) => {
 		faux.appendResponses([step]);
+		const latest = context.messages.at(-1);
+		if (latest?.role === "toolResult") return fauxAssistantMessage([fauxText(`Done: ${textOf(latest.content)}`)]);
 		const last = [...context.messages].reverse().find((m) => m.role === "user");
-		const raw = typeof last?.content === "string" ? last.content : Array.isArray(last?.content) ? (last.content as { type: string; text?: string }[]).map((b) => b.text ?? "").join("") : "";
 		// Without the clock line the agent's context guards add (@piopio/runtime context/clock).
-		const text = raw.replace(/^\[Sent [^\]\n]*\](\n\n)?/, "");
+		const text = textOf(last?.content).replace(/^\[Sent [^\]\n]*\](\n\n)?/, "");
+		const call = /^\/call (\w+) (\{.*\})\s*$/s.exec(text.trim());
+		if (call) return fauxAssistantMessage([fauxToolCall(call[1]!, JSON.parse(call[2]!) as never)], { stopReason: "toolUse" });
 		return fauxAssistantMessage([fauxText(`Echo: ${text}`)]);
 	};
 	faux.setResponses([step]);

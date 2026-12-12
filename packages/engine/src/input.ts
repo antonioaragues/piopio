@@ -4,44 +4,22 @@
  * (`piopio.user`) with just the words and the file names.
  */
 import type { Attachment, AttachmentInfo } from "@piopio/protocol";
+import { buildInput as buildShared, InputError, type BuiltInput, type ContentBlock } from "@piopio/runtime";
 import { EngineError } from "./models.js";
 
-export const USER_ENTRY = "piopio.user";
+export { USER_ENTRY, LIMITS, type ContentBlock, type UserEntryData, type BuiltInput } from "@piopio/runtime";
 
 /** In a pi SDK session: a `/command` as you typed it, for the message (`entryId`) pi expanded it into. */
 export const TYPED_ENTRY = "piopio.typed";
 
-/** Per message. `totalImageBase64Bytes` caps the images together: ten at the per-image limit were 80 MiB in one entry. */
-export const LIMITS = { textChars: 200_000, totalTextChars: 400_000, images: 10, imageBase64Bytes: 8 * 1024 * 1024, totalImageBase64Bytes: 32 * 1024 * 1024 };
-
-export type ContentBlock = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
-export type UserEntryData = { text: string; attachments: AttachmentInfo[] };
-export type BuiltInput = { content: string | ContentBlock[]; entry?: { kind: string; data: UserEntryData } };
-
+/** `@piopio/runtime`'s, with what can't go answered as an invalid request. */
 export function buildInput(text: string, attachments: readonly (Attachment & { stored?: string })[] = []): BuiltInput {
-	if (attachments.length === 0) return { content: text };
-	const images = attachments.filter((a) => a.kind === "image");
-	if (images.length > LIMITS.images) throw new EngineError("INVALID", `At most ${LIMITS.images} images per message.`);
-	if (images.reduce((sum, a) => sum + a.data.length, 0) > LIMITS.totalImageBase64Bytes) throw new EngineError("INVALID", "The images are too large together. Attach fewer or smaller images.");
-	const blocks: ContentBlock[] = [];
-	const infos: AttachmentInfo[] = [];
-	let totalText = 0;
-	for (const a of attachments) {
-		if (a.kind === "image") {
-			if (a.data.length > LIMITS.imageBase64Bytes) throw new EngineError("INVALID", `${a.name} is too large; images are limited to about 6 MB.`);
-			blocks.push({ type: "image", data: a.data, mimeType: a.mimeType });
-			infos.push({ name: a.name, kind: "image", mimeType: a.mimeType, size: Math.floor((a.data.length * 3) / 4), ...(a.stored ? { stored: a.stored } : {}) });
-		} else {
-			let body = a.text;
-			if (body.length > LIMITS.textChars) body = `${body.slice(0, LIMITS.textChars)}\n[… truncated: the file has ${a.text.length} characters]`;
-			totalText += body.length;
-			if (totalText > LIMITS.totalTextChars) throw new EngineError("INVALID", "The attached files are too long together. Attach fewer or shorter files.");
-			blocks.push({ type: "text", text: `<attachment name="${a.name.replaceAll('"', "'")}">\n${body}\n</attachment>` });
-			infos.push({ name: a.name, kind: "text", ...(a.mimeType ? { mimeType: a.mimeType } : {}), size: a.text.length, ...(a.stored ? { stored: a.stored } : {}) });
-		}
+	try {
+		return buildShared(text, attachments);
+	} catch (error) {
+		if (error instanceof InputError) throw new EngineError("INVALID", error.message);
+		throw error;
 	}
-	blocks.push({ type: "text", text });
-	return { content: blocks, entry: { kind: USER_ENTRY, data: { text, attachments: infos } } };
 }
 
 // ── pi SDK sessions (folder conversations and chats) ─────────────────────────

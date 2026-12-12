@@ -13,24 +13,22 @@ import { durableImagesExtension, type ImagesBridge } from "../tools/images-tool.
 import { connectorTools, offeredNow } from "../connectors/tools.js";
 import type { ConnectorHub } from "../connectors/hub.js";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { ConversationBusy, createRegistry, Harness, type Conversation, type ConversationWatch, type Extension, type SubmissionDraft } from "@earendil-works/pi-durable";
+import { ConversationBusy, createRegistry, Harness, type Conversation, type Extension, type SubmissionDraft } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
-import type { ApprovalItem, AssistantItem, ContainerRef, ModelRef, ResultItem, SessionEvent, Snapshot, TimelineItem, UtilityChoice } from "@piopio/protocol";
+import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AGENT_ENTRY, AgentCore, type AgentCoreOptions, alwaysLabel, modelOf, type Envelope, LEARN_ENTRY, NOTICE_ENTRY, OUT_ENTRY, type AgentDefinition, type Approval, type MemoryProvider, type ResultCard, type RunRecord, type UndoRecord, DurableViewMapper, type DurableView, type Entry } from "@piopio/runtime";
+import { AgentConversationView, AgentCore, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { BOT_TOKEN } from "../channels/telegram.js";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
-import { emptyUsage, TimelineBuilder, toUsage, type PiMessage, type PiUsage } from "@piopio/runtime";
-
-import { groupSteps, StepsView } from "../timeline/steps.js";
+import { toUsage, type PiMessage } from "@piopio/runtime";
 import { createWebExtension, type WebOptions } from "../tools/web.js";
 import { durableBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
 import { durableComputerExtension, type AgentComputerCall } from "../tools/computer-tools.js";
 import { replacedVisuals } from "../tools/visuals.js";
-import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
+import type { Runtime, SubmitOptions } from "./runtime.js";
 import { outsideText } from "@piopio/pi-extensions";
 import { OUTSIDE } from "../automations/service.js";
 
@@ -38,8 +36,6 @@ import { OUTSIDE } from "../automations/service.js";
 const cut = (text: string) => (text.length > 20_000 ? `${text.slice(0, 20_000)}\n… (cut)` : text);
 
 const ctx = BACKGROUND_CONTEXT;
-/** How much of a conversation a view loads: its newest entries (there is no loading earlier ones yet). */
-const MAX_HISTORY = 5_000;
 
 export type AgentOpenOptions = {
 	/** Connected apps: their tools, with changes going through the agent's approvals. */
@@ -99,12 +95,10 @@ export type AgentOpenOptions = {
 	onLearned?: AgentCoreOptions["onLearned"];
 };
 
-type RawEntry = { id: string | number; kind: string; data?: unknown; model?: { timestamp?: number }[] };
-
 export class AgentRuntime implements Runtime {
 	private readonly views = new Map<string, Promise<AgentView>>();
 	/** The views attached, to route approvals and undos to their conversation. */
-	readonly live = new Set<AgentView>();
+	readonly live = new Set<AgentConversationView>();
 	private owner!: AgentView;
 
 	private constructor(
@@ -235,8 +229,7 @@ export class AgentRuntime implements Runtime {
 			onRun: (run) => {
 				options.onActivity?.();
 				options.onRun?.(run);
-				// Its owner's conversation shows each run as a divider (docs/spec/21 D3), placed when it fired.
-				for (const view of runtime?.live ?? []) if (view.isOwner) view.runLine(run, true);
+					if (runtime) routeTo.run(runtime, run);
 			},
 			onOutbound: (to, text, from) => {
 				options.onActivity?.();
@@ -262,11 +255,11 @@ export class AgentRuntime implements Runtime {
 				options.onActivity?.();
 			},
 			onApproval: (approval) => {
-				for (const view of runtime?.live ?? []) if (view.conversationId === approval.conversationId) view.approval(approval);
+				if (runtime) routeTo.approval(runtime, approval);
 				options.onApproval?.(approval);
 			},
 			onUndo: (undo) => {
-				for (const view of runtime?.live ?? []) if (view.conversationId === undo.conversationId) view.undone(undo);
+				if (runtime) routeTo.undo(runtime, undo);
 			},
 			onStatus: () => options.onStatus?.(),
 			...(options.watchUrl ? { watchUrl: options.watchUrl } : {}),
@@ -479,23 +472,6 @@ export class AgentRuntime implements Runtime {
 		return this.options.connectTelegram?.(token);
 	}
 
-	/**
-	 * The conversation's history, then a watch of its state (read in that order, so the watch is newer). The history
-	 * is pi-durable's raw entries, which a compaction never changes: reading the model's context here
-	 * (`Conversation.context()`) dropped from the chat everything a compaction had summarized. The newest
-	 * `MAX_HISTORY` entries, oldest first.
-	 */
-	async watch(conversation: Conversation): Promise<{ transcript: Entry[]; watch: ConversationWatch }> {
-		const newest: Entry[] = [];
-		let cursor: unknown;
-		do {
-			const page = await conversation.entries({ order: "descending" }, 500, cursor as never, ctx);
-			newest.push(...(page.items as unknown as Entry[]));
-			cursor = page.next;
-		} while (cursor && newest.length < MAX_HISTORY);
-		return { transcript: newest.slice(0, MAX_HISTORY).reverse(), watch: await conversation.watch(ctx) };
-	}
-
 	submission(id: string) {
 		return this.harness.submission(Number(id) as never, ctx);
 	}
@@ -547,309 +523,22 @@ export class AgentRuntime implements Runtime {
 	}
 }
 
-/** One person's conversation with the agent, as a session the client subscribes to. */
-export class AgentView implements Runtime {
-	private readonly emitter = new Emitter();
-	private readonly builder: TimelineBuilder;
-	private readonly mapper: DurableViewMapper<TimelineItem>;
-	private readonly steps = new StepsView((items) => this.group(items), () => this.items());
-	private watch?: ConversationWatch;
-	private readonly queueTexts = new Map<string, string>();
-	/** Messages the agent sent on its own (entry id → text and where from); shown as its, not the person's. */
-	private readonly outbound = new Map<string, { text: string; from: string; suggestions?: string[] }>();
-	/** This conversation's approvals, result cards (by tool call) and undo records. */
-	private readonly approvals = new Map<string, Approval>();
-	private readonly cards = new Map<string, { card: ResultCard; undo?: string }>();
-	private readonly undos = new Map<string, UndoRecord>();
-	/** What the agent learned after quiet moments (entry id → the changes and their undo), shown as memory cards. */
-	private readonly learned = new Map<string, { changes: { action: string; text: string }[]; undo?: string; at: string }>();
-	/** Tool call id → its arguments, from the assistant's messages (for calls blocked before they ran). */
-	private readonly calls = new Map<string, unknown>();
-	readonly contactId?: string;
-	readonly run?: RunRecord;
-	readonly peer?: { id: string; name: string };
-	/** Messages from other agents in this conversation (entry id → the envelope). */
-	private readonly agentMsgs = new Map<string, Envelope & { late?: boolean }>();
-	/** ask_agent / tell_agent results (call id → details). */
-	private readonly peerCalls = new Map<string, { to?: { id: string; name: string }; traceId?: string; status?: string; reply?: string }>();
-
+/**
+ * One person's conversation with the agent, as a session the client subscribes to: the shared view
+ * (`@piopio/runtime`'s `AgentConversationView`, which the cloud draws with too), plus what the Mac adds to sending a
+ * message: its attachments, the files it keeps, a pasted Telegram token and the provider's credential.
+ */
+export class AgentView extends AgentConversationView implements Runtime {
 	private constructor(
 		private readonly agent: AgentRuntime,
-		who: { contactId: string } | { run: RunRecord } | { peer: { id: string; name: string } },
-		private readonly conversation: Conversation,
+		who: ConversationWho,
+		conversation: Conversation,
 	) {
-		if ("run" in who) this.run = who.run;
-		else if ("peer" in who) this.peer = who.peer;
-		else this.contactId = who.contactId;
-		this.builder = new TimelineBuilder(this.ref);
-		this.mapper = new DurableViewMapper<TimelineItem>(this.builder, (id) => this.queueTexts.get(id));
+		super(agent, who, conversation);
 	}
 
-	get ref(): ContainerRef {
-		return { ...this.agent.ref, conversationId: this.run ? `run:${this.run.id}` : this.peer ? `agent:${this.peer.id}` : `person:${this.contactId}` };
-	}
-
-	static async attach(agent: AgentRuntime, who: { contactId: string } | { run: RunRecord } | { peer: { id: string; name: string } }, conversation: Conversation): Promise<AgentView> {
-		const view = new AgentView(agent, who, conversation);
-		const { transcript, watch } = await agent.watch(conversation);
-		view.watch = watch;
-		view.load(transcript, watch.value as unknown as DurableView);
-		for (const undo of await agent.core.safety.undos()) if (undo.conversationId === view.conversationId) view.undos.set(undo.id, undo);
-		for (const approval of await agent.core.safety.approvals(view.conversationId)) view.approval(approval, false);
-		if (view.isOwner) for (const run of (await agent.runs()).runs) view.runLine(run, false);
-		view.steps.snapshot(view.items());
-		agent.live.add(view);
-		await view.settings();
-		view.builder.flush();
-		watch.start(async (call) => {
-			if (call.kind !== "value") return;
-			const { appended } = view.mapper.apply(call.value as unknown as DurableView);
-			for (const entry of appended) view.noteEntry(entry as RawEntry, true);
-			view.syncUsage(call.value as unknown as DurableView);
-			view.emit(view.builder.flush());
-		});
-		return view;
-	}
-
-	/** The transcript, with outbound messages and notices in place. */
-	private load(transcript: Entry[], first: DurableView): void {
-		const newer = this.mapper.load(transcript, first, false);
-		for (const entry of [...transcript, ...newer]) this.noteEntry(entry as RawEntry, false);
-		this.syncUsage(first);
-	}
-
-	/**
-	 * The conversation's total follows pi-durable's usage document: every response, summary and tool result that
-	 * reported usage, also failed attempts and what a compaction summarized away. The timeline only sums the entries in
-	 * the model's context, so it can't say.
-	 */
-	private syncUsage(view: DurableView): void {
-		const doc = view.docs["pi.usage"] as { models?: Record<string, PiUsage>; tools?: Record<string, PiUsage> } | undefined;
-		if (!doc) return;
-		const usage = emptyUsage();
-		for (const u of [...Object.values(doc.models ?? {}), ...Object.values(doc.tools ?? {})]) {
-			const add = toUsage(u);
-			if (!add) continue;
-			usage.inputTokens += add.inputTokens;
-			usage.outputTokens += add.outputTokens;
-			usage.cacheReadTokens += add.cacheReadTokens;
-			usage.cacheWriteTokens += add.cacheWriteTokens;
-			usage.costUsd += add.costUsd;
-		}
-		if (JSON.stringify(usage) !== JSON.stringify(this.builder.usage)) this.builder.setState({ usage });
-	}
-
-	get conversationId(): string {
-		return String(this.conversation.id);
-	}
-
-	/** ask_agent / tell_agent as a message to the other agent, with its answer once it comes (AA5). */
-	private agentCall(item: Extract<TimelineItem, { kind: "tool" }>): TimelineItem {
-		const args = (item.args ?? {}) as { agent?: string; message?: string };
-		const d = this.peerCalls.get(item.callId);
-		const me = { id: this.agent.ref.id, name: this.agent.definition().name };
-		const failed = item.status === "error" || item.status === "interrupted";
-		const status = item.status === "running" || item.status === "pending_approval" ? "waiting" : failed ? "failed" : ((d?.status as "replied" | "no_reply" | "sent") ?? "sent");
-		const reply = failed ? item.output : d?.reply;
-		return {
-			kind: "agent_msg",
-			id: item.id,
-			at: item.at,
-			fromAgent: me,
-			toAgent: d?.to ?? { id: args.agent ?? "", name: args.agent ?? "agent" },
-			text: args.message ?? "",
-			direction: "out",
-			mode: item.tool === "ask_agent" ? "ask" : "tell",
-			status,
-			...(reply ? { reply } : {}),
-			...(d?.traceId ? { traceId: d.traceId } : {}),
-		};
-	}
-
-	/** The owner's conversation: where runs show as dividers. */
-	get isOwner(): boolean {
-		return !!this.contactId && this.contactId === ownerOf(this.agent.definition());
-	}
-
-	private readonly runLines = new Map<string, TimelineItem>();
-
-	/**
-	 * A run as a line in the owner's conversation (docs/spec/21 D3, design 2a): "Automatic run · nothing new, didn't
-	 * write · $0.0004"; a run that wrote shows its message after it. Placed when it fired; updated when it ends.
-	 */
-	runLine(run: RunRecord, live: boolean): void {
-		// An automation's run says which one (docs/spec/27 §4): "From Daily price check · …".
-		const how = run.source === "trial" ? "Trial run" : run.kind === "manual" ? "Run now" : run.kind === "automation" ? `From ${run.label ?? "an automation"}` : "Automatic run";
-		const short = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 120);
-		const what =
-			run.status === "running"
-				? "working…"
-				: run.status === "skipped"
-					? "skipped: paused or over its budget"
-					: run.status === "failed"
-						? `failed${run.summary ? `: ${short(run.summary)}` : ""}`
-						: run.sent === 0
-							? "nothing new, didn't write"
-							: run.sent === 1
-								? "wrote to you"
-								: `wrote to you ${run.sent} times`;
-		const cost = run.costUsd ? ` · $${run.costUsd < 0.01 ? run.costUsd.toFixed(4) : run.costUsd.toFixed(2)}` : "";
-		const item: TimelineItem = {
-			kind: "system",
-			id: `run:${run.id}`,
-			at: run.firedAt,
-			level: run.status === "failed" ? "warn" : "info",
-			text: `${how} · ${what}${cost}`,
-			run: { id: run.id, status: run.status, sent: run.sent, ...(run.summary ? { summary: run.summary } : {}), ...(run.costUsd !== undefined ? { costUsd: run.costUsd } : {}), ...(run.kind === "automation" ? { automation: { id: run.source, name: run.label ?? "Automation" } } : {}) },
-		};
-		const had = this.runLines.has(item.id);
-		this.runLines.set(item.id, item);
-		if (had) {
-			if (live) this.emit([{ type: "item.updated", item }]);
-			return;
-		}
-		this.builder.insert(item, this.builder.firstAfter(run.firedAt), live);
-		if (live) this.emit(this.builder.flush());
-	}
-
-	/** An approval asked here, or its answer: one item, placed when it was asked. */
-	approval(approval: Approval, live = true): void {
-		const had = this.approvals.has(approval.id);
-		this.approvals.set(approval.id, approval);
-		if (!had) this.builder.insert(this.approvalItem(approval), live ? undefined : this.builder.firstAfter(approval.requestedAt), live);
-		if (live) this.emit(had ? [{ type: "item.updated", item: this.approvalItem(approval) }] : this.builder.flush());
-	}
-
-	undone(undo: UndoRecord): void {
-		this.undos.set(undo.id, undo);
-		const callId = [...this.cards].find(([, c]) => c.undo === undo.id)?.[0];
-		if (callId) this.emit([{ type: "item.updated", item: { kind: "system", id: "touch", at: undo.at, level: "info", text: "" } }]);
-		const learnedId = [...this.learned].find(([, l]) => l.undo === undo.id)?.[0];
-		if (learnedId) this.emit([{ type: "item.updated", item: this.learnedItem(learnedId) }]);
-	}
-
-	private approvalItem(a: Approval): ApprovalItem {
-		return {
-			kind: "approval",
-			id: `approval:${a.id}`,
-			at: a.requestedAt,
-			approvalId: a.id,
-			tool: a.tool,
-			title: a.title,
-			args: a.args,
-			status: a.status,
-			...(a.editedArgs ? { editedArgs: a.editedArgs } : {}),
-			...(a.reason ? { reason: a.reason } : {}),
-			expiresAt: new Date(a.expiresAt).toISOString(),
-			always: alwaysLabel(a.key, this.agent.definition()),
-		};
-	}
-
-	/** Steps lines, each followed by the cards of what its tools changed (UI2: result cards stay visible). */
-	private group(items: readonly TimelineItem[]): TimelineItem[] {
-		const out: TimelineItem[] = [];
-		// A question to the owner stays on its own: the app shows it with answers to tap (docs/spec/21 D4).
-		// Files it handed over (06 §14) are cards of their own too.
-		for (const item of groupSteps(items, (tool) => tool.tool === "ask_owner" || tool.tool === "present_files")) {
-			out.push(item);
-			if (item.kind !== "steps") continue;
-			for (const tool of item.tools) {
-				const card = this.cards.get(tool.callId);
-				if (card && tool.status === "done") out.push(this.resultItem(tool.callId, tool.at, card));
-			}
-		}
-		return out;
-	}
-
-	private resultItem(callId: string, at: string, { card, undo }: { card: ResultCard; undo?: string }): ResultItem {
-		const record = undo ? this.undos.get(undo) : undefined;
-		const until = record ? record.until : Date.parse(at) + 24 * 3600_000;
-		const status = record?.status === "undone" || record?.status === "failed" ? record.status : until < Date.now() ? ("expired" as const) : ("available" as const);
-		return { kind: "result", id: `result:${callId}`, at, callId, card, ...(undo ? { undo: { id: undo, status, until: new Date(until).toISOString() } } : {}) };
-	}
-
-	private noteEntry(entry: RawEntry, live: boolean): void {
-		const id = String(entry.id);
-		if (entry.kind === AGENT_ENTRY) this.agentMsgs.set(id, entry.data as Envelope);
-		type Message = { role?: string; toolCallId?: string; toolName?: string; isError?: boolean; content?: unknown; details?: { card?: ResultCard; undo?: string; to?: { id: string; name: string }; traceId?: string; status?: string; reply?: string } };
-		for (const m of (entry.model ?? []) as Message[]) {
-			if (m.role === "assistant" && Array.isArray(m.content)) {
-				for (const b of m.content as { type: string; id?: string; arguments?: unknown }[]) if (b.type === "toolCall" && b.id) this.calls.set(b.id, b.arguments);
-			}
-			if (m.role !== "toolResult" || !m.toolCallId) continue;
-			if (m.details?.card) this.cards.set(m.toolCallId, { card: m.details.card, ...(m.details.undo ? { undo: m.details.undo } : {}) });
-			if (m.toolName === "ask_agent" || m.toolName === "tell_agent") this.peerCalls.set(m.toolCallId, m.details ?? {});
-			// A call that was blocked before it ran (denied, paused, not allowed) has no tool item: show it failed.
-			if (m.isError && !this.builder.currentItems.some((i) => i.id === `tool:${m.toolCallId}`)) {
-				const text = Array.isArray(m.content) ? (m.content as { text?: string }[]).map((b) => b.text ?? "").join("") : String(m.content ?? "");
-				this.builder.toolStart(m.toolCallId, m.toolName ?? "tool", this.calls.get(m.toolCallId) ?? {});
-				this.builder.toolEnd(m.toolCallId, text, true);
-				if (!live) this.builder.flush();
-			}
-		}
-		if (entry.kind === OUT_ENTRY) {
-			const data = entry.data as { text: string; from: string; suggestions?: string[] };
-			this.outbound.set(id, data);
-			// The model reads it as a note; it arrives as a user message, or (as a write) only as an entry.
-			this.builder.user(id, data.text, entry.model?.[0]?.timestamp);
-		} else if (entry.kind === LEARN_ENTRY) {
-			const data = entry.data as { changes: { action: string; text: string }[]; undo?: string; at: string };
-			this.learned.set(id, data);
-			this.builder.insert(this.learnedItem(id), live ? undefined : this.builder.firstAfter(data.at), live);
-		} else if (entry.kind === NOTICE_ENTRY) {
-			const data = entry.data as { text: string; at: string };
-			const item: TimelineItem = { kind: "system", id: `notice:${id}`, at: data.at, level: "info", text: data.text };
-			this.builder.insert(item, live ? undefined : this.builder.firstAfter(data.at), live);
-		}
-	}
-
-	/** A learning step as a memory card: one fact, or "Learned 3 facts" with each on its own line; Undo takes all back. */
-	private learnedItem(id: string): ResultItem {
-		const l = this.learned.get(id)!;
-		const replaced = l.changes.some((c) => c.action !== "added");
-		const title = l.changes.length === 1 ? (replaced ? "Updated memory" : "Learned") : `Learned ${l.changes.length} facts`;
-		const card: ResultCard = { kind: "memory", title, detail: l.changes.map((c) => c.text).join("\n") };
-		return this.resultItem(`learned:${id}`, l.at, { card, ...(l.undo ? { undo: l.undo } : {}) });
-	}
-
-	/** The builder's items as the client sees them: outbound notes become the agent's messages. */
-	private items(): TimelineItem[] {
-		return this.builder.snapshot().items.map((item) => {
-			const out = item.kind === "user" ? this.outbound.get(item.id) : undefined;
-			if (out) return { kind: "assistant", id: item.id, at: item.at, parts: [{ type: "text", text: out.text }], status: "done", outbound: { from: out.from, ...(out.suggestions ? { suggestions: out.suggestions } : {}) } };
-			const msg = item.kind === "user" ? this.agentMsgs.get(item.id) : undefined;
-			if (msg) return { kind: "agent_msg", id: item.id, at: item.at, fromAgent: msg.from, toAgent: msg.to, text: msg.text, direction: "in", mode: msg.late ? "reply" : msg.mode, traceId: msg.traceId };
-			if (item.kind === "tool" && (item.tool === "ask_agent" || item.tool === "tell_agent")) return this.agentCall(item);
-			if (item.kind === "result" && item.callId.startsWith("learned:")) return this.learnedItem(item.callId.slice("learned:".length));
-			const approval = item.kind === "approval" ? this.approvals.get(item.approvalId) : undefined;
-			if (item.kind === "system" && this.runLines.has(item.id)) return this.runLines.get(item.id)!;
-			return approval ? this.approvalItem(approval) : item;
-		});
-	}
-
-	private emit(events: SessionEvent[]): void {
-		const shown = events.map((e) => (e.type === "resnapshot" ? { ...e, snapshot: { ...e.snapshot, items: this.items() } } : e));
-		const out = this.steps.events(shown);
-		if (out.length) this.emitter.emit(out);
-	}
-
-	private async settings(): Promise<void> {
-		const agent = (await this.conversation.agent(ctx)) as { model?: { provider: string; id?: string; modelId?: string }; thinkingLevel?: string };
-		const id = agent.model?.id ?? agent.model?.modelId;
-		this.builder.setState({ ...(agent.model && id ? { model: { provider: agent.model.provider, id } as ModelRef } : {}), thinking: agent.thinkingLevel ?? "default", tools: { web: true } } as never);
-	}
-
-	async reloadSettings(): Promise<void> {
-		await this.settings();
-		this.emit(this.builder.flush());
-	}
-
-	snapshot(): Snapshot {
-		return { ...this.builder.snapshot(), items: this.group(this.items()) };
-	}
-
-	onEvents(listener: (events: SessionEvent[]) => void): () => void {
-		return this.emitter.on(listener);
+	static attach(agent: AgentRuntime, who: ConversationWho, conversation: Conversation): Promise<AgentView> {
+		return new AgentView(agent, who, conversation).start();
 	}
 
 	async submit(text: string, options: SubmitOptions) {
@@ -869,7 +558,7 @@ export class AgentView implements Runtime {
 			this.agent.activity();
 			return { disposition: "started" as const };
 		}
-		const busy = this.builder.status === "running";
+		const busy = this.running;
 		await this.agent.ensureCredential();
 		await this.agent.core.beforeTurn(this.contactId, this.conversation.id, text).catch(() => undefined);
 		const input = buildInput(text, options.attachments);
@@ -881,9 +570,7 @@ export class AgentView implements Runtime {
 				{ type: "input", content: input.content, ...(input.entry ? { entry: input.entry } : {}), whenBusy: options.whenBusy, ...(options.requestId ? { requestId: options.requestId } : {}) } as SubmissionDraft,
 				ctx,
 			);
-			this.queueTexts.set(String(submission.id), text);
-			this.mapper.refreshQueue();
-			this.emit(this.builder.flush());
+			this.queued(String(submission.id), text);
 		} catch (error) {
 			if (error instanceof ConversationBusy) throw new EngineError("BUSY", "This conversation is busy.");
 			throw error;
@@ -906,17 +593,8 @@ export class AgentView implements Runtime {
 		await submission.abort(ctx);
 	}
 
-	async stop(): Promise<void> {
-		this.agent.live.delete(this);
-		await this.watch?.stop();
-	}
-
 	/** Person views close with their agent. */
 	async close(): Promise<void> {}
-}
-
-function ownerOf(definition: AgentDefinition): string {
-	return definition.contacts.find((c) => c.role === "owner")?.id ?? "owner";
 }
 
 /** Connector writes, sends and deletes need the owner's OK in agents too (docs/spec/12 §1), except writes they said not to ask about. */

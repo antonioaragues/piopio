@@ -381,11 +381,31 @@ approval is not (the test model can't call a tool), only that `agents.decide` re
   open chats again once the engine is back, and open cloud conversations follow a new connection or setup
   (`engine-move.test.ts` connects again with a chat open).
 
-**Not in K1 (next)**
-- A cloud agent's approval card in its chat (it shows in Needs you, not in the transcript: the cloud's timeline
-  doesn't draw approval items yet); its memory view and the trace.
+**K1's gaps, closed 2026-12-12**
+- **The chat draws what the Mac's does.** The engine's agent view moved to `@piopio/runtime`
+  (`AgentConversationView`, with the steps grouping), and the AgentDO draws with it: an approval shows as a card in
+  the chat until answered, what a tool changed shows as a result card whose Undo works, runs show as lines in the
+  owner's conversation, learned facts as memory cards, and messages it sent on its own as its own. The cloud's copy
+  of the timeline (`src/timeline/`) is gone. `conversation.test.ts` asks for an approval with the faux model, which
+  can now call a tool (`/call <tool> <json>`), approves it, and undoes the change.
+- **Its memory view.** `agents.memory` says `cloud` for a cloud agent; the engine sends `memory.list`, `add`,
+  `forget`, `update`, `history` and `recall` for that provider to the agent's object, which answers for its own banks
+  only, with the same code the engine uses (`memoryMethods` in `@piopio/runtime`). The app says "Kept in your cloud".
+- **Attachments.** The Mac sends a message's files up inline; the object builds the message as the Mac does
+  (`buildInput`, moved to `@piopio/runtime`): images as image blocks, files as tagged text, the names on the chat's
+  chips. The same limits, refused before anything is sent.
+- **Changes it makes itself.** The object keeps a revision of the definition and whose change it was. The agent's own
+  (`set_up`, now offered up there too, and a Telegram pairing) bump it; `agents.status` reports it, and the Mac reads
+  a newer one with `agents.definition` into the agent's folder, with its own history line ("In your cloud: Set itself
+  up"). A Mac edit goes up first with the revision it's from, and is refused (CONFLICT) when the agent changed itself
+  since: that change is read in and nothing of the edit is saved. Found on the way: editing a cloud agent on the Mac
+  failed with "Unknown model" whenever its model was one only the cloud reaches; a cloud agent's models are now
+  checked against the cloud (OpenRouter's, or the one it has).
+- **The trace** stays a Mac thing: agents in the cloud don't consult other agents yet (no peers up there), so there is
+  no trace to show.
+
+**Still not in K1**
 - Signing in to Cloudflare in a browser instead of pasting a token: Cloudflare has no OAuth for apps like Piopio
   (wrangler's login is its own client), so a token from a template is the simplest path for now.
-- The definition the cloud agent changes itself (its interview, a Telegram pairing) shows on the Mac only when it moves
-  back; an edit on the Mac in between replaces it.
-- Attachments in a cloud agent's chat.
+- Files kept in its folder (06 §14): the cloud agent reads what's attached to a message, but keeps no files.
+- Other agents to consult (peers) up there, and with them the trace.

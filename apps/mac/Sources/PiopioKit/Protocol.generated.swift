@@ -526,6 +526,28 @@ public struct AgentsDecideResult: Codable, Sendable, Hashable {
     public init(status: ApprovalStatus) { self.status = status }
 }
 
+/// The params of `agents.definition`.
+/// The cloud engine: the definition as it is up there, with the change that made it (the agent's own, or the Mac's).
+public struct AgentsDefinitionParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The result of `agents.definition`.
+/// The cloud engine: the definition as it is up there, with the change that made it (the agent's own, or the Mac's).
+public struct AgentsDefinitionResult: Codable, Sendable, Hashable {
+    public enum ChangedBy: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case mac, cloud
+        public var description: String { rawValue }
+    }
+    public var definition: JSONValue
+    public var instructions: String
+    public var revision: Int
+    public var changedBy: ChangedBy
+    public var message: String?
+    public init(definition: JSONValue, instructions: String, revision: Int, changedBy: ChangedBy, message: String? = nil) { self.definition = definition; self.instructions = instructions; self.revision = revision; self.changedBy = changedBy; self.message = message }
+}
+
 /// The params of `agents.deploy`.
 /// The cloud engine (docs/spec/30 K1): the Mac's engine sends an agent up as data, with no Worker redeploy.
 public struct AgentsDeployParams: Codable, Sendable, Hashable {
@@ -539,7 +561,9 @@ public struct AgentsDeployParams: Codable, Sendable, Hashable {
     public var memory: [CloudMemory]?
     public var reminders: [JSONValue]?
     public var telegram: Telegram?
-    public init(ref: ContainerRef, definition: JSONValue, instructions: String, memory: [CloudMemory]? = nil, reminders: [JSONValue]? = nil, telegram: Telegram? = nil) { self.ref = ref; self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram }
+    /// The revision the Mac's copy is from: refused (CONFLICT) when the agent changed itself up there since.
+    public var baseRevision: Int?
+    public init(ref: ContainerRef, definition: JSONValue, instructions: String, memory: [CloudMemory]? = nil, reminders: [JSONValue]? = nil, telegram: Telegram? = nil, baseRevision: Int? = nil) { self.ref = ref; self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram; self.baseRevision = baseRevision }
 }
 
 /// The result of `agents.deploy`.
@@ -547,7 +571,8 @@ public struct AgentsDeployParams: Codable, Sendable, Hashable {
 public struct AgentsDeployResult: Codable, Sendable, Hashable {
     public var deployedAt: String
     public var lines: [String]
-    public init(deployedAt: String, lines: [String]) { self.deployedAt = deployedAt; self.lines = lines }
+    public var revision: Int?
+    public init(deployedAt: String, lines: [String], revision: Int? = nil) { self.deployedAt = deployedAt; self.lines = lines; self.revision = revision }
 }
 
 /// The params of `agents.export`.
@@ -601,7 +626,9 @@ public struct AgentsStatusResult: Codable, Sendable, Hashable {
     public var budgetUsd: Double?
     public var inbox: Double
     public var nextRun: String?
-    public init(paused: Bool, spendUsd: Double, budgetUsd: Double? = nil, inbox: Double, nextRun: String? = nil) { self.paused = paused; self.spendUsd = spendUsd; self.budgetUsd = budgetUsd; self.inbox = inbox; self.nextRun = nextRun }
+    /// A cloud agent's definition revision: newer than the Mac's copy when it changed itself up there.
+    public var definitionRevision: Int?
+    public init(paused: Bool, spendUsd: Double, budgetUsd: Double? = nil, inbox: Double, nextRun: String? = nil, definitionRevision: Int? = nil) { self.paused = paused; self.spendUsd = spendUsd; self.budgetUsd = budgetUsd; self.inbox = inbox; self.nextRun = nextRun; self.definitionRevision = definitionRevision }
 }
 
 /// The params of `agents.triggers`.
@@ -6273,6 +6300,7 @@ public enum ProtocolTypes {
         "agents.conversations": RefParams.self,
         "agents.create": CreateAgentParams.self,
         "agents.decide": AgentDecideParams.self,
+        "agents.definition": AgentsDefinitionParams.self,
         "agents.deploy": AgentsDeployParams.self,
         "agents.export": AgentsExportParams.self,
         "agents.files": RefParams.self,
@@ -6514,6 +6542,7 @@ public enum ProtocolTypes {
         "agents.conversations": AgentPeopleResult.self,
         "agents.create": CreateSessionResult.self,
         "agents.decide": AgentsDecideResult.self,
+        "agents.definition": AgentsDefinitionResult.self,
         "agents.deploy": AgentsDeployResult.self,
         "agents.export": AgentsExportResult.self,
         "agents.files": AgentFilesResult.self,

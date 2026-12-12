@@ -5,7 +5,7 @@
 import type { SessionEvent, TimelineItem } from "@piopio/protocol";
 import { expect, test } from "vitest";
 import { TimelineBuilder } from "@piopio/runtime";
-import { groupSteps, StepsView } from "../src/timeline/steps.js";
+import { groupSteps, StepsView } from "@piopio/runtime";
 
 /** What the app does with the events it receives. */
 function applyAll(items: TimelineItem[], events: readonly SessionEvent[]): TimelineItem[] {
