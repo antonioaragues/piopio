@@ -27,6 +27,33 @@ and goes last: piopio:<page> (overview, library, automations, index:agents…), 
 permissions…), or a web address. "### Improvements", "### Fixes" (or "### Also") hold the smaller changes.
 -->
 
+## 0.1.1
+
+# Tighter security
+
+A security review of 0.1.0 found ways that a project, a web page or a contact could get Piopio to do more than you
+allowed. This version closes them. Updating is recommended.
+
+- lock.shield · **A stricter sandbox** · Commands run for you can't start other apps, reach Docker, use the clipboard
+  or leave programs behind that run later outside the sandbox. Piopio's own git reads a project inside it too.
+- person.2 · **Agents act for whoever asks** · People who message your agents get conversation, their own memory and
+  the web, never your connected apps, files, browser or automations. Your other agents can't set up new automations.
+- checkmark.shield · **Trust before a project runs anything** · A project's own MCP servers and checks wait until you
+  trust it, and Claude Code, Codex and Antigravity start only where the project's network is open.
+
+### Security
+
+- Links in answers, tables and plans open only web and mail addresses, never Piopio's own buttons or a file.
+- Files Piopio reads from a project by itself, like NOTES.md, can't point outside it or at your credentials.
+- Writes you approve go to the file you approved, even if a link is swapped in before they happen.
+- "Always allow" never offers a shell, an interpreter or your whole home folder.
+- The browser treats every spelling of a local address as local, and refuses paste and typing into password fields.
+- Release builds ignore development switches, and their Swift packages, Node and npm dependencies are pinned and checked.
+
+### Also
+
+- **Updates:** a chip in the sidebar when an update is ready, a What's New page, and About Piopio in the app menu.
+
 ## 0.1.0 · 2026-12-11
 
 # The first release of Piopio

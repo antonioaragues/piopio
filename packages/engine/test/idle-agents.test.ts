@@ -72,7 +72,9 @@ test("Codex: an idle conversation's process exits, and the next message loads it
 	const a = await start();
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-idle-project-")));
 	writeFileSync(join(folder, "package.json"), "{}");
-	await a.client.call("projects.add", { path: folder });
+	const { project } = await a.client.call("projects.add", { path: folder });
+	// A folder you add starts filtered, and coding agents start only with the project's network open (39 §6).
+	await a.client.call("projects.configure", { id: project.id, network: "open" });
 	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder, model: { provider: "codex-cli", id: "gpt-6.2-sol" } });
 	const pid = Number((await ask(a.client, ref, "process?")).replace("Process: ", ""));
 	expect(alive(pid)).toBe(true);
