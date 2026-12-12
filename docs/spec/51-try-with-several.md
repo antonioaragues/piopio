@@ -3,8 +3,8 @@
 Status: draft 2026-12-12, from a conversation with the user ("how would trying with several work?", after
 research/competitors-2026-12.md §3.6, kept local); the decisions in §2 are proposed, none confirmed; not built. It
 builds on 05 (worktrees BP5, checkpoints, Diagnostics), 24 (a worktree that starts at work in progress, SD4), 31
-(coding agents in the picker), 37 (live rows), 49 (the reviewer and the brief) and on project scripts (research
-§3.1, not specified yet). It changes none of their decisions.
+(coding agents in the picker), 37 (live rows), 49 (the reviewer and the brief) and on project scripts
+(52 A). It changes none of their decisions.
 
 **The idea in one line:** the same task goes to two or three agents or models at once, each in its own worktree from
 the same starting point; when they're done, Piopio shows them side by side with what each one proved, a reviewer that
@@ -32,7 +32,7 @@ project's check (05 Diagnostics), the ledger (34).
 | ID | Decision |
 |---|---|
 | TW1 | **Two ways in.** (a) **Before:** in the model picker, ⌘-click selects up to three rows (models or coding agents, 31 CA1); the chip reads "3 attempts" with the names in its hint, and the line under the composer says what it will use ("3 worktrees · about $0.60 · Claude and Codex plans"). (b) **After:** when a Build conversation's task is done and you aren't happy, its ⋯ menu and the turn's footer offer **Try with another…**, which starts an attempt from the same starting point and the same first message, and turns the conversation into the first attempt of a group. Most of the time you pay for several only when one wasn't enough. |
-| TW2 | **The same start for every attempt.** Each attempt gets a worktree of its own (BP5) that starts at the same point: the base branch's tip, or, when the project has uncommitted changes, a commit of them made once in a scratch ref (the way SD4 commits work in progress) that every attempt starts at (`startAt`). Each gets the same first message and attachments, the same approval mode, and the project's setup script and its own port (research §3.1). The attempt added after (TW1b) starts from the first attempt's starting checkpoint, never from its result. |
+| TW2 | **The same start for every attempt.** Each attempt gets a worktree of its own (BP5) that starts at the same point: the base branch's tip, or, when the project has uncommitted changes, a commit of them made once in a scratch ref (the way SD4 commits work in progress) that every attempt starts at (`startAt`). Each gets the same first message and attachments, the same approval mode, and the project's setup script and its own port (52 A). The attempt added after (TW1b) starts from the first attempt's starting checkpoint, never from its result. |
 | TW3 | **Dependencies aren't copied three times.** When a worktree is made, the folders the project lists as heavy (`node_modules`, `.build`, `Pods`, `.venv`…; the setup script's list, or these defaults) are copied from the main checkout with APFS clones (`cp -c`, copy-on-write), so a second and third worktree cost almost no disk until something changes. Where the volume isn't APFS, they're left to the setup script. |
 | TW4 | **One group, one row per attempt.** The attempts are conversations of their own, grouped in the sidebar under one parent row ("Fix export · 3 attempts") that shows the group's state. Inside the group's page, each attempt is a live row (37 SB2): a ring while it works, then files changed, the check's result, time and cost. A click opens the attempt beside, with its own composer. |
 | TW5 | **Questions once.** Approvals and questions go to the tray labeled by attempt ("Codex · Allow `pnpm test`?"). When two attempts ask the same question, the card offers **Answer all** (same text, same choice). An attempt waiting for you doesn't hold the others. |
@@ -120,7 +120,7 @@ reopens the comparison while the others' transcripts are kept.
 
 | Phase | Scope | Done when | Size |
 |---|---|---|---|
-| **TW-0 · Before it** | Project scripts and ports per worktree (research §3.1, its own spec); APFS clones for heavy folders (TW3) | Three worktrees of this repository each run `pnpm test` without installing, and use under 50 MB more disk than one | S |
+| **TW-0 · Before it** | Project scripts and ports per worktree (52 A); APFS clones for heavy folders (TW3) | Three worktrees of this repository each run `pnpm test` without installing, and use under 50 MB more disk than one | S |
 | **TW-1 · Attempts** | The picker's multi-select; the group, the same start, the rows (TW1a, TW2, TW4, TW5); Keep and Discard all (TW9 without Combine) | A task sent to Claude Code and Codex runs in two worktrees from the same uncommitted state; keeping one removes the other's worktree and branch | M |
 | **TW-2 · Compare and verdict** | The Compare page with evidence (TW7); the blind judge (TW8); Combine | On a planted bug where one attempt fixes the cause and the other the symptom, the judge picks the right one, with the names hidden, and says why | M |
 | **TW-3 · After, and the record** | Try with another… (TW1b); *First that passes* (TW6); the record and Overview (TW11) | Trying with another after an unhappy result starts from the same checkpoint, and the choice shows in Overview | S |
