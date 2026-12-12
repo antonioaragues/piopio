@@ -47,7 +47,7 @@ menus, then checks the result before it answers. It asks before using each app, 
 - An answered permission card is a small box that says what you decided, with Change to revisit it.
 - Text in an app that looks like a key or a token is hidden before the model sees it.
 
-## 0.1.1
+## 0.1.1 · 2026-12-12
 
 # Tighter security
 
