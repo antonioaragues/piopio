@@ -55,7 +55,7 @@ public struct PlanContent: Sendable, Hashable {
 
     /// Inline Markdown (`code`, **bold**) as SwiftUI text.
     static func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+        Inline.attributed(s)
     }
 }
 

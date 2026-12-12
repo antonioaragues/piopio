@@ -78,10 +78,12 @@ extension NSFont {
 }
 
 public nonisolated enum Inline {
-    /// Inline markdown (bold, italic, code spans, links) → AttributedString. Falls back to plain text.
+    /// Inline markdown (bold, italic, code spans, links) → AttributedString. Falls back to plain text. Links keep web
+    /// and mail addresses only (`ContentLink`). The app's one Markdown parser: CI refuses `AttributedString(markdown:)`
+    /// anywhere else (packages/engine/test/security-rules.test.ts), since SwiftUI's Text opens any link it's given.
     public static func attributed(_ markdown: String) -> AttributedString {
-        (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)))
-            ?? AttributedString(markdown)
+        ContentLink.filtered((try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)))
+            ?? AttributedString(markdown))
     }
 
     /// Same, with AppKit fonts/colors resolved for TextKit.

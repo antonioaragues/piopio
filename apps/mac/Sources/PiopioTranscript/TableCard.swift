@@ -289,8 +289,7 @@ struct TableCardView: View {
 
     /// **bold**, *italic* and `code` inside a cell.
     static func inline(_ s: String) -> AttributedString {
-        // Links: web and mail addresses only (ContentLink); SwiftUI's Text would open any other scheme.
-        ((try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))).map(ContentLink.filtered)) ?? AttributedString(s)
+        Inline.attributed(s)
     }
 }
 

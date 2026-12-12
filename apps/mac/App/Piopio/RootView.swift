@@ -556,8 +556,7 @@ private struct MigrationReportHost: ViewModifier {
     /// The report's Markdown, with its heading as a bold first line (inline Markdown has no headings).
     static func markdown(_ text: String) -> AttributedString {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.hasPrefix("# ") ? "**\($0.dropFirst(2))**" : String($0) }
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: lines.joined(separator: "\n"), options: options)) ?? AttributedString(text)
+        return Inline.attributed(lines.joined(separator: "\n"))
     }
 }
 

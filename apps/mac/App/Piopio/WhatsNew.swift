@@ -280,7 +280,7 @@ private struct WhatsNewEarlier: View {
 
 /// Inline Markdown (bold, links, code) in a highlight's sentence.
 func inline(_ markdown: String) -> AttributedString {
-    (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(markdown)
+    Inline.attributed(markdown)
 }
 
 /// The first highlight: its drawing beside its words, side by side when there's room.

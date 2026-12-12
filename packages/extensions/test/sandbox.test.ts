@@ -115,6 +115,11 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		expect(sh(`cat ${join(home, ".ssh", "work_key")}`).stderr).toContain("Operation not permitted");
 		expect(sh(`cat ${join(home, ".ssh", "work_key.pub")} ${join(home, ".ssh", "config")}`).stdout).toBe("ssh-ed25519 AAAA me\nHost x\n");
 		expect(sh("/usr/bin/security list-keychains").stderr).toContain("Operation not permitted");
+		// The deny is by path, so a copy is the obvious way around it: macOS kills a copy of this Apple tool at launch
+		// (checked 2026-12-12, inside the sandbox and out). If that ever changes, this fails and the rule needs more.
+		const copy = sh(`cp /usr/bin/security ${project}/s && ${project}/s list-keychains`);
+		expect(copy.status).not.toBe(0);
+		expect(copy.stdout).not.toContain("keychain");
 	});
 
 	test("every credential paths.ts marks hidden is unreadable; the ones tools need stay readable", () => {

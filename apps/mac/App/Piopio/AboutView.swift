@@ -72,7 +72,7 @@ private struct AboutSide: View {
     }
 
     private func link(_ title: String, _ url: String, last: Bool = false) -> some View {
-        Button { if let u = URL(string: url) { NSWorkspace.shared.open(u) } } label: {
+        Button { if let u = URL(string: url), ContentLink.allows(u) { NSWorkspace.shared.open(u) } } label: {
             HStack {
                 Text(title).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                 Spacer()

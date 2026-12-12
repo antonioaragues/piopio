@@ -98,6 +98,11 @@ xcodebuild -project "$app_dir/Piopio.xcodeproj" -scheme Piopio -configuration Re
 # pipefail: a failed build stops here rather than packaging whatever an earlier build left behind.
 built="$app_dir/build/Build/Products/Release/Piopio.app"
 [[ -x "$built/Contents/Helpers/node" ]] || { echo "release: the build has no bundled engine" >&2; exit 1; }
+# A Developer ID build must not answer the test hooks that approve requests and send prompts (DebugAutomation.swift
+# `enabled`): they'd let any program that starts Piopio drive it. Their names would be in the binary if they were.
+if [[ "$identity" != "-" ]] && strings "$built/Contents/MacOS/Piopio" | grep -qE 'PIOPIO_DEMO_(ALLOW|RESPOND|PROMPT)|PIOPIO_RECOVERY_REPORT'; then
+	fail "the Release app has the test hooks in it (PIOPIO_AUTOMATION must not be set for a Developer ID build)"
+fi
 
 rm -rf "$out/Piopio.app"
 mkdir -p "$out/updates"
