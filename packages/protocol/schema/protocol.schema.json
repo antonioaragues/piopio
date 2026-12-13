@@ -57030,6 +57030,42 @@
 							"type": "string"
 						}
 					}
+				},
+				"conversations": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"contactId",
+							"entries"
+						],
+						"properties": {
+							"contactId": {
+								"type": "string"
+							},
+							"entries": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"kind"
+									],
+									"properties": {
+										"kind": {
+											"type": "string"
+										},
+										"data": {},
+										"model": {
+											"type": "array",
+											"items": {}
+										}
+									},
+									"title": "CarriedEntry"
+								}
+							}
+						},
+						"title": "CarriedConversation"
+					}
 				}
 			}
 		},

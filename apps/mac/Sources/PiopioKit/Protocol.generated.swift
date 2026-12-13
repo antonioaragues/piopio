@@ -601,7 +601,9 @@ public struct AgentsExportResult: Codable, Sendable, Hashable {
     public var memory: [CloudMemory]
     public var reminders: [JSONValue]
     public var telegram: Telegram?
-    public init(definition: JSONValue, instructions: String, memory: [CloudMemory], reminders: [JSONValue], telegram: Telegram? = nil) { self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram }
+    /// Each person's conversation there; a Worker from before 2026-12-14 sends none (the Mac keeps it as text).
+    public var conversations: [CarriedConversation]?
+    public init(definition: JSONValue, instructions: String, memory: [CloudMemory], reminders: [JSONValue], telegram: Telegram? = nil, conversations: [CarriedConversation]? = nil) { self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram; self.conversations = conversations }
 }
 
 /// The params of `agents.files.delete`.
@@ -1566,6 +1568,21 @@ public struct Budgets: Codable, Sendable, Hashable {
     public var budgets: [Budget]
     public var piopio: PiopioBudget
     public init(budgets: [Budget], piopio: PiopioBudget) { self.budgets = budgets; self.piopio = piopio }
+}
+
+/// One person's conversation with an agent elsewhere, oldest first.
+public struct CarriedConversation: Codable, Sendable, Hashable {
+    public var contactId: String
+    public var entries: [CarriedEntry]
+    public init(contactId: String, entries: [CarriedEntry]) { self.contactId = contactId; self.entries = entries }
+}
+
+/// An entry of an agent's conversation on its way back to the Mac (docs/spec/30 §3.2): written there as it is.
+public struct CarriedEntry: Codable, Sendable, Hashable {
+    public var kind: String
+    public var data: JSONValue?
+    public var model: [JSONValue]?
+    public init(kind: String, data: JSONValue? = nil, model: [JSONValue]? = nil) { self.kind = kind; self.data = data; self.model = model }
 }
 
 public struct CatalogChanged: Codable, Sendable, Hashable {

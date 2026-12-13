@@ -75,7 +75,7 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	// Up: its time automation becomes a schedule there; the folder one stays here, off; memory goes along.
 	const up = await client.call<{ lines: string[] }>("agents.move", { ref, to: "cloud" });
 	expect(up.lines[0]).toBe("Helper runs in your cloud now: it keeps going with your Mac off.");
-	expect(up.lines).toEqual(expect.arrayContaining([expect.stringMatching(/needs this Mac, so in the cloud it uses echo/), expect.stringMatching(/watches a folder on this Mac/), "Automations: 1 now run in the cloud.", "Memory: 1 record."]));
+	expect(up.lines).toEqual(expect.arrayContaining([expect.stringMatching(/needs this Mac, so it uses echo there/), expect.stringMatching(/watches a folder on this Mac/), "Automations: 1 now run in the cloud.", "Memory: 1 record."]));
 	const listed = (await client.call<{ sessions: { ref: { id: string }; agent?: { location: string } }[] }>("sessions.list", { kind: "agent" })).sessions.find((s) => s.ref.id === ref.id);
 	expect(listed?.agent?.location).toBe("cloud");
 	expect((await client.call("cloud.status")).agents).toEqual([expect.objectContaining({ id: ref.id, name: "Helper" })]);
@@ -138,11 +138,11 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	// Disconnecting is refused while it's up there.
 	await expect(client.call("cloud.disconnect")).rejects.toThrow(/Helper runs in your cloud/);
 
-	// Back: memory, the schedule as an automation again, the parked folder one; the cloud's conversation as text.
+	// Back: memory, the schedule as an automation again, the parked folder one; the cloud's conversation in its chat.
 	const down = await client.call<{ lines: string[] }>("agents.move", { ref, to: "local" });
 	expect(down.lines[0]).toBe("Helper runs on this Mac again: it stops while your Mac sleeps or is off.");
 	// Memory comes back with what was said up there too (four messages and their answers, and the fact added from the Mac).
-	expect(down.lines).toEqual(expect.arrayContaining([expect.stringMatching(/saved as text in its folder/), "Memory: 10 records.", "Automations: 2 run on this Mac again."]));
+	expect(down.lines).toEqual(expect.arrayContaining(["Its conversations up there are in its chat here, after a note that says where they happened.", "Memory: 10 records.", "Automations: 2 run on this Mac again."]));
 	const back = (await client.call<{ automations: { runsAs: string; on: string; cron?: string }[] }>("automations.list", {})).automations.filter((a) => a.runsAs === ref.id);
 	expect(back.map((a) => a.on).sort()).toEqual(["folder", "time"]);
 	expect(back.find((a) => a.on === "time")?.cron).toBe("0 8 * * 1-5");
@@ -150,8 +150,18 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	expect((await client.call("cloud.status")).agents).toEqual([]);
 	const def = await client.call<{ folder: string; definition: { schedules?: unknown } }>("agents.get", { ref });
 	expect(def.definition).not.toHaveProperty("schedules");
-	const saved = join(def.folder, "cloud-conversations");
-	expect(existsSync(saved) && readdirSync(saved).map((f) => readFileSync(join(saved, f), "utf8")).join("\n")).toContain("Echo: Hello from the Mac");
+	// What was said up there, between a note that it went and one that it's back; no copy as text any more.
+	expect(existsSync(join(def.folder, "cloud-conversations"))).toBe(false);
+	const chat = (await client.call<{ items: { kind: string; text?: string; parts?: { text: string }[] }[] }>("sessions.open", { ref })).items;
+	const at = (match: (i: (typeof chat)[number]) => boolean) => chat.findIndex(match);
+	const away = at((i) => i.kind === "system" && i.text === "Helper moved to your cloud. What follows happened there.");
+	const hello = at((i) => i.kind === "user" && text([i] as never).includes("Hello from the Mac"));
+	const echo = at((i) => i.kind === "assistant" && text([i] as never).includes("Echo: Hello from the Mac"));
+	const returned = at((i) => i.kind === "system" && i.text === "Helper is back on this Mac.");
+	expect([away, hello, echo, returned].every((n) => n >= 0)).toBe(true);
+	expect(away < hello && hello < echo && echo < returned).toBe(true);
+	// The spend was counted up there: the copies here cost nothing.
+	expect(chat.filter((i) => i.kind === "assistant").every((i) => !((i as { usage?: { costUsd?: number } }).usage?.costUsd))).toBe(true);
 
 	// On the Mac again, it answers here.
 	await client.call("agents.pause", { ref, paused: false });

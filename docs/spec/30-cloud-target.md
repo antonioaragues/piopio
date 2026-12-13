@@ -370,8 +370,18 @@ registry's migration `v1 → v2`).
 - `agents.export` (read only) → the Mac saves the definition (without schedules), memory and the bot token, turns
   the cloud's schedules and reminders into automations again (27's migration), and adds back what was parked. Then
   `agents.retire` stops the webhook, removes it from the registry and deletes its data there.
-- **Its conversations from the cloud are not merged** into the Mac's: each person's is saved as Markdown in the agent's
-  folder (`cloud-conversations/`), and the Mac shows the conversation it had before it went up.
+- **Its conversations come back into its chats** (changed 2026-12-14, after the user's round trip: a summary the agent
+  wrote up there was only a file). `agents.export` carries each person's conversation (`conversations`,
+  from `AgentCore.carryOut`); the Mac writes it into that person's conversation here (`carryIn`) between two notes:
+  "Helper moved to your cloud. What follows happened there." (at the time it went up) and "Helper is back on this
+  Mac." So the chat reads as one, and the agent reads what it said up there. What travels: the messages, tool calls
+  and results, the agent's own messages and notes, other agents' messages. Not: system prompts, resets and
+  compactions (remade here), what memory recalled, what it learned (its Undo was up there). pi's entries are written
+  as `piopio.imported` (a write can't use `pi.*`); pictures become a line; spend is zeroed (counted up there); result
+  cards keep no Undo. Runs up there (their dividers) don't come back yet.
+- A Worker from before this sends no `conversations`: then each person's is saved as Markdown in the agent's folder
+  (`cloud-conversations/`), as before; Settings › Cloud › Update gets the new one. If writing them here fails, they're
+  saved in that folder as they came and the move's lines say so.
 
 **How it's wired**
 - **Worker:** `RegistryDO` (one object, `registry`) lists the agents; `GET /v1/agents` reads it (owner only).

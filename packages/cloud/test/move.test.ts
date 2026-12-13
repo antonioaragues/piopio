@@ -131,6 +131,14 @@ describe("moving an agent between the Mac and the cloud (K1)", () => {
 		await c2.call("sessions.submit", { ref, input: { text: "Back again" } });
 		const answered = await c2.waitFor((n) => n.subscriptionId === sub.subscriptionId && JSON.stringify(n.events).includes("Echo: Back again"));
 		expect(JSON.stringify(answered.events)).not.toContain("SQLITE_ERROR");
+
+		// What was said up there goes back with it (30 §3.2): pi's entries under the carried kind, no system prompts.
+		type Carried = { contactId: string; entries: { kind: string; model?: { role: string }[] }[] };
+		const carried = (await c2.call<{ conversations: Carried[] }>("agents.export", { ref })).conversations;
+		expect(carried.map((x) => x.contactId)).toEqual([made.definition.contacts.find((x) => x.role === "owner")!.id]);
+		expect(carried[0]!.entries.every((e) => !e.kind.startsWith("pi."))).toBe(true);
+		expect(carried[0]!.entries.flatMap((e) => e.model ?? []).map((m) => m.role)).toEqual(expect.arrayContaining(["user", "assistant"]));
+		expect(JSON.stringify(carried)).toContain("Echo: Back again");
 	});
 
 	test("a conversation names the agent's own model, saved as a bare OpenRouter id", async () => {

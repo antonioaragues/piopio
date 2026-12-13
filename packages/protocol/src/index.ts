@@ -806,6 +806,13 @@ export const CloudMemory = named("CloudMemory", Type.Object({
 }));
 export type CloudMemory = Static<typeof CloudMemory>;
 
+/** An entry of an agent's conversation on its way back to the Mac (docs/spec/30 §3.2): written there as it is. */
+export const CarriedEntry = named("CarriedEntry", Type.Object({ kind: Type.String(), data: Type.Optional(Type.Unknown()), model: Type.Optional(Type.Array(Type.Unknown())) }));
+export type CarriedEntry = Static<typeof CarriedEntry>;
+/** One person's conversation with an agent elsewhere, oldest first. */
+export const CarriedConversation = named("CarriedConversation", Type.Object({ contactId: Type.String(), entries: Type.Array(CarriedEntry) }));
+export type CarriedConversation = Static<typeof CarriedConversation>;
+
 /**
  * A chat or Build session on its way between a Mac and its server (docs/spec/33 PS3): its catalog entry without the
  * machine's paths, and its files (base64): its pi session, earlier parts', a chat's folder and its attachments. A
@@ -2928,7 +2935,15 @@ export const methods = {
 	/** The cloud engine: everything an agent has, to bring it back to the Mac (read only; `agents.retire` ends it there). */
 	"agents.export": {
 		params: Type.Object({ ref: ContainerRef }),
-		result: Type.Object({ definition: Type.Unknown(), instructions: Type.String(), memory: Type.Array(CloudMemory), reminders: Type.Array(Type.Unknown()), telegram: Type.Optional(Type.Object({ token: Type.String() })) }),
+		result: Type.Object({
+			definition: Type.Unknown(),
+			instructions: Type.String(),
+			memory: Type.Array(CloudMemory),
+			reminders: Type.Array(Type.Unknown()),
+			telegram: Type.Optional(Type.Object({ token: Type.String() })),
+			/** Each person's conversation there; a Worker from before 2026-12-14 sends none (the Mac keeps it as text). */
+			conversations: Type.Optional(Type.Array(CarriedConversation)),
+		}),
 	},
 	/** The cloud engine: paused, this month's spend and budget, Inbox items waiting, and what fires next (the catalog's `agent.status`). */
 	"agents.status": {

@@ -94,7 +94,8 @@ export class HostedAgents {
 		// What watches something here (a folder on this server) can't run on the Mac as it is: it goes back off.
 		const parked = pack.parked.length ? ` (${pack.parked.length} that watch something here stay behind)` : "";
 		if (parked) this.host.agents.log(`Hosting: ${id} goes back to the Mac${parked}.`);
-		return { definition: pack.definition, instructions: pack.instructions, memory: pack.memory, reminders: pack.reminders, ...(pack.telegram ? { telegram: pack.telegram } : {}) };
+		const conversations = await this.host.agents.carryOut(id);
+		return { definition: pack.definition, instructions: pack.instructions, memory: pack.memory, reminders: pack.reminders, ...(pack.telegram ? { telegram: pack.telegram } : {}), conversations };
 	}
 
 	/** It went back to the Mac: it stops here and its data is deleted. */

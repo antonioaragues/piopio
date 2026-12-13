@@ -193,6 +193,11 @@ export class CloudLink {
 		return this.config() !== undefined;
 	}
 
+	/** Cloudflare's Worker or your own server. */
+	get kind(): "worker" | "server" {
+		return this.config()?.kind ?? "worker";
+	}
+
 	private async token(): Promise<string> {
 		const token = await this.options.secrets.get(SECRET_CLOUD, "Your cloud's owner token");
 		if (!token) {

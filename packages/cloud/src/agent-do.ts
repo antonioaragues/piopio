@@ -740,7 +740,8 @@ export class AgentDO extends DurableObject<Env> {
 			} while (cursor);
 		}
 		const token = await this.telegram.token();
-		return { definition: this.agentDef!.definition, instructions: this.agentDef!.instructions, memory, reminders: await host.core.proactive.reminders(), ...(token ? { telegram: { token } } : {}) };
+		const conversations = await host.core.carryOut();
+		return { definition: this.agentDef!.definition, instructions: this.agentDef!.instructions, memory, reminders: await host.core.proactive.reminders(), ...(token ? { telegram: { token } } : {}), conversations };
 	}
 
 	/** The agent moved to the Mac: its bot's webhook stops, it leaves the registry, and its data here is deleted. */

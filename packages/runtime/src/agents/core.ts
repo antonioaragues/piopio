@@ -13,7 +13,8 @@ import type { AgentDefinition, Contact } from "./definition.js";
 import { OUT_ENTRY, Proactivity, type AgentPlace, type AutomationsBridge, type ProactiveState, type Reminder, type RunRecord, type Watch } from "./proactive.js";
 import { defineSettledTask, type WatchKind } from "./settled.js";
 import { RECALL_ENTRY } from "./entries.js";
-import type { TimelineItem } from "@piopio/protocol";
+import { carryConversation, noteEntry } from "./carry.js";
+import type { CarriedConversation, CarriedEntry, TimelineItem } from "@piopio/protocol";
 import { TimelineBuilder } from "../timeline/builder.js";
 import { messagesFromEntries, type Entry } from "../timeline/durable-view.js";
 import { contentText, type PiContentBlock } from "../timeline/messages.js";
@@ -571,6 +572,40 @@ export class AgentCore {
 
 	people(): Promise<Record<string, string>> {
 		return this.options.harness.snapshot(AgentStateDoc, this.options.context).then((s) => ({ ...(s?.people ?? {}) }));
+	}
+
+	/** Each person's conversation, to go with the agent when it moves back to the Mac (docs/spec/30 §3.2). */
+	async carryOut(): Promise<CarriedConversation[]> {
+		const { harness, context } = this.options;
+		const out: CarriedConversation[] = [];
+		for (const [contactId, id] of Object.entries(await this.people())) {
+			const conversation = await harness.conversation(Number(id) as never, context);
+			if (!conversation) continue;
+			const carried = await carryConversation(contactId, async (cursor) => {
+				const page = await conversation.entries({ order: "ascending" } as never, 500, cursor as never, context);
+				return { items: page.items as never, next: page.next };
+			});
+			if (carried) out.push(carried);
+		}
+		return out;
+	}
+
+	/**
+	 * What each person said to it elsewhere, into their conversation here: a note (when it went, `since`), the entries,
+	 * a note that it's back. People it doesn't know here are skipped. How many conversations took some.
+	 */
+	async carryIn(conversations: CarriedConversation[], notes: { away: string; back: string }, since: string, now = new Date()): Promise<number> {
+		let took = 0;
+		for (const carried of conversations) {
+			if (!this.contact(carried.contactId) || !carried.entries.length) continue;
+			const conversation = await this.conversation(carried.contactId);
+			const write = (entry: CarriedEntry) => conversation.submit({ type: "write", entry } as never, this.options.context);
+			await write(noteEntry(notes.away, since));
+			for (const entry of carried.entries) await write(entry);
+			await write(noteEntry(notes.back, now.toISOString()));
+			took += 1;
+		}
+		return took;
 	}
 
 	/** Before a turn: the memory relevant to `text`, for the system section (ME2). */

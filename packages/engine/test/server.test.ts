@@ -306,6 +306,16 @@ test("pair, move an agent up, talk to it, its memory and own changes, bring it b
 	expect(down.lines[0]).toBe("Helper runs on this Mac again: it stops while your Mac sleeps or is off.");
 	expect(down.lines).toEqual(expect.arrayContaining(["Automations: 1 run on this Mac again.", "Its model is claude-sonnet-5-5 again, the one it used on this Mac."]));
 	expect(mac.sessions.agents.agentDefinition(ref.id).definition.models.default).toBe(macModel);
+	// What was said up there is in its chat here, between a note that it went and one that it's back (30 §3.2).
+	expect(down.lines).toContain("Its conversations up there are in its chat here, after a note that says where they happened.");
+	const home = (await client.call<{ items: { kind: string; text?: string; parts?: { text: string }[] }[] }>("sessions.open", { ref })).items;
+	const at = (match: (i: (typeof home)[number]) => boolean) => home.findIndex(match);
+	const away = at((i) => i.kind === "system" && i.text === "Helper moved to your server. What follows happened there.");
+	const hello = at((i) => i.kind === "user" && text([i]).includes("Hello from the Mac"));
+	const answer = at((i) => i.kind === "assistant" && /Echo|faux/i.test(text([i])));
+	const back = at((i) => i.kind === "system" && i.text === "Helper is back on this Mac.");
+	expect([away, hello, answer, back].every((n) => n >= 0)).toBe(true);
+	expect(away < hello && hello < answer && answer < back).toBe(true);
 	expect((await mac.memory.builtin.recall([`${ref.id}/owner`], "train")).map((h) => h.text)).toContain("Ana takes the 8:10 train");
 	expect((await client.call<{ automations: { runsAs: string; cron?: string }[] }>("automations.list", {})).automations.filter((a) => a.runsAs === ref.id).map((a) => a.cron)).toEqual(["0 8 * * 1-5"]);
 	expect(server.hosted.list()).toEqual([]);

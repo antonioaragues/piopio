@@ -8,12 +8,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { CloudMemory, ContainerRef, ModelRef, MoveCheck, Params, Result } from "@piopio/protocol";
+import type { CarriedConversation, CloudMemory, ContainerRef, ModelRef, MoveCheck, Params, Result } from "@piopio/protocol";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import { AgentRuntime } from "../runtimes/agent.js";
 import { describeAgentChange } from "../agent-change.js";
-import { alwaysLabel, applySelfChange, type SelfChange, type AgentMemoryMethod, CLOUD_MEMORY, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
+import { alwaysLabel, applySelfChange, carriedNotes, type SelfChange, type AgentMemoryMethod, CLOUD_MEMORY, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
 import { exportTranscript } from "../export.js";
 import type { ConsultBridge } from "../consult.js";
 import { type Automation } from "../automations/model.js";
@@ -680,9 +680,11 @@ export class Agents {
 		const ref: ContainerRef = { kind: "agent", id };
 		const exported = await cloud.call(id, "agents.export", { ref });
 		const lines: string[] = [];
+		const since = entry.cloud?.deployedAt ?? new Date().toISOString();
 
-		// Its conversations up there are kept as text in its folder (the Mac shows the ones from before it went up).
-		const people = await this.agentConversations(ref).catch(() => []);
+		// Its conversations up there join the Mac's once it's open here (below). A Worker from before they travelled
+		// sends none: those are kept as text in its folder, as they were.
+		const people = exported.conversations ? [] : await this.agentConversations(ref).catch(() => []);
 		const kept: string[] = [];
 		for (const person of people.filter((p) => p.started)) {
 			const view = await this.cloudView({ ...ref, conversationId: person.conversationId }).catch(() => undefined);
@@ -717,9 +719,32 @@ export class Agents {
 		this.setAgentInfo(entry, next);
 		this.host.save();
 		this.host.changed(entry);
-		await this.host.agent(ref);
+		const local = await this.host.agent(ref);
+		if (exported.conversations?.length) lines.push(await this.carryIn(entry, local, exported.conversations, since, cloud.kind));
 		await this.host.telegram()?.sync();
 		return [`${entry.title} runs on this Mac again: it stops while your Mac sleeps or is off.`, ...lines];
+	}
+
+	/**
+	 * What people said to it up there, into their conversations here between two notes (docs/spec/30 §3.2). Its data
+	 * up there is gone by now: if writing fails, the conversations are kept in its folder as they came, and the line says so.
+	 */
+	private async carryIn(entry: CatalogEntry, local: AgentRuntime, conversations: CarriedConversation[], since: string, place: "worker" | "server"): Promise<string> {
+		try {
+			const took = await local.core.carryIn(conversations, carriedNotes(entry.title, place === "server" ? "server" : "cloud"), since);
+			return took ? `Its conversations up there are in its chat${took > 1 ? "s" : ""} here, after a note that says where they happened.` : "";
+		} catch (error) {
+			this.host.log(`Agents: couldn't bring ${entry.title}'s conversations back: ${(error as Error).message}`);
+			const dir = join(entry.agentFolder!, "cloud-conversations");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, `${new Date().toISOString().slice(0, 10)} conversations.json`), JSON.stringify(conversations, null, "\t"));
+			return "Its conversations up there couldn't join its chat here: they're saved in its folder, under cloud-conversations.";
+		}
+	}
+
+	/** Each person's conversation with it here, to go with it (your server, when it goes back to the Mac). */
+	async carryOut(id: string): Promise<CarriedConversation[]> {
+		return (await this.host.agent({ kind: "agent", id })).core.carryOut();
 	}
 
 	/** Changes an agent's definition in code (channels pairing), saved like an edit. */
