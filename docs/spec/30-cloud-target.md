@@ -107,8 +107,10 @@ use), and what you get (agents that answer and run with the Mac off). Then:
   account: the deploy starts at once; several: you pick. `cloud.setup` without a token deploys with the sign-in, whose
   tokens stay in the Keychain (`CLOUD_CLOUDFLARE_OAUTH`); Update renews the access token with the refresh token when it's
   about to expire, and Disconnect revokes it at Cloudflare. The API token stays under **Use an API token**, and a Worker
-  you deployed yourself under Advanced. Not verified: Cloudflare's scope names, a loopback redirect and refresh, until
-  the client is registered.)*
+  you deployed yourself under Advanced. Scopes, from Cloudflare's own list: `account-settings.read`,
+  `memberships.read`, `workers-scripts.write`, `browser-rendering.write`; no `offline_access` (not listed), so a refresh
+  token is used only if one comes, else Update asks to sign in again. Not verified until the private trial: the
+  loopback redirect end to end, and refresh.)*
 
 > **As built (§13, 2026-11-19):** there is no info panel (21 §9). Keep it always on is a pill in the agent's header,
 > beside ⋯.

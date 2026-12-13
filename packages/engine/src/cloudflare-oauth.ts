@@ -4,10 +4,9 @@
  * then does is the same as with a pasted API token: the access token goes where the API token went.
  *
  * Cloudflare's self-managed OAuth clients (2026-06-03): its endpoints are documented
- * (https://developers.cloudflare.com/fundamentals/oauth/integrate-with-cloudflare/); the scope names, whether a
- * loopback redirect is accepted and how refresh behaves are not, so they're settings here, to fill in when Piopio's
- * client is registered (docs/setup.md, Cloudflare sign-in). Until then there's no client, and the app offers only the
- * token.
+ * (https://developers.cloudflare.com/fundamentals/oauth/integrate-with-cloudflare/), its scope IDs come from its API
+ * (below). Whether a loopback redirect works in the end and whether refresh tokens come aren't documented: the private
+ * trial says (docs/setup.md §14). Until Piopio's client ID is set, the app offers only the token.
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { ProviderAuthEvent } from "@piopio/protocol";
@@ -18,12 +17,14 @@ import { EngineError } from "./models.js";
 export const CLOUDFLARE_CLIENT_ID: string | undefined = undefined;
 
 /**
- * What the deploy needs (docs/spec/30 §13): list accounts, upload and update the Worker with its Durable Objects
- * migrations, set its secrets, turn on its workers.dev address (and make the account's subdomain). Cloudflare names
- * scopes after API token permissions; these are to check against `GET /client/v4/oauth/scopes` when the client is
- * registered. `offline_access`: a refresh token, so Update works later without signing in again.
+ * What the deploy needs (docs/spec/30 §13), as Cloudflare's `GET /client/v4/oauth/scopes` names them (read
+ * 2026-12-13): the accounts you belong to and the one chosen (`memberships.read`, `account-settings.read`, as the "Edit
+ * Cloudflare Workers" token template has them); the Worker itself, with its Durable Objects migrations, secrets,
+ * workers.dev address and the account's subdomain (`workers-scripts.write`); its browser binding
+ * (`browser-rendering.write`). No `offline_access`: Cloudflare doesn't list it for clients, and asking for a scope the
+ * client doesn't have could refuse the sign-in. A refresh token that comes anyway is used.
  */
-export const CLOUDFLARE_SCOPES = ["account.read", "workers-platform.write", "offline_access"];
+export const CLOUDFLARE_SCOPES = ["account-settings.read", "memberships.read", "workers-scripts.write", "browser-rendering.write"];
 
 /** The redirect port registered with the client (an exact redirect URL is the safe assumption). */
 export const CLOUDFLARE_REDIRECT_PORT = 8977;

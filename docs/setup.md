@@ -400,27 +400,31 @@ Lets Settings › Cloud › Connect offer **Continue with Cloudflare**: the brow
 allow Piopio, and it deploys to your account with nothing pasted (docs/spec/30 §3.3). Until a client ID is set, the app
 offers the API token only. Code: `packages/engine/src/cloudflare-oauth.ts`.
 
-**What isn't known until it's registered** (Cloudflare's docs don't say): the exact scope names, whether a
-`http://localhost:<port>/callback` redirect is accepted, and whether refresh tokens come and rotate. Each is a setting
-in that file, so the answers change values there, not code.
+**What isn't known until it's tried** (Cloudflare's docs don't say): whether the `http://localhost:<port>/callback`
+redirect works end to end (the form takes it), and whether refresh tokens come. Each is a setting in that file, so the
+answers change values there, not code.
 
 1. In the Cloudflare dashboard: **Manage Account › OAuth clients › Create** (needs Super Administrator, Administrator
    or OAuth Client Write on the account).
-   - Name: Piopio. Grant type: authorization code. **Token endpoint auth: none** (PKCE, a public client: no secret).
+   - Name: Piopio. **Response type: Code.** Grant type: Authorization Code. **Token authentication method: None
+     (PKCE)**: a public client, no secret.
    - **Redirect URL:** `http://localhost:8977/callback` (`CLOUDFLARE_REDIRECT_PORT`). If it refuses `localhost`, try
      `http://127.0.0.1:8977/callback` and tell Claude: the code then needs that host.
-   - **Scopes:** list them first and pick what the deploy needs:
+   - **Scopes** (IDs from `GET /client/v4/oauth/scopes`, read 2026-12-13; `CLOUDFLARE_SCOPES`): Account Settings Read
+     (`account-settings.read`), Memberships Read (`memberships.read`), Workers Scripts Write (`workers-scripts.write`),
+     Browser Run Write (`browser-rendering.write`). Cloudflare lists no `offline_access`, so Piopio doesn't ask for
+     one; a refresh token that comes anyway is used, else Update asks to sign in again once the access token expired.
+     To list them again (any API token of yours):
      ```bash
-     curl -s https://api.cloudflare.com/client/v4/oauth/scopes -H "Authorization: Bearer <an API token of yours>"
+     read -s "CF_API_TOKEN?Paste your Cloudflare token: " && echo && curl -s "https://api.cloudflare.com/client/v4/oauth/scopes" -H "Authorization: Bearer $CF_API_TOKEN" | jq -r '.result[] | "\(.id)\t\(.name)"'
      ```
-     It needs: list accounts, edit Workers scripts (upload, secrets, Durable Objects migrations), the workers.dev
-     subdomain, and `offline_access` for a refresh token. Put the IDs in `CLOUDFLARE_SCOPES`.
 2. Copy the **Client ID** into `CLOUDFLARE_CLIENT_ID` in `packages/engine/src/cloudflare-oauth.ts` (it's public, like
    GitHub's). To try before building it in, start the dev app with `PIOPIO_CLOUDFLARE_CLIENT_ID=<id>` (and
    `PIOPIO_CLOUDFLARE_SCOPES="a b c"`, `PIOPIO_CLOUDFLARE_REDIRECT_PORT=<port>` if they differ).
 3. **Try it while it's private** (new clients are; only members of your account can use one): Settings › Cloud ›
    Connect › Continue with Cloudflare, on a fresh account and on yours. Check that it deploys, that **Update** works
-   an hour later (the refresh), and that **Disconnect** removes it from Cloudflare's **Manage OAuth authorizations**.
+   later (with a refresh token it renews; without one it asks to sign in again), and that **Disconnect** removes it
+   from Cloudflare's **Manage OAuth authorizations**.
 4. **Make it public** (so anyone can use it), only once it works: it needs a logo, a client URL on a domain you verify
    with a TXT record (`cloudflare_oauth_client_publisher=…`, checked for up to two days), and the scopes. **Public is
    permanent**, and the domain can't change after it's verified.
