@@ -572,7 +572,7 @@ struct MainSidebar: View {
                 // Unread (design 1a): a blue dot when it wrote to you.
                 else if let inbox = status?.inbox, inbox > 0 { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you") }
                 else if agent.agent?.draft == true { Text("Draft").font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
-                else if status?.paused == true { Text("Paused").font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
+                else if status?.paused == true { Text("Paused").font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
             }
             .help(Self.agentLine(agent))
             .rowChrome(selected: selected)

@@ -106,7 +106,7 @@ struct AutomationsPage: View {
                     VStack(alignment: .leading, spacing: 26) {
                         group("Waiting on you", tone: .dsWarn, shown.filter { $0.lastStatus == .waiting })
                         group("On", tone: .dsFg, shown.filter { $0.enabled && $0.lastStatus != .waiting })
-                        group("Paused", tone: .dsFg3, shown.filter { !$0.enabled && $0.lastStatus != .waiting })
+                        group("Paused", tone: .dsFg, shown.filter { !$0.enabled && $0.lastStatus != .waiting })
                     }
                 }
             }
@@ -514,7 +514,8 @@ struct RunsOnNote: View {
 }
 
 /// One row: name (and New) over its when, who runs it, where it tells you, its last or next run (amber while it waits
-/// for you), and its switch. A paused row is dimmed, its switch isn't; the switch doesn't open the row.
+/// for you), and its switch; the switch doesn't open the row. A paused row isn't faded (that made it hard to read; ux-ui
+/// audit 2026-12-12): a Paused tag says so, the rest goes to fg2, and Turn on sits where the next run would be.
 struct AutomationRow: View {
     let engine: EngineController
     let automation: Automation
@@ -523,29 +524,39 @@ struct AutomationRow: View {
 
     var body: some View {
         let a = automation
-        let dim = a.enabled ? 1 : 0.45
+        let paused = !a.enabled
         AutomationColumns {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
-                    Text(a.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text(a.name).font(.system(size: 14, weight: paused ? .medium : .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
                     if a.fresh == true {
                         Text("New").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1.5)
                             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: DS.Radius.badge, style: .continuous))
                     }
+                    if paused {
+                        Text("Paused").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2)
+                            .padding(.horizontal, 7).padding(.vertical, 1.5)
+                            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.badge, style: .continuous))
+                    }
                 }
                 Text(a.label).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)
             }
-            .opacity(dim)
             HStack(spacing: 8) {
                 RunnerTile(engine: engine, runsAs: a.runsAs, size: 22)
-                Text(a.runnerName).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Text(a.runnerName).font(.system(size: 13)).foregroundStyle(paused ? Color.dsFg2 : Color.dsFg).lineLimit(1)
             }
-            .opacity(dim)
-            Text(a.resultLabel).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).opacity(dim)
-            Text(AutomationText.status(a)).font(.system(size: 13))
-                .foregroundStyle(a.lastStatus == .waiting ? Color.dsWarn : a.lastStatus == .failed && a.enabled ? Color.dsRed : Color.dsFg2)
-                .lineLimit(1).opacity(dim)
+            Text(a.resultLabel).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
+            if paused {
+                Button("Turn on") { Task { try? await engine.updateAutomation(a.id, AutomationChange(enabled: true)) } }
+                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help("Turn on \(a.name)")
+            } else {
+                Text(AutomationText.status(a)).font(.system(size: 13))
+                    .foregroundStyle(a.lastStatus == .waiting ? Color.dsWarn : a.lastStatus == .failed ? Color.dsRed : Color.dsFg2)
+                    .lineLimit(1)
+            }
             EnabledSwitch(engine: engine, automation: a)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
@@ -743,7 +754,6 @@ struct AutomationPage: View {
                 HStack(spacing: 12) {
                     TextField("", text: $name, prompt: Text(isDraft ? "New automation" : "Name").foregroundStyle(Color.dsFg3))
                         .textFieldStyle(.plain).font(.system(size: 28, weight: .bold)).tracking(-0.6)
-                        .opacity(a.enabled || isDraft ? 1 : 0.5)
                         .focused($nameFocused)
                         .onSubmit { commitName() }
                         // Leaving the field keeps the new name too, as Return does.

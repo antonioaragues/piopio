@@ -617,7 +617,8 @@ struct AskBox: View {
                     .padding(.top, 10).padding(.leading, 6)
                     .fixedSize(horizontal: false, vertical: true)
             } else if showsWhere, let line = whereLine {
-                Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                // fg2, not fg3: it says what Piopio may do with your files, read before Return (ux-ui audit 2026-12-12).
+                Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     .padding(.top, 10).padding(.leading, 6)
                     .accessibilityLabel(line)
             }

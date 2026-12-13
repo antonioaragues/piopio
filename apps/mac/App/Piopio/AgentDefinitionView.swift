@@ -217,7 +217,6 @@ struct AgentDefinitionView: View {
                             }
                             .padding(.horizontal, 12).padding(.vertical, 9)
                             .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .opacity(a.enabled ? 1 : 0.5)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

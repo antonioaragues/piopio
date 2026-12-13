@@ -232,7 +232,7 @@ struct OverviewSetupTab: View {
                     HStack(spacing: 6) {
                         Image(systemName: row.kind == .agent ? "bird" : "clock.arrow.circlepath").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                         Text(row.name).lineLimit(1)
-                        if quiet { Text("paused").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                        if quiet { Text("paused").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                     }
                     Text(row.runsOn == .cloud ? "Cloud" : "This Mac")
                     Text(row.model.map(Self.modelName) ?? "—").lineLimit(1)
