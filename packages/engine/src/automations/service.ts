@@ -34,7 +34,7 @@ export type AutomationsHost = {
 	/** Starts an agent's run with this prompt; `key` makes a repeated fire the same run. */
 	runAgent(agentId: string, automation: Automation, prompt: string, key: string): Promise<{ runId: string; conversationId: string; status: RunStatus; summary?: string }>;
 	/** Piopio: a new conversation (in the project's folder, or loose) with this first message. Its session id. */
-	runPiopio(automation: Automation, text: string): Promise<string>;
+	runPiopio(automation: Automation, text: string, budgetUsd?: number): Promise<string>;
 	/** A Piopio run's conversation now: running, waiting on you, and its cost. */
 	session?(id: string): Promise<{ running: boolean; waiting: boolean; costUsd: number; error?: string } | undefined>;
 	/** Stops a Piopio run's conversation (its budget, or a skip). */
@@ -470,6 +470,19 @@ export class Automations {
 		return r;
 	}
 
+	/**
+	 * A Piopio run's budget and what it has spent so far, while it's going (roadmap HL1: what the run is told as its
+	 * budget runs down). The same count as the stop's: the conversation's total, or the ledger's for the run if more.
+	 */
+	async runBudget(conversation: string): Promise<{ limitUsd: number; spentUsd: number } | undefined> {
+		const r = this.runs.findLast((x) => x.conversation === conversation && !x.agent);
+		if (!r || (r.status !== "running" && r.status !== "waiting")) return undefined;
+		const limitUsd = this.find(r.automation)?.budgetPerRunUsd;
+		if (!limitUsd) return undefined;
+		const s = await this.host.session?.(conversation);
+		return { limitUsd, spentUsd: Math.max(s?.costUsd ?? 0, this.host.runCostUsd?.(r.id) ?? 0) };
+	}
+
 	/** An automation's latest run (the list's last-run column). */
 	lastRun(id: string): AutomationRun | undefined {
 		for (let i = this.runs.length - 1; i >= 0; i--) if (this.runs[i]!.automation === id) return this.runs[i];
@@ -561,8 +574,9 @@ export class Automations {
 				run.status = read.failed.length ? "failed" : "done";
 				run.summary = read.failed.length ? `Couldn't read ${read.failed.join(", ")}; the app shows what it read before.` : `Read “${read.title}”'s sources`;
 			} else if (a.runsAs === PIOPIO) {
-				const text = `[Automation] “${a.name}” (${whenLabel(a)}). Nobody started this conversation: the automation did.${a.result === "quiet" ? " If nothing needs the user, end with one line saying so." : ""} Its budget is $${(a.budgetPerRunUsd ?? DEFAULT_BUDGET.piopio).toFixed(2)}.\n\n${prompt}`;
-				run.conversation = await this.host.runPiopio(a, text);
+				const text = `[Automation] “${a.name}” (${whenLabel(a)}). Nobody started this conversation: the automation did.${a.result === "quiet" ? " If nothing needs the user, end with one line saying so." : ""}\n\n${prompt}`;
+				// Its budget is told where the conversation's route counts dollars (roadmap HL1): the host knows the route.
+				run.conversation = await this.host.runPiopio(a, text, a.budgetPerRunUsd ?? DEFAULT_BUDGET.piopio);
 				run.summary = "Opened a conversation";
 				this.watchBudgets();
 			} else {

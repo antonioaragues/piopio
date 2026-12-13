@@ -328,6 +328,7 @@ export class AgentCore {
 				if (to === this.owner?.id && from !== `person:${to}`) void this.safety.inbox({ kind: "message", title: "Message for you", body: text, needsYou: true, conversation: `person:${to}` });
 				options.onOutbound?.(to, text, from);
 			},
+			delegatedCost: (conversationId) => this.peers.delegatedCost(conversationId),
 			// A run's report about its task or setup (roadmap HL2): its own kind, apart from what it tells the owner.
 			report: (run, problem) => this.safety.inbox({ kind: "problem", title: "Problem reported", body: `${runName(run)}: ${problem}`, needsYou: true, conversation: `run:${run.id}` }),
 			onRun: (run) => {
@@ -905,7 +906,11 @@ export class AgentCore {
 						// Cut off by a restart: it may have happened anyway, and the model is told to check before doing it again.
 						const told = afterInterruption(result) ?? result;
 						const guarded = core.failures.after(String(api.conversationId), call, told) ?? told;
-						return trimResult(guarded) ?? (guarded === result ? undefined : guarded);
+						const trimmed = trimResult(guarded) ?? guarded;
+						// Where the run stands against its budget, when it passes a mark (roadmap HL1).
+						const budget = await core.proactive.budgetLine(api.conversationId).catch(() => undefined);
+						const out = budget ? { ...trimmed, output: [...(trimmed.output ?? []), { type: "text" as const, text: `\n\n${budget}` }] } : trimmed;
+						return out === result ? undefined : out;
 					},
 				}),
 				// The clock and the repeated-call nudge (context/), in the agent's time zone.

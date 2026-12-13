@@ -321,6 +321,16 @@ export class UsageLedger {
 		return (this.db.prepare("SELECT SUM(usd) usd FROM usage_ledger WHERE run = ?").get(run) as { usd: number | null } | undefined)?.usd ?? 0;
 	}
 
+	/**
+	 * Known USD these conversations' requests cost since `from` (an ISO time), plans' included as a session's own count
+	 * includes them: what /goal's subagents spent toward its cap (roadmap HL8).
+	 */
+	costSinceUsd(sources: readonly string[], from: string): number {
+		if (!sources.length) return 0;
+		const row = this.db.prepare(`SELECT SUM(usd) usd FROM usage_ledger WHERE source IN (${sources.map(() => "?").join(", ")}) AND at >= ?`).get(...sources, from) as { usd: number | null } | undefined;
+		return row?.usd ?? 0;
+	}
+
 	/** Known USD of `scope`'s requests outside the turns in `month` ("YYYY-MM", UTC), for an agent's budget. */
 	/** What these conversations spent since `from` (an ISO time): an outside client's budget (docs/spec/41 §5). */
 	spentUsd(sources: readonly string[], from: string): number {

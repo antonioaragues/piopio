@@ -11,6 +11,7 @@ import { defineTask, defineTool, type ConversationId, type Harness, type JsonObj
 import { contactFor, cronError, type AgentDefinition } from "./definition.js";
 import type { ResultCard, UndoKind } from "./safety.js";
 import { passedText } from "../context/clock.js";
+import { budgetIntro, budgetNote } from "../context/budget.js";
 import { cronLabel, dayOf, inWindow, nextDay, nextFire, nextHeartbeat, whenLabel, windowEnd, zonePlace } from "./time.js";
 
 export type RunKind = "schedule" | "heartbeat" | "reminder" | "trigger" | "manual" | "automation";
@@ -150,6 +151,8 @@ export interface ProactiveHost {
 	onWatches?(): void;
 	/** Automations (docs/spec/27): with this, the agent's tools are automate and friends, not schedule and watch. */
 	automations?: AutomationsBridge;
+	/** What a conversation's messages to other agents cost them (roadmap HL8): part of a run's spending against its budget. */
+	delegatedCost?(conversationId: string): Promise<number>;
 	/** A run reported a problem with its task or setup (`report_problem`, roadmap HL2): the Inbox. */
 	report?(run: RunRecord, problem: string): Promise<void>;
 }
@@ -404,12 +407,30 @@ export class Proactivity {
 		return { costUsd, summary };
 	}
 
+	/** What counts against a run's budget: its own conversation, and what its messages cost other agents (HL8). */
+	private async budgetSpent(run: RunRecord): Promise<number> {
+		const { costUsd } = await this.spentIn(run.conversationId);
+		return costUsd + ((await this.host.delegatedCost?.(run.conversationId).catch(() => 0)) ?? 0);
+	}
+
+	/** The highest mark of its budget each run was told about (HL1); a restart may tell one again, which is harmless. */
+	private readonly budgetTold = new Map<string, number>();
+
+	/** A line for a run's tool result when it passes half, 80% or 95% of its budget (roadmap HL1), once each. */
+	async budgetLine(conversationId: ConversationId | string): Promise<string | undefined> {
+		const run = await this.runOf(conversationId);
+		if (!run?.budgetUsd || run.status !== "running") return undefined;
+		const note = budgetNote(run.budgetUsd, await this.budgetSpent(run), this.budgetTold.get(run.id) ?? 0);
+		if (!note) return undefined;
+		this.budgetTold.set(run.id, note.mark);
+		return note.line;
+	}
+
 	/** An automation's run over its budget (docs/spec/27 AU8): the reason to stop, or undefined while there's room. */
 	async overBudget(conversationId: ConversationId | string): Promise<string | undefined> {
 		const run = await this.runOf(conversationId);
 		if (!run?.budgetUsd || run.status !== "running") return undefined;
-		const { costUsd } = await this.spentIn(run.conversationId);
-		if (costUsd < run.budgetUsd) return undefined;
+		if ((await this.budgetSpent(run)) < run.budgetUsd) return undefined;
 		return `This run reached its budget of $${run.budgetUsd.toFixed(2)}. Stop here: don't call more tools. Say in one or two lines what you did and what's left.`;
 	}
 
@@ -439,7 +460,7 @@ export class Proactivity {
 	runPrompt(run: RunRecord): string {
 		const what = run.kind === "automation" ? `the automation “${run.label ?? run.source}”` : run.kind === "schedule" ? `the schedule “${run.source}”` : run.kind === "heartbeat" ? "your heartbeat" : run.kind === "reminder" ? `a reminder you set (${run.source})` : run.kind === "trigger" ? `the trigger “${run.source}”` : "a manual run";
 		const to = run.deliverTo ?? this.owner;
-		return `This is an automatic run, started by ${what} at ${run.firedAt.slice(0, 16).replace("T", " ")} UTC. Nobody reads this conversation. To tell someone something, use send_message (usually to “${to}”). If there's nothing worth saying, don't send anything and answer “Nothing to report.” If the task or its setup is broken (a file that isn't there, a connection that fails, a tool that errors), say so with report_problem.${run.note ? ` ${run.note}` : ""}`;
+		return `This is an automatic run, started by ${what} at ${run.firedAt.slice(0, 16).replace("T", " ")} UTC. Nobody reads this conversation. To tell someone something, use send_message (usually to “${to}”). If there's nothing worth saying, don't send anything and answer “Nothing to report.” If the task or its setup is broken (a file that isn't there, a connection that fails, a tool that errors), say so with report_problem.${run.note ? ` ${run.note}` : ""}${run.budgetUsd ? ` ${budgetIntro(run.budgetUsd)}` : ""}`;
 	}
 
 	// ── Messages ──

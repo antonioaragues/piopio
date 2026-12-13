@@ -18,6 +18,7 @@ export * from "./context/outside.js";
 export * from "./context/repeats.js";
 export * from "./context/failures.js";
 export * from "./context/spill.js";
+export * from "./context/budget.js";
 export * from "./context/extension.js";
 export * from "./channels/telegram.js";
 export * from "./timeline/messages.js";

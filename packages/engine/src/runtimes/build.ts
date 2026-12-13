@@ -23,7 +23,7 @@ import {
 import { backgroundExtension, diagnosticsExtension, ProcessManager, readProjectFile, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
 import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
-import { approvalsExtension, checkpointsExtension, goalExtension, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
+import { approvalsExtension, checkpointsExtension, goalExtension, type GoalBridge, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
 import type { ApprovalAsk, ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -46,6 +46,7 @@ import { offersExtension, type OffersBridge } from "../offers.js";
 import { guardsExtension } from "../tools/guards.js";
 import { CONVERSATION_MIME, formatConversation, historySdkExtension, type HistoryBridge } from "../tools/history.js";
 import { earlierExtension } from "../tools/earlier.js";
+import { runBudgetExtension, type RunBudgetBridge } from "../tools/run-budget.js";
 import { learnSdkExtension, type LearnBridge } from "../tools/learn.js";
 import { withPiopioPrompts } from "./piopio-commands.js";
 import { PromptBroker, uiBridge } from "./prompts.js";
@@ -168,6 +169,10 @@ export type BuildOpenOptions = {
 	side?: SideBridge;
 	/** Automations (docs/spec/27 AU4): Piopio makes them by asking, in your conversations. */
 	automations?: PiopioAutomationsBridge;
+	/** /goal's count of its subagents' spending since it was set (roadmap HL8). */
+	goal?: GoalBridge;
+	/** While it's an automation's run: its budget and spending, told as it runs down (roadmap HL1). */
+	runBudget?: RunBudgetBridge;
 };
 
 export class BuildRuntime implements Runtime {
@@ -371,7 +376,7 @@ export class BuildRuntime implements Runtime {
 						]
 					: []),
 				...(o.images ? [imagesExtension(o.images)] : []),
-				goalExtension(),
+				goalExtension(o.goal),
 				...(o.history && !o.history.off() ? [historySdkExtension(o.history)] : []),
 				// This conversation's own earlier turns, once a compaction summarized them (roadmap HL6): not a Settings › Memory switch.
 				earlierExtension(),
@@ -412,6 +417,7 @@ export class BuildRuntime implements Runtime {
 					: []),
 				subagentsExtension(o.runTask ? { run: o.runTask, ...(o.tasks ?? {}), ...(o.externalAgents?.length ? { agents: o.externalAgents } : {}), ...(o.namedAgents ? { named: o.namedAgents } : {}) } : undefined),
 				notifyExtension(notifyBridge(o, broker, () => runtime)),
+				...(o.runBudget ? [runBudgetExtension(o.runBudget)] : []),
 				// After every extension with a deferred tool: tool_search on, and the list of what waits for it.
 				deferredToolsExtension(),
 				// Last: pi's tools list and rules for Piopio's preamble, from the tools the others turned on.
@@ -1451,6 +1457,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		...(o.images ? [imagesExtension(o.images)] : []),
 		// Questions for the user get the question card, as in Build, not a form drawn with show_visual.
 		notifyExtension(notifyBridge(o, broker, runtime)),
+		...(o.runBudget ? [runBudgetExtension(o.runBudget)] : []),
 		...(o.connectors
 			? [
 					codingConnectorsExtension(
@@ -1474,7 +1481,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		// No side conversations in a chat (2026-12-12): a coding pattern, and its rules cost every request.
 		...(o.automations ? [automationsExtension(o.automations)] : []),
 		// /goal: it keeps going on its own until the goal is met (docs/spec/32 CM4), bounded as in Build.
-		goalExtension(),
+		goalExtension(o.goal),
 		...(o.chat!.extensions ?? []),
 		// After every extension with a deferred tool: tool_search on, and the list of what waits for it.
 		deferredToolsExtension(),

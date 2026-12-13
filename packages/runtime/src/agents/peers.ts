@@ -55,6 +55,8 @@ export type PeerLog = {
 	error?: string;
 	/** Which side wrote this entry. */
 	side: "out" | "in";
+	/** The sender's conversation (out only): a run's budget counts what its messages cost the receivers (HL8). */
+	conversation?: string;
 };
 
 /** Wakes an `ask_agent` call parked for an answer, under the ask's request id. The answer itself is in the peer log. */
@@ -165,6 +167,18 @@ export class Peers {
 		return target;
 	}
 
+	/**
+	 * What the messages a conversation sent to other agents have cost them, across their exchanges (roadmap HL8): an
+	 * automation's run counts it against its own budget, so asking another agent isn't a way past it. Each exchange
+	 * is also capped on its own (`traceBudgetUsd`).
+	 */
+	async delegatedCost(conversationId: string): Promise<number> {
+		const traces = new Set(((await this.host.read()).peerLog ?? []).filter((e) => e.side === "out" && e.conversation === conversationId).map((e) => e.traceId));
+		let total = 0;
+		for (const t of traces) total += await this.host.traceCost(t);
+		return total;
+	}
+
 	/** Builds, checks (hops, rate, trace budget) and delivers a message. */
 	private async send(mode: "ask" | "tell", ref: string, text: string, conversationId: string, taskId?: string): Promise<{ envelope: Envelope; to: AgentRef }> {
 		const target = await this.resolve(ref);
@@ -199,7 +213,7 @@ export class Peers {
 			...(mode === "ask" ? { requestId: this.id("ask") } : {}),
 			at: new Date(now).toISOString(),
 		};
-		await this.log({ id: envelope.id, traceId, hop, ...(envelope.parent ? { parent: envelope.parent } : {}), mode, from: this.me, to, text, at: envelope.at, status: mode === "ask" ? "waiting" : "sent", side: "out" });
+		await this.log({ id: envelope.id, traceId, hop, ...(envelope.parent ? { parent: envelope.parent } : {}), mode, from: this.me, to, text, at: envelope.at, status: mode === "ask" ? "waiting" : "sent", side: "out", conversation: conversationId });
 		if (mode === "ask") await this.host.write((s) => void (s.asks = [...(s.asks ?? []), { requestId: envelope.requestId!, envelopeId: envelope.id, to, conversationId, question: text, status: "waiting" as const, ...(taskId ? { taskId } : {}) }].slice(-MAX_LOG)));
 		try {
 			await this.host.deliver(target.id, envelope);

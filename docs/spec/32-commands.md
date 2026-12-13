@@ -32,7 +32,7 @@ Most of the capabilities behind Antigravity's commands already exist in Piopio; 
 | Build | plan, compact, model, review, commit, new, side, then pi's templates, skills and extension commands. **/plan shows twice**: the built-in (toggles plan mode) and the `plan` extension (sent as text) |
 | Chat | Only /side, plus templates and skills. No /compact, though the context popover can compact |
 | Picking | A built-in runs at once (/side waits for words); a pi command inserts plain `/name ` text. Nothing says what it will do |
-| /goal | Built (`piopio-goal`, 05 §2), Build only, and only findable by typing it |
+| /goal | Built (`piopio-goal`, 05 §2), Build only, and only findable by typing it. Since 2026-12-13 (roadmap HL1, HL8) its prompt names its rounds and dollars, each round's message says what's spent and for how long, and its subagents' spending counts toward the cap |
 
 ## 3. Antigravity's commands in Piopio
 

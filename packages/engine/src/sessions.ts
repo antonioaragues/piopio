@@ -48,7 +48,7 @@ import type { ChatResources } from "./tools/chat-resources.js";
 import { AgentRuntime, type AgentOpenOptions } from "./runtimes/agent.js";
 import { writingExtension } from "./tools/writing.js";
 import { durableVisualsExtension, visualChecker, type VisualCheck } from "./tools/visuals.js";
-import { placeExtension } from "@piopio/runtime";
+import { budgetIntro, placeExtension } from "@piopio/runtime";
 import type { AgentFiles } from "./agent-files.js";
 import { AgentFileStore } from "./agent-file-store.js";
 import type { AppServices } from "./app-services.js";
@@ -382,6 +382,14 @@ export class Sessions {
 		let root = entry;
 		for (let i = 0; i < 8 && root.parent; i++) root = this.entries.get(root.parent.id) ?? root;
 		this.watchdog?.report(root.ref, root === entry ? problem : `Its task “${entry.title}”: ${problem}`);
+	}
+
+	/** A conversation's subagents, theirs, and so on (not side conversations: those are yours to run). */
+	private descendants(id: string): string[] {
+		const out: string[] = [];
+		const children = (of: string) => [...this.entries.values()].filter((e) => e.parent?.id === of);
+		for (let next = children(id); next.length && out.length < 500; next = next.flatMap((e) => children(e.ref.id))) out.push(...next.map((e) => e.ref.id));
+		return out;
 	}
 
 	private changed(entry: CatalogEntry): void {
@@ -1320,12 +1328,28 @@ export class Sessions {
 	 * An automation run as Piopio (docs/spec/27 §5): a new conversation, in the project's folder or loose, titled after
 	 * it, with its message. Its id.
 	 */
-	async automationConversation(automation: Automation, text: string, projectPath?: string): Promise<string> {
+	async automationConversation(automation: Automation, text: string, projectPath?: string, budgetUsd?: number): Promise<string> {
 		const ref = projectPath ? await this.create({ kind: "build", cwd: projectPath, title: automation.name }) : await this.create({ kind: "thread", title: automation.name });
 		const runtime = await this.runtime(ref);
+		// Its budget, after the first paragraph, only where Piopio counts this route in dollars (roadmap HL1).
+		if (budgetUsd && (await this.countsDollars(runtime))) {
+			const at = text.indexOf("\n\n");
+			const intro = budgetIntro(budgetUsd);
+			text = at < 0 ? `${text} ${intro}` : `${text.slice(0, at)} ${intro}${text.slice(at)}`;
+		}
 		await runtime.submit(text, { whenBusy: "followUp" });
 		this.touch(ref);
 		return ref.id;
+	}
+
+	/**
+	 * Whether Piopio counts this conversation's spending in dollars, so a budget stops it (roadmap HL1): pi's routes
+	 * yes; Claude Code only with an API key, not on a plan (31 CA6); other coding agents (ACP) report no cost.
+	 */
+	private async countsDollars(runtime: Runtime): Promise<boolean> {
+		if (runtime instanceof AcpRuntime) return false;
+		if (runtime instanceof ClaudeCodeRuntime) return !(await this.hub.claudeCode.status().catch(() => undefined))?.plan;
+		return true;
 	}
 
 	/** A conversation now, for an automation's run: running, waiting on you, and what it has cost. */
@@ -2073,6 +2097,10 @@ export class Sessions {
 			...(!entry.parent && !entry.helper && this.policy.projectFor(entry.projectPath ?? entry.cwd!) ? { offers: { canOfferParallel: () => !!this.work && !this.work.parallelAt(entry.projectPath ?? entry.cwd!) } } : {}),
 			onAttention: (kind, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind, message }),
 			onProblem: (problem) => this.reportProblem(entry, problem),
+			// /goal's cap counts its subagents too (roadmap HL8): their requests are in the ledger under their own ids.
+			goal: { delegatedUsd: (sinceMs) => this.hub.ledger.costSinceUsd(this.descendants(entry.ref.id), new Date(sinceMs).toISOString()) },
+			// An automation's run: where it stands against its budget (roadmap HL1). Not its subagents: the run's count has them.
+			...(!entry.parent && this.automations ? { runBudget: { budget: () => this.automations!.runBudget(entry.ref.id) } } : {}),
 			...(this.connectors ? { connectors: this.connectors } : {}),
 			toolsOff: () => [...new Set([...(entry.toolsOff ?? []), ...((entry.parent && this.entries.get(entry.parent.id)?.toolsOff) || [])])],
 		});

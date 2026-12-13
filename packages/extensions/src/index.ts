@@ -11,6 +11,6 @@ export { detectCheck, diagnosticsExtension, DIAGNOSTICS_ENTRY, MAX_CHECK_ROUNDS,
 export { backgroundExtension, MAX_RUNNING, ProcessManager, startedText, type BackgroundProcess } from "./background.js";
 export { confine, networkHint, OUTSIDE_PROJECT, proxyEnv, SANDBOX_EXEC, sandboxCacheEnv, sandboxExtension, sandboxHidden, sandboxProfile, sandboxProtected, sandboxRoots, sandboxUnavailable, seatbeltProfile, shellQuote, type FilteredNetwork, type SandboxBridge } from "./sandbox.js";
 export { presentExtension, presentedFiles, MAX_PRESENTED, type PresentedFile } from "./present.js";
-export { goalExtension, goalFrom, goalPrompt, GOAL_ENTRY, MAX_ROUNDS, type Goal, type GoalStatus } from "./goal.js";
+export { continuation, goalExtension, goalFrom, goalPrompt, GOAL_ENTRY, MAX_ROUNDS, type Goal, type GoalBridge, type GoalStatus } from "./goal.js";
 export { MAX_REVIEWED_COMMAND, parseVerdict, REVIEW_SYSTEM, reviewable, reviewPrompt, type Verdict } from "./review.js";
 export { outsideText } from "./outside.js";

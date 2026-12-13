@@ -89,6 +89,8 @@ test("Piopio makes automations in a project by asking; a file, a URL and Run now
 	// Run now; pausing stops events but not Run now; removing takes it out.
 	const { run } = (await client.call("automations.run", { id: set[0]!.id })) as { run: Run };
 	await until(() => textOf(client, run.conversation!), (s) => s.includes("Write this week's brief"));
+	// Its budget, said where the route counts dollars (roadmap HL1): pi's faux model does.
+	expect(await textOf(client, run.conversation!)).toContain("Nobody started this conversation: the automation did. This run has a budget of $0.50, and Piopio stops it there.");
 	await client.call("automations.update", { id: hook.id, enabled: false });
 	expect((await fetch(hook.url!, { method: "POST", body: "again" })).status).toBeGreaterThanOrEqual(400);
 	await client.call("automations.remove", { id: set[1]!.id });

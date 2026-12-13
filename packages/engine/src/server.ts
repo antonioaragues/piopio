@@ -400,7 +400,7 @@ export class Engine {
 				const run = await (await this.sessions.agent({ kind: "agent", id: agentId })).runAutomation(a, prompt, key);
 				return { runId: run.id, conversationId: run.conversationId, status: run.status, ...(run.summary ? { summary: run.summary } : {}) };
 			},
-			runPiopio: (a, text) => this.sessions.automationConversation(a, text, a.project ? this.projects.get(a.project).path : undefined),
+			runPiopio: (a, text, budgetUsd) => this.sessions.automationConversation(a, text, a.project ? this.projects.get(a.project).path : undefined, budgetUsd),
 			// An app's timed refresh (docs/spec/35 §3.3): its sources read now with no model; an open app redraws.
 			refreshApp: async (path) => {
 				const view = await this.apps.refresh(path);
