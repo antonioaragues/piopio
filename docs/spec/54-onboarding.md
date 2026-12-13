@@ -1,7 +1,7 @@
 # 54 · Onboarding: meet, connect, launch
 
 Status: decided 2026-12-13. The user picked concept B of three (design canvas in
-[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed; not built.
+[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 built 2026-12-13** (§9); OB-1 to OB-4 not built.
 It replaces [15](15-onboarding-and-areas.md) §3 (the four-step welcome). 15's areas, and Settings › General › Areas,
 stay as they are. It builds on 10 (providers), 18 (one way to start a conversation), 31 (coding agents), 27
 (automations) and the GitHub sign-in (05, `github.ts`).
@@ -204,6 +204,36 @@ narrow widths:
   Piopio to Claude Code and Codex as an MCP server? Decided: not in v1; a row in Also found later.
 - **The cloud:** Piopio Server and Cloudflare stay out of first run. The agent card's "Agents in your cloud need a
   provider key" is the only mention.
+
+## 9. What's built
+
+**OB-0 (2026-12-13): scan and ping, engine and PiopioKit.** No screen uses them yet; OB-1 does.
+- **`onboarding.scan { scanId }`** (`onboarding.ts`, `handlers/onboarding.ts`):
+  - four sources at once, each as an `onboarding.found` with the `scanId` as soon as it answers: `agents` (`listAgents`),
+    `providers` (connected ones, without the agents: `listProviders(…, { agents: false })`), `local`
+    (`newLocalServers`, now shared with `endpoints.detect`) and `github` (`github.status`);
+  - each source has its own time limit (agents 60s, the rest 10–15s). One that fails or runs out is a `problem`, not
+    an error;
+  - the result is all four, plus `suggested`, the OB3 model (`suggestModel`).
+- **`models.ping { model }`** (`ModelHub.ping`) returns `{ ok, ms, error? }` and never throws for the model's own
+  failure:
+  - Claude Code answers through its one-off question path (31 CA5);
+  - Codex and Antigravity through the new `AcpAgent.complete`, a throwaway session that refuses every permission;
+  - pi models through `completeSimple`, with a usage-ledger row whose purpose is "ping" (the ledger code is now shared
+    with `utility`).
+- **Protocol:** `LocalServerFound`, `GitHubStatus` (now also `github.status`'s result), `OnboardingSource` and
+  `OnboardingProblem`. Both methods are slow calls in the app's `EngineClient`.
+- **Repo scan:** `CodeFolders` in PiopioKit:
+  - every usual folder, merged and newest first; a repo's date is the newer of its folder and its git index;
+  - `~/Code` and `~/code` count once on a case-insensitive disk;
+  - pi's folders are added and marked `usedWithPi`;
+  - `ticked` is OB4.
+  - Build's empty state and the recent folders (Home, sidebar) use it instead of `BuildFirstRun.scan`'s first-folder
+    scan.
+- **Tests:** `test/onboarding.test.ts` covers `scanMac`, `suggestModel`, and both methods through the engine with the
+  pretend Claude Code and ACP agents. `CodeFoldersTests.swift` uses a made-up home.
+- **Not verified:** a real Claude Code, Codex, Antigravity, Ollama or GitHub CLI on a clean Mac (OB-4). The pretend
+  agents answer every ping.
 
 ## Sources
 - T3 Code: [flaviocopes.com/t3-code](https://flaviocopes.com/t3-code),

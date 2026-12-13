@@ -2630,7 +2630,6 @@ public struct GitHubSignInResult: Codable, Sendable, Hashable {
     public init(loginId: String) { self.loginId = loginId }
 }
 
-/// The result of `github.status`.
 /// GitHub (docs/spec/05-build G4): signed in or not, how (`gh` or a token you added), and as whom.
 public struct GitHubStatus: Codable, Sendable, Hashable {
     public enum Via: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -3187,6 +3186,15 @@ public struct ListSessionsResult: Codable, Sendable, Hashable {
     public init(sessions: [SessionSummary]) { self.sessions = sessions }
 }
 
+/// A model server answering on this Mac and not added yet (Ollama, LM Studio…).
+public struct LocalServerFound: Codable, Sendable, Hashable {
+    public var name: String
+    public var baseUrl: String
+    public var models: Int
+    public var preset: String
+    public init(name: String, baseUrl: String, models: Int, preset: String) { self.name = name; self.baseUrl = baseUrl; self.models = models; self.preset = preset }
+}
+
 /// The params of `providers.cancelLogin`, `connectors.cancel` and `github.cancelSignIn`.
 public struct LoginIdParams: Codable, Sendable, Hashable {
     public var loginId: String
@@ -3713,6 +3721,24 @@ public struct ModelsListResult: Codable, Sendable, Hashable {
     public init(models: [ModelInfo], defaultModel: ModelRef) { self.models = models; self.defaultModel = defaultModel }
 }
 
+/// The params of `models.ping`.
+/// A one-word test message to a model (docs/spec/54 §4.2): "connected" means it answered. Never throws for the model's
+/// own failure: `ok` is false and `error` says why (a plan limit, an unknown model). A row in the usage ledger, as any request.
+public struct ModelsPingParams: Codable, Sendable, Hashable {
+    public var model: ModelRef
+    public init(model: ModelRef) { self.model = model }
+}
+
+/// The result of `models.ping`.
+/// A one-word test message to a model (docs/spec/54 §4.2): "connected" means it answered. Never throws for the model's
+/// own failure: `ok` is false and `error` says why (a plan limit, an unknown model). A row in the usage ledger, as any request.
+public struct ModelsPingResult: Codable, Sendable, Hashable {
+    public var ok: Bool
+    public var ms: Int
+    public var error: String?
+    public init(ok: Bool, ms: Int, error: String? = nil) { self.ok = ok; self.ms = ms; self.error = error }
+}
+
 /// The params of `sessions.navigate`.
 /// Build: moves to another point of the tree. Going to one of your messages returns its text for the composer.
 public struct NavigateParams: Codable, Sendable, Hashable {
@@ -3733,6 +3759,63 @@ public struct OnDeviceStatus: Codable, Sendable, Hashable {
     public var available: Bool
     public var reason: String?
     public init(available: Bool, reason: String? = nil) { self.available = available; self.reason = reason }
+}
+
+/// The notification of `onboarding.found`.
+/// One source of an `onboarding.scan`, as soon as it answered (docs/spec/54 §4.1); `problem` when it didn't.
+public struct OnboardingFoundNotification: Codable, Sendable, Hashable {
+    public var scanId: String
+    public var source: OnboardingSource
+    public var agents: [ProviderInfo]?
+    public var providers: [ProviderInfo]?
+    public var local: [LocalServerFound]?
+    public var github: GitHubStatus?
+    public var problem: String?
+    public init(scanId: String, source: OnboardingSource, agents: [ProviderInfo]? = nil, providers: [ProviderInfo]? = nil, local: [LocalServerFound]? = nil, github: GitHubStatus? = nil, problem: String? = nil) { self.scanId = scanId; self.source = source; self.agents = agents; self.providers = providers; self.local = local; self.github = github; self.problem = problem }
+}
+
+/// A source that didn't answer in time, or failed.
+public struct OnboardingProblem: Codable, Sendable, Hashable {
+    public var source: OnboardingSource
+    public var message: String
+    public init(source: OnboardingSource, message: String) { self.source = source; self.message = message }
+}
+
+/// The params of `onboarding.scan`.
+/// Onboarding's Connect screen (docs/spec/54 §4.1): what this Mac already has, looked for at once. Each source arrives
+/// as an `onboarding.found` with this `scanId` as soon as it answers; the result is all of them. Reads only: it saves
+/// nothing and sends nothing off the Mac but GitHub's own check of a token it found.
+/// - `agents`: the coding agents (Claude Code, Codex, Antigravity CLI), found or not, with sign-in and plan.
+/// - `providers`: model providers already connected (pi sign-ins, keys, endpoints), not the agents.
+/// - `local`: model servers answering on this Mac that aren't added yet.
+/// - `suggested`: the model for new conversations by 54 OB3, among what can answer now.
+public struct OnboardingScanParams: Codable, Sendable, Hashable {
+    public var scanId: String
+    public init(scanId: String) { self.scanId = scanId }
+}
+
+/// The result of `onboarding.scan`.
+/// Onboarding's Connect screen (docs/spec/54 §4.1): what this Mac already has, looked for at once. Each source arrives
+/// as an `onboarding.found` with this `scanId` as soon as it answers; the result is all of them. Reads only: it saves
+/// nothing and sends nothing off the Mac but GitHub's own check of a token it found.
+/// - `agents`: the coding agents (Claude Code, Codex, Antigravity CLI), found or not, with sign-in and plan.
+/// - `providers`: model providers already connected (pi sign-ins, keys, endpoints), not the agents.
+/// - `local`: model servers answering on this Mac that aren't added yet.
+/// - `suggested`: the model for new conversations by 54 OB3, among what can answer now.
+public struct OnboardingScanResult: Codable, Sendable, Hashable {
+    public var agents: [ProviderInfo]
+    public var providers: [ProviderInfo]
+    public var local: [LocalServerFound]
+    public var github: GitHubStatus
+    public var suggested: ModelRef?
+    public var problems: [OnboardingProblem]
+    public init(agents: [ProviderInfo], providers: [ProviderInfo], local: [LocalServerFound], github: GitHubStatus, suggested: ModelRef? = nil, problems: [OnboardingProblem]) { self.agents = agents; self.providers = providers; self.local = local; self.github = github; self.suggested = suggested; self.problems = problems }
+}
+
+/// What onboarding looks for on this Mac (docs/spec/54 §4.1).
+public enum OnboardingSource: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case agents, providers, local, github
+    public var description: String { rawValue }
 }
 
 /// What a client may do (41 §5): read only; Supervised, its own conversations, at most Ask; Full.
@@ -6599,6 +6682,8 @@ public enum ProtocolTypes {
         "models.images": Empty.self,
         "models.list": ModelsListParams.self,
         "models.onDevice": Empty.self,
+        "models.ping": ModelsPingParams.self,
+        "onboarding.scan": OnboardingScanParams.self,
         "outside.enable": OutsideEnableParams.self,
         "outside.grants.activity": OutsideGrantsActivityParams.self,
         "outside.grants.revoke": OutsideGrantsRevokeParams.self,
@@ -6849,6 +6934,8 @@ public enum ProtocolTypes {
         "models.images": ModelsImagesResult.self,
         "models.list": ModelsListResult.self,
         "models.onDevice": OnDeviceStatus.self,
+        "models.ping": ModelsPingResult.self,
+        "onboarding.scan": OnboardingScanResult.self,
         "outside.enable": OutsideStatus.self,
         "outside.grants.activity": OutsideGrantsActivityResult.self,
         "outside.grants.revoke": Empty.self,
@@ -6971,6 +7058,7 @@ public enum ProtocolTypes {
         "github.auth": GitHubAuthNotification.self,
         "inbox.changed": InboxChanged.self,
         "library.changed": Empty.self,
+        "onboarding.found": OnboardingFoundNotification.self,
         "projects.changed": ProjectsChanged.self,
         "providers.auth": ProviderAuthNotification.self,
         "providers.changed": Empty.self,

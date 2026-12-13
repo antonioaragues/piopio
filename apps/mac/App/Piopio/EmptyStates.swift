@@ -97,37 +97,12 @@ struct BuildFirstRun: View {
         }
     }
 
-    /// Git repos directly inside the first of the usual code folders that has any, newest first, and the
-    /// working folders of pi's sessions (`~/.pi/agent/sessions/<cwd>/*.jsonl`, whose first line names the cwd).
-    /// `limit`: how many repos to keep from the first code folder that has any.
+    /// The git repos in the usual code folders, newest first (`CodeFolders`, docs/spec/54 §5), and the pi CLI's
+    /// folders to import. `limit`: how many repos to keep.
     nonisolated static func scan(limit: Int = 4) -> Found {
-        let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
-        var folder = "", repos: [Repo] = []
-        for name in ["Proyectos", "Projects", "Developer", "Code", "code", "src", "dev", "repos"] {
-            let dir = home.appendingPathComponent(name)
-            guard let kids = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles) else { continue }
-            let git = kids.filter { fm.fileExists(atPath: $0.appendingPathComponent(".git").path) }
-            guard !git.isEmpty else { continue }
-            let date = { (u: URL) in (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
-            repos = git.sorted { date($0) > date($1) }.prefix(limit).map(Repo.init)
-            folder = "~/" + name
-            break
-        }
-        var piFolders: [URL] = [], piSessions = 0
-        let sessions = home.appendingPathComponent(".pi/agent/sessions")
-        for dir in (try? fm.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [] {
-            let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "jsonl" }
-            guard let first = files.first, let handle = try? FileHandle(forReadingFrom: first) else { continue }
-            let head = (try? handle.read(upToCount: 4096)) ?? Data()
-            try? handle.close()
-            let line = head.split(separator: UInt8(ascii: "\n")).first.map { Data($0) } ?? head
-            guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let cwd = json["cwd"] as? String,
-                  fm.fileExists(atPath: cwd) else { continue }
-            piFolders.append(URL(fileURLWithPath: cwd))
-            piSessions += files.count
-        }
-        return Found(folder: folder, repos: repos, piFolders: piFolders, piSessions: piSessions)
+        let scan = CodeFolders.scan(limit: .max)
+        let repos = scan.folders.filter(\.git).prefix(limit).map { Repo(url: $0.url) }
+        return Found(folder: scan.places.count == 1 ? scan.places[0] : "your code folders", repos: Array(repos), piFolders: scan.piFolders, piSessions: scan.piSessions)
     }
 }
 

@@ -825,14 +825,7 @@ struct RecentFolder: Identifiable, Hashable, Sendable {
     var path: String { url.path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~") }
 
     nonisolated static func scan() -> [RecentFolder] {
-        let found = BuildFirstRun.scan(limit: 40)
-        var seen = Set<String>()
-        let urls = (found.repos.map(\.url) + found.piFolders).filter { seen.insert($0.standardizedFileURL.path).inserted }
-        return urls.map { url in
-            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            return RecentFolder(url: url, branch: branch(url), modified: modified)
-        }
-        .sorted { $0.modified > $1.modified }
+        CodeFolders.scan(limit: 40).folders.map { RecentFolder(url: $0.url, branch: branch($0.url), modified: $0.modified) }
     }
 
     /// The checked-out branch from .git/HEAD, or nil without git.

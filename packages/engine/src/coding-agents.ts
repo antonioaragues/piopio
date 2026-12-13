@@ -294,6 +294,11 @@ export class ClaudeCodeAgent {
 	 * A one-off answer with no tools (titles, follow-ups, commit messages for a conversation on Claude Code: CA5), on
 	 * its smallest model. Undefined when it can't answer.
 	 */
+	/** The pretend Claude Code (PIOPIO_FAKE_CLAUDE_CODE=1), which answers no one-off questions. */
+	get isFake(): boolean {
+		return Boolean(this.options.fake);
+	}
+
 	async complete(systemPrompt: string, prompt: string, model: ModelRef = { provider: CLAUDE_CODE, id: "haiku" }): Promise<string | undefined> {
 		if (this.options.fake) return undefined;
 		const status = await this.status();

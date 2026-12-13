@@ -289,13 +289,13 @@ export class ModelHub {
 	}
 
 	/** Every provider pi knows, featured first, with how it's connected (FR1). */
-	async listProviders(connecting: (id: string) => boolean): Promise<ProviderInfo[]> {
+	async listProviders(connecting: (id: string) => boolean, options: { agents?: boolean } = {}): Promise<ProviderInfo[]> {
 		const rt = await this.ready();
 		const ids = await this.connected();
 		const providers = rt.getProviders().filter((p) => p.id !== "faux" && p.id !== "openai-codex" && !this.endpoints.get(p.id) && connectMethods(p).length > 0);
 		const rank = (id: string) => (FEATURED.includes(id) ? FEATURED.indexOf(id) : FEATURED.length);
 		providers.sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
-		const out: ProviderInfo[] = [...(await this.listAgents())];
+		const out: ProviderInfo[] = options.agents === false ? [] : [...(await this.listAgents())];
 		for (const p of providers) {
 			const credential = ids.has(p.id) ? await this.credentials.read(p.id).catch(() => undefined) : undefined;
 			const problem = this.problems.get(p.id);
@@ -542,24 +542,65 @@ export class ModelHub {
 		const model = rt.getModel(ref.provider, ref.id);
 		if (!model) throw new EngineError("INVALID", `Unknown utility model ${ref.provider}/${ref.id}`);
 		const reply = await rt.completeSimple(model, { systemPrompt, messages: [{ role: "user", content: prompt, timestamp: Date.now() }] });
+		this.recordOneShot(ref, model, reply, systemPrompt, prompt, request.purpose ?? "utility", scope);
+		if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new EngineError("MODEL_ERROR", reply.errorMessage ?? "The utility model failed.");
+		return reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
+	}
+
+	/** A one-shot request's cost and its row in the request log (performance plan 2026-12); `purpose` names the job. */
+	private recordOneShot(ref: ModelRef, model: { cost: Record<string, unknown> }, reply: Awaited<ReturnType<ModelRuntime["completeSimple"]>>, systemPrompt: string, prompt: string, purpose: string, scope?: string): void {
 		const estimated = reply.usage?.cost?.total;
 		const hasPricing = Object.values(model.cost).some(value => typeof value === "number" && value > 0);
 		this.ledger.recordCost("utility", `${ref.provider}/${ref.id}`, estimated === 0 && !hasPricing ? undefined : estimated, scope);
-		// The request log (performance plan 2026-12): `purpose` says which background job it was ("utility" when unnamed).
 		const u = reply.usage;
-		if (u) {
-			try {
-				this.ledger.recordRequest({
-					at: new Date().toISOString(), source: scope ?? "app", sourceKind: "utility", purpose: request.purpose ?? "utility", provider: ref.provider, model: ref.id,
-					input: u.input, output: u.output, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, ...(typeof estimated === "number" && estimated > 0 ? { usd: estimated } : {}),
-					stop: reply.stopReason, messages: 1, groups: { instructions: Math.ceil(systemPrompt.length / 4), conversation: Math.ceil(prompt.length / 4) }, tools: {},
-				});
-			} catch {
-				// A measurement: losing one row is fine.
-			}
+		if (!u) return;
+		try {
+			this.ledger.recordRequest({
+				at: new Date().toISOString(), source: scope ?? "app", sourceKind: "utility", purpose, provider: ref.provider, model: ref.id,
+				input: u.input, output: u.output, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, ...(typeof estimated === "number" && estimated > 0 ? { usd: estimated } : {}),
+				stop: reply.stopReason, messages: 1, groups: { instructions: Math.ceil(systemPrompt.length / 4), conversation: Math.ceil(prompt.length / 4) }, tools: {},
+			});
+		} catch {
+			// A measurement: losing one row is fine.
 		}
-		if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new EngineError("MODEL_ERROR", reply.errorMessage ?? "The utility model failed.");
-		return reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
+	}
+
+	/**
+	 * A one-word test message (`models.ping`, docs/spec/54 §4.2): did `ref` answer, in how long, and if not, why. Its
+	 * own failure is a result, never an exception. A coding agent is asked as its titles are (31 CA5); a pi model's
+	 * reply goes in the usage ledger like any request ("ping").
+	 */
+	async ping(ref: ModelRef): Promise<{ ok: boolean; ms: number; error?: string }> {
+		const started = Date.now();
+		const result = (ok: boolean, error?: string) => ({ ok, ms: Date.now() - started, ...(error ? { error } : {}) });
+		const system = "You are checking that a connection works. Answer with one word.";
+		const prompt = "Reply with the word OK.";
+		try {
+			if (ref.provider === "faux" && this.faux) return result(true);
+			if (ref.provider === CLAUDE_CODE) {
+				if (this.claudeCode.isFake) return result(true);
+				const status = await this.claudeCode.status();
+				if (!status.path) return result(false, "Claude Code isn't installed.");
+				if (!status.signedIn) return result(false, status.problem ?? "Claude Code is signed out.");
+				return (await this.claudeCode.complete(system, prompt, ref)) === undefined ? result(false, "Claude Code didn't answer.") : result(true);
+			}
+			const agent = this.acpAgents.find((a) => a.spec.id === ref.provider);
+			if (agent) {
+				await agent.complete(prompt, ref.id);
+				return result(true);
+			}
+			const rt = await this.ready();
+			if (!(await this.connected()).has(ref.provider)) return result(false, "This provider isn't connected.");
+			await this.ensureCredential(ref.provider);
+			const model = rt.getModel(ref.provider, ref.id);
+			if (!model) return result(false, `${ref.id} isn't one of this provider's models.`);
+			const reply = await rt.completeSimple(model, { systemPrompt: system, messages: [{ role: "user", content: prompt, timestamp: Date.now() }] });
+			this.recordOneShot(ref, model, reply, system, prompt, "ping");
+			if (reply.stopReason === "error" || reply.stopReason === "aborted") return result(false, reply.errorMessage ?? "The model didn't answer.");
+			return result(true);
+		} catch (error) {
+			return result(false, (error as Error).message);
+		}
 	}
 
 	/** Automatic: the conversation's provider (its small model, else the same model), else the default's; undefined with none connected. */

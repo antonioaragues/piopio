@@ -260,6 +260,12 @@ export async function detectLocalServers(fetchImpl: typeof fetch = fetch): Promi
 	return found.filter((f) => f !== undefined);
 }
 
+/** Local servers answering at their default ports that aren't added yet (`endpoints.detect`, onboarding's scan). */
+export async function newLocalServers(added: readonly Pick<Endpoint, "baseUrl">[], fetchImpl: typeof fetch = fetch): Promise<{ name: string; baseUrl: string; models: number; preset: string }[]> {
+	const known = new Set(added.map((e) => e.baseUrl));
+	return (await detectLocalServers(fetchImpl)).filter((f) => !known.has(f.baseUrl));
+}
+
 /** A model's entry for `models.json`: what the server said, then what pi's catalog knows of that id, then text only. */
 function piModel(m: EndpointModel, options: { contextWindow?: number; known: (id: string) => KnownModel | undefined }): PiModel {
 	const same = options.known(m.id);

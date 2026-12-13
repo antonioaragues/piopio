@@ -94,8 +94,8 @@ public actor EngineClient {
     public static let slowCallTimeout: Duration = .milliseconds(1_800_000)
     public static let slowMethods: Set<String> = [
         "agents.deploy", "agents.export", "agents.retire", "agents.runNow", "apps.refresh", "automations.run",
-        "cloud.connect", "cloud.setup", "cloud.update", "endpoints.check", "endpoints.detect", "git.commit", "git.sync",
-        "github.clone", "github.issues", "github.repos", "mcp.probe", "memory.export", "outside.local", "packages.install", "packages.preview",
+        "cloud.connect", "cloud.pair", "cloud.remove", "cloud.rent", "cloud.setup", "cloud.sshCheck", "cloud.sshInstall", "cloud.update", "endpoints.check", "endpoints.detect", "git.commit", "git.sync",
+        "github.clone", "github.issues", "github.repos", "mcp.probe", "memory.export", "models.ping", "onboarding.scan", "outside.local", "packages.install", "packages.preview",
         "packages.update", "providers.models", "providers.verifyKey", "sessions.export", "sessions.fromIssue", "stats.export",
     ]
 

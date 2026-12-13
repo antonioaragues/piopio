@@ -1001,6 +1001,19 @@ export const ProviderInfo = named("ProviderInfo", Type.Object({
 }));
 export type ProviderInfo = Static<typeof ProviderInfo>;
 
+/** A model server answering on this Mac and not added yet (Ollama, LM Studio…). */
+export const LocalServerFound = named("LocalServerFound", Type.Object({ name: Type.String(), baseUrl: Type.String(), models: Type.Integer(), preset: Type.String() }));
+export type LocalServerFound = Static<typeof LocalServerFound>;
+/** GitHub (docs/spec/05-build G4): signed in or not, how (`gh` or a token you added), and as whom. */
+export const GitHubStatus = named("GitHubStatus", Type.Object({ connected: Type.Boolean(), via: Type.Optional(literals("gh", "token")), login: Type.Optional(Type.String()), error: Type.Optional(Type.String()) }));
+export type GitHubStatus = Static<typeof GitHubStatus>;
+/** What onboarding looks for on this Mac (docs/spec/54 §4.1). */
+export const OnboardingSource = named("OnboardingSource", literals("agents", "providers", "local", "github"));
+export type OnboardingSource = Static<typeof OnboardingSource>;
+/** A source that didn't answer in time, or failed. */
+export const OnboardingProblem = named("OnboardingProblem", Type.Object({ source: OnboardingSource, message: Type.String() }));
+export type OnboardingProblem = Static<typeof OnboardingProblem>;
+
 /** One step of a provider sign-in (pi's AuthInteraction, docs/spec/10 §10). `prompt` waits for `providers.answer`. */
 export const ProviderAuthEvent = named("ProviderAuthEvent", Type.Union([
 	Type.Object({ type: Type.Literal("auth_url"), url: Type.String(), instructions: Type.Optional(Type.String()) }),
@@ -1950,6 +1963,14 @@ export const methods = {
 		}),
 	},
 	"models.onDevice": { params: Type.Object({}), result: Type.Object({ available: Type.Boolean(), reason: Type.Optional(Type.String()) }) },
+	/**
+	 * A one-word test message to a model (docs/spec/54 §4.2): "connected" means it answered. Never throws for the model's
+	 * own failure: `ok` is false and `error` says why (a plan limit, an unknown model). A row in the usage ledger, as any request.
+	 */
+	"models.ping": {
+		params: Type.Object({ model: ModelRef }),
+		result: Type.Object({ ok: Type.Boolean(), ms: Type.Integer(), error: Type.Optional(Type.String()) }),
+	},
 	"models.list": {
 		params: Type.Object({ refresh: Type.Optional(Type.Boolean()) }),
 		result: Type.Object({ models: Type.Array(ModelInfo), defaultModel: ModelRef }),
@@ -2006,6 +2027,26 @@ export const methods = {
 	"endpoints.remove": {
 		params: Type.Object({ id: Type.String() }),
 		result: Type.Object({}),
+	},
+	/**
+	 * Onboarding's Connect screen (docs/spec/54 §4.1): what this Mac already has, looked for at once. Each source arrives
+	 * as an `onboarding.found` with this `scanId` as soon as it answers; the result is all of them. Reads only: it saves
+	 * nothing and sends nothing off the Mac but GitHub's own check of a token it found.
+	 * - `agents`: the coding agents (Claude Code, Codex, Antigravity CLI), found or not, with sign-in and plan.
+	 * - `providers`: model providers already connected (pi sign-ins, keys, endpoints), not the agents.
+	 * - `local`: model servers answering on this Mac that aren't added yet.
+	 * - `suggested`: the model for new conversations by 54 OB3, among what can answer now.
+	 */
+	"onboarding.scan": {
+		params: Type.Object({ scanId: Type.String({ minLength: 1 }) }),
+		result: Type.Object({
+			agents: Type.Array(ProviderInfo),
+			providers: Type.Array(ProviderInfo),
+			local: Type.Array(LocalServerFound),
+			github: GitHubStatus,
+			suggested: Type.Optional(ModelRef),
+			problems: Type.Array(OnboardingProblem),
+		}),
 	},
 	/** Ollama and LM Studio answering on this Mac, and not added yet. */
 	"endpoints.detect": {
@@ -2504,7 +2545,7 @@ export const methods = {
 	 */
 	"sessions.side.answer": { params: Type.Object({ ref: ContainerRef, id: Type.String({ description: "The offer's or proposal's tool call id" }), choice: literals("new", "here", "start", "dismiss") }), result: Type.Object({ ref: Type.Optional(ContainerRef), askAlways: Type.Optional(Type.Boolean()) }) },
 	/** GitHub (docs/spec/05-build G4): signed in or not, how (`gh` or a token you added), and as whom. */
-	"github.status": { params: Type.Object({}), result: Type.Object({ connected: Type.Boolean(), via: Type.Optional(literals("gh", "token")), login: Type.Optional(Type.String()), error: Type.Optional(Type.String()) }) },
+	"github.status": { params: Type.Object({}), result: GitHubStatus },
 	/** A personal access token, checked, then kept in the app's Keychain. */
 	"github.setToken": { params: Type.Object({ token: Type.String({ minLength: 1 }) }), result: Type.Object({ login: Type.String() }) },
 	"github.signOut": { params: Type.Object({}), result: Type.Object({}) },
@@ -2917,6 +2958,8 @@ export const SLOW_METHODS = [
 	"sessions.fromIssue",
 	"mcp.probe",
 	"memory.export",
+	"models.ping",
+	"onboarding.scan",
 	// Waits for your answer on the consent sheet the first time.
 	"outside.local",
 	"packages.install",
@@ -3043,6 +3086,16 @@ export const notifications = {
 	"connectors.changed": Type.Object({}),
 	/** Providers or their models changed (connected, disconnected, needs attention): list them again. */
 	"providers.changed": Type.Object({}),
+	/** One source of an `onboarding.scan`, as soon as it answered (docs/spec/54 §4.1); `problem` when it didn't. */
+	"onboarding.found": Type.Object({
+		scanId: Type.String(),
+		source: OnboardingSource,
+		agents: Type.Optional(Type.Array(ProviderInfo)),
+		providers: Type.Optional(Type.Array(ProviderInfo)),
+		local: Type.Optional(Type.Array(LocalServerFound)),
+		github: Type.Optional(GitHubStatus),
+		problem: Type.Optional(Type.String()),
+	}),
 	/** A project's work or its board changed (docs/spec/26). */
 	"work.changed": Type.Object({ project: Type.String() }),
 	/** An automation or one of its runs changed (docs/spec/27): list them again. */

@@ -29,6 +29,8 @@
 			"github.repos",
 			"mcp.probe",
 			"memory.export",
+			"models.ping",
+			"onboarding.scan",
 			"outside.local",
 			"packages.install",
 			"packages.preview",
@@ -37077,6 +37079,48 @@
 				}
 			}
 		},
+		"models.ping.params": {
+			"type": "object",
+			"required": [
+				"model"
+			],
+			"properties": {
+				"model": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
+				}
+			}
+		},
+		"models.ping.result": {
+			"type": "object",
+			"required": [
+				"ok",
+				"ms"
+			],
+			"properties": {
+				"ok": {
+					"type": "boolean"
+				},
+				"ms": {
+					"type": "integer"
+				},
+				"error": {
+					"type": "string"
+				}
+			}
+		},
 		"models.list.params": {
 			"type": "object",
 			"properties": {
@@ -37680,6 +37724,570 @@
 		"endpoints.remove.result": {
 			"type": "object",
 			"properties": {}
+		},
+		"onboarding.scan.params": {
+			"type": "object",
+			"required": [
+				"scanId"
+			],
+			"properties": {
+				"scanId": {
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		},
+		"onboarding.scan.result": {
+			"type": "object",
+			"required": [
+				"agents",
+				"providers",
+				"local",
+				"github",
+				"problems"
+			],
+			"properties": {
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"methods",
+							"status",
+							"featured",
+							"models"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"methods": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"type",
+										"label"
+									],
+									"properties": {
+										"type": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "api_key"
+												},
+												{
+													"type": "string",
+													"const": "oauth"
+												}
+											],
+											"title": "AuthMethod"
+										},
+										"label": {
+											"type": "string"
+										},
+										"subscription": {
+											"type": "boolean"
+										}
+									}
+								}
+							},
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "not_connected"
+									},
+									{
+										"type": "string",
+										"const": "connecting"
+									},
+									{
+										"type": "string",
+										"const": "connected"
+									},
+									{
+										"type": "string",
+										"const": "needs_attention"
+									}
+								]
+							},
+							"connectedWith": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "api_key"
+									},
+									{
+										"type": "string",
+										"const": "oauth"
+									}
+								],
+								"title": "AuthMethod"
+							},
+							"billing": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"featured": {
+								"type": "boolean"
+							},
+							"models": {
+								"type": "integer"
+							},
+							"endpoint": {
+								"type": "object",
+								"required": [
+									"baseUrl",
+									"local",
+									"keyless"
+								],
+								"properties": {
+									"baseUrl": {
+										"type": "string"
+									},
+									"local": {
+										"type": "boolean"
+									},
+									"keyless": {
+										"type": "boolean"
+									},
+									"format": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "openai"
+											},
+											{
+												"type": "string",
+												"const": "anthropic"
+											}
+										],
+										"title": "EndpointFormat"
+									},
+									"headers": {
+										"type": "object",
+										"patternProperties": {
+											"^.*$": {
+												"type": "string"
+											}
+										}
+									},
+									"contextWindow": {
+										"type": "number"
+									}
+								}
+							},
+							"kind": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "cloud"
+									},
+									{
+										"type": "string",
+										"const": "subscription"
+									},
+									{
+										"type": "string",
+										"const": "platform"
+									},
+									{
+										"type": "string",
+										"const": "custom"
+									},
+									{
+										"type": "string",
+										"const": "agent"
+									}
+								]
+							},
+							"agent": {
+								"type": "object",
+								"required": [
+									"signedIn",
+									"install",
+									"signIn"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									},
+									"signedIn": {
+										"type": "boolean"
+									},
+									"install": {
+										"type": "string"
+									},
+									"signIn": {
+										"type": "string"
+									}
+								}
+							},
+							"popular": {
+								"type": "string"
+							},
+							"keyPage": {
+								"type": "string"
+							},
+							"families": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"keyHint": {
+								"type": "string"
+							},
+							"hiddenModels": {
+								"type": "integer"
+							},
+							"sampleModels": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"title": "ProviderInfo"
+					}
+				},
+				"providers": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"methods",
+							"status",
+							"featured",
+							"models"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"methods": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"type",
+										"label"
+									],
+									"properties": {
+										"type": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "api_key"
+												},
+												{
+													"type": "string",
+													"const": "oauth"
+												}
+											],
+											"title": "AuthMethod"
+										},
+										"label": {
+											"type": "string"
+										},
+										"subscription": {
+											"type": "boolean"
+										}
+									}
+								}
+							},
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "not_connected"
+									},
+									{
+										"type": "string",
+										"const": "connecting"
+									},
+									{
+										"type": "string",
+										"const": "connected"
+									},
+									{
+										"type": "string",
+										"const": "needs_attention"
+									}
+								]
+							},
+							"connectedWith": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "api_key"
+									},
+									{
+										"type": "string",
+										"const": "oauth"
+									}
+								],
+								"title": "AuthMethod"
+							},
+							"billing": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"featured": {
+								"type": "boolean"
+							},
+							"models": {
+								"type": "integer"
+							},
+							"endpoint": {
+								"type": "object",
+								"required": [
+									"baseUrl",
+									"local",
+									"keyless"
+								],
+								"properties": {
+									"baseUrl": {
+										"type": "string"
+									},
+									"local": {
+										"type": "boolean"
+									},
+									"keyless": {
+										"type": "boolean"
+									},
+									"format": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "openai"
+											},
+											{
+												"type": "string",
+												"const": "anthropic"
+											}
+										],
+										"title": "EndpointFormat"
+									},
+									"headers": {
+										"type": "object",
+										"patternProperties": {
+											"^.*$": {
+												"type": "string"
+											}
+										}
+									},
+									"contextWindow": {
+										"type": "number"
+									}
+								}
+							},
+							"kind": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "cloud"
+									},
+									{
+										"type": "string",
+										"const": "subscription"
+									},
+									{
+										"type": "string",
+										"const": "platform"
+									},
+									{
+										"type": "string",
+										"const": "custom"
+									},
+									{
+										"type": "string",
+										"const": "agent"
+									}
+								]
+							},
+							"agent": {
+								"type": "object",
+								"required": [
+									"signedIn",
+									"install",
+									"signIn"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									},
+									"signedIn": {
+										"type": "boolean"
+									},
+									"install": {
+										"type": "string"
+									},
+									"signIn": {
+										"type": "string"
+									}
+								}
+							},
+							"popular": {
+								"type": "string"
+							},
+							"keyPage": {
+								"type": "string"
+							},
+							"families": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"keyHint": {
+								"type": "string"
+							},
+							"hiddenModels": {
+								"type": "integer"
+							},
+							"sampleModels": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"title": "ProviderInfo"
+					}
+				},
+				"local": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"name",
+							"baseUrl",
+							"models",
+							"preset"
+						],
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"baseUrl": {
+								"type": "string"
+							},
+							"models": {
+								"type": "integer"
+							},
+							"preset": {
+								"type": "string"
+							}
+						},
+						"title": "LocalServerFound"
+					}
+				},
+				"github": {
+					"type": "object",
+					"required": [
+						"connected"
+					],
+					"properties": {
+						"connected": {
+							"type": "boolean"
+						},
+						"via": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "gh"
+								},
+								{
+									"type": "string",
+									"const": "token"
+								}
+							]
+						},
+						"login": {
+							"type": "string"
+						},
+						"error": {
+							"type": "string"
+						}
+					},
+					"title": "GitHubStatus"
+				},
+				"suggested": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
+				},
+				"problems": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"source",
+							"message"
+						],
+						"properties": {
+							"source": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "agents"
+									},
+									{
+										"type": "string",
+										"const": "providers"
+									},
+									{
+										"type": "string",
+										"const": "local"
+									},
+									{
+										"type": "string",
+										"const": "github"
+									}
+								],
+								"title": "OnboardingSource"
+							},
+							"message": {
+								"type": "string"
+							}
+						},
+						"title": "OnboardingProblem"
+					}
+				}
+			}
 		},
 		"endpoints.detect.params": {
 			"type": "object",
@@ -45551,7 +46159,8 @@
 				"error": {
 					"type": "string"
 				}
-			}
+			},
+			"title": "GitHubStatus"
 		},
 		"github.setToken.params": {
 			"type": "object",
@@ -68029,6 +68638,529 @@
 		"providers.changed.notification": {
 			"type": "object",
 			"properties": {}
+		},
+		"onboarding.found.notification": {
+			"type": "object",
+			"required": [
+				"scanId",
+				"source"
+			],
+			"properties": {
+				"scanId": {
+					"type": "string"
+				},
+				"source": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "agents"
+						},
+						{
+							"type": "string",
+							"const": "providers"
+						},
+						{
+							"type": "string",
+							"const": "local"
+						},
+						{
+							"type": "string",
+							"const": "github"
+						}
+					],
+					"title": "OnboardingSource"
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"methods",
+							"status",
+							"featured",
+							"models"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"methods": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"type",
+										"label"
+									],
+									"properties": {
+										"type": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "api_key"
+												},
+												{
+													"type": "string",
+													"const": "oauth"
+												}
+											],
+											"title": "AuthMethod"
+										},
+										"label": {
+											"type": "string"
+										},
+										"subscription": {
+											"type": "boolean"
+										}
+									}
+								}
+							},
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "not_connected"
+									},
+									{
+										"type": "string",
+										"const": "connecting"
+									},
+									{
+										"type": "string",
+										"const": "connected"
+									},
+									{
+										"type": "string",
+										"const": "needs_attention"
+									}
+								]
+							},
+							"connectedWith": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "api_key"
+									},
+									{
+										"type": "string",
+										"const": "oauth"
+									}
+								],
+								"title": "AuthMethod"
+							},
+							"billing": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"featured": {
+								"type": "boolean"
+							},
+							"models": {
+								"type": "integer"
+							},
+							"endpoint": {
+								"type": "object",
+								"required": [
+									"baseUrl",
+									"local",
+									"keyless"
+								],
+								"properties": {
+									"baseUrl": {
+										"type": "string"
+									},
+									"local": {
+										"type": "boolean"
+									},
+									"keyless": {
+										"type": "boolean"
+									},
+									"format": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "openai"
+											},
+											{
+												"type": "string",
+												"const": "anthropic"
+											}
+										],
+										"title": "EndpointFormat"
+									},
+									"headers": {
+										"type": "object",
+										"patternProperties": {
+											"^.*$": {
+												"type": "string"
+											}
+										}
+									},
+									"contextWindow": {
+										"type": "number"
+									}
+								}
+							},
+							"kind": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "cloud"
+									},
+									{
+										"type": "string",
+										"const": "subscription"
+									},
+									{
+										"type": "string",
+										"const": "platform"
+									},
+									{
+										"type": "string",
+										"const": "custom"
+									},
+									{
+										"type": "string",
+										"const": "agent"
+									}
+								]
+							},
+							"agent": {
+								"type": "object",
+								"required": [
+									"signedIn",
+									"install",
+									"signIn"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									},
+									"signedIn": {
+										"type": "boolean"
+									},
+									"install": {
+										"type": "string"
+									},
+									"signIn": {
+										"type": "string"
+									}
+								}
+							},
+							"popular": {
+								"type": "string"
+							},
+							"keyPage": {
+								"type": "string"
+							},
+							"families": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"keyHint": {
+								"type": "string"
+							},
+							"hiddenModels": {
+								"type": "integer"
+							},
+							"sampleModels": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"title": "ProviderInfo"
+					}
+				},
+				"providers": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"methods",
+							"status",
+							"featured",
+							"models"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"methods": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"type",
+										"label"
+									],
+									"properties": {
+										"type": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "api_key"
+												},
+												{
+													"type": "string",
+													"const": "oauth"
+												}
+											],
+											"title": "AuthMethod"
+										},
+										"label": {
+											"type": "string"
+										},
+										"subscription": {
+											"type": "boolean"
+										}
+									}
+								}
+							},
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "not_connected"
+									},
+									{
+										"type": "string",
+										"const": "connecting"
+									},
+									{
+										"type": "string",
+										"const": "connected"
+									},
+									{
+										"type": "string",
+										"const": "needs_attention"
+									}
+								]
+							},
+							"connectedWith": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "api_key"
+									},
+									{
+										"type": "string",
+										"const": "oauth"
+									}
+								],
+								"title": "AuthMethod"
+							},
+							"billing": {
+								"type": "string"
+							},
+							"message": {
+								"type": "string"
+							},
+							"featured": {
+								"type": "boolean"
+							},
+							"models": {
+								"type": "integer"
+							},
+							"endpoint": {
+								"type": "object",
+								"required": [
+									"baseUrl",
+									"local",
+									"keyless"
+								],
+								"properties": {
+									"baseUrl": {
+										"type": "string"
+									},
+									"local": {
+										"type": "boolean"
+									},
+									"keyless": {
+										"type": "boolean"
+									},
+									"format": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "openai"
+											},
+											{
+												"type": "string",
+												"const": "anthropic"
+											}
+										],
+										"title": "EndpointFormat"
+									},
+									"headers": {
+										"type": "object",
+										"patternProperties": {
+											"^.*$": {
+												"type": "string"
+											}
+										}
+									},
+									"contextWindow": {
+										"type": "number"
+									}
+								}
+							},
+							"kind": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "cloud"
+									},
+									{
+										"type": "string",
+										"const": "subscription"
+									},
+									{
+										"type": "string",
+										"const": "platform"
+									},
+									{
+										"type": "string",
+										"const": "custom"
+									},
+									{
+										"type": "string",
+										"const": "agent"
+									}
+								]
+							},
+							"agent": {
+								"type": "object",
+								"required": [
+									"signedIn",
+									"install",
+									"signIn"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									},
+									"signedIn": {
+										"type": "boolean"
+									},
+									"install": {
+										"type": "string"
+									},
+									"signIn": {
+										"type": "string"
+									}
+								}
+							},
+							"popular": {
+								"type": "string"
+							},
+							"keyPage": {
+								"type": "string"
+							},
+							"families": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"keyHint": {
+								"type": "string"
+							},
+							"hiddenModels": {
+								"type": "integer"
+							},
+							"sampleModels": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"title": "ProviderInfo"
+					}
+				},
+				"local": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"name",
+							"baseUrl",
+							"models",
+							"preset"
+						],
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"baseUrl": {
+								"type": "string"
+							},
+							"models": {
+								"type": "integer"
+							},
+							"preset": {
+								"type": "string"
+							}
+						},
+						"title": "LocalServerFound"
+					}
+				},
+				"github": {
+					"type": "object",
+					"required": [
+						"connected"
+					],
+					"properties": {
+						"connected": {
+							"type": "boolean"
+						},
+						"via": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "gh"
+								},
+								{
+									"type": "string",
+									"const": "token"
+								}
+							]
+						},
+						"login": {
+							"type": "string"
+						},
+						"error": {
+							"type": "string"
+						}
+					},
+					"title": "GitHubStatus"
+				},
+				"problem": {
+					"type": "string"
+				}
+			}
 		},
 		"work.changed.notification": {
 			"type": "object",

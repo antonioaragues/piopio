@@ -89,7 +89,6 @@ export const swiftNames: {
 		"github.setToken": { params: "GitHubTokenParams", result: "GitHubLogin" },
 		"github.signIn": { result: "GitHubSignInResult" },
 		"github.cancelSignIn": { params: "LoginIdParams" },
-		"github.status": { result: "GitHubStatus" },
 		"home.agenda": { params: "HomeAgendaParams", result: "HomeAgenda" },
 		"hooks.importClaude": { params: "HookImportParams", result: "HookImportResult" },
 		"hooks.list": { params: "HooksListParams", result: "HooksResult" },

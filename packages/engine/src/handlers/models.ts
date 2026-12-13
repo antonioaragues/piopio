@@ -18,6 +18,10 @@ export function modelsHandlers(engine: Engine): Handlers<"models"> {
 		"models.onDevice": async (_params, _call) => {
 			return (await engine.hub.onDevice.status()) satisfies Result<"models.onDevice">;
 		},
+		"models.ping": async (params, _call) => {
+			const p = params as Params<"models.ping">;
+			return (await engine.hub.ping(p.model)) satisfies Result<"models.ping">;
+		},
 		"models.list": async (params, _call) => {
 			const p = params as Params<"models.list">;
 			return { models: await engine.hub.listModels(p.refresh ?? false), defaultModel: engine.hub.defaultModel } satisfies Result<"models.list">;

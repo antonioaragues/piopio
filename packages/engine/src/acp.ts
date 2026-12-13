@@ -291,6 +291,40 @@ export class AcpAgent {
 		return out;
 	}
 
+	/**
+	 * One question in a throwaway session, its answer's text (`models.ping`, docs/spec/54 §4.2). `model` is one of its
+	 * models (the "model" setting's value); unknown, the agent's own default answers. Every permission it asks is
+	 * refused: a question needs no tools. Throws with the agent's reason when it can't answer.
+	 */
+	async complete(prompt: string, model?: string, timeoutMs = 60_000): Promise<string> {
+		const cmd = this.command();
+		if (!cmd) throw new Error(`${this.spec.name} isn't installed.`);
+		const dir = mkdtempSync(join(tmpdir(), "piopio-acp-"));
+		const conn = new AcpConnection(cmd.command, cmd.args, dir);
+		let text = "";
+		conn.onNotification = (method, params) => {
+			const u = params.update as { sessionUpdate?: string; content?: { type?: string; text?: string } } | undefined;
+			if (method === "session/update" && u?.sessionUpdate === "agent_message_chunk" && u.content?.type === "text") text += u.content.text ?? "";
+		};
+		conn.onRequest = async (method, params) => {
+			if (method !== "session/request_permission") throw Object.assign(new Error("Method not found"), { code: -32601 });
+			const reject = ((params.options as { optionId: string; kind: string }[] | undefined) ?? []).find((o) => o.kind === "reject_once" || o.kind === "reject_always");
+			return { outcome: reject ? { outcome: "selected", optionId: reject.optionId } : { outcome: "cancelled" } };
+		};
+		try {
+			await conn.request("initialize", { protocolVersion: 1, clientCapabilities: CLIENT_CAPABILITIES }, 20_000);
+			const session = await conn.request<{ sessionId: string; configOptions?: ConfigOption[] }>("session/new", { cwd: dir, mcpServers: [] }, 30_000);
+			const option = (session.configOptions ?? []).find((o) => o.category === "model" || o.id === "model");
+			if (model && option?.options?.some((o) => o.value === model) && option.currentValue !== model) await conn.request("session/set_config_option", { sessionId: session.sessionId, configId: option.id, value: model }, 20_000);
+			const done = await conn.request<{ stopReason?: string }>("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text: prompt }] }, timeoutMs);
+			if (done.stopReason === "refusal") throw new Error(`${this.spec.name} refused to answer.`);
+			return text.trim();
+		} finally {
+			conn.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
 	/** Deletes one of its sessions (a deleted chat's), when it can delete them (Codex can; Antigravity only closes). */
 	async deleteSession(sessionId: string, cwd: string): Promise<void> {
 		const cmd = this.command();

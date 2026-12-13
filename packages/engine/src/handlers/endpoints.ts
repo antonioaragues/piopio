@@ -4,7 +4,7 @@
  * doesn't compile until it has one.
  */
 import { type Params, type Result } from "@piopio/protocol";
-import { detectLocalServers } from "../endpoints.js";
+import { newLocalServers } from "../endpoints.js";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
 
@@ -28,8 +28,7 @@ export function endpointsHandlers(engine: Engine): Handlers<"endpoints"> {
 			return {};
 		},
 		"endpoints.detect": async (_params, _call) => {
-			const added = new Set(engine.hub.endpoints.list().map((e) => e.baseUrl));
-			return { found: (await detectLocalServers()).filter((f) => !added.has(f.baseUrl)) } satisfies Result<"endpoints.detect">;
+			return { found: await newLocalServers(engine.hub.endpoints.list()) } satisfies Result<"endpoints.detect">;
 		},
 	};
 }
