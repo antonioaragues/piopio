@@ -1477,7 +1477,12 @@ export type CatalogChanged = Static<typeof CatalogChanged>;
 
 // ── Methods (client → engine) ───────────────────────────────────────────────
 
-export const EngineCapabilities = named("EngineCapabilities", Type.Object({ runtimes: Type.Array(ContainerKind), models: Type.Array(Type.String()) }));
+/**
+ * What a host serves (docs/spec/30 §8, K4: tools say where they run): its runtimes and models, and `tools`, the groups
+ * of tools its conversations get there: `web`, `apps` (connected apps), `browser`, `files`, `mac-apps` (Calendar,
+ * Notes… on the Mac), `computer`. Absent `tools`: an engine from before K4.
+ */
+export const EngineCapabilities = named("EngineCapabilities", Type.Object({ runtimes: Type.Array(ContainerKind), models: Type.Array(Type.String()), tools: Type.Optional(Type.Array(literals("web", "apps", "browser", "files", "mac-apps", "computer"))) }));
 
 // ── Overview (docs/spec/34) ─────────────────────────────────────────────────
 
@@ -2106,9 +2111,20 @@ export const methods = {
 	},
 	/** Starts signing in to an app; steps arrive as `connectors.auth`. */
 	"connectors.connect": {
-		params: Type.Object({ connector: Type.String() }),
+		/**
+		 * `forCloud` (docs/spec/30 §4.1, K4): a sign-in of your cloud's own, for its agents. The browser step is the same;
+		 * the tokens go to your Cloudflare Worker and are never kept on this Mac.
+		 */
+		params: Type.Object({ connector: Type.String(), forCloud: Type.Optional(Type.Boolean()) }),
 		result: Type.Object({ loginId: Type.String() }),
 	},
+	/** The apps connected for your cloud's agents (K4): what each is and how many tools it has; never its tokens. */
+	"connectors.cloudApps": {
+		params: Type.Object({}),
+		result: Type.Object({ apps: Type.Array(Type.Object({ id: Type.String(), connector: Type.String(), name: Type.String(), account: Type.String(), tools: Type.Number() })) }),
+	},
+	/** Disconnects an app from your cloud: its tokens there are deleted. */
+	"connectors.cloudRemove": { params: Type.Object({ id: Type.String() }), result: Type.Object({}) },
 	"connectors.cancel": {
 		params: Type.Object({ loginId: Type.String() }),
 		result: Type.Object({}),

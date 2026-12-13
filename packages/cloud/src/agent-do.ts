@@ -8,14 +8,14 @@
  * reopens them and sends each subscriber a `resnapshot`.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, Harness, type Extension } from "@earendil-works/pi-durable";
+import { createRegistry, defineExtension, Harness, section, type Extension } from "@earendil-works/pi-durable";
 import { methods, PROTOCOL_VERSION, type ContainerRef, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent } from "@piopio/protocol";
 import { PiHarness, ROOT_SESSION, type PiSession } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { webExtension, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { approvalRules, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
@@ -75,14 +75,16 @@ export class AgentDO extends DurableObject<Env> {
 		// onWake hands pi's sleeping timers to the object's alarm, so a sleeping task doesn't pin it in memory.
 		harness: async ({ storage, context, onWake }) => {
 			const registry = createRegistry();
+			this.piRegistry = registry;
 			// Web search and fetch (K4): the Worker's own fetch, OpenRouter's key, each search's cost toward the budget.
 			const web = webExtension({ key: () => this.env.OPENROUTER_API_KEY, onCost: (_model, cost) => void this.addSpend(cost ?? 0) });
 			registry.install(web);
+			registry.install(CLOUD_PLACE);
 			const pi = await Harness.open(storage, { models: await createCloudModels(this.env), registry, onWake }, context);
 			const model = defaultModel(this.env);
 			this.agentDef = (await this.ctx.storage.get<StoredAgent>(AGENT_KEY)) ?? defaultAgent(this.agentId, `${model.provider}:${model.id}`);
 			const hostExtensions: Extension[] = [];
-			const host = new AgentHost(pi, () => this.agentDef!, this.ctx.storage, context, {
+			const host = new AgentHost(pi, () => this.withApps(this.agentDef!), this.ctx.storage, context, {
 				onOutbound: (to, text) => this.telegram.outbound(to, text),
 				// Approvals, undos and runs show in the conversation they belong to, as on the Mac.
 				onApproval: (approval) => routeTo.approval(this.viewHost, approval),
@@ -99,15 +101,42 @@ export class AgentDO extends DurableObject<Env> {
 					}, applySelfChange(this.agentDef!.definition, this.agentDef!.instructions, change).message);
 					return previous;
 				},
-			}, () => hostExtensions);
+			}, () => {
+				// Connected apps (K4): installed as they are now, after the owner connected or removed one.
+				if (this.apps) registry.install(this.apps.extension);
+				return [...hostExtensions, ...(this.apps ? [this.apps.extension] : [])];
+			});
 			registry.install(host.core.extension);
-			hostExtensions.push(web);
+			hostExtensions.push(web, CLOUD_PLACE);
 			await host.core.configureAll();
 			this.host = host;
 			return pi;
 		},
 		defaults: { model: defaultModel(this.env) },
 	});
+
+	private piRegistry?: ReturnType<typeof createRegistry>;
+	/** The cloud's connected apps (K4) as this agent last read them: their tools, and the approvals their changes need. */
+	private apps?: { version: number; extension: Extension; rules: string[] };
+
+	/** Its definition with the apps' approvals: writes, sends and deletes in a connected app ask the owner first. */
+	private withApps(stored: StoredAgent): StoredAgent {
+		if (!this.apps?.rules.length) return stored;
+		const rules = [...new Set([...(stored.definition.policies?.requireApproval ?? []), ...this.apps.rules])];
+		return { ...stored, definition: { ...stored.definition, policies: { ...stored.definition.policies, requireApproval: rules } } };
+	}
+
+	/** Reads the connected apps again when the registry's list changed since; reconfigures the agent with them. */
+	private async refreshApps(): Promise<void> {
+		const registry = this.env.REGISTRY.getByName(REGISTRY_NAME);
+		const version = await registry.appsVersion();
+		if (this.apps?.version === version || (!this.apps && version === 0)) return;
+		// Durable Object RPC types refuse a tool's `unknown` input schema: it's JSON, as stored.
+		const { apps } = (await registry.apps()) as unknown as { apps: RemoteConnector[] };
+		const states = { load: async (id: string) => (await registry.appState(id)) as never, save: (id: string, state: unknown) => registry.saveAppState(id, state) };
+		this.apps = { version, extension: remoteMcpExtension(apps, states), rules: approvalRules(apps) };
+		await this.host?.core.configureAll();
+	}
 
 	/** What its web searches cost this month (K4), beside its model's spend, toward its budget. */
 	private async spend(month: string): Promise<number> {
@@ -173,6 +202,7 @@ export class AgentDO extends DurableObject<Env> {
 		this.hostReady ??= (async () => {
 			if (await this.ctx.storage.get(RETIRED_KEY)) throw new RpcError("NOT_FOUND", "This agent moved back to the Mac.");
 			await this.harness.session().busy(); // opens pi (and the agent, in the factory above)
+			await this.refreshApps().catch(() => undefined);
 			await this.host!.core.start();
 			return this.host!;
 		})();
@@ -365,7 +395,7 @@ export class AgentDO extends DurableObject<Env> {
 				kind: "cloud",
 				version: CLOUD_VERSION,
 				protocolVersion: PROTOCOL_VERSION,
-				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`] },
+				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps"] },
 			} satisfies Result<"engine.hello">;
 		}
 		if (!state.owner) throw new RpcError("AUTH", "Call engine.hello first.");
@@ -408,6 +438,7 @@ export class AgentDO extends DurableObject<Env> {
 				if (!target.contactId) throw new RpcError("INVALID", "A run's conversation is read-only.");
 				const busy = await this.harness.session(target.session).busy();
 				if (busy && p.whenBusy === "reject") throw new RpcError("BUSY", "The agent is busy.");
+				await this.refreshApps().catch(() => undefined);
 				const whenBusy = p.whenBusy === "steer" ? "steer" : "followUp";
 				const started = await this.say(target, p.input.text, { whenBusy, ...(p.clientRequestId ? { operationId: p.clientRequestId } : {}) }, p.input.attachments);
 				return { accepted: true, disposition: busy && started !== undefined ? "queued" : "started" } satisfies Result<"sessions.submit">;
@@ -787,6 +818,21 @@ export class AgentDO extends DurableObject<Env> {
 		}
 	}
 }
+
+/**
+ * Where it runs and what that means (K4: tools say where they run), so it never promises what it can't do here: the web
+ * and connected apps are here; the Mac's files, browser and apps need the owner's Mac.
+ */
+const CLOUD_PLACE = defineExtension({
+	name: "piopio-cloud-place",
+	sections: [
+		section(
+			"cloud-place",
+			() =>
+				"You run in the owner's own cloud (their Cloudflare account), so you keep working while their Mac is off. Here you can search the web, read pages, and use the apps connected for the cloud. The Mac's files, its browser, and its apps (Calendar, Reminders, Notes, Mail and Shortcuts on the Mac) need the owner's Mac: when a request needs them, say so instead of trying.",
+		),
+	],
+});
 
 const ALARMS_KEY = "piopio:alarms";
 const SPEND_KEY = "piopio:spend:";

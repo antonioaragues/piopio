@@ -448,3 +448,48 @@ to Cloudflare is refused.
 **Not verified:** on a real Cloudflare account (the Worker there needs Update first, the user's block), and with a
 real model. The phone (K3) will list chats from the registry; nothing reads that list yet.
 
+## 15. K4 as built (2026-12-13): the web, connected apps, and tools that say where they run
+
+**Web search and fetch** for cloud agents and cloud chats: `web_search` through OpenRouter's web plugin with the
+Worker's key, `web_fetch` with the Worker's own `fetch`, every redirect checked, local names and private addresses
+refused. An agent's searches count toward its budget (kept per month in its object). The tools' portable part is now
+`@piopio/runtime`'s (`tools/web.ts`, `tools/html.ts`): the Mac runs the same code, with its DNS check and a connection
+pinned to the checked address on top.
+
+**Connected apps for cloud agents** (§4.1). Settings › Cloud › **Apps for cloud agents** › Connect an App…: Google
+Calendar, Gmail, Google Drive, Linear, Notion, Atlassian or Sentry.
+- **Decided while building: the cloud's sign-in runs from the Mac, not back to the Worker.** CT2's rule holds (a
+  sign-in of the cloud's own; nothing copied from the Mac's Keychain), but OAuth "back to the Worker" can't work for
+  Google: Piopio's Google client is a desktop one, which accepts only loopback redirects, and every Worker has its own
+  address. So the Mac runs a **new** sign-in in the browser, as for any app (`connectors.connect` with `forCloud`), and
+  sends its tokens, the app's tool list and the client settings straight to the Worker (`POST /v1/connectors`, owner
+  only); nothing of it is kept on the Mac. It's a separate grant: disconnecting one side leaves the other. One path for
+  every OAuth app, those with dynamic registration too.
+- **In the cloud an app is an MCP server**, so Google Calendar connects to Calendar's own MCP server
+  (`googleCalendarForCloud`, the same Google client and scopes); the Mac's REST calendar tools stay the Mac's. GitHub
+  (a token on the Mac) and Outlook (Microsoft Graph) don't connect to the cloud yet.
+- **The Worker** keeps each app in its registry (the record agents read, and its OAuth state apart). Every cloud agent
+  gets the apps' tools (`@piopio/runtime`'s `remoteMcpExtension`: pi-mcp's client over Streamable HTTP, which bundles
+  and runs in workerd), named as on the Mac (`calendar_list_events`). pi-mcp refreshes an expired token there and the
+  new one is kept in the registry. Agents read the list again before a turn when it changed.
+- **The rules stay the same:** what a tool does is judged by `accessOf`, now the runtime's (the Mac uses the same);
+  reading runs, writing, sending and deleting ask the owner through the agent's own approvals, which reach the Mac as
+  any cloud agent's approval card.
+- **Chats in the cloud** get the web, not apps: a chat has no approvals to ask with.
+
+**Tools say where they run** (§8): `engine.hello`'s capabilities have `tools`, the groups a host serves (`web`,
+`apps`, `browser`, `files`, `mac-apps`, `computer`): the Mac all of them, a server the web, its apps and a browser when
+it has Chromium, the Worker's agents `web` and `apps`, its chats `web`. A cloud agent's prompt says what it has there
+and that the Mac's files, browser and apps need the Mac, so it says so instead of trying.
+
+**Shows it works:** `packages/cloud/test/web.test.ts` (a search, a page read, a private address refused without being
+requested, the Worker's outgoing requests answered by Miniflare); `packages/cloud/test/apps.test.ts` (an app sent to
+the Worker: listed without its tokens, a cloud agent reads it after the Worker refreshed its expired token, a change
+waits for approval and then runs, removed); `packages/engine/test/connectors-cloud.test.ts` (Google Calendar connected
+for the cloud against a fake Google: its own sign-in, its tools judged, the client and tokens sent away, nothing kept on
+the Mac).
+
+**Not verified:** with real Google, Notion or Linear servers (whether each accepts a cloud refresh with the Mac's
+loopback client; Google's should), and on the account (the Worker needs Update). Connector settings made on the Mac
+(a tool turned off, "don't ask") don't reach the cloud yet: there every change asks.
+

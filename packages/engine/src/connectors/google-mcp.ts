@@ -9,6 +9,7 @@
  * (docs/spec/12 §3). `/mcp/v1self`, without it, leaves such mail out of searches without saying so, and refuses such
  * calendar events. Piopio still asks before changes itself, by each tool's kind, as for any MCP app.
  */
+import { CALENDAR_MCP } from "./google-calendar.js";
 import type { McpConnector } from "./types.js";
 
 const GOOGLE: NonNullable<McpConnector["mcp"]["client"]> = {
@@ -20,6 +21,28 @@ const GOOGLE: NonNullable<McpConnector["mcp"]["client"]> = {
 
 /** OpenID Connect, so the account shows its email. */
 const WHO = "openid email";
+
+/**
+ * Google Calendar for your cloud's agents (docs/spec/30 §4.1, K4): on the Mac Calendar is an API connector (REST, with
+ * Piopio's own tools), but in the Worker an app is an MCP server, so the cloud connects to Calendar's own MCP server,
+ * with the same Google client and the same scopes.
+ */
+export const googleCalendarForCloud: McpConnector = {
+	kind: "mcp",
+	id: "google-calendar",
+	name: "Google Calendar",
+	category: "calendar",
+	description: "Your Google Calendar: see your events, and add or change them when you allow it.",
+	setupHelp: "Google Calendar signs in with Piopio's Google agent client. Until it ships in the app, add yours in Developer setup.",
+	mcp: {
+		url: CALENDAR_MCP,
+		client: GOOGLE,
+		scope: `${WHO} https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events`,
+		prefix: "calendar",
+		labels: { read: "See events", write: "Add and change events", send: "Invite people", destructive: "Delete events" },
+		prompt: "Use calendar_* tools for the user's Google Calendar.",
+	},
+};
 
 export const gmail: McpConnector = {
 	kind: "mcp",

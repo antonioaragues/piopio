@@ -354,6 +354,9 @@ runner is described in [ci.md](ci.md).
   found). **MCP servers on your server** are in Settings › Tools. **Private only** (Settings › Cloud) needs Tailscale
   on this Mac, signed in to the same tailnet, and an auth key (tailscale.com › Settings › Keys, one-off) when the server
   has no Tailscale of its own; `PIOPIO_TAILSCALE` and `PIOPIO_TAILSCALED` point at other binaries.
+- **Apps for cloud agents** (spec 30 §15): Settings › Cloud › Connect an App… signs in again in the browser, for the
+  cloud; the tokens go to the Worker. Google's apps need Piopio's Google agent client (or yours in Developer setup), as
+  on the Mac. The Worker needs Update first (the `/v1/connectors` routes).
 - **Telegram:** make a bot with @BotFather (`/newbot`) and paste its token in the agent's chat. Piopio connects
   it and answers with a pairing link.
 

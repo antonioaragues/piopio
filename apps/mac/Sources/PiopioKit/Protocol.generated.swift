@@ -2016,9 +2016,12 @@ public struct ConnectorInfo: Codable, Sendable, Hashable, Identifiable {
 
 /// The params of `connectors.connect`.
 /// Starts signing in to an app; steps arrive as `connectors.auth`.
+/// `forCloud` (docs/spec/30 §4.1, K4): a sign-in of your cloud's own, for its agents. The browser step is the same;
+/// the tokens go to your Cloudflare Worker and are never kept on this Mac.
 public struct ConnectorParams: Codable, Sendable, Hashable {
     public var connector: String
-    public init(connector: String) { self.connector = connector }
+    public var forCloud: Bool?
+    public init(connector: String, forCloud: Bool? = nil) { self.connector = connector; self.forCloud = forCloud }
 }
 
 public enum ConnectorPermission: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -2032,6 +2035,28 @@ public struct ConnectorSetCalendarParams: Codable, Sendable, Hashable {
     public var calendarId: String
     public var enabled: Bool
     public init(accountId: String, calendarId: String, enabled: Bool) { self.accountId = accountId; self.calendarId = calendarId; self.enabled = enabled }
+}
+
+/// The result of `connectors.cloudApps`.
+/// The apps connected for your cloud's agents (K4): what each is and how many tools it has; never its tokens.
+public struct ConnectorsCloudAppsResult: Codable, Sendable, Hashable {
+    public struct App: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var connector: String
+        public var name: String
+        public var account: String
+        public var tools: Double
+        public init(id: String, connector: String, name: String, account: String, tools: Double) { self.id = id; self.connector = connector; self.name = name; self.account = account; self.tools = tools }
+    }
+    public var apps: [App]
+    public init(apps: [App]) { self.apps = apps }
+}
+
+/// The params of `connectors.cloudRemove`.
+/// Disconnects an app from your cloud: its tokens there are deleted.
+public struct ConnectorsCloudRemoveParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
 }
 
 /// The result of `connectors.list`.
@@ -2268,10 +2293,18 @@ public struct EndpointsDetectResult: Codable, Sendable, Hashable {
     public init(found: [Found]) { self.found = found }
 }
 
+/// What a host serves (docs/spec/30 §8, K4: tools say where they run): its runtimes and models, and `tools`, the groups
+/// of tools its conversations get there: `web`, `apps` (connected apps), `browser`, `files`, `mac-apps` (Calendar,
+/// Notes… on the Mac), `computer`. Absent `tools`: an engine from before K4.
 public struct EngineCapabilities: Codable, Sendable, Hashable {
+    public enum Tool: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case web, apps, browser, files, macApps = "mac-apps", computer
+        public var description: String { rawValue }
+    }
     public var runtimes: [ContainerKind]
     public var models: [String]
-    public init(runtimes: [ContainerKind], models: [String]) { self.runtimes = runtimes; self.models = models }
+    public var tools: [Tool]?
+    public init(runtimes: [ContainerKind], models: [String], tools: [Tool]? = nil) { self.runtimes = runtimes; self.models = models; self.tools = tools }
 }
 
 /// Engine-wide settings (07-shared §5, §7).
@@ -6787,6 +6820,8 @@ public enum ProtocolTypes {
         "computer.setApp": ComputerSetAppParams.self,
         "connectors.calendars": ConnectorAccountParams.self,
         "connectors.cancel": LoginIdParams.self,
+        "connectors.cloudApps": Empty.self,
+        "connectors.cloudRemove": ConnectorsCloudRemoveParams.self,
         "connectors.configure": ConnectorConfigureParams.self,
         "connectors.connect": ConnectorParams.self,
         "connectors.disconnect": ConnectorAccountParams.self,
@@ -7051,6 +7086,8 @@ public enum ProtocolTypes {
         "computer.setApp": ComputerSettings.self,
         "connectors.calendars": ConnectorCalendarsResult.self,
         "connectors.cancel": Empty.self,
+        "connectors.cloudApps": ConnectorsCloudAppsResult.self,
+        "connectors.cloudRemove": Empty.self,
         "connectors.configure": Empty.self,
         "connectors.connect": ProviderLoginResult.self,
         "connectors.disconnect": Empty.self,

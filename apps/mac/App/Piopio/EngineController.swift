@@ -51,6 +51,8 @@ final class EngineController {
     /// Connected apps (docs/spec/12-connectors) and the app sign-in in progress.
     private(set) var connectors: [ConnectorInfo] = []
     var connectorLogin: ConnectorLogin?
+    /// Connecting an app for your cloud's agents (docs/spec/30 §4.1, K4), shown in Settings › Cloud.
+    var cloudAppLogin: ConnectorLogin?
     /// Signing in with GitHub by device code, while it runs (G4).
     var gitHubLogin: GitHubSignIn?
     /// Your server's own GitHub sign-in by device code (docs/spec/33 PS3), shown in Settings › Cloud.
@@ -481,6 +483,7 @@ final class EngineController {
                     NotificationCenter.default.post(name: AppCardSource.changed, object: AppCardContent(path: app.path, html: app.html, title: app.title, payload: AppPage.payload(app), subtitle: AppPage.updated(app)))
                 case .connectorAuth(let auth):
                     if self.connectorLogin?.loginId == auth.loginId { self.connectorLogin?.apply(auth.event) }
+                    if self.cloudAppLogin?.loginId == auth.loginId { self.cloudAppLogin?.apply(auth.event) }
                     if auth.event == .done { await self.loadConnectors() }
                 case .onboardingFound(let found):
                     self.onboardingFound?(found)
@@ -1746,6 +1749,33 @@ final class EngineController {
         } catch {
             state.apply(.failed((error as? EngineError)?.message ?? error.localizedDescription))
         }
+    }
+
+    /// Connects an app for your cloud: its own sign-in in the browser; the tokens go to your Worker, never kept here.
+    func connectForCloud(_ connector: ConnectorInfo) async {
+        guard let client else { return }
+        let state = ConnectorLogin(connector: connector)
+        cloudAppLogin = state
+        do {
+            state.loginId = try await client.call("connectors.connect", ConnectorParams(connector: connector.id, forCloud: true), as: ProviderLoginResult.self).loginId
+        } catch {
+            state.apply(.failed((error as? EngineError)?.message ?? error.localizedDescription))
+        }
+    }
+
+    func cancelCloudAppLogin() async {
+        if let id = cloudAppLogin?.loginId, cloudAppLogin?.finished == false { _ = try? await client?.call("connectors.cancel", LoginIdParams(loginId: id), as: Empty.self) }
+        cloudAppLogin = nil
+    }
+
+    func cloudApps() async throws -> [ConnectorsCloudAppsResult.App] {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("connectors.cloudApps", Empty(), as: ConnectorsCloudAppsResult.self).apps
+    }
+
+    func removeCloudApp(_ id: String) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("connectors.cloudRemove", ConnectorsCloudRemoveParams(id: id), as: Empty.self)
     }
 
     func cancelConnectorLogin() async {

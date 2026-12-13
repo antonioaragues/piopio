@@ -80,27 +80,9 @@ export const memoryIO = (): StateIO & { state?: McpOAuthState } => {
 	return io;
 };
 
-const DELETES = /^(delete|remove|archive|retire|destroy|purge|trash|merge)$/;
-const CHANGES = /^(create|save|update|add|set|mark|share|unshare|restore|resolve|submit|prepare|upload|assign|move|edit|post|send|comment|link|unlink|close|reopen)$/;
-const READS = /^(list|get|search|find|read|fetch|query|show|view|lookup|whoami|extract|describe|count)$/;
-
-/**
- * What a server's tool does: what the app says, then a clear verb in its name, then the server's hints, unsure meaning
- * it changes things. Names come before hints because servers mark upserts destructive (Linear's save_issue creates or
- * updates an issue, and is marked destructive because it can overwrite).
- */
-export function accessOf(tool: Pick<Tool, "name" | "annotations">, overrides?: Record<string, Access>): Access {
-	const set = overrides?.[tool.name];
-	if (set) return set;
-	// The first word: list_issues, notion-search (after the app's own prefix), getJiraIssue.
-	const verb = (tool.name.match(/^[A-Za-z][a-z]*/)?.[0] ?? "").toLowerCase();
-	if (DELETES.test(verb)) return "destructive";
-	if (tool.annotations?.readOnlyHint === true) return "read";
-	if (CHANGES.test(verb)) return "write";
-	if (tool.annotations?.destructiveHint === true) return "destructive";
-	if (READS.test(verb)) return "read";
-	return "write";
-}
+/** What a server's tool does (read, write, send, destructive): the runtime's judgment, shared with the cloud (K4). */
+export { accessOf } from "@piopio/runtime";
+import { accessOf } from "@piopio/runtime";
 
 /** A tool's name without the app's own prefix (Notion's notion-search is "search"). */
 const local = (def: McpConnector, name: string) => name.replace(new RegExp(`^${def.mcp.prefix}[-_]`, "i"), "");

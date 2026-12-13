@@ -13,9 +13,22 @@ export function connectorsHandlers(engine: Engine): Handlers<"connectors"> {
 		"connectors.list": async (_params, _call) => {
 			return { connectors: await engine.connectorInfos() } satisfies Result<"connectors.list">;
 		},
+		"connectors.cloudApps": async (_params, _call) => {
+			return (await engine.cloud.cloudApps()) satisfies Result<"connectors.cloudApps">;
+		},
+		"connectors.cloudRemove": async (params, _call) => {
+			const p = params as Params<"connectors.cloudRemove">;
+			await engine.cloud.removeCloudApp(p.id);
+			return {} satisfies Result<"connectors.cloudRemove">;
+		},
 		"connectors.connect": async (params, _call) => {
 			const p = params as Params<"connectors.connect">;
 			try {
+				// For your cloud (K4): its own sign-in, whose tokens go to the Worker.
+				if (p.forCloud) {
+					if (!engine.cloud.connected) throw new Error("Connect your cloud first, in Settings › Cloud.");
+					return { loginId: engine.connectors.connectForCloud(p.connector, (app, state) => engine.cloud.addCloudApp(app, state)) } satisfies Result<"connectors.connect">;
+				}
 				return { loginId: engine.connectors.connect(p.connector) } satisfies Result<"connectors.connect">;
 			} catch (error) {
 				throw new EngineError("INVALID", (error as Error).message);

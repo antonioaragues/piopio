@@ -26840,6 +26840,37 @@
 							"items": {
 								"type": "string"
 							}
+						},
+						"tools": {
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "web"
+									},
+									{
+										"type": "string",
+										"const": "apps"
+									},
+									{
+										"type": "string",
+										"const": "browser"
+									},
+									{
+										"type": "string",
+										"const": "files"
+									},
+									{
+										"type": "string",
+										"const": "mac-apps"
+									},
+									{
+										"type": "string",
+										"const": "computer"
+									}
+								]
+							}
 						}
 					},
 					"title": "EngineCapabilities"
@@ -40625,6 +40656,9 @@
 			"properties": {
 				"connector": {
 					"type": "string"
+				},
+				"forCloud": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -40638,6 +40672,63 @@
 					"type": "string"
 				}
 			}
+		},
+		"connectors.cloudApps.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"connectors.cloudApps.result": {
+			"type": "object",
+			"required": [
+				"apps"
+			],
+			"properties": {
+				"apps": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"connector",
+							"name",
+							"account",
+							"tools"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"connector": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"account": {
+								"type": "string"
+							},
+							"tools": {
+								"type": "number"
+							}
+						}
+					}
+				}
+			}
+		},
+		"connectors.cloudRemove.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"connectors.cloudRemove.result": {
+			"type": "object",
+			"properties": {}
 		},
 		"connectors.cancel.params": {
 			"type": "object",

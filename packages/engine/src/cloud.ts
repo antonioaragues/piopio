@@ -472,6 +472,41 @@ export class CloudLink {
 		for (const reset of [...this.resets]) reset();
 	}
 
+	/** Your Cloudflare Worker's connected apps (docs/spec/30 §4.1, K4), by its HTTP routes with the owner's token. */
+	private async apps(method: "GET" | "POST" | "DELETE", path = "", body?: unknown): Promise<Response> {
+		const config = this.config();
+		if (!config) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
+		if (config.kind === "server") throw new EngineError("INVALID", "Your own server connects apps on its own: not from here yet.");
+		const res = await this.transport().fetch(`${config.url}/v1/connectors${path}`, {
+			method,
+			headers: { authorization: `Bearer ${await this.token()}`, ...(body ? { "content-type": "application/json" } : {}) },
+			...(body ? { body: JSON.stringify(body) } : {}),
+			signal: AbortSignal.timeout(30_000),
+		}).catch((error: unknown) => {
+			throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud didn't answer (${(error as Error).message}).`);
+		});
+		if (res.status === 404 && !path) throw new EngineError("ENGINE_UNAVAILABLE", "Your cloud is older than this Piopio: click Update in Settings › Cloud.");
+		if (res.status === 401) throw new EngineError("AUTH", "Your cloud refused the owner token.");
+		return res;
+	}
+
+	async cloudApps(): Promise<Result<"connectors.cloudApps">> {
+		const res = await this.apps("GET");
+		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud answered ${res.status}.`);
+		return (await res.json()) as Result<"connectors.cloudApps">;
+	}
+
+	/** An app signed in for the cloud: its record and OAuth state go to the Worker, nothing stays here. */
+	async addCloudApp(app: unknown, state: unknown): Promise<void> {
+		const res = await this.apps("POST", "", { app, state });
+		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud didn't take it (${res.status}: ${(await res.text()).slice(0, 200)}).`);
+	}
+
+	async removeCloudApp(id: string): Promise<void> {
+		const res = await this.apps("DELETE", `/${encodeURIComponent(id)}`);
+		if (!res.ok && res.status !== 404) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud answered ${res.status}.`);
+	}
+
 	/** A server's own method, or one for a chat there (docs/spec/33 PS3), on the server's socket. */
 	serverCall<T = unknown>(method: string, params: unknown): Promise<T> {
 		return this.agent(SERVER_SOCKET).call<T>(method, params);

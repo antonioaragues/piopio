@@ -432,6 +432,10 @@ private struct CloudCard: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if cloud.kind != .server {
+                        RowDivider(inset: 14)
+                        CloudAppsRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
+                    }
                     if cloud.kind == .server {
                         RowDivider(inset: 14)
                         ServerGitHubRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
@@ -499,6 +503,67 @@ private struct CloudCard: View {
             defer { busy = false }
             do { try await engine.disconnectCloud() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
         }
+    }
+}
+
+/// Apps for your cloud's agents (docs/spec/30 §4.1, K4): each signed in for the cloud on its own, in the browser as
+/// any app; the tokens go to your Worker and nothing is kept on this Mac. Reading runs there; changes ask you first.
+private struct CloudAppsRow: View {
+    let engine: EngineController
+    @State private var apps: [ConnectorsCloudAppsResult.App] = []
+    @State private var error: String?
+
+    /// The apps the cloud reaches: MCP servers (Google Calendar's own), not GitHub's token or Outlook's Graph yet.
+    private static let offered = ["google-calendar", "gmail", "google-drive", "linear", "notion", "atlassian", "sentry"]
+    private var login: ConnectorLogin? { engine.cloudAppLogin }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "square.grid.2x2").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Apps for cloud agents").font(.system(size: 13))
+                    Text(apps.isEmpty ? "Connect Google Calendar, Gmail, Notion… for agents up there. Each signs in on its own; nothing is copied from this Mac." : "Reading runs there; changes, sending and deleting ask you first.")
+                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Menu("Connect an App…") {
+                    ForEach(engine.connectors.filter { Self.offered.contains($0.id) }) { c in
+                        Button(c.name) { Task { await engine.connectForCloud(c) } }
+                    }
+                }
+                .menuStyle(.borderlessButton).fixedSize().disabled(login != nil && login?.finished == false)
+            }
+            ForEach(apps) { app in
+                HStack(spacing: 8) {
+                    Text(app.name).font(.system(size: 12.5))
+                    Text(app.account).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Spacer()
+                    Text("\(Int(app.tools)) tools").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    Button("Remove") { Task { do { try await engine.removeCloudApp(app.id); await reload() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription } } }
+                        .buttonStyle(PillStyle(compact: true))
+                }
+                .padding(.leading, 19)
+            }
+            if let login, !login.finished {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(login.progress ?? "Sign in to \(login.connector.name) in your browser…").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    Button("Cancel") { Task { await engine.cancelCloudAppLogin() } }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Color.accentColor)
+                }
+                .padding(.leading, 19)
+            }
+            if let message = login?.error ?? error { Text(message).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+        }
+        .task { await reload() }
+        .onChange(of: login?.finished) { _, finished in
+            guard finished == true, login?.error == nil else { return }
+            Task { await reload(); engine.cloudAppLogin = nil }
+        }
+    }
+
+    private func reload() async {
+        do { apps = try await engine.cloudApps(); error = nil } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
     }
 }
 

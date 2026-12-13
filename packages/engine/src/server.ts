@@ -817,7 +817,9 @@ export class Engine {
 			version: ENGINE_VERSION,
 			protocolVersion: PROTOCOL_VERSION,
 			// A server hosts agents (33 PS0), and chats and Build sessions a Mac moves there (PS3).
-			capabilities: { runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
+			// Tools say where they run (30 §8, K4): a server has the web, apps it connects itself and, with Chromium, a
+			// browser; a Mac has everything of its own.
+			capabilities: { tools: this.hosting ? ["web", "apps", ...(this.app.connected ? (["browser"] as const) : [])] : ["web", "apps", "browser", "files", "mac-apps", "computer"], runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
 		};
 	}
 

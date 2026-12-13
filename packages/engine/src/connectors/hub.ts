@@ -9,16 +9,17 @@ import { createServer, type Server } from "node:http";
 import type { ProviderAuthEvent } from "@piopio/protocol";
 import type { SecretBroker } from "../secrets.js";
 import type { McpOAuthState } from "@earendil-works/pi-mcp/oauth";
+import type { RemoteConnector } from "@piopio/runtime";
 import { googleCalendar } from "./google-calendar.js";
 import { atlassian } from "./atlassian.js";
 import { github } from "./github.js";
 import { linear } from "./linear.js";
 import { sentry } from "./sentry.js";
 import { CALLBACK_HEADERS, callbackPage } from "./callback-page.js";
-import { McpAccount, McpNeedsSignIn, mcpGroups, memoryIO, type OAuthClient, signInMcp, type StateIO, toolInfos } from "./mcp-remote.js";
+import { McpAccount, McpNeedsSignIn, mcpGroups, memoryIO, type OAuthClient, oauthSettings, signInMcp, type StateIO, toolInfos } from "./mcp-remote.js";
 import { notion } from "./notion.js";
 import { outlook } from "./outlook.js";
-import { gmail, googleDrive } from "./google-mcp.js";
+import { gmail, googleCalendarForCloud, googleDrive } from "./google-mcp.js";
 import { CAPABILITIES, type CapabilityGroup, defaultPermission, groupOf, type Permission } from "./permissions.js";
 import { type ApiConnector, type AuthorizedFetch, type Calendar, type CalendarEntry, type ConnectorDefinition, type ConnectorEndpoints, isMcp, type Mailbox, type McpCall, type McpConnector, type McpToolInfo, type Tokens } from "./types.js";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
@@ -102,16 +103,9 @@ export class ConnectorHub {
 		private readonly secrets: SecretBroker,
 		private readonly options: { home?: string; endpoints?: ConnectorEndpoints; fetchImpl?: typeof fetch; emit?: Emit } = {},
 	) {
-		this.definitions = [googleCalendar, outlook, gmail, googleDrive, linear, notion, atlassian, github, sentry].map((d): ConnectorDefinition => {
-			const o = options.endpoints?.[d.id];
-			if (!o) return d;
-			if (isMcp(d)) {
-				const client = d.mcp.client && (o.authServer || o.userinfo) ? { ...d.mcp.client, ...(o.authServer ? { authServer: o.authServer } : {}), ...(o.userinfo ? { userinfo: o.userinfo } : {}) } : d.mcp.client;
-				return { ...d, mcp: { ...d.mcp, ...(o.mcpUrl ? { url: o.mcpUrl } : {}), ...(client ? { client } : {}) } };
-			}
-			return { ...d, apiBase: o.apiBase ?? d.apiBase, ...(o.mcpUrl ? { mcpUrl: o.mcpUrl } : {}), oauth: { ...d.oauth, ...(o.authorizeUrl ? { authorizeUrl: o.authorizeUrl } : {}), ...(o.tokenUrl ? { tokenUrl: o.tokenUrl } : {}) } };
-		});
+		this.definitions = [googleCalendar, outlook, gmail, googleDrive, linear, notion, atlassian, github, sentry].map((d) => this.withEndpoints(d));
 		const path = this.path;
+
 		// A damaged file is moved aside and the list starts empty; tokens stay in the Keychain.
 		if (path) this.state = { accounts: [], settings: {}, ...readJsonFile<Partial<State>>(path, () => ({})) };
 	}
@@ -279,6 +273,70 @@ export class ConnectorHub {
 				this.onChange?.();
 			});
 		this.onChange?.();
+		return loginId;
+	}
+
+	/** A definition with the endpoints given for its id (tests, Developer setup): its server, its sign-in, its API. */
+	private withEndpoints<D extends ConnectorDefinition>(d: D): D {
+		const o = this.options.endpoints?.[d.id];
+		if (!o) return d;
+		if (isMcp(d)) {
+			const client = d.mcp.client && (o.authServer || o.userinfo) ? { ...d.mcp.client, ...(o.authServer ? { authServer: o.authServer } : {}), ...(o.userinfo ? { userinfo: o.userinfo } : {}) } : d.mcp.client;
+			return { ...d, mcp: { ...d.mcp, ...(o.mcpUrl ? { url: o.mcpUrl } : {}), ...(client ? { client } : {}) } };
+		}
+		return { ...d, apiBase: o.apiBase ?? d.apiBase, ...(o.mcpUrl ? { mcpUrl: o.mcpUrl } : {}), oauth: { ...d.oauth, ...(o.authorizeUrl ? { authorizeUrl: o.authorizeUrl } : {}), ...(o.tokenUrl ? { tokenUrl: o.tokenUrl } : {}) } };
+	}
+
+	/**
+	 * Connect for your cloud (docs/spec/30 §4.1, CT2): a sign-in of the cloud's own, through the browser as any other,
+	 * whose tokens go to `deliver` (your Worker) and are never kept here. A new grant, so disconnecting one side leaves
+	 * the other. The cloud reaches apps as MCP servers: Google Calendar's own (googleCalendarForCloud), the others as
+	 * they are; GitHub (a token here) and Outlook (Microsoft Graph) wait.
+	 */
+	connectForCloud(connector: string, deliver: (app: RemoteConnector, state: McpOAuthState) => Promise<void>): string {
+		const def: McpConnector | undefined = connector === "google-calendar" ? this.withEndpoints(googleCalendarForCloud) : (() => {
+			const d = this.definition(connector);
+			return d && isMcp(d) ? d : undefined;
+		})();
+		if (!def) throw new Error(`${this.definition(connector)?.name ?? connector} doesn't connect to your cloud yet.`);
+		if (def.mcp.signIn === "token") throw new Error(`${def.name} doesn't connect to your cloud yet: it signs in with a token on this Mac.`);
+		// Piopio's own client where the app has one: Google Calendar's is the Google agent client, as on this Mac.
+		if (def.mcp.client && !this.clientId(def.id)) throw new Error(`${def.name} needs an OAuth client first. ${def.setupHelp}`);
+		const loginId = randomUUID();
+		const login: Login = { connector, abort: new AbortController() };
+		this.logins.set(loginId, login);
+		const emit = (event: ProviderAuthEvent) => this.options.emit?.(loginId, connector, event);
+		void (async () => {
+			const client = await this.oauthClient(def);
+			const state = await signInMcp(def, def.mcp.url, login.abort.signal, emit, client);
+			const io = memoryIO();
+			io.state = state;
+			const session = new McpAccount(def, def.mcp.url, { io, client: async () => client }, this.options.fetchImpl);
+			try {
+				emit({ type: "progress", message: "Sending it to your cloud…" });
+				const tools = toolInfos(def, await session.tools());
+				const who = (await this.userinfo(def, state.tokens?.access_token)) ?? { id: "default", label: def.name };
+				const settings = oauthSettings(def, client) as { clientId?: string; clientSecret?: string; authServerMetadataUrl?: URL; scope?: string; clientRegistration?: string };
+				const app: RemoteConnector = {
+					id: `${def.id}:${who.id}`,
+					connector: def.id,
+					name: def.name,
+					account: who.label,
+					url: def.mcp.url,
+					prefix: def.mcp.prefix,
+					settings: { ...(settings.clientId ? { clientId: settings.clientId } : {}), ...(settings.clientSecret ? { clientSecret: settings.clientSecret } : {}), ...(settings.authServerMetadataUrl ? { authServerMetadataUrl: settings.authServerMetadataUrl.toString() } : {}), ...(settings.scope ? { scope: settings.scope } : {}), ...(settings.clientRegistration ? { dcr: true } : {}) },
+					tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, access: t.access })),
+				};
+				await deliver(app, io.state ?? state);
+			} finally {
+				await session.close();
+			}
+		})()
+			.then(
+				() => emit({ type: "done" }),
+				(error: unknown) => emit({ type: "failed", message: login.abort.signal.aborted ? "Cancelled." : error instanceof Error ? error.message : String(error) }),
+			)
+			.finally(() => this.logins.delete(loginId));
 		return loginId;
 	}
 

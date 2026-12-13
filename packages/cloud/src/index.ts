@@ -7,6 +7,7 @@ import { CLOUD_VERSION } from "./agent-do.js";
 import { ownerOnly } from "./auth.js";
 import { SECRET_HEADER } from "./telegram.js";
 import type { Env } from "./env.js";
+import type { RemoteConnector } from "@piopio/runtime";
 
 export { AgentDO } from "./agent-do.js";
 export { RegistryDO } from "./registry-do.js";
@@ -49,6 +50,25 @@ export default {
 			if (refused) return refused;
 			if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
 			return Response.json({ agents: await env.REGISTRY.getByName(REGISTRY_NAME).list() });
+		}
+
+		// Connected apps for cloud agents (K4): the Mac sends one it signed in for the cloud, lists them, removes one.
+		const app = /^\/v1\/connectors(?:\/([^/]{1,300}))?$/.exec(url.pathname);
+		if (app) {
+			if (app[1]) app[1] = decodeURIComponent(app[1]);
+			const refused = await ownerOnly(request, env.OWNER_TOKEN);
+			if (refused) return refused;
+			const registry = env.REGISTRY.getByName(REGISTRY_NAME);
+			if (request.method === "GET" && !app[1]) return Response.json({ apps: ((await registry.apps()) as unknown as { apps: RemoteConnector[] }).apps.map(({ id, connector, name, account, tools }) => ({ id, connector, name, account, tools: tools.length })) });
+			if (request.method === "POST" && !app[1]) {
+				const body = (await request.json().catch(() => undefined)) as { app?: RemoteConnector; state?: unknown } | undefined;
+				const a = body?.app;
+				if (!a || typeof a.id !== "string" || typeof a.url !== "string" || !a.url.startsWith("https://") || !Array.isArray(a.tools) || !body?.state) return new Response("Bad connector", { status: 400 });
+				await registry.putApp(a, body.state);
+				return Response.json({ ok: true });
+			}
+			if (request.method === "DELETE" && app[1]) return (await registry.removeApp(app[1])) ? Response.json({ ok: true }) : new Response("Not found", { status: 404 });
+			return new Response("Method not allowed", { status: 405 });
 		}
 
 		const ws = url.pathname === "/v1/ws";
