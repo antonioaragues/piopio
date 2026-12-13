@@ -386,6 +386,8 @@ struct CloneSheet: View {
     let engine: EngineController
     let done: (ProjectInfo?) -> Void
     @State private var repos: [GitHubRepo] = []
+    /// Not signed in: a way to sign in right here, then your repositories (ux-ui audit 2026-12-12).
+    @State private var status: GitHubStatus?
     @State private var source = ""
     @State private var filter = ""
     @State private var busy = false
@@ -395,6 +397,17 @@ struct CloneSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Clone a repository").font(.system(size: 15, weight: .semibold))
             TextField("owner/name or a URL", text: $source).textFieldStyle(.roundedBorder).onSubmit(clone)
+            if let status, status.connected != true {
+                if let login = engine.gitHubLogin {
+                    GitHubDeviceSignIn(engine: engine, login: login)
+                } else {
+                    HStack(spacing: 10) {
+                        Text("Sign in to see your repositories, and to clone private ones.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        Spacer()
+                        Button("Sign in with GitHub…") { Task { await engine.signInToGitHub() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
+                    }
+                }
+            }
             if !repos.isEmpty {
                 TextField("Filter your repositories", text: $filter).textFieldStyle(.roundedBorder)
                 List(repos.filter { filter.isEmpty || $0.fullName.localizedCaseInsensitiveContains(filter) }) { r in
@@ -422,7 +435,17 @@ struct CloneSheet: View {
         }
         .padding(20)
         .frame(width: 500)
-        .task { repos = (try? await engine.gitHubRepos()) ?? [] }
+        .task { await load() }
+        .onChange(of: engine.gitHubLogin?.finished) { _, finished in
+            guard finished == true, engine.gitHubLogin?.error == nil else { return }
+            Task { await engine.cancelGitHubSignIn(); await load() }
+        }
+        .onDisappear { if engine.gitHubLogin?.finished != false { Task { await engine.cancelGitHubSignIn() } } }
+    }
+
+    private func load() async {
+        status = await engine.gitHubStatus()
+        repos = (try? await engine.gitHubRepos()) ?? []
     }
 
     private func clone() {

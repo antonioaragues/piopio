@@ -1,3 +1,4 @@
+import PiopioComputer
 import PiopioKit
 import PiopioTranscript
 import SwiftUI
@@ -103,6 +104,8 @@ struct Composer: View {
     // MARK: Notice
 
     @State private var contextNoticeDismissed = false
+    /// The permission notice you closed (its tool call), so it stays closed.
+    @State private var dismissedPermission: String?
     @State private var budgetNoticeDismissed = false
 
     private var contextFraction: Double { thread.state?.context.map { ($0.tokens ?? 0) / max(1, $0.window) } ?? 0 }
@@ -116,13 +119,26 @@ struct Composer: View {
             return ComposerNotice(
                 id: "error", symbol: auth ? "key" : "exclamationmark.triangle", title: error,
                 detail: opening ? (auth ? "this conversation opens once you connect" : nil) : typed ? "your message is kept" : nil,
-                primary: auth ? .init(title: "Open Settings") { ThreadModel.openSettings() }
+                // Straight to where it's fixed: Models, on this conversation's provider (ux-ui audit 2026-12-12).
+                primary: auth ? .init(title: "Open Settings") { openSettings(.models, thread.state?.model.map { .provider($0.provider) }) }
                     : typed && !opening && !thread.isSubmitting ? .init(title: "Retry") { Task { await thread.retrySend() } } : nil,
                 secondary: auth && !opening && another ? .init(title: "Use another model") { thread.showModelPicker = true } : nil,
                 dismiss: opening ? nil : { thread.dismissError() })
         }
         if let attachError {
             return ComposerNotice(id: "attach", symbol: "paperclip", title: attachError, dismiss: { self.attachError = nil })
+        }
+        // macOS refused a tool its permission (ux-ui audit 2026-12-12): the way to allow it, right here.
+        if let blocked = thread.blockedPermission, blocked.callId != dismissedPermission {
+            return ComposerNotice(
+                id: "permission:\(blocked.callId)", symbol: "lock",
+                title: blocked.name == "control that app" ? "Piopio isn't allowed to control that app" : "Piopio needs access to \(blocked.name)",
+                detail: "allow it in System Settings, then ask again",
+                primary: .init(title: "Open System Settings") {
+                    if blocked.pane == "Privacy_Accessibility" { ComputerReader.requestTrust() }
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(blocked.pane)") { NSWorkspace.shared.open(url) }
+                },
+                dismiss: { dismissedPermission = blocked.callId })
         }
         // Just switched runner (docs/spec/31 CA7): Undo until the first message goes to the new one.
         if let from = thread.state?.handoff?.from, let now = thread.state?.model, !thread.isRunning {
@@ -803,9 +819,17 @@ struct EditModeChip: View {
                 let locked = mode == .fullAuto && project?.allowsFullAccess == false
                 Button { set(mode) } label: {
                     if !thread.planMode && mode == thread.approvalMode { Label(mode.title, systemImage: "checkmark") } else { Text(mode.title) }
-                    Text(locked ? project?.fullAccessLocked ?? "" : buildOn || mode == .readOnly ? mode.summary : "Turn on Build in Settings › General to change files")
+                    Text(locked ? project?.fullAccessLocked ?? "" : buildOn || mode == .readOnly ? mode.summary : "Turn on Build, below, to change files")
                 }
                 .disabled((!buildOn && mode != .readOnly) || locked)
+            }
+            // The way out right here, not a pointer to Settings › General (ux-ui audit 2026-12-12).
+            if !buildOn {
+                Divider()
+                Button { Areas.shared.set(.build, on: true) } label: {
+                    Text("Turn on Build")
+                    Text("So conversations in folders can change files")
+                }
             }
             Divider()
             Button { Task { await thread.setPlanMode(true) } } label: {

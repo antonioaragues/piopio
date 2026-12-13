@@ -75,6 +75,8 @@ enum SettingsTarget: Hashable {
     case skillsList, subagents, hooks, packages
     /// Memory › About me.
     case aboutMe
+    /// Models › a provider's page (its id): where a refused key or a sign-in is fixed.
+    case provider(String)
 }
 
 struct SettingsLink: Hashable {

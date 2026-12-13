@@ -560,6 +560,22 @@ final class ThreadModel {
     /// Bumped on every event batch, so views that read the document's items refresh.
     private(set) var revision = 0
 
+    /// A tool in the latest turn that macOS refused (Reminders, Calendars, Contacts, controlling an app, Accessibility):
+    /// the composer offers the way to allow it, instead of the agent only saying so (ux-ui audit 2026-12-12).
+    var blockedPermission: BlockedPermission? {
+        _ = revision
+        let items = document.items
+        let start = items.lastIndex { if case .user = $0 { true } else { false } } ?? items.startIndex
+        let tools = items[start...].flatMap { item -> [ToolItem] in
+            switch item {
+            case .tool(let t): [t]
+            case .steps(let s): s.tools
+            default: []
+            }
+        }
+        return tools.reversed().lazy.compactMap(BlockedPermission.of).first
+    }
+
     var checkpoints: [CheckpointItem] {
         _ = revision
         return document.items.compactMap { if case .checkpoint(let c) = $0 { c } else { nil } }
@@ -778,4 +794,26 @@ struct LearnEdit: Identifiable {
     var items: [LearnItem]
     let hasProject: Bool
     var id: String { callId }
+}
+
+/// A macOS permission a tool ran into, and the System Settings pane that grants it.
+struct BlockedPermission: Equatable {
+    let name: String
+    let pane: String
+    let callId: String
+
+    /// The error texts the app's own tools give (AppleTools, ComputerUse): each names its permission.
+    static func of(_ tool: ToolItem) -> BlockedPermission? {
+        // Only a call that failed, or computer use's own note: not any output that quotes these words.
+        guard let text = tool.output, tool.status == .error || tool.tool.hasPrefix("computer") else { return nil }
+        let known: [(phrase: String, name: String, pane: String)] = [
+            ("Privacy & Security › Reminders", "Reminders", "Privacy_Reminders"),
+            ("Privacy & Security › Calendars", "Calendars", "Privacy_Calendars"),
+            ("Privacy & Security › Contacts", "Contacts", "Privacy_Contacts"),
+            ("Privacy & Security › Automation", "control that app", "Privacy_Automation"),
+            ("doesn't have the Accessibility permission", "Accessibility", "Privacy_Accessibility"),
+        ]
+        guard let hit = known.first(where: { text.contains($0.phrase) }) else { return nil }
+        return BlockedPermission(name: hit.name, pane: hit.pane, callId: tool.callId)
+    }
 }

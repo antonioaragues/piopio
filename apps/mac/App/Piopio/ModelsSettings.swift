@@ -43,6 +43,7 @@ struct EndpointPreset: Identifiable, Hashable {
 
 struct ModelsPane: View {
     let engine: EngineController
+    @State private var router = SettingsRouter.shared
     @State private var detail: String?
     @State private var adding: AddProviderRoute?
     @State private var detected: [EndpointsDetectResult.Found] = []
@@ -62,6 +63,14 @@ struct ModelsPane: View {
     }
 
     var body: some View {
+        modelsBody
+            // A conversation whose key was refused opens this provider's page (ux-ui audit 2026-12-12).
+            .onChange(of: router.target, initial: true) {
+                if case .provider(let id)? = router.take({ if case .provider = $0 { true } else { false } }) { detail = id }
+            }
+    }
+
+    @ViewBuilder private var modelsBody: some View {
         Group {
             if let id = detail, let provider = engine.providers.first(where: { $0.id == id }) {
                 ProviderDetailView(engine: engine, provider: provider, back: { detail = nil })
