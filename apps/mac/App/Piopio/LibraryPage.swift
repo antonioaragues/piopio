@@ -53,7 +53,7 @@ struct LibraryPage: View {
                         if !pins.isEmpty { shelf(pins) }
                         if shown.isEmpty {
                             HStack(spacing: 10) {
-                                Text(filtering ? "Nothing matches." : "Everything here was removed.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                                Text(filtering ? "Nothing matches." : "Everything here was removed.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                                 if filtering { Button("Clear Filters", action: clearFilters).buttonStyle(PillStyle(compact: true)) }
                             }
                             .padding(.top, 8)
@@ -578,7 +578,7 @@ private struct LibraryRow: View {
 private struct LibraryBadge: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1).fixedSize()
+        Text(text).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(1).fixedSize()
             .padding(.horizontal, 5).padding(.vertical, 1)
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.dsFg3.opacity(0.6), style: StrokeStyle(lineWidth: 0.5, dash: [2, 2])))
     }

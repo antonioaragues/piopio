@@ -295,7 +295,7 @@ struct AppConversationPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Spacer()
             Text("Ask about it: “Which month was highest?”\nOr ask for a change: “Add a budget line at 1.100 €.”")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Ask or ask for a change…", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 13.5)).lineLimit(1...6).focused($focused)
