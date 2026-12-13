@@ -406,7 +406,7 @@ struct MainSidebar: View {
         return Button { item = .session(s.ref.id) } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(s.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text(s.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).help(s.title)
                     // Started by an outside agent (docs/spec/41 §7).
                     if let startedBy = s.startedBy { Text("from \(startedBy.client)").font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1) }
                 }
@@ -661,7 +661,8 @@ struct MainSidebar: View {
                 if thread.temporary != nil {
                     TemporaryChatIcon(size: 14).foregroundStyle(Color.dsTemporary).frame(width: 18)
                 } else { RowGlyph(symbol: "bubble.left") }
-                Text(thread.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                // The whole title on hover: most are a first message's first line, cut here (ux-ui audit 2026-12-12).
+                Text(thread.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).help(thread.title)
                 if thread.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
                 Spacer(minLength: 4)
                 if engine.liveStatus[thread.ref.id] == .running { SidebarDot(status: .running) }

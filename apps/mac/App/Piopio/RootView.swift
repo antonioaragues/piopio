@@ -8,6 +8,8 @@ struct RootView: View {
     let engine: EngineController
     @AppStorage("sidebarItem") private var itemRaw = "home"
     @AppStorage("sidebarWidth") private var sidebarWidth = 236.0
+    /// You dragged the sidebar's edge: your width wins over the one that follows the window.
+    @AppStorage("sidebarWidthSet") private var sidebarWidthSet = false
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     /// The agent you had open last: the sidebar's Agents row opens it.
     @AppStorage("lastAgent") private var lastAgent = ""
@@ -38,6 +40,12 @@ struct RootView: View {
     private var item: SidebarItem { SidebarItem(raw: itemRaw) }
     /// The project settings sheet, when open.
     @State private var projectSheet: ProjectSheet?
+    /// Until you drag it, the sidebar follows the window: 236 pt, up to 300 in a wide one, so long titles get room
+    /// (ux-ui audit 2026-12-12). A width saved before this counts as yours.
+    private var shownSidebarWidth: Double {
+        sidebarWidthSet || sidebarWidth != 236 ? sidebarWidth : min(300, max(236, availableWidth * 0.2))
+    }
+
     private var itemBinding: Binding<SidebarItem> { Binding(get: { SidebarItem(raw: itemRaw) }, set: { itemRaw = $0.raw }) }
 
     var body: some View {
@@ -45,16 +53,17 @@ struct RootView: View {
             if !sidebarHidden {
             // On the window itself, with no line: the content card beside it does the separating.
             MainSidebar(engine: engine, item: itemBinding)
-                .frame(width: min(sidebarWidth, max(200, availableWidth * 0.28)))
+                .frame(width: min(shownSidebarWidth, max(200, availableWidth * 0.28)))
                 .frame(maxHeight: .infinity, alignment: .top)
                 .overlay(alignment: .trailing) {
                     Rectangle().fill(Color.clear).frame(width: 7).contentShape(Rectangle())
                         .gesture(DragGesture().onChanged { value in
-                            if sidebarDragStart == nil { sidebarDragStart = sidebarWidth }
+                            if sidebarDragStart == nil { sidebarDragStart = shownSidebarWidth }
+                            sidebarWidthSet = true
                             sidebarWidth = min(340, max(200, (sidebarDragStart ?? sidebarWidth) + value.translation.width))
                         }.onEnded { _ in sidebarDragStart = nil })
-                        .accessibilityLabel("Sidebar width").accessibilityValue("\(Int(sidebarWidth)) points")
-                        .accessibilityAdjustableAction { direction in sidebarWidth = min(340, max(200, sidebarWidth + (direction == .increment ? 20 : -20))) }
+                        .accessibilityLabel("Sidebar width").accessibilityValue("\(Int(shownSidebarWidth)) points")
+                        .accessibilityAdjustableAction { direction in sidebarWidthSet = true; sidebarWidth = min(340, max(200, shownSidebarWidth + (direction == .increment ? 20 : -20))) }
                         .help("Drag to resize the sidebar")
                 }
                 .transition(.move(edge: .leading))
