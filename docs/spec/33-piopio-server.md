@@ -430,7 +430,8 @@ with Chromium 156, Tailscale 1.106 and git inside, and reported **healthy** (the
 certificate). A real Mac engine paired with it (the pinned certificate matched the printed fingerprint), moved an agent
 up, talked to it and brought it back, and Chromium rendered a page with its scripts inside the container. Published to
 ghcr.io by `.github/workflows/server-image.yml` (2026-12-14): a release's `<version>-<build>`, `<version>` and
-`latest`, with the repository's own token, then pulled and checked to answer; the package is made public once by hand.
+`latest`, with the repository's own token, then pulled and checked to answer. First published 2026-12-14 (`latest`,
+both architectures), public: pulled signed out and answered.
 
 ## 17. The Mac Bridge to your server (2026-12-13)
 

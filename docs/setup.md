@@ -20,7 +20,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Notarization | **Set 2026-12-11** (`piopio-notary` in the login keychain, checked with `notarytool history`) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Set 2026-12-11**: key in the login keychain, feed on GitHub Releases (defaults in `scripts/release.sh`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
-| Server image on ghcr.io (Rent one, SSH on Linux, the one command) | Workflow in (2026-12-14); see the section for the first publish and making it public | [15](#15-the-server-image) |
+| Server image on ghcr.io (Rent one, SSH on Linux, the one command) | **Published** 2026-12-14 (`latest`, amd64 + arm64), **public**: pulled signed out and answered. Releases publish their own | [15](#15-the-server-image) |
 | Cloudflare OAuth client (Continue with Cloudflare) | **Registered 2026-12-13, private**; its Client ID built in (`CLOUDFLARE_CLIENT_ID`). **Tried 2026-12-13** with the owner's account: signed in, deployed, connected. Refresh not checked yet; not public yet | [14](#14-cloudflare-oauth-client) |
 
 Update this table when something changes.
@@ -455,9 +455,9 @@ sends the Mac's bundle, so neither needs the registry.)
 It builds arm64 under emulation, so a run takes a while (Chromium is most of the image), then pulls the result and
 checks it answers `/v1/health`.
 
-**Once, after the first publish: make the package public.** GitHub makes a new package private, and a machine can't
-pull a private one without signing in. On github.com: your profile › **Packages** › **piopio-server** › **Package
-settings** › **Change visibility** › Public (it stays linked to the repository through the image's source label).
+**Public.** The first publish (2026-12-14) came out public: the image's source label links the package to this public
+repository, whose visibility it took. If it ever shows as private (a machine can't pull it signed out), change it on
+github.com: your profile › **Packages** › **piopio-server** › **Package settings** › **Change visibility** › Public.
 To check from any machine, signed out:
 ```bash
 docker pull ghcr.io/antonioaragues/piopio-server:latest
