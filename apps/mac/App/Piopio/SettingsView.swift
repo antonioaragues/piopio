@@ -361,6 +361,8 @@ private struct CloudCard: View {
     /// The rented server Remove would delete, while its confirmation is up.
     @State private var removing: CloudStatus.Machine?
     @State private var error: String?
+    /// What Update just did, so a click that worked doesn't look like one that did nothing.
+    @State private var updated: String?
     @State private var busy = false
 
     var body: some View {
@@ -455,6 +457,7 @@ private struct CloudCard: View {
                 }
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+            else if let updated { Label(updated, systemImage: "checkmark").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
         }
         .task(id: engine.status) { await engine.loadCloud() }
         // The Mac Bridge comes and goes on its own (sleep, network): read again while this card shows.
@@ -497,10 +500,26 @@ private struct CloudCard: View {
     private func update() {
         busy = true
         error = nil
+        updated = nil
         Task {
             defer { busy = false }
-            do { try await engine.updateCloud() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+            do {
+                try await engine.updateCloud()
+                updated = Self.updatedLine(engine.cloud, at: Date())
+            } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
         }
+    }
+
+    /// "Updated at 20:47: version 0.1.0 of Piopio's Worker and your current OpenRouter key are in your Cloudflare account."
+    static func updatedLine(_ cloud: CloudStatus?, at date: Date) -> String {
+        let when = "Updated at \(date.formatted(date: .omitted, time: .shortened))"
+        let version = cloud?.version.map { "version \($0) of " } ?? "this version of "
+        if cloud?.kind == .server {
+            return cloud?.machine?.provider == .ssh
+                ? "\(when): \(version)Piopio's server and this Mac's current OpenRouter key are on \(cloud?.machine?.name ?? "it")."
+                : "\(when): your server has this Mac's current OpenRouter key."
+        }
+        return "\(when): \(version)Piopio's Worker and your current OpenRouter key are in your Cloudflare account."
     }
 
     private func remove() {
