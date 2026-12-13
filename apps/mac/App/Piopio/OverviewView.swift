@@ -411,7 +411,11 @@ struct OverviewPage: View {
         if g.unknownCalls > 0 { parts.append("\(g.unknownCalls) without a price") }
         if groupBy == .what, g.id.hasPrefix("agent:"), let a = engine.agents.first(where: { "agent:\($0.ref.id)" == g.id }) {
             parts.insert("agent · \(a.agent?.location == .cloud ? "cloud" : "This Mac")", at: 0)
-        } else if groupBy == .what, g.id.hasPrefix("automation:") { parts.insert("automation", at: 0) }
+        } else if groupBy == .what, g.id.hasPrefix("automation:") {
+            // One you removed keeps its name (the engine remembers it) and says it's gone.
+            let gone = !engine.automations.contains { "automation:\($0.id)" == g.id }
+            parts.insert(gone ? "automation · deleted" : "automation", at: 0)
+        }
         else if groupBy == .what, g.id == "piopio" { parts.insert("titles, memory, search", at: 0) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

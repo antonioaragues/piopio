@@ -128,11 +128,11 @@ export class SessionUsage {
 		return this.cloudLedger.at ?? this.host.ledger().since();
 	}
 
-	/** Names for Overview's rows: an agent's or an automation's current name. */
+	/** Names for Overview's rows: an agent's or an automation's current name (a removed automation's last one). */
 	names() {
 		return {
 			agent: (id: string) => this.host.entry(id)?.title,
-			automation: (id: string) => this.host.automations()?.find(id)?.name,
+			automation: (id: string) => this.host.automations()?.nameOf(id),
 		};
 	}
 

@@ -27,6 +27,8 @@ struct CostDetails: View {
             Divider()
             Text("Provider billing is authoritative. OpenRouter key totals can include other apps and exclude other providers. Missing or subscription pricing is not a promise of zero cost.")
                 .font(.caption).foregroundStyle(Color.dsFg2)
+            Button("Spend in Overview ›") { OverviewTab.spend.open() }
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
         }
         .font(.system(size: 12)).padding(18).frame(width: 340)
         .task {

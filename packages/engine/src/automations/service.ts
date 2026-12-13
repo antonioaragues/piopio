@@ -80,7 +80,8 @@ export type AutomationInput = {
 	app?: string;
 };
 
-type Store = { automations: Automation[]; fired: string[] };
+/** `gone`: removed automations' names by id (the latest 200), so Overview's spending still names them. */
+type Store = { automations: Automation[]; fired: string[]; gone?: Record<string, string> };
 
 const MAX_RUNS = 100;
 /** Who wrote what an event brings, by the automation's trigger (an agent's own watches too: runtimes/agent.ts). */
@@ -130,6 +131,16 @@ export class Automations {
 
 	find(id: string): Automation | undefined {
 		return this.store.automations.find((x) => x.id === id);
+	}
+
+	/** Its name, also once it's removed (Overview's spending keeps saying what cost what). */
+	nameOf(id: string): string | undefined {
+		return this.find(id)?.name ?? this.store.gone?.[id];
+	}
+
+	private remember(a: Automation): void {
+		const gone = { ...this.store.gone, [a.id]: a.name };
+		this.store.gone = Object.fromEntries(Object.entries(gone).slice(-200));
 	}
 
 	/** What a card shows (27 §4): when, who, what, where the result goes, where it runs. */
@@ -215,6 +226,7 @@ export class Automations {
 		const a = this.get(id);
 		this.store.automations = this.store.automations.filter((x) => x.id !== id);
 		this.removed.set(id, structuredClone(a));
+		this.remember(a);
 		this.saved(a.on !== "time");
 		return a;
 	}
@@ -673,7 +685,10 @@ export class Automations {
 		if (!a || !this.sleeps(a)) return;
 		a.next = nextOf(a, this.now());
 		await this.fire(a.id, "time", undefined, `time:${Math.floor(at / 60_000)}`, at).catch((error: unknown) => this.host.log(`Automation ${a.id}: ${(error as Error).message}`));
-		if (a.at !== undefined && a.next === undefined) this.store.automations = this.store.automations.filter((x) => x !== a);
+		if (a.at !== undefined && a.next === undefined) {
+			this.store.automations = this.store.automations.filter((x) => x !== a);
+			this.remember(a);
+		}
 		this.save();
 		this.host.changed();
 	}

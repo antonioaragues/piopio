@@ -307,6 +307,29 @@ test("each time automation is one sleeping pi-durable task: a new time replaces 
 	await service.stop();
 });
 
+test("a removed automation keeps its name for Overview's spending, after a restart too", () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-auto-gone-"));
+	const open = () =>
+		new Automations({
+			file: join(home, "automations.json"),
+			runsFile: join(home, "automation-runs.json"),
+			log: () => {},
+			agent: () => undefined,
+			project: () => undefined,
+			runAgent: async () => ({ runId: "r", conversationId: "c", status: "done" }),
+			runPiopio: async () => "ses_1",
+			changed: () => {},
+			watchesChanged: () => {},
+		});
+	const service = open();
+	const a = service.add({ runsAs: "piopio", when: "30 7 * * 1-5", prompt: "Morning summary" }, "you");
+	service.remove(a.id);
+	expect(service.find(a.id)).toBeUndefined();
+	expect(service.nameOf(a.id)).toBe("Morning summary");
+	expect(open().nameOf(a.id)).toBe("Morning summary");
+	expect(open().nameOf("nope")).toBeUndefined();
+});
+
 test("a webhook's {{body}} isn't part of its name", () => {
 	expect(nameOf("A new order came in from the shop form: {{body}}. Tell Toño in one line.")).toBe("A new order came in from the shop form");
 	expect(nameOf("{{body}}")).toBe("Automation");

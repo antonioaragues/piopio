@@ -23,7 +23,7 @@ struct ChatSummaryPanel: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 4)
             }
-            InspectorFooter(thread: thread)
+            InspectorFooter(engine: engine, thread: thread)
         }
     }
 }

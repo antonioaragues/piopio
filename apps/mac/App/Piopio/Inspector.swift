@@ -46,7 +46,7 @@ struct InspectorPanel: View {
                            background: background)
                     .padding(.top, 4)
             }
-            InspectorFooter(thread: session)
+            InspectorFooter(engine: engine, thread: session)
         }
         .task(id: session.revision / 4) { files = await session.changes(since: .session) } // events arrive in quick batches
         .onChange(of: session.state?.status) { _, _ in Task { files = await session.changes(since: .session) } }
@@ -66,8 +66,10 @@ struct InspectorPanel: View {
 
 /// Every panel's footer (§4): how full the context is and what the session cost.
 struct InspectorFooter: View {
+    let engine: EngineController
     let thread: ThreadModel
     @State private var showingContext = false
+    @State private var showingCost = false
 
     var body: some View {
         let cost = thread.state?.usage.costUsd ?? 0
@@ -96,14 +98,33 @@ struct InspectorFooter: View {
                 .popover(isPresented: $showingContext, arrowEdge: .bottom) { ContextPopover(thread: thread) }
             }
             Spacer(minLength: 8)
-            Text(cost > 0 && cost < 0.01 ? String(format: "$%.4f", cost) : String(format: "$%.2f", cost))
-                .monospacedDigit().foregroundStyle(Color.dsFg)
-                .help("What this conversation has cost")
+            // Which kind of zero it is (ux-ui audit 2026-12-12): on your plan, a price the provider doesn't give, or
+            // measured as nothing. A click shows what it's made of, and Overview › Spend from there.
+            Button { showingCost.toggle() } label: {
+                Text(Self.costLabel(cost, model: engine.model(thread.state?.model))).monospacedDigit().foregroundStyle(Color.dsFg)
+            }
+            .buttonStyle(.plain)
+            .help("What this conversation has cost")
+            .popover(isPresented: $showingCost, arrowEdge: .bottom) { CostDetails(engine: engine, thread: thread) }
         }
         .font(.system(size: 12))
         .foregroundStyle(Color.dsFg3)
         .padding(.horizontal, 18).padding(.vertical, 12)
         .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+    }
+}
+
+extension InspectorFooter {
+    /// "$0.04"; "On your plan" for a coding agent or a subscription sign-in; "Price unknown" when the model has no
+    /// price and nothing was measured; "$0.00" only when it was measured as nothing (a model on this Mac too).
+    static func costLabel(_ cost: Double, model: ModelInfo?) -> String {
+        let money = cost > 0 && cost < 0.01 ? String(format: "$%.4f", cost) : String(format: "$%.2f", cost)
+        guard cost == 0, let model else { return money }
+        if model.agent == true || model.billing?.localizedCaseInsensitiveContains("subscription") == true || model.billing?.localizedCaseInsensitiveContains("plan") == true { return "On your plan" }
+        // A model on this Mac or your own server costs nothing per request: "$0.00" is the truth there.
+        let local = model.provider == "faux" || model.billing == "On this Mac" || model.billing == "Your server"
+        if !local, model.pricing.input == 0, model.pricing.output == 0 { return "Price unknown" }
+        return money
     }
 }
 
