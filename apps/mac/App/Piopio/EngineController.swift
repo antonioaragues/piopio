@@ -226,8 +226,13 @@ final class EngineController {
                     try launchEngine()
                     laps.lap("launch")
                 }
-                for _ in 0..<100 where hello == nil {
-                    try await Task.sleep(for: .milliseconds(100))
+                // Soon at first, then every 100 ms: a quick engine is seen as soon as it listens, and the wait is still
+                // 10 s. A try that finds no socket costs a file check.
+                var waited = Duration.zero, delay = Duration.milliseconds(10)
+                while hello == nil, waited < .seconds(10) {
+                    try await Task.sleep(for: delay)
+                    waited += delay
+                    delay = min(delay * 2, .milliseconds(100))
                     hello = try await connect()
                     laps.tries += 1
                 }
@@ -1922,7 +1927,7 @@ private final class StartupLaps {
     private var readyAt: Duration?
     private var readyIndex = 0
     private var readyAfterLaunch: Int?
-    /// Connection attempts after launching (or waiting for) the engine, 100 ms apart.
+    /// Connection attempts after launching (or waiting for) the engine: 10, 20, 40, 80, then 100 ms apart.
     var tries = 0
 
     init(first: Bool) { self.first = first }
