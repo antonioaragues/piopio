@@ -92,7 +92,7 @@ export type EngineOptions = {
 	/** Telegram's API (tests: a fake one) and how long a poll waits. */
 	telegram?: { fetch?: typeof fetch; pollSeconds?: number; retryMs?: number };
 	/** Tests: how the engine reaches your cloud (a fake fetch, a WebSocket to Miniflare). */
-	cloud?: { fetch?: typeof fetch; webSocket?: (url: string, token: string) => WebSocket; workerDir?: string; healthRetryMs?: number; rent?: { api?: string; port?: number; waitMs?: number; retryMs?: number } };
+	cloud?: Omit<ConstructorParameters<typeof CloudLink>[0], "file" | "secrets" | "log">;
 	/**
 	 * This engine is a Piopio Server (docs/spec/33): it hosts agents for a Mac, behind the front door (host/), with its
 	 * secrets in its own store instead of a Mac's Keychain.

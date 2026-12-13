@@ -24,9 +24,17 @@ export type Rented = { serverId: number; firewallId?: number; ip: string; name: 
 /** The size recommended (33 §4.1: 2 vCPU, 4 GB, 40 GB disk), else the closest bigger one. */
 const RECOMMENDED = { cores: 2, memoryGB: 4, diskGB: 40 };
 
+/**
+ * How every server Piopio installs runs the image (Rent one's first boot, a Linux machine over SSH): restarted with
+ * Docker, its data in the volume "piopio", its port published, and the Mac's one-time pairing code when it has one.
+ * `host` is written into the server's own certificate (a shell variable such as `$IP` works in a script).
+ */
+export function dockerRun(o: { image: string; version: string; host: string; publish: number; code?: string }): string {
+	return `run -d --name piopio --restart unless-stopped -p ${o.publish}:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=${o.host}${o.code ? ` -e PIOPIO_PAIRING_CODE=${o.code}` : ""} ${o.image}:${o.version}`;
+}
+
 /** The first-boot script: Docker, then the image with its data in a volume and the Mac's pairing code. */
 export function cloudInit(options: { image: string; version: string; code: string }): string {
-	const image = `${options.image}:${options.version}`;
 	return [
 		"#cloud-config",
 		"package_update: true",
@@ -34,7 +42,7 @@ export function cloudInit(options: { image: string; version: string; code: strin
 		"runcmd:",
 		"  - systemctl enable --now docker",
 		"  - IP=$(curl -fsS http://169.254.169.254/hetzner/v1/metadata/public-ipv4 || hostname -I | cut -d' ' -f1)",
-		`  - docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=$IP -e PIOPIO_PAIRING_CODE=${options.code} ${image}`,
+		`  - docker ${dockerRun({ ...options, host: "$IP", publish: 443 })}`,
 		"",
 	].join("\n");
 }

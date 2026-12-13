@@ -336,6 +336,17 @@ runner is described in [ci.md](ci.md).
   instead, and `PIOPIO_SERVER_HTTP=1` serves plain HTTP behind a proxy that does TLS. Without Docker:
   `node <bundle>/server.js` (`PIOPIO_HOME` is its data folder). macOS's own `curl` (LibreSSL) can't talk TLS 1.3
   to it; use `curl --tls-max 1.2 -k https://<address>/v1/health`.
+- **Rent one** (Connect… › Your own server › Rent one): a Hetzner Cloud API token with Read & Write. The machine
+  pulls `ghcr.io/antonioaragues/piopio-server:<version>` (`latest` from a dev build; `PIOPIO_SERVER_IMAGE` in the
+  engine's environment points elsewhere), so the image must be published there first.
+- **A machine I have** (over SSH, spec 33 §15): Piopio runs `/usr/bin/ssh` with your own `~/.ssh` config, keys and
+  agent, never a password (`BatchMode`); a new host is added to `known_hosts`. Linux needs root or passwordless sudo
+  (or a user in the `docker` group) and runs the same image, so it also needs it published. A Mac gets this
+  Piopio's own server bundle and Node: in a release they're in the app; in development, build the bundle
+  (`node packages/engine/scripts/bundle.mjs <dir>`) and start the app's engine with `PIOPIO_SERVER_BUNDLE=<dir>`
+  (and `PIOPIO_SERVER_NODE` for a Node to copy; else the Mac's own Node 22+ is used). On that Mac: Remote Login on
+  (System Settings › General › Sharing), port 8443 reachable, and automatic login so it runs after a restart. Its
+  log is `~/Library/Logs/Piopio Server.log`, its data `~/.piopio-server`.
 - **Telegram:** make a bot with @BotFather (`/newbot`) and paste its token in the agent's chat. Piopio connects
   it and answers with a pairing link.
 

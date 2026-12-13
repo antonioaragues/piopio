@@ -4,13 +4,15 @@
  * an agent up, talks to it, reads its memory and its own changes, and brings it back. Both engines are real; the model
  * is the faux one.
  */
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { FrontDoor } from "../src/host/front-door.js";
 import { FileSecretStore } from "../src/host/secret-store.js";
 import { ServerState } from "../src/host/server-state.js";
+import type { SshRunner } from "../src/host/ssh.js";
 import { serverTls } from "../src/host/tls.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
@@ -28,6 +30,9 @@ let fingerprint: string;
 let url: string;
 let mac: Engine;
 let client: TestClient;
+/** A machine "over SSH": the scripts run here, in its own home, with stubs for what differs on a server. */
+let machine: { home: string; bin: string; log: string; env: Record<string, string> };
+let bundleDir: string;
 
 const engineFor = (home: string, host?: ConstructorParameters<typeof Engine>[0]["host"], cloud?: ConstructorParameters<typeof Engine>[0]["cloud"]) =>
 	new Engine({ paths: enginePaths(home), faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, ...(host ? { host } : {}), ...(cloud ? { cloud } : {}) });
@@ -66,6 +71,48 @@ async function fakeHetzner(onCreate: (code: string) => void) {
 	return { url: `http://127.0.0.1:${port}`, created, deleted, close: () => http.close() };
 }
 
+/** Stubs for the machine's own commands: uname and id say what the test wants, docker and launchctl just log. */
+function fakeMachine() {
+	const home = realpathSync(mkdtempSync(join(tmpdir(), "piopio-ssh-")));
+	const bin = join(home, ".bin");
+	mkdirSync(bin);
+	const log = join(home, ".log");
+	const stub = (name: string, body: string) => (writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`), chmodSync(join(bin, name), 0o755));
+	stub("uname", `case "$1" in -s) echo "$FAKE_OS";; -m) echo "$FAKE_ARCH";; esac`);
+	stub("id", `if [ "$1" = -u ]; then echo 1000; else /usr/bin/id "$@"; fi`);
+	stub("sudo", `[ "$FAKE_SUDO" = yes ] || exit 1\n[ "$1" = -n ] && shift\n[ "$1" = true ] && exit 0\nexec "$@"`);
+	stub("launchctl", `echo "launchctl $*" >> "$STUB_LOG"`);
+	stub("systemctl", `echo "systemctl $*" >> "$STUB_LOG"`);
+	// Installing Docker makes a docker that logs.
+	stub("apt-get", `echo "apt-get $*" >> "$STUB_LOG"\nif [ "$1" = install ]; then printf '#!/bin/sh\\necho "docker $*" >> "$STUB_LOG"\\n' > "${bin}/docker"; chmod +x "${bin}/docker"; fi`);
+	return { home, bin, log, env: { FAKE_OS: "Linux", FAKE_ARCH: "x86_64", FAKE_SUDO: "yes" } as Record<string, string> };
+}
+
+const fakeSsh: SshRunner = {
+	resolve: async (t) => ({ hostname: "127.0.0.1", user: t.user ?? "me", port: 22 }),
+	run: (_t, script, stdin) =>
+		new Promise((resolve) => {
+			const child = spawn("sh", ["-c", script], { env: { PATH: `${machine.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: machine.home, STUB_LOG: machine.log, ...machine.env } });
+			let stdout = "";
+			let stderr = "";
+			child.stdout.on("data", (b: Buffer) => (stdout += b));
+			child.stderr.on("data", (b: Buffer) => (stderr += b));
+			if (stdin) stdin.pipe(child.stdin);
+			else child.stdin.end();
+			child.on("close", (code) => {
+				// The server it started: a fresh one takes the code it was given, as `piopio-server` does.
+				const plist = join(machine.home, "Library/LaunchAgents/app.piopio.server.plist");
+				const started = /installed=docker/.test(stdout) ? readFileSync(machine.log, "utf8").match(/docker run .*PIOPIO_PAIRING_CODE=(\S+)/g)?.pop() : /installed=gui/.test(stdout) ? readFileSync(plist, "utf8") : undefined;
+				const given = started && /PIOPIO_PAIRING_CODE(?:=|<\/key><string>)([A-Z0-9-]+)/.exec(started)?.[1];
+				if (given && machine.env.ANSWERS !== "no") {
+					rmSync(join(serverHome, "server.json"), { force: true });
+					state.useGivenCode(given);
+				}
+				resolve({ code: code ?? 1, stdout, stderr });
+			});
+		}),
+};
+
 beforeAll(async () => {
 	serverHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-server-")));
 	state = new ServerState(serverHome);
@@ -84,7 +131,14 @@ beforeAll(async () => {
 		rmSync(join(serverHome, "server.json"), { force: true });
 		state.useGivenCode(code);
 	});
-	mac = engineFor(macHome, undefined, { rent: { api: hetzner.url, port: Number(new URL(url).port), retryMs: 100, waitMs: 10_000 } });
+	machine = fakeMachine();
+	bundleDir = realpathSync(mkdtempSync(join(tmpdir(), "piopio-bundle-")));
+	for (const [file, body] of [["server.js", "// the server"], ["main.js", "// the app's engine"], ["package.json", '{"type":"module"}'], ["node_modules/x.wasm", "wasm"], ["cloud-worker/index.js", "// the Worker"], ["bin/node", "#!/bin/sh\n"]]) {
+		mkdirSync(dirname(join(bundleDir, file)), { recursive: true });
+		writeFileSync(join(bundleDir, file), body);
+	}
+	chmodSync(join(bundleDir, "bin/node"), 0o755);
+	mac = engineFor(macHome, undefined, { rent: { api: hetzner.url, port: Number(new URL(url).port), retryMs: 100, waitMs: 10_000 }, ssh: fakeSsh, serverBundle: { dir: bundleDir, node: join(bundleDir, "bin/node") } });
 	await mac.listen();
 	client = await TestClient.connect(enginePaths(macHome).socket);
 	client.secrets["provider.openrouter.apiKey"] = "sk-or-test-not-a-real-key";
@@ -221,6 +275,97 @@ test("Rent one: sizes with prices, a machine that pairs with the Mac's own code,
 	boots = false;
 	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/didn't come up .* Piopio deleted it/);
 	expect(hetzner.deleted).toEqual(["/servers/42", "/servers/42"]);
+	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+}, 60_000);
+
+test("the address typed for SSH: user@host, an alias or a port, and nothing a shell would read", async () => {
+	const { parseAddress } = await import("../src/host/ssh.js");
+	expect(parseAddress("me@mini.local")).toEqual({ host: "mini.local", user: "me" });
+	expect(parseAddress(" mini ")).toEqual({ host: "mini" });
+	expect(parseAddress("root@10.0.0.2:2222")).toEqual({ host: "10.0.0.2", user: "root", port: 2222 });
+	expect(parseAddress("me@[2001:db8::1]")).toEqual({ host: "[2001:db8::1]", user: "me" });
+	for (const bad of ["-oProxyCommand=sh", "me@host;rm -rf /", "me@$(id)", "a b", "me@host:99999", "-l@host"]) expect(() => parseAddress(bad)).toThrow(/user@host/);
+});
+
+test("the system's ssh gets the whole script as one argument, quotes and all", async () => {
+	const { SystemSsh } = await import("../src/host/ssh.js");
+	const fake = join(machine.home, ".fake-ssh");
+	// Like OpenSSH: options, then the host, then the command the remote login shell runs.
+	writeFileSync(fake, `#!/bin/sh\nif [ "$1" = -G ]; then printf 'hostname 192.0.2.7\\nuser me\\nport 22\\n'; exit 0; fi\nfor a; do last=$a; done\nexec sh -c "$last"\n`);
+	chmodSync(fake, 0o755);
+	const ssh = new SystemSsh(fake);
+	expect(await ssh.resolve({ host: "mini" })).toEqual({ hostname: "192.0.2.7", user: "me", port: 22 });
+	const r = await ssh.run({ host: "mini" }, `X="it's"; echo "$X $(echo 'a b')"; cat`, (await import("node:stream")).Readable.from(["from stdin"]));
+	expect(r).toMatchObject({ code: 0, stdout: "it's a b\nfrom stdin" });
+});
+
+test("Over SSH on Linux: checks the machine, asks before Docker, runs the image, Update and Remove", async () => {
+	machine.env = { FAKE_OS: "Linux", FAKE_ARCH: "x86_64", FAKE_SUDO: "no" };
+	// No Docker and no sudo: nothing Piopio can do there.
+	expect(await client.call("cloud.sshCheck", { address: "me@box" })).toMatchObject({ name: "me@127.0.0.1", system: "linux", ready: false, problem: expect.stringMatching(/Docker isn't installed .* passwordless sudo/) });
+	machine.env.FAKE_SUDO = "yes";
+	expect(await client.call("cloud.sshCheck", { address: "me@box" })).toMatchObject({ ready: true, needsDocker: true });
+	const port = Number(new URL(url).port);
+	await expect(client.call("cloud.sshInstall", { address: "me@box", port })).rejects.toThrow(/Docker isn't installed on me@127.0.0.1. Let Piopio install it/);
+
+	const status = await client.call<{ kind: string; machine: unknown; fingerprint: string }>("cloud.sshInstall", { address: "me@box", port, installDocker: true });
+	expect(status).toMatchObject({ kind: "server", fingerprint, machine: { provider: "ssh", name: "me@127.0.0.1", system: "linux" } });
+	const log = () => readFileSync(machine.log, "utf8");
+	expect(log()).toMatch(/apt-get install -y -q docker.io/);
+	expect(log()).toMatch(new RegExp(`docker run -d --name piopio --restart unless-stopped -p ${port}:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=127.0.0.1 -e PIOPIO_PAIRING_CODE=\\S+ ghcr.io/antonioaragues/piopio-server:latest`));
+	expect(await store.get("provider.openrouter.apiKey")).toBe("sk-or-test-not-a-real-key");
+
+	// Update: the image again, same volume, no code this time; then the key again.
+	writeFileSync(machine.log, "");
+	await client.call("cloud.update");
+	expect(log()).toMatch(/docker pull -q ghcr.io\/antonioaragues\/piopio-server:latest/);
+	expect(log()).toMatch(/docker run .* -v piopio:\/data -e PIOPIO_PUBLIC_HOST=127.0.0.1 ghcr/);
+	expect(log()).not.toMatch(/PAIRING_CODE/);
+
+	await client.call("cloud.remove");
+	expect(log()).toMatch(/docker rm -f piopio\ndocker volume rm piopio/);
+	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+
+	// One that never answers is removed again.
+	machine.env.ANSWERS = "no";
+	writeFileSync(machine.log, "");
+	await expect(client.call("cloud.sshInstall", { address: "me@box", port })).rejects.toThrow(/didn't answer at https:\/\/127.0.0.1:\d+ .* Piopio removed it again/);
+	expect(log()).toMatch(/docker volume rm piopio/);
+	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+}, 60_000);
+
+test("Over SSH on a Mac: this Piopio's bundle and Node as a launch agent, Update and Remove", async () => {
+	machine.env = { FAKE_OS: "Darwin", FAKE_ARCH: process.arch === "arm64" ? "arm64" : "x86_64", FAKE_SUDO: "no" };
+	const check = await client.call<{ ready: boolean; system: string; notes: string[] }>("cloud.sshCheck", { address: "me@mini" });
+	expect(check).toMatchObject({ ready: true, system: "mac", needsDocker: false });
+	expect(check.notes.join(" ")).toMatch(/runs natively on 127.0.0.1 as me, .* automatic login/);
+
+	const port = Number(new URL(url).port);
+	const status = await client.call("cloud.sshInstall", { address: "me@mini", port });
+	expect(status).toMatchObject({ kind: "server", fingerprint, machine: { provider: "ssh", name: "me@127.0.0.1", system: "mac" } });
+	const base = join(machine.home, "Library/Application Support/Piopio Server");
+	// The server's files, not the app's engine or the Worker; its data private.
+	expect(["server.js", "package.json", "node_modules/x.wasm", "node"].map((f) => existsSync(join(base, "app", f)))).toEqual([true, true, true, true]);
+	expect(["main.js", "cloud-worker"].map((f) => existsSync(join(base, "app", f)))).toEqual([false, false]);
+	const data = join(machine.home, ".piopio-server");
+	expect(statSync(data).mode & 0o777).toBe(0o700);
+	const plistFile = join(machine.home, "Library/LaunchAgents/app.piopio.server.plist");
+	const { execFileSync } = await import("node:child_process");
+	const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", plistFile], { encoding: "utf8" })) as { ProgramArguments: string[]; EnvironmentVariables: Record<string, string>; KeepAlive: boolean };
+	expect(plist.ProgramArguments).toEqual([join(base, "app/node"), join(base, "app/server.js"), "serve"]);
+	expect(plist.EnvironmentVariables).toMatchObject({ PIOPIO_HOME: data, PIOPIO_PORT: String(port), PIOPIO_PUBLIC_HOST: "127.0.0.1" });
+	expect(plist.KeepAlive).toBe(true);
+	expect(readFileSync(machine.log, "utf8")).toMatch(new RegExp(`launchctl bootstrap gui/1000 ${plistFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+
+	// Update: the bundle again, the data kept, no pairing code left in the launch agent.
+	writeFileSync(join(data, "kept"), "yes");
+	await client.call("cloud.update");
+	expect(readFileSync(join(data, "kept"), "utf8")).toBe("yes");
+	expect(readFileSync(plistFile, "utf8")).not.toMatch(/PAIRING_CODE/);
+	expect(readFileSync(machine.log, "utf8")).toMatch(/launchctl bootout gui\/1000\/app.piopio.server/);
+
+	await client.call("cloud.remove");
+	expect([existsSync(base), existsSync(data), existsSync(plistFile)]).toEqual([false, false, false]);
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 }, 60_000);
 

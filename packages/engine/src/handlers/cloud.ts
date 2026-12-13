@@ -38,6 +38,14 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			const p = params as Params<"cloud.rent">;
 			return (await engine.cloud.rent(p.apiToken, { serverType: p.serverType, location: p.location })) satisfies Result<"cloud.rent">;
 		},
+		"cloud.sshCheck": async (params, _call) => {
+			const p = params as Params<"cloud.sshCheck">;
+			return (await engine.cloud.sshCheck(p.address)) satisfies Result<"cloud.sshCheck">;
+		},
+		"cloud.sshInstall": async (params, _call) => {
+			const p = params as Params<"cloud.sshInstall">;
+			return (await engine.cloud.sshInstall(p.address, { ...(p.port !== undefined ? { port: p.port } : {}), ...(p.installDocker !== undefined ? { installDocker: p.installDocker } : {}) })) satisfies Result<"cloud.sshInstall">;
+		},
 		"cloud.remove": async (_params, _call) => {
 			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
 			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} on your server. Move ${up.length === 1 ? "it" : "them"} to this Mac first, then remove it.`);

@@ -877,7 +877,20 @@ final class EngineController {
         try? await refreshCatalog()
     }
 
-    /// Deletes the server Piopio rented (the bill stops) and forgets it.
+    /// Over SSH (docs/spec/33 §4 path B): signs in with the user's SSH keys and says what installing there would do.
+    func sshCheck(address: String) async throws -> CloudSshCheckResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("cloud.sshCheck", CloudSshCheckParams(address: address), as: CloudSshCheckResult.self)
+    }
+
+    /// Installs a Piopio Server over SSH and pairs with it (Docker only when the user said yes).
+    func sshInstall(address: String, port: Int?, installDocker: Bool) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        cloud = try await client.call("cloud.sshInstall", CloudSshInstallParams(address: address, port: port.map(Double.init), installDocker: installDocker), as: CloudStatus.self)
+        try? await refreshCatalog()
+    }
+
+    /// Deletes the server Piopio rented (the bill stops) or uninstalls the one it installed over SSH, and forgets it.
     func removeServer() async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         _ = try await client.call("cloud.remove", Empty(), as: Empty.self)

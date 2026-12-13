@@ -22,11 +22,19 @@ import { readJsonFile, writeFileAtomic } from "./atomic.js";
 import { pinnedFetch, pinnedWebSocket, presentedCertificate } from "./host/pinned.js";
 import { fingerprintOf } from "./host/tls.js";
 import { cloudInit, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
+import { bundleFiles, LINUX_REMOVE, linuxInstall, localServerBundle, MAC_REMOVE, macInstall, parseAddress, plan, probe, scriptError, SshError, SystemSsh, type ServerBundle, type SshRunner, type SshTarget } from "./host/ssh.js";
+import { spawn } from "node:child_process";
 import { ENGINE_VERSION } from "./version.js";
 
 /** A provider's refusal as the engine says it. */
 function rentError(error: unknown): never {
 	if (error instanceof RentError) throw new EngineError(error.kind === "auth" ? "AUTH" : error.kind === "not_found" ? "NOT_FOUND" : "ENGINE_UNAVAILABLE", error.message);
+	throw error;
+}
+
+/** An SSH refusal as the engine says it. */
+function sshError(error: unknown): never {
+	if (error instanceof SshError) throw new EngineError(error.kind === "invalid" ? "INVALID" : error.kind === "unreachable" ? "AUTH" : "ENGINE_UNAVAILABLE", error.message);
 	throw error;
 }
 
@@ -49,9 +57,20 @@ export type CloudConfig = {
 	accountId?: string;
 	kind?: "worker" | "server";
 	cert?: string;
-	/** A server Piopio rented (docs/spec/33 §4.1): what Remove deletes. The provider's token is in the Keychain. */
-	machine?: { provider: "hetzner"; serverId: number; name: string; location: string; serverType: string; monthlyEur?: number };
+	/** A server Piopio made: rented (what Remove deletes) or installed over SSH (what Update and Remove reach). */
+	machine?: RentedMachine | SshMachine;
 };
+
+/** A server Piopio rented (docs/spec/33 §4.1). The provider's token is in the Keychain. */
+export type RentedMachine = { provider: "hetzner"; serverId: number; name: string; location: string; serverType: string; monthlyEur?: number };
+/**
+ * A server Piopio installed over SSH (33 §4 path B): `address` as you typed it (an alias in your SSH config works),
+ * `host` what it resolved to (the server's address), `port` the server's own.
+ */
+export type SshMachine = { provider: "ssh"; address: string; user: string; host: string; system: "linux" | "mac"; port: number };
+
+/** The server's port on a machine you have: not 443, which a machine you already run often uses itself. */
+export const SSH_SERVER_PORT = 8443;
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 /** A server's own methods (`server.*`) go on a socket of their own, not an agent's. */
@@ -93,6 +112,21 @@ export function cloudOrigin(raw: string): string {
 	return url.origin;
 }
 
+/** The machine as typed, or the engine's INVALID with how to type it. */
+function targetOf(address: string): SshTarget {
+	try {
+		return parseAddress(address);
+	} catch (error) {
+		return sshError(error);
+	}
+}
+
+/** Where a server installed over SSH answers. */
+function serverUrl(m: SshMachine): string {
+	const host = m.host.includes(":") && !m.host.startsWith("[") ? `[${m.host}]` : m.host;
+	return `https://${host}:${m.port}`;
+}
+
 export class CloudLink {
 	private readonly sockets = new Map<string, AgentSocket>();
 	/** Open conversations to move to the new sockets after a (re)connect or a setup. */
@@ -113,6 +147,9 @@ export class CloudLink {
 			webSocket?: (url: string, token: string) => Socket;
 			/** Tests: Rent one against a fake provider (its API, the port the server answers on, shorter waits). */
 			rent?: { api?: string; port?: number; waitMs?: number; retryMs?: number };
+			/** Tests: SSH that runs the scripts here, and the bundle a Mac gets. */
+			ssh?: SshRunner;
+			serverBundle?: ServerBundle;
 			log?: (line: string) => void;
 		},
 	) {
@@ -177,7 +214,35 @@ export class CloudLink {
 	/** What Settings shows of which cloud this is. */
 	private describe(config: CloudConfig): Pick<CloudStatus, "kind" | "fingerprint" | "machine"> {
 		const m = config.machine;
-		return { kind: config.kind ?? "worker", ...(config.cert ? { fingerprint: fingerprintOf(config.cert) } : {}), ...(m ? { machine: { provider: m.provider, name: m.name, location: m.location, serverType: m.serverType, ...(m.monthlyEur !== undefined ? { monthlyEur: m.monthlyEur } : {}) } } : {}) };
+		const machine: CloudStatus["machine"] = !m
+			? undefined
+			: m.provider === "ssh"
+				? { provider: "ssh", name: `${m.user}@${m.host}`, system: m.system }
+				: { provider: m.provider, name: m.name, location: m.location, serverType: m.serverType, ...(m.monthlyEur !== undefined ? { monthlyEur: m.monthlyEur } : {}) };
+		return { kind: config.kind ?? "worker", ...(config.cert ? { fingerprint: fingerprintOf(config.cert) } : {}), ...(machine ? { machine } : {}) };
+	}
+
+	private saveMachine(machine: RentedMachine | SshMachine): CloudConfig {
+		const config = { ...this.config()!, machine };
+		writeFileAtomic(this.options.file, JSON.stringify(config, null, "\t"));
+		return config;
+	}
+
+	/**
+	 * A server just started with this Mac's code: pair as soon as it answers. Not answering yet is expected while it
+	 * boots or installs; a refused code or anything else isn't. Throws once `waitMs` has passed.
+	 */
+	private async pairWhenUp(url: string, code: string, waitMs: number): Promise<CloudStatus> {
+		const until = Date.now() + waitMs;
+		for (;;) {
+			try {
+				return await this.pair(url, code);
+			} catch (error) {
+				const waiting = error instanceof EngineError && error.code === "ENGINE_UNAVAILABLE";
+				if (!waiting || Date.now() > until) throw error;
+				await new Promise((r) => setTimeout(r, this.options.rent?.retryMs ?? 5_000));
+			}
+		}
 	}
 
 	private hetzner(token: string): HetznerApi {
@@ -207,23 +272,109 @@ export class CloudLink {
 		log?.(`Made ${rented.name} in ${rented.location} (${rented.ip}); it's installing itself.`);
 		await this.options.secrets.set(SECRET_HETZNER, token);
 		const url = `https://${rented.ip}${this.options.rent?.port ? `:${this.options.rent.port}` : ""}`;
-		const until = Date.now() + (this.options.rent?.waitMs ?? 8 * 60_000);
+		try {
+			const status = await this.pairWhenUp(url, code, this.options.rent?.waitMs ?? 8 * 60_000);
+			const config = this.saveMachine({ provider: "hetzner", serverId: rented.serverId, name: rented.name, location: rented.location, serverType: rented.serverType, ...(size.monthlyEur !== undefined ? { monthlyEur: size.monthlyEur } : {}) });
+			log?.("Paired.");
+			return { ...status, ...this.describe(config) };
+		} catch (error) {
+			await api.remove(rented.serverId).catch(() => undefined);
+			const code = error instanceof EngineError ? error.code : "INTERNAL";
+			throw new EngineError(code, `${rented.name} didn't come up (${(error as Error).message}), so Piopio deleted it: nothing is billed for it. Try again, or another place.`);
+		}
+	}
+
+	private get ssh(): SshRunner {
+		return this.options.ssh ?? new SystemSsh();
+	}
+
+	/**
+	 * Over SSH, step 1 (33 §4 path B): signs in with your SSH keys and looks at the machine. Says what installing will
+	 * do (Docker on Linux, natively on a Mac), whether Docker must be installed first (the app asks), or why it can't.
+	 */
+	async sshCheck(address: string): Promise<Result<"cloud.sshCheck">> {
+		const target = targetOf(address);
+		const resolved = await this.ssh.resolve(target).catch(sshError);
+		const found = await probe(this.ssh, target).catch(sshError);
+		const who = `${resolved.user}@${resolved.hostname}`;
+		const p = plan(found, who, this.options.serverBundle ?? localServerBundle());
+		const system = found.system === "other" ? undefined : found.system;
+		if (!p.ok) return { name: who, ...(system ? { system } : {}), arch: found.arch, ready: false, needsDocker: false, problem: p.problem, notes: [] };
+		return { name: who, ...(system ? { system } : {}), arch: found.arch, ready: true, needsDocker: p.needsDocker, notes: p.notes };
+	}
+
+	/**
+	 * Over SSH, step 2: installs the server with a code this Mac made, waits for it to answer on `port`, pairs, pins its
+	 * certificate and gives it the model key. One that doesn't answer is removed again (its port may be closed).
+	 */
+	async sshInstall(address: string, options: { port?: number; installDocker?: boolean } = {}, log?: (line: string) => void): Promise<CloudStatus> {
+		const target = targetOf(address);
+		const resolved = await this.ssh.resolve(target).catch(sshError);
+		const found = await probe(this.ssh, target).catch(sshError);
+		const who = `${resolved.user}@${resolved.hostname}`;
+		const bundle = this.options.serverBundle ?? localServerBundle();
+		const p = plan(found, who, bundle);
+		if (!p.ok) throw new EngineError("INVALID", p.problem);
+		if (p.needsDocker && !options.installDocker) throw new EngineError("INVALID", `Docker isn't installed on ${who}. Let Piopio install it, or install it yourself and try again.`);
+		const port = options.port ?? SSH_SERVER_PORT;
+		const code = newPairingCode();
+		const machine: SshMachine = { provider: "ssh", address: address.trim(), user: resolved.user, host: resolved.hostname, system: found.system as "linux" | "mac", port };
+		log?.(`Installing on ${who}…`);
+		await this.installOver(target, machine, bundle, { code, installDocker: Boolean(options.installDocker) }, p.ok && p.shipsNode);
+		const url = serverUrl(machine);
+		try {
+			const status = await this.pairWhenUp(url, code, this.options.rent?.waitMs ?? 3 * 60_000);
+			const config = this.saveMachine(machine);
+			log?.("Paired.");
+			return { ...status, ...this.describe(config) };
+		} catch (error) {
+			await this.ssh.run(target, machine.system === "mac" ? MAC_REMOVE : LINUX_REMOVE, undefined, 120_000).catch(() => undefined);
+			const why = error instanceof EngineError && error.code === "ENGINE_UNAVAILABLE" ? ` Is port ${port} open in its firewall, and can this Mac reach ${machine.host}?` : "";
+			throw new EngineError(error instanceof EngineError ? error.code : "INTERNAL", `The server on ${who} didn't answer at ${url} (${(error as Error).message}), so Piopio removed it again.${why}`);
+		}
+	}
+
+	/** The install script for the machine's system; a Mac gets this Piopio's bundle (and Node) on stdin. */
+	private async installOver(target: SshTarget, machine: SshMachine, bundle: ServerBundle | undefined, o: { code?: string; installDocker: boolean }, shipsNode: boolean): Promise<void> {
+		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
+		const host = machine.host.includes(":") && !machine.host.startsWith("[") ? `[${machine.host}]` : machine.host;
+		let script: string;
+		let stdin: import("node:stream").Readable | undefined;
+		let tar: import("node:child_process").ChildProcess | undefined;
+		try {
+			if (machine.system === "linux") script = linuxInstall({ image: SERVER_IMAGE, version, host, port: machine.port, installDocker: o.installDocker, ...(o.code ? { code: o.code } : {}) });
+			else {
+				script = macInstall({ host, port: machine.port, ...(o.code ? { code: o.code } : {}) });
+				if (!bundle) throw new EngineError("INVALID", "This copy of Piopio has no server bundle to install on a Mac (a release has one).");
+				const node = shipsNode && bundle.node ? ["-C", dirname(bundle.node), "node"] : [];
+				tar = spawn("tar", ["-czf", "-", "-C", bundle.dir, ...bundleFiles(bundle.dir), ...node], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, COPYFILE_DISABLE: "1" } });
+				stdin = tar.stdout!;
+			}
+		} catch (error) {
+			return sshError(error);
+		}
+		const r = await this.ssh.run(target, script, stdin, 15 * 60_000).catch(sshError);
+		tar?.kill();
+		if (r.code !== 0) sshError(scriptError(target, r, "Installing"));
+	}
+
+	/** Update over SSH: this Piopio's server again (the image of this version, or this bundle), same data and pairing. */
+	private async updateOver(machine: SshMachine, log?: (line: string) => void): Promise<void> {
+		const target = parseAddress(machine.address);
+		const bundle = this.options.serverBundle ?? localServerBundle();
+		const found = await probe(this.ssh, target).catch(sshError);
+		const p = plan(found, `${machine.user}@${machine.host}`, bundle);
+		if (!p.ok) throw new EngineError("INVALID", p.problem);
+		log?.(`Updating the server on ${machine.host}…`);
+		await this.installOver(target, machine, bundle, { installDocker: false }, p.shipsNode);
+		const until = Date.now() + (this.options.rent?.waitMs ?? 3 * 60_000);
 		for (;;) {
 			try {
-				const status = await this.pair(url, code);
-				const config = this.config()!;
-				const machine: CloudConfig["machine"] = { provider: "hetzner", serverId: rented.serverId, name: rented.name, location: rented.location, serverType: rented.serverType, ...(size.monthlyEur !== undefined ? { monthlyEur: size.monthlyEur } : {}) };
-				writeFileAtomic(this.options.file, JSON.stringify({ ...config, machine }, null, "\t"));
-				log?.("Paired.");
-				return { ...status, ...this.describe({ ...config, machine }) };
+				await this.check(serverUrl(machine), await this.token());
+				return;
 			} catch (error) {
-				// Still booting (no answer yet) is expected; a refused code or anything else isn't.
-				const waiting = error instanceof EngineError && error.code === "ENGINE_UNAVAILABLE";
-				if (!waiting || Date.now() > until) {
-					await api.remove(rented.serverId).catch(() => undefined);
-					throw new EngineError(waiting ? "ENGINE_UNAVAILABLE" : (error as EngineError).code ?? "INTERNAL", `${rented.name} didn't come up (${(error as Error).message}), so Piopio deleted it: nothing is billed for it. Try again, or another place.`);
-				}
-				await new Promise((r) => setTimeout(r, this.options.rent?.retryMs ?? 5_000));
+				if (Date.now() > until) throw error;
+				await new Promise((r) => setTimeout(r, this.options.rent?.retryMs ?? 2_000));
 			}
 		}
 	}
@@ -231,7 +382,14 @@ export class CloudLink {
 	/** Remove (33 §4.1 step 6): deletes the server Piopio rented, so its bill stops, then forgets it here. */
 	async removeServer(): Promise<void> {
 		const machine = this.config()?.machine;
-		if (!machine) throw new EngineError("INVALID", "Piopio didn't rent this server, so it can't delete it. Stop it where it runs, then Disconnect.");
+		if (!machine) throw new EngineError("INVALID", "Piopio didn't make this server, so it can't remove it. Stop it where it runs, then Disconnect.");
+		if (machine.provider === "ssh") {
+			const target = parseAddress(machine.address);
+			const r = await this.ssh.run(target, machine.system === "mac" ? MAC_REMOVE : LINUX_REMOVE, undefined, 120_000).catch(sshError);
+			if (r.code !== 0) sshError(scriptError(target, r, "Removing the server"));
+			await this.disconnect();
+			return;
+		}
 		const token = await this.options.secrets.get(SECRET_HETZNER, "Delete your server");
 		if (!token) throw new EngineError("AUTH", "Piopio can't read your Hetzner token from the Keychain. Delete the server in Hetzner's console, then Disconnect.");
 		await this.hetzner(token).remove(machine.serverId).catch(rentError);
@@ -309,8 +467,10 @@ export class CloudLink {
 	async update(log?: (line: string) => void): Promise<CloudStatus> {
 		const config = this.config();
 		if (!config) throw new EngineError("INVALID", "No cloud is connected.");
-		// A server: its model key again (its own update follows the image, docs/spec/33 §6.3).
+		// A server: installed over SSH, this Piopio's server again; then its model key again (a rented one's own update
+		// follows the image, docs/spec/33 §6.3).
 		if (config.kind === "server") {
+			if (config.machine?.provider === "ssh") await this.updateOver(config.machine, log);
 			await this.giveServerKeys();
 			log?.("Gave the server this Mac's model key.");
 			return this.status();

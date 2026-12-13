@@ -819,8 +819,19 @@ export const CloudStatus = named("CloudStatus", Type.Object({
 	kind: Type.Optional(literals("worker", "server")),
 	/** A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it. */
 	fingerprint: Type.Optional(Type.String()),
-	/** A server Piopio rented for you (docs/spec/33 §4.1): where, what size, what it costs a month. Remove deletes it. */
-	machine: Type.Optional(Type.Object({ provider: literals("hetzner"), name: Type.String(), location: Type.String(), serverType: Type.String(), monthlyEur: Type.Optional(Type.Number()) })),
+	/**
+	 * A server Piopio made: rented for you (docs/spec/33 §4.1: where, what size, what it costs a month; Remove deletes
+	 * it) or installed over SSH on a machine you have (§4 path B: `name` is user@host; Update installs this Piopio's
+	 * server again, Remove uninstalls it).
+	 */
+	machine: Type.Optional(Type.Object({
+		provider: literals("hetzner", "ssh"),
+		name: Type.String(),
+		location: Type.Optional(Type.String()),
+		serverType: Type.Optional(Type.String()),
+		monthlyEur: Type.Optional(Type.Number()),
+		system: Type.Optional(literals("linux", "mac")),
+	})),
 	/** The agents the Worker's registry lists. */
 	agents: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), avatar: Type.Optional(Type.String()), deployedAt: Type.String() })),
 }));
@@ -2786,7 +2797,21 @@ export const methods = {
 	 * deleted again, so nothing is billed for it.
 	 */
 	"cloud.rent": { params: Type.Object({ provider: literals("hetzner"), apiToken: Type.String(), serverType: Type.String(), location: Type.String() }), result: CloudStatus },
-	/** Deletes the server Piopio rented, so the bill stops, and forgets it. Refused while agents run there. */
+	/**
+	 * Over SSH, step 1 (docs/spec/33 §4 path B): signs in to `address` (user@host, or an alias in your SSH config) with
+	 * your SSH keys and says what installing would do (`notes`), whether Docker must be installed first (ask the user),
+	 * or why it can't (`problem`).
+	 */
+	"cloud.sshCheck": {
+		params: Type.Object({ address: Type.String() }),
+		result: Type.Object({ name: Type.String(), system: Type.Optional(literals("linux", "mac")), arch: Type.String(), ready: Type.Boolean(), needsDocker: Type.Boolean(), problem: Type.Optional(Type.String()), notes: Type.Array(Type.String()) }),
+	},
+	/**
+	 * Over SSH, step 2: installs a Piopio Server there (Docker's image on Linux, natively with a launch agent on a Mac)
+	 * with a code this Mac made, and pairs with it on `port` (default 8443). `installDocker` only after the user said yes.
+	 */
+	"cloud.sshInstall": { params: Type.Object({ address: Type.String(), port: Type.Optional(Type.Number()), installDocker: Type.Optional(Type.Boolean()) }), result: CloudStatus },
+	/** Deletes the server Piopio rented (the bill stops) or uninstalls the one it installed over SSH, and forgets it. Refused while agents run there. */
 	"cloud.remove": { params: Type.Object({}), result: Type.Object({}) },
 	/** Forgets the cloud on this Mac. Refused while agents run there (move them back first). */
 	"cloud.disconnect": { params: Type.Object({}), result: Type.Object({}) },
@@ -2870,6 +2895,8 @@ export const SLOW_METHODS = [
 	"cloud.connect",
 	"cloud.pair",
 	"cloud.rent",
+	"cloud.sshCheck",
+	"cloud.sshInstall",
 	"cloud.remove",
 	"cloud.setup",
 	"cloud.update",

@@ -388,16 +388,19 @@ private struct CloudCard: View {
                             Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                                 .help("Upload this version of Piopio's Worker and your current OpenRouter key. Agents up there stay as they are.")
                         } else if cloud?.kind == .server {
-                            // A server: Update gives it this Mac's current model key (its engine follows its image).
+                            // A server: Update gives it this Mac's current model key; one installed over SSH also gets
+                            // this Piopio's server again (a rented one's engine follows its image).
                             Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
-                                .help("Give your server this Mac's current OpenRouter key. Agents there stay as they are.")
+                                .help(cloud?.machine?.provider == .ssh
+                                    ? "Install this version of Piopio's server on \(cloud?.machine?.name ?? "it") and give it this Mac's current OpenRouter key. Agents there stay as they are."
+                                    : "Give your server this Mac's current OpenRouter key. Agents there stay as they are.")
                         } else {
                             Button("Set Up Again…") { connecting = true }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                                 .help("Connect with a Cloudflare token, so Piopio can update it and its model key. On the same account, agents up there stay.")
                         }
                         if let machine = cloud?.machine {
                             Button("Remove…") { removing = machine }.buttonStyle(PillStyle(compact: true)).disabled(busy)
-                                .help("Delete \(machine.name) at Hetzner, so its bill stops.")
+                                .help(machine.provider == .ssh ? "Stop the server on \(machine.name) and uninstall it, with its data." : "Delete \(machine.name) at Hetzner, so its bill stops.")
                         }
                         Button("Disconnect") { disconnect() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                     } else {
@@ -434,18 +437,25 @@ private struct CloudCard: View {
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
         }
         .task(id: engine.status) { await engine.loadCloud() }
+        // PIOPIO_DEMO_CLOUD_CONNECT (captures): the Connect sheet open, on the way it names (CloudConnectSheet.demo).
+        .onAppear { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_CLOUD_CONNECT"] != nil { connecting = true } }
         .sheet(isPresented: $connecting) { CloudConnectSheet(engine: engine) { connecting = false } }
-        .confirmationDialog(removing.map { "Delete \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button("Delete the Server", role: .destructive) { remove() }
+        .confirmationDialog(removing.map { $0.provider == .ssh ? "Remove the server from \($0.name)?" : "Delete \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button(removing?.provider == .ssh ? "Remove the Server" : "Delete the Server", role: .destructive) { remove() }
             Button("Cancel", role: .cancel) { removing = nil }
         } message: {
-            Text("Piopio deletes it at Hetzner, with everything on it, and its bill stops. This can't be undone. Move agents back to this Mac first.")
+            Text(removing?.provider == .ssh
+                ? "Piopio stops it there and deletes it with its data; the machine itself stays as it is. This can't be undone. Move agents back to this Mac first."
+                : "Piopio deletes it at Hetzner, with everything on it, and its bill stops. This can't be undone. Move agents back to this Mac first.")
         }
     }
 
     private func line(_ cloud: CloudStatus?) -> String {
         guard let cloud, cloud.connected, let url = cloud.url else { return "Agents that keep going with your Mac off, in your own Cloudflare account or on a machine you choose" }
         let host = URL(string: url)?.host ?? url
+        if let m = cloud.machine, m.provider == .ssh {
+            return [m.name, m.system == .mac ? "macOS" : "Linux, Docker", cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        }
         if let m = cloud.machine {
             return ["Hetzner", m.location, m.serverType, m.monthlyEur.map { String(format: "€%.2f a month", $0) }, cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
         }
@@ -496,8 +506,13 @@ private struct CloudConnectSheet: View {
     let engine: EngineController
     let done: () -> Void
     @State private var place: Place = .cloudflare
-    /// Your own server: rent one from the app (the default, 33 PS3), or one you started yourself.
-    @State private var rentOne = true
+    /// Your own server: rent one from the app (the default, 33 PS3), a machine you have (over SSH), or one you started.
+    enum Way: Hashable { case rent, ssh, started }
+    @State private var way: Way = .rent
+    @State private var sshAddress = ""
+    @State private var sshPort = "8443"
+    @State private var sshFound: CloudSshCheckResult?
+    @State private var installDocker = false
     @State private var hetznerToken = ""
     @State private var rentChoices: CloudRentOptionsResult?
     @State private var serverType: String?
@@ -527,12 +542,17 @@ private struct CloudConnectSheet: View {
                     point("externaldrive", "It runs on a machine you rent or have: a small VPS, a home server, a Mac mini. Their conversations and memory are kept there.")
                     point("key", "It uses your OpenRouter key, which Piopio gives it when it pairs.")
                 }
-                Picker("How", selection: $rentOne) {
-                    Text("Rent one").tag(true)
-                    Text("One I started").tag(false)
+                Picker("How", selection: $way) {
+                    Text("Rent one").tag(Way.rent)
+                    Text("A machine I have").tag(Way.ssh)
+                    Text("One I started").tag(Way.started)
                 }
-                .pickerStyle(.radioGroup).horizontalRadioGroupLayout().labelsHidden()
-                if rentOne { rent } else { ownServer }
+                .pickerStyle(.radioGroup).horizontalRadioGroupLayout().labelsHidden().onChange(of: way) { _, _ in error = nil }
+                switch way {
+                case .rent: rent
+                case .ssh: overSsh
+                case .started: ownServer
+                }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     point("checkmark.circle", "Agents you put there answer and run their automations with your Mac off.")
@@ -551,15 +571,31 @@ private struct CloudConnectSheet: View {
                 Spacer()
                 if busy {
                     ProgressView().controlSize(.small)
-                    if place == .server { Text(rentOne && rentChoices != nil ? "Renting and installing, a few minutes…" : "Pairing…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                    if place == .server { Text(busyLine).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                     else if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 }
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                Button(place == .server && rentOne ? (rentChoices == nil ? "See Sizes" : "Rent") : "Connect", action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
+                Button(actionTitle, action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
             }
         }
         .padding(20)
         .frame(width: 500)
+        .onAppear(perform: demo)
+    }
+
+    /// PIOPIO_DEMO_CLOUD_CONNECT=rent|ssh|ssh-mac|ssh-linux|started (captures): your own server, that way, with what a
+    /// check of a Mac, or of a Linux machine without Docker, found. It only picks what the sheet shows.
+    private func demo() {
+        guard DebugAutomation.enabled, let way = ProcessInfo.processInfo.environment["PIOPIO_DEMO_CLOUD_CONNECT"] else { return }
+        place = .server
+        self.way = way.hasPrefix("ssh") ? .ssh : way == "started" ? .started : .rent
+        if way == "ssh-mac" {
+            sshAddress = "me@mini.local"
+            sshFound = CloudSshCheckResult(name: "me@mini.local", system: .mac, arch: "arm64", ready: true, needsDocker: false, notes: ["It runs natively on mini.local as me, with that user's files and permissions.", "It starts when that user is signed in on the Mac: turn on automatic login there to keep it running after a restart."])
+        } else if way == "ssh-linux" {
+            sshAddress = "root@203.0.113.7"
+            sshFound = CloudSshCheckResult(name: "root@203.0.113.7", system: .linux, arch: "x86_64", ready: true, needsDocker: true, notes: ["It runs in Docker on root@203.0.113.7, with its data in the volume “piopio”."])
+        }
     }
 
     /// Step 1: make a token in Cloudflare (a template does it); step 2: paste it. Then pick the account if there are several.
@@ -633,6 +669,59 @@ private struct CloudConnectSheet: View {
         }
     }
 
+    private var actionTitle: String {
+        guard place == .server else { return "Connect" }
+        switch way {
+        case .rent: return rentChoices == nil ? "See Sizes" : "Rent"
+        case .ssh: return sshFound?.ready == true ? "Install" : "Check"
+        case .started: return "Connect"
+        }
+    }
+
+    private var busyLine: String {
+        switch way {
+        case .rent: return rentChoices != nil ? "Renting and installing, a few minutes…" : "Reading sizes…"
+        case .ssh: return sshFound?.ready == true ? "Installing, a minute or two…" : "Signing in with SSH…"
+        case .started: return "Pairing…"
+        }
+    }
+
+    /// A machine you have (docs/spec/33 §4 path B): its SSH address, then what Piopio found there and will do; Docker
+    /// is installed only when you tick it.
+    private var overSsh: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("1").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("A Linux machine or a Mac you reach with ssh and a key, as in Terminal: Piopio uses your SSH keys and never asks for a password. On Linux, root or passwordless sudo.")
+                        .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        TextField("user@host, or an alias from your SSH config", text: $sshAddress).textFieldStyle(.roundedBorder)
+                            .onChange(of: sshAddress) { _, _ in sshFound = nil; installDocker = false }
+                        TextField("Port", text: $sshPort).textFieldStyle(.roundedBorder).frame(width: 64)
+                            .help("The port Piopio answers on there. Open it in the machine's firewall.")
+                    }
+                }
+            }
+            if let found = sshFound {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(found.name) · \(found.system == .mac ? "macOS" : found.system == .linux ? "Linux" : "unknown system") · \(found.arch)").font(.system(size: 12.5, weight: .medium))
+                        if let problem = found.problem {
+                            Text(problem).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+                        }
+                        ForEach(found.notes, id: \.self) { note in point("info.circle", note) }
+                        if found.needsDocker {
+                            Toggle("Install Docker on \(found.name) first", isOn: $installDocker).toggleStyle(.checkbox).font(.system(size: 12.5))
+                        }
+                        Text("Port \(sshPort) must be open in its firewall for this Mac to reach it.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    }
+                }
+            }
+        }
+    }
+
     /// The one command that starts a server (docs/spec/33 §4, path C), then its address and the code it printed.
     private static let runCommand = "docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=<its address> piopio-server"
 
@@ -674,7 +763,12 @@ private struct CloudConnectSheet: View {
     }
 
     private var ready: Bool {
-        if place == .server && rentOne { return !hetznerToken.trimmingCharacters(in: .whitespaces).isEmpty && (rentChoices == nil || (serverType != nil && location != nil)) }
+        if place == .server && way == .rent { return !hetznerToken.trimmingCharacters(in: .whitespaces).isEmpty && (rentChoices == nil || (serverType != nil && location != nil)) }
+        if place == .server && way == .ssh {
+            guard !sshAddress.trimmingCharacters(in: .whitespaces).isEmpty, let port = Int(sshPort), (1...65535).contains(port) else { return false }
+            guard let found = sshFound else { return true }
+            return found.ready && (!found.needsDocker || installDocker)
+        }
         if place == .server { return !serverAddress.trimmingCharacters(in: .whitespaces).isEmpty && !pairingCode.trimmingCharacters(in: .whitespaces).isEmpty }
         if advanced { return !url.trimmingCharacters(in: .whitespaces).isEmpty && !ownerToken.trimmingCharacters(in: .whitespaces).isEmpty }
         return !apiToken.trimmingCharacters(in: .whitespaces).isEmpty && (accounts == nil || account != nil)
@@ -693,7 +787,14 @@ private struct CloudConnectSheet: View {
         Task {
             defer { busy = false }
             do {
-                if place == .server && rentOne {
+                if place == .server && way == .ssh {
+                    if let found = sshFound, found.ready {
+                        try await engine.sshInstall(address: sshAddress, port: Int(sshPort), installDocker: installDocker)
+                        done()
+                    } else {
+                        sshFound = try await engine.sshCheck(address: sshAddress)
+                    }
+                } else if place == .server && way == .rent {
                     if rentChoices != nil, let serverType, let location {
                         try await engine.rentServer(apiToken: hetznerToken, serverType: serverType, location: location)
                         done()

@@ -306,3 +306,39 @@ never go in it (the test checks the script for a key).
 and tools on 2026-12-13, not by a call. **The image isn't published** to `ghcr.io` yet, so Rent one can't work for
 real until a release publishes it (a public step: the user decides). DigitalOcean, backups (§6.4) and Let's Encrypt
 for the IP address wait.
+
+## 15. PS2 as built (2026-12-13): a machine you have, over SSH
+
+**What you do:** Settings › Cloud › Connect… › Your own server › **A machine I have**: `user@host` (or an alias from
+your SSH config) and the port Piopio answers on there (8443, since a machine you already run often uses 443).
+**Check** signs in and says what it found and what installing will do; on Linux without Docker a checkbox asks
+before installing it. **Install** pairs as Rent one does. The card then says "me@mini.local · macOS", **Update**
+installs this Piopio's server again (same data, same pairing, then the model key), and **Remove…** stops it and
+deletes it with its data; the machine itself stays.
+
+**How** (`host/ssh.ts`, `CloudLink.sshCheck`, `sshInstall`):
+- **SSH is the system's** `/usr/bin/ssh` with `BatchMode=yes` (your keys, config and agent; never a password) and
+  `StrictHostKeyChecking=accept-new` (a new host is remembered as `ssh` does after "yes"; a changed key is refused).
+  `ssh -G` resolves an alias to the host the server's address and certificate use. Every value put into a script
+  (address, image, port, code) is checked against a strict pattern first.
+- **Linux:** the same `docker run` as Rent one's first boot (`dockerRun`, one place for both), with Docker installed
+  first only when you ticked it (`apt-get install docker.io`, else Docker's `get.docker.com`). Root, passwordless
+  sudo, or a user in the `docker` group.
+- **macOS:** natively, not in Docker: the server bundle (without the app's engine, its command line or the Worker)
+  and the app's own Node (arm64; an Intel Mac uses its own Node 22+) go over the SSH connection as a tar stream to
+  `~/Library/Application Support/Piopio Server/app`, the data to `~/.piopio-server` (short enough for the engine's
+  socket path, which macOS caps at 103 bytes), and a launch agent `app.piopio.server` keeps it running, in the
+  user's GUI session when there is one, else the user's own launchd domain. It runs as that user (33 §6.2), which
+  Check says.
+- **One that doesn't answer** in three minutes is uninstalled again, with the port named as the likely cause.
+
+**Shows it works:** `packages/engine/test/server.test.ts` runs the real install scripts on this Mac against stubs for
+`docker`, `launchctl`, `sudo` and `uname`, and pairs with the test's real server (Linux with Docker installed on
+request, Update and Remove; a Mac's files, launch agent, Update keeping data, Remove), plus `SystemSsh` against a
+fake `ssh` for quoting. The Mac script was also run with the real bundle, and the server started from its launch
+agent's plist answered and paired with the Mac's code.
+
+**Not verified:** a real second Mac or Linux box over SSH (the user's block). The launch agent's user domain without
+a GUI login, and whether macOS's application firewall asks about Node's incoming connections there. Linux needs the
+image published (as Rent one).
+

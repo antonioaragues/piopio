@@ -17,6 +17,8 @@
 			"cloud.remove",
 			"cloud.rent",
 			"cloud.setup",
+			"cloud.sshCheck",
+			"cloud.sshInstall",
 			"cloud.update",
 			"endpoints.check",
 			"endpoints.detect",
@@ -54102,9 +54104,7 @@
 					"type": "object",
 					"required": [
 						"provider",
-						"name",
-						"location",
-						"serverType"
+						"name"
 					],
 					"properties": {
 						"provider": {
@@ -54112,6 +54112,10 @@
 								{
 									"type": "string",
 									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
 								}
 							]
 						},
@@ -54126,6 +54130,18 @@
 						},
 						"monthlyEur": {
 							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
 						}
 					}
 				},
@@ -54221,9 +54237,7 @@
 							"type": "object",
 							"required": [
 								"provider",
-								"name",
-								"location",
-								"serverType"
+								"name"
 							],
 							"properties": {
 								"provider": {
@@ -54231,6 +54245,10 @@
 										{
 											"type": "string",
 											"const": "hetzner"
+										},
+										{
+											"type": "string",
+											"const": "ssh"
 										}
 									]
 								},
@@ -54245,6 +54263,18 @@
 								},
 								"monthlyEur": {
 									"type": "number"
+								},
+								"system": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linux"
+										},
+										{
+											"type": "string",
+											"const": "mac"
+										}
+									]
 								}
 							}
 						},
@@ -54347,9 +54377,7 @@
 					"type": "object",
 					"required": [
 						"provider",
-						"name",
-						"location",
-						"serverType"
+						"name"
 					],
 					"properties": {
 						"provider": {
@@ -54357,6 +54385,10 @@
 								{
 									"type": "string",
 									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
 								}
 							]
 						},
@@ -54371,6 +54403,18 @@
 						},
 						"monthlyEur": {
 							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
 						}
 					}
 				},
@@ -54464,9 +54508,7 @@
 					"type": "object",
 					"required": [
 						"provider",
-						"name",
-						"location",
-						"serverType"
+						"name"
 					],
 					"properties": {
 						"provider": {
@@ -54474,6 +54516,10 @@
 								{
 									"type": "string",
 									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
 								}
 							]
 						},
@@ -54488,6 +54534,18 @@
 						},
 						"monthlyEur": {
 							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
 						}
 					}
 				},
@@ -54581,9 +54639,7 @@
 					"type": "object",
 					"required": [
 						"provider",
-						"name",
-						"location",
-						"serverType"
+						"name"
 					],
 					"properties": {
 						"provider": {
@@ -54591,6 +54647,10 @@
 								{
 									"type": "string",
 									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
 								}
 							]
 						},
@@ -54605,6 +54665,18 @@
 						},
 						"monthlyEur": {
 							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
 						}
 					}
 				},
@@ -54813,9 +54885,7 @@
 					"type": "object",
 					"required": [
 						"provider",
-						"name",
-						"location",
-						"serverType"
+						"name"
 					],
 					"properties": {
 						"provider": {
@@ -54823,6 +54893,10 @@
 								{
 									"type": "string",
 									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
 								}
 							]
 						},
@@ -54837,6 +54911,207 @@
 						},
 						"monthlyEur": {
 							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
+						}
+					}
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"deployedAt"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"avatar": {
+								"type": "string"
+							},
+							"deployedAt": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			},
+			"title": "CloudStatus"
+		},
+		"cloud.sshCheck.params": {
+			"type": "object",
+			"required": [
+				"address"
+			],
+			"properties": {
+				"address": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.sshCheck.result": {
+			"type": "object",
+			"required": [
+				"name",
+				"arch",
+				"ready",
+				"needsDocker",
+				"notes"
+			],
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"system": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "linux"
+						},
+						{
+							"type": "string",
+							"const": "mac"
+						}
+					]
+				},
+				"arch": {
+					"type": "string"
+				},
+				"ready": {
+					"type": "boolean"
+				},
+				"needsDocker": {
+					"type": "boolean"
+				},
+				"problem": {
+					"type": "string"
+				},
+				"notes": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"cloud.sshInstall.params": {
+			"type": "object",
+			"required": [
+				"address"
+			],
+			"properties": {
+				"address": {
+					"type": "string"
+				},
+				"port": {
+					"type": "number"
+				},
+				"installDocker": {
+					"type": "boolean"
+				}
+			}
+		},
+		"cloud.sshInstall.result": {
+			"type": "object",
+			"required": [
+				"connected",
+				"agents"
+			],
+			"properties": {
+				"connected": {
+					"type": "boolean"
+				},
+				"url": {
+					"type": "string"
+				},
+				"reachable": {
+					"type": "boolean"
+				},
+				"version": {
+					"type": "string"
+				},
+				"error": {
+					"type": "string"
+				},
+				"connectedAt": {
+					"type": "string"
+				},
+				"managed": {
+					"type": "boolean"
+				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
+				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
 						}
 					}
 				},

@@ -1670,6 +1670,44 @@ public struct CloudSetupResult: Codable, Sendable, Hashable {
     public init(status: CloudStatus? = nil, accounts: [Account]? = nil) { self.status = status; self.accounts = accounts }
 }
 
+/// The params of `cloud.sshCheck`.
+/// Over SSH, step 1 (docs/spec/33 §4 path B): signs in to `address` (user@host, or an alias in your SSH config) with
+/// your SSH keys and says what installing would do (`notes`), whether Docker must be installed first (ask the user),
+/// or why it can't (`problem`).
+public struct CloudSshCheckParams: Codable, Sendable, Hashable {
+    public var address: String
+    public init(address: String) { self.address = address }
+}
+
+/// The result of `cloud.sshCheck`.
+/// Over SSH, step 1 (docs/spec/33 §4 path B): signs in to `address` (user@host, or an alias in your SSH config) with
+/// your SSH keys and says what installing would do (`notes`), whether Docker must be installed first (ask the user),
+/// or why it can't (`problem`).
+public struct CloudSshCheckResult: Codable, Sendable, Hashable {
+    public enum System: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case linux, mac
+        public var description: String { rawValue }
+    }
+    public var name: String
+    public var system: System?
+    public var arch: String
+    public var ready: Bool
+    public var needsDocker: Bool
+    public var problem: String?
+    public var notes: [String]
+    public init(name: String, system: System? = nil, arch: String, ready: Bool, needsDocker: Bool, problem: String? = nil, notes: [String]) { self.name = name; self.system = system; self.arch = arch; self.ready = ready; self.needsDocker = needsDocker; self.problem = problem; self.notes = notes }
+}
+
+/// The params of `cloud.sshInstall`.
+/// Over SSH, step 2: installs a Piopio Server there (Docker's image on Linux, natively with a launch agent on a Mac)
+/// with a code this Mac made, and pairs with it on `port` (default 8443). `installDocker` only after the user said yes.
+public struct CloudSshInstallParams: Codable, Sendable, Hashable {
+    public var address: String
+    public var port: Double?
+    public var installDocker: Bool?
+    public init(address: String, port: Double? = nil, installDocker: Bool? = nil) { self.address = address; self.port = port; self.installDocker = installDocker }
+}
+
 /// Your cloud as the Mac sees it (docs/spec/30 K1).
 public struct CloudStatus: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -1678,15 +1716,20 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     }
     public struct Machine: Codable, Sendable, Hashable {
         public enum Provider: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case hetzner
+            case hetzner, ssh
+            public var description: String { rawValue }
+        }
+        public enum System: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case linux, mac
             public var description: String { rawValue }
         }
         public var provider: Provider
         public var name: String
-        public var location: String
-        public var serverType: String
+        public var location: String?
+        public var serverType: String?
         public var monthlyEur: Double?
-        public init(provider: Provider, name: String, location: String, serverType: String, monthlyEur: Double? = nil) { self.provider = provider; self.name = name; self.location = location; self.serverType = serverType; self.monthlyEur = monthlyEur }
+        public var system: System?
+        public init(provider: Provider, name: String, location: String? = nil, serverType: String? = nil, monthlyEur: Double? = nil, system: System? = nil) { self.provider = provider; self.name = name; self.location = location; self.serverType = serverType; self.monthlyEur = monthlyEur; self.system = system }
     }
     public struct Agent: Codable, Sendable, Hashable, Identifiable {
         public var id: String
@@ -1708,7 +1751,9 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     public var kind: Kind?
     /// A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it.
     public var fingerprint: String?
-    /// A server Piopio rented for you (docs/spec/33 §4.1): where, what size, what it costs a month. Remove deletes it.
+    /// A server Piopio made: rented for you (docs/spec/33 §4.1: where, what size, what it costs a month; Remove deletes
+    /// it) or installed over SSH on a machine you have (§4 path B: `name` is user@host; Update installs this Piopio's
+    /// server again, Remove uninstalls it).
     public var machine: Machine?
     /// The agents the Worker's registry lists.
     public var agents: [Agent]
@@ -6462,6 +6507,8 @@ public enum ProtocolTypes {
         "cloud.rent": CloudRentParams.self,
         "cloud.rentOptions": CloudRentOptionsParams.self,
         "cloud.setup": CloudSetupParams.self,
+        "cloud.sshCheck": CloudSshCheckParams.self,
+        "cloud.sshInstall": CloudSshInstallParams.self,
         "cloud.status": Empty.self,
         "cloud.update": Empty.self,
         "computer.get": Empty.self,
@@ -6709,6 +6756,8 @@ public enum ProtocolTypes {
         "cloud.rent": CloudStatus.self,
         "cloud.rentOptions": CloudRentOptionsResult.self,
         "cloud.setup": CloudSetupResult.self,
+        "cloud.sshCheck": CloudSshCheckResult.self,
+        "cloud.sshInstall": CloudStatus.self,
         "cloud.status": CloudStatus.self,
         "cloud.update": CloudStatus.self,
         "computer.get": ComputerSettings.self,
