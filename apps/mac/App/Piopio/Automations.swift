@@ -248,7 +248,7 @@ struct AutomationsPage: View {
             HStack(spacing: 8) {
                 runnerMenu
                 if let project {
-                    Text("Piopio can set it up in \(project.name)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    Text("Piopio can set it up in \(project.name)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 Spacer()
                 if let asking {
@@ -769,7 +769,7 @@ struct AutomationPage: View {
                 sentence(a)
                 Text(isDraft ? "Blue words are choices. Click the time to change when, and say below what it should do."
                              : "Blue words are choices. Click the time to change when; to change what it does, edit the prompt below or ask \(a.isPiopio ? "Piopio" : engine.runnerName(a.runsAs)).")
-                    .font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 if let url = a.url {
                     HStack(spacing: 8) {
                         Text("Its address").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -881,7 +881,7 @@ struct AutomationPage: View {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 4)
     }
 
@@ -891,7 +891,7 @@ struct AutomationPage: View {
                 leading()
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13)).foregroundStyle(disabled ? Color.dsFg3 : Color.dsFg)
-                    if let line, !line.isEmpty { Text(line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(2) }
+                    if let line, !line.isEmpty { Text(line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(2) }
                 }
             }
         }
@@ -932,7 +932,7 @@ struct AutomationPage: View {
                 row(project.map { "Start a conversation in \($0)" } ?? "Start a conversation", line: "With what it did, in the sidebar", picked: a.result == .conversation) { save(AutomationChange(result: .conversation)) }
                 row("Stay quiet unless it needs me", line: "Every run is still recorded", picked: a.result == .quiet) { save(AutomationChange(result: .quiet)) }
                 Text("Piopio has no channels. To get results on Telegram, have one of your agents run this.")
-                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 6)
             } else {
                 let telegram = runnerDef?.channels?["telegram"] != nil
@@ -1011,7 +1011,7 @@ struct AutomationPage: View {
                         }
                     }
                     Text(a.budgetPerRunUsd == nil ? "No budget per run: the runner's own limits apply." : "It stops and tells you before going over.")
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
             awayRow("It may use") {
@@ -1025,11 +1025,11 @@ struct AutomationPage: View {
                         // Parked when its agent moved up (docs/spec/30 K1): only time automations go to the cloud.
                         let name = engine.runnerName(a.runsAs)
                         Text("Nowhere while \(name) is in your cloud.").font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                        Text("It waits on this Mac, off, and comes back with \(name) when it moves to this Mac. What \(name) runs up there, it keeps as its own schedules.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        Text("It waits on this Mac, off, and comes back with \(name) when it moves to this Mac. What \(name) runs up there, it keeps as its own schedules.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text("This Mac, only while it's awake.").font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                        Text("If your Mac is asleep at run time, it runs as soon as it wakes.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        Text("If your Mac is asleep at run time, it runs as soon as it wakes.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                 }
             }
@@ -1081,15 +1081,15 @@ struct AutomationPage: View {
                     item = .agent(agent.ref.id)
                 }
                 .help("Open \(agent.title)'s Setup")
-            Text("Never more than \(agent.title) already has.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Text("Never more than \(agent.title) already has.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         } else if let p = a.project.flatMap({ p in engine.projects.first { $0.id == p } }) {
             (Text("What \(p.name) allows. ") + Text("Project settings ›").foregroundStyle(Color.accentColor))
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg)
                 .onTapGesture { NotificationCenter.default.post(name: .projectSettings, object: p.id) }
-            Text("Never more than the project's permissions.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Text("Never more than the project's permissions.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         } else {
             Text("What Piopio can do in a new conversation.").font(.system(size: 13)).foregroundStyle(Color.dsFg)
-            Text("It can't see your files without a project.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Text("It can't see your files without a project.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 
@@ -1123,7 +1123,7 @@ struct AutomationPage: View {
                         if let next = a.next {
                             Text("First run: \(Self.firstRun(next))").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
                         } else {
-                            Text(a.on == .time ? "Not scheduled" : "When its event happens").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                            Text(a.on == .time ? "Not scheduled" : "When its event happens").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
