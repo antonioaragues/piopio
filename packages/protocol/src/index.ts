@@ -824,7 +824,10 @@ export const OnServer = named("OnServer", literals("server"));
 export const CloudStatus = named("CloudStatus", Type.Object({
 	connected: Type.Boolean(),
 	url: Type.Optional(Type.String()),
-	/** It answered `/v1/health` just now (false: offline, or the token stopped working; see `error`). */
+	/**
+	 * It answered `/v1/health` just now (false: offline, or the token stopped working; see `error`). `error` with it
+	 * reachable says what it still needs to run agents (a server without this Mac's model key).
+	 */
 	reachable: Type.Optional(Type.Boolean()),
 	version: Type.Optional(Type.String()),
 	error: Type.Optional(Type.String()),
@@ -2851,6 +2854,14 @@ export const methods = {
 		params: Type.Object({ ref: ContainerRef, to: literals("cloud", "local") }),
 		result: Type.Object({ lines: Type.Array(Type.String()) }),
 	},
+	/**
+	 * What `agents.move` would change, before it moves, for its confirmation: a model the cloud can't reach and the one
+	 * it would use instead, the automations that would stay on this Mac, off; and on the way back, its model again.
+	 */
+	"agents.movePreview": {
+		params: Type.Object({ ref: ContainerRef, to: literals("cloud", "local") }),
+		result: Type.Object({ lines: Type.Array(Type.String()) }),
+	},
 	/** The cloud engine (docs/spec/30 K1): the Mac's engine sends an agent up as data, with no Worker redeploy. */
 	"agents.deploy": {
 		params: Type.Object({
@@ -2949,6 +2960,14 @@ export const methods = {
 	 * deleted again, so nothing is billed for it.
 	 */
 	"cloud.rent": { params: Type.Object({ provider: literals("hetzner"), apiToken: Type.String(), serverType: Type.String(), location: Type.String() }), result: CloudStatus },
+	/**
+	 * The one command that starts a server by hand (docs/spec/33 §4 path C), for the address the Mac will reach it at:
+	 * this Piopio's image and version, ready to paste, nothing to edit.
+	 */
+	"cloud.serverCommand": {
+		params: Type.Object({ address: Type.String() }),
+		result: Type.Object({ command: Type.String() }),
+	},
 	/**
 	 * Over SSH, step 1 (docs/spec/33 §4 path B): signs in to `address` (user@host, or an alias in your SSH config) with
 	 * your SSH keys and says what installing would do (`notes`), whether Docker must be installed first (ask the user),

@@ -67,7 +67,7 @@ the Mac can do while the Mac is off, or want it on their own machine.
 |---|---|---|---|---|---|
 | **A** | **Rent one from the app** | Settings › This Mac & cloud › Cloud › Server › **Rent one…**: pick a provider, paste its API token (an Open button goes to the token page), keep the suggested region and size, wait. The app creates the machine, which installs itself on first boot (cloud-init), gets a certificate (§5) and pairs. | An account with a VPS provider; a few euros a month (to check) | **Most:** the same shape as the Cloudflare connect the user already knows | **Optional, and last** (revised 2026-12-13, §11 PS5): each provider is its own API to keep working. Hetzner Cloud built (PS1); no more providers unless asked for |
 | **B** | **Use a machine you have, over SSH** | **Add a machine…**: its address and user. The app uses your SSH keys (`~/.ssh`, the agent), checks the system, asks before installing Docker if it's missing, starts the image as a service and pairs. On a Mac it installs the engine natively with a launch agent. | A Linux box or a Mac you reach by SSH with a key; root or passwordless sudo | High for people who have a server; needs SSH | **Second.** Covers VPSs anywhere, VMs on AWS, Google and Azure, a home server, a Mac mini |
-| **C** | **One command** | Copy the command the app shows (`docker run …` with the volume and ports), run it anywhere. The server prints a **pairing code and a QR code**; Connect a server › paste the address and the code. | Docker | Medium: one terminal step | **The base.** A and B use exactly this; it's also the path for NAS boxes (Synology, Unraid), PaaS and anything else |
+| **C** | **One command** | Type the server's address; copy the command the app makes for it (`cloud.serverCommand`: `docker run …` with this Piopio's image and version, the volume, the port and that address, nothing to edit), run it anywhere. The server prints a **pairing code and a QR code**; Connect a server › paste the address and the code. | Docker | Medium: one terminal step | **The base.** A and B use exactly this; it's also the path for NAS boxes (Synology, Unraid), PaaS and anything else |
 | D | One-click PaaS templates (Railway, Render, Fly, DigitalOcean App Platform) | A Deploy button in the README | An account on that platform | High, but each platform differs: volumes, always-on pricing, some sleep when idle (which breaks "always on"), no shell for Build's toolchains | **Later**, and only if asked for. Each template is one more thing to keep working |
 | E | Another Mac as the server | On a second Mac with Piopio: Settings › **Serve my other Macs** | A Mac that stays on | Very, for Mac owners | **Later**, as a setting over B's native install; reaching it from outside the home network needs §5's choices anyway |
 | F | Marketplace images (AWS AMI, Google Cloud image, Azure template) | Launch from the marketplace | A big-cloud account, IAM | Low | **No.** B and C on a VM cover those clouds (§7) |
@@ -296,8 +296,11 @@ Docker and runs `ghcr.io/antonioaragues/piopio-server:<version>` (`latest` for a
 overrides it) with `PIOPIO_PUBLIC_HOST` from Hetzner's metadata and a pairing code the Mac made
 (`PIOPIO_PAIRING_CODE`). The server takes that code once, only while nobody owns it, for fifteen minutes. The Mac
 waits for it to answer (eight minutes at most), pairs with the code, pins its certificate and gives it its model key,
-as with a server you started. **A machine that doesn't pair is deleted again**, so nothing is billed for it. The
-Hetzner token is kept in the Keychain (`CLOUD_HETZNER_TOKEN`) for Remove.
+as with a server you started. **A machine that doesn't pair is deleted again**, and the app says its bill stopped only
+when Hetzner confirmed the delete; one it couldn't delete is named, still billed, for Hetzner's console. The Hetzner
+token is kept in the Keychain (`CLOUD_HETZNER_TOKEN`) for Remove, before the machine is made, so a Keychain that refuses
+it stops before anything is billed. A server that paired but didn't get the model key (none on the Mac, or the call
+failed) says so with its status (`error`, while reachable) until Update gives it.
 
 **Hetzner keeps a machine's user data**, so the script holds only the one-time code; the owner token and model key
 never go in it (the test checks the script for a key).

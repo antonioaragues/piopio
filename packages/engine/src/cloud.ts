@@ -25,7 +25,7 @@ import { pinnedFetch, pinnedWebSocket, presentedCertificate, serverRequest } fro
 import { openStream, sealStream } from "./host/sealed.js";
 import { bundleVersion } from "./host/update.js";
 import { fingerprintOf } from "./host/tls.js";
-import { cloudInit, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
+import { cloudInit, dockerRun, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
 import { bundleFiles, LINUX_REMOVE, linuxInstall, localServerBundle, MAC_REMOVE, macInstall, parseAddress, plan, probe, scriptError, SshError, SystemSsh, type ServerBundle, type SshRunner, type SshTarget } from "./host/ssh.js";
 import { spawn } from "node:child_process";
 import { ENGINE_VERSION } from "./version.js";
@@ -65,6 +65,8 @@ export type CloudConfig = {
 	machine?: RentedMachine | SshMachine;
 	/** Private only (33 §5): reached at its tailnet address (`url`), and the public address it had (`publicUrl`). */
 	private?: { address: string; publicUrl: string };
+	/** A server that didn't get this Mac's model key, and why: its agents can't run until Update gives it again. */
+	modelKey?: string;
 };
 
 /** A server Piopio rented (docs/spec/33 §4.1). The provider's token is in the Keychain. */
@@ -277,9 +279,10 @@ export class CloudLink {
 		if (!size || !size.locations.includes(choice.location)) throw new EngineError("INVALID", `${choice.serverType} can't be rented in ${choice.location}.`);
 		const code = newPairingCode();
 		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
+		// Kept before anything is billed: Remove needs it later, and a Keychain that refuses it stops here, not after.
+		await this.options.secrets.set(SECRET_HETZNER, token);
 		const rented = await api.create(choice, cloudInit({ image: SERVER_IMAGE, version, code })).catch(rentError);
 		log?.(`Made ${rented.name} in ${rented.location} (${rented.ip}); it's installing itself.`);
-		await this.options.secrets.set(SECRET_HETZNER, token);
 		const url = `https://${rented.ip}${this.options.rent?.port ? `:${this.options.rent.port}` : ""}`;
 		try {
 			const status = await this.pairWhenUp(url, code, this.options.rent?.waitMs ?? 8 * 60_000);
@@ -287,10 +290,30 @@ export class CloudLink {
 			log?.("Paired.");
 			return { ...status, ...this.describe(config) };
 		} catch (error) {
-			await api.remove(rented.serverId).catch(() => undefined);
+			const why = (error as Error).message;
 			const code = error instanceof EngineError ? error.code : "INTERNAL";
-			throw new EngineError(code, `${rented.name} didn't come up (${(error as Error).message}), so Piopio deleted it: nothing is billed for it. Try again, or another place.`);
+			// Said only as far as Hetzner confirmed it: a delete it refused leaves a machine that is still billed.
+			const deleted = await api.remove(rented.serverId).then(
+				() => undefined,
+				(e: unknown) => (e as Error).message,
+			);
+			if (deleted === undefined) throw new EngineError(code, `${rented.name} didn't come up (${why}). Piopio deleted it and Hetzner confirmed it, so its bill has stopped. Try again, or another place.`);
+			throw new EngineError(code, `${rented.name} didn't come up (${why}), and Piopio couldn't delete it (${deleted}). It's still billed until it's deleted: delete ${rented.name} in Hetzner's console (console.hetzner.cloud).`);
 		}
+	}
+
+	/**
+	 * The one command that starts a server by hand (33 §4 path C), for the address this Mac will reach it at: this
+	 * Piopio's image and version, the address in its certificate, nothing left to edit. The same `docker run` as Rent
+	 * one's and SSH's.
+	 */
+	serverCommand(address: string): string {
+		const host = address.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+		if (!host) throw new EngineError("INVALID", "Type the server's address first, like 203.0.113.7 or piopio.example.com.");
+		if (!/^[A-Za-z0-9.:[\]-]+$/.test(host) || host.startsWith("-")) throw new EngineError("INVALID", "That isn't an address: type an IP address or a name, like 203.0.113.7 or piopio.example.com.");
+		if (/^[^:[\]]+:\d+$/.test(host)) throw new EngineError("INVALID", "Type its address without a port: the server answers on 443.");
+		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
+		return `docker ${dockerRun({ image: SERVER_IMAGE, version, host, publish: 443 })}`;
 	}
 
 	private get ssh(): SshRunner {
@@ -465,7 +488,8 @@ export class CloudLink {
 		this.close();
 		log?.("Restored. Your server is starting again…");
 		await this.serverBack(config, before);
-		await this.giveServerKeys();
+		const problem = await this.handServerKeys();
+		if (problem) log?.(problem);
 	}
 
 	/** Remove (33 §4.1 step 6): deletes the server Piopio rented, so its bill stops, then forgets it here. */
@@ -514,8 +538,8 @@ export class CloudLink {
 		if (res.status === 404) throw new EngineError("INVALID", `${url} isn't a Piopio Server (no pairing there).`);
 		if (!res.ok || !body.token) throw new EngineError(res.status === 401 ? "AUTH" : "ENGINE_UNAVAILABLE", body.error ?? `${url}/v1/pair answered ${res.status}.`);
 		const status = await this.connect(url, body.token, undefined, { ...(cert ? { cert } : {}) });
-		await this.giveServerKeys().catch((error: unknown) => this.options.log?.(`Cloud: couldn't give the server a model key: ${(error as Error).message}`));
-		return status;
+		const problem = await this.handServerKeys();
+		return { ...status, ...(problem ? { error: problem } : {}) };
 	}
 
 	/**
@@ -669,12 +693,28 @@ export class CloudLink {
 		return () => (stopSocket(), stopReset());
 	}
 
-	/** A server's agents use the Mac's model keys: given at pairing and on Update, so they never drift from the Mac's. */
-	private async giveServerKeys(): Promise<void> {
-		this.options.secrets.forget(SECRET_OPENROUTER);
-		const key = await this.options.secrets.get(SECRET_OPENROUTER, "Give your server a model");
-		if (!key) return;
-		await this.agent(SERVER_SOCKET).call("server.secrets", { secrets: [{ name: SECRET_OPENROUTER, value: key }] });
+	/**
+	 * A server's agents use the Mac's model keys: given at pairing, on Update and after a restore, so they never drift
+	 * from the Mac's. One it couldn't give is kept in the config and shown with the status until Update gives it, since
+	 * a server without a model looks connected but runs nothing. Returns that problem, or nothing when it's given.
+	 */
+	private async handServerKeys(): Promise<string | undefined> {
+		let problem: string | undefined;
+		try {
+			this.options.secrets.forget(SECRET_OPENROUTER);
+			const key = await this.options.secrets.get(SECRET_OPENROUTER, "Give your server a model");
+			if (key) await this.agent(SERVER_SOCKET).call("server.secrets", { secrets: [{ name: SECRET_OPENROUTER, value: key }] });
+			else problem = "Your server has no model yet: its agents use OpenRouter. Add your OpenRouter key in Settings › Models, then choose Update here.";
+		} catch (error) {
+			problem = `Your server didn't get this Mac's model key (${(error as Error).message}), so its agents can't run yet. Choose Update here to give it again.`;
+		}
+		const config = this.config();
+		if (config && config.modelKey !== problem) {
+			const { modelKey: _, ...rest } = config;
+			writeFileAtomic(this.options.file, JSON.stringify(problem ? { ...rest, modelKey: problem } : rest, null, "\t"));
+		}
+		if (problem) this.options.log?.(`Cloud: ${problem}`);
+		return problem;
 	}
 
 	/**
@@ -711,8 +751,7 @@ export class CloudLink {
 		// model key again.
 		if (config.kind === "server") {
 			await this.updateServer(config, log);
-			await this.giveServerKeys();
-			log?.("Gave the server this Mac's model key.");
+			log?.((await this.handServerKeys()) ?? "Gave the server this Mac's model key.");
 			return this.status();
 		}
 		const token = await this.options.secrets.get(SECRET_CLOUDFLARE, "Update your cloud");
@@ -778,7 +817,7 @@ export class CloudLink {
 		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config), ...(bridge ? { bridge } : {}) };
 		try {
 			const { version, agents } = await this.check(config.url, await this.token());
-			return { ...base, reachable: true, ...(version ? { version } : {}), agents };
+			return { ...base, reachable: true, ...(version ? { version } : {}), ...(config.modelKey ? { error: config.modelKey } : {}), agents };
 		} catch (error) {
 			return { ...base, reachable: false, error: (error as Error).message, agents: [] };
 		}

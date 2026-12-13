@@ -70,6 +70,9 @@ GitHub remote, and the line says which repo and branch it starts from. The chip 
   by webhook, the Mac by polling, never both).
   *(As built, §13: the agent page has no info panel (21 §9). **Keep it always on** is a pill in the agent's header,
   beside ⋯; once it's up there it reads **Always on**, and its menu has Move to This Mac.)*
+  *(2026-12-13: the question says what would change before anything moves (`agents.movePreview`): a model the cloud
+  can't reach (anything but OpenRouter) and the one it would use there, and the automations that stay here, off. The
+  Mac's model is kept with the agent (`cloud.model`) and comes back with it, unless another was chosen up there.)*
 
 ### 3.3 Agents start on the Mac; you put them in the cloud
 
@@ -80,6 +83,9 @@ use), and what you get (agents that answer and run with the Mac off). Then:
 - The creation card's "Runs on" row (13b) says `This Mac`, and offers `Cloud` when a cloud is connected.
 - An existing agent goes up with **Keep it always on** (grey 13a) in its info panel: "Move to cloud".
 - Without a connected cloud, `Keep it always on` explains what it is and links to Settings › This Mac & cloud › Cloud.
+  *(2026-12-13: the agent waits while you set up the cloud: once it's connected, Settings says "<agent> is waiting to go
+  always on" with Continue, which opens the agent's page with its question. With no agent up there yet, Settings offers
+  Choose an Agent.)*
 
 > **As built (§13, 2026-11-19):** there is no info panel (21 §9). Keep it always on is a pill in the agent's header,
 > beside ⋯.

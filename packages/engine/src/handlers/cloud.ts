@@ -48,6 +48,10 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			const p = params as Params<"cloud.rent">;
 			return (await engine.cloud.rent(p.apiToken, { serverType: p.serverType, location: p.location })) satisfies Result<"cloud.rent">;
 		},
+		"cloud.serverCommand": async (params, _call) => {
+			const p = params as Params<"cloud.serverCommand">;
+			return { command: engine.cloud.serverCommand(p.address) } satisfies Result<"cloud.serverCommand">;
+		},
 		"cloud.sshCheck": async (params, _call) => {
 			const p = params as Params<"cloud.sshCheck">;
 			return (await engine.cloud.sshCheck(p.address)) satisfies Result<"cloud.sshCheck">;

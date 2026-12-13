@@ -459,15 +459,26 @@ export class Agents {
 	}
 
 	/**
-	 * Everything an agent is, to send it elsewhere (your cloud, or from a server back to the Mac), read only: its
-	 * definition with its automations at a time as schedules, its one-off reminders, its memory from the built-in
-	 * provider, its Telegram bot's token. Automations that watch something here (a folder, your email, a URL) or are
-	 * off can't go: they're `parked`, kept to come back with it.
+	 * What moving it would change, before it moves (docs/spec/30 §3.2), so the confirmation says it: a model the cloud
+	 * can't reach and the one it would use instead, and the automations that would stay here, off. Nothing moves.
 	 */
-	async packAgent(id: string): Promise<AgentPack> {
-		const entry = this.host.entry({ kind: "agent", id });
-		const { definition, instructions } = this.agentDefinition(id);
-		const def = structuredClone(definition);
+	async movePreview(ref: ContainerRef, to: "cloud" | "local"): Promise<string[]> {
+		const entry = this.host.entry({ kind: "agent", id: ref.id });
+		if (to === "local") {
+			const mac = entry.cloud?.model?.mac;
+			return mac ? [`Its model goes back to ${modelOf(mac).modelId}, the one it used on this Mac.`] : [];
+		}
+		const { definition } = this.agentDefinition(ref.id);
+		const hello = await this.cloudLink().agent(ref.id).hello();
+		const { line } = cloudModel(definition.models.default, hello.capabilities.models, "would");
+		return [...(line ? [line] : []), ...this.sortAutomations(ref.id, entry.title).lines.filter((l) => !l.startsWith("Automations:"))];
+	}
+
+	/**
+	 * Its automations, sorted for going elsewhere: at a time, as schedules and one-off reminders, which go; the ones
+	 * that watch something here (a folder, your email, a URL) or are off, `parked`, which stay, said in `lines`.
+	 */
+	private sortAutomations(id: string, title: string): { schedules: NonNullable<AgentDefinition["schedules"]>; reminders: AgentPack["reminders"]; parked: Automation[]; lines: string[]; mine: Automation[] } {
 		const lines: string[] = [];
 		const mine = this.host.automations()?.list().filter((a) => a.runsAs === id) ?? [];
 		const schedules: NonNullable<AgentDefinition["schedules"]> = [];
@@ -478,11 +489,25 @@ export class Agents {
 			else if (a.on === "time" && a.enabled && a.at !== undefined) reminders.push({ id: a.id, prompt: a.prompt, at: a.at, ...(a.tz ? { tz: a.tz } : {}), ...(a.deliverTo ? { deliverTo: a.deliverTo } : {}), createdAt: a.createdAt, by: a.by === "you" ? "owner" : a.by });
 			else {
 				parked.push(a);
-				lines.push(a.on === "time" ? `“${a.name}” is off, so it stays on this Mac.` : `“${a.name}” watches ${a.on === "folder" ? "a folder" : a.on === "email" ? "your email" : "a URL"} on this Mac, so it stays here, off, until ${entry.title} comes back.`);
+				lines.push(a.on === "time" ? `“${a.name}” is off, so it stays on this Mac.` : `“${a.name}” watches ${a.on === "folder" ? "a folder" : a.on === "email" ? "your email" : "a URL"} on this Mac, so it stays here, off, until ${title} comes back.`);
 			}
 		}
-		def.schedules = schedules;
 		if (schedules.length || reminders.length) lines.push(`Automations: ${schedules.length + reminders.length} now run in the cloud.`);
+		return { schedules, reminders, parked, lines, mine };
+	}
+
+	/**
+	 * Everything an agent is, to send it elsewhere (your cloud, or from a server back to the Mac), read only: its
+	 * definition with its automations at a time as schedules, its one-off reminders, its memory from the built-in
+	 * provider, its Telegram bot's token. Automations that watch something here (a folder, your email, a URL) or are
+	 * off can't go: they're `parked`, kept to come back with it.
+	 */
+	async packAgent(id: string): Promise<AgentPack> {
+		const entry = this.host.entry({ kind: "agent", id });
+		const { definition, instructions } = this.agentDefinition(id);
+		const def = structuredClone(definition);
+		const { schedules, reminders, parked, lines, mine } = this.sortAutomations(id, entry.title);
+		def.schedules = schedules;
 
 		// Memory, from the built-in provider (the others aren't reachable from elsewhere yet).
 		const provider = def.memory?.provider ?? "builtin";
@@ -562,14 +587,9 @@ export class Agents {
 		// Its model: the cloud reaches API-key providers through OpenRouter; anything else needs this Mac.
 		const socket = cloud.agent(id);
 		const hello = await socket.hello();
-		const model = modelOf(def.models.default);
-		if (model.provider !== "openrouter") {
-			const fallback = hello.capabilities.models[0] ?? "openrouter/anthropic/claude-haiku-5.5";
-			const slash = fallback.indexOf("/");
-			const [provider, modelId] = [fallback.slice(0, slash), fallback.slice(slash + 1)];
-			def.models.default = provider === "openrouter" ? modelId : `${provider}:${modelId}`;
-			lines.push(`Its model (${model.modelId}) needs this Mac, so in the cloud it uses ${modelId}. Change it in its definition.`);
-		}
+		const chosen = cloudModel(def.models.default, hello.capabilities.models, "does");
+		def.models.default = chosen.model;
+		if (chosen.line) lines.push(chosen.line);
 
 		// Its automations at a time, memory and Telegram bot go with it; what watches something here stays, off.
 		const pack = await this.packAgent(id);
@@ -590,7 +610,9 @@ export class Agents {
 			await this.services.files.save(entry.agentFolder!, { definition: next, instructions }, "Moved to the cloud: a model it can use there");
 			this.definitions.set(id, { definition: next, instructions });
 		}
-		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}), ...(deployed.revision !== undefined ? { revision: deployed.revision } : {}) };
+		// The model it had here, to have again when it comes back (the folder says the one it uses up there).
+		const model = def.models.default !== definition.models.default ? { mac: definition.models.default, cloud: def.models.default } : undefined;
+		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}), ...(deployed.revision !== undefined ? { revision: deployed.revision } : {}), ...(model ? { model } : {}) };
 		this.setAgentInfo(entry, this.agentDefinition(id).definition);
 		this.host.save();
 		this.host.changed(entry);
@@ -622,6 +644,13 @@ export class Agents {
 
 		// The definition as the cloud had it; its schedules and reminders become automations here again, with the ones
 		// parked here while it was up there.
+		// Its own model again, unless someone chose another one for it while it was up there.
+		const model = entry.cloud?.model;
+		const arrived = exported.definition as AgentDefinition;
+		if (model && arrived.models?.default === model.cloud) {
+			arrived.models = { ...arrived.models, default: model.mac };
+			lines.push(`Its model is ${modelOf(model.mac).modelId} again, the one it used on this Mac.`);
+		}
 		const unpacked = await this.unpackAgent(id, exported, "Moved back from the cloud", entry.cloud?.parked ?? []);
 		lines.push(...unpacked.lines);
 		const next = unpacked.definition;
@@ -1027,4 +1056,19 @@ export class Agents {
 			contacts: def.contacts.map((c) => ({ id: c.id, name: c.name, role: c.role })),
 		};
 	}
+}
+
+/**
+ * The model an agent uses in your cloud (docs/spec/30 §3.2): its own when it goes through OpenRouter, which the cloud
+ * reaches with your key, or when the cloud offers it; anything else needs this Mac (a subscription, a model on it), so
+ * the cloud's first one, and a line that says so (`tense`: "would" before the move, "does" after it).
+ */
+export function cloudModel(current: string, offered: string[], tense: "would" | "does"): { model: string; line?: string } {
+	const model = modelOf(current);
+	if (model.provider === "openrouter" || offered.includes(`${model.provider}/${model.modelId}`)) return { model: current };
+	const fallback = offered[0] ?? "openrouter/anthropic/claude-haiku-5.5";
+	const slash = fallback.indexOf("/");
+	const [provider, modelId] = [fallback.slice(0, slash), fallback.slice(slash + 1)];
+	const uses = tense === "would" ? `would use ${modelId} there` : `uses ${modelId} there`;
+	return { model: provider === "openrouter" ? modelId : `${provider}:${modelId}`, line: `Its model (${model.modelId}) needs this Mac, so it ${uses}. It gets ${model.modelId} back when it returns to this Mac.` };
 }

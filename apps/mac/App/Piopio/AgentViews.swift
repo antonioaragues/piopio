@@ -130,6 +130,8 @@ struct AgentPage: View {
     @State private var alive = false
     /// Moving it to your cloud or back (docs/spec/30 §3.2): the question, the move under way, and what moved.
     @State private var confirmingMove = false
+    /// What the move would change, said in its question (docs/spec/30 §3.2).
+    @State private var movePreview: [String] = []
     @State private var moving = false
     @State private var moved: [String]?
     @State private var noCloud = false
@@ -207,9 +209,15 @@ struct AgentPage: View {
             Button(inCloud ? "Move to This Mac" : "Move to Cloud") { move() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(inCloud
+            Text(([inCloud
                 ? "It stops while your Mac sleeps or is off. Its memory and automations come back; its conversations in the cloud are saved as text in its folder."
-                : "It moves to your cloud and keeps going with your Mac off: its instructions, memory, automations at a time, and Telegram. Automations that watch a folder or your email stay on this Mac, off, until it comes back.")
+                : "It moves to your cloud and keeps going with your Mac off: its instructions, memory, automations at a time, and Telegram."] + movePreview).joined(separator: "\n\n"))
+        }
+        // Back from Settings with a cloud connected: the question it was going to ask (docs/spec/30 §3.2).
+        .task(id: engine.alwaysOnRequest) {
+            guard engine.alwaysOnRequest == summary.ref.id else { return }
+            engine.alwaysOnRequest = nil
+            if engine.cloudConnected, !inCloud { askToMove() }
         }
         .alert(inCloud ? "In your cloud" : "On this Mac", isPresented: Binding(get: { moved != nil }, set: { if !$0 { moved = nil } })) {
             Button("OK") { moved = nil }
@@ -218,10 +226,10 @@ struct AgentPage: View {
             Button("OK") { problem = nil }
         } message: { Text(problem ?? "") }
         .alert("Keep it always on", isPresented: $noCloud) {
-            Button("Open Settings") { openSettings(.cloud) }
+            Button("Set Up Your Cloud") { engine.alwaysOnWaiting = summary.ref.id; openSettings(.cloud) }
             Button("Not Now", role: .cancel) {}
         } message: {
-            Text("An agent in your cloud answers and runs its automations with your Mac off. Connect your cloud first, in Settings › Cloud.")
+            Text("An agent in your cloud answers and runs its automations with your Mac off. Set up your cloud first: once it's connected, Piopio continues with \(summary.title).")
         }
     }
 
@@ -246,6 +254,16 @@ struct AgentPage: View {
         if watching && tab == .chat { BrowserCenter.shared.openPanels.remove(summary.ref.id); return }
         BrowserCenter.shared.openPanels.insert(summary.ref.id)
         tab = .chat
+    }
+
+    /// The move's question, with what it would change: read first, so it's said before anything moves.
+    private func askToMove() {
+        moving = true
+        Task {
+            defer { moving = false }
+            do { movePreview = try await engine.movePreview(summary.ref, to: inCloud ? .local : .cloud) } catch { movePreview = [] }
+            confirmingMove = true
+        }
     }
 
     private func move() {
@@ -404,7 +422,7 @@ struct AgentPage: View {
     @ViewBuilder private var placeButton: some View {
         if inCloud {
             Menu {
-                Button("Move to This Mac…") { confirmingMove = true }
+                Button("Move to This Mac…") { askToMove() }
             } label: {
                 Label("Always on", systemImage: "cloud.fill").font(.system(size: 12.5, weight: .medium))
             }
@@ -412,7 +430,7 @@ struct AgentPage: View {
             .disabled(moving)
             .help("In your cloud: it answers and runs its automations with your Mac off")
         } else if summary.agent?.draft != true {
-            Button { if engine.cloudConnected { confirmingMove = true } else { noCloud = true } } label: {
+            Button { if engine.cloudConnected { askToMove() } else { noCloud = true } } label: {
                 Label("Keep it always on", systemImage: "cloud").font(.system(size: 12.5, weight: .medium))
             }
             .buttonStyle(PillStyle(compact: true)).disabled(moving)

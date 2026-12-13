@@ -23,7 +23,7 @@ let server: Engine;
 let serverHome: string;
 /** Whether a rented "machine" boots (takes the Mac's code). */
 let boots = true;
-let hetzner: { url: string; created: { body: Record<string, unknown> }[]; deleted: string[]; close(): void };
+let hetzner: { url: string; created: { body: Record<string, unknown> }[]; deleted: string[]; refuseDelete: boolean; close(): void };
 let door: FrontDoor;
 let state: ServerState;
 let store: FileSecretStore;
@@ -50,6 +50,7 @@ async function fakeHetzner(onCreate: (code: string) => void) {
 	const { createServer } = await import("node:http");
 	const created: { body: Record<string, unknown> }[] = [];
 	const deleted: string[] = [];
+	const api = { url: "", created, deleted, refuseDelete: false, close: () => http.close() };
 	const http = createServer((req, res) => {
 		let raw = "";
 		req.on("data", (c) => (raw += c));
@@ -67,13 +68,13 @@ async function fakeHetzner(onCreate: (code: string) => void) {
 				onCreate(/PIOPIO_PAIRING_CODE=(\S+)/.exec(String(body.user_data))![1]!);
 				return json(201, { server: { id: 42, public_net: { ipv4: { ip: "127.0.0.1" } } } });
 			}
-			if (path === "/servers/42" && req.method === "DELETE") return (deleted.push(path), json(200, { action: { id: 1 } }));
+			if (path === "/servers/42" && req.method === "DELETE") return api.refuseDelete ? json(503, { error: { message: "service unavailable" } }) : (deleted.push(path), json(200, { action: { id: 1 } }));
 			json(404, { error: { message: "not found" } });
 		});
 	});
 	await new Promise<void>((r) => http.listen(0, "127.0.0.1", () => r()));
-	const port = (http.address() as { port: number }).port;
-	return { url: `http://127.0.0.1:${port}`, created, deleted, close: () => http.close() };
+	api.url = `http://127.0.0.1:${(http.address() as { port: number }).port}`;
+	return api;
 }
 
 /** Stubs for the machine's own commands: uname and id say what the test wants, docker and launchctl just log. */
@@ -220,17 +221,26 @@ test("pair, move an agent up, talk to it, its memory and own changes, bring it b
 	const { code } = state.newCode();
 	const paired = await client.call<{ connected: boolean; kind: string; fingerprint: string; reachable: boolean }>("cloud.pair", { url, code: code.toLowerCase() });
 	expect(paired).toMatchObject({ connected: true, kind: "server", fingerprint, reachable: true });
+	expect(paired).not.toHaveProperty("error");
 	await expect(client.call("cloud.pair", { url, code })).rejects.toThrow(/wrong, used or expired/);
 	// The Mac gave the server its model key, and nothing else.
 	await until(() => store.names(), (n) => n.includes("provider.openrouter.apiKey"));
 	expect(await store.get("provider.openrouter.apiKey")).toBe("sk-or-test-not-a-real-key");
 
-	const { ref } = await client.call("agents.create", { name: "Helper", owner: "Ana", template: "personal-assistant", model: { provider: "faux", id: "faux-1" } });
+	const { ref } = await client.call("agents.create", { name: "Helper", owner: "Ana", template: "personal-assistant", model: { provider: "anthropic", id: "claude-sonnet-5-5" } });
 	await client.call("automations.add", { runsAs: ref.id, when: "0 8 * * 1-5", prompt: "Tell me what's ahead today" });
 	await mac.memory.builtin.retain(`${ref.id}/owner`, { content: "Ana lives in Bilbao", kind: "fact", createdBy: "agent" });
 
+	// Its model (the faux one, on this Mac only) can't go: the question says so before anything moves.
+	const macModel = mac.sessions.agents.agentDefinition(ref.id).definition.models.default;
+	const preview = await client.call<{ lines: string[] }>("agents.movePreview", { ref, to: "cloud" });
+	expect(preview.lines).toEqual([expect.stringMatching(/^Its model \(claude-sonnet-5-5\) needs this Mac, so it would use faux-1 there\. It gets claude-sonnet-5-5 back/)]);
+	expect(server.hosted.list()).toEqual([]);
+
 	const up = await client.call<{ lines: string[] }>("agents.move", { ref, to: "cloud" });
 	expect(up.lines[0]).toBe("Helper runs in your cloud now: it keeps going with your Mac off.");
+	expect(mac.sessions.agents.agentDefinition(ref.id).definition.models.default).not.toBe(macModel);
+	expect((await client.call<{ lines: string[] }>("agents.movePreview", { ref, to: "local" })).lines).toEqual(["Its model goes back to claude-sonnet-5-5, the one it used on this Mac."]);
 	expect(up.lines).toEqual(expect.arrayContaining(["Automations: 1 now run in the cloud.", "Memory: 1 record."]));
 	// On the server: hosted, with its automation and memory there; gone from the Mac.
 	expect(server.hosted.list()).toEqual([expect.objectContaining({ id: ref.id, name: "Helper" })]);
@@ -276,7 +286,8 @@ test("pair, move an agent up, talk to it, its memory and own changes, bring it b
 	// Back: memory and the automation come home; nothing of it stays on the server.
 	const down = await client.call<{ lines: string[] }>("agents.move", { ref, to: "local" });
 	expect(down.lines[0]).toBe("Helper runs on this Mac again: it stops while your Mac sleeps or is off.");
-	expect(down.lines).toEqual(expect.arrayContaining(["Automations: 1 run on this Mac again."]));
+	expect(down.lines).toEqual(expect.arrayContaining(["Automations: 1 run on this Mac again.", "Its model is claude-sonnet-5-5 again, the one it used on this Mac."]));
+	expect(mac.sessions.agents.agentDefinition(ref.id).definition.models.default).toBe(macModel);
 	expect((await mac.memory.builtin.recall([`${ref.id}/owner`], "train")).map((h) => h.text)).toContain("Ana takes the 8:10 train");
 	expect((await client.call<{ automations: { runsAs: string; cron?: string }[] }>("automations.list", {})).automations.filter((a) => a.runsAs === ref.id).map((a) => a.cron)).toEqual(["0 8 * * 1-5"]);
 	expect(server.hosted.list()).toEqual([]);
@@ -307,12 +318,35 @@ test("Rent one: sizes with prices, a machine that pairs with the Mac's own code,
 	expect(hetzner.deleted).toEqual(["/servers/42"]);
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 
-	// One that never takes the code is deleted again, so nothing is billed for it.
+	// One that never takes the code is deleted again, and said so only because Hetzner confirmed it.
 	boots = false;
-	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/didn't come up .* Piopio deleted it/);
+	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/didn't come up .* Piopio deleted it and Hetzner confirmed it/);
 	expect(hetzner.deleted).toEqual(["/servers/42", "/servers/42"]);
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+
+	// A delete Hetzner refuses isn't called done: the machine is named, still billed, for its console.
+	hetzner.refuseDelete = true;
+	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/couldn't delete it .* still billed .* delete piopio-hel1-\w+ in Hetzner's console/);
+	hetzner.refuseDelete = false;
+	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+
+	// Paired, but the Mac has no model key to give: it says so, and keeps saying so with its status.
+	boots = true;
+	delete client.secrets["provider.openrouter.apiKey"];
+	const keyless = await client.call<{ connected: boolean; error?: string }>("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" });
+	expect(keyless).toMatchObject({ connected: true, error: expect.stringMatching(/no model yet/) });
+	expect((await client.call<{ reachable: boolean; error?: string }>("cloud.status")).error).toMatch(/no model yet/);
+	client.secrets["provider.openrouter.apiKey"] = "sk-or-test-not-a-real-key";
+	await client.call("cloud.remove");
 }, 60_000);
+
+test("the command to start a server by hand: this Piopio's image, the address typed, nothing to edit", async () => {
+	const { command } = await client.call<{ command: string }>("cloud.serverCommand", { address: " https://piopio.example.com/ " });
+	expect(command).toBe("docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=piopio.example.com ghcr.io/antonioaragues/piopio-server:latest");
+	expect((await client.call<{ command: string }>("cloud.serverCommand", { address: "2001:db8::1" })).command).toContain("PIOPIO_PUBLIC_HOST=2001:db8::1 ");
+	for (const bad of ["", "host;rm -rf /", "$(id)", "-e X=1", "a b"]) await expect(client.call("cloud.serverCommand", { address: bad })).rejects.toThrow(/address/);
+	await expect(client.call("cloud.serverCommand", { address: "203.0.113.7:8443" })).rejects.toThrow(/without a port/);
+});
 
 test("the address typed for SSH: user@host, an alias or a port, and nothing a shell would read", async () => {
 	const { parseAddress } = await import("../src/host/ssh.js");

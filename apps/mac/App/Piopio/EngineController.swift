@@ -910,6 +910,20 @@ final class EngineController {
     private(set) var cloud: CloudStatus?
     var cloudConnected: Bool { cloud?.connected == true }
 
+    /// An agent whose Keep it always on found no cloud yet: it waits while Settings sets one up, and Settings offers to
+    /// continue with it once connected, so the setup ends where it began.
+    var alwaysOnWaiting: String?
+    /// Asked of an agent's page: open its Keep it always on question now (from Settings, with the cloud connected).
+    var alwaysOnRequest: String?
+
+    /// Continue an agent's Keep it always on from Settings: its page, in front, asks the question.
+    func continueAlwaysOn(_ id: String) {
+        alwaysOnWaiting = nil
+        alwaysOnRequest = id
+        WindowOpener.shared.showMain()
+        NotificationCenter.default.post(name: .selectItem, object: SidebarItem.agent(id).raw)
+    }
+
     @discardableResult
     func loadCloud() async -> CloudStatus? {
         guard let client else { return cloud }
@@ -940,6 +954,12 @@ final class EngineController {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         cloud = try await client.call("cloud.rent", CloudRentParams(provider: .hetzner, apiToken: apiToken, serverType: serverType, location: location), as: CloudStatus.self)
         try? await refreshCatalog()
+    }
+
+    /// The command that starts a server by hand at `address` (docs/spec/33 §4 path C), ready to paste.
+    func serverCommand(address: String) async throws -> String {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("cloud.serverCommand", CloudServerCommandParams(address: address), as: CloudServerCommandResult.self).command
     }
 
     /// Over SSH (docs/spec/33 §4 path B): signs in with the user's SSH keys and says what installing there would do.
@@ -1053,6 +1073,12 @@ final class EngineController {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         _ = try await client.call("cloud.disconnect", Empty(), as: Empty.self)
         cloud = CloudStatus(connected: false, agents: [])
+    }
+
+    /// What moving an agent would change (a model the cloud can't reach, automations that stay here), for its question.
+    func movePreview(_ ref: ContainerRef, to place: AgentMoveParams.To) async throws -> [String] {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("agents.movePreview", AgentMoveParams(ref: ContainerRef(kind: .agent, id: ref.id), to: place), as: AgentMoveResult.self).lines
     }
 
     /// Moves an agent to the cloud or back ("cloud" / "local"); what moved, in lines.

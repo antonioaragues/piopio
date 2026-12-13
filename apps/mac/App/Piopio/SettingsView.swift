@@ -411,8 +411,27 @@ private struct CloudCard: View {
                 if let cloud, cloud.connected {
                     RowDivider(inset: 14)
                     VStack(alignment: .leading, spacing: 6) {
+                        // The agent that sent you here, waiting (docs/spec/30 §3.2): one click continues with it.
+                        if let id = engine.alwaysOnWaiting, let agent = engine.agents.first(where: { $0.ref.id == id && $0.agent?.location != .cloud }) {
+                            HStack(spacing: 8) {
+                                Text("\(agent.title) is waiting to go always on.").font(.system(size: 13))
+                                Spacer()
+                                Button("Continue") { engine.continueAlwaysOn(id) }.buttonStyle(PillStyle(kind: .primary, compact: true))
+                            }
+                        }
                         if cloud.agents.isEmpty {
-                            Text("No agents there yet. Open an agent's info panel and choose Keep it always on.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                            let here = engine.agents.filter { $0.agent?.location != .cloud && $0.agent?.draft != true && $0.ref.id != engine.alwaysOnWaiting }
+                            HStack(spacing: 8) {
+                                Text("No agents there yet.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                                Spacer()
+                                if !here.isEmpty {
+                                    Menu("Choose an Agent") {
+                                        ForEach(here, id: \.ref.id) { agent in Button(agent.title) { engine.continueAlwaysOn(agent.ref.id) } }
+                                    }
+                                    .menuStyle(.button).buttonStyle(PillStyle(compact: true)).fixedSize()
+                                    .help("Keep one of your agents always on: its page asks first, and says what would change")
+                                }
+                            }
                         } else {
                             ForEach(cloud.agents) { agent in
                                 HStack(spacing: 8) {
@@ -805,6 +824,8 @@ private struct CloudConnectSheet: View {
     @State private var serverType: String?
     @State private var location: String?
     @State private var serverAddress = ""
+    /// The command for `serverAddress`, made by the engine (the image this Piopio pairs with), or why it can't be.
+    @State private var serverCommand: Result<String, EngineError>?
     @State private var pairingCode = ""
     @State private var apiToken = ""
     @State private var accounts: [CloudSetupResult.Account]?
@@ -1009,31 +1030,52 @@ private struct CloudConnectSheet: View {
         }
     }
 
-    /// The one command that starts a server (docs/spec/33 §4, path C), then its address and the code it printed.
-    private static let runCommand = "docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=<its address> piopio-server"
-
+    /// Starting a server by hand (docs/spec/33 §4, path C): its address first, so the command is the one to paste as it
+    /// is (this Piopio's image and version, the address in its certificate), then the code it printed.
     private var ownServer: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("1").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("On the server, start Piopio with this command. It prints a pairing code (`docker logs piopio`).").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        Text(Self.runCommand).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).lineLimit(3)
-                            .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        Button("Copy") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(Self.runCommand, forType: .string)
-                        }
-                        .buttonStyle(PillStyle(compact: true))
-                    }
+                    Text("The address this Mac will reach the server at.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    TextField("Address, like 203.0.113.7 or piopio.example.com", text: $serverAddress).textFieldStyle(.roundedBorder)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Its address and the code. The code works once, for 15 minutes; `piopio-server pair` makes a new one.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
-                    TextField("Address, like 203.0.113.7 or piopio.example.com", text: $serverAddress).textFieldStyle(.roundedBorder)
+                    Text("On the server, run this command. It prints a pairing code (`docker logs piopio`).").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    switch serverCommand {
+                    case .success(let command):
+                        HStack(spacing: 6) {
+                            Text(command).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).lineLimit(4)
+                                .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            Button("Copy") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(command, forType: .string)
+                            }
+                            .buttonStyle(PillStyle(compact: true))
+                        }
+                    case .failure(let error):
+                        Text(error.message).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+                    case nil:
+                        Text("Type its address first.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    }
+                }
+            }
+            .task(id: serverAddress) {
+                let address = serverAddress.trimmingCharacters(in: .whitespaces)
+                guard !address.isEmpty else { serverCommand = nil; return }
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                do { serverCommand = .success(try await engine.serverCommand(address: address)) } catch {
+                    serverCommand = .failure((error as? EngineError) ?? EngineError(code: "INTERNAL", message: error.localizedDescription))
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("3").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("The code it printed. It works once, for 15 minutes; `docker exec piopio piopio-server pair` makes a new one.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
                     TextField("Pairing code, like K7QF-2MXP", text: $pairingCode).textFieldStyle(.roundedBorder)
                 }
             }

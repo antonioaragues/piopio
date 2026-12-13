@@ -56511,6 +56511,74 @@
 				}
 			}
 		},
+		"agents.movePreview.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"to"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"to": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "cloud"
+						},
+						{
+							"type": "string",
+							"const": "local"
+						}
+					]
+				}
+			}
+		},
+		"agents.movePreview.result": {
+			"type": "object",
+			"required": [
+				"lines"
+			],
+			"properties": {
+				"lines": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
 		"agents.deploy.params": {
 			"type": "object",
 			"required": [
@@ -58541,6 +58609,28 @@
 				}
 			},
 			"title": "CloudStatus"
+		},
+		"cloud.serverCommand.params": {
+			"type": "object",
+			"required": [
+				"address"
+			],
+			"properties": {
+				"address": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.serverCommand.result": {
+			"type": "object",
+			"required": [
+				"command"
+			],
+			"properties": {
+				"command": {
+					"type": "string"
+				}
+			}
 		},
 		"cloud.sshCheck.params": {
 			"type": "object",

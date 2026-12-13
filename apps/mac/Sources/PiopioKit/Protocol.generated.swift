@@ -250,9 +250,7 @@ public struct AgentMemoryResult: Codable, Sendable, Hashable {
     public init(provider: String, partitions: [Partition]) { self.provider = provider; self.partitions = partitions }
 }
 
-/// The params of `agents.move`.
-/// Where an agent runs (docs/spec/30 §3.2, K1): up to your cloud, or back to this Mac. Its definition, instructions,
-/// memory, time automations and reminders move; `lines` says what moved and what couldn't (events need the Mac).
+/// The params of `agents.move` and `agents.movePreview`.
 public struct AgentMoveParams: Codable, Sendable, Hashable {
     public enum To: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case cloud, local
@@ -263,9 +261,7 @@ public struct AgentMoveParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, to: To) { self.ref = ref; self.to = to }
 }
 
-/// The result of `agents.move`.
-/// Where an agent runs (docs/spec/30 §3.2, K1): up to your cloud, or back to this Mac. Its definition, instructions,
-/// memory, time automations and reminders move; `lines` says what moved and what couldn't (events need the Mac).
+/// The result of `agents.move` and `agents.movePreview`.
 public struct AgentMoveResult: Codable, Sendable, Hashable {
     public var lines: [String]
     public init(lines: [String]) { self.lines = lines }
@@ -1759,6 +1755,22 @@ public struct CloudRestoreParams: Codable, Sendable, Hashable {
     public init(path: String, password: String) { self.path = path; self.password = password }
 }
 
+/// The params of `cloud.serverCommand`.
+/// The one command that starts a server by hand (docs/spec/33 §4 path C), for the address the Mac will reach it at:
+/// this Piopio's image and version, ready to paste, nothing to edit.
+public struct CloudServerCommandParams: Codable, Sendable, Hashable {
+    public var address: String
+    public init(address: String) { self.address = address }
+}
+
+/// The result of `cloud.serverCommand`.
+/// The one command that starts a server by hand (docs/spec/33 §4 path C), for the address the Mac will reach it at:
+/// this Piopio's image and version, ready to paste, nothing to edit.
+public struct CloudServerCommandResult: Codable, Sendable, Hashable {
+    public var command: String
+    public init(command: String) { self.command = command }
+}
+
 /// The params of `cloud.setup`.
 /// Connect with a Cloudflare API token: Piopio deploys its Worker to your account, makes the owner token itself and
 /// gives it your OpenRouter key. With several accounts and no `accountId`, it returns `accounts` to pick from.
@@ -1860,7 +1872,8 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     }
     public var connected: Bool
     public var url: String?
-    /// It answered `/v1/health` just now (false: offline, or the token stopped working; see `error`).
+    /// It answered `/v1/health` just now (false: offline, or the token stopped working; see `error`). `error` with it
+    /// reachable says what it still needs to run agents (a server without this Mac's model key).
     public var reachable: Bool?
     public var version: String?
     public var error: String?
@@ -6908,6 +6921,7 @@ public enum ProtocolTypes {
         "agents.get": RefParams.self,
         "agents.memory": RefParams.self,
         "agents.move": AgentMoveParams.self,
+        "agents.movePreview": AgentMoveParams.self,
         "agents.pause": AgentPauseParams.self,
         "agents.retire": AgentsRetireParams.self,
         "agents.runNow": AgentRunNowParams.self,
@@ -6955,6 +6969,7 @@ public enum ProtocolTypes {
         "cloud.rent": CloudRentParams.self,
         "cloud.rentOptions": CloudRentOptionsParams.self,
         "cloud.restore": CloudRestoreParams.self,
+        "cloud.serverCommand": CloudServerCommandParams.self,
         "cloud.setup": CloudSetupParams.self,
         "cloud.sshCheck": CloudSshCheckParams.self,
         "cloud.sshInstall": CloudSshInstallParams.self,
@@ -7179,6 +7194,7 @@ public enum ProtocolTypes {
         "agents.get": AgentGetResult.self,
         "agents.memory": AgentMemoryResult.self,
         "agents.move": AgentMoveResult.self,
+        "agents.movePreview": AgentMoveResult.self,
         "agents.pause": Empty.self,
         "agents.retire": Empty.self,
         "agents.runNow": AgentRunNowResult.self,
@@ -7226,6 +7242,7 @@ public enum ProtocolTypes {
         "cloud.rent": CloudStatus.self,
         "cloud.rentOptions": CloudRentOptionsResult.self,
         "cloud.restore": CloudStatus.self,
+        "cloud.serverCommand": CloudServerCommandResult.self,
         "cloud.setup": CloudSetupResult.self,
         "cloud.sshCheck": CloudSshCheckResult.self,
         "cloud.sshInstall": CloudStatus.self,
