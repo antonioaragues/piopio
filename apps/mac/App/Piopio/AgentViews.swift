@@ -412,7 +412,8 @@ struct AgentPage: View {
     private var identityLine: String {
         if summary.agent?.draft == true { return AgentQuickReplies.question(engine.thread(summary.ref).document.items) ?? "Learning its job" }
         let model = engine.model(modelRef(summary.agent?.model)).map(ModelChip.short) ?? summary.agent?.model
-        return [summary.agent?.description ?? def?.description, model, inCloud ? "Cloud" : nil].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+        // Where it runs, for both (ux-ui audit 2026-12-12, check 4): only a cloud one said so, and a Mac one said nothing.
+        return [summary.agent?.description ?? def?.description, model, inCloud ? "Cloud" : "This Mac"].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 
     private func tabButton(_ t: Tab) -> some View {
