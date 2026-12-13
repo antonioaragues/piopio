@@ -568,10 +568,17 @@ export class BuildRuntime implements Runtime {
 		return item;
 	}
 
-	/** Files that differ from the session's first checkpoint, or from the latest one. */
-	async changes(since: "session" | "turn"): Promise<{ base?: string; files: FileChange[] }> {
+	/**
+	 * Files that differ from the session's first checkpoint, or from the latest one. Since the session, `before` names
+	 * those you had already changed and not committed when it began (the commit sheet leaves them for you to check).
+	 */
+	async changes(since: "session" | "turn"): Promise<{ base?: string; files: FileChange[]; before?: string[] }> {
 		const base = this.base(since);
-		return base ? { base, files: await this.checkpoints.changes(this.cwd, base) } : { files: [] };
+		if (!base) return { files: [] };
+		const files = await this.checkpoints.changes(this.cwd, base);
+		if (since !== "session") return { base, files };
+		const before = await this.checkpoints.uncommittedAt(this.cwd, base, files.map((f) => f.path)).catch(() => []);
+		return { base, files, ...(before.length ? { before } : {}) };
 	}
 
 	async diff(path: string, since: "session" | "turn"): Promise<string> {

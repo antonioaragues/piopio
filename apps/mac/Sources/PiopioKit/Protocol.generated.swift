@@ -1519,7 +1519,9 @@ public struct ChangesParams: Codable, Sendable, Hashable {
 public struct ChangesResult: Codable, Sendable, Hashable {
     public var base: String?
     public var files: [FileChange]
-    public init(base: String? = nil, files: [FileChange]) { self.base = base; self.files = files }
+    /// Since "session", in a git repository: paths in `files` you had already changed and not committed when the session began.
+    public var before: [String]?
+    public init(base: String? = nil, files: [FileChange], before: [String]? = nil) { self.base = base; self.files = files; self.before = before }
 }
 
 /// Compared with the session's first checkpoint, or its latest one (the last turn).
@@ -2124,8 +2126,7 @@ public struct DiffParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, path: String, since: ChangesSince) { self.ref = ref; self.path = path; self.since = since }
 }
 
-/// The result of `sessions.diff`.
-/// Build: unified diff of one file since a checkpoint.
+/// The result of `sessions.diff` and `git.diff`.
 public struct DiffResult: Codable, Sendable, Hashable {
     public var patch: String
     public init(patch: String) { self.patch = patch }
@@ -2525,6 +2526,14 @@ public struct GitCommitParams: Codable, Sendable, Hashable {
 public struct GitCommitResult: Codable, Sendable, Hashable {
     public var commit: String
     public init(commit: String) { self.commit = commit }
+}
+
+/// The params of `git.diff`.
+/// One file's uncommitted change against the last commit, staged or not; a new file shows as all added lines.
+public struct GitDiffParams: Codable, Sendable, Hashable {
+    public var cwd: String
+    public var path: String
+    public init(cwd: String, path: String) { self.cwd = cwd; self.path = path }
 }
 
 public struct GitFile: Codable, Sendable, Hashable {
@@ -6531,6 +6540,7 @@ public enum ProtocolTypes {
         "git.branches": CwdParams.self,
         "git.checkout": GitCheckoutParams.self,
         "git.commit": GitCommitParams.self,
+        "git.diff": GitDiffParams.self,
         "git.log": GitLogParams.self,
         "git.message": GitMessageParams.self,
         "git.status": CwdParams.self,
@@ -6780,6 +6790,7 @@ public enum ProtocolTypes {
         "git.branches": GitBranchesResult.self,
         "git.checkout": Empty.self,
         "git.commit": GitCommitResult.self,
+        "git.diff": DiffResult.self,
         "git.log": GitLogResult.self,
         "git.message": GitMessageResult.self,
         "git.status": GitStatus.self,

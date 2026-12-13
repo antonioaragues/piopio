@@ -39561,6 +39561,12 @@
 						},
 						"title": "FileChange"
 					}
+				},
+				"before": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
 				}
 			}
 		},
@@ -40066,6 +40072,32 @@
 			],
 			"properties": {
 				"commit": {
+					"type": "string"
+				}
+			}
+		},
+		"git.diff.params": {
+			"type": "object",
+			"required": [
+				"cwd",
+				"path"
+			],
+			"properties": {
+				"cwd": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				}
+			}
+		},
+		"git.diff.result": {
+			"type": "object",
+			"required": [
+				"patch"
+			],
+			"properties": {
+				"patch": {
 					"type": "string"
 				}
 			}

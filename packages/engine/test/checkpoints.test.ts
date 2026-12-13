@@ -76,3 +76,36 @@ test("pruned checkpoints are really gone: each stands alone, so dropping its ref
 	await expect(store.changes(dir, first.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
 	expect(await store.changes(dir, second.id)).toEqual([]);
 });
+
+test("uncommittedAt names the files you had changed and not committed when the session began", async () => {
+	const repo = realpathSync(mkdtempSync(join(tmpdir(), "piopio-cp-")));
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+	git("init", "-q", "-b", "main");
+	// The project is a folder inside the repository: paths are relative to it, not to the repository's root.
+	const dir = join(repo, "app");
+	mkdirSync(dir);
+	writeFileSync(join(dir, "cart.js"), "cart\n");
+	writeFileSync(join(dir, "total.js"), "total\n");
+	writeFileSync(join(dir, "odd [1].js"), "odd\n");
+	git("add", "-A");
+	git("commit", "-q", "-m", "first");
+	// Yours, before the session: an edit and a file never committed.
+	writeFileSync(join(dir, "cart.js"), "cart\nyours\n");
+	writeFileSync(join(dir, "notes.md"), "yours\n");
+	const store = new CheckpointStore(mkdtempSync(join(tmpdir(), "piopio-cp-store-")));
+	const base = (await store.snapshot(dir, "Session start")).id;
+	// The agent's.
+	for (const f of ["cart.js", "total.js", "notes.md", "odd [1].js"]) writeFileSync(join(dir, f), `${readFileSync(join(dir, f), "utf8")}agent\n`);
+	writeFileSync(join(dir, "new.js"), "agent\n");
+
+	const paths = (await store.changes(dir, base)).map((c) => c.path);
+	expect(paths).toEqual(["cart.js", "new.js", "notes.md", "odd [1].js", "total.js"]);
+	expect(await store.uncommittedAt(dir, base, paths)).toEqual(["cart.js", "notes.md"]);
+
+	// Outside a repository there's no last commit to compare with.
+	const plain = realpathSync(mkdtempSync(join(tmpdir(), "piopio-cp-")));
+	writeFileSync(join(plain, "a.txt"), "a\n");
+	const plainBase = (await store.snapshot(plain, "Session start")).id;
+	writeFileSync(join(plain, "a.txt"), "b\n");
+	expect(await store.uncommittedAt(plain, plainBase, ["a.txt"])).toEqual([]);
+});

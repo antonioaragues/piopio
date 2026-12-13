@@ -565,9 +565,13 @@ final class ThreadModel {
         return document.items.compactMap { if case .checkpoint(let c) = $0 { c } else { nil } }
     }
 
-    func changes(since: ChangesSince) async -> [FileChange] {
-        guard let client = engine?.client else { return [] }
-        return (try? await client.call("sessions.changes", ChangesParams(ref: ref, since: since), as: ChangesResult.self).files) ?? []
+    func changes(since: ChangesSince) async -> [FileChange] { await changeSet(since: since)?.files ?? [] }
+
+    /// The changes with what the engine says about them: since `.session`, `before` names the files you had already
+    /// changed, and not committed, when the session began.
+    func changeSet(since: ChangesSince) async -> ChangesResult? {
+        guard let client = engine?.client else { return nil }
+        return try? await client.call("sessions.changes", ChangesParams(ref: ref, since: since), as: ChangesResult.self)
     }
 
     func diff(_ path: String, since: ChangesSince) async -> String {

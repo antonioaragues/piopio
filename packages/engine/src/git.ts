@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { SANDBOX_EXEC, sandboxProfile, sandboxUnavailable } from "@piopio/pi-extensions";
 import { EngineError } from "./models.js";
 
@@ -49,7 +49,7 @@ export function safeGitArgs(args: readonly string[]): string[] {
  * repository's config makes them run (a clean filter on status) runs confined. Commands that change the repository
  * or reach the network (commit, push, fetch) are the user's, and run as in their terminal.
  */
-const CONFINED_READS = new Set(["status", "diff", "log", "show", "ls-files", "blame", "rev-parse", "rev-list", "merge-base", "for-each-ref", "branch", "describe", "cat-file", "symbolic-ref", "shortlog"]);
+const CONFINED_READS = new Set(["status", "diff", "log", "show", "ls-files", "blame", "rev-parse", "rev-list", "merge-base", "for-each-ref", "branch", "describe", "cat-file", "symbolic-ref", "shortlog", "ls-tree"]);
 
 /** The program and arguments for `git args` in `cwd`: a read inside the sandbox where there is one. */
 export function gitCommand(cwd: string, args: readonly string[]): { command: string; args: string[] } {
@@ -254,6 +254,34 @@ export async function diffForMessage(cwd: string, paths?: string[], maxChars = 2
 		out += `\nnew file: ${f.path}\n${head}\n`;
 	}
 	return out.length > maxChars ? `${out.slice(0, maxChars)}\n… (diff truncated)` : out;
+}
+
+/**
+ * One file's uncommitted change against the last commit (staged or not), as the commit would take it: the commit
+ * sheet's Review diff. A file Git doesn't track yet shows as all added lines. Read-only.
+ */
+export async function fileDiff(cwd: string, path: string): Promise<string> {
+	if (!resolve(cwd, path).startsWith(resolve(cwd) + sep)) throw new EngineError("INVALID", "That file isn't in this folder.");
+	const literal = { env: { GIT_LITERAL_PATHSPECS: "1" } };
+	const tracked = await git(cwd, ["ls-files", "--error-unmatch", "--", path], literal).then(
+		() => true,
+		() => false,
+	);
+	if (tracked) {
+		const args = ["--no-color", "--no-renames", "-U4", "--", path];
+		// No commit yet: what's staged is all there is to compare with.
+		return git(cwd, ["diff", "HEAD", ...args], literal).catch(() => git(cwd, ["diff", "--cached", ...args], literal));
+	}
+	let text: string;
+	try {
+		text = await readFile(join(cwd, path), "utf8");
+	} catch {
+		return "";
+	}
+	if (text.includes("\0")) return `Binary file ${path} is new`;
+	const lines = text.split("\n");
+	if (lines.at(-1) === "") lines.pop();
+	return [`--- /dev/null`, `+++ b/${path}`, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join("\n") + "\n";
 }
 
 async function readHead(file: string, lines: number): Promise<string> {

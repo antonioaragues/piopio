@@ -2128,7 +2128,12 @@ export const methods = {
 	/** Build: files that differ from the session's first checkpoint (or the latest), with line counts. */
 	"sessions.changes": {
 		params: Type.Object({ ref: ContainerRef, since: ChangesSince }),
-		result: Type.Object({ base: Type.Optional(Type.String()), files: Type.Array(FileChange) }),
+		result: Type.Object({
+			base: Type.Optional(Type.String()),
+			files: Type.Array(FileChange),
+			/** Since "session", in a git repository: paths in `files` you had already changed and not committed when the session began. */
+			before: Type.Optional(Type.Array(Type.String())),
+		}),
 	},
 	/** Build: unified diff of one file since a checkpoint. */
 	"sessions.diff": {
@@ -2159,6 +2164,8 @@ export const methods = {
 		params: Type.Object({ cwd: Type.String(), message: Type.String(), paths: Type.Optional(Type.Array(Type.String())), amend: Type.Optional(Type.Boolean()) }),
 		result: Type.Object({ commit: Type.String() }),
 	},
+	/** One file's uncommitted change against the last commit, staged or not; a new file shows as all added lines. */
+	"git.diff": { params: Type.Object({ cwd: Type.String(), path: Type.String() }), result: Type.Object({ patch: Type.String() }) },
 	/** A commit message for `paths`, written by the utility model from the diff. */
 	"git.message": { params: Type.Object({ cwd: Type.String(), paths: Type.Optional(Type.Array(Type.String())) }), result: Type.Object({ message: Type.String() }) },
 	"git.sync": { params: Type.Object({ cwd: Type.String(), action: literals("push", "pull", "fetch") }), result: Type.Object({ output: Type.String() }) },

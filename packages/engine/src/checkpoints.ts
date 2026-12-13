@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { git as userGit } from "./git.js";
 import { EngineError } from "./models.js";
 
 export type FileChange = { path: string; status: "added" | "modified" | "deleted"; added: number; removed: number; binary?: boolean };
@@ -55,6 +56,34 @@ export class CheckpointStore {
 			await git(["add", "-A", "."]);
 			return parseChanges(await git(["diff", "--cached", "--no-renames", "--name-status", "-z", base]), await git(["diff", "--cached", "--no-renames", "--numstat", "-z", base]));
 		});
+	}
+
+	/**
+	 * Of `paths` (relative to the folder), those that at checkpoint `base` already differed from the folder's last commit:
+	 * files you had edited and not committed when the session began, so committing one now commits your edits with the
+	 * agent's. Blob ids compare content across the two repositories; a repository whose filters (LFS, line endings) store
+	 * a file differently counts it as differing, which errs toward asking. [] outside a git repository.
+	 */
+	async uncommittedAt(cwd: string, base: string, paths: string[]): Promise<string[]> {
+		if (paths.length === 0) return [];
+		const inRepo = await userGit(cwd, ["rev-parse", "--is-inside-work-tree"]).then(
+			(out) => out.trim() === "true",
+			() => false,
+		);
+		if (!inRepo) return [];
+		const literal = { env: { GIT_LITERAL_PATHSPECS: "1" } };
+		// No commit yet: nothing was committed, so every file that existed differed.
+		const hasHead = await userGit(cwd, ["rev-parse", "-q", "--verify", "HEAD"]).then(
+			() => true,
+			() => false,
+		);
+		const committed = hasHead ? await blobs(paths, (chunk) => userGit(cwd, ["ls-tree", "-r", "-z", "HEAD", "--", ...chunk], literal)) : new Map<string, string>();
+		const before = await this.serial(cwd, async () => {
+			const git = await this.repo(cwd);
+			await this.verify(git, base);
+			return blobs(paths, (chunk) => git(["--literal-pathspecs", "ls-tree", "-r", "-z", base, "--", ...chunk]));
+		});
+		return paths.filter((path) => before.get(path) !== committed.get(path));
 	}
 
 	/** Unified diff of one file between a checkpoint and now. */
@@ -185,6 +214,19 @@ function gitRunner(gitDir: string, workTree: string): Git {
 			child.stdin.on("error", () => {});
 			child.stdin.end(stdin ?? "");
 		});
+}
+
+/** Path → blob id, from `ls-tree -r -z` run over `paths` a few hundred at a time (paths relative to the folder). */
+async function blobs(paths: string[], lsTree: (chunk: string[]) => Promise<string>): Promise<Map<string, string>> {
+	const out = new Map<string, string>();
+	for (let i = 0; i < paths.length; i += 200) {
+		for (const entry of (await lsTree(paths.slice(i, i + 200))).split("\0").filter(Boolean)) {
+			const tab = entry.indexOf("\t");
+			const [, type, id] = entry.slice(0, tab).split(" ");
+			if (type === "blob" && id) out.set(entry.slice(tab + 1), id);
+		}
+	}
+	return out;
 }
 
 /** `--name-status -z` and `--numstat -z` output → changes. */

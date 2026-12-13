@@ -55,6 +55,12 @@ final class GitModel {
         return ok
     }
 
+    /// One file's uncommitted change against the last commit: what a commit would take of it.
+    func diff(_ path: String) async -> String {
+        guard let client = engine?.client else { return "" }
+        return (try? await client.call("git.diff", GitDiffParams(cwd: cwd, path: path), as: DiffResult.self).patch) ?? ""
+    }
+
     /// A commit message for `paths`, written by the utility model from the diff.
     func generateMessage(paths: [String]?) async throws -> String {
         guard let client = engine?.client else { return "" }
@@ -192,7 +198,8 @@ struct GitMenu: View {
 
 /// Only what this session changed starts selected (ux-ui audit 2026-12-12): the working tree can hold edits from before
 /// the session, from you, or from another session in the same checkout, and a commit shouldn't take them by default.
-/// They're listed after, unchecked, to add on purpose.
+/// They're listed after, unchecked, to add on purpose. A file the session changed that already had your uncommitted
+/// edits gets a group of its own, unchecked too, with its diff one click away: committing it takes both.
 struct CommitSheet: View {
     let git: GitModel
     /// The session the sheet was opened from: its changes since it started pick what starts selected.
@@ -201,17 +208,41 @@ struct CommitSheet: View {
     @State private var selected: Set<String> = []
     /// Paths (as Git lists them) this session changed; nil until read.
     @State private var mine: Set<String>?
+    /// Of those, the ones that already had your uncommitted edits when the session began.
+    @State private var mixed: Set<String> = []
+    /// The file whose Review diff is open.
+    @State private var reviewing: String?
     @State private var message = ""
     @State private var amend = false
     @State private var generating = false
     @State private var error: String?
 
     private var files: [GitFile] { git.status?.files ?? [] }
-    private var ours: [GitFile] { files.filter { mine?.contains($0.path) == true } }
+    private var ours: [GitFile] { files.filter { mine?.contains($0.path) == true && !mixed.contains($0.path) } }
+    private var both: [GitFile] { files.filter { mixed.contains($0.path) } }
     private var others: [GitFile] { files.filter { mine?.contains($0.path) != true } }
     private var paths: [String]? { selected.count == files.count ? nil : Array(selected) }
 
     var body: some View {
+        Group {
+            // Review diff takes the sheet's place, and Back returns to it as you left it.
+            if let reviewing { CommitFileDiff(git: git, path: reviewing) { self.reviewing = nil } } else { form }
+        }
+        .padding(20)
+        .frame(width: 520)
+        .task {
+            await git.refresh()
+            let changes = await session?.changeSet(since: .session)
+            // Git lists paths from the repository's root, a session from its folder (maybe a subfolder of it).
+            func among(_ list: [String]) -> (String) -> Bool { { path in list.contains { path == $0 || path.hasSuffix("/" + $0) } } }
+            let ours = files.map(\.path).filter(among(changes?.files.map(\.path) ?? []))
+            mixed = Set(ours.filter(among(changes?.before ?? [])))
+            mine = Set(ours)
+            selected = Set(ours).subtracting(mixed)
+        }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Commit to \(git.status?.branch ?? "HEAD")").font(.system(size: 15, weight: .semibold))
             ScrollView {
@@ -223,9 +254,15 @@ struct CommitSheet: View {
                             groupTitle("Changed in this session")
                             ForEach(ours) { fileToggle($0) }
                         }
-                        if !others.isEmpty {
-                            groupTitle(ours.isEmpty ? "Not changed in this session · choose what to commit" : "Not changed in this session")
+                        if !both.isEmpty {
+                            groupTitle("Changed before and during this session")
                                 .padding(.top, ours.isEmpty ? 0 : 8)
+                            ForEach(both) { mixedToggle($0) }
+                        }
+                        if !others.isEmpty {
+                            let first = ours.isEmpty && both.isEmpty
+                            groupTitle(first ? "Not changed in this session · choose what to commit" : "Not changed in this session")
+                                .padding(.top, first ? 0 : 8)
                             ForEach(others) { fileToggle($0) }
                         }
                     }
@@ -273,16 +310,6 @@ struct CommitSheet: View {
                     .disabled(!canCommit)
             }
         }
-        .padding(20)
-        .frame(width: 520)
-        .task {
-            await git.refresh()
-            // Git lists paths from the repository's root, a session from its folder (maybe a subfolder of it).
-            let changed = await session?.changes(since: .session).map(\.path) ?? []
-            let ours = files.map(\.path).filter { path in changed.contains { path == $0 || path.hasSuffix("/" + $0) } }
-            mine = Set(ours)
-            selected = Set(ours)
-        }
     }
 
     private func groupTitle(_ title: String) -> some View {
@@ -297,6 +324,19 @@ struct CommitSheet: View {
             }
         }
         .toggleStyle(.checkbox)
+    }
+
+    /// A file you and the session both changed: unchecked, saying so, with what a commit would take from it.
+    private func mixedToggle(_ file: GitFile) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            fileToggle(file)
+            HStack(spacing: 4) {
+                Text("has your earlier edits too ·").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                SummaryLink("Review diff") { reviewing = file.path }
+            }
+            .padding(.leading, 42)
+            .padding(.bottom, 3)
+        }
     }
 
     private var canCommit: Bool { !selected.isEmpty && (!message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amend) && git.busy == nil }
@@ -333,3 +373,39 @@ struct CommitSheet: View {
 
 // MARK: New session (7a)
 
+/// Review diff: everything a commit would take from one file, your earlier edits and the session's together.
+private struct CommitFileDiff: View {
+    let git: GitModel
+    let path: String
+    let back: () -> Void
+    @State private var rows: [UnifiedDiff.Row]?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)) }
+                    .buttonStyle(.plain).foregroundStyle(Color.dsFg2)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Back to the files (Esc)").accessibilityLabel("Back")
+                Text(path).font(.system(size: 13, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            }
+            Text("Against the last commit: your earlier edits and this session's. Committing the file takes all of it.")
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let rows {
+                    DiffRowsView(rows: rows, empty: "No changes against the last commit.")
+                } else {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(height: 300)
+            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.row))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(Color.dsLine, lineWidth: 0.5))
+            HStack {
+                Spacer()
+                Button("Back", action: back).buttonStyle(PillStyle())
+            }
+        }
+        .task { rows = UnifiedDiff(await git.diff(path)).rows }
+    }
+}

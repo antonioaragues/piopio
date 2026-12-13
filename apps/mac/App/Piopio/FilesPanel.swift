@@ -332,7 +332,16 @@ struct FilePreviewPane: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
-    private var diff: some View {
+    private var diff: some View { DiffRowsView(rows: rows, empty: "No changes in this session.") }
+}
+
+/// A unified diff's lines, numbered and tinted: the Files panel's Diff and the commit sheet's Review diff.
+struct DiffRowsView: View {
+    let rows: [UnifiedDiff.Row]
+    /// Said when there are no rows.
+    let empty: String
+
+    var body: some View {
         ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
@@ -348,7 +357,7 @@ struct FilePreviewPane: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(row.kind == .added ? Color.dsGreen.opacity(0.12) : row.kind == .removed ? Color.dsRed.opacity(0.12) : .clear)
                 }
-                if rows.isEmpty { Text("No changes in this session.").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(14) }
+                if rows.isEmpty { Text(empty).font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(14) }
             }
             .padding(.vertical, 8)
         }

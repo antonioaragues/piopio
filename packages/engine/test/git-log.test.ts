@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { addWorktree, checkout, diffForMessage, log, mergeWorktree, parseLog, parseNumstat, removeWorktree, status, validBranch } from "../src/git.js";
+import { addWorktree, checkout, diffForMessage, fileDiff, log, mergeWorktree, parseLog, parseNumstat, removeWorktree, status, validBranch } from "../src/git.js";
 import { GitHub } from "../src/github.js";
 
 test("numstat: counts per path, none for binary files", () => {
@@ -103,4 +103,20 @@ test("branch names and starting points are never read as git's options", async (
 	await removeWorktree(dir, wt, "feature", true);
 	await checkout(dir, "topic", true, "main");
 	expect((await status(dir)).branch).toBe("topic");
+});
+
+test("fileDiff: one file against the last commit, a new one as all added lines, nothing outside the folder", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-gitdiff-"));
+	const run = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
+	run("init", "-q", "-b", "main");
+	writeFileSync(join(dir, "a.txt"), "one\ntwo\n");
+	run("add", "-A");
+	run("commit", "-qm", "Add a");
+	writeFileSync(join(dir, "a.txt"), "one\nTWO\n");
+	run("add", "a.txt"); // staged counts too: the commit takes it
+	writeFileSync(join(dir, "new [1].md"), "# New\nText\n");
+	expect(await fileDiff(dir, "a.txt")).toContain("-two\n+TWO\n");
+	expect(await fileDiff(dir, "new [1].md")).toBe("--- /dev/null\n+++ b/new [1].md\n@@ -0,0 +1,2 @@\n+# New\n+Text\n");
+	expect(await fileDiff(dir, "gone.txt")).toBe("");
+	await expect(fileDiff(dir, "../outside.txt")).rejects.toThrow("isn't in this folder");
 });

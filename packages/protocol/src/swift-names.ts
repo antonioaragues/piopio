@@ -77,6 +77,7 @@ export const swiftNames: {
 		"git.branches": { params: "CwdParams", result: "GitBranchesResult" },
 		"git.checkout": { params: "GitCheckoutParams" },
 		"git.commit": { params: "GitCommitParams", result: "GitCommitResult" },
+		"git.diff": { params: "GitDiffParams", result: "DiffResult" },
 		"git.log": { params: "GitLogParams", result: "GitLogResult" },
 		"git.message": { params: "GitMessageParams", result: "GitMessageResult" },
 		"git.status": { params: "CwdParams" },

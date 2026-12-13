@@ -30,6 +30,10 @@ export function gitHandlers(engine: Engine): Handlers<"git"> {
 			const p = params as Params<"git.commit">;
 			return { commit: await gitOps.commit(engine.folder(p), p.message, { ...(p.paths ? { paths: p.paths } : {}), ...(p.amend ? { amend: true } : {}) }) } satisfies Result<"git.commit">;
 		},
+		"git.diff": async (params, _call) => {
+			const p = params as Params<"git.diff">;
+			return { patch: await gitOps.fileDiff(engine.folder(p), p.path) } satisfies Result<"git.diff">;
+		},
 		"git.message": async (params, _call) => {
 			const p = params as Params<"git.message">;
 			return { message: await gitOps.commitMessage(engine.folder(p), p.paths, (system, prompt) => engine.hub.utility(system, prompt)) } satisfies Result<"git.message">;
