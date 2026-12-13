@@ -3,7 +3,7 @@
  * saved in catalog.json by Sessions. The parts of Sessions that live in src/sessions/ read and change these through
  * their host, and Sessions saves.
  */
-import type { ApprovalMode, ContainerRef, SessionSummary } from "@piopio/protocol";
+import type { ApprovalMode, ContainerRef, ModelRef, SessionSummary } from "@piopio/protocol";
 import type { Automation } from "../automations/model.js";
 import type { Segment } from "../runtimes/segments.js";
 
@@ -54,6 +54,8 @@ export type CatalogEntry = SessionSummary & {
 		movedAt: string;
 		/** A Build session: the project on this Mac it comes back to, and the branch its work travels on. */
 		build?: { project: string; branch: string; base: string };
+		/** A chat in the Worker runs on the Worker's model (K2): its own, restored when it comes back. */
+		model?: ModelRef;
 	};
 	/** A side conversation (docs/spec/24): its brief while queued, and who drove its last turn (a turn you drove doesn't wake its parent). */
 	sideBrief?: string;

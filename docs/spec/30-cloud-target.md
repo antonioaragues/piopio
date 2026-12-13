@@ -409,3 +409,42 @@ approval is not (the test model can't call a tool), only that `agents.decide` re
   (wrangler's login is its own client), so a token from a template is the simplest path for now.
 - Files kept in its folder (06 §14): the cloud agent reads what's attached to a message, but keeps no files.
 - Other agents to consult (peers) up there, and with them the trace.
+
+## 14. K2 as built (2026-12-13): chats in your Cloudflare account
+
+**What you do:** with Cloudflare connected, a chat's menu in the sidebar has **Move to Your Cloud**; it then has a
+`cloud` glyph and **Bring Back to This Mac**, as a chat on your own server does (33 §16). It keeps answering with the
+Mac off. Build sessions stay on the Mac or go to a server: Cloudflare has no machine to run them (K7).
+
+**Decided while building: no `ConversationDO` as §8 described it.** That design predated the Mac's chats being pi SDK
+sessions (18 §15). A chat moves with the same pack the Mac makes for a server and the same relay (33 §16's
+`sessions/remote.ts`), and in the Worker it is **`ChatDO`**: one Durable Object per chat, named by the chat's id
+(`/v1/ws?agent=thr_…`), pi-durable through the Agents SDK's `PiHarness` like an agent, with no agent around it.
+- **The history crosses as pi-ai's messages** (`@piopio/runtime`'s `timeline/pi-session.ts`): read from the pi session
+  file's active branch, written as the conversation's first entries (`pi.user`, `pi.assistant`, `pi.tool-result`, in
+  the commit that creates it), read back from all its entries and written as a pi session file when it comes back.
+  Raw messages are kept on both sides, so a compaction on either loses nothing.
+- **It's drawn with `ChatView`** (`@piopio/runtime`), the generic part of the agent's conversation view: history, live
+  state, steps, usage.
+- **What it answers:** subscribe, submit (attachments inline), abort, open, rename, list, delete, and the moves
+  (`sessions.adopt`, `pack`, `retire`). Anything else the Mac relays (edit, regenerate, branches, the model) is
+  refused with "Bring it back to the Mac for it". Its catalog changes go out on its own socket.
+- **What it has:** the model, OpenRouter's (the chat's own when it's an OpenRouter one, else the Worker's default;
+  the Mac keeps the chat's own and restores it when it comes back). No tools yet (K4 adds web search and fetch), and
+  its prompt says so. **Its files stay on the Mac** (attachments, its folder): only the conversation goes up, so they're
+  there again when it comes back. Moving refuses a chat that changed who runs it partway, and one over 18 MB of
+  history.
+- **The registry** lists the chats moved here (`putChat`, `removeChat`, `chats()`), for a reinstalled Mac or the phone
+  (K3). The Mac's own entry for a chat up there follows it from that chat's socket while it's open, and reads it after
+  each call it relays.
+- **Update** in Settings › Cloud deploys the new object (migration `v3`) to a Worker deployed before it.
+
+**Shows it works:** `packages/cloud/test/chat-move.test.ts` runs the Worker bundle in Miniflare and the Mac's engine:
+a chat answers on the Mac, moves up (its file leaves the Mac), still shows its history, answers from the Worker
+through the Mac, is renamed there and the Mac follows, refuses what it can't do, comes back with both halves and its
+own model and answers on the Mac again, then moves up again and is deleted there (gone on both). A Build session's move
+to Cloudflare is refused.
+
+**Not verified:** on a real Cloudflare account (the Worker there needs Update first, the user's block), and with a
+real model. The phone (K3) will list chats from the registry; nothing reads that list yet.
+

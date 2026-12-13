@@ -1024,7 +1024,7 @@ export class Sessions {
 		const entry = this.entry(ref);
 		// On your server: deleted there, then forgotten here (it has no files here).
 		if (entry.remote) {
-			await this.server().call("sessions.delete", { ref }).catch((error: unknown) => {
+			await this.remote(ref).call("sessions.delete", { ref }).catch((error: unknown) => {
 				if (!(error instanceof EngineError && error.code === "NOT_FOUND")) throw error;
 			});
 			await this.closeRemoteView(ref.id);
@@ -2074,12 +2074,34 @@ export class Sessions {
 		return { call: (method, params) => cloud.serverCall(method, params) };
 	}
 
+	/**
+	 * Where a moved conversation lives: your server (one socket for everything), or, in your Cloudflare Worker, a chat's
+	 * own object on its own socket (docs/spec/30 K2). A Worker takes chats only.
+	 */
+	private remote(ref: ContainerRef): { call<T = unknown>(method: string, params: unknown): Promise<T> } {
+		const cloud = this.cloud;
+		if (!cloud?.connected) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
+		if (cloud.config()?.kind === "server") return { call: (method, params) => cloud.serverCall(method, params) };
+		if (ref.kind !== "thread") throw new EngineError("INVALID", "Build sessions move to your own server, not to Cloudflare (it has no machine to run them). Pair a server in Settings › Cloud.");
+		return { call: (method, params) => cloud.agent(ref.id).call(method, params) };
+	}
+
+	private get onWorker(): boolean {
+		return Boolean(this.cloud?.connected) && this.cloud?.config()?.kind !== "server";
+	}
+
 	private remoteView(ref: ContainerRef): Promise<CloudAgentView> {
 		let view = this.remoteViews.get(ref.id);
 		if (!view) {
 			view = CloudAgentView.open(this.cloud!, { kind: ref.kind, id: ref.id });
 			view.catch(() => this.remoteViews.delete(ref.id));
 			this.remoteViews.set(ref.id, view);
+			// A chat in the Worker says what changed (its title, its last message) on its own socket.
+			if (this.onWorker) this.cloud!.agent(ref.id).notifications.add((method, params) => {
+				if (method !== "catalog.changed") return;
+				const change = params as { upserted?: SessionSummary[]; removed?: ContainerRef[] };
+				this.applyRemote(change.upserted ?? [], change.removed ?? []);
+			});
 		}
 		this.watchServer();
 		return view;
@@ -2104,7 +2126,12 @@ export class Sessions {
 			return this.server().call(method, rest);
 		}
 		const ref = p?.ref;
-		if (ref && typeof ref === "object" && ref.kind !== "agent" && this.entries.get(ref.id)?.remote) return this.server().call(method, params);
+		if (ref && typeof ref === "object" && ref.kind !== "agent" && this.entries.get(ref.id)?.remote) {
+			const sent = this.remote(ref).call(method, params);
+			// A Worker's chat isn't followed between turns: read what the call changed (a new title, say).
+			if (this.onWorker) void sent.then(() => this.syncRemote([ref.id]).catch(() => undefined), () => undefined);
+			return sent;
+		}
 		// git.*, projects.* and the like for a Build session there: its folder is the server's.
 		if (typeof p?.cwd === "string" && !existsSync(p.cwd) && [...this.entries.values()].some((e) => e.remote && e.cwd === p.cwd)) return this.server().call(method, params);
 		return undefined;
@@ -2116,6 +2143,8 @@ export class Sessions {
 	 */
 	watchServer(): void {
 		if (this.stopWatching || !this.cloud || ![...this.entries.values()].some((e) => e.remote)) return;
+		// A Worker's chats are followed on their own sockets while open (remoteView), and read after each call.
+		if (this.onWorker) return;
 		const cloud = this.cloud;
 		this.stopWatching = cloud.watchServer(
 			(method, params) => {
@@ -2128,9 +2157,18 @@ export class Sessions {
 	}
 
 	/** The server's list, read now: what's there is mirrored here, and what's gone from there leaves. */
-	private async syncRemote(): Promise<void> {
+	private async syncRemote(only?: string[]): Promise<void> {
 		const cloud = this.cloud;
 		if (!cloud) return;
+		if (this.onWorker) {
+			// Each chat's own object; one that answers with nothing has gone (deleted there). One that doesn't answer stays.
+			const ids = only ?? [...this.entries.values()].filter((e) => e.remote).map((e) => e.ref.id);
+			for (const id of ids) {
+				const listed = await cloud.agent(id).call<{ sessions: SessionSummary[] }>("sessions.list", {}).catch(() => undefined);
+				if (listed) this.applyRemote(listed.sessions, listed.sessions.length ? [] : [{ kind: "thread", id }]);
+			}
+			return;
+		}
 		const lists = await Promise.all((["thread", "build"] as const).map((kind) => cloud.serverCall<{ sessions: SessionSummary[] }>("sessions.list", { kind })));
 		const sessions = lists.flatMap((l) => l.sessions);
 		const there = new Set(sessions.map((s) => s.ref.id));
@@ -2162,11 +2200,19 @@ export class Sessions {
 	/** Moves a chat to your server (docs/spec/33 PS3): it goes there, its files here go to the Trash. */
 	async moveToCloud(ref: ContainerRef): Promise<SessionSummary> {
 		const entry = this.entry(ref);
-		if (entry.remote) throw new EngineError("INVALID", `“${entry.title}” is on your server already.`);
-		const server = this.server();
+		if (entry.remote) throw new EngineError("INVALID", `“${entry.title}” is in your cloud already.`);
+		const server = this.remote(ref);
+		if (this.onWorker && entry.segments?.length) throw new EngineError("INVALID", "This chat changed who runs it partway, so it moves to your own server, not to Cloudflare.");
 		await this.idle(ref, entry.title);
 		const folder = this.chatFolder(entry);
-		const pack = packSession(entry, { ...(folder ? { folder } : {}), home: this.paths.home });
+		const worker = this.onWorker;
+		const pack = packSession(entry, { ...(!worker && folder ? { folder } : {}), home: this.paths.home });
+		// A chat in the Worker runs without its files (K2): only its conversation goes; its attachments and folder stay
+		// here, where it finds them again when it comes back.
+		if (worker) {
+			pack.files = pack.files.filter((f) => f.role === "session");
+			if (pack.files.reduce((n, f) => n + f.data.length, 0) > 24 * 1024 * 1024) throw new EngineError("INVALID", `“${entry.title}” is too long for Cloudflare (over 18 MB of history). Your own server takes it.`);
+		}
 		const build = ref.kind === "build" ? await this.pushForServer(entry) : undefined;
 		if (build) await server.call("sessions.adoptBuild", { pack, repo: build.repo, branch: build.branch, base: build.base });
 		else await server.call("sessions.adopt", { pack });
@@ -2174,7 +2220,7 @@ export class Sessions {
 		this.open.delete(ref.id);
 		await (await runtime?.catch(() => undefined))?.close();
 		const trash = this.piOverrides.trashDir ?? join(homedir(), ".Trash");
-		for (const file of chatFiles(entry, folder, this.paths.home)) moveToTrash(file, trash);
+		for (const file of worker ? [entry.sessionFile].filter((f): f is string => Boolean(f) && existsSync(f!)) : chatFiles(entry, folder, this.paths.home)) moveToTrash(file, trash);
 		// Its own worktree here: its work is on the branch now, so the folder goes to the Trash and the branch with it.
 		if (build && entry.worktree && !entry.worktree.finished && entry.projectPath && entry.cwd && existsSync(entry.cwd)) {
 			moveToTrash(entry.cwd, trash);
@@ -2183,11 +2229,11 @@ export class Sessions {
 		}
 		for (const field of ["sessionFile", "file", "agentFile", "cwd", "onDisk", "projectPath", "worktree"] as const) delete entry[field];
 		if (entry.segments) entry.segments = entry.segments.map(({ sessionFile: _s, agentFile: _a, ...rest }) => rest);
-		entry.remote = { movedAt: new Date().toISOString(), ...(build ? { build: { project: build.project, branch: build.branch, base: build.base } } : {}) };
+		entry.remote = { movedAt: new Date().toISOString(), ...(build ? { build: { project: build.project, branch: build.branch, base: build.base } } : {}), ...(worker && entry.model ? { model: entry.model } : {}) };
 		this.save();
 		this.watchServer();
 		// What the server made of it (a Build session's folder there), here before the move answers.
-		await this.syncRemote().catch(() => this.changed(entry));
+		await this.syncRemote([ref.id]).catch(() => this.changed(entry));
 		return summary(this.entries.get(ref.id) ?? entry);
 	}
 
@@ -2195,10 +2241,11 @@ export class Sessions {
 	async moveToMac(ref: ContainerRef): Promise<SessionSummary> {
 		const entry = this.entry(ref);
 		if (!entry.remote) throw new EngineError("INVALID", `“${entry.title}” is on this Mac already.`);
-		const server = this.server();
+		const server = this.remote(ref);
 		const { pack, git: work } = await server.call<{ pack: SessionPack; git?: { repo: string; branch: string; base: string } }>("sessions.pack", { ref });
 		await this.closeRemoteView(ref.id);
 		const back = ref.kind === "build" ? await this.fetchFromServer(entry, pack, work) : unpackSession(pack, { sessionsDir: this.paths.chatsDir, folder: this.scratch(ref.id), home: this.paths.home });
+		if (entry.remote.model) back.model = entry.remote.model;
 		this.entries.set(ref.id, back);
 		this.save();
 		this.changed(back);

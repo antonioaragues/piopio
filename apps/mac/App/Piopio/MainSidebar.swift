@@ -410,7 +410,7 @@ struct MainSidebar: View {
                     // Started by an outside agent (docs/spec/41 §7).
                     if let startedBy = s.startedBy { Text("from \(startedBy.client)").font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1) }
                 }
-                if s.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("On your server") }
+                if s.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
                 Spacer(minLength: 4)
                 if let worktree = s.worktree, worktree.finished == nil {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).help("Worktree on \(worktree.branch)")
@@ -434,11 +434,13 @@ struct MainSidebar: View {
         }
     }
 
-    /// Move to Your Server / Bring Back to This Mac (docs/spec/33 PS3), while a server is connected; why not, if it can't.
+    /// Move to Your Server (docs/spec/33 PS3) or, for a chat, Move to Your Cloud (Cloudflare, 30 K2), and Bring Back to
+    /// This Mac; why not, if it can't.
     @ViewBuilder private func serverMoveButton(_ s: SessionSummary) -> some View {
-        if engine.cloudIsServer || s.location == .cloud {
+        let worker = engine.cloud?.connected == true && !engine.cloudIsServer
+        if engine.cloudIsServer || (worker && s.ref.kind == .thread) || s.location == .cloud {
             let up = s.location != .cloud
-            Button(up ? "Move to Your Server" : "Bring Back to This Mac") {
+            Button(up ? (worker ? "Move to Your Cloud" : "Move to Your Server") : "Bring Back to This Mac") {
                 Task {
                     guard let problem = await engine.moveSession(s.ref, toServer: up) else { return }
                     let alert = NSAlert()
@@ -447,7 +449,7 @@ struct MainSidebar: View {
                     alert.runModal()
                 }
             }
-            .help(up ? (s.ref.kind == .build ? "Its work goes to its branch on GitHub, and it carries on on your server with your Mac off." : "It carries on on your server with your Mac off.") : "It comes back with what it did there.")
+            .help(up ? (s.ref.kind == .build ? "Its work goes to its branch on GitHub, and it carries on on your server with your Mac off." : worker ? "It carries on in your Cloudflare account with your Mac off, without tools for now. Its files stay here." : "It carries on on your server with your Mac off.") : "It comes back with what it did there.")
         }
     }
 
@@ -660,7 +662,7 @@ struct MainSidebar: View {
                     TemporaryChatIcon(size: 14).foregroundStyle(Color.dsTemporary).frame(width: 18)
                 } else { RowGlyph(symbol: "bubble.left") }
                 Text(thread.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                if thread.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("On your server") }
+                if thread.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
                 Spacer(minLength: 4)
                 if engine.liveStatus[thread.ref.id] == .running { SidebarDot(status: .running) }
                 else if let hours = thread.hoursLeft() {

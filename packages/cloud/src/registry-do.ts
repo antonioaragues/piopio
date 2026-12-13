@@ -10,7 +10,10 @@ import type { Env } from "./env.js";
 
 export type RegisteredAgent = { id: string; name: string; avatar?: string; deployedAt: string };
 
+export type RegisteredChat = { id: string; title: string; movedAt: string };
+
 const PREFIX = "agent:";
+const CHAT = "chat:";
 const WEBHOOK = "webhook:";
 
 export class RegistryDO extends DurableObject<Env> {
@@ -34,6 +37,20 @@ export class RegistryDO extends DurableObject<Env> {
 	async webhookAllowed(id: string, given: string): Promise<boolean> {
 		const secret = await this.ctx.storage.get<string>(`${WEBHOOK}${id}`);
 		return secret !== undefined && (await sameSecret(given, secret));
+	}
+
+	/** The chats moved here (docs/spec/30 K2): a reinstalled Mac, or the phone (K3), finds them by this list. */
+	async putChat(chat: RegisteredChat): Promise<void> {
+		await this.ctx.storage.put(`${CHAT}${chat.id}`, chat);
+	}
+
+	async removeChat(id: string): Promise<void> {
+		await this.ctx.storage.delete(`${CHAT}${id}`);
+	}
+
+	async chats(): Promise<RegisteredChat[]> {
+		const all = await this.ctx.storage.list<RegisteredChat>({ prefix: CHAT });
+		return [...all.values()].sort((a, b) => b.movedAt.localeCompare(a.movedAt));
 	}
 
 	async list(): Promise<RegisteredAgent[]> {

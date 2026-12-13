@@ -28,3 +28,5 @@ export * from "./agents/conversation-view.js";
 export * from "./memory/methods.js";
 export * from "./timeline/input.js";
 export * from "./agents/self.js";
+export * from "./timeline/pi-session.js";
+export * from "./timeline/chat-view.js";

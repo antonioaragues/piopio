@@ -1,5 +1,5 @@
 /**
- * Worker `piopio-cloud`: routes `GET /v1/ws?agent=<id>` to that agent's AgentDO.
+ * Worker `piopio-cloud`: routes `GET /v1/ws?agent=<id>` to that agent's AgentDO, or a chat's ChatDO (`thr_…`, K2).
  * Everything but `/v1/health` needs the owner's token (`Authorization: Bearer …`) before it reaches an object;
  * `engine.hello` checks it again inside the socket.
  */
@@ -10,6 +10,7 @@ import type { Env } from "./env.js";
 
 export { AgentDO } from "./agent-do.js";
 export { RegistryDO } from "./registry-do.js";
+export { ChatDO } from "./chat-do.js";
 import { REGISTRY_NAME } from "./registry-do.js";
 
 const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -62,6 +63,8 @@ export default {
 		const agent = url.searchParams.get("agent") ?? "default";
 		if (!AGENT_ID.test(agent)) return new Response("Bad agent id", { status: 400 });
 		if (ws && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
+		// A chat moved here (K2) has an object of its own: chats' ids start with thr_, agents' never do.
+		if (agent.startsWith("thr_")) return env.CHAT.getByName(agent).fetch(request);
 		return env.AGENT.getByName(agent).fetch(request);
 	},
 } satisfies ExportedHandler<Env>;

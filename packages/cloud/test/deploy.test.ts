@@ -64,23 +64,30 @@ test("first deploy: upload with DO migration, secrets, workers.dev, health check
 		bindings: [
 			{ type: "durable_object_namespace", name: "AGENT", class_name: "AgentDO" },
 			{ type: "durable_object_namespace", name: "REGISTRY", class_name: "RegistryDO" },
+			{ type: "durable_object_namespace", name: "CHAT", class_name: "ChatDO" },
 			{ type: "ratelimit", name: "REQUEST_LIMIT", namespace_id: "1001", simple: { limit: 300, period: 60 } },
 		],
 		keep_bindings: ["secret_text"],
-		migrations: { new_tag: "v2", steps: [{ new_sqlite_classes: ["AgentDO"] }, { new_sqlite_classes: ["RegistryDO"] }] },
+		migrations: { new_tag: "v3", steps: [{ new_sqlite_classes: ["AgentDO"] }, { new_sqlite_classes: ["RegistryDO"] }, { new_sqlite_classes: ["ChatDO"] }] },
 		observability: { enabled: true },
 	});
 	expect(calls[2]!.body).toEqual({ name: "OWNER_TOKEN", text: "o", type: "secret_text" });
 });
 
-test("a Worker from before the registry gets only its migration (K1: v1 → v2)", async () => {
+test("a Worker from before the registry gets only the migrations it lacks (K1: v1 → v3)", async () => {
 	const { calls, fetchImpl } = fakeCloudflare("v1");
 	await deploy({ api: new CloudflareApi("tok", "acc", fetchImpl), config, bundle, secrets: {}, vars: {}, fetchImpl });
-	expect((calls[1]!.body as Record<string, { text?: any }>).metadata!.text.migrations).toEqual({ old_tag: "v1", new_tag: "v2", steps: [{ new_sqlite_classes: ["RegistryDO"] }] });
+	expect((calls[1]!.body as Record<string, { text?: any }>).metadata!.text.migrations).toEqual({ old_tag: "v1", new_tag: "v3", steps: [{ new_sqlite_classes: ["RegistryDO"] }, { new_sqlite_classes: ["ChatDO"] }] });
+});
+
+test("a K1 Worker gets the chats' object (K2: v2 → v3)", async () => {
+	const { calls, fetchImpl } = fakeCloudflare("v2");
+	await deploy({ api: new CloudflareApi("tok", "acc", fetchImpl), config, bundle, secrets: {}, vars: {}, fetchImpl });
+	expect((calls[1]!.body as Record<string, { text?: any }>).metadata!.text.migrations).toEqual({ old_tag: "v2", new_tag: "v3", steps: [{ new_sqlite_classes: ["ChatDO"] }] });
 });
 
 test("redeploy at the same migration tag sends no migrations", async () => {
-	const { calls, fetchImpl } = fakeCloudflare("v2");
+	const { calls, fetchImpl } = fakeCloudflare("v3");
 	await deploy({ api: new CloudflareApi("tok", "acc", fetchImpl), config, bundle, secrets: {}, vars: { PIOPIO_DEFAULT_MODEL: "openrouter/x" }, fetchImpl });
 	const metadata = (calls[1]!.body as Record<string, { text?: any }>).metadata!.text;
 	expect(metadata.migrations).toBeUndefined();

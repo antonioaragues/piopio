@@ -1,5 +1,7 @@
 export interface Env {
 	AGENT: DurableObjectNamespace<import("./agent-do.js").AgentDO>;
+	/** One per chat moved here (docs/spec/30 K2), named by the chat's id (`thr_…`). */
+	CHAT: DurableObjectNamespace<import("./chat-do.js").ChatDO>;
 	/** One object ("registry"): the agents deployed here (docs/spec/30 K1). */
 	REGISTRY: DurableObjectNamespace<import("./registry-do.js").RegistryDO>;
 	/**
