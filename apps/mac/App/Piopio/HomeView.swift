@@ -620,6 +620,7 @@ struct AskBox: View {
                 // fg2, not fg3: it says what Piopio may do with your files, read before Return (ux-ui audit 2026-12-12).
                 Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     .padding(.top, 10).padding(.leading, 6)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(line)
             }
         }
@@ -674,12 +675,13 @@ struct AskBox: View {
 
     // MARK: Where it goes
 
-    /// Where this goes (docs/spec/18 §4, §16): in the bottom row, plain text with its icon and no chevron (grey ink,
-    /// principle 6); a popover with search over projects, folders on this Mac and agents.
+    /// Where this goes (docs/spec/18 §4, §16): in the bottom row, plain text with no chevron (grey ink, principle 6),
+    /// naming the kind ("Chat with Piopio", "Project · storefront", "Agent · Rita") so it reads as the place you pick
+    /// an agent too (ux-ui audit 2026-12-12); a popover with search over projects, agents and folders on this Mac.
     private var targetMenu: some View {
         Button { picking = true } label: { Text(targetLabel).lineLimit(1) }
         .buttonStyle(TargetPillStyle()).fixedSize()
-        .help("Where this goes: no project, a project, or an agent")
+        .help("Where this goes: Piopio, a project, or an agent")
         .accessibilityLabel("Where this goes: \(targetLabel)")
         .popover(isPresented: $picking, arrowEdge: .bottom) {
             TargetPicker(engine: engine, recent: recent, current: target, workOn: project?.branch != nil ? $workOn : nil) { choice in
@@ -723,10 +725,51 @@ struct AskBox: View {
             .accessibilityLabel("Permissions: \(effectiveMode.title)")
     }
 
-    /// "In piopio · can edit files; asks before commands"; with no project, that it can't touch files (18 §16).
+    /// Under the box, always (ux-ui audit 2026-12-12): what it can touch · where it runs · who gets the message.
+    /// "In piopio · can edit files; asks before commands · Runs on this Mac · Your message goes to OpenRouter"; with no
+    /// project, that it can't touch files (18 §16); for an agent, its own tools, where it runs and its model's provider.
     private var whereLine: String? {
-        if target == .chat { return "Not in a project · it can't see or change your files" }
+        if let agent { return Self.agentLine(agent, engine: engine) }
+        let goesTo = Self.recipient(model ?? defaultModel, engine: engine)
+        if target == .chat { return ["Can't see or change your files", goesTo].compactMap { $0 }.joined(separator: " · ") }
         guard let project else { return nil }
+        // A model on this Mac: "Stays on this Mac" already says where it runs.
+        let local = (model ?? defaultModel).map { Self.company(of: $0, engine: engine) == nil } ?? false
+        return [projectLine(project), local ? nil : "Runs on this Mac", goesTo].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Rita's own tools and memory · Runs on this Mac, while it's awake · Rita's model is with OpenRouter".
+    static func agentLine(_ agent: SessionSummary, engine: EngineController) -> String {
+        let name = agent.title
+        let runs = agent.agent?.location == .cloud ? "Runs in your cloud" : "Runs on this Mac, while it's awake"
+        let ref = modelRef(agent.agent?.model)
+        let model: String? = ref.map { company(of: $0, engine: engine).map { "\(name)'s model is with \($0)" } ?? "\(name)'s model stays on this Mac" }
+        return ["\(name)'s own tools and memory", runs, model].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Your message goes to Anthropic", or "Stays on this Mac" for a model that runs here.
+    static func recipient(_ ref: ModelRef?, engine: EngineController) -> String? {
+        guard let ref else { return nil }
+        return company(of: ref, engine: engine).map { "Your message goes to \($0)" } ?? "Stays on this Mac"
+    }
+
+    /// Who receives what you send to a model: the company behind a coding agent, else its provider; nil when it runs
+    /// on this Mac (a local server, the test model).
+    static func company(of ref: ModelRef, engine: EngineController) -> String? {
+        switch ref.provider {
+        case "faux": return nil
+        case "claude-code": return "Anthropic"
+        case "codex-cli": return "OpenAI"
+        case "antigravity-cli": return "Google"
+        default: break
+        }
+        let provider = engine.providers.first { $0.id == ref.provider }
+        if provider?.endpoint?.local == true { return nil }
+        return engine.model(ref)?.providerName ?? provider?.name ?? ref.provider
+    }
+
+    /// "In piopio · can edit files; asks before commands", with linked folders, a branch or worktree, or plan first.
+    private func projectLine(_ project: ProjectInfo) -> String {
         let place = switch workOn {
         case .folder: ""
         case .branch: " · on a new branch"
@@ -739,9 +782,9 @@ struct AskBox: View {
     }
 
     private var targetLabel: String {
-        if let project { return project.name }
-        if let agent { return agent.title }
-        return "No project"
+        if let project { return "Project · \(project.name)" }
+        if let agent { return "Agent · \(agent.title)" }
+        return "Chat with Piopio"
     }
 
     private var sendLabel: String {
@@ -938,20 +981,23 @@ struct TargetPicker: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if query.isEmpty { row("No project", symbol: "bubble.left", on: current == .chat) { choose(.target(.chat)) } }
+                    if query.isEmpty { row("Chat with Piopio", trailing: "No files", symbol: "bubble.left", on: current == .chat) { choose(.target(.chat)) } }
                     if !projects.isEmpty {
                         header("Projects")
                         ForEach(projects) { p in
                             row(p.name, trailing: (buildOn ? p.approvalMode ?? .autoEdit : .readOnly).title, symbol: "folder", on: current == .project(p.id)) { choose(.target(.project(p.id))) }
                         }
                     }
+                    // Agents before folders you haven't added: they're places you already have (ux-ui audit 2026-12-12).
+                    if !agents.isEmpty {
+                        header("Agents")
+                        ForEach(agents, id: \.ref.id) { a in
+                            row(a.title, trailing: a.agent?.location == .cloud ? "Cloud" : "This Mac", symbol: "person.crop.circle", on: current == .agent(a.ref.id)) { choose(.target(.agent(a.ref.id))) }
+                        }
+                    }
                     if !folders.isEmpty {
                         header("Folders on this Mac")
                         ForEach(Array(folders)) { f in row(f.url.lastPathComponent, detail: f.path, symbol: "folder.badge.plus", on: false) { choose(.folder(f.url)) } }
-                    }
-                    if !agents.isEmpty {
-                        header("Message an agent")
-                        ForEach(agents, id: \.ref.id) { a in row(a.title, symbol: "person.crop.circle", on: current == .agent(a.ref.id)) { choose(.target(.agent(a.ref.id))) } }
                     }
                     if let workOn, query.isEmpty {
                         header("Work on")
