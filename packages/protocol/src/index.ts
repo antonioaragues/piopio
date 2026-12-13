@@ -1726,6 +1726,20 @@ export type OutsideStatus = Static<typeof OutsideStatus>;
 export const OutsideCall = named("OutsideCall", Type.Object({ at: Type.String(), tool: Type.String(), conversation: Type.Optional(Type.String()), error: Type.Optional(Type.Boolean()) }));
 export type OutsideCall = Static<typeof OutsideCall>;
 
+/** What you do in a Live View (`browser.liveInput`): positions are fractions of the frame (0–1); `key` as browser_key takes it. */
+export const LiveInput = named(
+	"LiveInput",
+	Type.Union([
+		Type.Object({ kind: Type.Literal("mouse"), type: literals("down", "up", "move"), x: Type.Number(), y: Type.Number(), button: Type.Optional(literals("left", "right")), clickCount: Type.Optional(Type.Integer()) }),
+		Type.Object({ kind: Type.Literal("wheel"), x: Type.Number(), y: Type.Number(), dx: Type.Number(), dy: Type.Number() }),
+		Type.Object({ kind: Type.Literal("key"), key: Type.String() }),
+		Type.Object({ kind: Type.Literal("text"), text: Type.String() }),
+		Type.Object({ kind: Type.Literal("open"), url: Type.String() }),
+		Type.Object({ kind: Type.Literal("back") }),
+		Type.Object({ kind: Type.Literal("reload") }),
+	]),
+);
+
 export const methods = {
 	"engine.hello": {
 		params: Type.Object({
@@ -2801,7 +2815,8 @@ export const methods = {
 					agent: ContainerRef,
 					agentName: Type.String(),
 					avatar: Type.Optional(Type.String()),
-					kind: literals("approval", "message", "run_failed", "budget", "paused"),
+					/** `problem`: an unattended run reported something wrong with its task or setup (`report_problem`, roadmap HL2). */
+					kind: literals("approval", "message", "run_failed", "budget", "paused", "problem"),
 					at: Type.String(),
 					title: Type.String(),
 					body: Type.String(),
@@ -2814,10 +2829,14 @@ export const methods = {
 			),
 		}),
 	},
-	/** The Watchdog's notes about your conversations (docs/spec/17 §4): stuck, repeating itself. In Needs you until dismissed or the conversation moves on. */
+	/**
+	 * The Watchdog's notes about your conversations (docs/spec/17 §4): stuck, repeating itself, in Needs you until dismissed
+	 * or the conversation moves on; and `reported`, a problem the run itself reported (`report_problem`, roadmap HL2), until
+	 * dismissed.
+	 */
 	"watchdog.list": {
 		params: Type.Object({}),
-		result: Type.Object({ notes: Type.Array(Type.Object({ id: Type.String(), ref: ContainerRef, title: Type.String(), rule: literals("silent", "looping", "waiting"), text: Type.String(), at: Type.String() })) }),
+		result: Type.Object({ notes: Type.Array(Type.Object({ id: Type.String(), ref: ContainerRef, title: Type.String(), rule: literals("silent", "looping", "waiting", "reported"), text: Type.String(), at: Type.String() })) }),
 	},
 	"watchdog.dismiss": { params: Type.Object({ id: Type.String() }), result: Type.Object({}) },
 	"inbox.read": {
@@ -2900,6 +2919,15 @@ export const methods = {
 	"cloud.backup": { params: Type.Object({ path: Type.String(), password: Type.String() }), result: Type.Object({ path: Type.String(), bytes: Type.Integer() }) },
 	/** Your own server's data from such a file: what it had is kept aside there; it stays paired, with its keys. */
 	"cloud.restore": { params: Type.Object({ path: Type.String(), password: Type.String() }), result: CloudStatus },
+	/**
+	 * Live View (docs/spec/30 §4.2, 33 §19): the browser of a conversation away from this Mac (an agent in your cloud or
+	 * on your server, a chat or Build session on your server), streamed as `browser.liveFrame` notifications to this
+	 * client until `browser.liveStop` (or `browser.liveEnded`). With no tab yet, a blank one in its profile.
+	 */
+	"browser.liveStart": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({ liveId: Type.String(), url: Type.Optional(Type.String()) }) },
+	/** What you do in a Live View: positions are fractions of the frame; `problem` when it wasn't done (an address refused). */
+	"browser.liveInput": { params: Type.Object({ liveId: Type.String(), event: LiveInput }), result: Type.Object({ problem: Type.Optional(Type.String()) }) },
+	"browser.liveStop": { params: Type.Object({ liveId: Type.String() }), result: Type.Object({}) },
 	/** Connects to a Worker already deployed: its address and owner token (checked before anything is saved). */
 	"cloud.connect": { params: Type.Object({ url: Type.String(), token: Type.String() }), result: CloudStatus },
 	/**
@@ -3179,6 +3207,10 @@ export const notifications = {
 	"connectors.auth": Type.Object({ loginId: Type.String(), connector: Type.String(), event: ProviderAuthEvent }),
 	/** A step of signing in with GitHub started with `github.signIn`. */
 	"github.auth": Type.Object({ loginId: Type.String(), event: ProviderAuthEvent }),
+	/** A frame of a Live View (`browser.liveStart`): a JPEG, base64, and the page's size in CSS pixels. */
+	"browser.liveFrame": Type.Object({ liveId: Type.String(), data: Type.String(), width: Type.Number(), height: Type.Number(), url: Type.Optional(Type.String()) }),
+	/** A Live View ended there (the browser closed, the cloud went away). */
+	"browser.liveEnded": Type.Object({ liveId: Type.String(), reason: Type.Optional(Type.String()) }),
 	/** Connected apps changed (accounts, settings, needs sign-in): list them again. */
 	"connectors.changed": Type.Object({}),
 	/** Providers or their models changed (connected, disconnected, needs attention): list them again. */

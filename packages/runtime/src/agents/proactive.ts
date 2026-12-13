@@ -150,6 +150,8 @@ export interface ProactiveHost {
 	onWatches?(): void;
 	/** Automations (docs/spec/27): with this, the agent's tools are automate and friends, not schedule and watch. */
 	automations?: AutomationsBridge;
+	/** A run reported a problem with its task or setup (`report_problem`, roadmap HL2): the Inbox. */
+	report?(run: RunRecord, problem: string): Promise<void>;
 }
 
 type ScheduleInput = { key: string; sig: string };
@@ -437,7 +439,7 @@ export class Proactivity {
 	runPrompt(run: RunRecord): string {
 		const what = run.kind === "automation" ? `the automation “${run.label ?? run.source}”` : run.kind === "schedule" ? `the schedule “${run.source}”` : run.kind === "heartbeat" ? "your heartbeat" : run.kind === "reminder" ? `a reminder you set (${run.source})` : run.kind === "trigger" ? `the trigger “${run.source}”` : "a manual run";
 		const to = run.deliverTo ?? this.owner;
-		return `This is an automatic run, started by ${what} at ${run.firedAt.slice(0, 16).replace("T", " ")} UTC. Nobody reads this conversation. To tell someone something, use send_message (usually to “${to}”). If there's nothing worth saying, don't send anything and answer “Nothing to report.”${run.note ? ` ${run.note}` : ""}`;
+		return `This is an automatic run, started by ${what} at ${run.firedAt.slice(0, 16).replace("T", " ")} UTC. Nobody reads this conversation. To tell someone something, use send_message (usually to “${to}”). If there's nothing worth saying, don't send anything and answer “Nothing to report.” If the task or its setup is broken (a file that isn't there, a connection that fails, a tool that errors), say so with report_problem.${run.note ? ` ${run.note}` : ""}`;
 	}
 
 	// ── Messages ──
@@ -621,6 +623,22 @@ export class Proactivity {
 			},
 		});
 
+		const reportTool = defineTool({
+			name: "report_problem",
+			description:
+				"In an automatic run: report something wrong with the task or its setup, not with the work itself: a file or folder it expects that isn't there, a connection or credential that fails, a tool that errors or returns nothing without saying why, instructions that contradict each other. It goes to the owner's Inbox as a problem to fix, apart from what you send them. Then go on with what you can, or stop if you can't. Not for the task's own findings, and not in a conversation: there, say it.",
+			parameters: Type.Object({ problem: Type.String({ description: "What's wrong and how you found out, in one to three sentences: the path, the error, the tool." }) }),
+			execute: async (args, api) => {
+				const run = await self.runOf(api.conversationId);
+				if (!run) return { output: [{ type: "text", text: "This is a conversation, not an automatic run: say what's wrong here instead." }], isError: true };
+				const problem = args.problem.trim();
+				if (!problem) return { output: [{ type: "text", text: "Say what's wrong." }], isError: true };
+				if (!self.host.report) return { output: [{ type: "text", text: "Reports aren't available here: put the problem in your answer." }], isError: true };
+				await self.host.report(run, problem);
+				return { output: [{ type: "text", text: "Reported to the owner's Inbox. Go on with what you can; if the problem stops the task, say so in your answer and stop." }] };
+			},
+		});
+
 		const scheduleTool = defineTool({
 			name: "schedule",
 			description: "Set a reminder or a recurring task for yourself: at a moment (ISO date and time, e.g. 2026-10-23T09:00 local time), or on a cron (\"0 9 * * 1\"). When it fires you get the prompt in an automatic run.",
@@ -727,7 +745,7 @@ export class Proactivity {
 			},
 		});
 
-		return { send: sendTool, schedule: scheduleTool, list: listTool, cancel: cancelTool, watch: watchTool, ...this.automationTools() };
+		return { send: sendTool, report: reportTool, schedule: scheduleTool, list: listTool, cancel: cancelTool, watch: watchTool, ...this.automationTools() };
 	}
 
 	/**

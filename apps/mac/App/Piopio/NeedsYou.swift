@@ -3,9 +3,11 @@ import PiopioTranscript
 import SwiftUI
 
 /// One thing that waits for you (docs/design v2, "Needs you"): an agent's approval, message, failed run or budget
-/// stop, or a Build session waiting on an approval or a question. Aggregated across the engine, oldest first.
+/// stop, a Build session waiting on an approval or a question, or a problem a run reported with its task or setup
+/// (`report_problem`, roadmap HL2: an agent's Inbox item or a conversation's note). Aggregated across the engine,
+/// oldest first.
 struct NeedsYouEntry: Identifiable {
-    enum Kind { case approval, message, runFailed, budget, buildPrompt, watchdog }
+    enum Kind { case approval, message, runFailed, budget, buildPrompt, watchdog, problem }
     let id: String
     let kind: Kind
     let at: String
@@ -26,7 +28,7 @@ struct NeedsYouEntry: Identifiable {
         let area: Area = session.map { $0.profile == .chat ? .chat : .build } ?? .agents
         return Areas.shared.contains(area) ? nil : area
     }
-    var isMessage: Bool { kind == .message || kind == .runFailed || kind == .budget || kind == .watchdog }
+    var isMessage: Bool { kind == .message || kind == .runFailed || kind == .budget || kind == .watchdog || kind == .problem }
 }
 
 extension EngineController {
@@ -38,6 +40,7 @@ extension EngineController {
             case .approval: .approval
             case .runFailed: .runFailed
             case .budget: .budget
+            case .problem: .problem
             default: .message
             }
             out.append(NeedsYouEntry(id: "inbox:\(i.id)", kind: kind, at: i.at, inbox: i, agent: agents.first { $0.ref.id == i.agent.id }))
@@ -51,7 +54,7 @@ extension EngineController {
             }
         }
         for n in watchdogNotes {
-            out.append(NeedsYouEntry(id: "watchdog:\(n.id)", kind: .watchdog, at: n.at, session: (buildSessions + threads).first { $0.ref.id == n.ref.id }, watchdog: n))
+            out.append(NeedsYouEntry(id: "watchdog:\(n.id)", kind: n.rule == .reported ? .problem : .watchdog, at: n.at, session: (buildSessions + threads).first { $0.ref.id == n.ref.id }, watchdog: n))
         }
         return out.sorted { $0.at < $1.at }
     }
@@ -78,6 +81,7 @@ enum NeedsYouText {
             if entry.held != nil, let b = entry.budget { return heldLine(b) }
             return entry.inbox?.title ?? "Budget"
         case .watchdog: return entry.watchdog?.text ?? "Looks stuck"
+        case .problem: return entry.watchdog?.text ?? entry.inbox.map { firstLine($0.body) } ?? "Reported a problem"
         case .buildPrompt:
             guard let s = entry.session, let prompt = engine.thread(s.ref).prompts.first else { return "Waiting on you" }
             if prompt.kind == .approval, prompt.tool == "bash", let detail = prompt.detail, !detail.isEmpty, !detail.contains("\n") { return "Run \(detail)?" }
@@ -94,6 +98,7 @@ enum NeedsYouText {
         case .budget: entry.held != nil ? "waits for your OK" : entry.inbox?.title == "Budget used up" ? "paused itself" : "budget"
         case .buildPrompt: "is waiting on you"
         case .watchdog: entry.watchdog?.rule == .looping ? "is repeating itself" : "looks stuck"
+        case .problem: "reported a problem"
         }
     }
 
@@ -131,10 +136,10 @@ struct WaitingItem: View {
     private var isOpen: Bool { expanded == entry.id }
     private var thread: ThreadModel? { entry.kind == .buildPrompt ? entry.session.map { engine.thread($0.ref) } : nil }
 
-    /// Its tile (docs/design/home 3a): orange asks first, red failed, the accent for the rest.
+    /// Its tile (docs/design/home 3a): orange asks first, red failed or broken, the accent for the rest.
     private var tone: StatusTone {
         if entry.isApproval { return .approval }
-        return entry.kind == .runFailed ? .failed : .other
+        return entry.kind == .runFailed || entry.kind == .problem ? .failed : .other
     }
 
     var body: some View {
@@ -173,6 +178,7 @@ struct WaitingItem: View {
         case .budget: return "\(source): \(title)"
         case .watchdog: return "\(source) \(NeedsYouText.what(entry))"
         case .runFailed: return title
+        case .problem: return "\(source): \(title)"
         }
     }
 
@@ -181,6 +187,7 @@ struct WaitingItem: View {
         switch entry.kind {
         case .buildPrompt: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Build"
         case .watchdog: "Watchdog"
+        case .problem: entry.inbox != nil ? "Agent · reported a problem" : "Reported a problem"
         case .budget where entry.held != nil: "Automation · \(NeedsYouText.what(entry))"
         default: "Agent · \(NeedsYouText.what(entry))"
         }
@@ -231,6 +238,10 @@ struct WaitingItem: View {
                     Button("Dismiss") { Task { await engine.dismissWatchdog(note) } }.buttonStyle(HomePillStyle())
                 }
                 Button("Open") { open() }.buttonStyle(HomePillStyle(primary: true))
+            case .problem:
+                // The run's word about its setup: you look, fix it, and dismiss it.
+                Button("Dismiss") { dismissProblem() }.buttonStyle(HomePillStyle())
+                Button("Open") { open() }.buttonStyle(HomePillStyle(primary: true))
             }
         }
     }
@@ -250,8 +261,8 @@ struct WaitingItem: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            // The Watchdog's row already has Open.
-            if entry.kind != .watchdog {
+            // The Watchdog's and a reported problem's rows already have Open.
+            if entry.kind != .watchdog && entry.kind != .problem {
                 HStack(spacing: 14) {
                     if entry.kind == .runFailed, engine.needsKey {
                         Button("Run again") { runAgain() }.buttonStyle(HomePillStyle())
@@ -276,7 +287,7 @@ struct WaitingItem: View {
     private var openLabel: String {
         switch entry.kind {
         case .buildPrompt: "Open session"
-        case .runFailed: "Open run"
+        case .runFailed, .problem: "Open run"
         case .budget: entry.held != nil ? "Open Overview" : "Open agent"
         default: "Open conversation"
         }
@@ -301,6 +312,10 @@ struct WaitingItem: View {
         let conversation = inbox.conversationId ?? "person:owner"
         UserDefaults.standard.set(conversation.hasPrefix("run:") ? "Activity" : "Chat", forKey: "agentTab")
         item = .agent(inbox.agent.id)
+    }
+
+    private func dismissProblem() {
+        if let note = entry.watchdog { Task { await engine.dismissWatchdog(note) } } else { markRead() }
     }
 
     private func markRead() {

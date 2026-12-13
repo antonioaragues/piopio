@@ -328,8 +328,10 @@ export class AgentCore {
 				if (to === this.owner?.id && from !== `person:${to}`) void this.safety.inbox({ kind: "message", title: "Message for you", body: text, needsYou: true, conversation: `person:${to}` });
 				options.onOutbound?.(to, text, from);
 			},
+			// A run's report about its task or setup (roadmap HL2): its own kind, apart from what it tells the owner.
+			report: (run, problem) => this.safety.inbox({ kind: "problem", title: "Problem reported", body: `${runName(run)}: ${problem}`, needsYou: true, conversation: `run:${run.id}` }),
 			onRun: (run) => {
-				if (run.status === "failed") void this.safety.inbox({ kind: "run_failed", title: "Run failed", body: `${run.kind === "heartbeat" ? "Heartbeat" : (run.label ?? run.source)}: ${run.summary ?? run.prompt.slice(0, 120)}`, needsYou: true, conversation: `run:${run.id}` });
+				if (run.status === "failed") void this.safety.inbox({ kind: "run_failed", title: "Run failed", body: `${runName(run)}: ${run.summary ?? run.prompt.slice(0, 120)}`, needsYou: true, conversation: `run:${run.id}` });
 				if (run.status === "done" || run.status === "failed") void this.safety.checkBudget().catch(() => undefined);
 				options.onRun?.(run);
 			},
@@ -876,7 +878,7 @@ export class AgentCore {
 		});
 		this.fileTools = files.all;
 		const p = this.proactive.tools;
-		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, p.send, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
+		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, p.send, p.report, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
 		// Who besides the owner may use each tool is decided in one table (safety.ts AGENT_TOOL_ACCESS): a tool that isn't
 		// there stops the agent here, in every test that starts one, rather than reaching contacts by default.
 		const undecided = tools.map((t) => t.name).filter((name) => !(name in AGENT_TOOL_ACCESS));
@@ -1012,4 +1014,9 @@ function undoOf(c: LearnedChange): { action: LearnedChange["action"]; id?: strin
 		case "ended":
 			return { action: c.action, oldId: c.old.id };
 	}
+}
+
+/** "Heartbeat", or the automation's or schedule's name, for the Inbox. */
+function runName(run: RunRecord): string {
+	return run.kind === "heartbeat" ? "Heartbeat" : (run.label ?? run.source);
 }

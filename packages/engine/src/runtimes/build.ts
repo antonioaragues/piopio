@@ -129,6 +129,8 @@ export type BuildOpenOptions = {
 	checkpoints: CheckpointStore;
 	/** The session needs the user (a new prompt) or told them something (notify_user). */
 	onAttention?: (kind: "waiting" | "notify", message: string) => void;
+	/** It reported a problem with its task or setup (`report_problem`, roadmap HL2): a note in Needs you. */
+	onProblem?: (problem: string) => void;
 	/** Plan mode (piopio-plan), kept by the catalog so it survives a reopen. */
 	/** What plan mode starts as where the session's file doesn't say (the extension keeps it there, plan.ts). */
 	plan: { initial(): boolean };
@@ -1398,6 +1400,11 @@ function notifyBridge(o: BuildOpenOptions, broker: PromptBroker, runtime: () => 
 		notify: (message: string) => {
 			runtime()?.note("info", message);
 			o.onAttention?.("notify", message);
+		},
+		report: (problem: string) => {
+			runtime()?.note("warn", `Reported a problem: ${problem}`);
+			if (o.onProblem) o.onProblem(problem);
+			else o.onAttention?.("notify", `Reported a problem: ${problem}`);
 		},
 	};
 }

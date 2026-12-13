@@ -56144,6 +56144,10 @@
 									{
 										"type": "string",
 										"const": "paused"
+									},
+									{
+										"type": "string",
+										"const": "problem"
 									}
 								]
 							},
@@ -56376,6 +56380,10 @@
 									{
 										"type": "string",
 										"const": "waiting"
+									},
+									{
+										"type": "string",
+										"const": "reported"
 									}
 								]
 							},

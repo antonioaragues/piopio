@@ -3022,13 +3022,14 @@ public struct InboxChanged: Codable, Sendable, Hashable {
 
 public struct InboxItem: Codable, Sendable, Hashable, Identifiable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case approval, message, runFailed = "run_failed", budget, paused
+        case approval, message, runFailed = "run_failed", budget, paused, problem
         public var description: String { rawValue }
     }
     public var id: String
     public var agent: ContainerRef
     public var agentName: String
     public var avatar: String?
+    /// `problem`: an unattended run reported something wrong with its task or setup (`report_problem`, roadmap HL2).
     public var kind: Kind
     public var at: String
     public var title: String
@@ -6512,7 +6513,9 @@ public enum UtilityChoice: Codable, Sendable, Hashable {
 }
 
 /// The result of `watchdog.list`.
-/// The Watchdog's notes about your conversations (docs/spec/17 §4): stuck, repeating itself. In Needs you until dismissed or the conversation moves on.
+/// The Watchdog's notes about your conversations (docs/spec/17 §4): stuck, repeating itself, in Needs you until dismissed
+/// or the conversation moves on; and `reported`, a problem the run itself reported (`report_problem`, roadmap HL2), until
+/// dismissed.
 public struct WatchdogListResult: Codable, Sendable, Hashable {
     public var notes: [WatchdogNote]
     public init(notes: [WatchdogNote]) { self.notes = notes }
@@ -6520,7 +6523,7 @@ public struct WatchdogListResult: Codable, Sendable, Hashable {
 
 public struct WatchdogNote: Codable, Sendable, Hashable, Identifiable {
     public enum Rule: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case silent, looping, waiting
+        case silent, looping, waiting, reported
         public var description: String { rawValue }
     }
     public var id: String

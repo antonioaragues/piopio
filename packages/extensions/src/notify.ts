@@ -1,7 +1,8 @@
 /**
- * piopio-notify: lets the agent ask you something and wait (`ask_user`), or tell you something without
- * waiting (`notify_user`). In Piopio a question puts the session in "waiting for you"; in the pi CLI they
- * use pi's own dialogs.
+ * piopio-notify: lets the agent ask you something and wait (`ask_user`), tell you something without
+ * waiting (`notify_user`), or report that its task or setup is broken (`report_problem`, roadmap HL2: for runs
+ * nobody watches, so harness problems surface from real runs). In Piopio a question puts the session in "waiting for
+ * you" and a report is a note in Needs you; in the pi CLI they use pi's own dialogs.
  */
 import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -12,7 +13,13 @@ export interface NotifyBridge {
 	/** Waits for the answer; undefined when the run was stopped. */
 	ask(question: Question, signal: AbortSignal | undefined): Promise<string | undefined>;
 	notify(message: string): void;
+	/** A problem with the task or its setup, kept apart from the work's own news (Needs you, until dismissed). */
+	report?(problem: string): void;
 }
+
+/** About the setup, not the work. The agents' own `report_problem` (runtime, agents/proactive.ts) says the same for their runs. */
+const REPORT_PROBLEM_DESCRIPTION =
+	"Report something wrong with your task or its setup, not with the work itself: a file or folder the task expects that isn't there, a credential or connection that fails, a tool that errors or returns nothing without saying why, instructions that contradict each other or can't be followed. It reaches the user as a problem to fix, apart from your answer. Use it most when nobody is watching (an automation's run, a /goal round, a subagent's task); then go on with what you can, or stop if you can't. Don't use it for the task's own findings (a failing test the task is about) or to ask a question.";
 
 export function notifyExtension(bridge?: NotifyBridge): ExtensionFactory {
 	return (pi) => {
@@ -49,6 +56,25 @@ export function notifyExtension(bridge?: NotifyBridge): ExtensionFactory {
 					if (bridge) bridge.notify(params.message);
 					else if (ctx.hasUI) ctx.ui.notify(params.message, "info");
 					return { content: [{ type: "text", text: "The user was notified." }], details: {} };
+				},
+			}),
+		);
+		pi.registerTool(
+			defineTool({
+				name: "report_problem",
+				label: "Report a problem",
+				description: REPORT_PROBLEM_DESCRIPTION,
+				promptSnippet: "report_problem: report something wrong with your task or its setup",
+				parameters: Type.Object({
+					problem: Type.String({ description: "What's wrong and how you found out, in one to three sentences: the path, the error, the tool." }),
+				}),
+				async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+					const problem = params.problem.trim();
+					if (!problem) return { content: [{ type: "text", text: "Say what's wrong." }], details: {}, isError: true };
+					if (bridge?.report) bridge.report(problem);
+					else if (bridge) bridge.notify(`Problem: ${problem}`);
+					else if (ctx.hasUI) ctx.ui.notify(`Problem: ${problem}`, "warning");
+					return { content: [{ type: "text", text: "Reported. Go on with what you can; if the problem stops the task, say so in your answer and stop." }], details: {} };
 				},
 			}),
 		);

@@ -121,6 +121,11 @@ export const newId = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-
 
 export type CatalogListener = (change: { upserted: SessionSummary[]; removed: ContainerRef[] }) => void;
 
+/** The profile an agent's browser tabs use (22 W3): its own (`agent:<id>`), or yours when its Setup says so. */
+export function agentBrowserProfile(id: string, setting: { profile?: string } | undefined): string | undefined {
+	return setting?.profile === "yours" ? undefined : `agent:${id}`;
+}
+
 export class Sessions {
 	private entries = new Map<string, CatalogEntry>();
 	/** Agents, here and in your cloud (sessions/agents.ts). */
@@ -366,6 +371,17 @@ export class Sessions {
 	onChange(listener: CatalogListener): () => void {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
+	}
+
+	/**
+	 * A conversation reported a problem with its task or setup (`report_problem`, roadmap HL2). It goes to you, not to a
+	 * parent: a subagent's or a helper's report is about Piopio's setup too, which only you can fix. It's noted on the
+	 * conversation you opened, so Open lands somewhere you know, and says which task it came from.
+	 */
+	private reportProblem(entry: CatalogEntry, problem: string): void {
+		let root = entry;
+		for (let i = 0; i < 8 && root.parent; i++) root = this.entries.get(root.parent.id) ?? root;
+		this.watchdog?.report(root.ref, root === entry ? problem : `Its task “${entry.title}”: ${problem}`);
 	}
 
 	private changed(entry: CatalogEntry): void {
@@ -1438,7 +1454,7 @@ export class Sessions {
 		const call = browserCaller(app, { kind: "agent", id }, {
 			allowPrivate: false,
 			...(this.browserSites ? { sites: this.browserSites } : {}),
-			agent: { profile: () => (setting()?.profile === "yours" ? undefined : `agent:${id}`), sites: () => (setting()?.use === "allowed" ? (setting()?.sites ?? []) : []) },
+			agent: { profile: () => agentBrowserProfile(id, setting()), sites: () => (setting()?.use === "allowed" ? (setting()?.sites ?? []) : []) },
 		});
 		return {
 			browser: (name, args, ask) => {
@@ -2056,6 +2072,7 @@ export class Sessions {
 			// Piopio's offers: in a project conversation with Piopio, not a helper's.
 			...(!entry.parent && !entry.helper && this.policy.projectFor(entry.projectPath ?? entry.cwd!) ? { offers: { canOfferParallel: () => !!this.work && !this.work.parallelAt(entry.projectPath ?? entry.cwd!) } } : {}),
 			onAttention: (kind, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind, message }),
+			onProblem: (problem) => this.reportProblem(entry, problem),
 			...(this.connectors ? { connectors: this.connectors } : {}),
 			toolsOff: () => [...new Set([...(entry.toolsOff ?? []), ...((entry.parent && this.entries.get(entry.parent.id)?.toolsOff) || [])])],
 		});

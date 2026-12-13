@@ -321,6 +321,13 @@ pi-durable's, and a failed run already reaches the Inbox.
     "sent back";
   - yours goes to Needs you (and Home's Waiting on you), with **Open conversation** and **Dismiss**, under Problems,
     plus a notification.
+- **Reported problems** (roadmap HL2, built 2026-12-13): a conversation can say its task or setup is broken with
+  `report_problem` (a missing file, a failing credential, a tool that errors without saying why). It's a note with the
+  rule `reported`, the run's own words. Unlike W1 and W2 it doesn't move on with the conversation: it stays until you
+  dismiss it, and the same text again only moves it up (at most 3 per conversation). A subagent's report comes to you,
+  not to its parent, on the conversation you started, as "Its task “…”: …": it's about Piopio's setup, which only you
+  can fix. On Home it's its own row, "reported a problem", red, with **Dismiss** and **Open**. An agent's run reports
+  to its Inbox instead (06 §12, kind `problem`).
 - **Protocol:** `watchdog.list`, `watchdog.dismiss`, and the `watchdog.changed` notification. Notes are kept in
   `<home>/watchdog.json`.
 - **Thresholds** are engine options (`silentMs`, `waitingMs`, `tickMs`); tests use seconds.

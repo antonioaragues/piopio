@@ -9,7 +9,8 @@
  * - The month's spend comes from pi-durable's usage ledger. At 80% of the budget the owner is told; at 100% runs
  *   stop, tool calls are blocked and messages get a canned answer (AS3). Pausing stops everything at once (AS4).
  * - Tools that change something return a card and record how to reverse it; Undo works for 24 hours.
- * - The Inbox: approvals, messages the agent sent the owner on its own, failed runs, budget and pause notes.
+ * - The Inbox: approvals, messages the agent sent the owner on its own, failed runs, budget and pause notes, and
+ *   problems a run reported with its task or setup.
  */
 import type { Context } from "@earendil-works/chord/context";
 import { defineSignal, type ConversationId, type Harness, type HookApi, type JsonObject, type SignalResult } from "@earendil-works/pi-durable";
@@ -47,6 +48,8 @@ export const AGENT_TOOL_ACCESS: Readonly<Record<string, ToolAccess>> = {
 	recall: BOTH,
 	forget: BOTH,
 	send_message: BOTH,
+	// Only the owner's runs: a contact's message can't fill the owner's Inbox with "problems".
+	report_problem: OWNER,
 	ask_owner: BOTH,
 	set_up: OWNER,
 	read_file: OWNER,
@@ -154,7 +157,8 @@ export type ResultCard = {
 export type UndoKind = "reminder.cancel" | "reminder.restore" | "watch.cancel" | "watch.restore" | "self.restore" | "memory.forget" | "memory.restore" | "memory.unlearn" | "outbox.withdraw" | "app.tool" | "automation.remove" | "automation.restore" | "file.restore";
 export type UndoRecord = { id: string; kind: UndoKind; data: JsonObject; title: string; conversationId: string; at: string; until: number; status: "available" | "undone" | "failed"; error?: string };
 
-export type InboxKind = "approval" | "message" | "run_failed" | "budget" | "paused";
+/** `problem`: a run reported something wrong with its task or setup (`report_problem`, roadmap HL2). */
+export type InboxKind = "approval" | "message" | "run_failed" | "budget" | "paused" | "problem";
 export type InboxEntry = {
 	id: string;
 	kind: InboxKind;

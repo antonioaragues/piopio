@@ -9,6 +9,10 @@
  * Where a note goes is the host's call (sessions.ts): a side conversation's or a subagent's to its parent, a board
  * helper's to the conversation that made the task, yours to Needs you, with a notification. W4 (parked or faulted)
  * and W5 (over budget) are already the agents' Inbox and the board's and agents' budgets.
+ *
+ * Besides its own rules it keeps what a conversation reported itself (`report_problem`, roadmap HL2): something wrong
+ * with the task or its setup, from a run nobody was watching. Those notes are the run's word, not the Watchdog's
+ * guess, so they don't move on with the conversation: they stay in Needs you until you dismiss them.
  */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -16,9 +20,9 @@ import type { ContainerRef } from "@piopio/protocol";
 import type { Runtime } from "./runtimes/runtime.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 
-export type WatchdogRule = "silent" | "looping" | "waiting";
+export type WatchdogRule = "silent" | "looping" | "waiting" | "reported";
 
-/** A note about one of your conversations, in Needs you until you dismiss it or it moves on. */
+/** A note about one of your conversations, in Needs you until you dismiss it or it moves on (a reported one only when dismissed). */
 export type WatchdogNote = { id: string; ref: ContainerRef; title: string; rule: WatchdogRule; text: string; at: string };
 
 export type WatchdogOptions = {
@@ -61,6 +65,8 @@ const minutes = (ms: number) => {
 	return m >= 1 ? `${m} minute${m === 1 ? "" : "s"}` : `${Math.round(ms / 1000)} seconds`;
 };
 const short = (text: string) => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
+/** Reported notes kept per conversation: a run that reports in a loop doesn't fill Needs you. */
+const MAX_REPORTED = 3;
 
 export class Watchdog {
 	private readonly watched = new Map<string, Watched>();
@@ -116,6 +122,22 @@ export class Watchdog {
 		this.drop((n) => !exists(n.ref.id));
 	}
 
+	/**
+	 * A problem a conversation reported itself (`report_problem`): into Needs you with a notification, whoever's it is
+	 * (a subagent's too: it's about Piopio's setup, which only you can fix). The same text again only moves it up.
+	 */
+	report(ref: ContainerRef, text: string): void {
+		const line = text.trim();
+		if (!line) return;
+		const title = this.host.title(ref);
+		const others = this.notes.filter((n) => !(n.ref.id === ref.id && n.rule === "reported" && n.text === line));
+		const theirs = others.filter((n) => n.ref.id === ref.id && n.rule === "reported");
+		const dropped = new Set(theirs.slice(0, Math.max(0, theirs.length - (MAX_REPORTED - 1))).map((n) => n.id));
+		this.notes = [...others.filter((n) => !dropped.has(n.id)), { id: `wd_${this.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ref, title, rule: "reported", text: line, at: new Date(this.now()).toISOString() }];
+		this.save();
+		this.host.notify(ref, title, `Reported a problem: ${short(line)}`);
+	}
+
 	/** Follows a conversation (a Build session or a chat) while it's open. */
 	watch(ref: ContainerRef, runtime: Runtime): void {
 		if (this.seen.has(runtime)) return;
@@ -131,13 +153,13 @@ export class Watchdog {
 		w.lastAt = this.now();
 		if (e.type === "state") {
 			if (e.state.status === "running" && !w.running) {
-				// A new turn: what the last one did no longer counts, and its notes have moved on.
+				// A new turn: what the last one did no longer counts, and its notes have moved on (not what it reported).
 				w.running = true;
 				w.calls.clear();
 				w.failing.clear();
 				w.looped.clear();
 				w.silent = false;
-				this.drop((n) => n.ref.id === w.ref.id);
+				this.drop((n) => n.ref.id === w.ref.id && n.rule !== "reported");
 			}
 			if (e.state.status === "waiting_approval") {
 				if (w.waitingSince === undefined) {
@@ -149,7 +171,7 @@ export class Watchdog {
 			if (e.state.status === "idle" || e.state.status === "error") {
 				w.running = false;
 				w.tool = undefined;
-				this.drop((n) => n.ref.id === w.ref.id && n.rule !== "looping");
+				this.drop((n) => n.ref.id === w.ref.id && n.rule !== "looping" && n.rule !== "reported");
 			}
 			return;
 		}

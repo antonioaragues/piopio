@@ -109,3 +109,32 @@ test("a side conversation that looks stuck is reported to its parent, not to you
 	await until(items, (x) => x.some((i) => i.kind === "user" && /^\[Side\] “Slow side” \(ses_\w+\) looks stuck: nothing new for/.test(i.text ?? "")));
 	expect(await notes(client)).toEqual([]);
 }, 30_000);
+
+// report_problem (roadmap HL2): a run says what's wrong with its task or setup. The note is its word, not a guess, so it
+// doesn't move on with the conversation: it stays in Needs you until you dismiss it.
+test("a reported problem is a note in Needs you that outlasts the turn and the next one, until you dismiss it", async () => {
+	const { client, ref } = await start();
+	const report = 'call: report_problem | {"problem":"The task reads ~/reports/weekly.csv, which isn\'t there."}';
+	await client.call("sessions.submit", { ref, input: { text: report } });
+	const [note] = await until(() => notes(client), (n) => n.length === 1);
+	expect(note).toMatchObject({ ref: { id: ref.id }, rule: "reported", text: "The task reads ~/reports/weekly.csv, which isn't there." });
+	expect(attention(client).some((a) => a.ref.id === ref.id && a.message.startsWith("Reported a problem: The task reads"))).toBe(true);
+	const idle = async () => ((await client.call("sessions.open", { ref })) as { state: { status: string } }).state.status;
+	await until(idle, (s) => s === "idle");
+	// The same report again moves it up, it doesn't add one; a new turn doesn't clear it.
+	await client.call("sessions.submit", { ref, input: { text: report } });
+	await until(idle, (s) => s === "idle");
+	await new Promise((r) => setTimeout(r, 300));
+	const after = await notes(client);
+	expect(after).toHaveLength(1);
+	expect(after[0]!.rule).toBe("reported");
+	await client.call("watchdog.dismiss", { id: after[0]!.id });
+	expect(await notes(client)).toEqual([]);
+}, 30_000);
+
+test("a subagent's reported problem comes to you, on the conversation that started it", async () => {
+	const { client, ref } = await start("full_auto", true);
+	await client.call("sessions.submit", { ref, input: { text: 'task: Check the setup | call: report_problem | {"problem":"The GITHUB_TOKEN it was given is expired."}' } });
+	const [note] = await until(() => notes(client), (n) => n.length === 1);
+	expect(note).toMatchObject({ ref: { id: ref.id }, rule: "reported", text: "Its task “Check the setup”: The GITHUB_TOKEN it was given is expired." });
+}, 30_000);

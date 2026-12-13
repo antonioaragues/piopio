@@ -2042,6 +2042,24 @@ describe("Agents: proactivity (milestone 4.3)", () => {
 		expect(outbound(items)).toHaveLength(2);
 	}, 60_000);
 
+	test("report_problem (roadmap HL2): a run's report is its own kind in the Inbox; in a conversation it says to tell them there", async () => {
+		const a = await start();
+		const { ref } = await a.client.call("agents.create", { name: "Helper", owner: "Antonio", model: { provider: "faux", id: "faux-1" } });
+		const report = `call: report_problem | ${JSON.stringify({ problem: "The folder ~/Invoices it watches isn't there." })}`;
+		const { runId } = await a.client.call("agents.runNow", { ref, prompt: report });
+		type Item = { kind: string; title: string; body: string; needsYou: boolean; conversationId?: string };
+		const inbox = async () => ((await a.client.call("inbox.list", {})) as { count: number; items: Item[] });
+		const got = await until(inbox, (x) => x.items.some((i) => i.kind === "problem"));
+		expect(got.items.find((i) => i.kind === "problem")).toMatchObject({ title: "Problem reported", body: expect.stringContaining(": The folder ~/Invoices it watches isn't there."), needsYou: true, conversationId: `run:${runId}` });
+		expect(got.count).toBe(1);
+		// In the owner's chat it isn't a run: the tool says to say it there, and nothing new reaches the Inbox.
+		await a.client.call("sessions.submit", { ref, input: { text: report } });
+		const ownerTools = async () => ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((i) => (i.kind === "steps" ? i.tools : [])) as { tool: string; status: string; output?: string }[];
+		const [call] = await until(ownerTools, (t) => t.some((x) => x.tool === "report_problem" && x.status !== "running"));
+		expect(call).toMatchObject({ status: "error", output: expect.stringContaining("not an automatic run") });
+		expect((await inbox()).items.filter((i) => i.kind === "problem")).toHaveLength(1);
+	}, 30_000);
+
 	test("a run's end is reported by a pi-durable task asleep on its submission: a restart mid-run still ends it done, with its answer", async () => {
 		let a = await start();
 		const { ref } = await a.client.call("agents.create", { name: "Helper", owner: "Antonio", model: { provider: "faux", id: "faux-1" } });
