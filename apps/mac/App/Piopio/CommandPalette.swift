@@ -39,6 +39,10 @@ struct CommandPalette: View {
         let title: String
         var detail: AttributedString?
         var trailing: String?
+        /// When it was last used or changed (ISO): among equal matches, the newest comes first.
+        var recent: String?
+        /// ⌘↩: a second place to go (a Library item's conversation), and what the hint calls it.
+        var alt: (title: String, run: () -> Void)?
         let run: () -> Void
     }
 
@@ -57,7 +61,7 @@ struct CommandPalette: View {
                     .focused($focused)
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
-                    .onKeyPress(.return) { runSelected(); return .handled }
+                    .onKeyPress(keys: [.return]) { press in runSelected(alt: press.modifiers.contains(.command)); return .handled }
                     .onKeyPress(.tab) {
                         guard mode != .models else { return .ignored }
                         mode = mode == .all ? .messages : .all
@@ -106,6 +110,13 @@ struct CommandPalette: View {
                 .onChange(of: selection) { _, s in proxy.scrollTo(s) }
             }
             .frame(height: min(400, listHeight))
+            // The selected row goes somewhere else too (a Library item's conversation): say how.
+            if let second = selectedRow?.alt {
+                Text("↩ open · ⌘↩ \(second.title)").lineLimit(1).truncationMode(.middle)
+                .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                .padding(.horizontal, 16).padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let searchError { Text(searchError).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(10) }
         }
         .frame(width: 560)
@@ -168,35 +179,44 @@ struct CommandPalette: View {
             let actions = commands.filter { matches($0.title) }
             let areas = Areas.shared.set
             var destinations: [Row] = []
-            func add(_ id: String, _ title: String, _ type: String, _ icon: String, _ kind: ContainerKind, _ run: @escaping () -> Void) {
+            func add(_ id: String, _ title: String, _ type: String, _ icon: String, _ kind: ContainerKind, recent: String?, _ run: @escaping () -> Void) {
                 guard matches(title), searchScope.kind == nil || searchScope.kind == kind else { return }
-                destinations.append(Row(id: id, icon: icon, title: title, trailing: type, run: { run(); close() }))
+                destinations.append(Row(id: id, icon: icon, title: title, trailing: type, recent: recent, run: { run(); close() }))
             }
             if areas.showsProjects {
-                for p in engine.projects { add("p:\(p.id)", p.name, "Folder", "folder", .build) { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.project(p.id).raw) } }
+                for p in engine.projects { add("p:\(p.id)", p.name, "Folder", "folder", .build, recent: engine.sessions(in: p).map(\.updatedAt).max() ?? p.addedAt) { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.project(p.id).raw) } }
             }
             if areas.contains(.build) {
-                for s in engine.buildSessions { add("b:\(s.ref.id)", s.title, "Build", "chevron.left.forwardslash.chevron.right", .build) { openThread(s.ref.id, nil) } }
+                for s in engine.buildSessions { add("b:\(s.ref.id)", s.title, "Build", "chevron.left.forwardslash.chevron.right", .build, recent: s.updatedAt) { openThread(s.ref.id, nil) } }
             }
             if areas.contains(.chat) {
-                for s in engine.threads { add("t:\(s.ref.id)", s.title, "Conversation", "bubble.left", .thread) { openThread(s.ref.id, nil) } }
+                for s in engine.threads { add("t:\(s.ref.id)", s.title, "Conversation", "bubble.left", .thread, recent: s.updatedAt) { openThread(s.ref.id, nil) } }
             }
-            if areas.contains(.agents) { for s in engine.agents { add("a:\(s.ref.id)", s.title, "Agent", "bird", .agent) { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.agent(s.ref.id).raw) } } }
-            // What Piopio made (docs/spec/35 §4.3): an item by its name, when you've typed some of it.
+            if areas.contains(.agents) { for s in engine.agents { add("a:\(s.ref.id)", s.title, "Agent", "bird", .agent, recent: s.updatedAt) { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.agent(s.ref.id).raw) } } }
+            // What Piopio made (docs/spec/35 §4.3): an item by its name (an app's by its title too), when you've typed
+            // some of it. It says which conversation made it, and ⌘↩ goes there.
             if q.count >= 2, searchScope.kind == nil {
-                for i in engine.library where matches(i.name) {
-                    destinations.append(Row(id: "l:\(i.id)", icon: i.kind.symbol, title: i.name, trailing: "Library · \(i.kind.label)") {
+                for i in engine.library where matches(i.name) || i.title.map(matches) == true {
+                    let back: (title: String, run: () -> Void)? = i.origin.map { origin in
+                        ("open “\(origin.title)”", {
+                            close()
+                            if let target = LibraryOpen.reveal(i, engine: engine) { NotificationCenter.default.post(name: .selectItem, object: target.raw) }
+                        })
+                    }
+                    destinations.append(Row(id: "l:\(i.id)", icon: i.kind.symbol, title: LibraryText.title(i), trailing: i.origin.map { "From “\($0.title)”" } ?? "Library · \(i.kind.label)", recent: i.changedAt ?? i.at, alt: back) {
                         close()
                         engine.focusLibrary(i.id)
                     })
                 }
             }
             // Best match first, before the cut (ux-ui audit 2026-12-12): with 25 conversations about "budget", a file
-            // called "budget" was left out. The sort is stable, so each tier keeps the lists' own order.
+            // called "budget" was left out. Equal matches go newest first (what you used last), then in the lists' order.
             if !q.isEmpty {
                 let ranked = destinations.enumerated().sorted { a, b in
                     let (ra, rb) = (Self.rank(a.element.title, q), Self.rank(b.element.title, q))
-                    return ra != rb ? ra < rb : a.offset < b.offset
+                    if ra != rb { return ra < rb }
+                    let (na, nb) = (a.element.recent ?? "", b.element.recent ?? "")
+                    return na != nb ? na > nb : a.offset < b.offset
                 }
                 destinations = ranked.map(\.element)
             }
@@ -301,10 +321,15 @@ struct CommandPalette: View {
         selection = (selection + delta + count) % count
     }
 
-    private func runSelected() {
+    private var selectedRow: Row? {
+        let rows = groups.flatMap(\.rows)
+        return rows.indices.contains(selection) ? rows[selection] : nil
+    }
+
+    private func runSelected(alt: Bool = false) {
         let rows = groups.flatMap(\.rows)
         guard rows.indices.contains(selection) else { return }
-        rows[selection].run()
+        if alt, let second = rows[selection].alt { second.run() } else { rows[selection].run() }
     }
 
     private func scheduleSearch(_ q: String) {
