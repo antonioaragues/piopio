@@ -29,6 +29,9 @@ struct CommandPalette: View {
     @State private var hits: [SearchResult] = []
     @State private var searchTask: Task<Void, Never>?
     @FocusState private var focused: Bool
+    /// The field that had the keyboard when the palette opened (Library's search, a composer): Escape gives it back.
+    @State private var handback = Handback()
+    final class Handback { weak var responder: NSResponder? }
 
     struct Row: Identifiable {
         let id: String
@@ -63,6 +66,7 @@ struct CommandPalette: View {
                     }
                     .onKeyPress(.escape) {
                         if mode == .models { mode = .all; query = ""; return .handled }
+                        giveKeyboardBack()
                         close(); return .handled
                     }
                 if mode != .models {
@@ -107,8 +111,13 @@ struct CommandPalette: View {
         .frame(width: 560)
         .glassPanel(radius: 12)
         .shadow(color: .black.opacity(0.08), radius: 24, y: 10)
-        .onAppear {
+        // Opened from a button, the field behind keeps the keyboard and what you type lands there (ux-ui audit
+        // 2026-12-12): the palette takes it from that field first, then focuses its own.
+        .background(KeyboardHandoff { previous in
+            handback.responder = previous
             focused = true
+        })
+        .onAppear {
             scheduleSearch(query) // a query passed in (automation)
         }
         .onChange(of: query) { _, q in
@@ -117,6 +126,12 @@ struct CommandPalette: View {
         }
         .onChange(of: mode) { _, _ in selection = 0 }
         .onChange(of: searchScope) { _, _ in selection = 0; scheduleSearch(query) }
+    }
+
+    /// Escape puts you back where you were: the field you were typing in, if it's still on screen.
+    private func giveKeyboardBack() {
+        guard let view = handback.responder as? NSView, let window = view.window else { return }
+        DispatchQueue.main.async { if view.window === window { window.makeFirstResponder(view) } }
     }
 
     private var placeholder: String {
@@ -351,5 +366,34 @@ struct CommandPalette: View {
         }
         flush()
         return out
+    }
+}
+
+/// Takes the keyboard from whatever has it when the palette appears and says what that was. A field being edited
+/// answers through its field editor, so the field itself is what's handed back.
+private struct KeyboardHandoff: NSViewRepresentable {
+    let took: @MainActor (NSResponder?) -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe(took: took) }
+    func updateNSView(_ nsView: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        let took: @MainActor (NSResponder?) -> Void
+        init(took: @escaping @MainActor (NSResponder?) -> Void) {
+            self.took = took
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            var previous = window.firstResponder
+            if let editor = previous as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView { previous = field }
+            window.makeFirstResponder(nil)
+            // Outside SwiftUI's update, where a focus change would be dropped.
+            let handed = previous === window ? nil : previous
+            DispatchQueue.main.async { [took] in took(handed) }
+        }
     }
 }
