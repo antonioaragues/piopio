@@ -1,5 +1,5 @@
 /**
- * Outside agents (docs/spec/41): the engine's side of Settings › Outside agents. Off by default (PM1); on, it serves
+ * Outside agents (docs/spec/41): the engine's side of Settings › Permissions › Outside agents. Off by default (PM1); on, it serves
  * MCP on loopback (server.ts) and remembers that across restarts. The Mac app answers consent (`app.consent`) while it's
  * connected; without it a new client can't connect, and clients with a grant keep working.
  */

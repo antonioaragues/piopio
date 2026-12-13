@@ -1,5 +1,5 @@
 /**
- * The engine's `outside.*` methods (docs/spec/41 §10): Settings › Outside agents. server.ts checks the params against
+ * The engine's `outside.*` methods (docs/spec/41 §10): Settings › Permissions › Outside agents. server.ts checks the params against
  * the protocol before calling them.
  */
 import type { Params, Result } from "@piopio/protocol";

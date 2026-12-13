@@ -80,7 +80,8 @@ These hold for every feature from now on; a spec that adds a setting names its p
 
 ## 4. The new map
 
-Four groups, 12 pages. Today's 12 plus the 5 promised would have been 17.
+Four groups, 12 pages. Today's 12 plus the 5 promised would have been 17. *Since 2026-12-13, 10 pages: Backup folded
+into This Mac and Outside agents into Permissions (SR3), from docs/settings-review-2026-12-13.md.*
 
 | Group | Page | Holds | From |
 |---|---|---|---|
@@ -91,11 +92,9 @@ Four groups, 12 pages. Today's 12 plus the 5 promised would have been 17.
 | Abilities | **Connectors** | Your accounts: Google, Microsoft, **GitHub** (gh or token on its page) | Connectors; Git & GitHub |
 | Abilities | **Tools** | Built in: **Browser ›** (sites, browsing data), **Computer use ›**; Added: MCP servers by scope, found in other apps, + Add server | MCP servers; Browser; Computer use (23) |
 | Abilities | **Skills & extensions** | Four rows that push: Skills, Subagents, Hooks, Packages (with update count) | Extensions |
-| Abilities | **Permissions** | Build commands (inside the project, Auto review); **Runs without asking**: one line per source with a count, each opening its page. No list of projects (2026-12-13, SR1): a line says they're in each project's settings | Approvals |
-| System | **This Mac** | Local engine, keep running, command line, details, data folder | This Mac & cloud |
+| Abilities | **Permissions** | Build commands (inside the project, Auto review); **Runs without asking**: one line per source with a count, each opening its page. No list of projects (2026-12-13, SR1): a line says they're in each project's settings; **Other apps › Outside agents ›** (pushed; its own page until 2026-12-13) | Approvals; 41 |
+| System | **This Mac** | Local engine, keep running, command line, details, data folder; **Backup** (back up, restore; its own page until 2026-12-13) | This Mac & cloud; Backup |
 | System | **Cloud** | Cloudflare or server, always-on agents, phones, a link to Overview for usage | This Mac & cloud › Cloud; 30, 33 |
-| System | **Outside agents** | The switch, address, Copy setup, grants (shown once 41 MS0 ships) | 41 |
-| System | **Backup** | Back up, restore | Backup |
 
 ### 4.1 Moves out of Settings (SR1)
 

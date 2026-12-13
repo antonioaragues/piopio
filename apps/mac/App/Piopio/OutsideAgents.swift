@@ -3,8 +3,8 @@ import PiopioKit
 import SwiftUI
 
 // Outside agents (docs/spec/41): other agents (Claude Code, Codex, Cursor…) use Piopio through MCP. You approve each
-// client here, on a sheet, never on the web page its sign-in opens (§6.1); Settings › Outside agents turns the server
-// on, shows its address and setup lines, and lists who has access.
+// client here, on a sheet, never on the web page its sign-in opens (§6.1); Settings › Permissions › Outside agents
+// turns the server on, shows its address and setup lines, and lists who has access.
 
 /// A client waiting for your answer (EngineController.askOutside): the sheet answers it once.
 struct OutsideConsentRequest: Identifiable {
@@ -116,11 +116,13 @@ struct OutsideConsentSheet: View {
     }
 }
 
-// MARK: Settings › Outside agents
+// MARK: Settings › Permissions › Outside agents
 
-/// The switch (off by default), the address, a setup line per client, and the grants (docs/spec/41 §7).
+/// The switch (off by default), the address, a setup line per client, and the grants (docs/spec/41 §7). Pushed from
+/// Settings › Permissions since 2026-12-13 (docs/spec/45 SR3); `back` returns there.
 struct OutsideAgentsPane: View {
     let engine: EngineController
+    var back: (() -> Void)?
     @State private var status: OutsideStatus?
     @State private var copied: String?
     @State private var activity: OutsideGrant?
@@ -128,6 +130,7 @@ struct OutsideAgentsPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let back { SettingsBackLink(title: "Permissions", action: back) }
             SettingsHeader(title: "Outside agents", summary: "Claude Code, Codex, Cursor and other apps can use Piopio: search and read your conversations. You approve each one here.")
             ListCard {
                 ToggleRow(title: "Let other apps use Piopio", subtitle: subtitle, subtitleColor: status?.problem == nil ? .dsFg2 : .dsRed, last: true, isOn: Binding(get: { status?.enabled ?? false }, set: { on in

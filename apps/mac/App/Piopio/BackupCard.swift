@@ -1,7 +1,9 @@
 import PiopioKit
 import SwiftUI
 
-struct DataPane: View {
+/// Back up and restore Piopio (docs/backup.md): a card on Settings › This Mac since 2026-12-13, when the one-row
+/// Backup page folded into it (docs/spec/45 SR3).
+struct BackupCard: View {
     let engine: EngineController
     @State private var busy = false
     @State private var message: String?
@@ -9,17 +11,18 @@ struct DataPane: View {
     @State private var result: URL?
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Backup", summary: "A copy of Piopio you can restore, on this Mac or another one.")
+            CardTitle("Backup")
             ListCard {
-                SettingRow(title: "Back up Piopio", subtitle: "Conversations, projects, agents and their automations, Build history, drafts, memory and settings. Project folders and Keychain secrets stay where they are; agents in your cloud keep theirs there, and remote memory services need their own backup.", last: true) {
+                SettingRow(title: "Back up Piopio", subtitle: "Conversations, projects, agents, memory and settings, in one encrypted file", last: true) {
                     if busy { ProgressView().controlSize(.small) }
                     Button("Restore…", action: restore).buttonStyle(PillStyle(compact: true))
-                    Button("Back Up…", action: backup).buttonStyle(PillStyle(kind: .primary, compact: true))
+                    Button("Back Up…", action: backup).buttonStyle(PillStyle(compact: true))
                 }
                 .disabled(busy || engine.isMaintaining)
+                .help("Also Automations, Build history and drafts. Project folders and Keychain secrets stay where they are; agents in your cloud keep theirs there, and remote memory services need their own backup.")
             }
             VStack(alignment: .leading, spacing: 6) {
-                FinePrint("The backup is one file, encrypted with a password you choose: nothing in it can be read without it, and it can't be recovered if you forget it. The engine stops briefly so its databases copy safely.")
+                FinePrint("Encrypted with a password you choose: nothing in it can be read without it, and it can't be recovered if you forget it. The engine stops briefly while it copies. It restores on this Mac or another one.")
                 if let message { Text(message).font(.system(size: 12)).foregroundStyle(Color.dsFg2).textSelection(.enabled) }
                 if let failure { Text(failure).font(.system(size: 12)).foregroundStyle(Color.dsWarn).textSelection(.enabled) }
                 if let result {

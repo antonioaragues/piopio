@@ -152,7 +152,7 @@ Two transports, one engine:
 - **Streamable HTTP on loopback**: `http://127.0.0.1:47321/mcp` (a fixed port, so the address can be pasted once; if
   it's taken Piopio picks the next free one and Settings shows the address it's on). It's served by the engine next to
   the tool server, only on 127.0.0.1.
-- **stdio**: `piopio mcp`, a small command the app installs in `~/.local/bin` on request (Settings › Outside agents ›
+- **stdio**: `piopio mcp`, a small command the app installs in `~/.local/bin` on request (Settings › Permissions › Outside agents ›
   Install the command). It's the `mcp-bridge.ts` pattern: lines in, POSTs to the loopback address, lines out. Clients
   that only start commands (Claude Desktop, some editors) use this.
 
@@ -163,7 +163,7 @@ Two transports, one engine:
    client's name.
 2. **The Mac app shows a sheet** (and a notification if it's in the background): "Claude Code wants to use Piopio",
    with the access level (Supervised selected), projects, memory, agents and budget. Approve, or Don't allow.
-3. The page finishes the redirect; the client gets its token. The grant shows in Settings › Outside agents.
+3. The page finishes the redirect; the client gets its token. The grant shows in Settings › Permissions › Outside agents.
 
 Consent is in the native app, not the web page, so no page or local script can click Approve. With the app closed, a
 new client can't connect (the page says to open Piopio). Clients with a grant keep working while the app is closed;
@@ -174,7 +174,7 @@ time, which shows the same sheet. The grant's token is kept in the Keychain unde
 file. (Any process running as you can already read the engine token today, `paths.ts`; the grant is about knowing *who*
 is asking and holding it to its level, not about stopping your own user.)
 
-**Copy setup** in Settings › Outside agents gives one line per known client:
+**Copy setup** in Settings › Permissions › Outside agents gives one line per known client:
 
 ```bash
 claude mcp add --transport http piopio http://127.0.0.1:47321/mcp
@@ -196,7 +196,7 @@ there until K2 and K7.
 
 ## 7. What you see
 
-- **Settings › Outside agents**: the on/off switch (**off by default**, PM1), the address, Copy setup per client, and
+- **Settings › Permissions › Outside agents**: the on/off switch (**off by default**, PM1), the address, Copy setup per client, and
   the grants: name, level, projects, last used, spent this month, Edit and Revoke. Revoke stops the token at once;
   conversations it started stay and keep their transcript.
 - **In the sidebar**, conversations an outside agent started look like your own, with a small line under the title:
@@ -277,7 +277,7 @@ script may run away from the Mac.
 
 | ID | Decision |
 |---|---|
-| **PM1** | Off by default; turned on in Settings › Outside agents. On the Mac it listens on loopback only. |
+| **PM1** | Off by default; turned on in Settings › Permissions › Outside agents. On the Mac it listens on loopback only. |
 | **PM2** | Piopio's work, not its hands: the tools are conversations, agents, search and memory reads (§4.1–4.2). Raw tools (connectors, browser, Mac apps, shell) aren't exposed in v1. |
 | **PM3** | Three levels as T3 (Read only, Supervised, Full); Supervised is the default and caps conversations at Ask. |
 | **PM4** | Approvals never go to the client. `wait` returns `needs_you` and the client tells you to look at Piopio. |
@@ -293,7 +293,7 @@ script may run away from the Mac.
 
 | Phase | What | Done when |
 |---|---|---|
-| **MS0** · read | The server on loopback, OAuth with the consent sheet, Read only tools (§4.1), Settings › Outside agents with the switch, Copy setup and grants | Claude Code in a terminal, after `claude mcp login piopio`, finds last week's conversation about the cloud and quotes its decision |
+| **MS0** · read | The server on loopback, OAuth with the consent sheet, Read only tools (§4.1), Settings › Permissions › Outside agents with the switch, Copy setup and grants | Claude Code in a terminal, after `claude mcp login piopio`, finds last week's conversation about the cloud and quotes its decision |
 | **MS1** · work | `start`, `send`, `wait`, `stop`, Supervised and Full, the sidebar marking and banner, Needs you naming the client, budgets, the child refusal | Claude Code hands "run the tests in piopio and fix what fails" to Piopio, waits, gets `needs_you` for a push, you approve in Piopio, and its next `wait` returns the answer |
 | **MS2** · agents and stdio | `ask_agent`, `recall_memory`, `list_agents`, the `piopio mcp` command and its install, Claude Desktop setup, the `piopio_handoff` prompt, the activity list | Claude Desktop asks your agent what's on your calendar tomorrow and gets its answer |
 | **MS3** · away from the Mac | `/mcp` on a Piopio Server (33) with consent on the Mac or phone; the Worker's agent-only subset | ChatGPT, as a custom MCP app, asks an agent on your server a question with the Mac off |
@@ -330,7 +330,7 @@ Planned from a map of the code (2026-12-01). Each step is its own commit, checke
 5. **MS0:** `engine/src/outside/` (the name `outside` is taken by extensions' `outsideText`; this is MCP's): the
    loopback server on 47321, OAuth 2.1 (metadata, dynamic registration, PKCE, authorize, token, refresh; tokens
    hashed in `outside.db`), consent through the reverse request `app.consent` and a sheet in the Mac app, grants,
-   the read tools of §4.1, and Settings › Outside agents (switch, address, Copy setup, grants, Revoke).
+   the read tools of §4.1, and Settings › Permissions › Outside agents (switch, address, Copy setup, grants, Revoke).
    *Built 2026-12-01 (engine and app):* `engine/src/outside/` (`server.ts` OAuth and MCP, `store.ts` grants and hashed
    tokens in `outside.db`, `tools.ts` the read tools, `index.ts` on/off and consent); the authorize page polls while
    you answer on the app's sheet; clients may also be known by a client ID metadata document's URL (how pi can

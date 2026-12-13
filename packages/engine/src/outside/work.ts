@@ -55,7 +55,7 @@ export function workTools(host: OutsideHost, work: OutsideWorkHost, grant: () =>
 		return host.view({ project: (folder) => allowed.has(folder), loose: grant().scope.loose });
 	};
 	const canWork = () => {
-		if (grant().scope.access === "read_only") throw new OutsideRefusal("This client has Read only access: it can search and read, not start or continue conversations. The user can change that in Piopio's Settings › Outside agents.");
+		if (grant().scope.access === "read_only") throw new OutsideRefusal("This client has Read only access: it can search and read, not start or continue conversations. The user can change that in Piopio's Settings › Permissions › Outside agents.");
 	};
 	/** A conversation this client may work in: Supervised, only its own. */
 	const mine = (id: string) => {
@@ -70,7 +70,7 @@ export function workTools(host: OutsideHost, work: OutsideWorkHost, grant: () =>
 		const month = new Date(now());
 		const from = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)).toISOString();
 		const spent = work.spentUsd(work.startedBy(grant().id), from);
-		if (spent >= limit) throw new OutsideRefusal(`QUOTA: this client's conversations spent $${spent.toFixed(2)} of its $${limit.toFixed(2)} this month. The user can raise it in Piopio's Settings › Outside agents.`);
+		if (spent >= limit) throw new OutsideRefusal(`QUOTA: this client's conversations spent $${spent.toFixed(2)} of its $${limit.toFixed(2)} this month. The user can raise it in Piopio's Settings › Permissions › Outside agents.`);
 	};
 	const busy = async (except?: string) => {
 		const ids = work.startedBy(grant().id).filter((id) => id !== except);

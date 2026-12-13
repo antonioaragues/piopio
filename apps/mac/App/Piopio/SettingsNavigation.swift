@@ -5,7 +5,8 @@ import SwiftUI
 // Where Settings opens (docs/spec/45 §3 SR5, SA9): a page and, optionally, a thing inside it. Every link into Settings
 // goes through `SettingsLink`, so renaming a page is a compile error, never a link that silently lands on Models.
 
-/// The Settings sidebar (docs/spec/45 §4): four groups, twelve pages (Outside agents is docs/spec/41 §7).
+/// The Settings sidebar (docs/spec/45 §4): four groups, ten pages. Backup is a card on This Mac, and Outside agents
+/// (docs/spec/41 §7) a page pushed from Permissions, since 2026-12-13 (SR3: thin pages fold into a neighbour).
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general = "General"
     case conversations = "Conversations"
@@ -17,8 +18,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case permissions = "Permissions"
     case mac = "This Mac"
     case cloud = "Cloud"
-    case outside = "Outside agents"
-    case backup = "Backup"
 
     var id: String { rawValue }
 
@@ -26,7 +25,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         (nil, [.general, .conversations]),
         ("Thinking", [.models, .memory]),
         ("Abilities", [.connectors, .tools, .skills, .permissions]),
-        ("System", [.mac, .cloud, .outside, .backup]),
+        ("System", [.mac, .cloud]),
     ]
 
     /// The sidebar's symbol, in ink like the text (docs/design/grey: nothing gets a color but status).
@@ -42,8 +41,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .permissions: "checkmark.shield"
         case .mac: "laptopcomputer"
         case .cloud: "cloud"
-        case .outside: "arrow.left.arrow.right"
-        case .backup: "externaldrive"
         }
     }
 
@@ -53,7 +50,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case "Providers": self = .models
         case "Chat": self = .conversations
         case "Approvals": self = .permissions
-        case "Engines", "This Mac & cloud": self = .mac
+        case "Engines", "This Mac & cloud", "Backup": self = .mac
+        case "Outside agents": self = .permissions
         case "Extensions": self = .skills
         case "MCP servers", "Browser": self = .tools
         case "Git & GitHub": self = .connectors
@@ -77,6 +75,8 @@ enum SettingsTarget: Hashable {
     case aboutMe
     /// Models › a provider's page (its id): where a refused key or a sign-in is fixed.
     case provider(String)
+    /// Permissions › Outside agents: the switch, setup lines and who has access (docs/spec/41 §7).
+    case outsideAgents
 }
 
 struct SettingsLink: Hashable {

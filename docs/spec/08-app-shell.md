@@ -70,7 +70,7 @@ the user chose 1A · 2A · 3A.
   Copy, for the conversation on screen in any area, named Chat, Session or Agent Chat.
 - **EX2 Agents export what's on screen.** In an agent's ⋯ menu the submenu says which conversation: Export Chat, Export
   Conversation with <name>, Export This Run. An agent's sidebar row exports your chat with it. There is no export of
-  all of an agent's conversations, and none of a whole project. Settings › Backup keeps everything.
+  all of an agent's conversations, and none of a whole project. Settings › This Mac › Backup keeps everything.
 - **EX3 The file says what it is.** Under the title is a line with what was exported ("Chat", "Build session in
   piopio", "Agent run", "Between agents"), the models used and the date. An agent's answers are under its name. Items
   that chats don't have come out too: an agent's folded steps (thinking and tool calls), messages between agents and
@@ -78,5 +78,5 @@ the user chose 1A · 2A · 3A.
   called "<agent> › Run <date time>". An untitled export is "Conversation".
 - **EX4 It works without the conversation open.** `sessions.export` also returns the visuals the export shows
   (`visuals: [{callId, title, html}]`), and the app draws them in their markers' places (docs/spec/25 §16).
-- Not part of this: memory export (Settings › Memory), backup (Settings › Backup) and the usage CSV keep their
+- Not part of this: memory export (Settings › Memory), backup (Settings › This Mac › Backup) and the usage CSV keep their
   own buttons.

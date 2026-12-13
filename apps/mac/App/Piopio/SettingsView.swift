@@ -57,8 +57,6 @@ struct SettingsView: View {
                     case .permissions: PermissionsPane(engine: engine)
                     case .mac: MacPane(engine: engine)
                     case .cloud: CloudPane(engine: engine)
-                    case .outside: OutsideAgentsPane(engine: engine)
-                    case .backup: DataPane(engine: engine)
                     }
                 }
                 .id(page)
@@ -154,17 +152,35 @@ private struct GeneralPane: View {
 
 // MARK: Permissions
 
-/// What Piopio does without asking you (docs/spec/45 §4.2, SA4): Build's commands, and a read-only card that counts what
-/// runs on its own wherever it's set. Projects aren't listed (2026-12-13, SR1): trust, network, rules and hooks are in
+/// What Piopio does without asking you (docs/spec/45 §4.2, SA4): Build's commands, a read-only card that counts what
+/// runs on its own wherever it's set, and who else can use Piopio (Outside agents, pushed: its own page until
+/// 2026-12-13). Projects aren't listed (2026-12-13, SR1): trust, network, rules and hooks are in
 /// each project's own settings, opened from the project.
 private struct PermissionsPane: View {
     let engine: EngineController
     @State private var chatServers: [String] = []
     @State private var allowedSites: [String] = []
+    @State private var outside: OutsideStatus?
+    /// Outside agents' page, pushed over this one.
+    @State private var showsOutside = false
+    @State private var router = SettingsRouter.shared
 
     var body: some View {
+        Group {
+            if showsOutside {
+                OutsideAgentsPane(engine: engine) { showsOutside = false }
+            } else {
+                main
+            }
+        }
+        .onChange(of: router.target, initial: true) {
+            if router.take({ $0 == .outsideAgents }) != nil { showsOutside = true }
+        }
+    }
+
+    private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Permissions", summary: "What Piopio does without asking you. Risky commands always ask.")
+            SettingsHeader(title: "Permissions", summary: "What Piopio does without asking you, and which other apps can use it. Risky commands always ask.")
             // Build's commands and projects go when Build is hidden (Settings follows Areas, spec 45 SR6).
             if build {
                 CardTitle("Build commands")
@@ -183,6 +199,16 @@ private struct PermissionsPane: View {
             runsWithoutAsking
             if build {
                 FinePrint("A project's trust, network, always-allowed rules and hooks are in its own settings: Project Settings… on the project in the sidebar.").padding(.top, 12)
+            }
+            CardTitle("Other apps").padding(.top, 22)
+            ListCard {
+                SettingsListRow(name: "Outside agents", open: { showsOutside = true }) {
+                    MemoryTile(symbol: "arrow.left.arrow.right", color: .gray)
+                } subtitle: {
+                    Text("Claude Code, Codex, Cursor and others can search and read your conversations")
+                } trailing: {
+                    Text(outsideLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
             }
         }
         .task { if engine.settings == nil { await engine.loadSettings() } }
@@ -300,6 +326,14 @@ private struct PermissionsPane: View {
         if let sites = try? await client.call("browser.sites", Empty(), as: BrowserSitesResult.self) {
             allowedSites = sites.sites.filter { $0.level == .allowed }.map(\.site)
         }
+        outside = await engine.outsideStatus()
+    }
+
+    /// "Off", "On · no one yet", "On · 2 with access".
+    private var outsideLine: String {
+        guard let outside else { return "" }
+        guard outside.enabled else { return "Off" }
+        return outside.grants.isEmpty ? "On · no one yet" : "On · \(outside.grants.count) with access"
     }
 }
 
@@ -1201,7 +1235,7 @@ private struct MacPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "This Mac", summary: "The engine that runs your conversations, Build sessions and agents.")
+            SettingsHeader(title: "This Mac", summary: "The engine that runs your conversations, Build sessions and agents, and its backup.")
             CardTitle("Engine")
             ListCard {
                 HStack(spacing: 12) {
@@ -1265,6 +1299,9 @@ private struct MacPane: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.bottom, 22)
+            // This Mac's copy of Piopio, backed up and restored (was its own page until 2026-12-13, spec 45 SR3).
+            BackupCard(engine: engine)
         }
         .task(id: engine.status) {
             status = try? await engine.client?.call("engine.status", Empty(), as: EngineStatusResult.self)

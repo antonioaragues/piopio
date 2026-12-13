@@ -319,7 +319,7 @@ export class OutsideServer {
 	 * own named after its client; the first time (or once it expired) you approve it on the sheet.
 	 */
 	async local(client: string): Promise<{ url: string; token: string }> {
-		if (!this.server) throw new EngineError("INVALID", "Outside agents are off. Turn them on in Piopio's Settings › Outside agents.");
+		if (!this.server) throw new EngineError("INVALID", "Outside agents are off. Turn them on in Piopio's Settings › Permissions › Outside agents.");
 		const clientId = `local:${client}`;
 		let grant = this.store.grants().find((g) => g.clientId === clientId && !this.store.expired(g));
 		if (!grant) {

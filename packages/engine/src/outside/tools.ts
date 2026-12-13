@@ -186,7 +186,7 @@ export function agentAndMemoryTools(host: OutsideHost, grant: () => { client: st
 			inputSchema: obj({ from: { type: "string", enum: ["about_me", "notes", "all"] }, project: { type: "string", description: "Whose NOTES.md: a project's name or id" }, about: { type: "string" } }),
 			run: async (a) => {
 				const { memory } = grant().scope;
-				if (!memory.aboutMe && !memory.notes) throw new OutsideRefusal("This client may not read the user's memory. The user can allow it in Piopio's Settings › Outside agents.");
+				if (!memory.aboutMe && !memory.notes) throw new OutsideRefusal("This client may not read the user's memory. The user can allow it in Piopio's Settings › Permissions › Outside agents.");
 				const ref = typeof a.project === "string" ? a.project : undefined;
 				const project = ref ? allowedProjects(grant().scope, host.projects()).find((p) => p.id === ref || p.name.toLowerCase() === ref.toLowerCase()) : undefined;
 				if (ref && !project) throw new OutsideRefusal(`No project “${ref}” this client may use.`);

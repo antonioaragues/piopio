@@ -1,6 +1,6 @@
 # Backup and recovery
 
-Settings › Backup creates one `.piopiobackup` file, encrypted with a password you choose (typed twice, at least 8
+Settings › This Mac › Backup creates one `.piopiobackup` file, encrypted with a password you choose (typed twice, at least 8
 characters). It's an Apple Encrypted Archive (`aea`, scrypt from the password, AES-CTR with HMAC; BackupArchive.swift):
 nothing in it can be read without the password, not even file names, and the password can't be recovered. Choose a
 location outside Piopio's data folder. The app stops the engine, copies its offline data, records a SHA-256 of every
