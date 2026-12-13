@@ -1077,21 +1077,43 @@ struct TrustBanner: View {
     let project: ProjectInfo
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.shield").foregroundStyle(Color.dsAmber)
-            Text(Self.text(project))
-                .font(.system(size: 12.5))
-                .foregroundStyle(Color.dsFg)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button("Don't Trust") { Task { await engine.setTrust(false, for: project) } }.buttonStyle(PillStyle(compact: true))
-            Button("Trust Project") { Task { await engine.setTrust(true, for: project) } }.buttonStyle(PillStyle(kind: .strong, compact: true))
+        // Side by side while the text keeps room to read; in a narrow column (the sidebar and the side panel both
+        // open) the buttons go under it, instead of the text breaking mid-word (ux-ui audit 2026-12-12, check 1).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                shield
+                message.frame(minWidth: 260, alignment: .leading)
+                Spacer(minLength: 8)
+                buttons
+            }
+            HStack(alignment: .top, spacing: 10) {
+                shield
+                VStack(alignment: .leading, spacing: 8) {
+                    message
+                    HStack(spacing: 8) { buttons }
+                }
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Color.dsAmber.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.dsAmber.opacity(0.35), lineWidth: 0.5))
         .help("Applies to sessions you start or reopen from now on.")
+    }
+
+    private var shield: some View { Image(systemName: "checkmark.shield").foregroundStyle(Color.dsAmber) }
+
+    private var message: some View {
+        Text(Self.text(project))
+            .font(.system(size: 12.5))
+            .foregroundStyle(Color.dsFg)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button("Don't Trust") { Task { await engine.setTrust(false, for: project) } }.buttonStyle(PillStyle(compact: true))
+        Button("Trust Project") { Task { await engine.setTrust(true, for: project) } }.buttonStyle(PillStyle(kind: .strong, compact: true))
     }
 
     /// What waits for trust: the project's own setup, its commands' network (docs/spec/39), or both.
