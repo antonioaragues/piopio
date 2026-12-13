@@ -1,7 +1,7 @@
 # 54 · Onboarding: meet, connect, launch
 
 Status: decided 2026-12-13. The user picked concept B of three (design canvas in
-[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 built 2026-12-13** (§9); OB-1 to OB-4 not built.
+[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 and OB-1 built 2026-12-13** (§9); OB-2 to OB-4 not built.
 It replaces [15](15-onboarding-and-areas.md) §3 (the four-step welcome). 15's areas, and Settings › General › Areas,
 stay as they are. It builds on 10 (providers), 18 (one way to start a conversation), 31 (coding agents), 27
 (automations) and the GitHub sign-in (05, `github.ts`).
@@ -163,8 +163,8 @@ narrow widths:
   `MeetStep`, `ConnectStep`, `LaunchStep` and `FirstRunTips`.
   - `ChickSays` and the key-verify field move over.
   - The four-card setup step, the template cards and About me leave: About me is learned in conversation (14).
-- **Gate:** `WelcomeGate.decide` stays. Bump `welcomeVersion` so the new flow can be shown again on purpose, but not
-  to existing users (`hasHistory`).
+- **Gate:** `WelcomeGate.decide` and `welcomeVersion` stay as they are. (Bumping the version, as first planned, would
+  show the new flow to no one new and the existing-user tip to everyone again.)
 - **Repo scan:** `BuildFirstRun.scan` looks in every usual folder (Proyectos, Projects, Developer, Code, code, src,
   dev, repos) and merges them, newest first, up to 12. It adds pi's folders, marked "used with pi". It stays off the
   main thread.
@@ -234,6 +234,48 @@ narrow widths:
   pretend Claude Code and ACP agents. `CodeFoldersTests.swift` uses a made-up home.
 - **Not verified:** a real Claude Code, Codex, Antigravity, Ollama or GitHub CLI on a clean Mac (OB-4). The pretend
   agents answer every ping.
+
+**OB-1 (2026-12-13): Connect and Launch replace the welcome** (`App/Piopio/Onboarding/`; `WelcomeView.swift` is gone).
+- **`OnboardingView`:** three named bars, Skip to Piopio, Back and the one black button.
+  - Meet is a chick message with four one-line rows until OB-2 draws it. Its footer says "I'm already looking
+    around your Mac…", then "Found N things to use".
+  - Run setup again opens Connect, with no Back to Meet (OB7).
+- **`OnboardingModel`:**
+  - runs `onboarding.scan` and takes each `onboarding.found` as it comes (`EngineController.onboardingFound`);
+  - pings every row that's free to ask (coding agents, sign-ins, this Mac's endpoints, a key pasted here);
+  - keeps the switches, the ticked folders (`CodeFolders.ticked`) and the model picked with Change.
+  - **Use these** (`apply`):
+    - adds the local servers that are on and hides the models of providers switched off;
+    - adds the ticked folders as projects;
+    - sets the chat default (OB3);
+    - when that default is a coding agent and agents have no model of their own, gives agents the first pi model.
+- **`OnboardingConnect`:** the three groups as boxed rows and the yolk summary, side by side or stacked.
+  - Each model row shows its test: "✓ answered in 1.1s", or why it failed, with Retry and its switch off.
+  - Signed-out agents copy their sign-in command and offer Check again. Missing ones are under "More ways".
+  - Or a key tells OpenRouter, Anthropic and Google keys apart by prefix, saves the key once it checks out, then
+    tests it. Other providers… and Custom endpoint… open the Add provider sheet.
+  - Folders can be dropped anywhere on the screen.
+  - GitHub signs in by device code inline (`GitHubDeviceSignIn`, now shared with Settings).
+- **`OnboardingLaunch`:**
+  - **The cards:** they follow §3.3's table. Start (↩, or a double-click) creates the session or chat and sends its
+    prompt, then opens it.
+  - **The agent card:** it hatches Daily briefing and runs a trial briefing right away.
+  - **Or ask your own:** Home's AskBox.
+  - **Set up later with nothing connected:** "Choose a model when you're ready", with Connect a model and Look
+    around first.
+- **Differences from §3:**
+  - Local servers found but not added show their model count, not a test. They have no provider until Use these
+    adds them.
+  - Switching off a coding agent doesn't hide it from the picker: agents' models have no hidden list.
+  - Change offers one model per provider; the full choice stays in Settings › Models.
+  - The tips are OB-3.
+- **Checked:**
+  - the app builds;
+  - captures of Connect (stand-in Claude Code, Codex and Antigravity found, each answering; folders ticked by OB4;
+    Opus suggested) and Launch (the no-project cards), with `PIOPIO_DEMO_WELCOME=1` and
+    `PIOPIO_DEMO_WELCOME_STEP=connect|launch`, `PIOPIO_FAUX=1`, `PIOPIO_FAKE_ACP=1` and `PIOPIO_FAKE_CLAUDE_CODE=1`.
+- **Not checked by hand:** Use these followed by Start, the GitHub sign-in from Connect, a pasted key and a dropped
+  folder (OB-4).
 
 ## Sources
 - T3 Code: [flaviocopes.com/t3-code](https://flaviocopes.com/t3-code),

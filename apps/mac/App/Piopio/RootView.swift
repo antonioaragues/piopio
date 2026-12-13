@@ -22,6 +22,8 @@ struct RootView: View {
     private var sidebarHidden: Bool { sidebarCollapsed || sidebarAutoHidden }
     @State private var sidebarDragStart: Double?
     @State private var showOnboarding = false
+    /// Where onboarding opens: Meet on first run, Connect from Run setup again (docs/spec/54 OB7).
+    @State private var onboardingStart: OnboardingView.Step = .meet
     /// Where you were before a start page, for Esc.
     @State private var previousRaw = "home"
     /// The conversation that asked for New project (Continue in › New Project…): it continues in the new folder.
@@ -180,11 +182,13 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .runSetupAgain)) { _ in
             WindowOpener.shared.showMain()
+            onboardingStart = .connect
             showOnboarding = true
         }
         .overlay {
             if showOnboarding {
-                WelcomeView(engine: engine) { target in
+                OnboardingView(engine: engine, startAt: onboardingStart) { target in
+                    onboardingStart = .meet
                     Areas.welcomeDone = true
                     withAnimation(.easeOut(duration: 0.25)) { showOnboarding = false }
                     if let target { itemRaw = target.raw }
@@ -430,7 +434,7 @@ extension Notification.Name {
     static let openInbox = Notification.Name("piopio.openInbox")
     /// Object: a trace id between agents.
     static let openTrace = Notification.Name("piopio.openTrace")
-    /// Settings › General › Run setup again: the welcome, with the current areas ticked.
+    /// Settings › General › Run setup again: onboarding, at Connect (docs/spec/54 OB7).
     static let runSetupAgain = Notification.Name("piopio.runSetupAgain")
     /// View › Toggle Sidebar (⌃⌘S).
     static let toggleSidebar = Notification.Name("piopio.toggleSidebar")

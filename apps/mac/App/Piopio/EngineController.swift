@@ -468,6 +468,8 @@ final class EngineController {
                 case .connectorAuth(let auth):
                     if self.connectorLogin?.loginId == auth.loginId { self.connectorLogin?.apply(auth.event) }
                     if auth.event == .done { await self.loadConnectors() }
+                case .onboardingFound(let found):
+                    self.onboardingFound?(found)
                 case .gitHubAuth(let auth):
                     if self.gitHubLogin?.loginId == auth.loginId { self.gitHubLogin?.apply(auth.event) }
                     if self.serverGitHubLogin?.loginId == auth.loginId { self.serverGitHubLogin?.apply(auth.event) }
@@ -783,6 +785,22 @@ final class EngineController {
     }
 
     // MARK: Agents
+
+    // MARK: Onboarding (docs/spec/54)
+
+    /// Hears each source of an `onboarding.scan` as it answers; set by the Connect screen while it shows.
+    var onboardingFound: ((OnboardingFoundNotification) -> Void)?
+
+    /// What this Mac already has (54 §4.1): every source, after each was heard through `onboardingFound`.
+    func scanForOnboarding(scanId: String) async throws -> OnboardingScanResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("onboarding.scan", OnboardingScanParams(scanId: scanId), as: OnboardingScanResult.self)
+    }
+
+    /// A one-word test message (54 §4.2); nil only when the engine can't be asked.
+    func ping(_ model: ModelRef) async -> ModelsPingResult? {
+        try? await client?.call("models.ping", ModelsPingParams(model: model), as: ModelsPingResult.self)
+    }
 
     // MARK: GitHub (docs/spec/05-build G4–G8)
 

@@ -250,7 +250,6 @@ struct GitHubPane: View {
     @State private var token = ""
     @State private var busy = false
     @State private var error: String?
-    @State private var copied = false
 
     private var signingIn: GitHubSignIn? { engine.gitHubLogin }
 
@@ -269,13 +268,13 @@ struct GitHubPane: View {
                     Spacer()
                     if status?.via == .token { Button("Sign out") { Task { await engine.signOutOfGitHub(); await reload() } }.buttonStyle(PillStyle(compact: true)) }
                     if status?.connected != true, status?.via != .gh, signingIn == nil {
-                        Button("Sign in with GitHub…") { copied = false; Task { await engine.signInToGitHub() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
+                        Button("Sign in with GitHub…") { Task { await engine.signInToGitHub() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
                     }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 50)
                 if let signingIn {
                     RowDivider(inset: 14)
-                    signInRow(signingIn).padding(.horizontal, 14).padding(.vertical, 12)
+                    GitHubDeviceSignIn(engine: engine, login: signingIn).padding(.horizontal, 14).padding(.vertical, 12)
                 }
                 if status?.via != .gh {
                     RowDivider(inset: 14)
@@ -308,8 +307,25 @@ struct GitHubPane: View {
         .onDisappear { if signingIn?.finished != false { Task { await engine.cancelGitHubSignIn() } } }
     }
 
-    /// The device code and what to do with it; then why it failed, if it did.
-    @ViewBuilder private func signInRow(_ login: GitHubSignIn) -> some View {
+    private func reload() async { status = await engine.gitHubStatus() }
+
+    private func add() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { _ = try await engine.setGitHubToken(token); token = ""; error = nil; await reload() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
+}
+
+/// Signing in with GitHub by device code (G4): the code and what to do with it, then why it failed, if it did.
+/// Settings › Connectors › GitHub and onboarding's Connect screen (docs/spec/54 §3.2) both show it.
+struct GitHubDeviceSignIn: View {
+    let engine: EngineController
+    let login: GitHubSignIn
+    @State private var copied = false
+
+    var body: some View {
         if let failure = login.error {
             HStack(spacing: 8) {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
@@ -345,15 +361,6 @@ struct GitHubPane: View {
         }
     }
 
-    private func reload() async { status = await engine.gitHubStatus() }
-
-    private func add() {
-        busy = true
-        Task {
-            defer { busy = false }
-            do { _ = try await engine.setGitHubToken(token); token = ""; error = nil; await reload() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
-        }
-    }
 }
 
 /// Clone (G5): one of your repositories, or any URL, into ~/Piopio as a new project.
