@@ -40,7 +40,7 @@ nonisolated struct TranscriptBuilder: Sendable {
     func render(_ item: TimelineItem) -> NSAttributedString {
         switch item {
         case .user(let u):
-            let text = Inline.ns(u.text.replacingOccurrences(of: "\n", with: lineSeparator), font: body)
+            let text = Inline.ns(u.text, font: body, lineBreaks: true)
             return card(text, .user, spacingAfter: 16)
         case .assistant(let a):
             let out = NSMutableAttributedString()
@@ -76,7 +76,7 @@ nonisolated struct TranscriptBuilder: Sendable {
         case .paragraph(let text):
             return line(Inline.ns(text, font: body), style())
         case .quote(let text):
-            return card(Inline.ns(text.replacingOccurrences(of: "\n", with: lineSeparator), font: body, color: .secondaryLabelColor), .quote)
+            return card(Inline.ns(text, font: body, color: .secondaryLabelColor, lineBreaks: true), .quote)
         case .list(let items):
             let out = NSMutableAttributedString()
             for (i, item) in items.enumerated() {

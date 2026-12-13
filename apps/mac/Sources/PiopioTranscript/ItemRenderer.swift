@@ -454,7 +454,7 @@ nonisolated struct ItemRenderer: Sendable {
         let answer = (t.output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.status != .running, !answer.isEmpty else { return out }
         let p = paragraph(spacing: 14, before: 2, indent: 14, tail: 0)
-        let body = NSMutableAttributedString(attributedString: card(Inline.ns(answer.replacingOccurrences(of: "\n", with: lineSeparator), font: self.body, color: t.status == .error ? DS.fg2 : DS.fg), .quote, paragraphStyle: p))
+        let body = NSMutableAttributedString(attributedString: card(Inline.ns(answer, font: self.body, color: t.status == .error ? DS.fg2 : DS.fg, lineBreaks: true), .quote, paragraphStyle: p))
         body.addAttribute(.piopioCardTint, value: tint, range: NSRange(location: 0, length: body.length))
         out.append(body)
         return out
@@ -1300,10 +1300,10 @@ nonisolated struct ItemRenderer: Sendable {
             return line(chips(Inline.ns(text, font: .systemFont(ofSize: size, weight: .semibold), color: DS.fg)), paragraph(spacing: 6, before: 8))
         case .paragraph(let text):
             // A single line break inside a paragraph stays a line break, not a new paragraph with its spacing.
-            return line(chips(Inline.ns(text.replacingOccurrences(of: "\n", with: lineSeparator), font: body, color: DS.fg)), paragraph(spacing: compact ? 10 : 12))
+            return line(chips(Inline.ns(text, font: body, color: DS.fg, lineBreaks: true)), paragraph(spacing: compact ? 10 : 12))
         case .quote(let text):
             let p = paragraph(spacing: 12, indent: 14)
-            return card(Inline.ns(text.replacingOccurrences(of: "\n", with: lineSeparator), font: body, color: DS.fg2), .quote, paragraphStyle: p)
+            return card(Inline.ns(text, font: body, color: DS.fg2, lineBreaks: true), .quote, paragraphStyle: p)
         case .list(let items):
             let out = NSMutableAttributedString()
             for (i, item) in items.enumerated() {

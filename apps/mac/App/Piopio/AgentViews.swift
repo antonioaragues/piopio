@@ -115,6 +115,7 @@ struct AgentPage: View {
     let summary: SessionSummary
     @Binding var selection: String?
     @AppStorage("agentTab") private var tab: Tab = .chat
+    @Environment(\.sidebarControl) private var sidebar
     /// Whose conversation shows: the owner's (nil), a contact's (`person:<id>`), another agent's (`agent:<id>`), or a
     /// run's (`run:<id>`, from its line in the chat).
     @State private var conversation: String?
@@ -350,10 +351,6 @@ struct AgentPage: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(summary.title).font(.system(size: 24, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).lineLimit(1)
-                        if inCloud {
-                            Image(systemName: "cloud").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.dsFg2)
-                                .help("Cloud · keeps going with your Mac off").accessibilityLabel("In your cloud")
-                        }
                         if moving { ProgressView().controlSize(.small) }
                         if summary.agent?.status?.paused == true {
                             Text("Paused").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).padding(.horizontal, 6).padding(.vertical, 1).background(Color.dsChip, in: Capsule())
@@ -395,7 +392,8 @@ struct AgentPage: View {
                 tabButton(.setup)
             }
         }
-        .padding(.top, 24)
+        // With the sidebar hidden the traffic lights and the toggle sit over the card's top-left corner: start below them.
+        .padding(.top, sidebar.collapsed && !sidebar.fullScreen ? Shell.cardBarHeight : 24)
         .padding(.leading, 40).padding(.trailing, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

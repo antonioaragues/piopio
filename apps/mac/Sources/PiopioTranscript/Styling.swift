@@ -86,8 +86,10 @@ public nonisolated enum Inline {
             ?? AttributedString(markdown))
     }
 
-    /// Same, with AppKit fonts/colors resolved for TextKit.
-    public static func ns(_ markdown: String, font: NSFont, color: NSColor = DS.fg) -> NSMutableAttributedString {
+    /// Same, with AppKit fonts/colors resolved for TextKit. `lineBreaks` keeps each "\n" as a line break inside the
+    /// paragraph (U+2028), swapped in after parsing: Markdown doesn't count U+2028 as whitespace, so swapped in before,
+    /// a `**` closing a line after punctuation ("**1. Title (2 Dec)**") stops closing and shows its asterisks.
+    public static func ns(_ markdown: String, font: NSFont, color: NSColor = DS.fg, lineBreaks: Bool = false) -> NSMutableAttributedString {
         let a = attributed(markdown)
         let out = NSMutableAttributedString()
         for run in a.runs {
@@ -110,7 +112,7 @@ public nonisolated enum Inline {
                 attrs[.underlineColor] = DS.accentLine
             }
             attrs[.font] = f
-            out.append(NSAttributedString(string: text, attributes: attrs))
+            out.append(NSAttributedString(string: lineBreaks ? text.replacingOccurrences(of: "\n", with: "\u{2028}") : text, attributes: attrs))
         }
         return out
     }
