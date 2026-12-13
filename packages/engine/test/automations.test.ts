@@ -45,7 +45,7 @@ async function until<T>(get: () => Promise<T> | T, ok: (v: T) => boolean, ms = 2
 	}
 }
 
-type A = { id: string; name: string; on: string; runsAs: string; project?: string; by: string; result: string; label: string; runnerName: string; resultLabel: string; url?: string; next?: number; runCount: number; enabled: boolean; fresh?: boolean; aliases?: string[] };
+type A = { id: string; name: string; on: string; runsAs: string; project?: string; by: string; result: string; label: string; runnerName: string; resultLabel: string; url?: string; next?: number; lastDue?: string; runCount: number; enabled: boolean; fresh?: boolean; aliases?: string[] };
 type Run = { id: string; automation: string; status: string; conversation?: string; agent?: string; agentRun?: string; summary?: string };
 const call = (tool: string, args: object) => `call: ${tool} | ${JSON.stringify(args)}`;
 const list = async (client: TestClient, filter: object = {}) => ((await client.call("automations.list", filter)) as { automations: A[] }).automations;
@@ -186,12 +186,16 @@ test("a time automation missed while the engine was off runs once when it's back
 	await stop();
 	const file = join(first.home, "automations.json");
 	const store = JSON.parse(readFileSync(file, "utf8")) as { automations: { next: number }[] };
-	store.automations[0]!.next = Date.now() - 60_000;
+	// Due two hours ago: it runs now, and says it ran late.
+	const due = Date.now() - 2 * 3_600_000;
+	store.automations[0]!.next = due;
 	writeFileSync(file, JSON.stringify(store));
 	const { client } = await start(first.home);
 	const [run] = await until(() => runs(client, automation.id), (r) => r.length === 1 && !!r[0]!.conversation);
 	expect(run!.conversation).toMatch(/^thr/);
-	expect((await list(client))[0]!.next).toBeGreaterThan(Date.now());
+	const [after] = await list(client);
+	expect(after!.next).toBeGreaterThan(Date.now());
+	expect(after!.lastDue).toBe(new Date(due).toISOString());
 	await until(() => textOf(client, run!.conversation!), (s) => s.includes("[Automation] “Write the weekly brief”") && s.includes("Write the weekly brief"));
 }, 40_000);
 

@@ -1204,6 +1204,8 @@ public struct Automation: Codable, Sendable, Hashable, Identifiable {
     /// time: the next run, epoch ms
     public var next: Double?
     public var lastRun: String?
+    /// When the last run was due, if it ran more than 5 minutes late (the Mac asleep, Piopio closed).
+    public var lastDue: String?
     public var runCount: Int
     /// Not opened since it was made (the list's “New” badge)
     public var fresh: Bool?
@@ -1219,7 +1221,7 @@ public struct Automation: Codable, Sendable, Hashable, Identifiable {
     public var url: String?
     public var lastStatus: AutomationRunStatus?
     public var lastSummary: String?
-    public init(id: String, name: String, on: AutomationTrigger, cron: String? = nil, at: Double? = nil, tz: String? = nil, folder: String? = nil, from: String? = nil, subject: String? = nil, runsAs: String, project: String? = nil, prompt: String, result: AutomationDelivery, deliverTo: String? = nil, approval: AutomationApproval, budgetPerRunUsd: Double? = nil, enabled: Bool, by: String, createdAt: String, next: Double? = nil, lastRun: String? = nil, runCount: Int, fresh: Bool? = nil, aliases: [String]? = nil, label: String, runnerName: String, resultLabel: String, url: String? = nil, lastStatus: AutomationRunStatus? = nil, lastSummary: String? = nil) { self.id = id; self.name = name; self.on = on; self.cron = cron; self.at = at; self.tz = tz; self.folder = folder; self.from = from; self.subject = subject; self.runsAs = runsAs; self.project = project; self.prompt = prompt; self.result = result; self.deliverTo = deliverTo; self.approval = approval; self.budgetPerRunUsd = budgetPerRunUsd; self.enabled = enabled; self.by = by; self.createdAt = createdAt; self.next = next; self.lastRun = lastRun; self.runCount = runCount; self.fresh = fresh; self.aliases = aliases; self.label = label; self.runnerName = runnerName; self.resultLabel = resultLabel; self.url = url; self.lastStatus = lastStatus; self.lastSummary = lastSummary }
+    public init(id: String, name: String, on: AutomationTrigger, cron: String? = nil, at: Double? = nil, tz: String? = nil, folder: String? = nil, from: String? = nil, subject: String? = nil, runsAs: String, project: String? = nil, prompt: String, result: AutomationDelivery, deliverTo: String? = nil, approval: AutomationApproval, budgetPerRunUsd: Double? = nil, enabled: Bool, by: String, createdAt: String, next: Double? = nil, lastRun: String? = nil, lastDue: String? = nil, runCount: Int, fresh: Bool? = nil, aliases: [String]? = nil, label: String, runnerName: String, resultLabel: String, url: String? = nil, lastStatus: AutomationRunStatus? = nil, lastSummary: String? = nil) { self.id = id; self.name = name; self.on = on; self.cron = cron; self.at = at; self.tz = tz; self.folder = folder; self.from = from; self.subject = subject; self.runsAs = runsAs; self.project = project; self.prompt = prompt; self.result = result; self.deliverTo = deliverTo; self.approval = approval; self.budgetPerRunUsd = budgetPerRunUsd; self.enabled = enabled; self.by = by; self.createdAt = createdAt; self.next = next; self.lastRun = lastRun; self.lastDue = lastDue; self.runCount = runCount; self.fresh = fresh; self.aliases = aliases; self.label = label; self.runnerName = runnerName; self.resultLabel = resultLabel; self.url = url; self.lastStatus = lastStatus; self.lastSummary = lastSummary }
 }
 
 /// What an automation's run does with a tool call that needs you while you're away: wait for you, or skip it.

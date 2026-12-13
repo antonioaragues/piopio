@@ -90,6 +90,9 @@ export const OUTSIDE: Record<string, string> = {
 	webhook: "a webhook's body, written by whoever called it",
 };
 
+/** A run that starts this long after its time ran late (the list says so). */
+const LATE_MS = 5 * 60_000;
+
 export class Automations {
 	private store: Store;
 	private runs: AutomationRun[];
@@ -471,7 +474,7 @@ export class Automations {
 	 * Fires: a run with the prompt (and what happened, for an event). `key` keeps the same event or time from running
 	 * twice. A paused automation runs only when you ask (Run now).
 	 */
-	async fire(id: string, cause: AutomationRun["cause"], happened?: string, key?: string): Promise<AutomationRun | undefined> {
+	async fire(id: string, cause: AutomationRun["cause"], happened?: string, key?: string, dueAt?: number): Promise<AutomationRun | undefined> {
 		const a = this.get(id);
 		if (!a.enabled && cause !== "now") return undefined;
 		const dedupe = key ? `${a.id}:${key}` : undefined;
@@ -480,6 +483,9 @@ export class Automations {
 		const now = this.now();
 		a.runCount++;
 		a.lastRun = new Date(now).toISOString();
+		// Late by more than a few minutes (the Mac slept through its time): kept so the list can say why it ran when it did.
+		if (cause === "time" && dueAt !== undefined && now - dueAt > LATE_MS) a.lastDue = new Date(dueAt).toISOString();
+		else delete a.lastDue;
 		this.save();
 		// What happened goes where the prompt asks for it ({{body}}, as webhook triggers had), or after it, marked as
 		// coming from outside: an email's sender, a webhook's caller or whoever named a file wrote it, not the user.
@@ -666,7 +672,7 @@ export class Automations {
 		const a = this.find(id);
 		if (!a || !this.sleeps(a)) return;
 		a.next = nextOf(a, this.now());
-		await this.fire(a.id, "time", undefined, `time:${Math.floor(at / 60_000)}`).catch((error: unknown) => this.host.log(`Automation ${a.id}: ${(error as Error).message}`));
+		await this.fire(a.id, "time", undefined, `time:${Math.floor(at / 60_000)}`, at).catch((error: unknown) => this.host.log(`Automation ${a.id}: ${(error as Error).message}`));
 		if (a.at !== undefined && a.next === undefined) this.store.automations = this.store.automations.filter((x) => x !== a);
 		this.save();
 		this.host.changed();

@@ -45,6 +45,8 @@ export type Automation = {
 	/** time: the next fire (epoch ms), kept so a fire missed while the Mac slept runs once on wake. */
 	next?: number;
 	lastRun?: string;
+	/** When the last run was due, if it ran more than 5 minutes late (the Mac asleep, Piopio closed): the list says so. */
+	lastDue?: string;
 	runCount: number;
 	/** You haven't opened it since it was made (the list's "New" badge). */
 	fresh?: boolean;

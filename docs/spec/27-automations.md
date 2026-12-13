@@ -109,7 +109,7 @@ Slack"). The model makes it and answers with a card:
   or next run; an on/off switch. A paused row is dimmed. A new one has a "New" badge until it's opened.
 - **Nothing yet** (docs/design/automations/prototype): the Automations glyph (piopio stays on Home), "What should happen without you?", a box to ask
   in with who sets it up (Piopio or an agent; the agent when the list shows one), four ideas that fill the box, and
-  "Set one up yourself". Asking sends what you wrote to a new conversation with Piopio, or to the agent's chat, and
+  "Set it up yourself". Asking sends what you wrote to a new conversation with Piopio, or to the agent's chat, and
   stays on the list: once the runner has answered, a note at the foot says what it set up (Open, Undo) or, when it
   asked you something instead or waits for your OK, opens that conversation.
 - **New automation**: with automations, a popover with the same box, three ideas and "Set it up yourself"; with none,

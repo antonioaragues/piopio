@@ -51323,6 +51323,9 @@
 							"lastRun": {
 								"type": "string"
 							},
+							"lastDue": {
+								"type": "string"
+							},
 							"runCount": {
 								"type": "integer"
 							},
@@ -51541,6 +51544,9 @@
 							"description": "time: the next run, epoch ms"
 						},
 						"lastRun": {
+							"type": "string"
+						},
+						"lastDue": {
 							"type": "string"
 						},
 						"runCount": {
@@ -52003,6 +52009,9 @@
 						"lastRun": {
 							"type": "string"
 						},
+						"lastDue": {
+							"type": "string"
+						},
 						"runCount": {
 							"type": "integer"
 						},
@@ -52330,6 +52339,9 @@
 						"lastRun": {
 							"type": "string"
 						},
+						"lastDue": {
+							"type": "string"
+						},
 						"runCount": {
 							"type": "integer"
 						},
@@ -52560,6 +52572,9 @@
 							"description": "time: the next run, epoch ms"
 						},
 						"lastRun": {
+							"type": "string"
+						},
+						"lastDue": {
 							"type": "string"
 						},
 						"runCount": {

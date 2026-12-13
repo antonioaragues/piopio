@@ -151,7 +151,7 @@ struct AutomationsPage: View {
                     Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tone)
                     Text("Runs as")
                     Text("Tells you")
-                    Text("Last or next run")
+                    Text("Next run")
                     Color.clear.frame(height: 1)
                 }
                 .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
@@ -202,7 +202,7 @@ struct AutomationsPage: View {
             HStack(spacing: 8) {
                 RunsOnNote(engine: engine, runner: runner)
                 Text("·").foregroundStyle(Color.dsFg3)
-                Button("Set one up yourself") { startDraft() }
+                Button("Set it up yourself") { startDraft() }
                     .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             }
             .padding(.top, 20)
@@ -553,9 +553,21 @@ struct AutomationRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help("Turn on \(a.name)")
             } else {
-                Text(AutomationText.status(a)).font(.system(size: 13))
-                    .foregroundStyle(a.lastStatus == .waiting ? Color.dsWarn : a.lastStatus == .failed ? Color.dsRed : Color.dsFg2)
-                    .lineLimit(1)
+                // The next run (or what it waits for), and under it only what you'd want to know: a failed or late last run.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AutomationText.status(a)).font(.system(size: 13))
+                        .foregroundStyle(a.lastStatus == .waiting ? Color.dsWarn : Color.dsFg2)
+                        .lineLimit(1)
+                    if a.lastStatus == .failed {
+                        HStack(spacing: 4) {
+                            Text("Last run failed ·").foregroundStyle(Color.dsRed)
+                            Button("See why", action: open).buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                        }
+                        .font(.system(size: 11.5)).lineLimit(1)
+                    } else if let late = AutomationText.late(a) {
+                        Text(late.line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1).help(late.why)
+                    }
+                }
             }
             EnabledSwitch(engine: engine, automation: a)
         }
@@ -590,7 +602,8 @@ struct EnabledSwitch: View {
 
     static func date(_ ms: Double) -> String { iso.string(from: Date(timeIntervalSince1970: ms / 1000)) }
 
-    /// "Next tomorrow 9:00", "Last today 8:00 · nothing new", "Waiting for your OK", "Paused".
+    /// The list's Next run (ux-ui audit 2026-12-12): "Tomorrow 9:00", or what it waits for ("Waiting for a file in
+    /// Invoices"); "Running now", "Waiting for your OK", "Paused".
     static func status(_ a: Automation) -> String {
         if !a.enabled { return "Paused" }
         switch a.lastStatus {
@@ -598,9 +611,19 @@ struct EnabledSwitch: View {
         case .waiting: return a.lastRun.map { "\(MainSidebar.when($0).capitalizedFirst) · waiting for your OK" } ?? "Waiting for your OK"
         default: break
         }
-        if let next = a.next { return "Next: \(MainSidebar.when(date(next)))" }
-        if let last = a.lastRun { return "Last \(MainSidebar.when(last))\(a.lastStatus.map { " · \(word($0))" } ?? "")" }
-        return a.on == .time ? "Not scheduled" : "Waits for its event"
+        switch a.on {
+        case .time: return a.next.map { MainSidebar.when(date($0)).capitalizedFirst } ?? "Not scheduled"
+        case .folder: return a.folder.map { "Waiting for a file in \(URL(fileURLWithPath: $0).lastPathComponent)" } ?? "Waiting for a file"
+        case .email: return "Waiting for an email"
+        case .webhook: return "Waiting for a call to its address"
+        }
+    }
+
+    /// "Ran late, today 9:12", and why, while its last run is one that started late.
+    static func late(_ a: Automation) -> (line: String, why: String)? {
+        guard let due = a.lastDue, let ran = a.lastRun else { return nil }
+        let time = MainSidebar.date(due).formatted(date: .omitted, time: .shortened)
+        return ("Ran late, \(MainSidebar.when(ran))", "It was due at \(time), when Piopio wasn't running (the Mac was asleep, or Piopio was closed). It ran as soon as it could.")
     }
 
     /// A run's outcome in a word or two.

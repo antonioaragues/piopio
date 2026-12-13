@@ -1297,6 +1297,8 @@ export const Automation = named("Automation", Type.Object({
 	createdAt: Type.String(),
 	next: Type.Optional(Type.Number({ description: "time: the next run, epoch ms" })),
 	lastRun: Type.Optional(Type.String()),
+	/** When the last run was due, if it ran more than 5 minutes late (the Mac asleep, Piopio closed). */
+	lastDue: Type.Optional(Type.String()),
 	runCount: Type.Integer(),
 	fresh: Type.Optional(Type.Boolean({ description: "Not opened since it was made (the list's “New” badge)" })),
 	aliases: Type.Optional(Type.Array(Type.String())),
