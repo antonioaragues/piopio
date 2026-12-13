@@ -707,9 +707,10 @@ private struct CloudConnectSheet: View {
     let engine: EngineController
     let done: () -> Void
     @State private var place: Place = .cloudflare
-    /// Your own server: rent one from the app (the default, 33 PS3), a machine you have (over SSH), or one you started.
+    /// Your own server: a machine you have (over SSH, the default), one you started with one command, or, last and
+    /// optional, one rented at a provider from the app (33 §11 PS5, revised 2026-12-13: no vendor is the default).
     enum Way: Hashable { case rent, ssh, started }
-    @State private var way: Way = .rent
+    @State private var way: Way = .ssh
     @State private var sshAddress = ""
     @State private var sshPort = "8443"
     @State private var sshFound: CloudSshCheckResult?
@@ -744,9 +745,9 @@ private struct CloudConnectSheet: View {
                     point("key", "It uses your OpenRouter key, which Piopio gives it when it pairs.")
                 }
                 Picker("How", selection: $way) {
-                    Text("Rent one").tag(Way.rent)
                     Text("A machine I have").tag(Way.ssh)
                     Text("One I started").tag(Way.started)
+                    Text("Rent one at Hetzner").tag(Way.rent)
                 }
                 .pickerStyle(.radioGroup).horizontalRadioGroupLayout().labelsHidden().onChange(of: way) { _, _ in error = nil }
                 switch way {
