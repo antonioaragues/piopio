@@ -30,7 +30,7 @@ struct RestoreSheet: View {
                                     Text(f.status.letter).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).foregroundStyle(f.status.color).frame(width: 14)
                                     Text(f.path).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                                     Spacer()
-                                    Text(f.status.verb).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                                    Text(f.status.verb).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                                 }
                             }
                         }
@@ -39,7 +39,7 @@ struct RestoreSheet: View {
                     .padding(10)
                     .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.row))
                     Text("The current state is checkpointed first, so you can undo this. The agent is told which files changed.")
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 ProgressView().controlSize(.small)
@@ -242,7 +242,7 @@ struct DiffReview: View {
                 .font(.system(size: 13))
                 .onSubmit { sendComment() }
             HStack(spacing: 12) {
-                Text("Sent as a follow-up with this line").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text("Sent as a follow-up with this line").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 Button("Cancel") { commentLine = nil }.buttonStyle(PillStyle(compact: true))
                 Button("Send ↩") { sendComment() }.buttonStyle(PillStyle(kind: .primary, compact: true)).disabled(comment.trimmingCharacters(in: .whitespaces).isEmpty)

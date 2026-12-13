@@ -26,7 +26,7 @@ struct BrowserPanel: View {
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "globe").font(.system(size: 22)).foregroundStyle(Color.dsFg3)
-                    Text("Type an address, or ask in the chat to open a page.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Text("Type an address, or ask in the chat to open a page.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

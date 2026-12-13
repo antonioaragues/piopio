@@ -641,7 +641,7 @@ struct PromptCard: View {
             HStack(spacing: 8) {
                 Circle().fill(Color.accentColor).frame(width: 6, height: 6)
                 Text("Build this plan?").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
-                Text(prompt.title.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                Text(prompt.title.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 Spacer(minLength: 8)
                 tray?.accessory
             }
@@ -680,7 +680,7 @@ struct PromptCard: View {
                 Spacer(minLength: 8)
                 if let step { Text(step).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 else if let counts = diffCounts { DiffCounts(added: counts.added, removed: counts.removed) }
-                else if let tool = prompt.tool { Text(tool).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                else if let tool = prompt.tool { Text(tool).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
                 tray?.accessory
             }
             if let message = prompt.message {
@@ -713,7 +713,7 @@ struct PromptCard: View {
                 }
             }
             if let reason = prompt.reason {
-                Text("Always asks: \(reason.prefix(1).lowercased() + reason.dropFirst())").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text("Always asks: \(reason.prefix(1).lowercased() + reason.dropFirst())").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             actions
         }
@@ -740,7 +740,7 @@ struct PromptCard: View {
                     .keyboardShortcut(primary ? KeyboardShortcut(.return, modifiers: .command) : nil)
             }
         case .input:
-            if tray != nil { Text("Type your answer below and press ↩").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+            if tray != nil { Text("Type your answer below and press ↩").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             else { freeAnswer(placeholder: prompt.placeholder ?? "Your answer") }
         case .plan: EmptyView() // plans answer from the plan bar
         }

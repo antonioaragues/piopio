@@ -57,7 +57,7 @@ struct FileContentView: View {
 
     var body: some View {
         if FileManager.default.fileExists(atPath: url.path) { content } else {
-            Text("This file isn't here anymore.").font(.system(size: 13)).foregroundStyle(Color.dsFg3).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("This file isn't here anymore.").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -324,7 +324,7 @@ struct CodeLines: View {
     var body: some View {
         Group {
             if failed {
-                Text("Can't read this file.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text("Can't read this file.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView([.vertical, .horizontal]) {
@@ -341,7 +341,7 @@ struct CodeLines: View {
                                 .id(index + 1)
                             }
                             if truncated {
-                                Text("… the file is larger than 2 MB; open it in an editor to see the rest.").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(12)
+                                Text("… the file is larger than 2 MB; open it in an editor to see the rest.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(12)
                             }
                         }
                         .padding(.vertical, 8)
@@ -431,7 +431,7 @@ private struct ImageFile: View {
                 Text("\(Self.pixels(image)) · \(actual ? "actual size" : "fitted")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).frame(height: 26)
             }
         } else {
-            Text("Can't show this image.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+            Text("Can't show this image.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
         }
     }
 

@@ -111,7 +111,7 @@ struct WayOfWorkingSection: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             content()
@@ -194,7 +194,7 @@ struct ParallelFitSheet: View {
                 .font(.system(size: 14)).foregroundStyle(ok ? Color.dsGreen : Color.dsWarn).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .medium))
-                Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 10)
             fix()

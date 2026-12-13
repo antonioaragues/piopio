@@ -381,7 +381,7 @@ struct MiniSegmented: View {
 
     private func segment(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 12)).foregroundStyle(on ? Color.dsFg : Color.dsFg3)
+            Text(title).font(.system(size: 12)).foregroundStyle(on ? Color.dsFg : Color.dsFg2)
                 .padding(.horizontal, 7).frame(height: 18)
                 .background(on ? Color.dsSeg : .clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .contentShape(Rectangle())

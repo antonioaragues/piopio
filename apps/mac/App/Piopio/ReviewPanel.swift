@@ -41,7 +41,7 @@ struct ReviewPanel: View {
             Image(systemName: "checklist").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Review of \(review.target)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
-                Text(status).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(2)
+                Text(status).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2)
             }
             Spacer(minLength: 12)
             Button("Open review") { NotificationCenter.default.post(name: .selectBuildSession, object: review.reviewer.id) }
@@ -88,20 +88,20 @@ struct ReviewPanel: View {
                 .help("Open the file at that line")
                 Text(f.detail).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 if let s = f.suggestion, !s.isEmpty {
-                    Text(s).font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                    Text(s).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
                 if f.state == .fixing {
-                    Text("Fixing").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Text("Fixing").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 } else if f.state == .fixed {
-                    Label("Fixed", systemImage: "checkmark").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Label("Fixed", systemImage: "checkmark").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 } else {
                     Button("Fix") { Task { await session.fix([f], from: review) } }
                         .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg)
                     Button("Dismiss") { Task { await session.setFinding(f, .dismissed) } }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
         }

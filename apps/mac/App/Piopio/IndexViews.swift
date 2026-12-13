@@ -111,7 +111,7 @@ struct ProjectsIndex: View {
             if projects.isEmpty {
                 Rectangle().fill(Color.dsLine).frame(height: 0.5)
                 Text(engine.projects.isEmpty ? "No projects yet. Open a folder to start." : "Nothing matches.")
-                    .font(.system(size: 13)).foregroundStyle(Color.dsFg3).frame(maxWidth: .infinity).frame(height: 60)
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(maxWidth: .infinity).frame(height: 60)
             }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
@@ -274,7 +274,7 @@ struct SectionIndex: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    if let sub = subtitle(s) { Text(sub).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                    if let sub = subtitle(s) { Text(sub).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
                 }
                 Spacer()
                 Text(BuildSessionView.relative(s.updatedAt)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)

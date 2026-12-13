@@ -195,7 +195,7 @@ struct SessionTab: View {
                         .overlay { GitMenu(git: git, engine: engine, summary: summary, committing: $committing, inRow: true).offset(y: -4) }
                 }
             } else if summary.cwd != nil {
-                Text("· no git").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text("· no git").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
             Spacer(minLength: 0)
         }
@@ -228,7 +228,7 @@ struct ToolsBlock: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Tools").font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 8)
-                    Text("None ·").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                    Text("None ·").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     SummaryLink("Connect…") { openSettings(.connectors) }
                         .help("Connect apps and MCP servers in Settings")
                 }
@@ -267,14 +267,14 @@ struct ToolsBlock: View {
                 ForEach(mcp) { ToolChoiceRow(choice: $0, off: off, thread: thread) }
             }
             HStack(spacing: 6) {
-                Text("For this \(summary.ref.kind == .build ? "session" : "chat") only.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text("For this \(summary.ref.kind == .build ? "session" : "chat") only.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                 SummaryLink("Settings…") { openSettings(.connectors) }
             }
             .padding(.top, 10)
             if !unavailable.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Self.offInSettings(unavailable, chatMcpOff: web && !(engine.settings?.chat.mcp ?? false)))
-                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     SummaryLink("Turn on…") { openSettings(unavailable.contains { $0.group == .app } ? .connectors : .tools) }
                 }
                 .padding(.top, 4)
@@ -312,7 +312,7 @@ struct SkillsBlock: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Skills").font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 8)
-                    Text("None ·").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                    Text("None ·").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     SummaryLink("Add…") { openSettings(.skills) }
                 }
                 .help(Self.explanation)
@@ -342,7 +342,7 @@ struct SkillsBlock: View {
                 .help("Type /\(skill.name) to use it\(skill.source.map { " · from \($0)" } ?? "")")
             }
             HStack(spacing: 6) {
-                Text("Loaded when a task needs one, or with /.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text("Loaded when a task needs one, or with /.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                 SummaryLink("Manage…") { openSettings(.skills) }
             }
             .padding(.top, 10)
@@ -443,7 +443,7 @@ struct PlanBlock: View {
                 case .todos(let todos): timeline(todos)
                 case .proposed(let steps), .approved(let steps): timeline(steps)
                 case .revising:
-                    Text("It's changing the plan as you asked.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Text("It's changing the plan as you asked.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
             .animation(.easeOut(duration: 0.2), value: session.todos.map(\.status))
@@ -457,13 +457,13 @@ struct PlanBlock: View {
         case .proposed(let steps):
             HStack(spacing: 5) {
                 Circle().fill(Color.accentColor).frame(width: 6, height: 6)
-                Text("Proposed · \(steps.count == 1 ? "1 step" : "\(steps.count) steps")").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text("Proposed · \(steps.count == 1 ? "1 step" : "\(steps.count) steps")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .help("Waiting for you: answer in the box below the conversation")
         case .approved(let steps):
             Text("0 of \(steps.count)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3)
         case .revising:
-            Text("Revising…").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Text("Revising…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 

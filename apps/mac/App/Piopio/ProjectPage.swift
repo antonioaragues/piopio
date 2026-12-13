@@ -98,7 +98,7 @@ struct ProjectSettingsSheet: View {
                 }
             } else {
                 VStack(spacing: 12) {
-                    Text("This project is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                    Text("This project is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     Button("Close", action: close).buttonStyle(PillStyle())
                 }
                 .frame(width: 400, height: 160)
@@ -203,7 +203,7 @@ struct ProjectSettingsSheet: View {
                     .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Text("or drop folders here").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text("or drop folders here").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .padding(.horizontal, 14).frame(minHeight: 38)
             }
@@ -238,10 +238,10 @@ struct ProjectSettingsSheet: View {
                     Button("Unlink") { Task { await engine.unlinkFolder(linked.path, from: project) } }
                 } label: { Text(access).font(.system(size: 12.5)) }
                     .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
-                    .foregroundStyle(linked.edit ? Color.dsFg2 : Color.dsFg3)
+                    .foregroundStyle(linked.edit ? Color.dsFg2 : Color.dsFg2)
                     .accessibilityLabel("\(name): \(access)")
             } else {
-                Text(access).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).padding(.trailing, 6)
+                Text(access).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.trailing, 6)
             }
         }
         .padding(.horizontal, 14).frame(minHeight: 40)
@@ -302,7 +302,7 @@ struct ProjectSettingsSheet: View {
                     Text(kind.title).font(.system(size: 13))
                     Text(kind.name(project)).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg3)
                 }
-                Text(Self.detail(kind, text)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                Text(Self.detail(kind, text)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             Spacer(minLength: 8)
             Button("Edit") { file = kind }
@@ -587,7 +587,7 @@ struct ProjectFileEditor: View {
                 .accessibilityLabel(file.title)
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
             HStack(spacing: 14) {
-                Text(status).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                Text(status).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 if file == .memory { meter }
                 Button("Undo all") { text = original }
@@ -616,7 +616,7 @@ struct ProjectFileEditor: View {
         let lines = Self.lineCount(text)
         return HStack(spacing: 8) {
             Text("\(lines) line\(lines == 1 ? "" : "s") · \(count.formatted()) of ~\(ProjectFile.memoryLimit.formatted()) characters read every turn\(over ? "; the end isn't read" : "")")
-                .font(.system(size: 12)).foregroundStyle(over ? Color.dsWarn : Color.dsFg3)
+                .font(.system(size: 12)).foregroundStyle(over ? Color.dsWarn : Color.dsFg2)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.dsChip)
@@ -750,7 +750,7 @@ struct ProjectBoardPage: View {
             } else if let project {
                 empty(project, work: work)
             } else {
-                Text("This project is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg3).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("This project is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: projectId) { await engine.loadWork() }

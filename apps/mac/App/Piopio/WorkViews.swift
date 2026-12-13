@@ -55,7 +55,7 @@ struct WorkBoard: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(tasks) { card($0) }
-                    if tasks.isEmpty { Text(add ? "Piopio adds tasks here. You can too." : "Nothing here.").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.horizontal, 4) }
+                    if tasks.isEmpty { Text(add ? "Piopio adds tasks here. You can too." : "Nothing here.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.horizontal, 4) }
                 }
             }
         }
@@ -77,7 +77,7 @@ struct WorkBoard: View {
                         .background(Color.dsChip, in: Capsule())
                 }
                 Text(task.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                if let line = status(task) { Text(line).font(.system(size: 11.5)).foregroundStyle(task.state == .blocked ? Color.dsWarn : Color.dsFg3).lineLimit(3) }
+                if let line = status(task) { Text(line).font(.system(size: 11.5)).foregroundStyle(task.state == .blocked ? Color.dsWarn : Color.dsFg2).lineLimit(3) }
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -250,7 +250,7 @@ struct LandingCard: View {
                         Text("·")
                         Text(l.branch).font(.system(size: 12, design: .monospaced))
                     }
-                    .font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3)
+                    .font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg2)
                 }
                 Spacer(minLength: 12)
                 if busy { ProgressView().controlSize(.small) }
@@ -280,7 +280,7 @@ struct LandingCard: View {
     }
 
     private func line(_ text: String, warn: Bool) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(warn ? Color.dsWarn : Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.system(size: 12)).foregroundStyle(warn ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true)
     }
 
     private func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
@@ -317,13 +317,13 @@ struct ProjectAutomationsLink: View {
             Text(mine.isEmpty
                  ? "Nothing starts work here on its own yet. Ask Piopio in a conversation here (“every Monday, a brief on our competitors”), or make one in Automations."
                  : "Each run is a new conversation with Piopio in this project. Ask Piopio to change them, or open one.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             ForEach(mine) { a in
                 Button { select(.automation(a.id)) } label: {
                     HStack(spacing: 8) {
-                        Text(a.name).font(.system(size: 13)).foregroundStyle(a.enabled ? Color.dsFg : Color.dsFg3).lineLimit(1)
+                        Text(a.name).font(.system(size: 13)).foregroundStyle(a.enabled ? Color.dsFg : Color.dsFg2).lineLimit(1)
                         Spacer(minLength: 8)
-                        Text(a.enabled ? a.label : "Paused").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        Text(a.enabled ? a.label : "Paused").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     }
                     .contentShape(Rectangle())
                 }
