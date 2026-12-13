@@ -29,7 +29,7 @@ struct TraceSheet: View {
             }
             HStack {
                 Text("Up to 4 hops, 30 messages an hour between two agents, $0.50 per exchange unless their policies say otherwise.")
-                    .font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                    .font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }

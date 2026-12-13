@@ -146,7 +146,7 @@ struct AgentDefinitionView: View {
         HStack(spacing: 10) {
             Spacer()
             if !editingJSON, dirty || saving {
-                Text(errors.isEmpty ? "Saving…" : "Not saved: fix what's above").font(.system(size: 12)).foregroundStyle(errors.isEmpty ? Color.dsFg3 : Color.dsWarn)
+                Text(errors.isEmpty ? "Saving…" : "Not saved: fix what's above").font(.system(size: 12)).foregroundStyle(errors.isEmpty ? Color.dsFg2 : Color.dsWarn)
             } else if dirty {
                 Circle().fill(Color.dsWarn).frame(width: 6, height: 6)
                 Text("\(changeCount) unsaved change\(changeCount == 1 ? "" : "s")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -180,7 +180,7 @@ struct AgentDefinitionView: View {
             Text("·")
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: summary.agent?.folder ?? "")]) }
         }
-        .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+        .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
     }
 
     private var errorBox: some View {
@@ -378,7 +378,7 @@ struct AgentDefinitionView: View {
     /// WhatsApp later.
     private var channelsGroup: some View {
         SetupGroup("Where you reach it", card: true) {
-            SetupRow("Piopio", subtitle: "Its chat here, and notifications") { Text("Always").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+            SetupRow("Piopio", subtitle: "Its chat here, and notifications") { Text("Always").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
             if def?.channels?["telegram"] != nil {
                 SetupRow("Telegram", subtitle: "Messages reach you there too") { Text("Connected").font(.system(size: 12.5)).foregroundStyle(Color.dsGreen) }
             } else {
@@ -677,7 +677,7 @@ struct SetupGroup<Content: View>: View {
                 }
             }
             .modifier(GroupChrome(card: card))
-            if let footer { Text(footer).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true) }
+            if let footer { Text(footer).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -713,7 +713,7 @@ struct SetupRow<Control: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13))
-                if let subtitle { Text(subtitle).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                if let subtitle { Text(subtitle).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
             }
             Spacer(minLength: 8)
             control

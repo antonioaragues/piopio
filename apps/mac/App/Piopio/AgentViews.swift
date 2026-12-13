@@ -311,7 +311,7 @@ struct AgentPage: View {
         return HStack(spacing: 8) {
             Button { self.conversation = nil } label: { Label("Your chat", systemImage: "chevron.left").font(.system(size: 12.5)) }
                 .buttonStyle(.plain).foregroundStyle(Color.dsFg2)
-            Text(what).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+            Text(what).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
             Spacer()
         }
         .padding(.horizontal, 20).frame(height: 32)
@@ -510,7 +510,7 @@ struct AgentChat: View {
             VStack(spacing: 6) {
                 if let simulated {
                     Text("Simulator: you are writing as \(simulated). The agent treats it as their message.")
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 if let accessory { accessory.padding(.horizontal, 40) }
                 // Answers to tap while a new agent learns its job (docs/spec/21 D4).
@@ -562,7 +562,7 @@ struct AgentMemoryView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Toggle("Facts only", isOn: $factsOnly).toggleStyle(.checkbox).font(.system(size: 12))
                 Spacer()
-                Text(info?.provider == "builtin" ? "Built-in memory" : info?.provider == "cloud" ? "Kept in your cloud" : "Provider: \(info?.provider ?? "")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text(info?.provider == "builtin" ? "Built-in memory" : info?.provider == "cloud" ? "Kept in your cloud" : "Provider: \(info?.provider ?? "")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
             }
             HStack {
                 TextField("Add a fact to this partition", text: $newFact).textFieldStyle(.roundedBorder).onSubmit(add)
