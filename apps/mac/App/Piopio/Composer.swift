@@ -150,7 +150,21 @@ struct Composer: View {
                 secondary: .init(title: "Open Overview") { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.overview(nil).raw) },
                 dismiss: { budgetNoticeDismissed = true })
         }
+        // A new user's one-time tips (docs/spec/54 §4.4): the least urgent notice, one at a time.
+        if let tip = FirstRunTipsStore.shared.next(tipsHappening) { return FirstRunTipsStore.shared.notice(tip) }
         return nil
+    }
+
+    /// What a tip could be about right now: something waiting in the tray, a step line in the transcript, a project's
+    /// permissions chip, the sidebar's first project or agent.
+    private var tipsHappening: Set<FirstRunTip> {
+        guard FirstRunTipsStore.shared.showing else { return [] }
+        var happening: Set<FirstRunTip> = []
+        if !thread.prompts.isEmpty || !thread.pendingApprovals.isEmpty { happening.insert(.approval) }
+        if thread.document.items.contains(where: { if case .tool = $0 { true } else { false } }) { happening.insert(.processLine) }
+        if isBuild { happening.insert(.modes) }
+        if !engine.projects.isEmpty || !engine.agents.isEmpty { happening.insert(.sidebar) }
+        return happening
     }
 
     private var viewContextButton: some View {

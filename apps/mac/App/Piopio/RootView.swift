@@ -173,7 +173,9 @@ struct RootView: View {
             // First run only (docs/spec/15): people who used Piopio before areas existed keep everything and get a tip.
             let forced = ProcessInfo.processInfo.environment["PIOPIO_DEMO_WELCOME"] == "1"
             switch WelcomeGate.decide(done: Areas.welcomeDone, hasHistory: hasHistory, forced: forced) {
-            case .show: showOnboarding = true
+            case .show:
+                showOnboarding = true
+                FirstRunTipsStore.shared.activate()
             case .existingUser:
                 Areas.welcomeDone = true
                 Areas.shared.showsTip = true

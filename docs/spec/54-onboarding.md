@@ -1,7 +1,7 @@
 # 54 · Onboarding: meet, connect, launch
 
 Status: decided 2026-12-13. The user picked concept B of three (design canvas in
-[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 to OB-2 built 2026-12-13** (§9); OB-3 and OB-4 not built.
+[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 to OB-3 built 2026-12-13** (§9); OB-4, the check on a clean Mac, is left.
 It replaces [15](15-onboarding-and-areas.md) §3 (the four-step welcome). 15's areas, and Settings › General › Areas,
 stay as they are. It builds on 10 (providers), 18 (one way to start a conversation), 31 (coding agents), 27
 (automations) and the GitHub sign-in (05, `github.ts`).
@@ -292,6 +292,24 @@ narrow widths:
 - **Captures:** [54a-meet](../design/onboarding/screenshots/54a-meet.png) and
   [54a-meet-dark](../design/onboarding/screenshots/54a-meet-dark.png). For dark mode, set `appearance` to `dark` in
   the capture copy's defaults.
+
+**OB-3 (2026-12-13): the tips** (`FirstRunTips.swift` in PiopioKit, `Onboarding/FirstRunTipsStore.swift`).
+- **Where they show:** as the composer's notice, its least urgent one, one at a time. The bird glyph, what it is in
+  the title and what to do after it, then Hide tips and ✕. ✕ marks the tip seen.
+- **Order:**
+  - Something waiting in the tray: "Piopio asks before it changes anything · ⌘↩ allows; typing below says why not".
+  - A step line in the transcript: "That grey line is everything it did · click it any time to see each step".
+  - A project's permissions chip: "You choose how much it may do · Read only, Plan, Ask before edits or Auto-edit…".
+  - The first project or agent: "Your projects and agents are in the sidebar · add more with its +".
+- **Who gets them:** turned on when onboarding shows (OB5: every new user), so people who used Piopio before never
+  see them. They're kept in `UserDefaults` as tipsActive, tipsOff and tipsSeen.
+- **Differences from §4.4:**
+  - They're the composer's notice, not popovers pointing at the thing. They need no anchors in the transcript,
+    which is drawn by TextKit.
+  - Hide tips is on each tip, not a pill in the toolbar.
+  - The sidebar's tip shows in the composer, not in the sidebar.
+- **Tests:** `FirstRunTipsTests.swift` covers order, Hide and the stored form.
+- **Capture:** `PIOPIO_DEMO_TIPS=approval|processLine|modes|sidebar` shows that tip whatever is happening.
 
 ## Sources
 - T3 Code: [flaviocopes.com/t3-code](https://flaviocopes.com/t3-code),
