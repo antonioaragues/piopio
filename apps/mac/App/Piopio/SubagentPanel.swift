@@ -24,7 +24,7 @@ struct SubagentPanel: View {
                 SubagentConversation(engine: engine, thread: engine.thread(child.ref), queuedBrief: child.parent?.state == .queued ? child.parent?.brief ?? "" : nil)
                     .id(child.ref.id)
             } else {
-                Text("This subagent is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text("This subagent is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -130,7 +130,7 @@ private struct SubagentConversation: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 SubagentGlyph(state: "queued")
-                Text("Queued · starts when one finishes").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text("Queued · starts when one finishes").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
             if !brief.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -141,7 +141,7 @@ private struct SubagentConversation: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text("What you write below joins it.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text("What you write below joins it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
         }

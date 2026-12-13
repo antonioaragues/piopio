@@ -38,7 +38,7 @@ struct ComposerNoticeStrip<Accessory: View>: View {
                 .frame(width: 16)
                 .accessibilityHidden(true)
             (Text(notice.title).foregroundStyle(Color.dsFg)
-                + Text(notice.detail.map { " · \($0)" } ?? "").foregroundStyle(Color.dsFg3))
+                + Text(notice.detail.map { " · \($0)" } ?? "").foregroundStyle(Color.dsFg2))
                 .font(.system(size: 13))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)

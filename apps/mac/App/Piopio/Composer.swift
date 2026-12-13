@@ -40,17 +40,17 @@ struct Composer: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(thread.queue, id: \.id) { item in
                 HStack(spacing: 8) {
-                    Text(item.mode == .steer ? "Steering" : "Queued").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                    Text(item.mode == .steer ? "Steering" : "Queued").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                     Text(item.text ?? "Queued message").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     Spacer()
                     if let queued = item.text {
                         Button("Edit") { text = queued; focused = true; Task { await thread.removeQueued(item.id) } }
-                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .help("Put it back in the box")
                         Text("·").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     }
                     Button("Remove") { Task { await thread.removeQueued(item.id) } }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .help("Remove from queue").accessibilityLabel("Remove queued message")
                 }
                 .padding(.horizontal, 16)
@@ -1072,7 +1072,7 @@ extension Composer {
                 case .file: Text(title(suggestion)).font(.system(size: 12.5, design: .monospaced)).lineLimit(1).truncationMode(.head)
                 default: Text(title(suggestion)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).fixedSize()
                 }
-                Text(subtitle(suggestion)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail)
+                Text(subtitle(suggestion)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)

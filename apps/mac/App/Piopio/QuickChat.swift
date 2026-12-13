@@ -269,7 +269,7 @@ struct QuickChatView: View {
                     Button("Copy") { model.copyAnswer() }.keyboardShortcut("c", modifiers: [.command, .shift])
                     Button("New chat") { model.newChat() }.keyboardShortcut("n")
                     Spacer()
-                    Text("\(model.modelName) · esc to close").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    Text("\(model.modelName) · esc to close").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 12.5))

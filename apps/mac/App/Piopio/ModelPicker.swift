@@ -172,7 +172,7 @@ struct ModelPicker: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Self.shortName(model)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    if !indented { Text(line(model)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                    if !indented { Text(line(model)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 if isSelected { Image(systemName: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2) }
@@ -196,7 +196,7 @@ struct ModelPicker: View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
             Spacer()
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
         }
         .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 2)
     }
@@ -214,7 +214,7 @@ struct ModelPicker: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Self.providerTag(chosen)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
                     Text(query.isEmpty ? [Self.shortName(chosen), Self.planLabel(chosen)].compactMap { $0 }.joined(separator: " · ") : (Self.planLabel(chosen) ?? ""))
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {

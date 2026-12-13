@@ -119,7 +119,7 @@ struct ContextPopover: View {
             Text(breakdown.source == .request
                 ? "Based on the latest request. Cached tokens still count."
                 : "Based on the saved conversation. The next request may change it.")
-                .font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                .font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                 .padding(.top, 9)
         }
     }

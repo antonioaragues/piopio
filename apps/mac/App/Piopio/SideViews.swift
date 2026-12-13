@@ -35,7 +35,7 @@ struct SideStartedBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.turn.up.left").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+            Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
             Button { openConversation(engine, parentId) } label: {
                 HStack(spacing: 3) {
                     Text(parentTitle).lineLimit(1)

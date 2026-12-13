@@ -74,7 +74,7 @@ struct ToolChoiceRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(choice.title).font(.system(size: 13)).foregroundStyle(choice.available ? Color.dsFg : Color.dsFg3).lineLimit(1)
-                if let note = choice.note { Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                if let note = choice.note { Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1) }
             }
             Spacer(minLength: 4)
             Toggle("", isOn: Binding(get: { choice.available && !off.contains(choice.id) }, set: { on in
