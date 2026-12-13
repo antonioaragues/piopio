@@ -52,6 +52,13 @@ export default {
 			return Response.json({ agents: await env.REGISTRY.getByName(REGISTRY_NAME).list() });
 		}
 
+		// The Mac Bridge (K5): the owner's Mac keeps one outbound socket to the registry, for what only the Mac has.
+		if (url.pathname === "/v1/bridge") {
+			const refused = await ownerOnly(request, env.OWNER_TOKEN);
+			if (refused) return refused;
+			return env.REGISTRY.getByName(REGISTRY_NAME).fetch(request);
+		}
+
 		// Connected apps for cloud agents (K4): the Mac sends one it signed in for the cloud, lists them, removes one.
 		const app = /^\/v1\/connectors(?:\/([^/]{1,300}))?$/.exec(url.pathname);
 		if (app) {

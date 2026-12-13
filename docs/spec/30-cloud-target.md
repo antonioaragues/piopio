@@ -493,3 +493,29 @@ the Mac).
 loopback client; Google's should), and on the account (the Worker needs Update). Connector settings made on the Mac
 (a tool turned off, "don't ask") don't reach the cloud yet: there every change asks.
 
+## 16. K5 as built (2026-12-13): the Mac Bridge
+
+**What happens:** with Cloudflare connected, the Mac's engine keeps one outbound WebSocket to the Worker
+(`/v1/bridge`, the owner's token; no port opens on the Mac). A cloud agent's Apple-app tools (Calendar, Reminders,
+Notes, Mail, Shortcuts) go through it as the same `app.tool` calls the Mac's own agents make, and the Mac app answers.
+Settings › Cloud says `This Mac · reachable from the cloud` (or that it isn't).
+- **The Worker** keeps the socket in its registry (hibernatable, pings answered without waking the object; a newer
+  connection replaces an older one). A cloud agent's `appTool` asks the registry, which sends the call and waits for the
+  answer (two minutes at most: an app can ask the owner first on the Mac).
+- **The grants are the Mac's** (`Engine.answerBridge`): a call is answered only for one of this Mac's own cloud agents,
+  with the Apple apps that agent has on in the Mac's copy of its definition, whatever the call says.
+- **When the Mac is away** (asleep, off, Piopio closed), the call comes back at once: the tool says the owner's Mac
+  isn't reachable, and the agent's prompt tells it to say it'll do it when the Mac is back, or to set a reminder to try
+  again. Nothing is queued.
+- The engine (`bridge.ts`) reconnects with backoff, follows connecting and disconnecting the cloud, and doesn't run on a
+  server (a server's agents have no Mac app).
+
+**Shows it works:** `packages/cloud/test/bridge.test.ts`: the Worker in Miniflare and the Mac's engine; a cloud agent
+adds an Apple Reminder through the bridge (the test client answers as the Mac app, and gets the agent's grants as the
+Mac has them), then with the bridge down its call says at once that the Mac isn't reachable and nothing reaches the
+Mac app, and the bridge comes back.
+
+**Not in K5 yet:** local MCP servers and granted files through the bridge, a parked step that runs by itself when the
+Mac is back (§5's "runs on reconnect"), asking a Mac agent from the cloud, and the phone's requests for Mac
+conversations (they need the phone app, K3). A server's agents don't use the bridge.
+

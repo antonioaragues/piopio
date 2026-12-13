@@ -108,6 +108,8 @@ export type EngineOptions = {
 };
 
 import { InputReceipts } from "./requests.js";
+import { MacBridge } from "./bridge.js";
+import type { AppToolResult } from "@piopio/runtime";
 import { CloudLink } from "./cloud.js";
 import { HostedAgents } from "./sessions/hosted.js";
 
@@ -294,6 +296,16 @@ export class Engine {
 		// Your cloud (docs/spec/30 K1): agents that keep going with the Mac off.
 		this.cloud = new CloudLink({ file: join(options.paths.home, "cloud.json"), secrets: this.secrets, log: this.log, ...(options.cloud ?? {}) });
 		this.sessions.cloud = this.cloud;
+		// The Mac Bridge (30 §5, K5): cloud agents reach this Mac's Apple apps while it's on; it follows the cloud.
+		this.bridge = new MacBridge({
+			target: () => this.cloud.bridgeTarget(),
+			open: (url, token) => this.cloud.openSocket(url, token),
+			answer: (call) => this.answerBridge(call),
+			log: this.log,
+		});
+		this.cloud.bridgeState = () => this.bridge.status;
+		this.cloud.onReset(() => this.bridge.start());
+		this.cloud.onDisconnect(() => this.bridge.start());
 		// Chats on your server (33 PS3): kept current here from the start.
 		queueMicrotask(() => this.sessions.watchServer());
 		// The Library (docs/spec/35 §4): it fills from what search reads, so it's set before the backfill below.
@@ -562,6 +574,8 @@ export class Engine {
 		this.log(`Startup: listening at ${Math.round(performance.now())} ms (models ${Math.round(modelsMs)} ms)`);
 		// Index older threads for search in the background.
 		this.backfill = this.sessions.backfillSearch().catch(() => 0);
+		// The Mac Bridge, when a Cloudflare cloud is connected (a server has no use for it).
+		if (!this.hosting) this.bridge.start();
 		// Pick up pi CLI sessions in project folders: what changed while the engine was off, then live.
 		const folders = () => this.projects.list().filter((p) => !p.missing).map((p) => p.path);
 		for (const cwd of folders()) void this.sessions.syncFolder(cwd);
@@ -694,6 +708,7 @@ export class Engine {
 
 	async stop(): Promise<void> {
 		this.wake.stop();
+		this.bridge.stop();
 		clearInterval(this.cloudTick);
 		this.cloud?.close();
 		this.telegram?.stop();
@@ -843,6 +858,20 @@ export class Engine {
 	 * does, but nothing it offers is taken up: a Mac connected to its server never answers for secrets, app tools or
 	 * consent there.
 	 */
+	readonly bridge: MacBridge;
+
+	/**
+	 * A cloud agent's call to this Mac's Apple apps (the Mac Bridge): only for one of this Mac's own cloud agents, with
+	 * the apps that agent has on in the Mac's copy of its definition, whatever the call says.
+	 */
+	private async answerBridge(call: { name: string; args: unknown; agent: { id: string; name: string } }): Promise<AppToolResult> {
+		const id = call.agent?.id;
+		if (!id || !this.sessions.agents.isCloud(id)) return { ok: false, output: "This Mac doesn't know that agent as one of its cloud agents." };
+		const def = this.sessions.agents.agentDefinition(id).definition;
+		const groups = [...(def.tools.apple ?? []), ...(def.tools.shortcuts?.length ? ["shortcuts"] : [])];
+		return (await this.app.tool({ name: call.name, args: call.args, agent: { id, name: def.name }, groups, shortcuts: def.tools.shortcuts ?? [] })) as AppToolResult;
+	}
+
 	private stopSignInRelay?: () => void;
 
 	/** Your server's GitHub sign-in steps, passed on to this Mac's app as its own (`github.auth`). */

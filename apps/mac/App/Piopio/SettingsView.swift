@@ -424,6 +424,12 @@ private struct CloudCard: View {
                             }
                         }
                         if let e = cloud.error { Text(e).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+                        // The Mac Bridge (docs/spec/30 §5, K5): cloud agents use this Mac's Apple apps while it's reachable.
+                        if let bridge = cloud.bridge {
+                            Label(bridge == .connected ? "This Mac · reachable from the cloud: agents there can use its Apple apps" : bridge == .connecting ? "Reaching your cloud from this Mac…" : "This Mac isn't reachable from the cloud",
+                                  systemImage: bridge == .connected ? "laptopcomputer" : "laptopcomputer.slash")
+                                .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        }
                         // Its own certificate, pinned when it paired: what to compare with the one it prints.
                         if let fingerprint = cloud.fingerprint {
                             Text("Certificate \(fingerprint.prefix(23))…").font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg3).textSelection(.enabled)
@@ -447,6 +453,13 @@ private struct CloudCard: View {
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
         }
         .task(id: engine.status) { await engine.loadCloud() }
+        // The Mac Bridge comes and goes on its own (sleep, network): read again while this card shows.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                if engine.cloud?.connected == true, engine.cloud?.kind != .server { await engine.loadCloud() }
+            }
+        }
         // PIOPIO_DEMO_CLOUD_CONNECT (captures): the Connect sheet open, on the way it names (CloudConnectSheet.demo).
         .onAppear { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_CLOUD_CONNECT"] != nil { connecting = true } }
         .sheet(isPresented: $connecting) { CloudConnectSheet(engine: engine) { connecting = false } }

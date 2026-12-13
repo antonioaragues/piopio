@@ -92,7 +92,7 @@ test("an app connected for the cloud: a cloud agent reads it, its token refreshe
 
 	const c = await WsClient.connect(`${base.href.replace(/^http/, "ws")}v1/ws?agent=appsagent`, TOKEN);
 	// It says what it serves here (tools say where they run).
-	expect((await c.call<{ capabilities: { tools?: string[] } }>("engine.hello", { token: TOKEN, client: "test", protocolVersion: "1.0" })).capabilities.tools).toEqual(["web", "apps"]);
+	expect((await c.call<{ capabilities: { tools?: string[] } }>("engine.hello", { token: TOKEN, client: "test", protocolVersion: "1.0" })).capabilities.tools).toEqual(["web", "apps", "mac-apps"]);
 	const ref = { kind: "agent" as const, id: "appsagent" };
 	const sub = await c.call<{ subscriptionId: string; snapshot: { items: TimelineItem[] } }>("sessions.subscribe", { ref });
 	const items = new Map(sub.snapshot.items.map((i) => [i.id, i]));

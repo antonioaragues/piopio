@@ -635,7 +635,8 @@ export class CloudLink {
 	async status(): Promise<CloudStatus> {
 		const config = this.config();
 		if (!config) return { connected: false, agents: [] };
-		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config) };
+		const bridge = config.kind !== "server" ? this.bridgeState?.() : undefined;
+		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config), ...(bridge ? { bridge } : {}) };
 		try {
 			const { version, agents } = await this.check(config.url, await this.token());
 			return { ...base, reachable: true, ...(version ? { version } : {}), agents };
@@ -649,6 +650,37 @@ export class CloudLink {
 		rmSync(this.options.file, { force: true });
 		await this.options.secrets.delete(SECRET_CLOUD);
 		await this.options.secrets.delete(SECRET_CLOUDFLARE);
+		// What follows the cloud (the Mac Bridge) sees it gone.
+		for (const listener of [...this.disconnects]) {
+			try {
+				listener();
+			} catch {
+				// One listener's trouble doesn't stop the others.
+			}
+		}
+	}
+
+	private readonly disconnects = new Set<() => void>();
+
+	/** Runs after the cloud was disconnected. */
+	onDisconnect(listener: () => void): () => void {
+		this.disconnects.add(listener);
+		return () => this.disconnects.delete(listener);
+	}
+
+	/** The Mac Bridge's state, for Settings (set by the engine's MacBridge). */
+	bridgeState?: () => "connected" | "connecting" | "off";
+
+	/** Where the Mac Bridge goes (K5): your Worker's address and owner token; nothing for a server or no cloud. */
+	async bridgeTarget(): Promise<{ url: string; token: string } | undefined> {
+		const config = this.config();
+		if (!config || config.kind === "server") return undefined;
+		return { url: config.url, token: await this.token() };
+	}
+
+	/** A WebSocket to your cloud, as the agents' sockets open (pinned for a server, plain for a Worker). */
+	openSocket(url: string, token: string): WebSocket {
+		return this.transport().webSocket(url, token);
 	}
 
 	/** The socket to one cloud agent's object, opened on first use. */

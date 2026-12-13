@@ -57126,6 +57126,22 @@
 						}
 					}
 				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -57269,6 +57285,22 @@
 									]
 								}
 							}
+						},
+						"bridge": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "connected"
+								},
+								{
+									"type": "string",
+									"const": "connecting"
+								},
+								{
+									"type": "string",
+									"const": "off"
+								}
+							]
 						},
 						"private": {
 							"type": "object",
@@ -57421,6 +57453,22 @@
 						}
 					}
 				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -57563,6 +57611,22 @@
 						}
 					}
 				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -57704,6 +57768,22 @@
 							]
 						}
 					}
+				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
 				},
 				"private": {
 					"type": "object",
@@ -57962,6 +58042,22 @@
 						}
 					}
 				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -58162,6 +58258,22 @@
 						}
 					}
 				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -58310,6 +58422,22 @@
 							]
 						}
 					}
+				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
 				},
 				"private": {
 					"type": "object",

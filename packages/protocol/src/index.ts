@@ -848,6 +848,11 @@ export const CloudStatus = named("CloudStatus", Type.Object({
 		monthlyEur: Type.Optional(Type.Number()),
 		system: Type.Optional(literals("linux", "mac")),
 	})),
+	/**
+	 * The Mac Bridge (docs/spec/30 §5, K5), with a Cloudflare cloud: whether this Mac is reachable from it now, so cloud
+	 * agents can use its Apple apps.
+	 */
+	bridge: Type.Optional(literals("connected", "connecting", "off")),
 	/** Private only (docs/spec/33 §5): your server is reachable on your tailnet only, at this address. */
 	private: Type.Optional(Type.Object({ address: Type.String() })),
 	/** The agents the Worker's registry lists. */

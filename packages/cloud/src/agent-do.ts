@@ -15,13 +15,13 @@ import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { approvalRules, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { AppUnavailable, approvalRules, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
 import type { Env } from "./env.js";
 import { createCloudModels, defaultModel } from "./models.js";
-import { REGISTRY_NAME } from "./registry-do.js";
+import { MAC_AWAY, REGISTRY_NAME, type BridgeAnswer } from "./registry-do.js";
 
 export const CLOUD_VERSION = "0.0.0";
 
@@ -92,6 +92,14 @@ export class AgentDO extends DurableObject<Env> {
 				onRun: (run) => routeTo.run(this.viewHost, run),
 				// It sets itself up (19 S2) up here too: the Mac reads the change and keeps it in the agent's folder.
 				extraSpend: (month) => this.spend(month),
+				// Apple apps through the owner's Mac (the Mac Bridge, K5); "needs your Mac" at once when it's away.
+				place: "cloud",
+				appTool: async (call) => {
+					// Durable Object RPC types refuse the `unknown` args and card: they're JSON, as sent.
+					const answer = (await this.env.REGISTRY.getByName(REGISTRY_NAME).appTool(call as never)) as unknown as BridgeAnswer;
+					if (answer.unavailable || !answer.result) throw new AppUnavailable(answer.unavailable ?? MAC_AWAY, true);
+					return answer.result as never;
+				},
 				updateSelf: async (change) => {
 					let previous: SelfChange = {};
 					await this.changeItself((stored) => {
@@ -395,7 +403,7 @@ export class AgentDO extends DurableObject<Env> {
 				kind: "cloud",
 				version: CLOUD_VERSION,
 				protocolVersion: PROTOCOL_VERSION,
-				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps"] },
+				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps", "mac-apps"] },
 			} satisfies Result<"engine.hello">;
 		}
 		if (!state.owner) throw new RpcError("AUTH", "Call engine.hello first.");
@@ -829,7 +837,7 @@ const CLOUD_PLACE = defineExtension({
 		section(
 			"cloud-place",
 			() =>
-				"You run in the owner's own cloud (their Cloudflare account), so you keep working while their Mac is off. Here you can search the web, read pages, and use the apps connected for the cloud. The Mac's files, its browser, and its apps (Calendar, Reminders, Notes, Mail and Shortcuts on the Mac) need the owner's Mac: when a request needs them, say so instead of trying.",
+				"You run in the owner's own cloud (their Cloudflare account), so you keep working while their Mac is off. Here you can search the web, read pages, and use the apps connected for the cloud. The Mac's apps (Calendar, Reminders, Notes, Mail and Shortcuts) work through the owner's Mac while it's on; when it's away their tools say so: then tell the owner you'll do it when their Mac is back, or set a reminder to try again. The Mac's files and its browser aren't reachable from here.",
 		),
 	],
 });

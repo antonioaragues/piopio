@@ -20,7 +20,77 @@ const APP_STATE = "appstate:";
 const APPS_VERSION = "apps:version";
 const WEBHOOK = "webhook:";
 
+/** What a cloud agent asks of the owner's Mac through the bridge (K5): an Apple app's tool, as the Mac's own agents ask. */
+export type BridgeCall = { name: string; args: unknown; agent: { id: string; name: string }; groups: string[]; shortcuts: string[] };
+export type BridgeAnswer = { result?: { ok: boolean; output: string; card?: unknown; undo?: { name: string; args: unknown; title: string } }; unavailable?: string };
+
+const BRIDGE_TAG = "bridge";
+/** How long a call through the bridge may take (an Apple app can ask the owner first on the Mac). */
+const BRIDGE_CALL_MS = 120_000;
+export const MAC_AWAY = "The owner's Mac isn't reachable now (it's off or asleep, or Piopio is closed there), so this needs their Mac. Say you'll do it when their Mac is back, set a reminder to try again, or tell them.";
+
 export class RegistryDO extends DurableObject<Env> {
+	/** Calls sent to the Mac, waiting for its answer (in memory: a call keeps the object awake while it waits). */
+	private readonly waiting = new Map<string, { resolve: (a: BridgeAnswer) => void; timer: ReturnType<typeof setTimeout> }>();
+
+	/**
+	 * The Mac Bridge (docs/spec/30 §5, K5): the owner's Mac keeps one outbound WebSocket here (no port open on the Mac),
+	 * hibernatable, with pings answered without waking the object. A newer one replaces the older (one Mac).
+	 */
+	async fetch(request: Request): Promise<Response> {
+		if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
+		for (const old of this.ctx.getWebSockets(BRIDGE_TAG)) old.close(1000, "Another connection took over.");
+		const pair = new WebSocketPair();
+		this.ctx.acceptWebSocket(pair[1], [BRIDGE_TAG]);
+		this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+		return new Response(null, { status: 101, webSocket: pair[0] });
+	}
+
+	async webSocketMessage(_ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		if (typeof message !== "string") return;
+		let m: { id?: string; result?: BridgeAnswer["result"]; error?: { message?: string } };
+		try {
+			m = JSON.parse(message);
+		} catch {
+			return;
+		}
+		const w = m.id ? this.waiting.get(m.id) : undefined;
+		if (!w) return;
+		this.waiting.delete(m.id!);
+		clearTimeout(w.timer);
+		w.resolve(m.error ? { result: { ok: false, output: m.error.message ?? "The Mac couldn't do it." } } : { result: m.result! });
+	}
+
+	async webSocketClose(ws: WebSocket): Promise<void> {
+		ws.close();
+	}
+
+	/** Whether the owner's Mac is reachable now. */
+	async bridged(): Promise<boolean> {
+		return this.ctx.getWebSockets(BRIDGE_TAG).length > 0;
+	}
+
+	/** A cloud agent's call to the owner's Mac; `unavailable` at once when the Mac isn't there. */
+	async appTool(call: BridgeCall): Promise<BridgeAnswer> {
+		const ws = this.ctx.getWebSockets(BRIDGE_TAG).at(-1);
+		if (!ws) return { unavailable: MAC_AWAY };
+		const id = crypto.randomUUID();
+		return new Promise<BridgeAnswer>((resolve) => {
+			const timer = setTimeout(() => {
+				this.waiting.delete(id);
+				resolve({ unavailable: "The owner's Mac didn't answer in time. Say you'll try again later, or tell them." });
+			}, BRIDGE_CALL_MS);
+			this.waiting.set(id, { resolve, timer });
+			try {
+				ws.send(JSON.stringify({ jsonrpc: "2.0", id, method: "app.tool", params: call }));
+			} catch {
+				clearTimeout(timer);
+				this.waiting.delete(id);
+				resolve({ unavailable: MAC_AWAY });
+			}
+		});
+	}
+
 	async put(agent: RegisteredAgent): Promise<void> {
 		await this.ctx.storage.put(`${PREFIX}${agent.id}`, agent);
 	}

@@ -21,7 +21,15 @@ export interface AppleHost {
 	recordUndo(undo: { name: string; args: unknown; title: string }, conversationId: string): Promise<string>;
 }
 
-export class AppUnavailable extends Error {}
+export class AppUnavailable extends Error {
+	/** `forModel`: the message is written for the model to read and act on (a cloud agent's "the owner's Mac is away"). */
+	constructor(
+		message?: string,
+		readonly forModel = false,
+	) {
+		super(message);
+	}
+}
 
 const when = (what: string) => Type.String({ description: `${what}: an ISO date-time in local time (2026-10-23T09:00) or a date (2026-10-23)` });
 const opt = <T extends TSchema>(t: T) => Type.Optional(t);
@@ -96,7 +104,9 @@ export function appleTools(host: AppleHost) {
 				try {
 					result = await host.call(spec.name, args as JsonObject, conversationId);
 				} catch (error) {
-					const text = error instanceof AppUnavailable ? "Piopio isn't open on the Mac, so Apple apps can't be reached now. Try later, or tell the owner." : `The Mac app couldn't do it: ${(error as Error).message}`;
+					// Why it can't be reached says what to do: the host's own words when it has some for the model (a cloud agent's:
+					// its owner's Mac is away), else the Mac's.
+					const text = error instanceof AppUnavailable ? (error.forModel ? error.message : "Piopio isn't open on the Mac, so Apple apps can't be reached now. Try later, or tell the owner.") : `The Mac app couldn't do it: ${(error as Error).message}`;
 					return { output: [{ type: "text", text }], isError: true };
 				}
 				if (!result.ok) return { output: [{ type: "text", text: result.output }], isError: true };
