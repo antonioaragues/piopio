@@ -60,7 +60,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private func page(_ model: OnboardingModel) -> some View {
         switch step {
-        case .meet: MeetStep()
+        case .meet: OnboardingMeet()
         case .connect: OnboardingConnect(model: model)
         case .launch: OnboardingLaunch(model: model, state: launch, connect: { go(.connect) }, done: done)
         }
@@ -144,32 +144,6 @@ struct OnboardingView: View {
     private func go(_ s: Step) {
         forward = s.rawValue > step.rawValue
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { step = s }
-    }
-}
-
-/// Meet (54 §3.1), plain until OB-2 draws its four tiles.
-private struct MeetStep: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
-            ChickSays(title: "AI that works with you, at home on your Mac.", large: true) {
-                Text("Piopio is conversations, your projects, agents that keep going while you're away, and automations that run when something happens. No account: your keys go to your Keychain, you approve what changes, and every step and cent is shown.")
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                line("bubble.left", "Conversations", "Ask anything, attach anything; answers can come back as charts, documents or small apps.")
-                line("folder", "Projects", "A folder on your Mac. Piopio, or your own Claude Code or Codex, reads, plans and edits, and asks first.")
-                line("bird", "Agents", "Assistants with memory and schedules, in Piopio or your messaging apps.")
-                line("clock.arrow.circlepath", "Automations", "When this happens, do that: on a schedule, a file, a pull request, an email.")
-            }
-            .padding(.leading, chickIndent)
-        }
-    }
-
-    private func line(_ icon: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
-            Text(title).font(.system(size: 14, weight: .semibold)).frame(width: 110, alignment: .leading)
-            Text(text).font(.system(size: 13.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-        }
     }
 }
 

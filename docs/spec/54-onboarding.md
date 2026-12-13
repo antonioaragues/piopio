@@ -1,7 +1,7 @@
 # 54 · Onboarding: meet, connect, launch
 
 Status: decided 2026-12-13. The user picked concept B of three (design canvas in
-[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 and OB-1 built 2026-12-13** (§9); OB-2 to OB-4 not built.
+[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 to OB-2 built 2026-12-13** (§9); OB-3 and OB-4 not built.
 It replaces [15](15-onboarding-and-areas.md) §3 (the four-step welcome). 15's areas, and Settings › General › Areas,
 stay as they are. It builds on 10 (providers), 18 (one way to start a conversation), 31 (coding agents), 27
 (automations) and the GitHub sign-in (05, `github.ts`).
@@ -237,7 +237,7 @@ narrow widths:
 
 **OB-1 (2026-12-13): Connect and Launch replace the welcome** (`App/Piopio/Onboarding/`; `WelcomeView.swift` is gone).
 - **`OnboardingView`:** three named bars, Skip to Piopio, Back and the one black button.
-  - Meet is a chick message with four one-line rows until OB-2 draws it. Its footer says "I'm already looking
+  - Meet was a chick message with four one-line rows until OB-2 drew it. Its footer says "I'm already looking
     around your Mac…", then "Found N things to use".
   - Run setup again opens Connect, with no Back to Meet (OB7).
 - **`OnboardingModel`:**
@@ -276,6 +276,22 @@ narrow widths:
     `PIOPIO_DEMO_WELCOME_STEP=connect|launch`, `PIOPIO_FAUX=1`, `PIOPIO_FAKE_ACP=1` and `PIOPIO_FAKE_CLAUDE_CODE=1`.
 - **Not checked by hand:** Use these followed by Start, the GitHub sign-in from Connect, a pasted key and a dropped
   folder (OB-4).
+
+**OB-2 (2026-12-13): Meet** (`OnboardingMeet.swift`).
+- **The top:** "Pío pío. Here's Piopio in a minute." over the headline, with the welcome's `Chick` on the right; it
+  straightens once as the screen appears.
+- **Four tiles** in an adaptive grid, four across at the usual width. Each is a drawing made of SwiftUI shapes on
+  What's New's fields: yolk, data blue, data green, and `dsChip` for grey.
+  - Conversations: a question, an answer's lines, and a chart whose bars grow.
+  - Projects: a file's diff, with the added line sliding in, and Deny / Allow.
+  - Agents: an 8:00 schedule, and a briefing message that pops in.
+  - Automations: When a file lands in Invoices ↓ Do rename it.
+  - Each moves once. With Reduce Motion they're drawn finished.
+  - The drawings are hidden from VoiceOver; each tile reads as its name and line.
+- **Three promises** under a hairline, side by side or stacked.
+- **Captures:** [54a-meet](../design/onboarding/screenshots/54a-meet.png) and
+  [54a-meet-dark](../design/onboarding/screenshots/54a-meet-dark.png). For dark mode, set `appearance` to `dark` in
+  the capture copy's defaults.
 
 ## Sources
 - T3 Code: [flaviocopes.com/t3-code](https://flaviocopes.com/t3-code),
