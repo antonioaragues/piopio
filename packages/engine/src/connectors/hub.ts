@@ -5,7 +5,6 @@
  * The list of accounts and the settings (no secrets) live in `connectors.json`.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { createServer, type Server } from "node:http";
 import type { ProviderAuthEvent } from "@piopio/protocol";
 import type { SecretBroker } from "../secrets.js";
 import type { McpOAuthState } from "@earendil-works/pi-mcp/oauth";
@@ -15,7 +14,7 @@ import { atlassian } from "./atlassian.js";
 import { github } from "./github.js";
 import { linear } from "./linear.js";
 import { sentry } from "./sentry.js";
-import { CALLBACK_HEADERS, callbackPage } from "./callback-page.js";
+import { loopback, withTimeout } from "./loopback.js";
 import { McpAccount, McpNeedsSignIn, mcpGroups, memoryIO, type OAuthClient, oauthSettings, signInMcp, type StateIO, toolInfos } from "./mcp-remote.js";
 import { notion } from "./notion.js";
 import { outlook } from "./outlook.js";
@@ -666,43 +665,3 @@ class TokenRefused extends Error {
 	}
 }
 
-/** The browser page after a sign-in. */
-/** A one-shot loopback server for the OAuth redirect; resolves with the code once the browser comes back. */
-async function loopback(host: string, state: string, signal: AbortSignal): Promise<{ server: Server; port: number; code: Promise<string> }> {
-	let resolve!: (code: string) => void;
-	let reject!: (error: Error) => void;
-	const code = new Promise<string>((res, rej) => {
-		resolve = res;
-		reject = rej;
-	});
-	const server = createServer((req, res) => {
-		const url = new URL(req.url ?? "/", "http://localhost");
-		if (url.pathname !== "/callback") return void res.writeHead(404).end();
-		if (url.searchParams.get("state") !== state) {
-			res.writeHead(400, CALLBACK_HEADERS).end(callbackPage("Something went wrong", "This sign-in link is out of date. Start again from Piopio."));
-			return;
-		}
-		const error = url.searchParams.get("error");
-		const got = url.searchParams.get("code");
-		if (error || !got) {
-			res.writeHead(400, CALLBACK_HEADERS).end(callbackPage("Not connected", "The sign-in was cancelled or refused. You can close this tab."));
-			reject(new Error(error === "access_denied" ? "The sign-in was cancelled." : `The sign-in failed: ${error ?? "no code"}.`));
-			return;
-		}
-		res.writeHead(200, CALLBACK_HEADERS).end(callbackPage("Connected", "You can close this tab and go back to Piopio."));
-		resolve(got);
-	});
-	signal.addEventListener("abort", () => reject(new Error("Cancelled.")), { once: true });
-	await new Promise<void>((res, rej) => {
-		server.once("error", rej);
-		server.listen(0, host === "localhost" ? "127.0.0.1" : host, () => res());
-	});
-	return { server, port: (server.address() as { port: number }).port, code };
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-	return new Promise<T>((resolve, reject) => {
-		const t = setTimeout(() => reject(new Error(message)), ms);
-		promise.then((v) => (clearTimeout(t), resolve(v)), (e) => (clearTimeout(t), reject(e)));
-	});
-}

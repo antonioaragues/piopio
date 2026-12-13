@@ -489,6 +489,9 @@ final class EngineController {
                     await self.loadWork()
                 case .watchdogChanged:
                     await self.loadWatchdog()
+                case .cloudAuth(let event):
+                    // Signing in to Cloudflare: its page, in your browser.
+                    if case .authUrl(let address, _) = event, let url = URL(string: address), url.scheme == "https" { NSWorkspace.shared.open(url) }
                 case .cloudOperation(let operation):
                     self.cloudOperation = operation
                     // It ended while Settings may be closed: what it made is read again (the cloud, its agents).
@@ -933,7 +936,23 @@ final class EngineController {
         guard let client else { return cloud }
         if let status = try? await client.call("cloud.status", Empty(), as: CloudStatus.self) { cloud = status }
         if let result = try? await client.call("cloud.operation", Empty(), as: CloudOperationResult.self) { cloudOperation = result.operation }
+        if let result = try? await client.call("cloud.signInOffered", Empty(), as: CloudSignInOfferedResult.self) { cloudSignInOffered = result.offered }
         return cloud
+    }
+
+    /// Whether this copy can sign in to Cloudflare in the browser (its OAuth client is registered).
+    private(set) var cloudSignInOffered = false
+
+    /// Sign in to Cloudflare in the browser (the page opens as `cloud.auth` asks); the accounts it can reach.
+    func signInCloudflare() async throws -> [CloudSetupResult.Account] {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        let accounts = try await client.call("cloud.signIn", Empty(), as: CloudSignInResult.self).accounts
+        NSApp.activate(ignoringOtherApps: true)
+        return accounts.map { CloudSetupResult.Account(id: $0.id, name: $0.name) }
+    }
+
+    func cancelCloudflareSignIn() async {
+        _ = try? await client?.call("cloud.cancelSignIn", Empty(), as: Empty.self)
     }
 
     /// Setting up your cloud as it goes (docs/spec/30 §3.3): kept by the engine, so Settings can close and the setup
@@ -1057,7 +1076,7 @@ final class EngineController {
     }
 
     /// Connect with a Cloudflare token: Piopio deploys its Worker (accounts to pick from when there are several).
-    func setupCloud(apiToken: String, accountId: String? = nil) async throws -> [CloudSetupResult.Account]? {
+    func setupCloud(apiToken: String?, accountId: String? = nil) async throws -> [CloudSetupResult.Account]? {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         let result = try await client.call("cloud.setup", CloudSetupParams(apiToken: apiToken, accountId: accountId), as: CloudSetupResult.self)
         if let status = result.status { cloud = status; try? await refreshCatalog() }

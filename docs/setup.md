@@ -20,6 +20,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Notarization | **Set 2026-12-11** (`piopio-notary` in the login keychain, checked with `notarytool history`) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Set 2026-12-11**: key in the login keychain, feed on GitHub Releases (defaults in `scripts/release.sh`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
+| Cloudflare OAuth client (Continue with Cloudflare) | **Not registered yet**: the code is in (2026-12-13), offered only once a client ID is set | [14](#14-cloudflare-oauth-client) |
 
 Update this table when something changes.
 
@@ -392,3 +393,38 @@ curl -s -X POST https://github.com/login/device/code -H "Accept: application/jso
 
 A signed-in `gh` still wins over this sign-in (`gh auth token` first). Someone who signed in through Piopio can see and
 revoke it at github.com/settings/applications.
+
+## 14. Cloudflare OAuth client
+
+Lets Settings › Cloud › Connect offer **Continue with Cloudflare**: the browser opens Cloudflare, you sign in and
+allow Piopio, and it deploys to your account with nothing pasted (docs/spec/30 §3.3). Until a client ID is set, the app
+offers the API token only. Code: `packages/engine/src/cloudflare-oauth.ts`.
+
+**What isn't known until it's registered** (Cloudflare's docs don't say): the exact scope names, whether a
+`http://localhost:<port>/callback` redirect is accepted, and whether refresh tokens come and rotate. Each is a setting
+in that file, so the answers change values there, not code.
+
+1. In the Cloudflare dashboard: **Manage Account › OAuth clients › Create** (needs Super Administrator, Administrator
+   or OAuth Client Write on the account).
+   - Name: Piopio. Grant type: authorization code. **Token endpoint auth: none** (PKCE, a public client: no secret).
+   - **Redirect URL:** `http://localhost:8977/callback` (`CLOUDFLARE_REDIRECT_PORT`). If it refuses `localhost`, try
+     `http://127.0.0.1:8977/callback` and tell Claude: the code then needs that host.
+   - **Scopes:** list them first and pick what the deploy needs:
+     ```bash
+     curl -s https://api.cloudflare.com/client/v4/oauth/scopes -H "Authorization: Bearer <an API token of yours>"
+     ```
+     It needs: list accounts, edit Workers scripts (upload, secrets, Durable Objects migrations), the workers.dev
+     subdomain, and `offline_access` for a refresh token. Put the IDs in `CLOUDFLARE_SCOPES`.
+2. Copy the **Client ID** into `CLOUDFLARE_CLIENT_ID` in `packages/engine/src/cloudflare-oauth.ts` (it's public, like
+   GitHub's). To try before building it in, start the dev app with `PIOPIO_CLOUDFLARE_CLIENT_ID=<id>` (and
+   `PIOPIO_CLOUDFLARE_SCOPES="a b c"`, `PIOPIO_CLOUDFLARE_REDIRECT_PORT=<port>` if they differ).
+3. **Try it while it's private** (new clients are; only members of your account can use one): Settings › Cloud ›
+   Connect › Continue with Cloudflare, on a fresh account and on yours. Check that it deploys, that **Update** works
+   an hour later (the refresh), and that **Disconnect** removes it from Cloudflare's **Manage OAuth authorizations**.
+4. **Make it public** (so anyone can use it), only once it works: it needs a logo, a client URL on a domain you verify
+   with a TXT record (`cloudflare_oauth_client_publisher=…`, checked for up to two days), and the scopes. **Public is
+   permanent**, and the domain can't change after it's verified.
+
+Someone who signed in through Piopio can revoke it in Cloudflare (My Profile › Access Management › Authorizations);
+Piopio then asks them to sign in again on its next Update.
+

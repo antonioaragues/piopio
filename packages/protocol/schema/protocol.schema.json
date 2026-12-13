@@ -21,6 +21,7 @@
 			"cloud.rent",
 			"cloud.restore",
 			"cloud.setup",
+			"cloud.signIn",
 			"cloud.sshCheck",
 			"cloud.sshInstall",
 			"cloud.update",
@@ -57295,9 +57296,6 @@
 		},
 		"cloud.setup.params": {
 			"type": "object",
-			"required": [
-				"apiToken"
-			],
 			"properties": {
 				"apiToken": {
 					"type": "string"
@@ -58212,6 +58210,59 @@
 				}
 			},
 			"title": "CloudStatus"
+		},
+		"cloud.signInOffered.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.signInOffered.result": {
+			"type": "object",
+			"required": [
+				"offered"
+			],
+			"properties": {
+				"offered": {
+					"type": "boolean"
+				}
+			}
+		},
+		"cloud.signIn.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.signIn.result": {
+			"type": "object",
+			"required": [
+				"accounts"
+			],
+			"properties": {
+				"accounts": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"cloud.cancelSignIn.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.cancelSignIn.result": {
+			"type": "object",
+			"properties": {}
 		},
 		"cloud.operation.params": {
 			"type": "object",
@@ -71722,6 +71773,219 @@
 				"connector": {
 					"type": "string"
 				},
+				"event": {
+					"anyOf": [
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"url"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "auth_url"
+								},
+								"url": {
+									"type": "string"
+								},
+								"instructions": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"userCode",
+								"verificationUri"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "device_code"
+								},
+								"userCode": {
+									"type": "string"
+								},
+								"verificationUri": {
+									"type": "string"
+								},
+								"expiresInSeconds": {
+									"type": "number"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "progress"
+								},
+								"message": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "info"
+								},
+								"message": {
+									"type": "string"
+								},
+								"links": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"url"
+										],
+										"properties": {
+											"url": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"promptId",
+								"kind",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "prompt"
+								},
+								"promptId": {
+									"type": "string"
+								},
+								"kind": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "text"
+										},
+										{
+											"type": "string",
+											"const": "secret"
+										},
+										{
+											"type": "string",
+											"const": "select"
+										},
+										{
+											"type": "string",
+											"const": "manual_code"
+										}
+									]
+								},
+								"message": {
+									"type": "string"
+								},
+								"placeholder": {
+									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"label"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											},
+											"description": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"promptId"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "prompt_closed"
+								},
+								"promptId": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "done"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"type",
+								"message"
+							],
+							"properties": {
+								"type": {
+									"type": "string",
+									"const": "failed"
+								},
+								"message": {
+									"type": "string"
+								}
+							}
+						}
+					],
+					"title": "ProviderAuthEvent"
+				}
+			}
+		},
+		"cloud.auth.notification": {
+			"type": "object",
+			"required": [
+				"event"
+			],
+			"properties": {
 				"event": {
 					"anyOf": [
 						{

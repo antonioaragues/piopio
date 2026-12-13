@@ -20,7 +20,8 @@ import type { Runtime, SubmitOptions } from "./runtimes/runtime.js";
 import { Emitter } from "./runtimes/runtime.js";
 import type { SecretBroker } from "./secrets.js";
 import { CloudflareApi, deploy, readBundle, type DeployPhase, type WranglerConfig } from "./cloud-deploy.js";
-import { CloudOperations, type OperationRun } from "./cloud-operation.js";
+import { CloudOperations } from "./cloud-operation.js";
+import { cloudflareClient, fresh, refreshCloudflare, revokeCloudflare, signInCloudflare, type CloudflareClient, type CloudflareTokens } from "./cloudflare-oauth.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 import { pinnedFetch, pinnedWebSocket, presentedCertificate, serverRequest } from "./host/pinned.js";
 import { openStream, sealStream } from "./host/sealed.js";
@@ -47,6 +48,8 @@ function sshError(error: unknown): never {
 export const SECRET_CLOUD = "CLOUD_OWNER_TOKEN";
 /** The Keychain item for the Cloudflare API token Piopio deployed with (to update the Worker later). */
 export const SECRET_CLOUDFLARE = "CLOUD_CLOUDFLARE_TOKEN";
+/** Signed in to Cloudflare in the browser instead (docs/spec/30 §3.3): its tokens, JSON (`CloudflareTokens`). */
+export const SECRET_CLOUDFLARE_OAUTH = "CLOUD_CLOUDFLARE_OAUTH";
 /** The Hetzner Cloud API token Rent one used, kept to delete the server later (docs/spec/33 §4.1). */
 export const SECRET_HETZNER = "CLOUD_HETZNER_TOKEN";
 
@@ -166,6 +169,10 @@ export class CloudLink {
 			log?: (line: string) => void;
 			/** Setting up your cloud moved on (a step, its end), for the app. */
 			onOperation?: (operation: import("@piopio/protocol").CloudOperation) => void;
+			/** A step of signing in to Cloudflare (the page to open), for the app. */
+			onSignIn?: (event: import("@piopio/protocol").ProviderAuthEvent) => void;
+			/** Tests: Cloudflare's OAuth elsewhere, and a client. */
+			cloudflareOAuth?: Partial<CloudflareClient>;
 		},
 	) {
 		this.fetchImpl = options.fetch ?? fetch;
@@ -797,9 +804,11 @@ export class CloudLink {
 	 * have a model. With several accounts and none picked, it returns them to choose from. Running it again on the same
 	 * account updates the Worker in place: its agents, their memory and conversations stay.
 	 */
-	async setup(apiToken: string, accountId?: string, log?: (line: string) => void): Promise<{ status?: CloudStatus; accounts?: { id: string; name: string }[] }> {
-		const token = apiToken.trim();
-		if (!token) throw new EngineError("INVALID", "Paste the API token you made in Cloudflare.");
+	async setup(apiToken: string | undefined, accountId?: string, log?: (line: string) => void): Promise<{ status?: CloudStatus; accounts?: { id: string; name: string }[] }> {
+		// A pasted API token, or the sign-in in the browser that came before (`signIn`).
+		const pasted = apiToken?.trim();
+		const token = pasted || (await this.signedIn("Set up your cloud"));
+		if (!token) throw new EngineError("INVALID", this.signInOffered() ? "Sign in to Cloudflare, or paste an API token you made there." : "Paste the API token you made in Cloudflare.");
 		const accounts = await this.accounts(token);
 		if (!accountId) {
 			if (accounts.length === 0) throw new EngineError("INVALID", "That token can't see any Cloudflare account. Make it from the “Edit Cloudflare Workers” template, with your account included.");
@@ -824,7 +833,11 @@ export class CloudLink {
 				throw new EngineError("INVALID", "Cancelled. What was already sent stays in your Cloudflare account, costing nothing on its own; setting up again on that account reuses it.");
 			});
 			run.step("connect");
-			await this.options.secrets.set(SECRET_CLOUDFLARE, token);
+			// Kept for Update: the token pasted, or the sign-in (one or the other, the one used last).
+			if (pasted) {
+				await this.options.secrets.set(SECRET_CLOUDFLARE, pasted);
+				await this.options.secrets.delete(SECRET_CLOUDFLARE_OAUTH);
+			} else await this.options.secrets.delete(SECRET_CLOUDFLARE);
 			return { status: await this.connect(url, owner, chosen) };
 		});
 	}
@@ -844,14 +857,69 @@ export class CloudLink {
 			log?.((await this.handServerKeys()) ?? "Gave the server this Mac's model key.");
 			return this.status();
 		}
-		const token = await this.options.secrets.get(SECRET_CLOUDFLARE, "Update your cloud");
-		if (!config.accountId || !token) throw new EngineError("INVALID", "This cloud was connected by its address and owner token, so Piopio can't update it. Connect it with a Cloudflare token instead (same account: its agents stay).");
+		const token = (await this.options.secrets.get(SECRET_CLOUDFLARE, "Update your cloud")) ?? (await this.signedIn("Update your cloud"));
+		if (!config.accountId || !token) throw new EngineError("INVALID", "This cloud was connected by its address and owner token, so Piopio can't update it. Set it up again with Cloudflare (same account: its agents stay).");
 		this.options.secrets.forget(SECRET_CLOUD);
 		const owner = (await this.options.secrets.get(SECRET_CLOUD, "Your cloud's owner token")) ? undefined : hex(32);
 		await this.deployWorker(token, config.accountId, { OPENROUTER_API_KEY: await this.modelKey(), ...(owner ? { OWNER_TOKEN: owner } : {}) }, log);
 		if (owner) return this.connect(config.url, owner, config.accountId);
 		this.close();
 		return this.status();
+	}
+
+	/** Whether Piopio can sign in to Cloudflare in the browser (its client is registered, or one is set). */
+	signInOffered(): boolean {
+		return cloudflareClient(this.options.cloudflareOAuth) !== undefined;
+	}
+
+	private signInAbort: AbortController | undefined;
+
+	/**
+	 * Sign in to Cloudflare in the browser (docs/spec/30 §3.3): you choose the account there and allow Piopio; its
+	 * tokens go to the Keychain, and the accounts it can reach come back, for `setup` to deploy to.
+	 */
+	async signIn(): Promise<{ accounts: { id: string; name: string }[] }> {
+		const client = cloudflareClient(this.options.cloudflareOAuth);
+		if (!client) throw new EngineError("INVALID", "Signing in to Cloudflare isn't available in this copy of Piopio yet: paste an API token instead.");
+		this.signInAbort?.abort(new EngineError("INVALID", "Cancelled."));
+		const abort = new AbortController();
+		this.signInAbort = abort;
+		try {
+			const tokens = await signInCloudflare(client, { signal: abort.signal, emit: (event) => this.options.onSignIn?.(event), fetchImpl: this.fetchImpl });
+			await this.options.secrets.set(SECRET_CLOUDFLARE_OAUTH, JSON.stringify(tokens));
+			const accounts = await this.accounts(tokens.access);
+			if (!accounts.length) throw new EngineError("INVALID", "Cloudflare didn't give Piopio any account. Sign in again and choose your account on the page that asks.");
+			return { accounts };
+		} finally {
+			if (this.signInAbort === abort) this.signInAbort = undefined;
+		}
+	}
+
+	cancelSignIn(): void {
+		this.signInAbort?.abort(new EngineError("INVALID", "Cancelled."));
+	}
+
+	private async oauthTokens(reason: string): Promise<CloudflareTokens | undefined> {
+		const raw = await this.options.secrets.get(SECRET_CLOUDFLARE_OAUTH, reason);
+		if (!raw) return undefined;
+		try {
+			return JSON.parse(raw) as CloudflareTokens;
+		} catch {
+			return undefined;
+		}
+	}
+
+	/** The access token of the sign-in, renewed when it's about to expire (and kept); none without a sign-in. */
+	private async signedIn(reason: string): Promise<string | undefined> {
+		this.options.secrets.forget(SECRET_CLOUDFLARE_OAUTH);
+		const tokens = await this.oauthTokens(reason);
+		if (!tokens) return undefined;
+		if (fresh(tokens)) return tokens.access;
+		const client = cloudflareClient(this.options.cloudflareOAuth);
+		if (!client) throw new EngineError("AUTH", "Your Cloudflare sign-in expired, and this copy of Piopio can't renew it. Paste an API token instead.");
+		const next = await refreshCloudflare(client, tokens, this.fetchImpl);
+		await this.options.secrets.set(SECRET_CLOUDFLARE_OAUTH, JSON.stringify(next));
+		return next.access;
 	}
 
 	/** Cloud agents use OpenRouter (the Worker can't use a subscription on this Mac): the key the Mac has. */
@@ -920,6 +988,11 @@ export class CloudLink {
 		rmSync(this.options.file, { force: true });
 		await this.options.secrets.delete(SECRET_CLOUD);
 		await this.options.secrets.delete(SECRET_CLOUDFLARE);
+		// A sign-in ends at Cloudflare too, as far as it answers.
+		const signedIn = await this.oauthTokens("Disconnect your cloud");
+		const client = cloudflareClient(this.options.cloudflareOAuth);
+		if (signedIn && client) await revokeCloudflare(client, signedIn, this.fetchImpl);
+		await this.options.secrets.delete(SECRET_CLOUDFLARE_OAUTH);
 		// What follows the cloud (the Mac Bridge) sees it gone.
 		for (const listener of [...this.disconnects]) {
 			try {

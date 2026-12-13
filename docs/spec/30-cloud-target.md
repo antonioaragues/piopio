@@ -100,6 +100,15 @@ use), and what you get (agents that answer and run with the Mac off). Then:
   rented machine is deleted, an SSH install removed, each said only once confirmed). An engine that stopped halfway
   finds it `interrupted` when it starts again. One that didn't finish stays in Settings › Cloud with why, **Remove
   <what it left>** (`cloud.removeLeft`) and Dismiss; nothing new starts while something it made may still be there.)*
+  *(2026-12-13, **Continue with Cloudflare**: the connect sheet's way in, once Piopio's OAuth client is registered
+  (setup.md §14; `cloud.signInOffered`). `cloud.signIn` opens Cloudflare's consent page in the browser (`cloud.auth`),
+  you sign in or sign up, choose the account and allow Piopio; the browser comes back to a loopback address on this Mac
+  (authorization code with PKCE, a public client: no secret in the app), and the accounts it reached come back. One
+  account: the deploy starts at once; several: you pick. `cloud.setup` without a token deploys with the sign-in, whose
+  tokens stay in the Keychain (`CLOUD_CLOUDFLARE_OAUTH`); Update renews the access token with the refresh token when it's
+  about to expire, and Disconnect revokes it at Cloudflare. The API token stays under **Use an API token**, and a Worker
+  you deployed yourself under Advanced. Not verified: Cloudflare's scope names, a loopback redirect and refresh, until
+  the client is registered.)*
 
 > **As built (§13, 2026-11-19):** there is no info panel (21 §9). Keep it always on is a pill in the agent's header,
 > beside ⋯.
@@ -425,8 +434,9 @@ approval is not (the test model can't call a tool), only that `agents.decide` re
   no trace to show.
 
 **Still not in K1**
-- Signing in to Cloudflare in a browser instead of pasting a token: Cloudflare has no OAuth for apps like Piopio
-  (wrangler's login is its own client), so a token from a template is the simplest path for now.
+- Signing in to Cloudflare in a browser instead of pasting a token: Cloudflare had no OAuth for apps like Piopio
+  (wrangler's login is its own client), so a token from a template was the simplest path. *(2026-12-13: Cloudflare
+  opened self-managed OAuth clients on 2026-06-03; the sign-in is built, see the note in §3.3.)*
 - Files kept in its folder (06 §14): the cloud agent reads what's attached to a message, but keeps no files.
 - Other agents to consult (peers) up there, and with them the trace.
 

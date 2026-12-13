@@ -32,6 +32,16 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			void engine.sessions.agents.refreshCloudAgents();
 			return (await engine.cloud.status()) satisfies Result<"cloud.restore">;
 		},
+		"cloud.signInOffered": async (_params, _call) => {
+			return { offered: engine.cloud.signInOffered() } satisfies Result<"cloud.signInOffered">;
+		},
+		"cloud.signIn": async (_params, _call) => {
+			return (await engine.cloud.signIn()) satisfies Result<"cloud.signIn">;
+		},
+		"cloud.cancelSignIn": async (_params, _call) => {
+			engine.cloud.cancelSignIn();
+			return {} satisfies Result<"cloud.cancelSignIn">;
+		},
 		"cloud.operation": async (_params, _call) => {
 			const operation = engine.cloud.operations.get();
 			return (operation ? { operation } : {}) satisfies Result<"cloud.operation">;

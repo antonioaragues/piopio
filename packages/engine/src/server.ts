@@ -310,6 +310,9 @@ export class Engine {
 			onOperation: (operation) => {
 				for (const conn of this.authed) conn.notify("cloud.operation", { operation });
 			},
+			onSignIn: (event) => {
+				for (const conn of this.authed) conn.notify("cloud.auth", { event });
+			},
 			...(options.cloud ?? {}),
 		});
 		this.sessions.cloud = this.cloud;

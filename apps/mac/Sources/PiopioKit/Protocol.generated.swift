@@ -1628,6 +1628,13 @@ public struct CheckpointItem: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// The notification of `cloud.auth`.
+/// A step of signing in to Cloudflare (`cloud.signIn`): the page to open, or where it is.
+public struct CloudAuthNotification: Codable, Sendable, Hashable {
+    public var event: ProviderAuthEvent
+    public init(event: ProviderAuthEvent) { self.event = event }
+}
+
 /// The params of `cloud.backup`.
 /// Your own server's data to a file on this Mac (docs/spec/33 §18), encrypted here with `password` (at least 8
 /// characters; it never leaves the Mac). The server pauses while it's copied, then restarts.
@@ -1846,15 +1853,19 @@ public struct CloudServerCommandResult: Codable, Sendable, Hashable {
 /// The params of `cloud.setup`.
 /// Connect with a Cloudflare API token: Piopio deploys its Worker to your account, makes the owner token itself and
 /// gives it your OpenRouter key. With several accounts and no `accountId`, it returns `accounts` to pick from.
+/// Without `apiToken`: with the sign-in `cloud.signIn` made (docs/spec/30 §3.3), as the token it stands for. Several
+/// accounts and none picked: they come back to choose from.
 public struct CloudSetupParams: Codable, Sendable, Hashable {
-    public var apiToken: String
+    public var apiToken: String?
     public var accountId: String?
-    public init(apiToken: String, accountId: String? = nil) { self.apiToken = apiToken; self.accountId = accountId }
+    public init(apiToken: String? = nil, accountId: String? = nil) { self.apiToken = apiToken; self.accountId = accountId }
 }
 
 /// The result of `cloud.setup`.
 /// Connect with a Cloudflare API token: Piopio deploys its Worker to your account, makes the owner token itself and
 /// gives it your OpenRouter key. With several accounts and no `accountId`, it returns `accounts` to pick from.
+/// Without `apiToken`: with the sign-in `cloud.signIn` made (docs/spec/30 §3.3), as the token it stands for. Several
+/// accounts and none picked: they come back to choose from.
 public struct CloudSetupResult: Codable, Sendable, Hashable {
     public struct Account: Codable, Sendable, Hashable, Identifiable {
         public var id: String
@@ -1864,6 +1875,26 @@ public struct CloudSetupResult: Codable, Sendable, Hashable {
     public var status: CloudStatus?
     public var accounts: [Account]?
     public init(status: CloudStatus? = nil, accounts: [Account]? = nil) { self.status = status; self.accounts = accounts }
+}
+
+/// The result of `cloud.signInOffered`.
+/// Whether this Piopio can sign in to Cloudflare in the browser (its OAuth client is registered).
+public struct CloudSignInOfferedResult: Codable, Sendable, Hashable {
+    public var offered: Bool
+    public init(offered: Bool) { self.offered = offered }
+}
+
+/// The result of `cloud.signIn`.
+/// Sign in to Cloudflare in the browser (docs/spec/30 §3.3): answers once you've allowed Piopio there (the page to open
+/// comes as `cloud.auth`), with the accounts it can reach; its tokens stay in the Keychain for `cloud.setup`.
+public struct CloudSignInResult: Codable, Sendable, Hashable {
+    public struct Account: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public var accounts: [Account]
+    public init(accounts: [Account]) { self.accounts = accounts }
 }
 
 /// The params of `cloud.sshCheck`.
@@ -7044,6 +7075,7 @@ public enum ProtocolTypes {
         "catalog.search": SearchParams.self,
         "cloud.backup": CloudBackupParams.self,
         "cloud.cancel": Empty.self,
+        "cloud.cancelSignIn": Empty.self,
         "cloud.connect": CloudConnectParams.self,
         "cloud.disconnect": Empty.self,
         "cloud.dismiss": Empty.self,
@@ -7061,6 +7093,8 @@ public enum ProtocolTypes {
         "cloud.restore": CloudRestoreParams.self,
         "cloud.serverCommand": CloudServerCommandParams.self,
         "cloud.setup": CloudSetupParams.self,
+        "cloud.signIn": Empty.self,
+        "cloud.signInOffered": Empty.self,
         "cloud.sshCheck": CloudSshCheckParams.self,
         "cloud.sshInstall": CloudSshInstallParams.self,
         "cloud.status": Empty.self,
@@ -7321,6 +7355,7 @@ public enum ProtocolTypes {
         "catalog.search": SearchResults.self,
         "cloud.backup": CloudBackupResult.self,
         "cloud.cancel": Empty.self,
+        "cloud.cancelSignIn": Empty.self,
         "cloud.connect": CloudStatus.self,
         "cloud.disconnect": Empty.self,
         "cloud.dismiss": Empty.self,
@@ -7338,6 +7373,8 @@ public enum ProtocolTypes {
         "cloud.restore": CloudStatus.self,
         "cloud.serverCommand": CloudServerCommandResult.self,
         "cloud.setup": CloudSetupResult.self,
+        "cloud.signIn": CloudSignInResult.self,
+        "cloud.signInOffered": CloudSignInOfferedResult.self,
         "cloud.sshCheck": CloudSshCheckResult.self,
         "cloud.sshInstall": CloudStatus.self,
         "cloud.status": CloudStatus.self,
@@ -7551,6 +7588,7 @@ public enum ProtocolTypes {
         "browser.liveFrame": BrowserLiveFrameNotification.self,
         "budget.changed": BudgetChanged.self,
         "catalog.changed": CatalogChanged.self,
+        "cloud.auth": CloudAuthNotification.self,
         "cloud.operation": CloudOperationNotification.self,
         "connectors.auth": ConnectorAuthNotification.self,
         "connectors.changed": Empty.self,

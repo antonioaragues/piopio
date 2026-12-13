@@ -321,7 +321,8 @@ private struct CloudCard: View {
                         .frame(width: 34, height: 34).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
-                            Text(cloud?.kind == .server ? "Your own server" : "Cloudflare").font(.system(size: 13.5, weight: .semibold))
+                            // Not connected yet it could be either: Connect… offers Cloudflare and your own server.
+                            Text(cloud?.connected != true ? "Not connected" : cloud?.kind == .server ? "Your own server" : "Cloudflare").font(.system(size: 13.5, weight: .semibold))
                             if cloud?.connected == true {
                                 if cloud?.reachable == true { StatusText(color: .dsFg3, text: "Connected").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                                 else { StatusText(color: .dsFg, text: "Can't reach it").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg) }
@@ -447,7 +448,7 @@ private struct CloudCard: View {
     }
 
     private func line(_ cloud: CloudStatus?) -> String {
-        guard let cloud, cloud.connected, let url = cloud.url else { return "Agents that keep going with your Mac off, in your own Cloudflare account or on a machine you choose" }
+        guard let cloud, cloud.connected, let url = cloud.url else { return "Connect your Cloudflare account, or a machine you have: a VPS, a home server, a Mac mini" }
         let host = URL(string: url)?.host ?? url
         if let m = cloud.machine, m.provider == .ssh {
             return [m.name, m.system == .mac ? "macOS" : "Linux, Docker", cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
@@ -778,6 +779,13 @@ private struct CloudConnectSheet: View {
     @State private var accounts: [CloudSetupResult.Account]?
     @State private var account: String?
     @State private var advanced = false
+    /// Paste an API token instead of signing in to Cloudflare in the browser (or no sign-in in this copy).
+    @State private var pastedToken = false
+    /// Waiting for the sign-in in the browser.
+    @State private var signingIn = false
+
+    /// Signing in to Cloudflare in the browser is the way (docs/spec/30 §3.3), when this copy can.
+    private var bySignIn: Bool { engine.cloudSignInOffered && !pastedToken }
     @State private var url = ""
     @State private var ownerToken = ""
     @State private var busy = false
@@ -815,7 +823,7 @@ private struct CloudConnectSheet: View {
                     point("key", "Cloud agents use your OpenRouter key, which Piopio gives your cloud.")
                     point("creditcard", "The free plan is enough to try. For daily use, Workers Paid is $5 a month.")
                 }
-                if advanced { byHand } else { withToken }
+                if advanced { byHand } else if bySignIn { withSignIn } else { withToken }
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
             // Setting up, step by step (docs/spec/30 §3.3): it goes on in the engine if this sheet closes.
@@ -833,16 +841,25 @@ private struct CloudConnectSheet: View {
             } else {
             HStack {
                 if place == .cloudflare {
-                    Button(advanced ? "Use a Cloudflare token instead" : "Advanced: a Worker you deployed") { advanced.toggle(); error = nil }
+                    if !advanced, engine.cloudSignInOffered {
+                        Button(pastedToken ? "Sign in instead" : "Use an API token") { pastedToken.toggle(); accounts = nil; account = nil; error = nil }
+                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).disabled(busy)
+                    }
+                    Button(advanced ? "Back" : "Advanced: a Worker you deployed") { advanced.toggle(); error = nil }
                         .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
                 Spacer()
                 if busy {
                     ProgressView().controlSize(.small)
                     if place == .server { Text(busyLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                    else if signingIn { Text("Waiting for you in your browser…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                     else if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 }
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel") {
+                    if signingIn { Task { await engine.cancelCloudflareSignIn() } }
+                    done()
+                }
+                .keyboardShortcut(.cancelAction)
                 Button(actionTitle, action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
             }
             }
@@ -864,6 +881,22 @@ private struct CloudConnectSheet: View {
         } else if way == "ssh-linux" {
             sshAddress = "root@203.0.113.7"
             sshFound = CloudSshCheckResult(name: "root@203.0.113.7", system: .linux, arch: "x86_64", ready: true, needsDocker: true, notes: ["It runs in Docker on root@203.0.113.7, with its data in the volume “piopio”."])
+        }
+    }
+
+    /// Continue with Cloudflare (docs/spec/30 §3.3): the browser opens, you sign in (or sign up) and allow Piopio there,
+    /// and it comes back here; nothing to copy. Several accounts: pick the one.
+    private var withSignIn: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Piopio opens Cloudflare in your browser. Sign in, or sign up (it's free), choose your account and allow Piopio. Nothing to copy or paste.")
+                .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            if let accounts {
+                Picker("Account", selection: $account) {
+                    Text("Choose…").tag(String?.none)
+                    ForEach(accounts) { a in Text(a.name).tag(Optional(a.id)) }
+                }
+                .fixedSize()
+            }
         }
     }
 
@@ -939,6 +972,7 @@ private struct CloudConnectSheet: View {
     }
 
     private var actionTitle: String {
+        if place == .cloudflare, !advanced, bySignIn { return accounts == nil ? "Continue with Cloudflare" : "Set Up" }
         guard place == .server else { return "Connect" }
         switch way {
         case .rent: return rentChoices == nil ? "See Sizes" : "Rent"
@@ -1061,6 +1095,7 @@ private struct CloudConnectSheet: View {
         }
         if place == .server { return !serverAddress.trimmingCharacters(in: .whitespaces).isEmpty && !pairingCode.trimmingCharacters(in: .whitespaces).isEmpty }
         if advanced { return !url.trimmingCharacters(in: .whitespaces).isEmpty && !ownerToken.trimmingCharacters(in: .whitespaces).isEmpty }
+        if bySignIn { return accounts == nil || account != nil }
         return !apiToken.trimmingCharacters(in: .whitespaces).isEmpty && (accounts == nil || account != nil)
     }
 
@@ -1100,6 +1135,22 @@ private struct CloudConnectSheet: View {
                 } else if advanced {
                     try await engine.connectCloud(url: url, token: ownerToken)
                     done()
+                } else if bySignIn {
+                    // Signed in already (several accounts): the one chosen. Else the browser first.
+                    if accounts != nil, let account {
+                        _ = try await engine.setupCloud(apiToken: nil, accountId: account)
+                        done()
+                    } else {
+                        signingIn = true
+                        let found: [CloudSetupResult.Account]
+                        do { found = try await engine.signInCloudflare(); signingIn = false } catch { signingIn = false; throw error }
+                        if found.count == 1 {
+                            _ = try await engine.setupCloud(apiToken: nil, accountId: found[0].id)
+                            done()
+                        } else {
+                            accounts = found
+                        }
+                    }
                 } else if let several = try await engine.setupCloud(apiToken: apiToken, accountId: account) {
                     accounts = several
                 } else {

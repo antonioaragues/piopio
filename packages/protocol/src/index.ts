@@ -2951,8 +2951,12 @@ export const methods = {
 	 * Connect with a Cloudflare API token: Piopio deploys its Worker to your account, makes the owner token itself and
 	 * gives it your OpenRouter key. With several accounts and no `accountId`, it returns `accounts` to pick from.
 	 */
+	/**
+	 * Without `apiToken`: with the sign-in `cloud.signIn` made (docs/spec/30 §3.3), as the token it stands for. Several
+	 * accounts and none picked: they come back to choose from.
+	 */
 	"cloud.setup": {
-		params: Type.Object({ apiToken: Type.String(), accountId: Type.Optional(Type.String()) }),
+		params: Type.Object({ apiToken: Type.Optional(Type.String()), accountId: Type.Optional(Type.String()) }),
 		result: Type.Object({ status: Type.Optional(CloudStatus), accounts: Type.Optional(Type.Array(Type.Object({ id: Type.String(), name: Type.String() }))) }),
 	},
 	/** The Worker again from this Piopio, with your current OpenRouter key (a cloud Piopio deployed itself). */
@@ -2975,6 +2979,14 @@ export const methods = {
 	"browser.liveStop": { params: Type.Object({ liveId: Type.String() }), result: Type.Object({}) },
 	/** Connects to a Worker already deployed: its address and owner token (checked before anything is saved). */
 	"cloud.connect": { params: Type.Object({ url: Type.String(), token: Type.String() }), result: CloudStatus },
+	/** Whether this Piopio can sign in to Cloudflare in the browser (its OAuth client is registered). */
+	"cloud.signInOffered": { params: Type.Object({}), result: Type.Object({ offered: Type.Boolean() }) },
+	/**
+	 * Sign in to Cloudflare in the browser (docs/spec/30 §3.3): answers once you've allowed Piopio there (the page to open
+	 * comes as `cloud.auth`), with the accounts it can reach; its tokens stay in the Keychain for `cloud.setup`.
+	 */
+	"cloud.signIn": { params: Type.Object({}), result: Type.Object({ accounts: Type.Array(Type.Object({ id: Type.String(), name: Type.String() })) }) },
+	"cloud.cancelSignIn": { params: Type.Object({}), result: Type.Object({}) },
 	/** The last setup of your cloud, going or ended without being dismissed (`cloud.operation` says each change). */
 	"cloud.operation": { params: Type.Object({}), result: Type.Object({ operation: Type.Optional(CloudOperation) }) },
 	/** Stops the setup going on: what it made so far is taken away where it can be (a rented machine is deleted). */
@@ -3128,6 +3140,7 @@ export const SLOW_METHODS = [
 	"cloud.pair",
 	"cloud.rent",
 	"cloud.removeLeft",
+	"cloud.signIn",
 	"cloud.sshCheck",
 	"cloud.sshInstall",
 	"cloud.remove",
@@ -3267,6 +3280,8 @@ export const notifications = {
 	"providers.auth": Type.Object({ loginId: Type.String(), provider: Type.String(), event: ProviderAuthEvent }),
 	/** A step of signing in to an app started with `connectors.connect`. */
 	"connectors.auth": Type.Object({ loginId: Type.String(), connector: Type.String(), event: ProviderAuthEvent }),
+	/** A step of signing in to Cloudflare (`cloud.signIn`): the page to open, or where it is. */
+	"cloud.auth": Type.Object({ event: ProviderAuthEvent }),
 	/** Setting up your cloud moved on (a step, its end): the operation as it is now. */
 	"cloud.operation": Type.Object({ operation: CloudOperation }),
 	/** A step of signing in with GitHub started with `github.signIn`. */
