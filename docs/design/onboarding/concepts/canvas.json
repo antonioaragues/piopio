@@ -1,0 +1,155 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-13T07:25:52Z"
+},
+"title": "Piopio onboarding concepts",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1200,
+"h": 1000,
+"title": "A1 · Hello, while I look around",
+"expand": "fill",
+"is_interactive": true
+},
+"A2-first-run.dc.html": {
+"x": 1280,
+"y": 0,
+"w": 1200,
+"h": 900,
+"title": "A2 · The first run teaches the loop",
+"expand": "fill"
+},
+"A3-graduate.dc.html": {
+"x": 2560,
+"y": 0,
+"w": 1200,
+"h": 860,
+"title": "A3 · The app grows around it",
+"expand": "fill"
+},
+"B1-meet.dc.html": {
+"x": 0,
+"y": 1400,
+"w": 1200,
+"h": 860,
+"title": "B1 · Meet: four things Piopio does",
+"expand": "fill"
+},
+"B2-connect.dc.html": {
+"x": 1280,
+"y": 1400,
+"w": 1200,
+"h": 900,
+"title": "B2 · Connect: your Mac, already set up",
+"expand": "fill",
+"is_interactive": true
+},
+"B3-launch.dc.html": {
+"x": 2560,
+"y": 1400,
+"w": 1200,
+"h": 860,
+"title": "B3 · Launch: pick a first run",
+"expand": "fill"
+},
+"C1-gate.dc.html": {
+"x": 0,
+"y": 2700,
+"w": 1200,
+"h": 860,
+"title": "C1 · One screen: something to think with",
+"expand": "fill"
+},
+"C2-home.dc.html": {
+"x": 1280,
+"y": 2700,
+"w": 1200,
+"h": 860,
+"title": "C2 · Home holds First steps",
+"expand": "fill"
+},
+"C3-step.dc.html": {
+"x": 2560,
+"y": 2700,
+"w": 1200,
+"h": 860,
+"title": "C3 · A step, done for real",
+"expand": "fill"
+}
+},
+"order": [
+"Main.dc.html",
+"A2-first-run.dc.html",
+"A3-graduate.dc.html",
+"B1-meet.dc.html",
+"B2-connect.dc.html",
+"B3-launch.dc.html",
+"C1-gate.dc.html",
+"C2-home.dc.html",
+"C3-step.dc.html"
+],
+"notes": {
+"intro": {
+"x": 0,
+"y": -900,
+"w": 1000,
+"size": "m",
+"fill": "orange",
+"text": "Piopio onboarding · three directions (2026-12-13)\n\nShared by all three:\n• Detect, don't ask. Look for Claude Code, Codex, Antigravity, ChatGPT, Ollama / LM Studio, gh and git repos before asking anything. Most people who'd install Piopio can start with zero typing.\n• Verify with a real reply. \"Connected\" means a test message came back, not that a key was saved.\n• The goal is a first useful answer in under a minute, inside a real conversation, not a tour.\n• Teach the four nouns: conversations, projects, agents, automations. Teach the one loop: ask → watch → approve.\n• Ask for OS permissions (notifications, Accessibility, menu bar) when a feature needs them, never up front.\n• Skip is always there; nothing here is required to use the app.\n\nNames and data are made up."
+},
+"tA": {
+"x": 0,
+"y": -300,
+"text": "A · The first conversation is the onboarding",
+"kind": "title1",
+"maxW": 3760
+},
+"sA": {
+"x": 3840,
+"y": 0,
+"w": 420,
+"size": "s",
+"fill": "gray",
+"text": "A · Conversational\n\nNo wizard. Piopio opens on a conversation; the chick talks, the scan runs as a tool line, and the model choice is a tray question, the same UI you'll use every day.\n\n+ Teaches the real UI by using it (process line, tray, approvals)\n+ Feels alive; nothing to skim past\n+ Lands you mid-task, not on an empty Home\n− Scripted until a model is connected (the first lines are canned)\n− Harder to scan for someone who wants to see everything at once\n− Agents and automations come late (A3)"
+},
+"tB": {
+"x": 0,
+"y": 1100,
+"text": "B · Meet, connect, launch",
+"kind": "title1",
+"maxW": 3760
+},
+"sB": {
+"x": 3840,
+"y": 1400,
+"w": 420,
+"size": "s",
+"fill": "gray",
+"text": "B · Three acts, full window\n\nA short, beautiful explanation, then one screen that shows everything found on your Mac with one button, then a choice of real first runs tailored to what was found.\n\n+ Best at explaining what Piopio is (B1)\n+ B2 is the strongest single screen: all setup at a glance, verified\n+ First runs are tailored and labelled with their permission\n− Three screens before value; B1 is skippable but some will read it\n− The most to build and keep up to date as features change"
+},
+"tC": {
+"x": 0,
+"y": 2400,
+"text": "C · One screen, then Home is the guide",
+"kind": "title1",
+"maxW": 3760
+},
+"sC": {
+"x": 3840,
+"y": 2700,
+"w": 420,
+"size": "s",
+"fill": "gray",
+"text": "C · Gate + First steps\n\nOne screen picks something to think with (detected, verified), then Home carries five First steps you do for real, when you like. The chick on Home starts as an egg and hatches when you finish.\n\n+ Fastest to a first answer (one click)\n+ Teaches over days, not in one sitting\n+ Cheapest to build; each step reuses real screens\n− Less of a first-impression moment\n− Checklists can feel like homework; needs a quiet dismiss"
+}
+},
+"designSystems": []
+}

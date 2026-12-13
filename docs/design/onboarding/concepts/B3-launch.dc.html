@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B3 · Launch: pick a first run</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;color:#1F1F1E}
+.card{flex:1 1 260px;background:#fff;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
+.chip{font-size:11.5px;background:rgba(0,0,0,.06);border-radius:6px;padding:2px 8px;color:#3E3E3B}
+</style>
+</helmet>
+<div style="width:100%;min-height:860px;box-sizing:border-box;padding:24px;background:#E8E7E2;display:flex;flex-direction:column">
+  <div style="flex:1;min-height:810px;background:#FCFCFB;border-radius:12px;box-shadow:0 0 0 0.5px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14);display:flex;flex-direction:column;overflow:hidden">
+    <div style="height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;flex-shrink:0">
+      <span style="width:12px;height:12px;border-radius:6px;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:6px;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:6px;background:#28C840"></span>
+      <div style="flex:1;display:flex;justify-content:center;gap:6px;font-size:11px">
+        <div style="display:flex;flex-direction:column;gap:5px;align-items:center;color:#75746F"><span style="width:64px;height:4px;border-radius:2px;background:#1F1F1E"></span>Meet</div>
+        <div style="display:flex;flex-direction:column;gap:5px;align-items:center;color:#75746F"><span style="width:64px;height:4px;border-radius:2px;background:#1F1F1E"></span>Connect</div>
+        <div style="display:flex;flex-direction:column;gap:5px;align-items:center"><span style="width:64px;height:4px;border-radius:2px;background:#1F1F1E"></span><b>Launch</b></div>
+      </div>
+      <span style="width:52px"></span>
+    </div>
+    <div style="flex:1;display:flex;justify-content:center;padding:24px 40px">
+      <div style="width:100%;max-width:1000px;display:flex;flex-direction:column;gap:24px">
+        <div style="display:flex;gap:16px;align-items:center">
+          <svg width="48" height="48" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="24" r="17" fill="#F5C542"/><circle cx="16" cy="21" r="2.2" fill="#1F1F1E"/><circle cx="28" cy="21" r="2.2" fill="#1F1F1E"/><path d="M19 27 L22 31 L25 27 Z" fill="#E8893A"/><path d="M22 7 q-2 -4 1 -5 M22 7 q3 -3 5 -1" stroke="#E0A92A" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+          <div>
+            <h1 style="margin:0;font-size:30px;letter-spacing:-0.6px">Let's do something real.</h1>
+            <div style="font-size:14.5px;color:#5E5E5A;margin-top:4px">Pick a first run. It starts a real conversation, and I'll point things out as they happen.</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px">
+          <div class="card" style="box-shadow:0 0 0 2px #1F1F1E">
+            <div style="font-size:12px;color:#75746F">In storefront · Claude Code</div>
+            <div style="font-size:18px;font-weight:600;letter-spacing:-0.2px">Explain this project to me</div>
+            <div style="font-size:13px;line-height:1.5;color:#5E5E5A">How it's laid out, how to run it, and what looks fragile. It only reads.</div>
+            <div style="flex:1"></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">Read only</span><span class="chip">about 1 min</span><span class="chip">on your plan</span></div>
+          </div>
+          <div class="card" style="box-shadow:0 0 0 0.5px rgba(0,0,0,.1)">
+            <div style="font-size:12px;color:#75746F">In storefront · Claude Code</div>
+            <div style="font-size:18px;font-weight:600;letter-spacing:-0.2px">Find one small thing to fix</div>
+            <div style="font-size:13px;line-height:1.5;color:#5E5E5A">It proposes a plan, waits for your OK, and asks before each edit. You'll see the diff.</div>
+            <div style="flex:1"></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">Plan first</span><span class="chip">asks before edits</span><span class="chip">3–5 min</span></div>
+          </div>
+          <div class="card" style="box-shadow:0 0 0 0.5px rgba(0,0,0,.1)">
+            <div style="font-size:12px;color:#75746F">An agent · qwen3-coder on this Mac</div>
+            <div style="font-size:18px;font-weight:600;letter-spacing:-0.2px">Brief me every morning</div>
+            <div style="font-size:13px;line-height:1.5;color:#5E5E5A">What changed in your projects overnight and what's on today. First one right now.</div>
+            <div style="flex:1"></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">daily at 8:00</span><span class="chip">free, local</span><span class="chip">asks for notifications</span></div>
+          </div>
+        </div>
+        <div style="background:#fff;border-radius:16px;box-shadow:0 0 0 0.5px rgba(0,0,0,.1),0 2px 10px rgba(0,0,0,.04);padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+          <div style="font-size:14px;color:#8A8A85">Or ask your own, about anything…</div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:12.5px;color:#5E5E5A"><span style="font-size:16px">+</span><span style="background:rgba(0,0,0,.06);padding:3px 9px;border-radius:7px">No project</span><span style="flex:1"></span><span>qwen3-coder</span><span style="width:28px;height:28px;border-radius:14px;background:#EDEDEC;display:flex;align-items:center;justify-content:center;color:#8A8A85">↑</span></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;line-height:1.5;color:#3E3E3B">
+          <div style="flex:1 1 280px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>Tailored by B2.</b> No repo found: the first two become "Look at a folder" and "Make me a small app". No local model: the agent runs on whatever you connected.</div>
+          <div style="flex:1 1 280px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>Labelled with what it may do.</b> Read only, Plan, daily. The first thing you learn is that you choose how much it does.</div>
+          <div style="flex:1 1 280px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>Then the real app.</b> Start opens the conversation with the sidebar, and the same one-time tips as A2.</div>
+        </div>
+      </div>
+    </div>
+    <div style="height:60px;border-top:0.5px solid rgba(0,0,0,.08);display:flex;align-items:center;gap:12px;padding:0 24px;font-size:12.5px;flex-shrink:0">
+      <span style="color:#5E5E5A">Skip to Piopio</span><span style="flex:1"></span>
+      <a href="B2-connect.dc.html" style="color:#5E5E5A;text-decoration:none;padding:7px 10px">Back</a>
+      <span style="background:#1F1F1E;color:#fff;border-radius:8px;padding:7px 14px">Start ↩</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

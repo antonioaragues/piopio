@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C3 · A step, done for real</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;color:#1F1F1E}
+.u{border-bottom:1.5px dotted #9B9B96;font-weight:600}
+</style>
+</helmet>
+<div style="width:100%;min-height:860px;box-sizing:border-box;padding:24px;background:#E8E7E2;display:flex;flex-direction:column;gap:18px">
+  <div style="flex:1;min-height:700px;background:#FCFCFB;border-radius:12px;box-shadow:0 0 0 0.5px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14);display:flex;flex-direction:column;overflow:hidden;position:relative">
+    <div style="height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;flex-shrink:0;border-bottom:0.5px solid rgba(0,0,0,.08)">
+      <span style="width:12px;height:12px;border-radius:6px;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:6px;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:6px;background:#28C840"></span>
+      <span style="flex:1;text-align:center;font-size:13px"><b>Tell me when a PR is merged</b> <span style="color:#75746F">· storefront</span></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;background:#FFF4CF;padding:10px 20px;font-size:13px">
+      <svg width="18" height="20" viewBox="0 0 84 96" aria-hidden="true"><ellipse cx="42" cy="54" rx="32" ry="38" fill="#fff" stroke="#E0A92A" stroke-width="5"/></svg>
+      <span style="flex:1"><b>First steps · 4 of 5 · Make an automation.</b> Read the sentence. Click any underlined part to change it, then Create.</span>
+      <span style="color:#5E5E5A">Skip this step</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;padding:26px 24px 0">
+      <div style="width:100%;max-width:640px;display:flex;flex-direction:column;gap:16px;font-size:14.5px;line-height:1.6">
+        <div style="align-self:flex-end;background:#EDEDEC;border-radius:12px;padding:9px 14px;max-width:80%">When a PR on storefront is merged, tell me what changed</div>
+        <div>Here's the automation. It checks GitHub every 10 minutes with your sign-in, and only writes to you when something was merged.</div>
+        <div style="background:#fff;border-radius:14px;box-shadow:0 0 0 0.5px rgba(0,0,0,.1),0 2px 10px rgba(0,0,0,.04);padding:16px 18px;display:flex;flex-direction:column;gap:14px">
+          <div style="font-size:12px;color:#75746F">New automation</div>
+          <div style="font-size:17px;line-height:1.7">When <span class="u">a pull request is merged</span> in <span class="u">storefront</span>, <span class="u">Piopio</span> will <span class="u">summarise what changed</span> and <span class="u">notify you</span>.</div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#5E5E5A;background:#F6F6F4;border-radius:8px;padding:8px 10px">
+            <span style="width:6px;height:6px;border-radius:3px;background:#2F6FEB"></span>
+            <span style="flex:1">Notifications are off for Piopio. They're needed to tell you.</span>
+            <span style="color:#2F6FEB">Allow notifications…</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:16px;font-size:12.5px;color:#5E5E5A"><span>About $0.01 a run · on Claude Code</span><span style="flex:1"></span><span>Not now</span><span style="background:#1F1F1E;color:#fff;border-radius:8px;padding:6px 13px">Create ⌘↩</span></div>
+        </div>
+      </div>
+    </div>
+    <div style="position:absolute;right:20px;bottom:20px;background:#1F1F1E;color:#fff;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.2)">
+      <span style="display:flex;gap:3px"><span style="width:14px;height:4px;border-radius:2px;background:#F5C542"></span><span style="width:14px;height:4px;border-radius:2px;background:#F5C542"></span><span style="width:14px;height:4px;border-radius:2px;background:#F5C542"></span><span style="width:14px;height:4px;border-radius:2px;background:rgba(255,255,255,.25)"></span><span style="width:14px;height:4px;border-radius:2px;background:rgba(255,255,255,.25)"></span></span>
+      <span>After Create: <b>4 of 5.</b> Next, meet an agent ›</span>
+    </div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;line-height:1.5;color:#3E3E3B">
+    <div style="flex:1 1 300px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>The real screen, with a yolk strip on top.</b> No separate tutorial UI to keep in sync. The strip leaves when the step is done or skipped.</div>
+    <div style="flex:1 1 300px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>Permissions in context.</b> Notifications are asked here, because this is the first thing that needs them. Same for Accessibility (computer use) and the menu bar (agents).</div>
+    <div style="flex:1 1 300px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>Cost is said before it runs.</b> Every step shows what it will spend, so the first automation doesn't surprise anyone.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

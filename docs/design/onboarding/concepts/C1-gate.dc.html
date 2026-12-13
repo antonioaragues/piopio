@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C1 · One screen: something to think with</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;color:#1F1F1E}
+.r{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:0.5px solid rgba(0,0,0,.07)}
+.dot{width:16px;height:16px;border-radius:8px;box-sizing:border-box;flex-shrink:0}
+</style>
+</helmet>
+<div style="width:100%;min-height:860px;box-sizing:border-box;padding:24px;background:#E8E7E2;display:flex;flex-direction:column">
+  <div style="flex:1;min-height:810px;background:#FCFCFB;border-radius:12px;box-shadow:0 0 0 0.5px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14);display:flex;flex-direction:column;overflow:hidden">
+    <div style="height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;flex-shrink:0">
+      <span style="width:12px;height:12px;border-radius:6px;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:6px;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:6px;background:#28C840"></span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 24px 40px">
+      <div style="width:100%;max-width:520px;display:flex;flex-direction:column;align-items:center;gap:22px">
+        <svg width="84" height="96" viewBox="0 0 84 96" role="img" aria-label="Piopio's egg, about to hatch"><ellipse cx="42" cy="54" rx="32" ry="38" fill="#FFF4CF" stroke="#F5C542" stroke-width="2"/><path d="M14 46 L24 40 L32 48 L42 38 L52 48 L60 40 L70 46" stroke="#E0A92A" stroke-width="2" fill="none" stroke-linejoin="round"/><circle cx="34" cy="60" r="2.4" fill="#1F1F1E"/><circle cx="50" cy="60" r="2.4" fill="#1F1F1E"/></svg>
+        <div style="text-align:center">
+          <h1 style="margin:0;font-size:32px;letter-spacing:-0.7px">Welcome to Piopio</h1>
+          <div style="font-size:15px;color:#5E5E5A;margin-top:8px;line-height:1.5">One thing before we start: something to think with.<br>I found these on your Mac, and each one answered.</div>
+        </div>
+        <div style="width:100%;background:#fff;border-radius:14px;box-shadow:0 0 0 0.5px rgba(0,0,0,.1);overflow:hidden">
+          <div class="r" style="border-top:0;background:#F6F6F4"><span class="dot" style="border:5px solid #1F1F1E"></span><span style="flex:1;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Claude Code</span><span style="font-size:12px;color:#75746F">Your Max plan · best for code · no extra cost</span></span><span style="font-size:12px;color:#2E8A52">✓ 1.1s</span></div>
+          <div class="r"><span class="dot" style="border:1.5px solid rgba(0,0,0,.25)"></span><span style="flex:1;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:500">Codex</span><span style="font-size:12px;color:#75746F">Your ChatGPT plan</span></span><span style="font-size:12px;color:#2E8A52">✓ 1.6s</span></div>
+          <div class="r"><span class="dot" style="border:1.5px solid rgba(0,0,0,.25)"></span><span style="flex:1;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:500">qwen3-coder on Ollama</span><span style="font-size:12px;color:#75746F">Free, stays on this Mac · slower</span></span><span style="font-size:12px;color:#2E8A52">✓ 0.8s</span></div>
+          <div class="r"><span class="dot" style="border:1.5px solid rgba(0,0,0,.25)"></span><span style="flex:1;font-size:14px;color:#3E3E3B">A key or another sign-in…</span><span style="font-size:12px;color:#75746F">OpenRouter, Anthropic, OpenAI, Google</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:10px">
+          <span style="background:#1F1F1E;color:#fff;border-radius:8px;padding:9px 22px;font-size:13.5px">Start ↩</span>
+          <span style="font-size:12.5px;color:#5E5E5A">That's all. Home shows you the rest, one step at a time.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A2 · The first run teaches the loop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;color:#1F1F1E}
+.mono{font-family:"SF Mono",ui-monospace,"JetBrains Mono",monospace}
+.pin{display:inline-flex;width:18px;height:18px;border-radius:9px;background:#F5C542;color:#1F1F1E;font-size:11px;font-weight:700;align-items:center;justify-content:center;flex-shrink:0}
+</style>
+</helmet>
+<div style="width:100%;min-height:900px;box-sizing:border-box;padding:24px;background:#E8E7E2;display:flex;flex-direction:column;gap:18px">
+  <div style="flex:1;min-height:700px;background:#FCFCFB;border-radius:12px;box-shadow:0 0 0 0.5px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14);display:flex;flex-direction:column;overflow:hidden">
+    <div style="height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;flex-shrink:0;border-bottom:0.5px solid rgba(0,0,0,.08)">
+      <span style="width:12px;height:12px;border-radius:6px;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:6px;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:6px;background:#28C840"></span>
+      <span style="flex:1;text-align:center;font-size:13px"><b>What's in storefront?</b> <span style="color:#75746F">· storefront · Claude Code</span></span>
+      <span style="font-size:12px;color:#5E5E5A;background:#FFF4CF;padding:3px 9px;border-radius:7px">First run · tips on · Hide</span>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;padding:18px 24px 0">
+      <div style="width:100%;max-width:640px;display:flex;flex-direction:column;gap:14px;font-size:14.5px;line-height:1.6">
+        <div style="align-self:flex-end;background:#EDEDEC;border-radius:12px;padding:9px 14px;max-width:80%">What's in storefront, and where should I start?</div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:#75746F"><span>Thought for 4s · Read 14 files, ran 2 commands ›</span><span class="pin">1</span></div>
+        <div><b>storefront</b> is a Next.js shop with a Stripe checkout and a small admin. Three places matter:</div>
+        <div style="display:flex;flex-direction:column;gap:4px;padding-left:6px">
+          <div>· <span class="mono" style="font-size:13px;background:#EDEDEC;padding:1px 5px;border-radius:4px">app/checkout/</span> the cart and payment, the busiest code</div>
+          <div>· <span class="mono" style="font-size:13px;background:#EDEDEC;padding:1px 5px;border-radius:4px">lib/catalog.ts</span> products and prices, read by every page</div>
+          <div>· <span class="mono" style="font-size:13px;background:#EDEDEC;padding:1px 5px;border-radius:4px">admin/</span> orders and refunds, behind a login</div>
+        </div>
+        <div>One thing worth knowing: <span class="mono" style="font-size:13px">checkout.test.ts</span> failed 1 of the 5 times I ran it. It waits on a real timer. I can fix that.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;align-items:center"><span style="color:#75746F">Ask next</span><span style="border:0.5px solid rgba(0,0,0,.14);border-radius:8px;padding:3px 10px">Fix the flaky checkout test</span><span style="border:0.5px solid rgba(0,0,0,.14);border-radius:8px;padding:3px 10px">How do I run it locally?</span><span class="pin">2</span></div>
+        <div style="align-self:flex-end;background:#EDEDEC;border-radius:12px;padding:9px 14px;max-width:80%">Fix the flaky checkout test</div>
+        <div style="font-size:13px;color:#75746F">Read checkout.test.ts · planning the change…</div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:center;padding:12px 24px 22px">
+      <div style="width:100%;max-width:640px;background:#fff;border-radius:16px;box-shadow:0 0 0 0.5px rgba(0,0,0,.1),0 2px 10px rgba(0,0,0,.04);overflow:hidden">
+        <div style="background:#FCFCFB;border-bottom:0.5px solid rgba(0,0,0,.08);padding:12px 14px">
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:6px;height:6px;border-radius:3px;background:#2F6FEB"></span><span style="font-weight:600;flex:1">Edit checkout.test.ts?</span><span class="mono" style="font-size:12px"><span style="color:#2E8A52">+6</span> <span style="color:#C0392B">−2</span></span><span class="pin">3</span></div>
+          <div class="mono" style="font-size:12px;line-height:1.55;background:#F6F6F4;border-radius:8px;padding:8px 10px;margin:8px 0">
+            <div style="color:#A33A2E">− await sleep(300)</div>
+            <div style="color:#2A7A49">+ vi.useFakeTimers()</div>
+            <div style="color:#2A7A49">+ await vi.advanceTimersByTimeAsync(300)</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:16px;font-size:12.5px;color:#5E5E5A"><span>Deny</span><span>Allow edits in storefront</span><span style="flex:1"></span><span style="background:#1F1F1E;color:#fff;border-radius:8px;padding:5px 12px">Allow ⌘↩</span></div>
+        </div>
+        <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+          <div style="font-size:14px;color:#8A8A85">Or tell it what to do instead…</div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:12.5px;color:#5E5E5A"><span style="font-size:16px">+</span><span style="background:rgba(0,0,0,.06);padding:3px 9px;border-radius:7px">storefront</span><span>Ask before edits</span><span class="pin">4</span><span style="flex:1"></span><span>Claude Code</span><span style="width:28px;height:28px;border-radius:14px;background:#1F1F1E;display:flex;align-items:center;justify-content:center;color:#fff">■</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;line-height:1.5;color:#3E3E3B">
+    <div style="flex:1 1 220px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>1</b> "That grey line is everything it did. Click it any time." Tips are one-line popovers from the chick, shown once each.</div>
+    <div style="flex:1 1 220px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>2</b> The first task is read-only (Explain this folder, from the UX audit). The next one is offered, never forced.</div>
+    <div style="flex:1 1 220px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>3</b> The first approval gets a tip: "Piopio asks before it changes anything. ⌘↩ allows, typing below says why not."</div>
+    <div style="flex:1 1 220px;background:#FFF4CF;border-radius:10px;padding:10px 12px"><b>4</b> The mode chip's tip: "Read only → Plan → Ask before edits → Auto-edit. ⇧⇥ cycles."</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
