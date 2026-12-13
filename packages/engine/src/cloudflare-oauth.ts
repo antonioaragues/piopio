@@ -13,8 +13,11 @@ import type { ProviderAuthEvent } from "@piopio/protocol";
 import { loopback, withTimeout } from "./connectors/loopback.js";
 import { EngineError } from "./models.js";
 
-/** Piopio's client at Cloudflare, once registered: public (PKCE), so its id is no secret. None yet. */
-export const CLOUDFLARE_CLIENT_ID: string | undefined = undefined;
+/**
+ * Piopio's client at Cloudflare (registered 2026-12-13, private until it's tried; docs/setup.md §14): public (PKCE),
+ * so its id is no secret.
+ */
+export const CLOUDFLARE_CLIENT_ID: string | undefined = "818a7b36b29bb5459e6c74ba4e315d56";
 
 /**
  * What the deploy needs (docs/spec/30 §13), as Cloudflare's `GET /client/v4/oauth/scopes` names them (read

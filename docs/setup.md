@@ -20,7 +20,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Notarization | **Set 2026-12-11** (`piopio-notary` in the login keychain, checked with `notarytool history`) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Set 2026-12-11**: key in the login keychain, feed on GitHub Releases (defaults in `scripts/release.sh`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
-| Cloudflare OAuth client (Continue with Cloudflare) | **Not registered yet**: the code is in (2026-12-13), offered only once a client ID is set | [14](#14-cloudflare-oauth-client) |
+| Cloudflare OAuth client (Continue with Cloudflare) | **Registered 2026-12-13, private**; its Client ID built in (`CLOUDFLARE_CLIENT_ID`). Not tried yet | [14](#14-cloudflare-oauth-client) |
 
 Update this table when something changes.
 
@@ -368,7 +368,7 @@ runner is described in [ci.md](ci.md).
 
 ## 12. Backups
 
-Settings › Backup. What's included and what isn't (Keychain secrets aren't) is in [backup.md](backup.md).
+Settings › This Mac › Backup. What's included and what isn't (Keychain secrets aren't) is in [backup.md](backup.md).
 
 ## 13. GitHub OAuth app
 

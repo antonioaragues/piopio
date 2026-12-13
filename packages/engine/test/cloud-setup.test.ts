@@ -170,8 +170,8 @@ test("a cloud connected by address and owner token can't be updated from here", 
 
 test("Continue with Cloudflare: sign in in the browser, set up with it, Update renews it, Disconnect ends it", async () => {
 	const fake = new FakeCloudflare();
-	// No client registered: the app offers the token only.
-	expect(await (await start(fake)).call("cloud.signInOffered")).toEqual({ offered: false });
+	// No client (an empty id here; Piopio's own is built in): the app offers the token only.
+	expect(await (await start(fake, { cloudflareOAuth: { id: "" } })).call("cloud.signInOffered")).toEqual({ offered: false });
 	const client = await start(fake, { cloudflareOAuth: { id: "piopio-test-client", port: 0 } });
 	client.secrets[SECRET_OPENROUTER] = "sk-or-mac";
 	expect(await client.call("cloud.signInOffered")).toEqual({ offered: true });
