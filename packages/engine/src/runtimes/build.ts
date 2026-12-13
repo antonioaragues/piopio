@@ -45,6 +45,7 @@ import { consultExtension, type ConsultBridge } from "../consult.js";
 import { offersExtension, type OffersBridge } from "../offers.js";
 import { guardsExtension } from "../tools/guards.js";
 import { CONVERSATION_MIME, formatConversation, historySdkExtension, type HistoryBridge } from "../tools/history.js";
+import { earlierExtension } from "../tools/earlier.js";
 import { learnSdkExtension, type LearnBridge } from "../tools/learn.js";
 import { withPiopioPrompts } from "./piopio-commands.js";
 import { PromptBroker, uiBridge } from "./prompts.js";
@@ -372,6 +373,8 @@ export class BuildRuntime implements Runtime {
 				...(o.images ? [imagesExtension(o.images)] : []),
 				goalExtension(),
 				...(o.history && !o.history.off() ? [historySdkExtension(o.history)] : []),
+				// This conversation's own earlier turns, once a compaction summarized them (roadmap HL6): not a Settings › Memory switch.
+				earlierExtension(),
 				...(o.learn ? [learnSdkExtension(o.learn)] : []),
 				...(o.side ? [sideExtension(o.side)] : []),
 				...(o.automations ? [automationsExtension(o.automations)] : []),
@@ -1464,6 +1467,8 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 			: []),
 		// Off in Settings › Memory: no tools (docs/spec/14 M4); @conversation still works.
 		...(o.history && !o.history.off() ? [historySdkExtension(o.history)] : []),
+		// This conversation's own earlier turns, once a compaction summarized them (roadmap HL6): not a Settings › Memory switch.
+		earlierExtension(),
 		// /learn (docs/spec/14 M5): in a chat, facts about you and skills.
 		...(o.learn ? [learnSdkExtension(o.learn)] : []),
 		// No side conversations in a chat (2026-12-12): a coding pattern, and its rules cost every request.

@@ -210,6 +210,12 @@ before Past chats (M4) starts indexing more of your data.
   A chat that ran only on local models is found only from conversations on local models, so this is never the way
   something private reaches a cloud model (local stays local, 07 §1.3). Settings ›
   Memory turns it off. Notebooks are gone (18), so M4 is past chats and folder conversations; `search_space` drops.
+  > **Since 2026-12-13 (roadmap HL6):** the conversation in front of the model is apart from M4. After a compaction,
+  > a Build session or a chat gets `search_this_conversation` and `read_this_conversation` over its own earlier turns,
+  > the ones the summary took over included, and one line in its prompt to search before answering about earlier
+  > work (`engine/src/tools/earlier.ts`). They come only once there's a compaction, and Settings › Memory doesn't turn
+  > them off: it's the same conversation, so nothing reaches another model. Piopio's own extension, not proposed to
+  > pi. Agents' conversations (pi-durable) don't have it yet.
 - **Q2 · Learning:** keep "save it and show it with Undo" (today), or offer "ask before saving" as well?
 - **Q3 · Project lessons:** into `AGENTS.md` (committed, shared with whoever uses the repo), or a local file that
   isn't committed (`.pi/` or `AGENTS.local.md`, read only by Piopio)?
