@@ -820,6 +820,18 @@ export type SessionPack = Static<typeof SessionPack>;
  */
 export const OnServer = named("OnServer", literals("server"));
 
+/**
+ * One part of an agent and how it fares when it moves (docs/spec/30 §3.2): `ready` goes with it; `setup` works there
+ * once set up (`connect`: the app to connect for your cloud); `mac` works there through your Mac while it's on;
+ * `limited` doesn't work there (it stays on this Mac, or there it does without).
+ */
+export const MoveCheck = named("MoveCheck", Type.Object({
+	status: literals("ready", "setup", "mac", "limited"),
+	text: Type.String(),
+	connect: Type.Optional(Type.String()),
+}));
+export type MoveCheck = Static<typeof MoveCheck>;
+
 /** Your cloud as the Mac sees it (docs/spec/30 K1). */
 export const CloudStatus = named("CloudStatus", Type.Object({
 	connected: Type.Boolean(),
@@ -2855,12 +2867,13 @@ export const methods = {
 		result: Type.Object({ lines: Type.Array(Type.String()) }),
 	},
 	/**
-	 * What `agents.move` would change, before it moves, for its confirmation: a model the cloud can't reach and the one
-	 * it would use instead, the automations that would stay on this Mac, off; and on the way back, its model again.
+	 * Before `agents.move` (docs/spec/30 §3.2): what the agent depends on and how each part fares where it's going, so
+	 * the question says it before anything moves. Up: its memory, model, automations, channels, the web, connected
+	 * apps, Apple apps, browser, files and computer use. Back: what comes back with it.
 	 */
-	"agents.movePreview": {
+	"agents.moveReview": {
 		params: Type.Object({ ref: ContainerRef, to: literals("cloud", "local") }),
-		result: Type.Object({ lines: Type.Array(Type.String()) }),
+		result: Type.Object({ checks: Type.Array(MoveCheck) }),
 	},
 	/** The cloud engine (docs/spec/30 K1): the Mac's engine sends an agent up as data, with no Worker redeploy. */
 	"agents.deploy": {

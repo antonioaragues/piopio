@@ -233,14 +233,32 @@ test("pair, move an agent up, talk to it, its memory and own changes, bring it b
 
 	// Its model (the faux one, on this Mac only) can't go: the question says so before anything moves.
 	const macModel = mac.sessions.agents.agentDefinition(ref.id).definition.models.default;
-	const preview = await client.call<{ lines: string[] }>("agents.movePreview", { ref, to: "cloud" });
-	expect(preview.lines).toEqual([expect.stringMatching(/^Its model \(claude-sonnet-5-5\) needs this Mac, so it would use faux-1 there\. It gets claude-sonnet-5-5 back/)]);
+	type Check = { status: string; text: string; connect?: string };
+	const review = await client.call<{ checks: Check[] }>("agents.moveReview", { ref, to: "cloud" });
+	expect(review.checks).toEqual(expect.arrayContaining([
+		{ status: "ready", text: "Its instructions and memory" },
+		{ status: "limited", text: expect.stringMatching(/^Its model \(claude-sonnet-5-5\) needs this Mac, so it would use faux-1 there\. It gets claude-sonnet-5-5 back/) },
+		{ status: "ready", text: "Its automation at a time" },
+	]));
+	// What it has on this Mac that the server doesn't serve is said, never left to find out.
+	const def = mac.sessions.agents.agentDefinition(ref.id).definition;
+	if (def.tools.apple?.length) expect(review.checks.find((c) => /through your Mac|need this Mac/.test(c.text))).toBeDefined();
+	if (def.tools.builtin.includes("files")) expect(review.checks).toContainEqual({ status: "limited", text: "Keeping the files you send it works only on this Mac." });
+	// Connected apps: one connected for the cloud goes, one that can be is offered to connect, one that can't stays.
+	const apps = { mac: [{ connector: "notion", name: "Notion", forCloud: true }, { connector: "linear", name: "Linear", forCloud: true }, { connector: "github", name: "GitHub", forCloud: false }], cloud: ["notion"] };
+	expect((await mac.sessions.agents.moveReview(ref, "cloud", apps)).filter((c) => /Notion|Linear|GitHub/.test(c.text))).toEqual([
+		{ status: "ready", text: "Notion" },
+		{ status: "setup", text: "Linear isn't connected for your cloud yet.", connect: "linear" },
+		{ status: "limited", text: "GitHub stays on this Mac: the cloud can't use it yet." },
+	]);
+	// A server connects its own apps: nothing is offered from here.
+	expect((await mac.sessions.agents.moveReview(ref, "cloud", { ...apps, cloud: "elsewhere" })).filter((c) => c.status === "setup")).toEqual([]);
 	expect(server.hosted.list()).toEqual([]);
 
 	const up = await client.call<{ lines: string[] }>("agents.move", { ref, to: "cloud" });
 	expect(up.lines[0]).toBe("Helper runs in your cloud now: it keeps going with your Mac off.");
 	expect(mac.sessions.agents.agentDefinition(ref.id).definition.models.default).not.toBe(macModel);
-	expect((await client.call<{ lines: string[] }>("agents.movePreview", { ref, to: "local" })).lines).toEqual(["Its model goes back to claude-sonnet-5-5, the one it used on this Mac."]);
+	expect((await client.call<{ checks: { text: string }[] }>("agents.moveReview", { ref, to: "local" })).checks.map((c) => c.text)).toContain("Its model goes back to claude-sonnet-5-5, the one it used on this Mac.");
 	expect(up.lines).toEqual(expect.arrayContaining(["Automations: 1 now run in the cloud.", "Memory: 1 record."]));
 	// On the server: hosted, with its automation and memory there; gone from the Mac.
 	expect(server.hosted.list()).toEqual([expect.objectContaining({ id: ref.id, name: "Helper" })]);

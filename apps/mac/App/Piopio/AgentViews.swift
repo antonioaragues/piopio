@@ -130,8 +130,6 @@ struct AgentPage: View {
     @State private var alive = false
     /// Moving it to your cloud or back (docs/spec/30 §3.2): the question, the move under way, and what moved.
     @State private var confirmingMove = false
-    /// What the move would change, said in its question (docs/spec/30 §3.2).
-    @State private var movePreview: [String] = []
     @State private var moving = false
     @State private var moved: [String]?
     @State private var noCloud = false
@@ -205,13 +203,8 @@ struct AgentPage: View {
             tab = .chat
         }
         .task { await engine.loadCloud() }
-        .confirmationDialog(inCloud ? "Move \(summary.title) to this Mac?" : "Keep \(summary.title) always on?", isPresented: $confirmingMove) {
-            Button(inCloud ? "Move to This Mac" : "Move to Cloud") { move() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(([inCloud
-                ? "It stops while your Mac sleeps or is off. Its memory and automations come back; its conversations in the cloud are saved as text in its folder."
-                : "It moves to your cloud and keeps going with your Mac off: its instructions, memory, automations at a time, and Telegram."] + movePreview).joined(separator: "\n\n"))
+        .sheet(isPresented: $confirmingMove) {
+            MoveReviewSheet(engine: engine, title: summary.title, ref: summary.ref, toCloud: !inCloud) { move() }
         }
         // Back from Settings with a cloud connected: the question it was going to ask (docs/spec/30 §3.2).
         .task(id: engine.alwaysOnRequest) {
@@ -256,15 +249,8 @@ struct AgentPage: View {
         tab = .chat
     }
 
-    /// The move's question, with what it would change: read first, so it's said before anything moves.
-    private func askToMove() {
-        moving = true
-        Task {
-            defer { moving = false }
-            do { movePreview = try await engine.movePreview(summary.ref, to: inCloud ? .local : .cloud) } catch { movePreview = [] }
-            confirmingMove = true
-        }
-    }
+    /// The move's question: what it uses and how each part fares there, before anything moves (MoveReviewSheet).
+    private func askToMove() { confirmingMove = true }
 
     private func move() {
         moving = true

@@ -250,7 +250,7 @@ public struct AgentMemoryResult: Codable, Sendable, Hashable {
     public init(provider: String, partitions: [Partition]) { self.provider = provider; self.partitions = partitions }
 }
 
-/// The params of `agents.move` and `agents.movePreview`.
+/// The params of `agents.move` and `agents.moveReview`.
 public struct AgentMoveParams: Codable, Sendable, Hashable {
     public enum To: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case cloud, local
@@ -261,10 +261,21 @@ public struct AgentMoveParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, to: To) { self.ref = ref; self.to = to }
 }
 
-/// The result of `agents.move` and `agents.movePreview`.
+/// The result of `agents.move`.
+/// Where an agent runs (docs/spec/30 §3.2, K1): up to your cloud, or back to this Mac. Its definition, instructions,
+/// memory, time automations and reminders move; `lines` says what moved and what couldn't (events need the Mac).
 public struct AgentMoveResult: Codable, Sendable, Hashable {
     public var lines: [String]
     public init(lines: [String]) { self.lines = lines }
+}
+
+/// The result of `agents.moveReview`.
+/// Before `agents.move` (docs/spec/30 §3.2): what the agent depends on and how each part fares where it's going, so
+/// the question says it before anything moves. Up: its memory, model, automations, channels, the web, connected
+/// apps, Apple apps, browser, files and computer use. Back: what comes back with it.
+public struct AgentMoveReview: Codable, Sendable, Hashable {
+    public var checks: [MoveCheck]
+    public init(checks: [MoveCheck]) { self.checks = checks }
 }
 
 /// A message between two of the owner's agents (06-agents §7 AA5): sent (`out`, with the answer once it comes) or received (`in`).
@@ -3964,6 +3975,20 @@ public struct ModelsPingResult: Codable, Sendable, Hashable {
     public init(ok: Bool, ms: Int, error: String? = nil) { self.ok = ok; self.ms = ms; self.error = error }
 }
 
+/// One part of an agent and how it fares when it moves (docs/spec/30 §3.2): `ready` goes with it; `setup` works there
+/// once set up (`connect`: the app to connect for your cloud); `mac` works there through your Mac while it's on;
+/// `limited` doesn't work there (it stays on this Mac, or there it does without).
+public struct MoveCheck: Codable, Sendable, Hashable {
+    public enum Status: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case ready, setup, mac, limited
+        public var description: String { rawValue }
+    }
+    public var status: Status
+    public var text: String
+    public var connect: String?
+    public init(status: Status, text: String, connect: String? = nil) { self.status = status; self.text = text; self.connect = connect }
+}
+
 /// The params of `sessions.navigate`.
 /// Build: moves to another point of the tree. Going to one of your messages returns its text for the composer.
 public struct NavigateParams: Codable, Sendable, Hashable {
@@ -6921,7 +6946,7 @@ public enum ProtocolTypes {
         "agents.get": RefParams.self,
         "agents.memory": RefParams.self,
         "agents.move": AgentMoveParams.self,
-        "agents.movePreview": AgentMoveParams.self,
+        "agents.moveReview": AgentMoveParams.self,
         "agents.pause": AgentPauseParams.self,
         "agents.retire": AgentsRetireParams.self,
         "agents.runNow": AgentRunNowParams.self,
@@ -7194,7 +7219,7 @@ public enum ProtocolTypes {
         "agents.get": AgentGetResult.self,
         "agents.memory": AgentMemoryResult.self,
         "agents.move": AgentMoveResult.self,
-        "agents.movePreview": AgentMoveResult.self,
+        "agents.moveReview": AgentMoveReview.self,
         "agents.pause": Empty.self,
         "agents.retire": Empty.self,
         "agents.runNow": AgentRunNowResult.self,

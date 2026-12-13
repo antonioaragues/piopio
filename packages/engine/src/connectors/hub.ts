@@ -293,11 +293,21 @@ export class ConnectorHub {
 	 * the other. The cloud reaches apps as MCP servers: Google Calendar's own (googleCalendarForCloud), the others as
 	 * they are; GitHub (a token here) and Outlook (Microsoft Graph) wait.
 	 */
+	/** Whether an app can be connected for your cloud (`connectForCloud`): an MCP one that signs in with OAuth. */
+	connectsForCloud(connector: string): boolean {
+		const def = this.cloudDefinition(connector);
+		return Boolean(def && def.mcp.signIn !== "token");
+	}
+
+	/** How the cloud reaches an app: Google Calendar through its own MCP server, the other MCP apps as they are. */
+	private cloudDefinition(connector: string): McpConnector | undefined {
+		if (connector === "google-calendar") return this.withEndpoints(googleCalendarForCloud);
+		const d = this.definition(connector);
+		return d && isMcp(d) ? d : undefined;
+	}
+
 	connectForCloud(connector: string, deliver: (app: RemoteConnector, state: McpOAuthState) => Promise<void>): string {
-		const def: McpConnector | undefined = connector === "google-calendar" ? this.withEndpoints(googleCalendarForCloud) : (() => {
-			const d = this.definition(connector);
-			return d && isMcp(d) ? d : undefined;
-		})();
+		const def = this.cloudDefinition(connector);
 		if (!def) throw new Error(`${this.definition(connector)?.name ?? connector} doesn't connect to your cloud yet.`);
 		if (def.mcp.signIn === "token") throw new Error(`${def.name} doesn't connect to your cloud yet: it signs in with a token on this Mac.`);
 		// Piopio's own client where the app has one: Google Calendar's is the Google agent client, as on this Mac.

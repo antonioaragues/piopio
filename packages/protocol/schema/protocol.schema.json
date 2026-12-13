@@ -56511,7 +56511,7 @@
 				}
 			}
 		},
-		"agents.movePreview.params": {
+		"agents.moveReview.params": {
 			"type": "object",
 			"required": [
 				"ref",
@@ -56565,16 +56565,49 @@
 				}
 			}
 		},
-		"agents.movePreview.result": {
+		"agents.moveReview.result": {
 			"type": "object",
 			"required": [
-				"lines"
+				"checks"
 			],
 			"properties": {
-				"lines": {
+				"checks": {
 					"type": "array",
 					"items": {
-						"type": "string"
+						"type": "object",
+						"required": [
+							"status",
+							"text"
+						],
+						"properties": {
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "ready"
+									},
+									{
+										"type": "string",
+										"const": "setup"
+									},
+									{
+										"type": "string",
+										"const": "mac"
+									},
+									{
+										"type": "string",
+										"const": "limited"
+									}
+								]
+							},
+							"text": {
+								"type": "string"
+							},
+							"connect": {
+								"type": "string"
+							}
+						},
+						"title": "MoveCheck"
 					}
 				}
 			}

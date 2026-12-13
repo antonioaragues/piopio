@@ -70,9 +70,14 @@ GitHub remote, and the line says which repo and branch it starts from. The chip 
   by webhook, the Mac by polling, never both).
   *(As built, §13: the agent page has no info panel (21 §9). **Keep it always on** is a pill in the agent's header,
   beside ⋯; once it's up there it reads **Always on**, and its menu has Move to This Mac.)*
-  *(2026-12-13: the question says what would change before anything moves (`agents.movePreview`): a model the cloud
-  can't reach (anything but OpenRouter) and the one it would use there, and the automations that stay here, off. The
-  Mac's model is kept with the agent (`cloud.model`) and comes back with it, unless another was chosen up there.)*
+  *(2026-12-13: the question is a review of what the agent uses, before anything moves (`agents.moveReview`, the Mac's
+  MoveReviewSheet). Each part is `ready` (goes with it), `setup` (works there once set up: an app not connected for
+  the cloud yet, with Connect right there), `mac` (Apple apps and Shortcuts, through your Mac while it's on) or
+  `limited` (stays on this Mac, or there it does without): its memory and its provider, its model (a model the cloud
+  doesn't offer, anything but OpenRouter, and the one it would use there), automations at a time and the ones that stay
+  here, off, Telegram and WhatsApp, the web, connected apps (every agent has the apps connected where it runs; your
+  server connects its own), the browser and its sign-ins, kept files and computer use. Moving back says what comes back.
+  The Mac's model is kept with the agent (`cloud.model`) and comes back with it, unless another was chosen up there.)*
 
 ### 3.3 Agents start on the Mac; you put them in the cloud
 

@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { CloudMemory, ContainerRef, ModelRef, Params, Result } from "@piopio/protocol";
+import type { CloudMemory, ContainerRef, ModelRef, MoveCheck, Params, Result } from "@piopio/protocol";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import { AgentRuntime } from "../runtimes/agent.js";
@@ -459,19 +459,73 @@ export class Agents {
 	}
 
 	/**
-	 * What moving it would change, before it moves (docs/spec/30 §3.2), so the confirmation says it: a model the cloud
-	 * can't reach and the one it would use instead, and the automations that would stay here, off. Nothing moves.
+	 * Before it moves (docs/spec/30 §3.2): what it depends on and how each part fares where it's going, so its question
+	 * says it before anything moves. `apps`: the apps connected on this Mac, and those connected for the cloud (none
+	 * known when the cloud is your server, which connects its own). Nothing moves.
 	 */
-	async movePreview(ref: ContainerRef, to: "cloud" | "local"): Promise<string[]> {
+	async moveReview(ref: ContainerRef, to: "cloud" | "local", apps: MoveApps = { mac: [], cloud: [] }): Promise<MoveCheck[]> {
 		const entry = this.host.entry({ kind: "agent", id: ref.id });
+		const { definition } = this.agentDefinition(ref.id);
 		if (to === "local") {
 			const mac = entry.cloud?.model?.mac;
-			return mac ? [`Its model goes back to ${modelOf(mac).modelId}, the one it used on this Mac.`] : [];
+			return [
+				{ status: "ready", text: "Its memory and automations come back; its conversations in the cloud are saved as text in its folder." },
+				...(mac ? [{ status: "ready" as const, text: `Its model goes back to ${modelOf(mac).modelId}, the one it used on this Mac.` }] : []),
+				{ status: "limited", text: "It stops while your Mac sleeps or is off." },
+			];
 		}
-		const { definition } = this.agentDefinition(ref.id);
 		const hello = await this.cloudLink().agent(ref.id).hello();
-		const { line } = cloudModel(definition.models.default, hello.capabilities.models, "would");
-		return [...(line ? [line] : []), ...this.sortAutomations(ref.id, entry.title).lines.filter((l) => !l.startsWith("Automations:"))];
+		const there = new Set<string>(hello.capabilities.tools ?? []);
+		const tools = definition.tools;
+		const checks: MoveCheck[] = [];
+		const ready = (text: string) => checks.push({ status: "ready", text });
+		const limited = (text: string) => checks.push({ status: "limited", text });
+
+		const provider = definition.memory?.provider ?? "builtin";
+		if (provider === "builtin") ready("Its instructions and memory");
+		else limited(`Its instructions go, but its memory is in ${provider}, which the cloud can't reach yet: there it starts with none.`);
+
+		const model = cloudModel(definition.models.default, hello.capabilities.models, "would");
+		if (model.line) limited(model.line);
+		else ready(`Its model, ${modelOf(definition.models.default).modelId}`);
+
+		const sorted = this.sortAutomations(ref.id, entry.title);
+		const goes = sorted.schedules.length + sorted.reminders.length;
+		if (goes) ready(goes === 1 ? "Its automation at a time" : `Its ${goes} automations at a time`);
+		for (const line of sorted.lines.filter((l) => !l.startsWith("Automations:"))) limited(line);
+
+		if (definition.channels?.telegram) ready("Telegram");
+		if (definition.channels?.whatsapp) limited("WhatsApp stays on this Mac: the cloud can't reach it yet.");
+
+		if (tools.builtin.some((t) => t === "web_search" || t === "web_fetch")) {
+			if (there.has("web")) ready("Searching the web and reading pages");
+			else limited("Searching the web and reading pages: not there yet.");
+		}
+
+		// Connected apps: every agent has those connected where it runs, so the cloud needs its own sign-in.
+		if (apps.mac.length) {
+			for (const app of apps.mac) {
+				if (!there.has("apps") || apps.cloud === "elsewhere") limited(`${app.name} stays on this Mac for now: connect it on your server to use it there.`);
+				else if (apps.cloud.includes(app.connector)) ready(app.name);
+				else if (app.forCloud) checks.push({ status: "setup", text: `${app.name} isn't connected for your cloud yet.`, connect: app.connector });
+				else limited(`${app.name} stays on this Mac: the cloud can't use it yet.`);
+			}
+		}
+
+		const apple = [...(tools.apple ?? []).map((a) => a[0]!.toUpperCase() + a.slice(1)), ...(tools.shortcuts?.length ? ["Shortcuts"] : [])];
+		if (apple.length) {
+			const named = apple.length === 1 ? apple[0]! : `${apple.slice(0, -1).join(", ")} and ${apple.at(-1)}`;
+			if (there.has("mac-apps")) checks.push({ status: "mac", text: `${named}: through your Mac, while it's on.` });
+			else limited(`${named}: not there; they need this Mac.`);
+		}
+		if (tools.browser) {
+			if (!there.has("browser")) limited("Its browser stays on this Mac: the cloud has none yet.");
+			else if (tools.browser.profile === "yours") limited("Its browser goes, without your sign-ins on this Mac: it signs in again there.");
+			else ready("Its browser");
+		}
+		if (tools.builtin.includes("files") && !there.has("files")) limited("Keeping the files you send it works only on this Mac.");
+		if (tools.computer && !there.has("computer")) limited("Using your Mac's apps (computer use) stays on this Mac.");
+		return checks;
 	}
 
 	/**
@@ -1057,6 +1111,9 @@ export class Agents {
 		};
 	}
 }
+
+/** The apps a move looks at: connected on this Mac (`forCloud`: it can connect for the cloud), and for the cloud. */
+export type MoveApps = { mac: { connector: string; name: string; forCloud: boolean }[]; cloud: string[] | "elsewhere" };
 
 /**
  * The model an agent uses in your cloud (docs/spec/30 §3.2): its own when it goes through OpenRouter, which the cloud

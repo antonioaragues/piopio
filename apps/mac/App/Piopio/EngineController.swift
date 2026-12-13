@@ -1075,10 +1075,10 @@ final class EngineController {
         cloud = CloudStatus(connected: false, agents: [])
     }
 
-    /// What moving an agent would change (a model the cloud can't reach, automations that stay here), for its question.
-    func movePreview(_ ref: ContainerRef, to place: AgentMoveParams.To) async throws -> [String] {
+    /// Before a move: what the agent uses and how each part fares where it's going (docs/spec/30 §3.2).
+    func moveReview(_ ref: ContainerRef, to place: AgentMoveParams.To) async throws -> [MoveCheck] {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        return try await client.call("agents.movePreview", AgentMoveParams(ref: ContainerRef(kind: .agent, id: ref.id), to: place), as: AgentMoveResult.self).lines
+        return try await client.call("agents.moveReview", AgentMoveParams(ref: ContainerRef(kind: .agent, id: ref.id), to: place), as: AgentMoveReview.self).checks
     }
 
     /// Moves an agent to the cloud or back ("cloud" / "local"); what moved, in lines.

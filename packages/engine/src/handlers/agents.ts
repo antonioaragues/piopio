@@ -90,9 +90,9 @@ export function agentsHandlers(engine: Engine): Handlers<"agents"> {
 			const p = params as Params<"agents.trace">;
 			return (await engine.sessions.agents.agentTrace(p.traceId)) satisfies Result<"agents.trace">;
 		},
-		"agents.movePreview": async (params, _call) => {
-			const p = params as Params<"agents.movePreview">;
-			return { lines: await engine.sessions.agents.movePreview(p.ref, p.to) } satisfies Result<"agents.movePreview">;
+		"agents.moveReview": async (params, _call) => {
+			const p = params as Params<"agents.moveReview">;
+			return { checks: await engine.sessions.agents.moveReview(p.ref, p.to, p.to === "cloud" ? await engine.moveApps() : undefined) } satisfies Result<"agents.moveReview">;
 		},
 		"agents.move": async (params, _call) => {
 			const p = params as Params<"agents.move">;

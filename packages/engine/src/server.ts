@@ -114,6 +114,7 @@ import { LiveViews, type LiveBrowser } from "./live-view.js";
 import type { AppToolResult } from "@piopio/runtime";
 import { CloudLink } from "./cloud.js";
 import { HostedAgents } from "./sessions/hosted.js";
+import type { MoveApps } from "./sessions/agents.js";
 
 export class Engine {
 	private readonly inputReceipts: InputReceipts;
@@ -687,6 +688,21 @@ export class Engine {
 		const current = this.mcp.globalServers().filter((g) => this.inChat(g.name, g.server)).map((g) => g.name);
 		const next = on ? [...new Set([...current, name])] : current.filter((n) => n !== name);
 		this.settings.set({ chat: { mcpServers: next } });
+	}
+
+	/**
+	 * The apps an agent's move to your cloud looks at (docs/spec/30 §3.2): those connected on this Mac (every agent has
+	 * them here) and those connected for the cloud. Your server connects its own, so those aren't known from here.
+	 */
+	async moveApps(): Promise<MoveApps> {
+		const mac = new Map<string, MoveApps["mac"][number]>();
+		for (const a of this.connectors.accounts()) {
+			if (!mac.has(a.connector)) mac.set(a.connector, { connector: a.connector, name: this.connectors.definition(a.connector)?.name ?? a.connector, forCloud: this.connectors.connectsForCloud(a.connector) });
+		}
+		if (!mac.size) return { mac: [], cloud: [] };
+		if (this.cloud.config()?.kind === "server") return { mac: [...mac.values()], cloud: "elsewhere" };
+		const cloud = await this.cloud.cloudApps().then((r) => r.apps.map((a) => a.connector), () => []);
+		return { mac: [...mac.values()], cloud };
 	}
 
 	/** Settings › Connectors: each app, its accounts, its settings and what its tools may do. */
