@@ -35,35 +35,11 @@ struct DataPane: View {
         alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
-    /// The confirmation, with password fields: two when making a backup (typed twice), one when opening it. Nil: cancelled.
-    private func askPassword(_ title: String, _ detail: String, twice: Bool) -> String? {
-        var problem: String?
-        while true {
-            let alert = NSAlert(); alert.messageText = title
-            alert.informativeText = problem.map { "\($0)\n\n\(detail)" } ?? detail
-            let first = NSSecureTextField(frame: NSRect(x: 0, y: twice ? 30 : 0, width: 260, height: 24))
-            first.placeholderString = twice ? "Password (at least \(BackupArchive.minimumPassword) characters)" : "Password"
-            let second = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-            second.placeholderString = "The same password again"
-            let fields = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: twice ? 54 : 24))
-            fields.addSubview(first)
-            if twice { fields.addSubview(second) }
-            alert.accessoryView = fields
-            alert.window.initialFirstResponder = first
-            alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-            let password = first.stringValue
-            if twice, password.count < BackupArchive.minimumPassword { problem = "Use at least \(BackupArchive.minimumPassword) characters."; continue }
-            if twice, password != second.stringValue { problem = "The two passwords aren't the same."; continue }
-            if !twice, password.isEmpty { problem = "Type the backup's password."; continue }
-            return password
-        }
-    }
     private func backup() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         panel.prompt = "Choose backup location"
         guard panel.runModal() == .OK, let parent = panel.url else { return }
-        guard let password = askPassword("Create a Piopio backup?", "Choose a password for it: you'll need it to restore, and nobody can open the backup or recover the password without it. Current work will stop and pending Build questions will be cancelled. Piopio restarts afterward and automations carry on. External pi CLI sessions should be idle while backing up their history.", twice: true) else { return }
+        guard let password = askBackupPassword("Create a Piopio backup?", "Choose a password for it: you'll need it to restore, and nobody can open the backup or recover the password without it. Current work will stop and pending Build questions will be cancelled. Piopio restarts afterward and automations carry on. External pi CLI sessions should be idle while backing up their history.", twice: true) else { return }
         let stamp = Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-")
         let destination = parent.appending(path: "Piopio-\(stamp).piopiobackup")
         busy = true; failure = nil; message = nil
@@ -81,7 +57,7 @@ struct DataPane: View {
         let detail = "This replaces Piopio's data after verifying every file. Current work will stop. The previous data folder is kept for recovery, external project files and Keychain secrets stay unchanged, and agent schedules resume after restart. Backups from another Mac may need providers and project folders reconnected."
         var password: String?
         if BackupArchive.isEncrypted(archive) {
-            guard let typed = askPassword("Restore Piopio from this backup?", "Type the password you chose for it. \(detail)", twice: false) else { return }
+            guard let typed = askBackupPassword("Restore Piopio from this backup?", "Type the password you chose for it. \(detail)", twice: false) else { return }
             password = typed
         } else {
             guard confirm("Restore Piopio from this backup?", detail) else { return }
@@ -94,5 +70,30 @@ struct DataPane: View {
                 message = "Restored. Your previous data folder is available in Finder. Reopen Piopio to reload all interface preferences."
             } catch { failure = error.localizedDescription }
         }
+    }
+}
+
+/// The confirmation, with password fields: two when making a backup (typed twice), one when opening it. Nil: cancelled.
+func askBackupPassword(_ title: String, _ detail: String, twice: Bool) -> String? {
+    var problem: String?
+    while true {
+        let alert = NSAlert(); alert.messageText = title
+        alert.informativeText = problem.map { "\($0)\n\n\(detail)" } ?? detail
+        let first = NSSecureTextField(frame: NSRect(x: 0, y: twice ? 30 : 0, width: 260, height: 24))
+        first.placeholderString = twice ? "Password (at least \(BackupArchive.minimumPassword) characters)" : "Password"
+        let second = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        second.placeholderString = "The same password again"
+        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: twice ? 54 : 24))
+        fields.addSubview(first)
+        if twice { fields.addSubview(second) }
+        alert.accessoryView = fields
+        alert.window.initialFirstResponder = first
+        alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let password = first.stringValue
+        if twice, password.count < BackupArchive.minimumPassword { problem = "Use at least \(BackupArchive.minimumPassword) characters."; continue }
+        if twice, password != second.stringValue { problem = "The two passwords aren't the same."; continue }
+        if !twice, password.isEmpty { problem = "Type the backup's password."; continue }
+        return password
     }
 }

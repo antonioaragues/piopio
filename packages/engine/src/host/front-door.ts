@@ -10,6 +10,8 @@
  *   `engine.hello`), one JSON-RPC message per text frame, as the Worker's.
  * - `GET /v1/bridge`: the owner's Mac's end of the Mac Bridge (owner only; 33 §3, the Worker's K5): hosted agents reach
  *   the Mac's Apple apps through it. Pairing again closes it at its next message.
+ * - `POST /v1/update`, `GET /v1/backup`, `POST /v1/restore` (owner only; 33 §18): the Mac's server bundle installed,
+ *   the data streamed out, a backup put back. Each ends with the server restarting.
  *
  * Who may use it (33 §6.2): the owner's token, from the first byte. Repeated bad tokens or codes from one address slow
  * down and then lock that address out for a while.
@@ -18,7 +20,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
-import { Duplex } from "node:stream";
+import { Duplex, type Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { BridgeSocket } from "../bridge.js";
 
@@ -32,9 +35,27 @@ export interface HostedEngine {
 	acceptBridge?(socket: BridgeSocket): void;
 }
 
+/** A server's upkeep, done for the owner's Mac (33 §18); each is followed by `restart` once its answer is sent. */
+export type Maintenance = {
+	/** Unpacks the Mac's server bundle (tar.gz) as the version to run. */
+	update(body: Readable, version: string): Promise<void>;
+	/** Stops the engine and streams the data (tar.gz). */
+	backup(): Promise<Readable>;
+	/** Takes a backup (tar.gz) and checks it, the engine still running. */
+	receiveRestore(body: Readable): Promise<void>;
+	/** Stops the engine and puts the received backup in place. */
+	restore(): Promise<void>;
+	restart(): void;
+};
+
 export type FrontDoorOptions = {
+	/** Update, Back up and Restore; none: those routes don't exist. */
+	maintenance?: Maintenance;
 	engine: HostedEngine;
-	version: string;
+	/** What it runs (asked each time: in tests a restart happens in the same process). */
+	version: string | (() => string);
+	/** When this server started: the Mac knows it restarted when this changes. Default: this process's start. */
+	startedAt?: () => string;
 	/** The owner's token as it is now (it changes when you pair again). */
 	ownerToken(): string | undefined;
 	/** Trades a pairing code for the owner's token; undefined when the code is wrong, used or expired. */
@@ -47,6 +68,7 @@ export type FrontDoorOptions = {
 };
 
 const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const STARTED_AT = new Date().toISOString();
 
 /** Constant-time comparison of two secrets (hashed first, so their lengths don't show). */
 export function sameSecret(a: string, b: string): boolean {
@@ -184,7 +206,7 @@ export class FrontDoor {
 
 	private async route(request: IncomingMessage, response: ServerResponse): Promise<void> {
 		const url = new URL(request.url ?? "/", "http://server");
-		if (url.pathname === "/v1/health") return this.json(response, 200, { ok: true, version: this.options.version, kind: "server", paired: Boolean(this.options.ownerToken()) });
+		if (url.pathname === "/v1/health") return this.json(response, 200, { ok: true, version: typeof this.options.version === "function" ? this.options.version() : this.options.version, startedAt: this.options.startedAt?.() ?? STARTED_AT, kind: "server", paired: Boolean(this.options.ownerToken()) });
 		if (url.pathname === "/v1/pair") {
 			if (request.method !== "POST") return this.fail(response, 405, "Method not allowed");
 			const address = this.address(request);
@@ -212,7 +234,48 @@ export class FrontDoor {
 			return this.json(response, 200, { agents: this.options.engine.hostedAgents() });
 		}
 		if (url.pathname === "/v1/ws") return this.fail(response, 426, "Expected a WebSocket upgrade");
+		const upkeep = this.options.maintenance;
+		if (upkeep && ["/v1/update", "/v1/backup", "/v1/restore"].includes(url.pathname)) {
+			const refused = this.refused(request);
+			if (refused) return this.fail(response, refused.status, refused.error);
+			return this.upkeep(url.pathname, request, response, upkeep);
+		}
 		return this.fail(response, 404, "Not found");
+	}
+
+	/** Update, Back up, Restore: the answer, then the restart (whatever happened once the engine stopped). */
+	private async upkeep(path: string, request: IncomingMessage, response: ServerResponse, m: Maintenance): Promise<void> {
+		let stopped = false;
+		const restartAfter = () => response.once("close", () => m.restart());
+		try {
+			if (path === "/v1/update") {
+				if (request.method !== "POST") return this.fail(response, 405, "Method not allowed");
+				const version = String(request.headers["x-piopio-version"] ?? "");
+				await m.update(request, version);
+				restartAfter();
+				return this.json(response, 202, { version });
+			}
+			if (path === "/v1/backup") {
+				if (request.method !== "GET") return this.fail(response, 405, "Method not allowed");
+				stopped = true;
+				const data = await m.backup();
+				restartAfter();
+				response.writeHead(200, { "content-type": "application/gzip" });
+				await pipeline(data, response).catch(() => response.destroy());
+				return;
+			}
+			if (request.method !== "POST") return this.fail(response, 405, "Method not allowed");
+			await m.receiveRestore(request);
+			stopped = true;
+			await m.restore();
+			restartAfter();
+			return this.json(response, 200, { restored: true });
+		} catch (error) {
+			if (stopped) restartAfter();
+			this.options.log?.(`front door: ${path}: ${(error as Error).message}`);
+			if (!response.headersSent) return this.fail(response, stopped ? 500 : 400, (error as Error).message);
+			response.destroy();
+		}
 	}
 
 	private upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {

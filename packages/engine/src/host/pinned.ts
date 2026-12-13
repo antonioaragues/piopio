@@ -5,7 +5,10 @@
  * (your domain) is reached as any https site, with no pin.
  */
 /// <reference path="./ws.d.ts" />
+import type { IncomingMessage } from "node:http";
+import { request as plainRequest } from "node:http";
 import { request } from "node:https";
+import type { Readable } from "node:stream";
 import { connect } from "node:tls";
 import { WebSocket as WS } from "ws";
 import { fingerprintOf, fingerprintOfDer } from "./tls.js";
@@ -56,7 +59,7 @@ export function pinnedFetch(pem: string): typeof fetch {
 			});
 			init?.signal?.addEventListener("abort", () => req.destroy(new Error("timed out")), { once: true });
 			req.on("error", reject);
-			if (init?.body !== undefined && init.body !== null) req.write(typeof init.body === "string" ? init.body : String(init.body));
+			if (init?.body !== undefined && init.body !== null) req.write(typeof init.body === "string" || init.body instanceof Uint8Array ? init.body : String(init.body));
 			req.end();
 		})) as typeof fetch;
 }
@@ -66,3 +69,23 @@ export function pinnedWebSocket(pem: string): (url: string, token: string) => We
 	const tls = pinnedTls(pem);
 	return (url, token) => new WS(url, { headers: { Authorization: `Bearer ${token}` }, ...tls, handshakeTimeout: 15_000, maxPayload: 64 * 1024 * 1024 }) as unknown as WebSocket;
 }
+
+/**
+ * A request to your server that streams both ways (Update, Back up, Restore: tens of MB or more), pinned to `pem` when
+ * the server has its own certificate; resolves with the response as it starts.
+ */
+export function serverRequest(url: string, o: { method: string; headers: Record<string, string>; body?: Readable | Uint8Array; pem?: string; timeoutMs: number }): Promise<IncomingMessage> {
+	const target = new URL(url);
+	return new Promise((resolve, reject) => {
+		const make = target.protocol === "http:" ? plainRequest : request;
+		const req = make(target, { method: o.method, headers: o.headers, ...(o.pem ? pinnedTls(o.pem) : {}) } as never, resolve);
+		req.setTimeout(o.timeoutMs, () => req.destroy(new Error("timed out")));
+		req.on("error", reject);
+		if (o.body instanceof Uint8Array) req.end(o.body);
+		else if (o.body) {
+			o.body.on("error", (error) => req.destroy(error));
+			o.body.pipe(req);
+		} else req.end();
+	});
+}
+

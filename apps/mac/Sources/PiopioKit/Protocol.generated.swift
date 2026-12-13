@@ -1562,6 +1562,24 @@ public struct CheckpointItem: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// The params of `cloud.backup`.
+/// Your own server's data to a file on this Mac (docs/spec/33 §18), encrypted here with `password` (at least 8
+/// characters; it never leaves the Mac). The server pauses while it's copied, then restarts.
+public struct CloudBackupParams: Codable, Sendable, Hashable {
+    public var path: String
+    public var password: String
+    public init(path: String, password: String) { self.path = path; self.password = password }
+}
+
+/// The result of `cloud.backup`.
+/// Your own server's data to a file on this Mac (docs/spec/33 §18), encrypted here with `password` (at least 8
+/// characters; it never leaves the Mac). The server pauses while it's copied, then restarts.
+public struct CloudBackupResult: Codable, Sendable, Hashable {
+    public var path: String
+    public var bytes: Int
+    public init(path: String, bytes: Int) { self.path = path; self.bytes = bytes }
+}
+
 /// The params of `cloud.connect`.
 /// Connects to a Worker already deployed: its address and owner token (checked before anything is saved).
 public struct CloudConnectParams: Codable, Sendable, Hashable {
@@ -1672,6 +1690,14 @@ public struct CloudRentParams: Codable, Sendable, Hashable {
     public var serverType: String
     public var location: String
     public init(provider: Provider, apiToken: String, serverType: String, location: String) { self.provider = provider; self.apiToken = apiToken; self.serverType = serverType; self.location = location }
+}
+
+/// The params of `cloud.restore`.
+/// Your own server's data from such a file: what it had is kept aside there; it stays paired, with its keys.
+public struct CloudRestoreParams: Codable, Sendable, Hashable {
+    public var path: String
+    public var password: String
+    public init(path: String, password: String) { self.path = path; self.password = password }
 }
 
 /// The params of `cloud.setup`.
@@ -6806,6 +6832,7 @@ public enum ProtocolTypes {
         "browser.setSite": SetSiteParams.self,
         "browser.sites": Empty.self,
         "catalog.search": SearchParams.self,
+        "cloud.backup": CloudBackupParams.self,
         "cloud.connect": CloudConnectParams.self,
         "cloud.disconnect": Empty.self,
         "cloud.githubCancelSignIn": CloudGithubCancelSignInParams.self,
@@ -6817,6 +6844,7 @@ public enum ProtocolTypes {
         "cloud.remove": Empty.self,
         "cloud.rent": CloudRentParams.self,
         "cloud.rentOptions": CloudRentOptionsParams.self,
+        "cloud.restore": CloudRestoreParams.self,
         "cloud.setup": CloudSetupParams.self,
         "cloud.sshCheck": CloudSshCheckParams.self,
         "cloud.sshInstall": CloudSshInstallParams.self,
@@ -7072,6 +7100,7 @@ public enum ProtocolTypes {
         "browser.setSite": Empty.self,
         "browser.sites": BrowserSitesResult.self,
         "catalog.search": SearchResults.self,
+        "cloud.backup": CloudBackupResult.self,
         "cloud.connect": CloudStatus.self,
         "cloud.disconnect": Empty.self,
         "cloud.githubCancelSignIn": Empty.self,
@@ -7083,6 +7112,7 @@ public enum ProtocolTypes {
         "cloud.remove": Empty.self,
         "cloud.rent": CloudStatus.self,
         "cloud.rentOptions": CloudRentOptionsResult.self,
+        "cloud.restore": CloudStatus.self,
         "cloud.setup": CloudSetupResult.self,
         "cloud.sshCheck": CloudSshCheckResult.self,
         "cloud.sshInstall": CloudStatus.self,

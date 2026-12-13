@@ -134,6 +134,7 @@ and **Private only** as one switch for people who want nothing open. Cloudflare 
   and Setup says so.
 
 ### 6.3 Updates
+*Built differently (§18): the Mac sends its own server bundle, so nothing is downloaded or published.*
 - **The server's version follows the app's** (the Engine Protocol version must match). After the app updates, the
   card shows **Update**: the server downloads the engine for that version from the GitHub release, checks its
   signature, and restarts its own process.
@@ -141,6 +142,7 @@ and **Private only** as one switch for people who want nothing open. Cloudflare 
   and nothing to run by hand. A new image (a new Node, a new Chromium) is rare, and the card says when one is needed.
 
 ### 6.4 Backups
+*Built (§18): the Mac's own backup is the app's (Swift), so a server's is the engine's, encrypted on the Mac.*
 - **Back up** saves `/data` as one file on the Mac. The engine already backs up and restores on the Mac, so this
   reuses it.
 - On A, the provider's own backups can be turned on in Setup, with their price shown.
@@ -275,9 +277,7 @@ needed.
   serves amd64 and arm64). **Not built yet:** this Mac has no Docker. `node <bundle>/server.js` was run and answered.
 
 **Not in PS0 yet**
-- Update (33 §6.3): the server's engine follows its image for now; downloading the release's engine and restarting
-  itself waits for releases that carry a server bundle.
-- Back up from the Mac (§6.4); Remove (only for Rent one, PS1).
+- Update (33 §6.3) and Back up from the Mac (§6.4): built 2026-12-13 (§18). Remove (only for Rent one, PS1).
 - Telegram by polling works as on the Mac (the engine's own), but no test runs a bot on a server yet.
 - Agents only: chats and Build on the server are PS3, and `engine.hello` says so (`runtimes: ["agent"]`).
 - Let's Encrypt for the IP address (§5, PS1's Rent one sets it up).
@@ -447,4 +447,54 @@ reachable (with the server's Chromium answering tools too), and nothing reaches 
 old bridge.
 
 **Not yet:** computer use and the Mac's files through the bridge (30 §16's "not yet" applies here too).
+
+## 18. Update, Back up and Restore (2026-12-13)
+
+**What you do:** Settings › Cloud, with your server paired. **Update** sends it this version of Piopio's server when it
+runs another (and this Mac's model key, as before), whatever the path it was set up by: rented, over SSH, or started by
+hand. The **Backup** row has **Back Up…** (a file on this Mac, with a password typed twice) and **Restore…** (a backup
+and its password).
+
+**Update:**
+- The Mac sends the server bundle inside the app (`POST /v1/update`, owner only), as it does to the Worker's build
+  machine (30 §18.1). Nothing is downloaded from GitHub or a registry, so it works before releases publish anything, and
+  the authenticated, pinned connection to its owner is what vouches for it.
+- A version is the engine's with its server's own hash (`bundleVersion`), so two builds never look the same; the Mac
+  sends nothing when `/v1/health` already says that version.
+- The server unpacks it into `engine/current/` in its data folder (the one before kept in `engine/previous/`) and asks
+  to restart. **`piopio-server serve` is now a small supervisor** (`host/update.ts`): the server runs as its child, on
+  `engine/current/` when there is one; asked to (exit 75), it starts it again. An update that ends within its first
+  minute is moved to `engine/failed/`, the one before runs again, and the Mac says the server couldn't start it. The
+  image, the launch agent and the build machine run `server.js serve` as before, so nothing changed on any path.
+- The Mac knows the server restarted when the start time `/v1/health` reports changes, then compares the version.
+- What it doesn't change: Node, Chromium and Tailscale stay the image's (or the Node an SSH install put there).
+  Update over SSH no longer reinstalls (on Linux it needed a published image).
+
+**Back up:** the server stops its engine (so what's copied is consistent), streams its data folder as a tar.gz with a
+manifest (`GET /v1/backup`), and restarts. Not in it: the server's identity (owner token, pairing, certificate), its
+secrets, its updates and sockets. The Mac encrypts it as it arrives (`host/sealed.ts`: scrypt and AES-256-GCM in 1 MiB
+frames, each one's tag covering the header, its place and whether it's the last, so nothing can be reordered, dropped or
+cut off); the password, at least 8 characters as the Mac's own backups, never leaves the Mac.
+
+**Restore:** the Mac opens the whole file first (a wrong password or a damaged file changes nothing on the server),
+then streams it decrypted (`POST /v1/restore`). The server checks it's a server backup while its engine still runs,
+then stops it, moves what it had into `.before-restore-<time>/` (kept for the owner), unpacks the backup beside the
+data and moves in only what a backup may hold (never the identity, whatever the archive has), and restarts. It stays
+paired, with its keys, and the Mac gives it the model key again.
+
+**Shows it works:** `packages/engine/test/server-upkeep.test.ts`, with both engines real and the server behind its TLS
+front door (its restart in the same process): Update installs the bundle (the server's files only) and the server runs
+it, a second Update sends nothing; an update that can't start is set aside and Update says so; Back up makes a file with
+nothing readable in it; a wrong password touches nothing; Restore brings the data back, keeps what was there aside, and
+keeps the owner token, certificate and model key. Also on their own: what a backup holds (an agent's file named like the
+server's stays in, the server's own never), a forged archive can't replace the identity, the encryption (round trip,
+wrong password, cut off, a flipped bit), and the supervisor itself in real processes (restart, then an update that fails
+at its start, set aside for the built-in server).
+
+**Run for real** (2026-12-13): the bundled `server.js` under its supervisor and a real Mac engine. Paired, moved an
+agent up, Update (sent and restarted on the new version in about 1.6 s, the agent still there), Back up (41 KB), a
+change on the server, Restore (the change gone, the old data set aside), still paired, the agent moved back.
+
+**Not yet:** Docker's image wasn't rebuilt for this run (its entry runs `server.js serve` as before), and the server
+keeps every `.before-restore-` folder until the owner deletes it.
 

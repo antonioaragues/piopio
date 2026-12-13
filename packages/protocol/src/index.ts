@@ -2893,6 +2893,13 @@ export const methods = {
 	},
 	/** The Worker again from this Piopio, with your current OpenRouter key (a cloud Piopio deployed itself). */
 	"cloud.update": { params: Type.Object({}), result: CloudStatus },
+	/**
+	 * Your own server's data to a file on this Mac (docs/spec/33 §18), encrypted here with `password` (at least 8
+	 * characters; it never leaves the Mac). The server pauses while it's copied, then restarts.
+	 */
+	"cloud.backup": { params: Type.Object({ path: Type.String(), password: Type.String() }), result: Type.Object({ path: Type.String(), bytes: Type.Integer() }) },
+	/** Your own server's data from such a file: what it had is kept aside there; it stays paired, with its keys. */
+	"cloud.restore": { params: Type.Object({ path: Type.String(), password: Type.String() }), result: CloudStatus },
 	/** Connects to a Worker already deployed: its address and owner token (checked before anything is saved). */
 	"cloud.connect": { params: Type.Object({ url: Type.String(), token: Type.String() }), result: CloudStatus },
 	/**
@@ -3036,6 +3043,8 @@ export const SLOW_METHODS = [
 	"cloud.remove",
 	"cloud.setup",
 	"cloud.update",
+	"cloud.backup",
+	"cloud.restore",
 	"endpoints.check",
 	"endpoints.detect",
 	"git.commit",

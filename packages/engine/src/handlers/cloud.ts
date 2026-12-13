@@ -22,6 +22,16 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 		"cloud.update": async (_params, _call) => {
 			return (await engine.cloud.update()) satisfies Result<"cloud.update">;
 		},
+		"cloud.backup": async (params, _call) => {
+			const p = params as Params<"cloud.backup">;
+			return (await engine.cloud.backupServer(p.path, p.password)) satisfies Result<"cloud.backup">;
+		},
+		"cloud.restore": async (params, _call) => {
+			const p = params as Params<"cloud.restore">;
+			await engine.cloud.restoreServer(p.path, p.password);
+			void engine.sessions.agents.refreshCloudAgents();
+			return (await engine.cloud.status()) satisfies Result<"cloud.restore">;
+		},
 		"cloud.connect": async (params, _call) => {
 			const p = params as Params<"cloud.connect">;
 			return (await engine.cloud.connect(p.url, p.token)) satisfies Result<"cloud.connect">;

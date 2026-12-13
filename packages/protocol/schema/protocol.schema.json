@@ -12,11 +12,13 @@
 			"agents.runNow",
 			"apps.refresh",
 			"automations.run",
+			"cloud.backup",
 			"cloud.connect",
 			"cloud.pair",
 			"cloud.private",
 			"cloud.remove",
 			"cloud.rent",
+			"cloud.restore",
 			"cloud.setup",
 			"cloud.sshCheck",
 			"cloud.sshInstall",
@@ -57366,6 +57368,194 @@
 			"properties": {}
 		},
 		"cloud.update.result": {
+			"type": "object",
+			"required": [
+				"connected",
+				"agents"
+			],
+			"properties": {
+				"connected": {
+					"type": "boolean"
+				},
+				"url": {
+					"type": "string"
+				},
+				"reachable": {
+					"type": "boolean"
+				},
+				"version": {
+					"type": "string"
+				},
+				"error": {
+					"type": "string"
+				},
+				"connectedAt": {
+					"type": "string"
+				},
+				"managed": {
+					"type": "boolean"
+				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
+				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
+						}
+					}
+				},
+				"bridge": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "connecting"
+						},
+						{
+							"type": "string",
+							"const": "off"
+						}
+					]
+				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
+						}
+					}
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"deployedAt"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"avatar": {
+								"type": "string"
+							},
+							"deployedAt": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			},
+			"title": "CloudStatus"
+		},
+		"cloud.backup.params": {
+			"type": "object",
+			"required": [
+				"path",
+				"password"
+			],
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"password": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.backup.result": {
+			"type": "object",
+			"required": [
+				"path",
+				"bytes"
+			],
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer"
+				}
+			}
+		},
+		"cloud.restore.params": {
+			"type": "object",
+			"required": [
+				"path",
+				"password"
+			],
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"password": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.restore.result": {
 			"type": "object",
 			"required": [
 				"connected",

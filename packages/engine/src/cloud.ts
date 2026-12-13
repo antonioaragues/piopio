@@ -8,7 +8,9 @@
  * and send a fresh snapshot). The gateway with one socket for everything (30 §8) waits for the phone app (K3).
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SECRET_OPENROUTER } from "@piopio/protocol";
@@ -19,13 +21,14 @@ import { Emitter } from "./runtimes/runtime.js";
 import type { SecretBroker } from "./secrets.js";
 import { CloudflareApi, deploy, readBundle, type WranglerConfig } from "./cloud-deploy.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
-import { pinnedFetch, pinnedWebSocket, presentedCertificate } from "./host/pinned.js";
+import { pinnedFetch, pinnedWebSocket, presentedCertificate, serverRequest } from "./host/pinned.js";
+import { openStream, sealStream } from "./host/sealed.js";
+import { bundleVersion } from "./host/update.js";
 import { fingerprintOf } from "./host/tls.js";
 import { cloudInit, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
 import { bundleFiles, LINUX_REMOVE, linuxInstall, localServerBundle, MAC_REMOVE, macInstall, parseAddress, plan, probe, scriptError, SshError, SystemSsh, type ServerBundle, type SshRunner, type SshTarget } from "./host/ssh.js";
 import { spawn } from "node:child_process";
 import { ENGINE_VERSION } from "./version.js";
-import { createHash } from "node:crypto";
 
 /** A provider's refusal as the engine says it. */
 function rentError(error: unknown): never {
@@ -364,25 +367,105 @@ export class CloudLink {
 		if (r.code !== 0) sshError(scriptError(target, r, "Installing"));
 	}
 
-	/** Update over SSH: this Piopio's server again (the image of this version, or this bundle), same data and pairing. */
-	private async updateOver(machine: SshMachine, log?: (line: string) => void): Promise<void> {
-		const target = parseAddress(machine.address);
+	/**
+	 * Update (33 §18): your server gets this Mac's server bundle when it runs another version, installs it and restarts
+	 * on it; this waits until it answers with the new version (one that fails to start, the server sets aside and goes
+	 * back to the version before, and this says so).
+	 */
+	private async updateServer(config: CloudConfig, log?: (line: string) => void): Promise<void> {
 		const bundle = this.options.serverBundle ?? localServerBundle();
-		const found = await probe(this.ssh, target).catch(sshError);
-		const p = plan(found, `${machine.user}@${machine.host}`, bundle);
-		if (!p.ok) throw new EngineError("INVALID", p.problem);
-		log?.(`Updating the server on ${machine.host}…`);
-		await this.installOver(target, machine, bundle, { installDocker: false }, p.shipsNode);
+		if (!bundle) {
+			log?.("This copy of Piopio has no server bundle to send (a release has one), so your server stays on its version.");
+			return;
+		}
+		const archive = await serverArchive(bundle.dir);
+		const before = await this.serverHealth(config);
+		if (before?.version === archive.version) {
+			log?.("Your server already runs this version.");
+			return;
+		}
+		log?.(`Sending your server Piopio ${archive.version} (${Math.round(archive.data.length / 1024 / 1024)} MB)…`);
+		const res = await serverRequest(`${config.url}/v1/update`, { method: "POST", headers: { authorization: `Bearer ${await this.token()}`, "x-piopio-version": archive.version, "content-type": "application/gzip", "content-length": String(archive.data.length) }, body: new Uint8Array(archive.data), ...(config.cert ? { pem: config.cert } : {}), timeoutMs: 5 * 60_000 }).catch(unreachable);
+		if (res.statusCode !== 202) throw new EngineError(res.statusCode === 404 ? "INVALID" : "ENGINE_UNAVAILABLE", res.statusCode === 404 ? "Your server is too old to update from here: install it again." : `Your server didn't take the update: ${await errorOf(res)}`);
+		res.resume();
+		this.close();
+		log?.("Your server is restarting on it…");
+		const now = (await this.serverBack(config, before?.startedAt)).version;
+		if (now !== archive.version) throw new EngineError("ENGINE_UNAVAILABLE", `Your server couldn't start Piopio ${archive.version}, so it went back to ${now ?? "its version before"}.`);
+		writeFileAtomic(this.options.file, JSON.stringify({ ...config, version: now }, null, "\t"));
+	}
+
+	/** What `/v1/health` says: the version the server runs and when it started; nothing when it doesn't answer. */
+	private async serverHealth(config: CloudConfig): Promise<{ version?: string; startedAt?: string } | undefined> {
+		const res = await this.transport(config.cert)
+			.fetch(`${config.url}/v1/health`, { signal: AbortSignal.timeout(10_000) })
+			.catch(() => undefined);
+		if (!res?.ok) return undefined;
+		return (await res.json().catch(() => ({}))) as { version?: string; startedAt?: string };
+	}
+
+	/** Waits for your server to answer again having restarted (started after `before`); what it runs then. */
+	private async serverBack(config: CloudConfig, before?: string): Promise<{ version?: string }> {
 		const until = Date.now() + (this.options.rent?.waitMs ?? 3 * 60_000);
 		for (;;) {
-			try {
-				await this.check(serverUrl(machine), await this.token());
-				return;
-			} catch (error) {
-				if (Date.now() > until) throw error;
-				await new Promise((r) => setTimeout(r, this.options.rent?.retryMs ?? 2_000));
-			}
+			const health = await this.serverHealth(config);
+			if (health && (!before || !health.startedAt || health.startedAt !== before)) return health;
+			if (Date.now() > until) throw new EngineError("ENGINE_UNAVAILABLE", "Your server didn't come back after restarting. Look at it where it runs.");
+			await new Promise((r) => setTimeout(r, this.options.rent?.retryMs ?? 2_000));
 		}
+	}
+
+	/**
+	 * Back up your server (33 §18): it pauses, streams its data here, and restarts. The file is encrypted here with
+	 * `password` (sealed.ts), which never leaves this Mac; the server's identity and keys aren't in it.
+	 */
+	async backupServer(path: string, password: string, log?: (line: string) => void): Promise<{ path: string; bytes: number }> {
+		log ??= (line) => this.options.log?.(`Cloud: ${line}`);
+		const config = this.config();
+		if (config?.kind !== "server") throw new EngineError("INVALID", "Only your own server is backed up from here.");
+		const seal = await sealStream(password, new URL(config.url).host).catch((error: unknown) => {
+			throw new EngineError("INVALID", (error as Error).message);
+		});
+		log?.("Your server pauses while its data is copied…");
+		const before = (await this.serverHealth(config))?.startedAt;
+		const res = await serverRequest(`${config.url}/v1/backup`, { method: "GET", headers: { authorization: `Bearer ${await this.token()}` }, ...(config.cert ? { pem: config.cert } : {}), timeoutMs: 5 * 60_000 }).catch(unreachable);
+		if (res.statusCode !== 200) throw new EngineError("ENGINE_UNAVAILABLE", `Your server didn't back up: ${await errorOf(res)}`);
+		this.close();
+		const partial = `${path}.partial`;
+		try {
+			await pipeline(res, seal, createWriteStream(partial, { mode: 0o600 }));
+			renameSync(partial, path);
+		} catch (error) {
+			rmSync(partial, { force: true });
+			throw new EngineError("ENGINE_UNAVAILABLE", `The backup didn't finish (${(error as Error).message}).`);
+		}
+		log?.("Saved. Your server is starting again…");
+		await this.serverBack(config, before);
+		return { path, bytes: statSync(path).size };
+	}
+
+	/**
+	 * Restore your server from a backup made here (33 §18): opened with its password here, checked by the server, then
+	 * put in place while it pauses; what it had is kept aside on the server. It stays paired, with its keys.
+	 */
+	async restoreServer(path: string, password: string, log?: (line: string) => void): Promise<void> {
+		log ??= (line) => this.options.log?.(`Cloud: ${line}`);
+		const config = this.config();
+		if (config?.kind !== "server") throw new EngineError("INVALID", "Only your own server is restored from here.");
+		if (!existsSync(path)) throw new EngineError("INVALID", "That backup file isn't there.");
+		// Opened once to the end first, so a wrong password or a damaged file is known before the server is touched.
+		await pipeline(createReadStream(path), openStream(password), new Writable({ write: (_c, _e, done) => done() })).catch((error: unknown) => {
+			throw new EngineError("INVALID", (error as Error).message);
+		});
+		log?.("Sending the backup to your server…");
+		const before = (await this.serverHealth(config))?.startedAt;
+		const res = await serverRequest(`${config.url}/v1/restore`, { method: "POST", headers: { authorization: `Bearer ${await this.token()}`, "content-type": "application/gzip" }, body: createReadStream(path).pipe(openStream(password)), ...(config.cert ? { pem: config.cert } : {}), timeoutMs: 5 * 60_000 }).catch(unreachable);
+		if (res.statusCode !== 200) throw new EngineError(res.statusCode === 400 ? "INVALID" : "ENGINE_UNAVAILABLE", `Your server didn't restore it: ${await errorOf(res)}`);
+		res.resume();
+		this.close();
+		log?.("Restored. Your server is starting again…");
+		await this.serverBack(config, before);
+		await this.giveServerKeys();
 	}
 
 	/** Remove (33 §4.1 step 6): deletes the server Piopio rented, so its bill stops, then forgets it here. */
@@ -549,7 +632,9 @@ export class CloudLink {
 		if (res.status === 501) throw new EngineError("INVALID", ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Your cloud has no build machine: containers aren't set up for it.");
 		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud's build machine answered ${res.status}.`);
 		const { version } = (await res.json()) as { version: string | null };
-		const bundle = await boxBundle();
+		const local = this.options.serverBundle ?? localServerBundle();
+		if (!local) throw new EngineError("INVALID", "This copy of Piopio has no server bundle to send your build machine (a release has one).");
+		const bundle = await serverArchive(local.dir);
 		if (version !== bundle.version) {
 			this.options.log?.(`Cloud: sending the build machine Piopio's server (${Math.round(bundle.data.length / 1024)} KB)`);
 			const up = await fetchImpl(`${config.url}/v1/box/bundle`, { method: "POST", headers: { ...auth, "x-piopio-version": bundle.version, "content-type": "application/gzip" }, body: new Uint8Array(bundle.data), signal: AbortSignal.timeout(120_000) });
@@ -622,10 +707,10 @@ export class CloudLink {
 	async update(log?: (line: string) => void): Promise<CloudStatus> {
 		const config = this.config();
 		if (!config) throw new EngineError("INVALID", "No cloud is connected.");
-		// A server: installed over SSH, this Piopio's server again; then its model key again (a rented one's own update
-		// follows the image, docs/spec/33 §6.3).
+		// A server, however it was set up: this Piopio's server bundle when it runs another version (33 §18); then its
+		// model key again.
 		if (config.kind === "server") {
-			if (config.machine?.provider === "ssh") await this.updateOver(config.machine, log);
+			await this.updateServer(config, log);
 			await this.giveServerKeys();
 			log?.("Gave the server this Mac's model key.");
 			return this.status();
@@ -1073,29 +1158,41 @@ export class CloudAgentView implements Runtime {
 	}
 }
 
-let bundled: Promise<{ version: string; data: Buffer }> | undefined;
+const archives = new Map<string, Promise<{ version: string; data: Buffer }>>();
 
 /**
- * This Piopio's server bundle as a tar.gz, for the Worker's build machine (K7), and its version: the engine's, with the
- * server's own hash (a development build is always "dev"). From the bundle beside the engine (a release), or
- * `PIOPIO_SERVER_BUNDLE`.
+ * This Piopio's server bundle as a tar.gz, and its version (`bundleVersion`): what your server installs on Update and
+ * the Worker's build machine runs (K7). From the bundle beside the engine (a release), or `PIOPIO_SERVER_BUNDLE`.
  */
-function boxBundle(): Promise<{ version: string; data: Buffer }> {
-	bundled ??= (async () => {
-		const bundle = localServerBundle();
-		if (!bundle) throw new EngineError("INVALID", "This copy of Piopio has no server bundle to send your build machine (a release has one).");
-		const hash = createHash("sha256").update(readFileSync(join(bundle.dir, "server.js"))).digest("hex").slice(0, 12);
-		const data = await new Promise<Buffer>((resolve, reject) => {
-			const tar = spawn("tar", ["-czf", "-", "-C", bundle.dir, ...bundleFiles(bundle.dir)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, COPYFILE_DISABLE: "1" } });
+function serverArchive(dir: string): Promise<{ version: string; data: Buffer }> {
+	// Per folder and its server's last change (a bundle doesn't change under a running app; a test's does).
+	const key = `${dir}:${statSync(join(dir, "server.js")).mtimeMs}`;
+	let made = archives.get(key);
+	if (!made) {
+		made = new Promise<Buffer>((resolve, reject) => {
+			const tar = spawn("tar", ["-czf", "-", "-C", dir, ...bundleFiles(dir)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, COPYFILE_DISABLE: "1" } });
 			const chunks: Buffer[] = [];
 			tar.stdout.on("data", (c: Buffer) => chunks.push(c));
 			tar.on("error", reject);
 			tar.on("close", (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`tar failed (${code})`))));
-		});
-		return { version: `${ENGINE_VERSION}-${hash}`, data };
-	})().catch((error: unknown) => {
-		bundled = undefined;
-		throw error;
-	});
-	return bundled;
+		}).then((data) => ({ version: bundleVersion(dir), data }));
+		made.catch(() => archives.delete(key));
+		archives.set(key, made);
+	}
+	return made;
+}
+
+const unreachable = (error: unknown): never => {
+	throw new EngineError("ENGINE_UNAVAILABLE", `Your server didn't answer (${(error as Error).message}).`);
+};
+
+/** A server's error answer, as it wrote it. */
+async function errorOf(res: import("node:http").IncomingMessage): Promise<string> {
+	let raw = "";
+	for await (const chunk of res) raw += chunk;
+	try {
+		return (JSON.parse(raw) as { error?: string }).error ?? `${res.statusCode}`;
+	} catch {
+		return raw.slice(0, 300) || `${res.statusCode}`;
+	}
 }

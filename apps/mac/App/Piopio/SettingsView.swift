@@ -390,12 +390,10 @@ private struct CloudCard: View {
                             Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                                 .help("Upload this version of Piopio's Worker and your current OpenRouter key. Agents up there stay as they are.")
                         } else if cloud?.kind == .server {
-                            // A server: Update gives it this Mac's current model key; one installed over SSH also gets
-                            // this Piopio's server again (a rented one's engine follows its image).
+                            // A server, however it was set up: this Piopio's server when it runs another version (33 §18),
+                            // and this Mac's current model key.
                             Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
-                                .help(cloud?.machine?.provider == .ssh
-                                    ? "Install this version of Piopio's server on \(cloud?.machine?.name ?? "it") and give it this Mac's current OpenRouter key. Agents there stay as they are."
-                                    : "Give your server this Mac's current OpenRouter key. Agents there stay as they are.")
+                                .help("Send your server this version of Piopio's server (it restarts on it) and this Mac's current OpenRouter key. Agents there stay as they are.")
                         } else {
                             Button("Set Up Again…") { connecting = true }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                                 .help("Connect with a Cloudflare token, so Piopio can update it and its model key. On the same account, agents up there stay.")
@@ -453,6 +451,8 @@ private struct CloudCard: View {
                         ServerGitHubRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
                         RowDivider(inset: 14)
                         ServerPrivateRow(engine: engine, address: cloud.private?.address).padding(.horizontal, 14).padding(.vertical, 10)
+                        RowDivider(inset: 14)
+                        ServerBackupRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
                     }
                 }
             }
@@ -515,9 +515,7 @@ private struct CloudCard: View {
         let when = "Updated at \(date.formatted(date: .omitted, time: .shortened))"
         let version = cloud?.version.map { "version \($0) of " } ?? "this version of "
         if cloud?.kind == .server {
-            return cloud?.machine?.provider == .ssh
-                ? "\(when): \(version)Piopio's server and this Mac's current OpenRouter key are on \(cloud?.machine?.name ?? "it")."
-                : "\(when): your server has this Mac's current OpenRouter key."
+            return "\(when): your server runs \(version)Piopio's server and has this Mac's current OpenRouter key."
         }
         return "\(when): \(version)Piopio's Worker and your current OpenRouter key are in your Cloudflare account."
     }
@@ -605,6 +603,73 @@ private struct CloudAppsRow: View {
 
 /// Private only (docs/spec/33 §5): your server on your tailnet (Tailscale), with nothing open to the internet. Piopio
 /// checks this Mac reaches it there before it closes the public door, so it can't lock you out.
+/// Back up your server to this Mac, and restore it (docs/spec/33 §18): encrypted here with a password the owner picks,
+/// which never reaches the server. The server pauses for each, then starts again; a restore keeps it paired.
+private struct ServerBackupRow: View {
+    let engine: EngineController
+    @State private var busy: String?
+    @State private var done: String?
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "externaldrive").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Backup").font(.system(size: 13))
+                    Text("Its agents, conversations and memory, in a file on this Mac locked with a password. It pauses while copied.")
+                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                if let busy {
+                    ProgressView().controlSize(.small)
+                    Text(busy).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
+                Button("Back Up…") { backup() }.buttonStyle(PillStyle(compact: true)).disabled(busy != nil)
+                Button("Restore…") { restore() }.buttonStyle(PillStyle(compact: true)).disabled(busy != nil)
+            }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+            else if let done { Label(done, systemImage: "checkmark").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func backup() {
+        let panel = NSSavePanel()
+        let stamp = Date().formatted(.iso8601.year().month().day())
+        panel.nameFieldStringValue = "Piopio Server \(stamp).piopioserver"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let target = panel.url else { return }
+        guard let password = askBackupPassword("Back up your server?", "Choose a password for it: you'll need it to restore, and nobody can open the backup or recover the password without it. Your server pauses while its data is copied, then starts again.", twice: true) else { return }
+        run("Backing up…") {
+            let made = try await engine.backupServer(to: target, password: password)
+            return "Saved \(ByteCountFormatter.string(fromByteCount: Int64(made.bytes), countStyle: .file)) to \(target.lastPathComponent)."
+        }
+    }
+
+    private func restore() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "Choose a backup of your server"
+        guard panel.runModal() == .OK, let archive = panel.url else { return }
+        guard let password = askBackupPassword("Restore your server from this backup?", "Type the password you chose for it. What your server has now is replaced, and kept aside on the server in case you need it. It stays paired with this Mac.", twice: false) else { return }
+        run("Restoring…") {
+            try await engine.restoreServer(from: archive, password: password)
+            return "Restored from \(archive.lastPathComponent)."
+        }
+    }
+
+    private func run(_ doing: String, _ work: @escaping () async throws -> String) {
+        busy = doing
+        error = nil
+        done = nil
+        Task {
+            defer { busy = nil }
+            do { done = try await work() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
+}
+
 private struct ServerPrivateRow: View {
     let engine: EngineController
     let address: String?

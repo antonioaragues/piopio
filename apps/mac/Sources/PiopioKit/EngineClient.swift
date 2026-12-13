@@ -94,9 +94,10 @@ public actor EngineClient {
     public static let slowCallTimeout: Duration = .milliseconds(1_800_000)
     public static let slowMethods: Set<String> = [
         "agents.deploy", "agents.export", "agents.retire", "agents.runNow", "apps.refresh", "automations.run",
-        "cloud.connect", "cloud.pair", "cloud.remove", "cloud.rent", "cloud.setup", "cloud.sshCheck", "cloud.sshInstall", "cloud.update", "endpoints.check", "endpoints.detect", "git.commit", "git.sync",
+        "cloud.backup", "cloud.connect", "cloud.pair", "cloud.remove", "cloud.rent", "cloud.restore", "cloud.setup", "cloud.sshCheck", "cloud.sshInstall", "cloud.update", "endpoints.check", "endpoints.detect", "git.commit", "git.sync",
         "github.clone", "github.issues", "github.repos", "mcp.probe", "memory.export", "models.ping", "onboarding.scan", "outside.local", "packages.install", "packages.preview",
         "packages.update", "providers.models", "providers.verifyKey", "sessions.export", "sessions.fromIssue", "stats.export",
+        "cloud.private", "server.private", "sessions.adopt", "sessions.adoptBuild", "sessions.moveToCloud", "sessions.moveToMac", "sessions.pack",
     ]
 
     /// A call, and its answer. An engine that doesn't answer in time (stuck, not gone: a closed connection fails every

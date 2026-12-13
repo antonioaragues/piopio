@@ -88,3 +88,14 @@ export class ServerState {
 }
 
 const normalize = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** The pairing code, and what to check it against: shown at a server's first start and by `piopio-server pair`. */
+export function showPairingCode(state: ServerState, fingerprint?: string): void {
+	const { code, until } = state.newCode();
+	const say = (line: string) => void process.stdout.write(`${line}\n`);
+	say("");
+	say(`  Pairing code: ${code}   (works once, until ${new Date(until).toLocaleTimeString()})`);
+	if (fingerprint) say(`  Certificate:  ${fingerprint}`);
+	say("  On your Mac: Settings › This Mac & cloud › Cloud › Your own server, with this server's address and the code.");
+	say("");
+}

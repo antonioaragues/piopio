@@ -335,7 +335,7 @@ test("the system's ssh gets the whole script as one argument, quotes and all", a
 	expect(r).toMatchObject({ code: 0, stdout: "it's a b\nfrom stdin" });
 });
 
-test("Over SSH on Linux: checks the machine, asks before Docker, runs the image, Update and Remove", async () => {
+test("Over SSH on Linux: checks the machine, asks before Docker, runs the image, and Remove", async () => {
 	machine.env = { FAKE_OS: "Linux", FAKE_ARCH: "x86_64", FAKE_SUDO: "no" };
 	// No Docker and no sudo: nothing Piopio can do there.
 	expect(await client.call("cloud.sshCheck", { address: "me@box" })).toMatchObject({ name: "me@127.0.0.1", system: "linux", ready: false, problem: expect.stringMatching(/Docker isn't installed .* passwordless sudo/) });
@@ -351,12 +351,7 @@ test("Over SSH on Linux: checks the machine, asks before Docker, runs the image,
 	expect(log()).toMatch(new RegExp(`docker run -d --name piopio --restart unless-stopped -p ${port}:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=127.0.0.1 -e PIOPIO_PAIRING_CODE=\\S+ ghcr.io/antonioaragues/piopio-server:latest`));
 	expect(await store.get("provider.openrouter.apiKey")).toBe("sk-or-test-not-a-real-key");
 
-	// Update: the image again, same volume, no code this time; then the key again.
-	writeFileSync(machine.log, "");
-	await client.call("cloud.update");
-	expect(log()).toMatch(/docker pull -q ghcr.io\/antonioaragues\/piopio-server:latest/);
-	expect(log()).toMatch(/docker run .* -v piopio:\/data -e PIOPIO_PUBLIC_HOST=127.0.0.1 ghcr/);
-	expect(log()).not.toMatch(/PAIRING_CODE/);
+	// Update is the same for every server, however it was set up (server-upkeep.test.ts).
 
 	await client.call("cloud.remove");
 	expect(log()).toMatch(/docker rm -f piopio\ndocker volume rm piopio/);
@@ -370,7 +365,7 @@ test("Over SSH on Linux: checks the machine, asks before Docker, runs the image,
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 }, 60_000);
 
-test("Over SSH on a Mac: this Piopio's bundle and Node as a launch agent, Update and Remove", async () => {
+test("Over SSH on a Mac: this Piopio's bundle and Node as a launch agent, and Remove", async () => {
 	machine.env = { FAKE_OS: "Darwin", FAKE_ARCH: process.arch === "arm64" ? "arm64" : "x86_64", FAKE_SUDO: "no" };
 	const check = await client.call<{ ready: boolean; system: string; notes: string[] }>("cloud.sshCheck", { address: "me@mini" });
 	expect(check).toMatchObject({ ready: true, system: "mac", needsDocker: false });
@@ -392,13 +387,6 @@ test("Over SSH on a Mac: this Piopio's bundle and Node as a launch agent, Update
 	expect(plist.EnvironmentVariables).toMatchObject({ PIOPIO_HOME: data, PIOPIO_PORT: String(port), PIOPIO_PUBLIC_HOST: "127.0.0.1" });
 	expect(plist.KeepAlive).toBe(true);
 	expect(readFileSync(machine.log, "utf8")).toMatch(new RegExp(`launchctl bootstrap gui/1000 ${plistFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-
-	// Update: the bundle again, the data kept, no pairing code left in the launch agent.
-	writeFileSync(join(data, "kept"), "yes");
-	await client.call("cloud.update");
-	expect(readFileSync(join(data, "kept"), "utf8")).toBe("yes");
-	expect(readFileSync(plistFile, "utf8")).not.toMatch(/PAIRING_CODE/);
-	expect(readFileSync(machine.log, "utf8")).toMatch(/launchctl bootout gui\/1000\/app.piopio.server/);
 
 	await client.call("cloud.remove");
 	expect([existsSync(base), existsSync(data), existsSync(plistFile)]).toEqual([false, false, false]);

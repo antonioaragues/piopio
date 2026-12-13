@@ -982,14 +982,14 @@ final class EngineController {
         let state = GitHubSignIn()
         serverGitHubLogin = state
         do {
-            state.loginId = try await client.call("cloud.githubSignIn", Empty(), as: GitHubSignInResult.self).loginId
+            state.loginId = try await client.call("cloud.githubSignIn", Empty(), as: CloudGithubSignInResult.self).loginId
         } catch {
             state.apply(.failed((error as? EngineError)?.message ?? error.localizedDescription))
         }
     }
 
     func cancelServerGitHubSignIn() async {
-        if let id = serverGitHubLogin?.loginId, serverGitHubLogin?.finished == false { _ = try? await client?.call("cloud.githubCancelSignIn", LoginIdParams(loginId: id), as: Empty.self) }
+        if let id = serverGitHubLogin?.loginId, serverGitHubLogin?.finished == false { _ = try? await client?.call("cloud.githubCancelSignIn", CloudGithubCancelSignInParams(loginId: id), as: Empty.self) }
         serverGitHubLogin = nil
     }
 
@@ -1012,10 +1012,22 @@ final class EngineController {
         return result.accounts
     }
 
-    /// The Worker again from this Piopio, with the current OpenRouter key.
+    /// The Worker again from this Piopio, with the current OpenRouter key; your own server gets this Piopio's server.
     func updateCloud() async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         cloud = try await client.call("cloud.update", Empty(), as: CloudStatus.self)
+    }
+
+    /// Your own server's data to `target`, encrypted on this Mac with `password` (docs/spec/33 §18).
+    func backupServer(to target: URL, password: String) async throws -> CloudBackupResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("cloud.backup", CloudBackupParams(path: target.path, password: password), as: CloudBackupResult.self)
+    }
+
+    /// Your own server's data from such a backup; it stays paired, and what it had is kept aside there.
+    func restoreServer(from archive: URL, password: String) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        cloud = try await client.call("cloud.restore", CloudRestoreParams(path: archive.path, password: password), as: CloudStatus.self)
     }
 
     func disconnectCloud() async throws {
