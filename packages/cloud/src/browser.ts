@@ -4,7 +4,7 @@
  * that entry brings `@cloudflare/codemode`, and the socket is plain DevTools. Tests drive a local Chrome instead
  * (`PIOPIO_TEST_CDP_URL`).
  */
-import { awayBrowserSection, CdpBrowser, cdpOverSocket, plainlyPrivate, type CdpLike } from "@piopio/runtime";
+import { awayBrowserSection, CdpBrowser, cdpOverSocket, plainlyPrivate, type CdpLike, type CookieJar, type SavedCookie } from "@piopio/runtime";
 import type { Env } from "./env.js";
 
 /** How long Browser Run keeps a session that nothing uses (its idle limit; the most it allows is ten minutes). */
@@ -36,11 +36,26 @@ async function openLocal(base: string, onClose: () => void): Promise<CdpLike> {
 	return cdpOverSocket(ws as never, onClose);
 }
 
-/** The browser for one agent's object, or nothing when the Worker has no Browser Run binding (deployed before K6). */
-export function cloudBrowser(env: Env): CdpBrowser | undefined {
+/**
+ * The browser for one agent's object, or nothing when the Worker has no Browser Run binding (deployed before K6). Its
+ * cookies are kept in the object's storage (33 §20), so a sign-in outlives Browser Run's session; retiring the agent
+ * deletes them with everything else.
+ */
+export function cloudBrowser(env: Env, storage?: DurableObjectStorage): CdpBrowser | undefined {
 	if (!env.BROWSER && !env.PIOPIO_TEST_CDP_URL) return undefined;
-	const browser: CdpBrowser = new CdpBrowser(() => (env.PIOPIO_TEST_CDP_URL ? openLocal(env.PIOPIO_TEST_CDP_URL, () => browser.lost()) : openBrowserRun(env.BROWSER!, () => browser.lost())), "Your cloud's");
+	const browser: CdpBrowser = new CdpBrowser(() => (env.PIOPIO_TEST_CDP_URL ? openLocal(env.PIOPIO_TEST_CDP_URL, () => browser.lost()) : openBrowserRun(env.BROWSER!, () => browser.lost())), "Your cloud's", storage ? storageCookieJar(storage) : undefined);
 	return browser;
+}
+
+const COOKIES = "browser:cookies:";
+
+/** A profile's cookies under one key of a Durable Object's storage. */
+function storageCookieJar(storage: DurableObjectStorage): CookieJar {
+	return {
+		load: (profile) => storage.get<SavedCookie[]>(`${COOKIES}${profile}`),
+		save: (profile, cookies) => storage.put(`${COOKIES}${profile}`, cookies),
+		forget: async (profile) => void (await storage.delete(`${COOKIES}${profile}`)),
+	};
 }
 
 /** Before the browser opens an address: http(s), and nothing local or private (the Worker can't resolve names). */

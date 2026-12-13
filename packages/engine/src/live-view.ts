@@ -16,6 +16,8 @@ export type LiveClient = { notify(method: string, params: unknown): void; onClos
 export type LiveBrowser = {
 	live(p: { ref: ContainerRef; profile?: string }, onFrame: (frame: LiveFrame) => void, o: { checkUrl?: (url: string) => Promise<string | undefined>; onEnd?: () => void }): Promise<LiveSession>;
 	liveView(id: string): LiveSession | undefined;
+	/** An agent left: its profile's tabs and saved cookies go. */
+	forgetProfile?(profile: string): Promise<void>;
 };
 
 type Relayed = { socket: AgentSocket; remoteId: string; stop: () => void };

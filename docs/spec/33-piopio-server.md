@@ -530,8 +530,31 @@ signed in, in the same tab; Stop ends the frames and its input. `packages/cloud/
 through the Worker (Miniflare driving a real Chrome in place of Browser Run): a private address refused, a site opened,
 its button pressed with the keyboard, the agent reads what that did.
 
-**Not yet:** sign-ins that outlive the browser session (a server's agent profiles are browser contexts, kept until the
-server restarts; Browser Run's session closes after ten minutes unused): saving a profile's cookies is next. Live View
+**Not yet:** Live View
 for chats and Build sessions on the server works in the engine but has no button in the app yet. The phone (K3).
 Browser Run's screencast on the account isn't verified.
+
+## 20. Sign-ins that last (2026-12-13)
+
+A sign-in made in Live View (or by the agent) outlives the browser it was made in: a server's restart, which starts a
+new Chromium whose agent profiles are fresh browser contexts, and Browser Run's session, which closes after ten minutes
+unused.
+
+**How:** `CdpBrowser` takes a cookie jar. Each profile's cookies are put back (`Storage.setCookies`) when its context
+first opens in a browser session, before its first page, and saved (`Storage.getCookies`) after each browser tool call
+and each thing the owner does in Live View, at most once a second, and when a Live View stops. Session cookies are kept
+too (many sites sign in with them); expired ones are dropped.
+- **A server** keeps them in `browser/cookies/<profile>.json` in its data folder, mode 600: in its encrypted backups,
+  never in the Mac's. When an agent goes back to the Mac, its profile's tabs close and its file is deleted.
+- **The Worker** keeps them in the agent's object's storage (`browser:cookies:default`); retiring the agent deletes them
+  with everything else.
+- The agents' prompt says so (`awayBrowserSection`).
+
+**Shows it works:** `live-view.test.ts` goes on after the sign-in: the cookie is in the agent's file, mode 600; Chromium
+stops and starts again; the agent reads the page signed in; it moves back to the Mac and the file is gone. The Worker's
+`browser.test.ts` signs an agent in through Live View, ends its browser session, clears the test Chrome's cookies (a
+new Browser Run session has none), and the agent opens the site signed in. Both fail with the jar left out.
+
+**Not kept:** a site's local storage and other storage than cookies (a site that signs in that way asks again), and
+cookies of the Mac's own browser (each place signs in on its own).
 

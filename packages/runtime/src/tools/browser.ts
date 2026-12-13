@@ -271,7 +271,8 @@ use the browser when a page needs its scripts or a sign-in.
  */
 export function awayBrowserSection(place: "cloud" | "server"): string {
 	const where = place === "cloud" ? "in the owner's cloud (Cloudflare Browser Run)" : "on the owner's server";
-	const lasts = place === "cloud" ? "A sign-in lasts while its browser session does: it closes after ten minutes unused." : "A sign-in lasts until the server restarts.";
+	// Its cookies are kept between browser sessions (33 §20); a site that keeps its sign-in elsewhere may ask again.
+	const lasts = "Its sign-ins are kept between browser sessions, though a site may ask again.";
 	return `# Browser
 You have a real browser ${where}, so it works while their Mac is off. It starts with none of the owner's sign-ins: they
 sign it in themselves from their Mac, with Watch on your page (Live View). ${lasts} Read public pages with web_fetch when

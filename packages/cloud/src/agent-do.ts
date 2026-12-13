@@ -131,7 +131,7 @@ export class AgentDO extends DurableObject<Env> {
 
 	private piRegistry?: ReturnType<typeof createRegistry>;
 	/** Its browser (K6): Browser Run, or none on a Worker deployed without the binding. */
-	private readonly browser = cloudBrowser(this.env);
+	private readonly browser = cloudBrowser(this.env, this.ctx.storage);
 
 	/** The agent's browser tools over Browser Run, one call at a time on its tabs, with the sites its setup allows. */
 	private browserExtension(): Extension {
@@ -334,6 +334,11 @@ export class AgentDO extends DurableObject<Env> {
 		}
 		if (this.env.PIOPIO_TEST_HOOKS) {
 			if (url.pathname.startsWith("/__test/agent")) return this.agentTestRoute(url, request);
+			// Its browser session ends, as Browser Run ends one left unused.
+			if (url.pathname === "/__test/browser/lost" && request.method === "POST") {
+				this.browser?.close();
+				return Response.json({});
+			}
 			// The Worker's owner token as if it had been changed while sockets slept (a secret change starts a new instance).
 			if (url.pathname === "/__test/owner" && request.method === "POST") {
 				this.ownerTagNow = await tokenTag(String(((await request.json()) as { token?: unknown }).token ?? ""));

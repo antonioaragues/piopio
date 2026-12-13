@@ -14,7 +14,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ReverseParams, ReverseResult } from "@piopio/protocol";
-import { CdpBrowser, cdpOverSocket, type CdpLike } from "@piopio/runtime";
+import { CdpBrowser, cdpOverSocket, type CdpLike, type CookieJar, type SavedCookie } from "@piopio/runtime";
+import { readJsonFile, writeFileAtomic } from "../atomic.js";
 
 type Params = ReverseParams<"app.tool">;
 type Result = ReverseResult<"app.tool">;
@@ -47,7 +48,8 @@ export class ServerBrowser {
 		private readonly chromium: string,
 		private readonly options: { noSandbox?: boolean; log?: (line: string) => void } = {},
 	) {
-		this.browser = new CdpBrowser(() => this.launch(), "This server's");
+		// Sign-ins outlive Chromium (33 §20): each profile's cookies in the data folder (in its encrypted backups too).
+		this.browser = new CdpBrowser(() => this.launch(), "This server's", fileCookieJar(join(home, "browser", "cookies")));
 	}
 
 	tool(p: Params): Promise<Result> {
@@ -61,6 +63,11 @@ export class ServerBrowser {
 
 	liveView(id: string): ReturnType<CdpBrowser["liveView"]> {
 		return this.browser.liveView(id);
+	}
+
+	/** An agent left this server: its tabs close and its saved cookies are deleted. */
+	forgetProfile(profile: string): Promise<void> {
+		return this.browser.forgetProfile(profile);
 	}
 
 	private async launch(): Promise<CdpLike> {
@@ -88,3 +95,17 @@ export class ServerBrowser {
 		this.process?.kill("SIGTERM");
 	}
 }
+
+/** A profile's cookies as a file (mode 600) per profile in `dir`, written whole each time. */
+export function fileCookieJar(dir: string): CookieJar {
+	const file = (profile: string) => join(dir, `${profile.replace(/[^\w.-]/g, "_")}.json`);
+	return {
+		load: async (profile) => readJsonFile<SavedCookie[] | undefined>(file(profile), () => undefined),
+		save: async (profile, cookies) => {
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+			writeFileAtomic(file(profile), JSON.stringify(cookies), { mode: 0o600 });
+		},
+		forget: async (profile) => rmSync(file(profile), { force: true }),
+	};
+}
+

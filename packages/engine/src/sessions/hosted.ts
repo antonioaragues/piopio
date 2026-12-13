@@ -17,6 +17,8 @@ export interface HostedHost {
 	readonly agents: Agents;
 	/** Deletes the agent here: its conversations, folder, memory and automations. */
 	remove(ref: ContainerRef): Promise<void>;
+	/** After it left: what else of it the host keeps goes too (its browser profile's sign-ins). */
+	retired?(id: string): Promise<void> | void;
 }
 
 const ownAgent = (ref: ContainerRef): string => {
@@ -104,6 +106,7 @@ export class HostedAgents {
 		// Its automations and memory go with it (deleting a conversation doesn't touch automations).
 		agents.clearPacked(id, await agents.packAgent(id));
 		await this.host.remove(entry.ref);
+		await this.host.retired?.(id);
 		return {};
 	}
 

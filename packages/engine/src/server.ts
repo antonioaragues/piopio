@@ -211,7 +211,12 @@ export class Engine {
 			...(options.trashDir ? { trashDir: options.trashDir } : {}),
 		}, { allowPrivate: options.allowPrivateFetch ?? false });
 		this.sessions.connectors = this.connectors;
-		this.hosted = new HostedAgents({ agents: this.sessions.agents, remove: (ref) => this.sessions.delete(ref) });
+		this.hosted = new HostedAgents({
+			agents: this.sessions.agents,
+			remove: (ref) => this.sessions.delete(ref),
+			// Its browser profile's sign-ins don't stay behind (33 §20).
+			retired: (id) => this.liveBrowser?.forgetProfile?.(`agent:${id}`),
+		});
 		this.sessions.onChange((change) => {
 			for (const conn of this.authed) conn.notify("catalog.changed", change);
 		});

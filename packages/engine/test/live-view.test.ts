@@ -5,7 +5,7 @@
  * Chromium (Chrome where this runs); the Mac relays the frames to the app's connection. Skipped without Chromium.
  */
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -21,6 +21,7 @@ import { TestClient } from "./client.js";
 const chromium = findChromium();
 let site: Server;
 let base: string;
+let serverHome: string;
 let server: Engine;
 let browser: ServerBrowser;
 let door: FrontDoor;
@@ -58,7 +59,7 @@ beforeAll(async () => {
 	await new Promise<void>((r) => site.listen(0, "127.0.0.1", () => r()));
 	base = `http://127.0.0.1:${(site.address() as { port: number }).port}/`;
 
-	const serverHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-live-server-")));
+	serverHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-live-server-")));
 	const state = new ServerState(serverHome);
 	server = engineFor(serverHome, { secrets: new FileSecretStore(serverHome), ownerToken: () => state.ownerToken() });
 	await server.listen();
@@ -145,4 +146,29 @@ test.skipIf(!chromium)("the owner watches an agent's browser on the server, sign
 	await new Promise((r) => setTimeout(r, 500));
 	expect(frames(liveId).length).toBe(count);
 	await expect(open({ kind: "key", key: "Enter" })).rejects.toThrow(/ended/);
+
+	// The sign-in outlives Chromium (33 §20): its cookies were kept, private, in the server's data folder...
+	const jar = join(serverHome, "browser", "cookies", `agent_${ref.id}.json`);
+	await until(() => existsSync(jar), Boolean);
+	expect(statSync(jar).mode & 0o777).toBe(0o600);
+	expect(readFileSync(jar, "utf8")).toMatch(/"name":"session","value":"ana"/);
+	// ...so after Chromium starts again (a server restart), the agent's profile is still signed in.
+	browser.stop();
+	await new Promise((r) => setTimeout(r, 500));
+	const again = await client.call<{ liveId: string }>("browser.liveStart", { ref });
+	await client.call("browser.liveInput", { liveId: again.liveId, event: { kind: "open", url: base } });
+	await until(() => frames(again.liveId), (f) => f.some((x) => x.url === base));
+	await client.call("browser.liveStop", { liveId: again.liveId });
+	const reads = async () => {
+		const items = (await client.call<{ items: { kind: string; tools?: { tool: string; status: string; output?: string }[] }[] }>("sessions.open", { ref })).items;
+		return items.flatMap((i) => i.tools ?? []).filter((t) => t.tool === "browser_read" && t.status === "done").map((t) => t.output ?? "");
+	};
+	const before = (await reads()).length;
+	await client.call("sessions.submit", { ref, input: { text: "call: browser_read | {}" }, whenBusy: "followUp" });
+	const after = await until(reads, (r) => r.length > before);
+	expect(after.at(-1)).toMatch(/Hello, ana/);
+
+	// It goes back to the Mac: its sign-ins don't stay behind on the server.
+	await client.call("agents.move", { ref, to: "local" });
+	expect(existsSync(jar)).toBe(false);
 }, 90_000);

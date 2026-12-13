@@ -193,6 +193,22 @@ export type LiveInput =
 	| { kind: "back" }
 	| { kind: "reload" };
 
+/**
+ * Where a profile's cookies are kept between browser sessions (33 §20), so a sign-in outlives the browser it was made
+ * in (a server's restart, Browser Run's session closing). `profile` is "default" for yours, else the profile's name.
+ */
+export interface CookieJar {
+	load(profile: string): Promise<SavedCookie[] | undefined>;
+	save(profile: string, cookies: SavedCookie[]): Promise<void>;
+	forget(profile: string): Promise<void>;
+}
+
+/** A cookie as `Storage.setCookies` takes it back. */
+export type SavedCookie = { name: string; value: string; domain: string; path: string; secure?: boolean; httpOnly?: boolean; sameSite?: string; expires?: number };
+
+/** At most this often a profile's cookies are saved while it's used. */
+const SAVE_EVERY_MS = 1_000;
+
 /** A Live View under way: what the owner does goes to `input`; `stop` ends the stream (the tab stays). */
 export type LiveSession = { id: string; input(event: LiveInput): Promise<string | undefined>; stop(): Promise<void> };
 
@@ -203,12 +219,70 @@ export class CdpBrowser {
 	private readonly contexts = new Map<string, string>();
 	private nextTab = 1;
 
+	/** Profiles whose saved cookies are back in this browser session. */
+	private readonly restored = new Set<string>();
+	private readonly saving = new Map<string, ReturnType<typeof setTimeout>>();
+
 	constructor(
 		/** Opens the DevTools connection: a Chromium the server started, or Browser Run's (the Worker). */
 		private readonly connect: () => Promise<CdpLike>,
 		/** Whose browser this is, in what it answers ("This server's", "Your cloud's"). */
 		private readonly whose = "This",
+		/** Where profiles' cookies are kept between sessions; none: a sign-in lasts as long as the browser does. */
+		private readonly jar?: CookieJar,
 	) {}
+
+	/** The name a profile's cookies are kept under. */
+	private static jarName(profile: string | undefined): string {
+		return profile || "default";
+	}
+
+	/** Puts a profile's saved cookies back, once per browser session, before its first page opens. */
+	private async restore(cdp: CdpLike, profile: string | undefined, browserContextId?: string): Promise<void> {
+		const name = CdpBrowser.jarName(profile);
+		if (!this.jar || this.restored.has(name)) return;
+		this.restored.add(name);
+		const now = Date.now() / 1000;
+		const cookies = ((await this.jar.load(name).catch(() => undefined)) ?? []).filter((c) => !c.expires || c.expires > now);
+		if (cookies.length) await cdp.send("Storage.setCookies", { cookies, ...(browserContextId ? { browserContextId } : {}) }).catch(() => undefined);
+	}
+
+	/** Saves a profile's cookies soon (at most once a second while it's used). */
+	private saveSoon(profile: string | undefined): void {
+		const name = CdpBrowser.jarName(profile);
+		if (!this.jar || !this.restored.has(name) || this.saving.has(name)) return;
+		const timer = setTimeout(() => {
+			this.saving.delete(name);
+			void this.saveNow(profile);
+		}, SAVE_EVERY_MS);
+		(timer as { unref?: () => void }).unref?.();
+		this.saving.set(name, timer);
+	}
+
+	private async saveNow(profile: string | undefined): Promise<void> {
+		const name = CdpBrowser.jarName(profile);
+		if (!this.jar || !this.cdp) return;
+		const cdp = await this.cdp.catch(() => undefined);
+		if (!cdp) return;
+		const browserContextId = profile ? this.contexts.get(profile) : undefined;
+		if (profile && !browserContextId) return;
+		const got = await cdp.send<{ cookies: (SavedCookie & { session?: boolean; size?: number })[] }>("Storage.getCookies", browserContextId ? { browserContextId } : {}).catch(() => undefined);
+		if (!got) return;
+		const cookies = got.cookies.map(({ name: n, value, domain, path, secure, httpOnly, sameSite, expires, session }) => ({ name: n, value, domain, path, ...(secure ? { secure } : {}), ...(httpOnly ? { httpOnly } : {}), ...(sameSite ? { sameSite } : {}), ...(!session && expires && expires > 0 ? { expires } : {}) }));
+		await this.jar.save(name, cookies).catch(() => undefined);
+	}
+
+	/** An agent left (it went back to the Mac): its profile's tabs close and its saved cookies are deleted. */
+	async forgetProfile(profile: string): Promise<void> {
+		clearTimeout(this.saving.get(profile));
+		this.saving.delete(profile);
+		const contextId = this.contexts.get(profile);
+		this.contexts.delete(profile);
+		this.restored.delete(profile);
+		for (const key of [...this.tabs.keys()]) if (key.endsWith(`|${profile}`)) this.tabs.delete(key);
+		if (contextId && this.cdp) await (await this.cdp.catch(() => undefined))?.send("Target.disposeBrowserContext", { browserContextId: contextId }).catch(() => undefined);
+		await this.jar?.forget(profile);
+	}
 
 	/** An `app.tool` call: the browser's tools here; anything else isn't served by this machine. */
 	async tool(p: Params): Promise<Result> {
@@ -217,6 +291,9 @@ export class CdpBrowser {
 			return await this.run(p);
 		} catch (error) {
 			return { ok: false, output: `The browser couldn't do it: ${(error as Error).message}` };
+		} finally {
+			// What it did may have signed it in (or out): kept for the next session.
+			this.saveSoon(p.preview ? `preview:${p.preview.profile}` : p.profile);
 		}
 	}
 
@@ -237,6 +314,7 @@ export class CdpBrowser {
 	/** The browser went away (its process ended, its session closed): the next call starts again, with no tabs. */
 	lost(): void {
 		for (const view of [...(this.views?.values() ?? [])]) void view.stop();
+		this.restored?.clear();
 		this.cdp = undefined;
 		this.tabs.clear();
 		this.contexts.clear();
@@ -276,6 +354,7 @@ export class CdpBrowser {
 			browserContextId = this.contexts.get(profile) ?? (await cdp.send<{ browserContextId: string }>("Target.createBrowserContext")).browserContextId;
 			this.contexts.set(profile, browserContextId);
 		}
+		await this.restore(cdp, profile, browserContextId);
 		const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", ...(browserContextId ? { browserContextId } : {}) });
 		const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
 		await Promise.all(["Page.enable", "Runtime.enable", "Network.enable"].map((m) => cdp.send(m, {}, sessionId)));
@@ -507,49 +586,59 @@ export class CdpBrowser {
 		url = (await this.where(tab).catch(() => undefined))?.url;
 		await cdp.send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 1440, maxHeight: 1000, everyNthFrame: 1 }, tab.sessionId);
 		const id = `v${this.nextView++}`;
+		// The owner's actions, below: `act` is a function declaration (hoisted), so it reaches the browser through `self`.
+		const self = this;
 		const at = (x: number, y: number) => ({ x: Math.max(0, Math.min(1, x)) * size.width, y: Math.max(0, Math.min(1, y)) * size.height });
 		const view: LiveSession & { tab: string } = {
 			id,
 			tab: tab.id,
 			input: async (e) => {
 				if (ended) return "This Live View has ended.";
-				switch (e.kind) {
-					case "mouse": {
-						const type = e.type === "down" ? "mousePressed" : e.type === "up" ? "mouseReleased" : "mouseMoved";
-						await cdp.send("Input.dispatchMouseEvent", { type, ...at(e.x, e.y), ...(e.type === "move" ? {} : { button: e.button ?? "left", clickCount: e.clickCount ?? 1 }) }, tab.sessionId);
-						return undefined;
-					}
-					case "wheel":
-						await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at(e.x, e.y), deltaX: e.dx, deltaY: e.dy }, tab.sessionId);
-						return undefined;
-					case "key":
-						await this.press(tab, e.key);
-						return undefined;
-					case "text":
-						await cdp.send("Input.insertText", { text: e.text }, tab.sessionId);
-						return undefined;
-					case "open": {
-						const problem = await o.checkUrl?.(e.url);
-						if (problem) return problem;
-						await cdp.send("Page.navigate", { url: e.url }, tab.sessionId);
-						return undefined;
-					}
-					case "back":
-						await cdp.send("Runtime.evaluate", { expression: "history.back()" }, tab.sessionId);
-						return undefined;
-					case "reload":
-						await cdp.send("Page.reload", {}, tab.sessionId);
-						return undefined;
-				}
+				const problem = await act(e);
+				// What the owner did may have signed it in: kept for the next session.
+				if (e.kind !== "mouse" || e.type !== "move") this.saveSoon(p.profile);
+				return problem;
 			},
 			stop: async () => {
 				if (ended) return;
 				end();
 				await cdp.send("Page.stopScreencast", {}, tab.sessionId).catch(() => undefined);
+				await this.saveNow(p.profile);
 			},
 		};
 		this.views.set(id, view);
 		return view;
+
+		async function act(e: LiveInput): Promise<string | undefined> {
+			switch (e.kind) {
+				case "mouse": {
+					const type = e.type === "down" ? "mousePressed" : e.type === "up" ? "mouseReleased" : "mouseMoved";
+					await cdp.send("Input.dispatchMouseEvent", { type, ...at(e.x, e.y), ...(e.type === "move" ? {} : { button: e.button ?? "left", clickCount: e.clickCount ?? 1 }) }, tab.sessionId);
+					return undefined;
+				}
+				case "wheel":
+					await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at(e.x, e.y), deltaX: e.dx, deltaY: e.dy }, tab.sessionId);
+					return undefined;
+				case "key":
+					await self.press(tab, e.key);
+					return undefined;
+				case "text":
+					await cdp.send("Input.insertText", { text: e.text }, tab.sessionId);
+					return undefined;
+				case "open": {
+					const problem = await o.checkUrl?.(e.url);
+					if (problem) return problem;
+					await cdp.send("Page.navigate", { url: e.url }, tab.sessionId);
+					return undefined;
+				}
+				case "back":
+					await cdp.send("Runtime.evaluate", { expression: "history.back()" }, tab.sessionId);
+					return undefined;
+				case "reload":
+					await cdp.send("Page.reload", {}, tab.sessionId);
+					return undefined;
+			}
+		}
 	}
 
 	/** A Live View under way, by its id. */
