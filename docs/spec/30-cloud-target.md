@@ -551,3 +551,41 @@ site there isn't possible; a profile that keeps sign-ins across sessions; a brow
 **Not verified:** Browser Run on the account (whether the "Edit Cloudflare Workers" token may create the browser
 binding, so Update could be refused for it), its limits on the plan, and real sites.
 
+## 18. K7 spike (2026-12-13): Build in Cloudflare containers
+
+**What Cloudflare offers now** (Containers, rebuilt September 2026; read 2026-12-13):
+- A Durable Object with the **`durable_object` scheduling policy** starts its own container at runtime:
+  `ctx.container.start({ image: "cloudflare/debian-trixie", instance: "standard-2", entrypoint, env, enableInternet })`.
+  `cloudflare/debian-trixie` is a **managed image** (Debian Trixie slim, Node 24), already on Cloudflare's hosts, so
+  **nothing is built and no Docker is needed to deploy** with it. A custom image must be in Cloudflare's own registry.
+- **Commands without the Sandbox SDK:** `ctx.container.exec(["sh", "-c", …])` with cwd, env, stdin and output;
+  `getTcpPort(port).fetch(request)` reaches a server inside (WebSocket upgrades likely pass, not confirmed).
+- **The disk is fresh after a container sleeps.** `snapshotContainer()` saves its writable filesystem (not memory or
+  processes; 20 GB at most; kept 30 days from the last restore) and `start({ containerSnapshot })` brings it back.
+  `setInactivityTimeout()` keeps one awake for up to six hours.
+- **Sizes:** standard-2 is 1 vCPU, 6 GiB, 12 GB of disk; billed for memory and disk while awake, CPU when used.
+  **Workers Paid only.**
+
+**What blocks building it here:**
+- **Nothing can be tested on this Mac:** running a container locally (wrangler dev, Miniflare) needs Docker, and there
+  is none. Every other cloud phase was proven against the real Worker in Miniflare; K7 can't be.
+- **The Mac's one-token deploy can't set it up as it is:** wrangler creates the *containers application* in a step after
+  the Worker goes live, through an API the docs don't name, and whether the "Edit Cloudflare Workers" token may do it is
+  unknown. The Mac uploads the Worker with the script API alone.
+- **Workers Paid** becomes a requirement for Build in the cloud (agents and chats stay on the free plan).
+
+**The shape it would take (option A):** not 30 §8's `SessionDO` relaying pi-coding-agent, but **a Piopio Server inside
+a container**: a Durable Object per Build session starts the managed image with an entrypoint that fetches Piopio's
+server bundle (from the release) and runs it, forwards the Mac's socket to it, and snapshots its disk when the session
+goes idle (the worktree and the conversation survive a sleep). On the Mac it's PS3's relay as it is: Build moves by
+git, its calls go there, the pull request is opened from there. Almost no new Build code; new are the container object,
+its snapshot cycle, and the deploy step.
+
+**Option B: Build in the cloud stays a server's.** It works today (33 §16, PS3), tested end to end, for a few euros a
+month (Rent one) or on a machine you have, with a disk that persists. Cloudflare-only users keep agents, chats, apps,
+the web, the browser and the Mac Bridge in their account; Build in a container waits until it can be tested and
+deployed: Docker here (or wrangler run by the owner), Workers Paid on the account, and the containers application's
+API known.
+
+**Recommendation: B now, A when those are there.** A written blind would be the only part of Piopio's cloud never run.
+
