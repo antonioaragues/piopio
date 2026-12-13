@@ -165,20 +165,25 @@ private struct PermissionsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeader(title: "Permissions", summary: "What Piopio does without asking you. Risky commands always ask.")
-            CardTitle("Build commands")
-            ListCard {
-                ToggleRow(title: "Keep commands inside the project", subtitle: "They read and use the network (filtered in a project you haven't trusted), but writing outside the project asks", isOn: Binding(get: { engine.settings?.build?.sandbox ?? true }, set: { v in
-                    Task { await engine.updateSettings(SettingsPatch(build: .init(sandbox: v))) }
-                }))
-                .help("Commands run in macOS's sandbox: they can read and use the network, but only write in the project, temporary folders and package caches. To write elsewhere they ask you first. In a project you haven't trusted, the network is filtered too: package registries, GitHub and the sites you allow. Off, they run with full access.")
-                ToggleRow(title: "Auto review", subtitle: "In Auto-edit, the model runs clearly safe commands instead of asking you", last: true, isOn: Binding(get: { engine.settings?.build?.autoReview ?? false }, set: { v in
-                    Task { await engine.updateSettings(SettingsPatch(build: .init(autoReview: v))) }
-                }))
-                .help("Before asking you about a command, the session's own model looks at it and runs the clearly safe ones. It costs a request per command and can be wrong; risky commands still ask.")
+            // Build's commands and projects go when Build is hidden (Settings follows Areas, spec 45 SR6).
+            if build {
+                CardTitle("Build commands")
+                ListCard {
+                    ToggleRow(title: "Keep commands inside the project", subtitle: "They read and use the network (filtered in a project you haven't trusted), but writing outside the project asks", isOn: Binding(get: { engine.settings?.build?.sandbox ?? true }, set: { v in
+                        Task { await engine.updateSettings(SettingsPatch(build: .init(sandbox: v))) }
+                    }))
+                    .help("Commands run in macOS's sandbox: they can read and use the network, but only write in the project, temporary folders and package caches. To write elsewhere they ask you first. In a project you haven't trusted, the network is filtered too: package registries, GitHub and the sites you allow. Off, they run with full access.")
+                    ToggleRow(title: "Auto review", subtitle: "In Auto-edit, the model runs clearly safe commands instead of asking you", last: true, isOn: Binding(get: { engine.settings?.build?.autoReview ?? false }, set: { v in
+                        Task { await engine.updateSettings(SettingsPatch(build: .init(autoReview: v))) }
+                    }))
+                    .help("Before asking you about a command, the session's own model looks at it and runs the clearly safe ones. It costs a request per command and can be wrong; risky commands still ask.")
+                }
+                .padding(.bottom, 22)
             }
-            .padding(.bottom, 22)
             runsWithoutAsking
-            FinePrint("A project's trust, network, always-allowed rules and hooks are in its own settings: Project Settings… on the project in the sidebar.").padding(.top, 12)
+            if build {
+                FinePrint("A project's trust, network, always-allowed rules and hooks are in its own settings: Project Settings… on the project in the sidebar.").padding(.top, 12)
+            }
         }
         .task { if engine.settings == nil { await engine.loadSettings() } }
         .task(id: engine.status) { await load() }
@@ -196,6 +201,8 @@ private struct PermissionsPane: View {
         var open: (() -> Void)?
     }
 
+    private var build: Bool { Areas.shared.contains(.build) }
+
     private var sources: [Source] {
         var out: [Source] = []
         let edits = engine.projects.filter { $0.approvalMode == .autoEdit }.map(\.name)
@@ -204,9 +211,11 @@ private struct PermissionsPane: View {
         let build = [edits.isEmpty ? nil : "Edits files on its own in \(Self.names(edits))",
                      full.isEmpty ? nil : "runs anything in \(Self.names(full))",
                      review && !edits.isEmpty ? "safe commands after a review" : nil].compactMap { $0 }
-        out.append(Source(id: "build", name: "Build sessions", symbol: "terminal",
-                          line: build.isEmpty ? "Every edit and command asks" : build.joined(separator: "; "),
-                          count: Self.count(edits.count + full.count, "project"), muted: build.isEmpty))
+        if self.build {
+            out.append(Source(id: "build", name: "Build sessions", symbol: "terminal",
+                              line: build.isEmpty ? "Every edit and command asks" : build.joined(separator: "; "),
+                              count: Self.count(edits.count + full.count, "project"), muted: build.isEmpty))
+        }
 
         let apps = engine.connectors.filter { !$0.accounts.isEmpty }
         let runs = apps.flatMap { app in app.capabilities.filter { $0.permission == .runs }.map { (app, $0) } }
@@ -410,8 +419,10 @@ private struct CloudCard: View {
                         RowDivider(inset: 14)
                         CloudAppsRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
                         // Build sessions on the Worker's build machine (K7) push and open pull requests with its own sign-in.
-                        RowDivider(inset: 14)
-                        ServerGitHubRow(engine: engine, place: "your build machine", asksOnShow: false).padding(.horizontal, 14).padding(.vertical, 10)
+                        if Areas.shared.contains(.build) {
+                            RowDivider(inset: 14)
+                            ServerGitHubRow(engine: engine, place: "your build machine", asksOnShow: false).padding(.horizontal, 14).padding(.vertical, 10)
+                        }
                     }
                     if cloud.kind == .server {
                         RowDivider(inset: 14)

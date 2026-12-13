@@ -60,22 +60,26 @@ struct SkillsExtensionsPane: View {
                 RowDivider()
                 row("Subagents", symbol: "person.2", what: "Helpers a conversation hands work to",
                     items: subagents.map(\.name), empty: "None yet", count: subagents.count) { sub = .subagents }
-                RowDivider()
-                row("Hooks", symbol: "bolt", what: "A command that runs when something happens in Build",
-                    items: hooks.map { $0.sentence.isEmpty ? $0.name : $0.sentence }, empty: "None yet", count: hooks.count) { sub = .hooks }
+                if build {
+                    RowDivider()
+                    row("Hooks", symbol: "bolt", what: "A command that runs when something happens in Build",
+                        items: hooks.map { $0.sentence.isEmpty ? $0.name : $0.sentence }, empty: "None yet", count: hooks.count) { sub = .hooks }
+                }
                 RowDivider()
                 row("Packages", symbol: "shippingbox", what: "pi packages from npm, git or a folder",
                     items: packages.map(PackageText.name), empty: "None installed", count: packages.count, updates: updates) { sub = .packages }
             }
             HStack(spacing: 18) {
                 legend(.dsGreen, "Skills and subagents work everywhere")
-                legend(.dsAmber, "Hooks and extensions run code, in Build only")
+                legend(.dsAmber, build ? "Hooks and extensions run code, in Build only" : "Extensions run code, only in Build (off in General › Areas)")
             }
             .padding(.top, 12)
         }
     }
 
     private var updates: Int { packages.filter { $0.latest != nil }.count }
+    /// Hooks run only in Build: with Build hidden, their row goes (Settings follows Areas, spec 45 SR6).
+    private var build: Bool { Areas.shared.contains(.build) }
 
     private var summary: String {
         func n(_ count: Int, _ noun: String) -> String { "\(count) \(noun)\(count == 1 ? "" : "s")" }

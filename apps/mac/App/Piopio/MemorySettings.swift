@@ -93,8 +93,9 @@ struct MemoryPane: View {
     private func bank(_ name: String) -> MemoryBanksResult.Bank? { banks?.banks.first { $0.bank == name } }
 
     @ViewBuilder private var remembers: some View {
-        let agents = banks?.agents ?? []
-        let others = (banks?.banks ?? []).filter { $0.area == "other" }
+        let agentsOn = Areas.shared.contains(.agents)
+        let agents = agentsOn ? banks?.agents ?? [] : []
+        let others = agentsOn ? (banks?.banks ?? []).filter { $0.area == "other" } : []
         CardTitle("What Piopio remembers")
         ListCard {
             SettingsListRow(name: "About me", open: { page = .aboutMe }) {
@@ -161,7 +162,7 @@ struct MemoryPane: View {
             }))
         }
         // Each agent's switch is on the agent (spec 45 SR1): its row above says whether it learns.
-        FinePrint("Agents learn on their own; turn it off in an agent's Setup › Memory. What's learned shows in the conversation, with Undo.").padding(.top, 12)
+        FinePrint(Areas.shared.contains(.agents) ? "Agents learn on their own; turn it off in an agent's Setup › Memory. What's learned shows in the conversation, with Undo." : "What's learned shows in the conversation, with Undo.").padding(.top, 12)
     }
 
     // MARK: Your data

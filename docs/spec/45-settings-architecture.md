@@ -73,6 +73,10 @@ These hold for every feature from now on; a spec that adds a setting names its p
   button, since the roles pick from them.
 - **SR5 · Typed links.** Settings opens from a `SettingsLink` value (page, and optionally the thing inside it), never
   from a title string. The compiler catches a renamed page.
+- **SR6 · Settings follows Areas** (2026-12-13). A row or card that only acts in a hidden area hides with it, as the
+  sidebar does; turning the area on brings it back, unchanged. With Build off: Build sessions' model, Side
+  conversations in Build, Build commands and Build's line in Runs without asking, Hooks, and GitHub on the cloud's
+  build machine. With Agents off: New agents' model and each agent's row in Memory. Values are kept; nothing is reset.
 
 ## 4. The new map
 

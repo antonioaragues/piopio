@@ -150,10 +150,11 @@ struct ModelsPane: View {
                 Text("Any conversation can still switch").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             ListCard {
-                roleRow(.build, "Build sessions")
+                // Rows for a hidden area go with it (Settings follows Areas, spec 45 SR6).
+                if Areas.shared.contains(.build) { roleRow(.build, "Build sessions") }
                 roleRow(.chat, "Conversations")
                 roleRow(.quick, "Quick Chat")
-                roleRow(.agent, "New agents")
+                if Areas.shared.contains(.agents) { roleRow(.agent, "New agents") }
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Background work").font(.system(size: 13))

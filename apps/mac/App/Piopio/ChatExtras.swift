@@ -49,34 +49,37 @@ struct ChatPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Conversations", summary: "How conversations suggest replies, and how Build sessions split off side conversations.")
+            let build = Areas.shared.contains(.build)
+            SettingsHeader(title: "Conversations", summary: build ? "How conversations suggest replies, and how Build sessions split off side conversations." : "How conversations suggest replies.")
             CardTitle("Suggestions")
             ListCard {
                 ToggleRow(title: "Suggest replies", subtitle: "A few things you might say next, under each answer", last: true, isOn: Binding(get: { settings?.chat.followUps ?? true }, set: { v in
                     Task { await engine.updateSettings(SettingsPatch(chat: .init(followUps: v))) }
                 }))
             }
-            .padding(.bottom, 22)
+            .padding(.bottom, build ? 22 : 0)
             // Side conversations (docs/spec/24 §6): what happens when you bring up something unrelated. Build only (2026-12-12).
             // "Suggest replies" and "Offer work it notices" were both "follow-ups" until 2026-12-13: two different things, one word.
-            CardTitle("Side conversations in Build")
-            ListCard {
-                SettingRow(title: "When I bring up something unrelated", subtitle: "A new subject can get its own conversation, linked to this one") {
-                    Picker("", selection: Binding(get: { settings?.chat.sideOnUnrelated ?? .ask }, set: { v in
-                        Task { await engine.updateSettings(SettingsPatch(chat: .init(sideOnUnrelated: v))) }
-                    })) {
-                        Text("Ask").tag(SideOnUnrelated.ask)
-                        Text("Always start one").tag(SideOnUnrelated.start)
-                        Text("Do nothing").tag("off")
+            if build {
+                CardTitle("Side conversations in Build")
+                ListCard {
+                    SettingRow(title: "When I bring up something unrelated", subtitle: "A new subject can get its own conversation, linked to this one") {
+                        Picker("", selection: Binding(get: { settings?.chat.sideOnUnrelated ?? .ask }, set: { v in
+                            Task { await engine.updateSettings(SettingsPatch(chat: .init(sideOnUnrelated: v))) }
+                        })) {
+                            Text("Ask").tag(SideOnUnrelated.ask)
+                            Text("Always start one").tag(SideOnUnrelated.start)
+                            Text("Do nothing").tag("off")
+                        }
+                        .labelsHidden().fixedSize()
                     }
-                    .labelsHidden().fixedSize()
+                    ToggleRow(title: "Offer work it notices", subtitle: "Tasks for later, as cards that start their own conversation", isOn: Binding(get: { settings?.chat.sidePropose ?? true }, set: { v in
+                        Task { await engine.updateSettings(SettingsPatch(chat: .init(sidePropose: v))) }
+                    }))
+                    ToggleRow(title: "Let side conversations wake this one", subtitle: "Their reports start a turn here; off, they wait for your next message", last: true, isOn: Binding(get: { settings?.chat.sideWake ?? true }, set: { v in
+                        Task { await engine.updateSettings(SettingsPatch(chat: .init(sideWake: v))) }
+                    }))
                 }
-                ToggleRow(title: "Offer work it notices", subtitle: "Tasks for later, as cards that start their own conversation", isOn: Binding(get: { settings?.chat.sidePropose ?? true }, set: { v in
-                    Task { await engine.updateSettings(SettingsPatch(chat: .init(sidePropose: v))) }
-                }))
-                ToggleRow(title: "Let side conversations wake this one", subtitle: "Their reports start a turn here; off, they wait for your next message", last: true, isOn: Binding(get: { settings?.chat.sideWake ?? true }, set: { v in
-                    Task { await engine.updateSettings(SettingsPatch(chat: .init(sideWake: v))) }
-                }))
             }
             HStack(spacing: 4) {
                 FinePrint("What conversations know about you is in")
