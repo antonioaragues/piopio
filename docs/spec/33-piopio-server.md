@@ -416,3 +416,12 @@ userspace mode with fake `tailscale` and `tailscaled` (the key by file, never an
 **Not verified:** Chromium and Tailscale inside the image (it isn't built yet), a real tailnet, Hetzner's firewall
 actions, and an agent on the server browsing a real site.
 
+### The image, built (2026-12-13)
+
+With OrbStack on the Mac, `scripts/server-image.sh` built the image for both architectures (arm64 here is 2.16 GB,
+mostly Chromium). Run with `docker run`, it printed its pairing code and fingerprint, ran as the non-root `piopio` user
+with Chromium 156, Tailscale 1.106 and git inside, and reported **healthy** (the health check now ignores its own
+certificate). A real Mac engine paired with it (the pinned certificate matched the printed fingerprint), moved an agent
+up, talked to it and brought it back, and Chromium rendered a page with its scripts inside the container. Still not
+published to ghcr.io (a public step, the owner's).
+

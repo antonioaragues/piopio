@@ -357,6 +357,11 @@ runner is described in [ci.md](ci.md).
 - **Apps for cloud agents** (spec 30 §15): Settings › Cloud › Connect an App… signs in again in the browser, for the
   cloud; the tokens go to the Worker. Google's apps need Piopio's Google agent client (or yours in Developer setup), as
   on the Mac. The Worker needs Update first (the `/v1/connectors` routes).
+- **Build in your Cloudflare account** (spec 30 §18.1): needs Workers Paid and one deploy with containers, which the
+  Mac's one-token deploy can't do: in `packages/cloud`, `corepack pnpm build && npx wrangler deploy` (it creates the
+  containers application for `BoxDO`; no Docker needed, the box uses Cloudflare's managed image). Then a Build
+  session's menu has Move to Your Cloud, and Settings › Cloud has GitHub on your build machine. Tests: `box.test.ts`
+  needs Docker (OrbStack) and pulls Cloudflare's egress image (`cloudflare/proxy-everything`) itself.
 - **Telegram:** make a bot with @BotFather (`/newbot`) and paste its token in the agent's chat. Piopio connects
   it and answers with a pairing link.
 

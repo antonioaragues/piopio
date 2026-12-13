@@ -12,6 +12,7 @@ import type { RemoteConnector } from "@piopio/runtime";
 export { AgentDO } from "./agent-do.js";
 export { RegistryDO } from "./registry-do.js";
 export { ChatDO } from "./chat-do.js";
+export { BoxDO } from "./box-do.js";
 import { REGISTRY_NAME } from "./registry-do.js";
 
 const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -52,6 +53,14 @@ export default {
 			return Response.json({ agents: await env.REGISTRY.getByName(REGISTRY_NAME).list() });
 		}
 
+		// The build machine (K7): its status and the server bundle the Mac sends it (owner only).
+		if (url.pathname === "/v1/box" || url.pathname === "/v1/box/bundle" || url.pathname === "/v1/box/start") {
+			const refused = await ownerOnly(request, env.OWNER_TOKEN);
+			if (refused) return refused;
+			if (!env.BOX) return new Response("This Worker has no build machine. Update it from Settings › Cloud.", { status: 404 });
+			return env.BOX.getByName("box").fetch(request);
+		}
+
 		// The Mac Bridge (K5): the owner's Mac keeps one outbound socket to the registry, for what only the Mac has.
 		if (url.pathname === "/v1/bridge") {
 			const refused = await ownerOnly(request, env.OWNER_TOKEN);
@@ -90,6 +99,11 @@ export default {
 		const agent = url.searchParams.get("agent") ?? "default";
 		if (!AGENT_ID.test(agent)) return new Response("Bad agent id", { status: 400 });
 		if (ws && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
+		// Build sessions here (K7) live on the build machine, reached by its own socket name.
+		if (agent === "_box") {
+			if (!env.BOX) return new Response("This Worker has no build machine. Update it from Settings › Cloud.", { status: 404 });
+			return env.BOX.getByName("box").fetch(request);
+		}
 		// A chat moved here (K2) has an object of its own: chats' ids start with thr_, agents' never do.
 		if (agent.startsWith("thr_")) return env.CHAT.getByName(agent).fetch(request);
 		return env.AGENT.getByName(agent).fetch(request);

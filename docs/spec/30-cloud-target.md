@@ -589,3 +589,34 @@ API known.
 
 **Recommendation: B now, A when those are there.** A written blind would be the only part of Piopio's cloud never run.
 
+### 18.1 K7 as built (2026-12-13): your build machine in Cloudflare
+
+With Docker on the Mac (OrbStack) the spike's blocker went away, so option A was built and tested.
+
+**What you do:** with Cloudflare connected, a Build session's menu has **Move to Your Cloud** (as a chat's); Settings ›
+Cloud has **GitHub on your build machine** (Sign In…, by device code; nothing is copied from the Mac).
+
+**How:** `BoxDO`, one object named "box" with a container (`"containers": [{ "class_name": "BoxDO",
+"scheduling_policy": "durable_object" }]`), is a **Piopio Server in a container**:
+- It starts Cloudflare's managed image (`cloudflare/debian-trixie`, standard-2, internet on) and installs, through
+  `exec` with the bundle on stdin, the **server bundle the Mac uploaded** (`POST /v1/box/bundle`, once per version, kept
+  in the object's storage) and git; the server runs with the Worker's own owner token (`PIOPIO_OWNER_TOKEN`), so nobody
+  pairs.
+- The Mac warms it first (`POST /v1/box/start`: a first start takes about a minute), gives it the model key, and its
+  socket (`/v1/ws?agent=_box`) goes **straight through to the server** (`getTcpPort().fetch`). From there it's PS3 as it
+  is (33 §16): `CloudLink.serverCall` goes to the box when the cloud is a Worker, so Build moves by git, relayed calls,
+  git status, pull requests and the server's GitHub sign-in work unchanged.
+- **Snapshots** keep what a sleep would take away: after installing, then every half hour while it runs; the next start
+  restores the newest one of this version. It sleeps after half an hour idle.
+
+**Shows it works:** `packages/cloud/test/box.test.ts`, with nothing faked but the models: the Worker in Miniflare,
+Miniflare running the box's container on this Mac's Docker (the managed image pinned to `node:24.20.0-trixie-slim`), the
+real server bundle and the Mac's engine, and "GitHub" as git's own daemon in a container beside it. A worktree Build
+session moves up (the box installs Piopio and git, clones the project, takes the session), the Mac reads git status
+from the box with a file written there, and it comes back to a worktree with the work done in the cloud.
+
+**What needs the owner:** Workers Paid on the account, and **one `wrangler deploy` with containers** (docs/setup.md):
+the Mac's one-token deploy uploads the Worker and the box's object but can't create the containers application, so
+until then the box says it has no build machine. Not verified on the account: the containers application, snapshots'
+cost, and how long a real first start takes.
+

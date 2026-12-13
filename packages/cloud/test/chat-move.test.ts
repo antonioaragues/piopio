@@ -103,7 +103,7 @@ test("a chat moves to the Worker, answers there through the Mac, and comes back 
 	expect((await client.call<{ sessions: { ref: { id: string } }[] }>("sessions.list", { kind: "thread" })).sessions.some((s) => s.ref.id === ref.id)).toBe(false);
 }, 90_000);
 
-test("Build sessions don't move to Cloudflare: they need a machine", async () => {
+test("a Build session needs the Worker's build machine (K7): without one, the move says so", async () => {
 	const { ref } = await client.call<{ ref: { kind: "build"; id: string } }>("sessions.create", { kind: "build", cwd: home, model: { provider: "faux", id: "faux-1" } });
-	await expect(client.call("sessions.moveToCloud", { ref })).rejects.toThrow(/Build sessions move to your own server, not to Cloudflare/);
+	await expect(client.call("sessions.moveToCloud", { ref })).rejects.toThrow(/no build machine yet: click Update/);
 });

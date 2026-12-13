@@ -46,6 +46,15 @@ export class ServerState {
 	}
 
 	/**
+	 * An owner's token given by whoever runs this server (`PIOPIO_OWNER_TOKEN`: the Worker's own, in its build machine,
+	 * 30 K7): it replaces any other, and no code is needed.
+	 */
+	setOwner(token: string): void {
+		const { pairing: _p, ...rest } = this.read();
+		this.write({ ...rest, ownerToken: token });
+	}
+
+	/**
 	 * A new pairing code, valid for `PAIRING_MS`: shown at the first start (no owner yet) and by `piopio-server pair`.
 	 * Pairing again replaces the owner's token, so the Mac that paired before has to pair again.
 	 */

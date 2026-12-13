@@ -441,6 +441,9 @@ private struct CloudCard: View {
                     if cloud.kind != .server {
                         RowDivider(inset: 14)
                         CloudAppsRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
+                        // Build sessions on the Worker's build machine (K7) push and open pull requests with its own sign-in.
+                        RowDivider(inset: 14)
+                        ServerGitHubRow(engine: engine, place: "your build machine", asksOnShow: false).padding(.horizontal, 14).padding(.vertical, 10)
                     }
                     if cloud.kind == .server {
                         RowDivider(inset: 14)
@@ -637,6 +640,10 @@ private struct ServerPrivateRow: View {
 /// it. By device code, as on this Mac; nothing is copied from this Mac's Keychain.
 private struct ServerGitHubRow: View {
     let engine: EngineController
+    /// Whose sign-in it is: "your server", or a Worker's "your build machine" (K7).
+    var place = "your server"
+    /// Reads the status when shown. Not for the build machine: asking starts its container, which is billed.
+    var asksOnShow = true
     @State private var status: GitHubStatus?
     @State private var copied = false
 
@@ -647,7 +654,7 @@ private struct ServerGitHubRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(status?.connected == true ? "GitHub on your server: \(status?.login ?? "signed in")" : "GitHub on your server").font(.system(size: 13))
+                    Text(status?.connected == true ? "GitHub on \(place): \(status?.login ?? "signed in")" : "GitHub on \(place)").font(.system(size: 13))
                     Text(status?.connected == true ? "Build sessions there push and open pull requests with it." : "Sign it in so Build sessions can continue there.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
                 }
                 Spacer()
@@ -682,7 +689,7 @@ private struct ServerGitHubRow: View {
                 }
             }
         }
-        .task { status = await engine.serverGitHubStatus() }
+        .task { if asksOnShow { status = await engine.serverGitHubStatus() } }
         .onChange(of: login?.finished) { _, finished in
             guard finished == true, login?.error == nil else { return }
             Task { status = await engine.serverGitHubStatus(); await engine.cancelServerGitHubSignIn() }

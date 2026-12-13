@@ -14,7 +14,9 @@
  *   PIOPIO_TLS_CERT / PIOPIO_TLS_KEY   your own certificate instead of its own (a domain, 33 PS4)
  *   PIOPIO_SERVER_HTTP=1   plain HTTP, behind a proxy or a private network that does TLS itself
  *   PIOPIO_PAIRING_CODE    a code the Mac made, at a rented server's first boot (taken once, while unpaired)
+ *   PIOPIO_OWNER_TOKEN     the owner's token, given by whoever runs this server (the Worker's build machine, 30 K7)
  *   PIOPIO_FAUX=1          the scripted echo model (tests)
+ *   PIOPIO_TEST_GITHUB_TOKEN   tests: a GitHub token taken as is
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -34,6 +36,10 @@ import { findChromium, ServerBrowser } from "./browser.js";
 const home = process.env.PIOPIO_HOME ?? (existsSync("/data") ? "/data" : join(homedir(), ".piopio-server"));
 mkdirSync(home, { recursive: true, mode: 0o700 });
 const state = new ServerState(home);
+// In the Worker's build machine (30 K7) the owner's token is the Worker's own: nobody pairs.
+const givenOwner = process.env.PIOPIO_OWNER_TOKEN;
+delete process.env.PIOPIO_OWNER_TOKEN;
+if (givenOwner && givenOwner.length >= 16) state.setOwner(givenOwner);
 const say = (line: string) => void process.stdout.write(`${line}\n`);
 
 /** The pairing code, and what to check it against: shown at the first start and by `pair`. */
@@ -89,6 +95,7 @@ const engine = new Engine({
 	paths,
 	log,
 	faux: process.env.PIOPIO_FAUX === "1",
+	...(process.env.PIOPIO_TEST_GITHUB_TOKEN ? { github: { token: process.env.PIOPIO_TEST_GITHUB_TOKEN, gh: false } } : {}),
 	remoteCatalog: process.env.PIOPIO_FAUX !== "1",
 	agentsDir: join(home, "Agents"),
 	trashDir: join(home, "Trash"),

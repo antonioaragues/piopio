@@ -2070,7 +2070,7 @@ export class Sessions {
 	private server(): { call<T = unknown>(method: string, params: unknown): Promise<T> } {
 		const cloud = this.cloud;
 		if (!cloud?.connected) throw new EngineError("INVALID", "No cloud is connected. Pair your own server in Settings › Cloud.");
-		if (cloud.config()?.kind !== "server") throw new EngineError("INVALID", "Only your own server does this, not Cloudflare (it runs agents only). Pair a server in Settings › Cloud.");
+		// Your own server, or a Worker's build machine (docs/spec/30 K7), which answers as a server does.
 		return { call: (method, params) => cloud.serverCall(method, params) };
 	}
 
@@ -2081,8 +2081,8 @@ export class Sessions {
 	private remote(ref: ContainerRef): { call<T = unknown>(method: string, params: unknown): Promise<T> } {
 		const cloud = this.cloud;
 		if (!cloud?.connected) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
-		if (cloud.config()?.kind === "server") return { call: (method, params) => cloud.serverCall(method, params) };
-		if (ref.kind !== "thread") throw new EngineError("INVALID", "Build sessions move to your own server, not to Cloudflare (it has no machine to run them). Pair a server in Settings › Cloud.");
+		// Your server, or in a Worker its build machine for Build sessions (K7); a Worker's chat has an object of its own.
+		if (cloud.config()?.kind === "server" || ref.kind !== "thread") return { call: (method, params) => cloud.serverCall(method, params) };
 		return { call: (method, params) => cloud.agent(ref.id).call(method, params) };
 	}
 
@@ -2129,7 +2129,7 @@ export class Sessions {
 		if (ref && typeof ref === "object" && ref.kind !== "agent" && this.entries.get(ref.id)?.remote) {
 			const sent = this.remote(ref).call(method, params);
 			// A Worker's chat isn't followed between turns: read what the call changed (a new title, say).
-			if (this.onWorker) void sent.then(() => this.syncRemote([ref.id]).catch(() => undefined), () => undefined);
+			if (this.onWorker && ref.kind === "thread") void sent.then(() => this.syncRemote([ref.id]).catch(() => undefined), () => undefined);
 			return sent;
 		}
 		// git.*, projects.* and the like for a Build session there: its folder is the server's.
@@ -2143,8 +2143,9 @@ export class Sessions {
 	 */
 	watchServer(): void {
 		if (this.stopWatching || !this.cloud || ![...this.entries.values()].some((e) => e.remote)) return;
-		// A Worker's chats are followed on their own sockets while open (remoteView), and read after each call.
-		if (this.onWorker) return;
+		// A Worker's chats are followed on their own sockets while open (remoteView), and read after each call; its
+		// build machine's Build sessions on its socket, as a server's.
+		if (this.onWorker && ![...this.entries.values()].some((e) => e.remote && e.ref.kind === "build")) return;
 		const cloud = this.cloud;
 		this.stopWatching = cloud.watchServer(
 			(method, params) => {
@@ -2162,10 +2163,16 @@ export class Sessions {
 		if (!cloud) return;
 		if (this.onWorker) {
 			// Each chat's own object; one that answers with nothing has gone (deleted there). One that doesn't answer stays.
-			const ids = only ?? [...this.entries.values()].filter((e) => e.remote).map((e) => e.ref.id);
-			for (const id of ids) {
-				const listed = await cloud.agent(id).call<{ sessions: SessionSummary[] }>("sessions.list", {}).catch(() => undefined);
-				if (listed) this.applyRemote(listed.sessions, listed.sessions.length ? [] : [{ kind: "thread", id }]);
+			const remote = [...this.entries.values()].filter((e) => e.remote && (!only || only.includes(e.ref.id)));
+			for (const e of remote.filter((x) => x.ref.kind === "thread")) {
+				const listed = await cloud.agent(e.ref.id).call<{ sessions: SessionSummary[] }>("sessions.list", {}).catch(() => undefined);
+				if (listed) this.applyRemote(listed.sessions, listed.sessions.length ? [] : [e.ref]);
+			}
+			// Build sessions on its build machine, as on a server.
+			if (remote.some((x) => x.ref.kind === "build")) {
+				const { sessions } = await cloud.serverCall<{ sessions: SessionSummary[] }>("sessions.list", { kind: "build" });
+				const there = new Set(sessions.map((x) => x.ref.id));
+				this.applyRemote(sessions, [...this.entries.values()].filter((x) => x.remote && x.ref.kind === "build" && !there.has(x.ref.id)).map((x) => x.ref));
 			}
 			return;
 		}
@@ -2202,10 +2209,11 @@ export class Sessions {
 		const entry = this.entry(ref);
 		if (entry.remote) throw new EngineError("INVALID", `“${entry.title}” is in your cloud already.`);
 		const server = this.remote(ref);
-		if (this.onWorker && entry.segments?.length) throw new EngineError("INVALID", "This chat changed who runs it partway, so it moves to your own server, not to Cloudflare.");
+		if (this.onWorker && ref.kind === "thread" && entry.segments?.length) throw new EngineError("INVALID", "This chat changed who runs it partway, so it moves to your own server, not to Cloudflare.");
 		await this.idle(ref, entry.title);
 		const folder = this.chatFolder(entry);
-		const worker = this.onWorker;
+		// A chat in the Worker runs in its own object (K2); a Build session there, on its build machine (K7), as on a server.
+		const worker = this.onWorker && ref.kind === "thread";
 		const pack = packSession(entry, { ...(!worker && folder ? { folder } : {}), home: this.paths.home });
 		// A chat in the Worker runs without its files (K2): only its conversation goes; its attachments and folder stay
 		// here, where it finds them again when it comes back.
@@ -2213,6 +2221,8 @@ export class Sessions {
 			pack.files = pack.files.filter((f) => f.role === "session");
 			if (pack.files.reduce((n, f) => n + f.data.length, 0) > 24 * 1024 * 1024) throw new EngineError("INVALID", `“${entry.title}” is too long for Cloudflare (over 18 MB of history). Your own server takes it.`);
 		}
+		// A Build session's cloud must be there before its work is pushed (a Worker's build machine, ready).
+		if (ref.kind === "build") await server.call("sessions.list", { kind: "build" });
 		const build = ref.kind === "build" ? await this.pushForServer(entry) : undefined;
 		if (build) await server.call("sessions.adoptBuild", { pack, repo: build.repo, branch: build.branch, base: build.base });
 		else await server.call("sessions.adopt", { pack });

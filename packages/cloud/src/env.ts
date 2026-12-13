@@ -9,6 +9,12 @@ export interface Env {
 	 * wakes. Absent in tests that don't set it and on a Worker deployed before it existed: then nothing is limited.
 	 */
 	REQUEST_LIMIT?: RateLimit;
+	/** The build machine (docs/spec/30 K7): one object, "box", with a container. */
+	BOX?: DurableObjectNamespace<import("./box-do.js").BoxDO>;
+	/** Tests only, never deployed: faux models in the box, a GitHub token there, and where "GitHub" is for its git. */
+	PIOPIO_TEST_BOX_FAUX?: string;
+	PIOPIO_TEST_GITHUB_TOKEN?: string;
+	PIOPIO_TEST_GIT_GITHUB?: string;
 	/** Browser Run (docs/spec/30 K6): cloud agents' browser. Absent on a Worker deployed before it. */
 	BROWSER?: Fetcher;
 	/** Tests: a local Chrome's DevTools address to drive instead of Browser Run. Never deployed (PIOPIO_TEST_*). */

@@ -438,7 +438,8 @@ struct MainSidebar: View {
     /// This Mac; why not, if it can't.
     @ViewBuilder private func serverMoveButton(_ s: SessionSummary) -> some View {
         let worker = engine.cloud?.connected == true && !engine.cloudIsServer
-        if engine.cloudIsServer || (worker && s.ref.kind == .thread) || s.location == .cloud {
+        // A Worker takes chats (K2) and, on its build machine, Build sessions (K7).
+        if engine.cloudIsServer || worker || s.location == .cloud {
             let up = s.location != .cloud
             Button(up ? (worker ? "Move to Your Cloud" : "Move to Your Server") : "Bring Back to This Mac") {
                 Task {
@@ -449,7 +450,7 @@ struct MainSidebar: View {
                     alert.runModal()
                 }
             }
-            .help(up ? (s.ref.kind == .build ? "Its work goes to its branch on GitHub, and it carries on on your server with your Mac off." : worker ? "It carries on in your Cloudflare account with your Mac off, without tools for now. Its files stay here." : "It carries on on your server with your Mac off.") : "It comes back with what it did there.")
+            .help(up ? (s.ref.kind == .build ? (worker ? "Its work goes to its branch on GitHub, and it carries on on your build machine in Cloudflare with your Mac off." : "Its work goes to its branch on GitHub, and it carries on on your server with your Mac off.") : worker ? "It carries on in your Cloudflare account with your Mac off. Its files stay here." : "It carries on on your server with your Mac off.") : "It comes back with what it did there.")
         }
     }
 

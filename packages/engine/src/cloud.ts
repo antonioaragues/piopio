@@ -25,6 +25,7 @@ import { cloudInit, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "
 import { bundleFiles, LINUX_REMOVE, linuxInstall, localServerBundle, MAC_REMOVE, macInstall, parseAddress, plan, probe, scriptError, SshError, SystemSsh, type ServerBundle, type SshRunner, type SshTarget } from "./host/ssh.js";
 import { spawn } from "node:child_process";
 import { ENGINE_VERSION } from "./version.js";
+import { createHash } from "node:crypto";
 
 /** A provider's refusal as the engine says it. */
 function rentError(error: unknown): never {
@@ -77,6 +78,8 @@ export const SSH_SERVER_PORT = 8443;
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 /** A server's own methods (`server.*`) go on a socket of their own, not an agent's. */
 const SERVER_SOCKET = "_server";
+/** In a Worker, the build machine's socket (docs/spec/30 K7): a Piopio Server in a container, answering as a server. */
+const BOX_SOCKET = "_box";
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
 
 /**
@@ -209,6 +212,7 @@ export class CloudLink {
 		const config: CloudConfig = { url, connectedAt: new Date().toISOString(), ...(version ? { version } : {}), ...(accountId ? { accountId } : {}), kind: server ? "server" : "worker", ...(server?.cert ? { cert: server.cert } : {}) };
 		writeFileAtomic(this.options.file, JSON.stringify(config, null, "\t"));
 		// The old sockets are closed: what's open on them subscribes again through the new ones.
+		this.forgetBox();
 		for (const reset of [...this.resets]) reset();
 		return { connected: true, url, reachable: true, ...(version ? { version } : {}), connectedAt: config.connectedAt, managed: Boolean(accountId), ...this.describe(config), agents };
 	}
@@ -508,8 +512,58 @@ export class CloudLink {
 	}
 
 	/** A server's own method, or one for a chat there (docs/spec/33 PS3), on the server's socket. */
-	serverCall<T = unknown>(method: string, params: unknown): Promise<T> {
-		return this.agent(SERVER_SOCKET).call<T>(method, params);
+	async serverCall<T = unknown>(method: string, params: unknown): Promise<T> {
+		// In a Worker, "your server" is its build machine (K7): its server bundle and model key first.
+		if (this.config()?.kind !== "server") await this.ensureBox();
+		return this.agent(this.serverSocket()).call<T>(method, params);
+	}
+
+	/** Where a server's own methods go: your server, or a Worker's build machine. */
+	private serverSocket(): string {
+		return this.config()?.kind === "server" ? SERVER_SOCKET : BOX_SOCKET;
+	}
+
+	private boxReady?: Promise<void>;
+
+	/**
+	 * The Worker's build machine ready for this Mac (K7): it has this Piopio's server bundle (uploaded when its version
+	 * differs; it installs it in its container) and this Mac's model key. Once per connection.
+	 */
+	ensureBox(): Promise<void> {
+		this.boxReady ??= this.prepareBox().catch((error: unknown) => {
+			this.boxReady = undefined;
+			throw error;
+		});
+		return this.boxReady;
+	}
+
+	private async prepareBox(): Promise<void> {
+		const config = this.config();
+		if (!config) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
+		const auth = { authorization: `Bearer ${await this.token()}` };
+		const fetchImpl = this.transport().fetch;
+		const res = await fetchImpl(`${config.url}/v1/box`, { headers: auth, signal: AbortSignal.timeout(30_000) }).catch((error: unknown) => {
+			throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud didn't answer (${(error as Error).message}).`);
+		});
+		if (res.status === 404) throw new EngineError("INVALID", "Your cloud has no build machine yet: click Update in Settings › Cloud. It needs Cloudflare's Workers Paid plan.");
+		if (res.status === 501) throw new EngineError("INVALID", ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Your cloud has no build machine: containers aren't set up for it.");
+		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud's build machine answered ${res.status}.`);
+		const { version } = (await res.json()) as { version: string | null };
+		const bundle = await boxBundle();
+		if (version !== bundle.version) {
+			this.options.log?.(`Cloud: sending the build machine Piopio's server (${Math.round(bundle.data.length / 1024)} KB)`);
+			const up = await fetchImpl(`${config.url}/v1/box/bundle`, { method: "POST", headers: { ...auth, "x-piopio-version": bundle.version, "content-type": "application/gzip" }, body: new Uint8Array(bundle.data), signal: AbortSignal.timeout(120_000) });
+			if (!up.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud didn't take the server bundle (${up.status}).`);
+		}
+		// Started and answering (a first start installs Piopio and git in its container) before the socket opens.
+		this.options.log?.("Cloud: starting the build machine");
+		const started = await fetchImpl(`${config.url}/v1/box/start`, { method: "POST", headers: auth, signal: AbortSignal.timeout(10 * 60_000) }).catch((error: unknown) => {
+			throw new EngineError("ENGINE_UNAVAILABLE", `Your build machine didn't start (${(error as Error).message}).`);
+		});
+		if (!started.ok) throw new EngineError("ENGINE_UNAVAILABLE", (await started.text()).slice(0, 300) || `Your build machine didn't start (${started.status}).`);
+		this.options.secrets.forget(SECRET_OPENROUTER);
+		const key = await this.options.secrets.get(SECRET_OPENROUTER, "Give your build machine a model");
+		if (key) await this.agent(BOX_SOCKET).call("server.secrets", { secrets: [{ name: SECRET_OPENROUTER, value: key }] });
 	}
 
 	/**
@@ -519,7 +573,7 @@ export class CloudLink {
 	watchServer(listener: (method: string, params: unknown) => void, onUp: () => void): () => void {
 		let stopSocket = () => {};
 		const attach = () => {
-			const socket = this.agent(SERVER_SOCKET);
+			const socket = this.agent(this.serverSocket());
 			socket.notifications.add(listener);
 			const stopReconnect = socket.onReconnect(onUp);
 			stopSocket = () => (socket.notifications.delete(listener), stopReconnect());
@@ -676,6 +730,11 @@ export class CloudLink {
 		const config = this.config();
 		if (!config || config.kind === "server") return undefined;
 		return { url: config.url, token: await this.token() };
+	}
+
+	/** Settles again after a new connection (the build machine is asked again). */
+	private forgetBox(): void {
+		this.boxReady = undefined;
 	}
 
 	/** A WebSocket to your cloud, as the agents' sockets open (pinned for a server, plain for a Worker). */
@@ -1012,4 +1071,31 @@ export class CloudAgentView implements Runtime {
 		this.socket.subscriptions.delete(this.subscriptionId);
 		await this.socket.call("sessions.unsubscribe", { subscriptionId: this.subscriptionId }).catch(() => undefined);
 	}
+}
+
+let bundled: Promise<{ version: string; data: Buffer }> | undefined;
+
+/**
+ * This Piopio's server bundle as a tar.gz, for the Worker's build machine (K7), and its version: the engine's, with the
+ * server's own hash (a development build is always "dev"). From the bundle beside the engine (a release), or
+ * `PIOPIO_SERVER_BUNDLE`.
+ */
+function boxBundle(): Promise<{ version: string; data: Buffer }> {
+	bundled ??= (async () => {
+		const bundle = localServerBundle();
+		if (!bundle) throw new EngineError("INVALID", "This copy of Piopio has no server bundle to send your build machine (a release has one).");
+		const hash = createHash("sha256").update(readFileSync(join(bundle.dir, "server.js"))).digest("hex").slice(0, 12);
+		const data = await new Promise<Buffer>((resolve, reject) => {
+			const tar = spawn("tar", ["-czf", "-", "-C", bundle.dir, ...bundleFiles(bundle.dir)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, COPYFILE_DISABLE: "1" } });
+			const chunks: Buffer[] = [];
+			tar.stdout.on("data", (c: Buffer) => chunks.push(c));
+			tar.on("error", reject);
+			tar.on("close", (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`tar failed (${code})`))));
+		});
+		return { version: `${ENGINE_VERSION}-${hash}`, data };
+	})().catch((error: unknown) => {
+		bundled = undefined;
+		throw error;
+	});
+	return bundled;
 }
