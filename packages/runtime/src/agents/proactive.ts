@@ -11,7 +11,7 @@ import { defineTask, defineTool, type ConversationId, type Harness, type JsonObj
 import { contactFor, cronError, type AgentDefinition } from "./definition.js";
 import type { ResultCard, UndoKind } from "./safety.js";
 import { passedText } from "../context/clock.js";
-import { cronLabel, dayOf, inWindow, nextDay, nextFire, nextHeartbeat, windowEnd } from "./time.js";
+import { cronLabel, dayOf, inWindow, nextDay, nextFire, nextHeartbeat, whenLabel, windowEnd, zonePlace } from "./time.js";
 
 export type RunKind = "schedule" | "heartbeat" | "reminder" | "trigger" | "manual" | "automation";
 export type RunRecord = {
@@ -113,9 +113,15 @@ export const OUT_ENTRY = "piopio.channel-out";
 export const NOTICE_ENTRY = "piopio.notice";
 
 /** What proactivity needs of the agent core. */
+/** Where an agent runs. */
+export type AgentPlace = "mac" | "server" | "cloud";
+const PLACE_LINE: Record<AgentPlace, string> = { mac: "Runs on this Mac, while it's awake", server: "Runs on your server", cloud: "Runs in your cloud" };
+
 export interface ProactiveHost {
 	readonly harness: Harness;
 	readonly context: Context;
+	/** Where it runs; a reminder's card says so. */
+	readonly place?: AgentPlace;
 	definition(): AgentDefinition;
 	now(): number;
 	/** The state doc, read and written. */
@@ -637,7 +643,10 @@ export class Proactivity {
 				await self.host.write((s) => void (s.reminders = [...(s.reminders ?? []), reminder]));
 				await self.reconcile();
 				const next = reminder.at ?? nextFire(reminder.cron!, self.tz, now);
-				const card: ResultCard = { kind: "reminder", title: reminder.cron ? cronLabel(reminder.cron) : `Reminder ${new Date(next).toISOString().slice(0, 16).replace("T", " ")} UTC`, detail: args.prompt };
+				// In the agent's own time, with where it runs and who it's for, as an automation's card says it.
+				const to = args.to ? self.def.contacts.find((c) => c.id === args.to) : undefined;
+				const meta = [`${zonePlace(self.tz)} time`, PLACE_LINE[self.host.place ?? "mac"], to && to.role !== "owner" ? `For ${to.name}` : "For you"].join(" · ");
+				const card: ResultCard = { kind: "reminder", title: reminder.cron ? cronLabel(reminder.cron) : whenLabel(next, self.tz, now), detail: args.prompt, meta };
 				const undo = await self.host.recordUndo?.("reminder.cancel", { id: reminder.id }, `the reminder “${args.prompt.slice(0, 60)}”`, api.conversationId);
 				return { output: [{ type: "text", text: `Scheduled ${reminder.id}: next ${new Date(next).toISOString().slice(0, 16).replace("T", " ")} UTC.` }], details: { id: reminder.id, next, card, ...(undo ? { undo } : {}) } as never };
 			},

@@ -259,7 +259,7 @@ export class Engine {
 			void this.sessions.reloadResources();
 		});
 		this.sessions.chat = { settings: this.settings, aboutMe: this.aboutMe, mcpOff: () => notInChat(this.mcp, (name, server) => this.inChat(name, server)), resources: this.chatResources };
-		this.sessions.agentHost = { files: new AgentFiles(options.agentsDir), memory: this.memory, app: this.app };
+		this.sessions.agentHost = { files: new AgentFiles(options.agentsDir), memory: this.memory, app: this.app, place: options.host ? "server" : "mac" };
 		this.sessions.browserSites = this.browserSites;
 		this.sessions.computerUse = this.computerUse;
 		// What the Mac app serves decides some agents' tools (computer use): refresh them when it connects or leaves.

@@ -370,6 +370,10 @@ nonisolated struct ItemRenderer: Sendable {
         if let detail = r.card.detail, !detail.isEmpty {
             m.append(NSAttributedString(string: lineSeparator + detail, attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: undone ? DS.fg3 : DS.fg2]))
         }
+        // A reminder's whose time, where it runs and who it's for, as an automation's card says it.
+        if let meta = r.card.meta, !meta.isEmpty, !undone {
+            m.append(NSAttributedString(string: lineSeparator + meta, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg2]))
+        }
         return card(m, .link, lineHeight: 1.5)
     }
 

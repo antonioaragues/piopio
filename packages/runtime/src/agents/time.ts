@@ -19,6 +19,26 @@ export function local(t: number, tz: string): Local {
 	return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), weekday: WEEKDAYS.indexOf(parts.weekday!), hour: Number(parts.hour) % 24, minute: Number(parts.minute) };
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A moment as people say it, in `tz`: "Today at 18:30", "Tomorrow at 08:00", "Mon 15 Dec at 08:00" (a reminder's
+ * card; it showed UTC, an hour off for Madrid in winter).
+ */
+export function whenLabel(t: number, tz: string, now: number): string {
+	const l = local(t, tz);
+	const at = `${String(l.hour).padStart(2, "0")}:${String(l.minute).padStart(2, "0")}`;
+	const day = dayOf(t, tz);
+	if (day === dayOf(now, tz)) return `Today at ${at}`;
+	if (day === dayOf(nextDay(now, tz), tz)) return `Tomorrow at ${at}`;
+	return `${WEEKDAYS[l.weekday]} ${l.day} ${MONTHS[l.month - 1]} at ${at}`;
+}
+
+/** "Madrid" for Europe/Madrid, "New York" for America/New_York: a time zone as a place. */
+export function zonePlace(tz: string): string {
+	return (tz.split("/").pop() ?? tz).replaceAll("_", " ");
+}
+
 /** The day `t` falls on in `tz`, as "2026-10-21" (for daily limits). */
 export function dayOf(t: number, tz: string): string {
 	const l = local(t, tz);

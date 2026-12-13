@@ -80,6 +80,8 @@ export type AgentOpenOptions = {
 	files?: { bridge: AgentFilesBridge; keep(attachments: readonly KeptAttachment[], from: string): AgentFileInfo[] };
 	/** Apple app tools through the Mac app (06 §4.1). */
 	appTool?: AgentCoreOptions["appTool"];
+	/** Where it runs: the Mac, or a Piopio Server (a reminder's card says so). */
+	place?: AgentCoreOptions["place"];
 	/** Piopio's browser through the Mac app (docs/spec/22 W3), offered when the definition turns it on. */
 	browser?: BrowserCall;
 	/** Apps on the owner's Mac through the Mac app (docs/spec/23 U4), offered when the definition turns it on. */
@@ -213,6 +215,7 @@ export class AgentRuntime implements Runtime {
 			context: ctx,
 			...(options.now ? { now: options.now } : {}),
 			...(options.appTool ? { appTool: options.appTool } : {}),
+			...(options.place ? { place: options.place } : {}),
 			...(options.peers ? { peers: options.peers } : {}),
 			...(options.askTimeoutMs ? { askTimeoutMs: options.askTimeoutMs } : {}),
 			// Learned facts (docs/spec/14-memory M2) on the utility model, after a conversation goes quiet.

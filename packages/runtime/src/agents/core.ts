@@ -10,7 +10,7 @@ import { Type } from "typebox";
 import { configure, defineDoc, defineExtension, defineTask, defineTool, GenerationTask, hook, section, ToolTask, type ConversationId, type Extension, type Harness, type JsonObject } from "@earendil-works/pi-durable";
 import type { MemoryProvider, MemoryRecord } from "../memory/provider.js";
 import type { AgentDefinition, Contact } from "./definition.js";
-import { OUT_ENTRY, Proactivity, type AutomationsBridge, type ProactiveState, type Reminder, type RunRecord, type Watch } from "./proactive.js";
+import { OUT_ENTRY, Proactivity, type AgentPlace, type AutomationsBridge, type ProactiveState, type Reminder, type RunRecord, type Watch } from "./proactive.js";
 import { defineSettledTask, type WatchKind } from "./settled.js";
 import { RECALL_ENTRY } from "./entries.js";
 import type { TimelineItem } from "@piopio/protocol";
@@ -101,6 +101,8 @@ export type AgentCoreOptions = {
 	onStatus?: () => void;
 	/** Apple app tools, run by the Mac app (06 §4.1); absent or throwing `AppUnavailable` when no app is connected. */
 	appTool?: (call: { name: string; args: JsonObject; agent: { id: string; name: string }; groups: string[]; shortcuts: string[] }) => Promise<AppToolResult>;
+	/** Where it runs: your Mac, your Piopio Server, or your cloud (a reminder's card says so). Default: the Mac when it has the app's tools. */
+	place?: AgentPlace;
 	/** The other agents in the engine (06 §7): who they are, handing them messages, a trace's cost, memory they share. */
 	peers?: {
 		directory(): Promise<Directory>;
@@ -298,6 +300,7 @@ export class AgentCore {
 		this.proactive = new Proactivity({
 			harness,
 			context,
+			place: options.place ?? (options.appTool ? "mac" : "cloud"),
 			definition: () => this.def,
 			now,
 			read: read as never,
@@ -958,8 +961,13 @@ export class AgentCore {
 						contact?.role === "owner" && core.options.automations && core.def.tools.builtin.includes("schedule")
 							? "\n\nYou make automations yourself, with automate: when the owner asks for something at a time, regularly or later (\"remind me every day at 3pm…\", \"every Monday…\", \"when an email arrives…\"), call automate and say in a line what you set; they see a card with Undo. A reminder is one too: its prompt says what to tell them then. Don't hand them text to paste somewhere else. Automations you make run as you, with only your own tools, outside any project. Only when the owner wants Piopio or another agent to do the work, or a project's files read or changed, make nothing and tell them to ask Piopio, from Home or in that project."
 							: "";
+					// A promise is set up, not only said (ux-ui audit 2026-12-12: "I'll check every morning" left nothing to check).
+					const promising =
+						contact?.role === "owner" && core.def.tools.builtin.includes("schedule")
+							? `\n\nWhen you tell the owner you'll do something later or regularly ("I'll check every morning", "I'll remind you"), set it up in the same turn with ${core.options.automations ? "automate" : "schedule"}, so they see a card they can check. Never only promise it in words; if you can't set it up, say so.`
+							: "";
 					const switchedOff = contact?.role === "owner" ? offSwitchesNote(core.def, { mac: Boolean(core.options.appTool) }) : "";
-					return `${core.options.instructions().trim()}${who}${shortcuts}${telegram}${people}${automating}${switchedOff}${interview}\n\nYour time zone is ${core.proactive.tz}; each message's [Sent …] line says when it was sent.`;
+					return `${core.options.instructions().trim()}${who}${shortcuts}${telegram}${people}${automating}${promising}${switchedOff}${interview}\n\nYour time zone is ${core.proactive.tz}; each message's [Sent …] line says when it was sent.`;
 				}),
 				// Its own automations, so what it learns keeps them right (docs/spec/27 §13: told the ITV was booked, then
 				// passed, it added reminders but left "book it now" ones that would have fired anyway).

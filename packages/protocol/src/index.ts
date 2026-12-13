@@ -425,6 +425,8 @@ export const ResultItem = named("ResultItem", Type.Object({
 		kind: literals("reminder", "message", "memory", "event", "contact", "note", "music", "shortcut", "setup", "automation", "file"),
 		title: Type.String(),
 		detail: Type.Optional(Type.String()),
+		/** A reminder's: in whose time, where it runs, who it's for ("Madrid time · Runs on this Mac, while it's awake · For you"). */
+		meta: Type.Optional(Type.String()),
 		/** An automation made or changed (docs/spec/27 §4): what its card shows. */
 		automation: Type.Optional(AutomationSummary),
 	}),

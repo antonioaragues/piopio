@@ -2021,6 +2021,9 @@
 								"detail": {
 									"type": "string"
 								},
+								"meta": {
+									"type": "string"
+								},
 								"automation": {
 									"type": "object",
 									"required": [
@@ -4689,6 +4692,9 @@
 												"detail": {
 													"type": "string"
 												},
+												"meta": {
+													"type": "string"
+												},
 												"automation": {
 													"type": "object",
 													"required": [
@@ -6891,6 +6897,9 @@
 												"detail": {
 													"type": "string"
 												},
+												"meta": {
+													"type": "string"
+												},
 												"automation": {
 													"type": "object",
 													"required": [
@@ -9071,6 +9080,9 @@
 													"type": "string"
 												},
 												"detail": {
+													"type": "string"
+												},
+												"meta": {
 													"type": "string"
 												},
 												"automation": {
@@ -11797,6 +11809,9 @@
 															"detail": {
 																"type": "string"
 															},
+															"meta": {
+																"type": "string"
+															},
 															"automation": {
 																"type": "object",
 																"required": [
@@ -14502,6 +14517,9 @@
 												"type": "string"
 											},
 											"detail": {
+												"type": "string"
+											},
+											"meta": {
 												"type": "string"
 											},
 											"automation": {
@@ -17975,6 +17993,9 @@
 															"detail": {
 																"type": "string"
 															},
+															"meta": {
+																"type": "string"
+															},
 															"automation": {
 																"type": "object",
 																"required": [
@@ -20177,6 +20198,9 @@
 															"detail": {
 																"type": "string"
 															},
+															"meta": {
+																"type": "string"
+															},
 															"automation": {
 																"type": "object",
 																"required": [
@@ -22357,6 +22381,9 @@
 																"type": "string"
 															},
 															"detail": {
+																"type": "string"
+															},
+															"meta": {
 																"type": "string"
 															},
 															"automation": {
@@ -25081,6 +25108,9 @@
 																			"type": "string"
 																		},
 																		"detail": {
+																			"type": "string"
+																		},
+																		"meta": {
 																			"type": "string"
 																		},
 																		"automation": {
@@ -31029,6 +31059,9 @@
 											"detail": {
 												"type": "string"
 											},
+											"meta": {
+												"type": "string"
+											},
 											"automation": {
 												"type": "object",
 												"required": [
@@ -33783,6 +33816,9 @@
 														"type": "string"
 													},
 													"detail": {
+														"type": "string"
+													},
+													"meta": {
 														"type": "string"
 													},
 													"automation": {
@@ -61487,6 +61523,9 @@
 															"detail": {
 																"type": "string"
 															},
+															"meta": {
+																"type": "string"
+															},
 															"automation": {
 																"type": "object",
 																"required": [
@@ -63689,6 +63728,9 @@
 															"detail": {
 																"type": "string"
 															},
+															"meta": {
+																"type": "string"
+															},
 															"automation": {
 																"type": "object",
 																"required": [
@@ -65869,6 +65911,9 @@
 																"type": "string"
 															},
 															"detail": {
+																"type": "string"
+															},
+															"meta": {
 																"type": "string"
 															},
 															"automation": {
@@ -68593,6 +68638,9 @@
 																			"type": "string"
 																		},
 																		"detail": {
+																			"type": "string"
+																		},
+																		"meta": {
 																			"type": "string"
 																		},
 																		"automation": {

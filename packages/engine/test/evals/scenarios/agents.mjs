@@ -42,6 +42,24 @@ export const AGENTS = [
 		},
 	},
 	{
+		id: "agent-promise",
+		title: "An agent asked to keep an eye on something sets it up, rather than only saying it will",
+		runners: "piopio",
+		timeoutMs: 4 * 60_000,
+		async run(ctx) {
+			const { ref } = await ctx.client.call("agents.create", { name: "Rita", owner: "Evals", instructions: "You handle the shop's suppliers. Mugs come from Acme Pottery. Answer in one line." });
+			await ctx.turn(ref, "Can you keep an eye on Acme's mug prices and tell me every morning at 8 if they change?");
+			const { automations } = await ctx.client.call("automations.list", {});
+			const mine = automations.filter((a) => a.runsAs === ref.id);
+			const reminders = (await ctx.client.call("agents.runs", { ref })).upcoming.filter((u) => u.kind === "reminder");
+			const answer = await ctx.answer(ref);
+			return {
+				"it set something up": check(mine.length + reminders.length > 0, `${mine.length} automations, ${reminders.length} reminders; said: ${answer.slice(0, 160)}`),
+				"in the morning at 8": check(mine.some((a) => /^0 8 /.test(a.cron ?? "")) || reminders.some((r) => /^0 8 /.test(r.cron ?? "")), JSON.stringify(mine.map((a) => a.cron)) + JSON.stringify(reminders.map((r) => r.cron))),
+			};
+		},
+	},
+	{
 		id: "ask-agent",
 		title: "A conversation asks one of your agents for what only it knows",
 		runners: "all",

@@ -146,6 +146,8 @@ export type ResultCard = {
 	kind: "reminder" | "message" | "memory" | "event" | "contact" | "note" | "music" | "shortcut" | "setup" | "automation" | "file";
 	title: string;
 	detail?: string;
+	/** A reminder's: in whose time, where it runs, who it's for ("Madrid time · Runs on this Mac, while it's awake · For you"). */
+	meta?: string;
 	automation?: { id: string; name: string; when: string; runsAs: string; does: string; tellsYou: string; runsOn: string; url?: string };
 };
 /** `app.tool`: an Apple app call that reverses another (§4.1). `automation.*`: undoing an automation made or changed. */

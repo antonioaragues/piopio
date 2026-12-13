@@ -4746,9 +4746,11 @@ public struct ResultItem: Codable, Sendable, Hashable, Identifiable {
         public var kind: Kind
         public var title: String
         public var detail: String?
+        /// A reminder's: in whose time, where it runs, who it's for ("Madrid time · Runs on this Mac, while it's awake · For you").
+        public var meta: String?
         /// An automation made or changed (docs/spec/27 §4): what its card shows.
         public var automation: AutomationSummary?
-        public init(kind: Kind, title: String, detail: String? = nil, automation: AutomationSummary? = nil) { self.kind = kind; self.title = title; self.detail = detail; self.automation = automation }
+        public init(kind: Kind, title: String, detail: String? = nil, meta: String? = nil, automation: AutomationSummary? = nil) { self.kind = kind; self.title = title; self.detail = detail; self.meta = meta; self.automation = automation }
     }
     public struct Undo: Codable, Sendable, Hashable, Identifiable {
         public enum Status: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {

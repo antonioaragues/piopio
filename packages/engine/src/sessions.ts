@@ -240,7 +240,7 @@ export class Sessions {
 	/** Settings, About me and MCP for conversations (set by the engine). */
 	chat?: { settings: Settings; aboutMe: AboutMe; mcpOff: () => string[]; resources: ChatResources };
 	/** Agent folders and memory (set by the engine). */
-	agentHost?: { files: AgentFiles; memory: MemoryProviders; app?: AppServices };
+	agentHost?: { files: AgentFiles; memory: MemoryProviders; app?: AppServices; place?: "mac" | "server" };
 	private aboutMeExtensions = new Map<"thread" | "agent", Extension>();
 	/** A Build session needs the user (a new prompt) or told them something (notify_user). */
 	onAttention?: (change: { ref: ContainerRef; title: string; kind: "waiting" | "notify"; message: string }) => void;
@@ -1914,6 +1914,7 @@ export class Sessions {
 				webOptions: this.webOptions,
 				onActivity: () => this.touch(entry.ref),
 				...(this.agentHost?.app ? { appTool: (call: Parameters<AppServices["tool"]>[0]) => this.agentHost!.app!.tool(call) } : {}),
+				...(this.agentHost?.place ? { place: this.agentHost.place } : {}),
 				...this.agentBrowser(entry.ref),
 				...this.agentComputer(entry.ref),
 				peers: this.agents.peerHost(),

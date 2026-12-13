@@ -1,11 +1,23 @@
 import { describe, expect, test } from "vitest";
-import { dayOf, inWindow, nextDay, nextFire, nextHeartbeat, windowEnd } from "../src/agents/time.js";
+import { dayOf, inWindow, nextDay, nextFire, nextHeartbeat, whenLabel, windowEnd, zonePlace } from "../src/agents/time.js";
 import { passedText } from "../src/context/clock.js";
 
 const at = (iso: string) => Date.parse(iso);
 const iso = (t: number) => new Date(t).toISOString();
 
 describe("proactivity time", () => {
+	test("a reminder's moment, in the agent's time: today, tomorrow, or the day; a zone as a place", () => {
+		// 13 Dec 2026, 10:00 in Madrid (UTC+1 in winter).
+		const now = at("2026-12-13T09:00:00Z");
+		expect(whenLabel(at("2026-12-13T17:30:00Z"), "Europe/Madrid", now)).toBe("Today at 18:30");
+		expect(whenLabel(at("2026-12-14T07:00:00Z"), "Europe/Madrid", now)).toBe("Tomorrow at 08:00");
+		expect(whenLabel(at("2026-12-15T07:00:00Z"), "Europe/Madrid", now)).toBe("Tue 15 Dec at 08:00");
+		// 23:30 UTC on the 13th is already the 14th in Madrid.
+		expect(whenLabel(at("2026-12-13T23:30:00Z"), "Europe/Madrid", now)).toBe("Tomorrow at 00:30");
+		expect(zonePlace("America/New_York")).toBe("New York");
+		expect(zonePlace("UTC")).toBe("UTC");
+	});
+
 	test("cron next fire, in a time zone, across DST and with day-of-week", () => {
 		// Madrid is UTC+2 in summer, UTC+1 from the last Sunday of October.
 		expect(iso(nextFire("0 8 * * 1-5", "Europe/Madrid", at("2026-10-21T05:00:00Z")))).toBe("2026-10-21T06:00:00.000Z");
