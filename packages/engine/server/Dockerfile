@@ -7,6 +7,11 @@
 #   docker logs piopio          # the pairing code and the certificate's fingerprint
 #   docker exec piopio piopio-server pair    # a new code
 FROM node:22-bookworm-slim
+# Published as ghcr.io/antonioaragues/piopio-server (.github/workflows/server-image.yml); the source label links the
+# package to the repository on GitHub.
+LABEL org.opencontainers.image.source="https://github.com/antonioaragues/piopio" \
+	org.opencontainers.image.description="Piopio Server: your Piopio agents and chats on a machine you have, with your Mac off" \
+	org.opencontainers.image.licenses="MIT"
 
 # git and Python for Build (PS3), openssl for the server's own certificate, tini to reap what agents start, Chromium
 # for the server's own browser (PS3, its browser_* tools), and Tailscale for Private only (33 §5; userspace mode, so

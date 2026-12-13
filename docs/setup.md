@@ -20,6 +20,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Notarization | **Set 2026-12-11** (`piopio-notary` in the login keychain, checked with `notarytool history`) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Set 2026-12-11**: key in the login keychain, feed on GitHub Releases (defaults in `scripts/release.sh`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
+| Server image on ghcr.io (Rent one, SSH on Linux, the one command) | Workflow in (2026-12-14); see the section for the first publish and making it public | [15](#15-the-server-image) |
 | Cloudflare OAuth client (Continue with Cloudflare) | **Registered 2026-12-13, private**; its Client ID built in (`CLOUDFLARE_CLIENT_ID`). **Tried 2026-12-13** with the owner's account: signed in, deployed, connected. Refresh not checked yet; not public yet | [14](#14-cloudflare-oauth-client) |
 
 Update this table when something changes.
@@ -324,8 +325,10 @@ runner is described in [ci.md](ci.md).
 - **Cloud agents:** Settings › This Mac & cloud, with one Cloudflare API token made from the "Edit Cloudflare
   Workers" template. Piopio deploys its own Worker. See [spec 30](spec/30-cloud-target.md).
 - **Your own server** (Piopio Server, [spec 33](spec/33-piopio-server.md)): the engine on a machine you rent or
-  have. Build the image with `scripts/server-image.sh [version]` (Docker with buildx; both architectures from one
-  bundle), then on the machine:
+  have. The image is published as `ghcr.io/antonioaragues/piopio-server` by the **Server image** workflow (see
+  [15](#15-the-server-image)); to build it locally, `scripts/server-image.sh [version]` (Docker with buildx; both
+  architectures from one bundle). The connect sheet makes the command for the address you type; by hand, on the
+  machine:
 
   ```bash
   docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=<its address> piopio-server
@@ -432,4 +435,31 @@ access token expires says so: it renews, or asks to sign in again).
 
 Someone who signed in through Piopio can revoke it in Cloudflare (My Profile › Access Management › Authorizations);
 Piopio then asks them to sign in again on its next Update.
+
+## 15. The server image
+
+`ghcr.io/antonioaragues/piopio-server`, linux/amd64 and linux/arm64, is what Rent one's first boot, installing over SSH
+on Linux and the connect sheet's one command run. A Mac pulls the tag of its own engine version: a release build
+`<version>-<build>`, a development build `latest`. (A Mac over SSH gets the Mac's own bundle instead, and Update always
+sends the Mac's bundle, so neither needs the registry.)
+
+**Publishing** is `.github/workflows/server-image.yml`, with the repository's own token (no personal token):
+- **Each release** publishes itself: `scripts/release.sh --publish` makes the GitHub release, and the workflow builds
+  that tag as `<version>-<build>`, `<version>` and `latest`.
+- **By hand**: Actions › Server image › Run workflow, or
+  ```bash
+  gh workflow run server-image.yml
+  ```
+  publishes `latest` from main (what development builds pull); with `-f release=v0.2.0`, that release's tags again.
+
+It builds arm64 under emulation, so a run takes a while (Chromium is most of the image), then pulls the result and
+checks it answers `/v1/health`.
+
+**Once, after the first publish: make the package public.** GitHub makes a new package private, and a machine can't
+pull a private one without signing in. On github.com: your profile › **Packages** › **piopio-server** › **Package
+settings** › **Change visibility** › Public (it stays linked to the repository through the image's source label).
+To check from any machine, signed out:
+```bash
+docker pull ghcr.io/antonioaragues/piopio-server:latest
+```
 

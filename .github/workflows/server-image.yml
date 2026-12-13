@@ -1,0 +1,77 @@
+name: Server image
+# Publishes ghcr.io/<owner>/piopio-server (docs/spec/33 §2), both architectures, with the repository's own token: no
+# personal token anywhere. A Mac pulls the tag of its own engine version: a release build `<version>-<build>` (Rent one,
+# installing over SSH on Linux, the one command), a development build `latest`.
+#
+# - A published release (scripts/release.sh --publish makes it): `<version>-<build>`, `<version>` and `latest`, built
+#   from the release's tag, `<build>` counted as release.sh counts it (commits up to that one).
+# - Run by hand (Actions › Server image › Run workflow, or `gh workflow run server-image.yml`): `latest` from main. With
+#   `release` (a tag such as v0.2.0): that release's tags again.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "A release tag (v0.2.0) to publish again; empty: latest from main"
+        required: false
+        default: ""
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: server-image
+  cancel-in-progress: false
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RELEASE: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release || 'main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Version and tags
+        id: version
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/piopio-server"
+          if [[ -n "$RELEASE" ]]; then
+            [[ "$RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$RELEASE isn't a release tag like v0.2.0"; exit 1; }
+            version="${RELEASE#v}"
+            engine="$version-$(git rev-list --count HEAD)"
+            tags="$image:$engine $image:$version $image:latest"
+          else
+            engine="main-$(git rev-parse --short=12 HEAD)"
+            tags="$image:latest"
+          fi
+          echo "engine=$engine" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "Engine $engine → $tags" >> "$GITHUB_STEP_SUMMARY"
+      # arm64 is built under emulation (Ubuntu's own QEMU), with a builder that can push both into one manifest.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support
+      - run: docker buildx create --use --name piopio --driver docker-container
+      - name: Sign in to the registry
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        run: PIOPIO_IMAGE_PUSH=1 scripts/server-image.sh "${{ steps.version.outputs.engine }}" ${{ steps.version.outputs.tags }}
+      # What a machine does first: pull it, start it, and see it answer (amd64 here, as most servers).
+      - name: Pull and start it
+        run: |
+          tag="${{ steps.version.outputs.tags }}"; tag="${tag%% *}"
+          docker run -d --name check -p 8443:8443 -e PIOPIO_PUBLIC_HOST=127.0.0.1 "$tag"
+          for _ in $(seq 1 60); do
+            curl -fsk https://127.0.0.1:8443/v1/health && exit 0
+            sleep 2
+          done
+          docker logs check
+          exit 1

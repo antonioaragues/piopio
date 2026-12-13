@@ -309,8 +309,8 @@ remove script succeeded.
 never go in it (the test checks the script for a key).
 
 **Not verified:** a real Hetzner account (the user's block): the API's shapes were checked against Hetzner's docs
-and tools on 2026-12-13, not by a call. **The image isn't published** to `ghcr.io` yet, so Rent one can't work for
-real until a release publishes it (a public step: the user decides). DigitalOcean, backups (§6.4) and Let's Encrypt
+and tools on 2026-12-13, not by a call. The image is published by the **Server image** workflow (2026-12-14,
+setup.md §15): each release, and `latest` from main by hand. DigitalOcean, backups (§6.4) and Let's Encrypt
 for the IP address wait.
 
 ## 15. PS2 as built (2026-12-13): a machine you have, over SSH
@@ -428,8 +428,9 @@ With OrbStack on the Mac, `scripts/server-image.sh` built the image for both arc
 mostly Chromium). Run with `docker run`, it printed its pairing code and fingerprint, ran as the non-root `piopio` user
 with Chromium 156, Tailscale 1.106 and git inside, and reported **healthy** (the health check now ignores its own
 certificate). A real Mac engine paired with it (the pinned certificate matched the printed fingerprint), moved an agent
-up, talked to it and brought it back, and Chromium rendered a page with its scripts inside the container. Still not
-published to ghcr.io (a public step, the owner's).
+up, talked to it and brought it back, and Chromium rendered a page with its scripts inside the container. Published to
+ghcr.io by `.github/workflows/server-image.yml` (2026-12-14): a release's `<version>-<build>`, `<version>` and
+`latest`, with the repository's own token, then pulled and checked to answer; the package is made public once by hand.
 
 ## 17. The Mac Bridge to your server (2026-12-13)
 
