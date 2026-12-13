@@ -126,12 +126,18 @@ export type DeployOptions = {
 	subdomain?: () => string;
 	/** How long to wait between health checks (tests shorten it). */
 	retryMs?: number;
+	/** Each part as it starts, for a setup's steps; throwing stops the deploy there (a cancel). */
+	phase?: (phase: DeployPhase) => void;
 };
+
+/** The parts of a deploy, in order. */
+export type DeployPhase = "upload" | "secrets" | "address" | "health";
 
 /** Uploads the script, its secrets and its workers.dev route. Returns the Worker's URL. */
 export async function deploy(options: DeployOptions): Promise<string> {
 	const { api, config, bundle, secrets, vars } = options;
 	const log = options.log ?? (() => {});
+	const phase = options.phase ?? (() => {});
 	const name = config.name;
 
 	const service = await api.call<{ default_environment?: { script?: { migration_tag?: string } } }>("GET", `/workers/services/${name}`, undefined, true);
@@ -139,6 +145,7 @@ export async function deploy(options: DeployOptions): Promise<string> {
 	// The Worker refuses everything without an owner token, so a first deploy without one would be no use.
 	if (!service && !secrets.OWNER_TOKEN) throw new Error("A first deploy needs OWNER_TOKEN (for example: OWNER_TOKEN=\"$(openssl rand -hex 32)\"). Keep it: the Mac connects with it.");
 	const migrations = pendingMigrations(config, deployedTag);
+	phase("upload");
 	log(`Uploading ${name} (${bundle.modules.length} modules; migrations ${migrations ? `${deployedTag ?? "none"} → ${migrations.new_tag}` : "up to date"})`);
 
 	const form = new FormData();
@@ -146,12 +153,14 @@ export async function deploy(options: DeployOptions): Promise<string> {
 	for (const m of bundle.modules) form.set(m.name, new Blob([m.body as Uint8Array<ArrayBuffer>], { type: m.contentType }), m.name);
 	await api.call("PUT", `/workers/scripts/${name}`, form);
 
+	phase("secrets");
 	for (const [secret, text] of Object.entries(secrets)) {
 		if (!text) continue;
 		log(`Setting secret ${secret}`);
 		await api.call("PUT", `/workers/scripts/${name}/secrets`, { name: secret, text, type: "secret_text" });
 	}
 
+	phase("address");
 	await api.call("POST", `/workers/scripts/${name}/subdomain`, { enabled: true, previews_enabled: false });
 	let sub = await api.call<{ subdomain: string }>("GET", "/workers/subdomain", undefined, true).catch(() => undefined);
 	if (!sub?.subdomain && options.subdomain) {
@@ -165,6 +174,7 @@ export async function deploy(options: DeployOptions): Promise<string> {
 	const url = `https://${name}.${sub.subdomain}.workers.dev`;
 
 	// A fresh workers.dev route can take a few seconds to answer.
+	phase("health");
 	const fetchImpl = options.fetchImpl ?? fetch;
 	for (let attempt = 0; attempt < 10; attempt++) {
 		const res = await fetchImpl(`${url}/v1/health`).catch(() => undefined);

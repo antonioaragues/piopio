@@ -832,6 +832,27 @@ export const MoveCheck = named("MoveCheck", Type.Object({
 }));
 export type MoveCheck = Static<typeof MoveCheck>;
 
+/**
+ * Setting up your cloud as it goes (docs/spec/30 §3.3, 33 §4): kept by the engine, so it goes on with Settings closed
+ * or the app quit, and is still known after the engine stopped halfway (`interrupted`). `steps` in order; `left` is what
+ * it made that may still be there (a rented machine, an install over SSH) after it failed, was cancelled or interrupted:
+ * Remove takes it away. Never secrets.
+ */
+export const CloudOperation = named("CloudOperation", Type.Object({
+	id: Type.String(),
+	kind: literals("setup", "rent", "ssh"),
+	title: Type.String(),
+	state: literals("running", "done", "failed", "cancelled", "interrupted"),
+	steps: Type.Array(Type.Object({ id: Type.String(), label: Type.String(), state: literals("pending", "active", "done", "failed") })),
+	/** What's happening now, in a line (the step's detail). */
+	detail: Type.Optional(Type.String()),
+	error: Type.Optional(Type.String()),
+	left: Type.Optional(Type.Object({ provider: literals("hetzner", "ssh"), name: Type.String() })),
+	startedAt: Type.String(),
+	endedAt: Type.Optional(Type.String()),
+}));
+export type CloudOperation = Static<typeof CloudOperation>;
+
 /** Your cloud as the Mac sees it (docs/spec/30 K1). */
 export const CloudStatus = named("CloudStatus", Type.Object({
 	connected: Type.Boolean(),
@@ -2954,6 +2975,14 @@ export const methods = {
 	"browser.liveStop": { params: Type.Object({ liveId: Type.String() }), result: Type.Object({}) },
 	/** Connects to a Worker already deployed: its address and owner token (checked before anything is saved). */
 	"cloud.connect": { params: Type.Object({ url: Type.String(), token: Type.String() }), result: CloudStatus },
+	/** The last setup of your cloud, going or ended without being dismissed (`cloud.operation` says each change). */
+	"cloud.operation": { params: Type.Object({}), result: Type.Object({ operation: Type.Optional(CloudOperation) }) },
+	/** Stops the setup going on: what it made so far is taken away where it can be (a rented machine is deleted). */
+	"cloud.cancel": { params: Type.Object({}), result: Type.Object({}) },
+	/** Forgets an ended setup (done, failed, cancelled or interrupted) once you've read it. Not with something left. */
+	"cloud.dismiss": { params: Type.Object({}), result: Type.Object({}) },
+	/** Takes away what an ended setup left (`left`): deletes the rented machine, or uninstalls over SSH; says if it can't. */
+	"cloud.removeLeft": { params: Type.Object({}), result: Type.Object({}) },
 	/**
 	 * Pairs with a Piopio Server (docs/spec/33 §4.2): its address and the code it printed. The server gives this Mac its
 	 * owner token for the code (once); a certificate no authority signed is pinned; this Mac's model key goes to it.
@@ -3098,6 +3127,7 @@ export const SLOW_METHODS = [
 	"cloud.connect",
 	"cloud.pair",
 	"cloud.rent",
+	"cloud.removeLeft",
 	"cloud.sshCheck",
 	"cloud.sshInstall",
 	"cloud.remove",
@@ -3237,6 +3267,8 @@ export const notifications = {
 	"providers.auth": Type.Object({ loginId: Type.String(), provider: Type.String(), event: ProviderAuthEvent }),
 	/** A step of signing in to an app started with `connectors.connect`. */
 	"connectors.auth": Type.Object({ loginId: Type.String(), connector: Type.String(), event: ProviderAuthEvent }),
+	/** Setting up your cloud moved on (a step, its end): the operation as it is now. */
+	"cloud.operation": Type.Object({ operation: CloudOperation }),
 	/** A step of signing in with GitHub started with `github.signIn`. */
 	"github.auth": Type.Object({ loginId: Type.String(), event: ProviderAuthEvent }),
 	/** A frame of a Live View (`browser.liveStart`): a JPEG, base64, and the page's size in CSS pixels. */

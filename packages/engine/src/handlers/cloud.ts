@@ -32,6 +32,22 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			void engine.sessions.agents.refreshCloudAgents();
 			return (await engine.cloud.status()) satisfies Result<"cloud.restore">;
 		},
+		"cloud.operation": async (_params, _call) => {
+			const operation = engine.cloud.operations.get();
+			return (operation ? { operation } : {}) satisfies Result<"cloud.operation">;
+		},
+		"cloud.cancel": async (_params, _call) => {
+			engine.cloud.operations.cancel();
+			return {} satisfies Result<"cloud.cancel">;
+		},
+		"cloud.dismiss": async (_params, _call) => {
+			engine.cloud.operations.dismiss();
+			return {} satisfies Result<"cloud.dismiss">;
+		},
+		"cloud.removeLeft": async (_params, _call) => {
+			await engine.cloud.removeLeft();
+			return {} satisfies Result<"cloud.removeLeft">;
+		},
 		"cloud.connect": async (params, _call) => {
 			const p = params as Params<"cloud.connect">;
 			return (await engine.cloud.connect(p.url, p.token)) satisfies Result<"cloud.connect">;

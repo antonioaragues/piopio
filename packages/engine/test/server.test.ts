@@ -23,7 +23,7 @@ let server: Engine;
 let serverHome: string;
 /** Whether a rented "machine" boots (takes the Mac's code). */
 let boots = true;
-let hetzner: { url: string; created: { body: Record<string, unknown> }[]; deleted: string[]; refuseDelete: boolean; close(): void };
+let hetzner: { url: string; created: { body: Record<string, unknown> }[]; deleted: string[]; refuseDelete: boolean; ip: string; close(): void };
 let door: FrontDoor;
 let state: ServerState;
 let store: FileSecretStore;
@@ -50,7 +50,7 @@ async function fakeHetzner(onCreate: (code: string) => void) {
 	const { createServer } = await import("node:http");
 	const created: { body: Record<string, unknown> }[] = [];
 	const deleted: string[] = [];
-	const api = { url: "", created, deleted, refuseDelete: false, close: () => http.close() };
+	const api = { url: "", created, deleted, refuseDelete: false, ip: "127.0.0.1", close: () => http.close() };
 	const http = createServer((req, res) => {
 		let raw = "";
 		req.on("data", (c) => (raw += c));
@@ -66,7 +66,7 @@ async function fakeHetzner(onCreate: (code: string) => void) {
 				const body = JSON.parse(raw) as Record<string, unknown>;
 				created.push({ body });
 				onCreate(/PIOPIO_PAIRING_CODE=(\S+)/.exec(String(body.user_data))![1]!);
-				return json(201, { server: { id: 42, public_net: { ipv4: { ip: "127.0.0.1" } } } });
+				return json(201, { server: { id: 42, public_net: { ipv4: { ip: api.ip } } } });
 			}
 			if (path === "/servers/42" && req.method === "DELETE") return api.refuseDelete ? json(503, { error: { message: "service unavailable" } }) : (deleted.push(path), json(200, { action: { id: 1 } }));
 			json(404, { error: { message: "not found" } });
@@ -331,6 +331,12 @@ test("Rent one: sizes with prices, a machine that pairs with the Mac's own code,
 	expect(String(made.user_data)).not.toContain("sk-or");
 	// The Mac gave it its key once paired, as with a server started by hand.
 	expect(await store.get("provider.openrouter.apiKey")).toBe("sk-or-test-not-a-real-key");
+	// Its setup, step by step, kept until dismissed.
+	type Op = { state: string; steps: { id: string; state: string }[]; error?: string; left?: { name: string } };
+	const operation = async () => (await client.call<{ operation?: Op }>("cloud.operation")).operation;
+	expect(await operation()).toMatchObject({ state: "done", steps: [{ id: "create", state: "done" }, { id: "install", state: "done" }, { id: "pair", state: "done" }, { id: "key", state: "done" }] });
+	await client.call("cloud.dismiss");
+	expect(await operation()).toBeUndefined();
 
 	await client.call("cloud.remove");
 	expect(hetzner.deleted).toEqual(["/servers/42"]);
@@ -338,14 +344,34 @@ test("Rent one: sizes with prices, a machine that pairs with the Mac's own code,
 
 	// One that never takes the code is deleted again, and said so only because Hetzner confirmed it.
 	boots = false;
-	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/didn't come up .* Piopio deleted it and Hetzner confirmed it/);
+	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/didn't come up .* Piopio deleted piopio-hel1-\w+ and Hetzner confirmed it/);
 	expect(hetzner.deleted).toEqual(["/servers/42", "/servers/42"]);
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
+	expect(await operation()).toMatchObject({ state: "failed", steps: [{ state: "done" }, { state: "failed" }, { state: "pending" }, { state: "pending" }] });
+	expect((await operation())?.left).toBeUndefined();
 
-	// A delete Hetzner refuses isn't called done: the machine is named, still billed, for its console.
+	// Cancelled while it installs itself (nothing answers at its address yet): it stops waiting, and it's deleted.
+	hetzner.ip = "127.0.0.2";
+	const renting = client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" });
+	await until(operation, (op) => op?.state === "running" && op.steps[1]!.state === "active");
+	await client.call("cloud.cancel");
+	await expect(renting).rejects.toThrow(/^Cancelled\. Piopio deleted piopio-hel1-\w+ and Hetzner confirmed it/);
+	expect(await operation()).toMatchObject({ state: "cancelled" });
+	expect(hetzner.deleted).toHaveLength(3);
+	hetzner.ip = "127.0.0.1";
+
+	// A delete Hetzner refuses isn't called done: the machine is named, still billed, and kept for Remove.
 	hetzner.refuseDelete = true;
-	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/couldn't delete it .* still billed .* delete piopio-hel1-\w+ in Hetzner's console/);
+	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/couldn't delete piopio-hel1-\w+ .* still billed .* Remove in Settings › Cloud/);
+	expect(await operation()).toMatchObject({ state: "failed", left: { name: expect.stringMatching(/^piopio-hel1-/) } });
+	// Nothing new starts, and it isn't dismissed, while it may still be there; Remove takes it away.
+	await expect(client.call("cloud.rent", { provider: "hetzner", apiToken: "hz-token", serverType: "cx22", location: "hel1" })).rejects.toThrow(/still there from the last setup/);
+	await expect(client.call("cloud.dismiss")).rejects.toThrow(/Remove it first/);
+	await expect(client.call("cloud.removeLeft")).rejects.toThrow(/still billed/);
 	hetzner.refuseDelete = false;
+	await client.call("cloud.removeLeft");
+	expect(hetzner.deleted).toHaveLength(4);
+	expect(await operation()).toBeUndefined();
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 
 	// Paired, but the Mac has no model key to give: it says so, and keeps saying so with its status.
@@ -412,7 +438,7 @@ test("Over SSH on Linux: checks the machine, asks before Docker, runs the image,
 	// One that never answers is removed again.
 	machine.env.ANSWERS = "no";
 	writeFileSync(machine.log, "");
-	await expect(client.call("cloud.sshInstall", { address: "me@box", port })).rejects.toThrow(/didn't answer at https:\/\/127.0.0.1:\d+ .* Piopio removed it again/);
+	await expect(client.call("cloud.sshInstall", { address: "me@box", port })).rejects.toThrow(/didn't answer at https:\/\/127.0.0.1:\d+ .*\. Piopio removed it again/);
 	expect(log()).toMatch(/docker volume rm piopio/);
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 }, 60_000);

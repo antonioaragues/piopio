@@ -17,6 +17,7 @@
 			"cloud.pair",
 			"cloud.private",
 			"cloud.remove",
+			"cloud.removeLeft",
 			"cloud.rent",
 			"cloud.restore",
 			"cloud.setup",
@@ -58212,6 +58213,174 @@
 			},
 			"title": "CloudStatus"
 		},
+		"cloud.operation.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.operation.result": {
+			"type": "object",
+			"properties": {
+				"operation": {
+					"type": "object",
+					"required": [
+						"id",
+						"kind",
+						"title",
+						"state",
+						"steps",
+						"startedAt"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "setup"
+								},
+								{
+									"type": "string",
+									"const": "rent"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
+								}
+							]
+						},
+						"title": {
+							"type": "string"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "running"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "cancelled"
+								},
+								{
+									"type": "string",
+									"const": "interrupted"
+								}
+							]
+						},
+						"steps": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"label",
+									"state"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"label": {
+										"type": "string"
+									},
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "pending"
+											},
+											{
+												"type": "string",
+												"const": "active"
+											},
+											{
+												"type": "string",
+												"const": "done"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										]
+									}
+								}
+							}
+						},
+						"detail": {
+							"type": "string"
+						},
+						"error": {
+							"type": "string"
+						},
+						"left": {
+							"type": "object",
+							"required": [
+								"provider",
+								"name"
+							],
+							"properties": {
+								"provider": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "hetzner"
+										},
+										{
+											"type": "string",
+											"const": "ssh"
+										}
+									]
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"startedAt": {
+							"type": "string"
+						},
+						"endedAt": {
+							"type": "string"
+						}
+					},
+					"title": "CloudOperation"
+				}
+			}
+		},
+		"cloud.cancel.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.cancel.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.dismiss.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.dismiss.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.removeLeft.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"cloud.removeLeft.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"cloud.pair.params": {
 			"type": "object",
 			"required": [
@@ -71757,6 +71926,149 @@
 						}
 					],
 					"title": "ProviderAuthEvent"
+				}
+			}
+		},
+		"cloud.operation.notification": {
+			"type": "object",
+			"required": [
+				"operation"
+			],
+			"properties": {
+				"operation": {
+					"type": "object",
+					"required": [
+						"id",
+						"kind",
+						"title",
+						"state",
+						"steps",
+						"startedAt"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "setup"
+								},
+								{
+									"type": "string",
+									"const": "rent"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
+								}
+							]
+						},
+						"title": {
+							"type": "string"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "running"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "cancelled"
+								},
+								{
+									"type": "string",
+									"const": "interrupted"
+								}
+							]
+						},
+						"steps": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"label",
+									"state"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"label": {
+										"type": "string"
+									},
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "pending"
+											},
+											{
+												"type": "string",
+												"const": "active"
+											},
+											{
+												"type": "string",
+												"const": "done"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										]
+									}
+								}
+							}
+						},
+						"detail": {
+							"type": "string"
+						},
+						"error": {
+							"type": "string"
+						},
+						"left": {
+							"type": "object",
+							"required": [
+								"provider",
+								"name"
+							],
+							"properties": {
+								"provider": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "hetzner"
+										},
+										{
+											"type": "string",
+											"const": "ssh"
+										}
+									]
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"startedAt": {
+							"type": "string"
+						},
+						"endedAt": {
+							"type": "string"
+						}
+					},
+					"title": "CloudOperation"
 				}
 			}
 		},

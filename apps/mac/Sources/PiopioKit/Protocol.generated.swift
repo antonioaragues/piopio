@@ -1683,6 +1683,67 @@ public struct CloudMemory: Codable, Sendable, Hashable {
     public init(partition: String, text: String, kind: String, createdBy: CreatedBy, at: String, tags: [String]? = nil, pinned: Bool? = nil) { self.partition = partition; self.text = text; self.kind = kind; self.createdBy = createdBy; self.at = at; self.tags = tags; self.pinned = pinned }
 }
 
+/// Setting up your cloud as it goes (docs/spec/30 §3.3, 33 §4): kept by the engine, so it goes on with Settings closed
+/// or the app quit, and is still known after the engine stopped halfway (`interrupted`). `steps` in order; `left` is what
+/// it made that may still be there (a rented machine, an install over SSH) after it failed, was cancelled or interrupted:
+/// Remove takes it away. Never secrets.
+public struct CloudOperation: Codable, Sendable, Hashable, Identifiable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case setup, rent, ssh
+        public var description: String { rawValue }
+    }
+    public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case running, done, failed, cancelled, interrupted
+        public var description: String { rawValue }
+    }
+    public struct Step: Codable, Sendable, Hashable, Identifiable {
+        public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case pending, active, done, failed
+            public var description: String { rawValue }
+        }
+        public var id: String
+        public var label: String
+        public var state: State
+        public init(id: String, label: String, state: State) { self.id = id; self.label = label; self.state = state }
+    }
+    public struct Left: Codable, Sendable, Hashable {
+        public enum Provider: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case hetzner, ssh
+            public var description: String { rawValue }
+        }
+        public var provider: Provider
+        public var name: String
+        public init(provider: Provider, name: String) { self.provider = provider; self.name = name }
+    }
+    public var id: String
+    public var kind: Kind
+    public var title: String
+    public var state: State
+    public var steps: [Step]
+    /// What's happening now, in a line (the step's detail).
+    public var detail: String?
+    public var error: String?
+    public var left: Left?
+    public var startedAt: String
+    public var endedAt: String?
+    public init(id: String, kind: Kind, title: String, state: State, steps: [Step], detail: String? = nil, error: String? = nil, left: Left? = nil, startedAt: String, endedAt: String? = nil) { self.id = id; self.kind = kind; self.title = title; self.state = state; self.steps = steps; self.detail = detail; self.error = error; self.left = left; self.startedAt = startedAt; self.endedAt = endedAt }
+}
+
+/// The notification of `cloud.operation`.
+/// The last setup of your cloud, going or ended without being dismissed (`cloud.operation` says each change).
+/// Setting up your cloud moved on (a step, its end): the operation as it is now.
+public struct CloudOperationNotification: Codable, Sendable, Hashable {
+    public var operation: CloudOperation
+    public init(operation: CloudOperation) { self.operation = operation }
+}
+
+/// The result of `cloud.operation`.
+/// The last setup of your cloud, going or ended without being dismissed (`cloud.operation` says each change).
+public struct CloudOperationResult: Codable, Sendable, Hashable {
+    public var operation: CloudOperation?
+    public init(operation: CloudOperation? = nil) { self.operation = operation }
+}
+
 /// The params of `cloud.pair`.
 /// Pairs with a Piopio Server (docs/spec/33 §4.2): its address and the code it printed. The server gives this Mac its
 /// owner token for the code (once); a certificate no authority signed is pinned; this Mac's model key goes to it.
@@ -6982,15 +7043,19 @@ public enum ProtocolTypes {
         "browser.sites": Empty.self,
         "catalog.search": SearchParams.self,
         "cloud.backup": CloudBackupParams.self,
+        "cloud.cancel": Empty.self,
         "cloud.connect": CloudConnectParams.self,
         "cloud.disconnect": Empty.self,
+        "cloud.dismiss": Empty.self,
         "cloud.githubCancelSignIn": CloudGithubCancelSignInParams.self,
         "cloud.githubSignIn": Empty.self,
         "cloud.githubSignOut": Empty.self,
         "cloud.githubStatus": Empty.self,
+        "cloud.operation": Empty.self,
         "cloud.pair": CloudPairParams.self,
         "cloud.private": CloudPrivateParams.self,
         "cloud.remove": Empty.self,
+        "cloud.removeLeft": Empty.self,
         "cloud.rent": CloudRentParams.self,
         "cloud.rentOptions": CloudRentOptionsParams.self,
         "cloud.restore": CloudRestoreParams.self,
@@ -7255,15 +7320,19 @@ public enum ProtocolTypes {
         "browser.sites": BrowserSitesResult.self,
         "catalog.search": SearchResults.self,
         "cloud.backup": CloudBackupResult.self,
+        "cloud.cancel": Empty.self,
         "cloud.connect": CloudStatus.self,
         "cloud.disconnect": Empty.self,
+        "cloud.dismiss": Empty.self,
         "cloud.githubCancelSignIn": Empty.self,
         "cloud.githubSignIn": CloudGithubSignInResult.self,
         "cloud.githubSignOut": Empty.self,
         "cloud.githubStatus": GitHubStatus.self,
+        "cloud.operation": CloudOperationResult.self,
         "cloud.pair": CloudStatus.self,
         "cloud.private": CloudStatus.self,
         "cloud.remove": Empty.self,
+        "cloud.removeLeft": Empty.self,
         "cloud.rent": CloudStatus.self,
         "cloud.rentOptions": CloudRentOptionsResult.self,
         "cloud.restore": CloudStatus.self,
@@ -7482,6 +7551,7 @@ public enum ProtocolTypes {
         "browser.liveFrame": BrowserLiveFrameNotification.self,
         "budget.changed": BudgetChanged.self,
         "catalog.changed": CatalogChanged.self,
+        "cloud.operation": CloudOperationNotification.self,
         "connectors.auth": ConnectorAuthNotification.self,
         "connectors.changed": Empty.self,
         "github.auth": GitHubAuthNotification.self,

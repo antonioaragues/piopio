@@ -302,7 +302,16 @@ export class Engine {
 		});
 		this.sessions.telegram = this.telegram;
 		// Your cloud (docs/spec/30 K1): agents that keep going with the Mac off.
-		this.cloud = new CloudLink({ file: join(options.paths.home, "cloud.json"), secrets: this.secrets, log: this.log, ...(options.cloud ?? {}) });
+		this.cloud = new CloudLink({
+			file: join(options.paths.home, "cloud.json"),
+			secrets: this.secrets,
+			log: this.log,
+			// Setting up your cloud as it goes, to every app: Settings shows it, closed or not when it started.
+			onOperation: (operation) => {
+				for (const conn of this.authed) conn.notify("cloud.operation", { operation });
+			},
+			...(options.cloud ?? {}),
+		});
 		this.sessions.cloud = this.cloud;
 		// The Mac Bridge (30 §5, K5): cloud agents reach this Mac's Apple apps while it's on; it follows the cloud.
 		this.bridge = new MacBridge({

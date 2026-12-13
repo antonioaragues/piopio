@@ -489,6 +489,10 @@ final class EngineController {
                     await self.loadWork()
                 case .watchdogChanged:
                     await self.loadWatchdog()
+                case .cloudOperation(let operation):
+                    self.cloudOperation = operation
+                    // It ended while Settings may be closed: what it made is read again (the cloud, its agents).
+                    if operation.state != .running { await self.loadCloud() }
                 case .budgetChanged(let change):
                     if let text = change.notify { Notifier.shared.budget(text) }
                     await self.loadBudget()
@@ -928,7 +932,31 @@ final class EngineController {
     func loadCloud() async -> CloudStatus? {
         guard let client else { return cloud }
         if let status = try? await client.call("cloud.status", Empty(), as: CloudStatus.self) { cloud = status }
+        if let result = try? await client.call("cloud.operation", Empty(), as: CloudOperationResult.self) { cloudOperation = result.operation }
         return cloud
+    }
+
+    /// Setting up your cloud as it goes (docs/spec/30 §3.3): kept by the engine, so Settings can close and the setup
+    /// goes on; the last one stays until dismissed, with what it left (a rented machine) to remove.
+    private(set) var cloudOperation: CloudOperation?
+
+    /// Stops the setup going on; what it made is taken away where it can be.
+    func cancelCloudOperation() async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("cloud.cancel", Empty(), as: Empty.self)
+    }
+
+    func dismissCloudOperation() async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("cloud.dismiss", Empty(), as: Empty.self)
+        cloudOperation = nil
+    }
+
+    /// Takes away what an unfinished setup left: the rented machine, or the install over SSH.
+    func removeCloudLeft() async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("cloud.removeLeft", Empty(), as: Empty.self)
+        cloudOperation = nil
     }
 
     func connectCloud(url: String, token: String) async throws {

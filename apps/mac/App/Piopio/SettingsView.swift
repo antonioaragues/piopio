@@ -311,6 +311,10 @@ private struct CloudCard: View {
     var body: some View {
         let cloud = engine.cloud
         VStack(alignment: .leading, spacing: 8) {
+            // A setup going on, or one that didn't finish (docs/spec/30 §3.3): its steps, and what to do about it.
+            if let operation = engine.cloudOperation, operation.state != .done, !connecting {
+                CloudOperationCard(engine: engine, operation: operation)
+            }
             ListCard {
                 HStack(spacing: 12) {
                     Image(systemName: cloud?.kind == .server ? "server.rack" : "cloud.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg2)
@@ -814,6 +818,19 @@ private struct CloudConnectSheet: View {
                 if advanced { byHand } else { withToken }
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+            // Setting up, step by step (docs/spec/30 §3.3): it goes on in the engine if this sheet closes.
+            if busy, let operation = engine.cloudOperation, operation.state == .running {
+                CloudOperationSteps(operation: operation)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                HStack {
+                    Text("You can keep using Piopio: Settings › Cloud shows how it goes.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Spacer()
+                    Button("Cancel Setup") { Task { try? await engine.cancelCloudOperation() } }
+                        .help("Stop here. What it made so far is taken away where it can be (a rented server is deleted).")
+                    Button("Continue in Background", action: done).keyboardShortcut(.defaultAction)
+                }
+            } else {
             HStack {
                 if place == .cloudflare {
                     Button(advanced ? "Use a Cloudflare token instead" : "Advanced: a Worker you deployed") { advanced.toggle(); error = nil }
@@ -827,6 +844,7 @@ private struct CloudConnectSheet: View {
                 }
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
                 Button(actionTitle, action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
+            }
             }
         }
         .padding(20)

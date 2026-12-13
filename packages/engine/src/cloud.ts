@@ -19,7 +19,8 @@ import { EngineError } from "./models.js";
 import type { Runtime, SubmitOptions } from "./runtimes/runtime.js";
 import { Emitter } from "./runtimes/runtime.js";
 import type { SecretBroker } from "./secrets.js";
-import { CloudflareApi, deploy, readBundle, type WranglerConfig } from "./cloud-deploy.js";
+import { CloudflareApi, deploy, readBundle, type DeployPhase, type WranglerConfig } from "./cloud-deploy.js";
+import { CloudOperations, type OperationRun } from "./cloud-operation.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 import { pinnedFetch, pinnedWebSocket, presentedCertificate, serverRequest } from "./host/pinned.js";
 import { openStream, sealStream } from "./host/sealed.js";
@@ -138,6 +139,8 @@ function serverUrl(m: SshMachine): string {
 }
 
 export class CloudLink {
+	/** Setting up your cloud as it goes: Cloudflare, Rent one, over SSH (kept, so it outlives Settings and the app). */
+	readonly operations: CloudOperations;
 	private readonly sockets = new Map<string, AgentSocket>();
 	/** Open conversations to move to the new sockets after a (re)connect or a setup. */
 	private readonly resets = new Set<() => void>();
@@ -161,9 +164,12 @@ export class CloudLink {
 			ssh?: SshRunner;
 			serverBundle?: ServerBundle;
 			log?: (line: string) => void;
+			/** Setting up your cloud moved on (a step, its end), for the app. */
+			onOperation?: (operation: import("@piopio/protocol").CloudOperation) => void;
 		},
 	) {
 		this.fetchImpl = options.fetch ?? fetch;
+		this.operations = new CloudOperations(join(dirname(options.file), "cloud-operation.json"), (op) => options.onOperation?.(op));
 	}
 
 	config(): CloudConfig | undefined {
@@ -243,15 +249,16 @@ export class CloudLink {
 	 * A server just started with this Mac's code: pair as soon as it answers. Not answering yet is expected while it
 	 * boots or installs; a refused code or anything else isn't. Throws once `waitMs` has passed.
 	 */
-	private async pairWhenUp(url: string, code: string, waitMs: number): Promise<CloudStatus> {
+	private async pairWhenUp(url: string, code: string, waitMs: number, signal?: AbortSignal): Promise<CloudStatus> {
 		const until = Date.now() + waitMs;
 		for (;;) {
+			signal?.throwIfAborted();
 			try {
-				return await this.pair(url, code);
+				return await this.pairing(url, code);
 			} catch (error) {
 				const waiting = error instanceof EngineError && error.code === "ENGINE_UNAVAILABLE";
 				if (!waiting || Date.now() > until) throw error;
-				await new Promise((r) => setTimeout(r, this.options.rent?.retryMs ?? 5_000));
+				await sleep(this.options.rent?.retryMs ?? 5_000, signal);
 			}
 		}
 	}
@@ -279,27 +286,47 @@ export class CloudLink {
 		if (!size || !size.locations.includes(choice.location)) throw new EngineError("INVALID", `${choice.serverType} can't be rented in ${choice.location}.`);
 		const code = newPairingCode();
 		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
-		// Kept before anything is billed: Remove needs it later, and a Keychain that refuses it stops here, not after.
-		await this.options.secrets.set(SECRET_HETZNER, token);
-		const rented = await api.create(choice, cloudInit({ image: SERVER_IMAGE, version, code })).catch(rentError);
-		log?.(`Made ${rented.name} in ${rented.location} (${rented.ip}); it's installing itself.`);
-		const url = `https://${rented.ip}${this.options.rent?.port ? `:${this.options.rent.port}` : ""}`;
-		try {
-			const status = await this.pairWhenUp(url, code, this.options.rent?.waitMs ?? 8 * 60_000);
-			const config = this.saveMachine({ provider: "hetzner", serverId: rented.serverId, name: rented.name, location: rented.location, serverType: rented.serverType, ...(size.monthlyEur !== undefined ? { monthlyEur: size.monthlyEur } : {}) });
-			log?.("Paired.");
-			return { ...status, ...this.describe(config) };
-		} catch (error) {
-			const why = (error as Error).message;
-			const code = error instanceof EngineError ? error.code : "INTERNAL";
-			// Said only as far as Hetzner confirmed it: a delete it refused leaves a machine that is still billed.
-			const deleted = await api.remove(rented.serverId).then(
-				() => undefined,
-				(e: unknown) => (e as Error).message,
-			);
-			if (deleted === undefined) throw new EngineError(code, `${rented.name} didn't come up (${why}). Piopio deleted it and Hetzner confirmed it, so its bill has stopped. Try again, or another place.`);
-			throw new EngineError(code, `${rented.name} didn't come up (${why}), and Piopio couldn't delete it (${deleted}). It's still billed until it's deleted: delete ${rented.name} in Hetzner's console (console.hetzner.cloud).`);
-		}
+		const steps = [
+			{ id: "create", label: "Server made at Hetzner" },
+			{ id: "install", label: "Piopio installed on it" },
+			{ id: "pair", label: "Paired with this Mac" },
+			{ id: "key", label: "Model key given" },
+		];
+		return this.operations.run("rent", `Renting a server at Hetzner`, steps, async (run) => {
+			run.step("create");
+			// Kept before anything is billed: Remove needs it later, and a Keychain that refuses it stops here, not after.
+			await this.options.secrets.set(SECRET_HETZNER, token);
+			const rented = await api.create(choice, cloudInit({ image: SERVER_IMAGE, version, code })).catch(rentError);
+			// Known from here on, so it can be taken away even if Piopio stops halfway.
+			run.left({ provider: "hetzner", serverId: rented.serverId, name: rented.name });
+			log?.(`Made ${rented.name} in ${rented.location} (${rented.ip}); it's installing itself.`);
+			const url = `https://${rented.ip}${this.options.rent?.port ? `:${this.options.rent.port}` : ""}`;
+			try {
+				run.step("install", `${rented.name} installs itself: a few minutes.`);
+				const status = await this.pairWhenUp(url, code, this.options.rent?.waitMs ?? 8 * 60_000, run.signal);
+				run.step("pair");
+				const config = this.saveMachine({ provider: "hetzner", serverId: rented.serverId, name: rented.name, location: rented.location, serverType: rented.serverType, ...(size.monthlyEur !== undefined ? { monthlyEur: size.monthlyEur } : {}) });
+				log?.("Paired.");
+				run.step("key");
+				const problem = await this.handServerKeys();
+				return { ...status, ...this.describe(config), ...(problem ? { error: problem } : {}) };
+			} catch (error) {
+				const cancelled = run.signal.aborted;
+				const why = (error as Error).message;
+				const code = error instanceof EngineError ? error.code : "INTERNAL";
+				// Said only as far as Hetzner confirmed it: a delete it refused leaves a machine that is still billed.
+				const deleted = await api.remove(rented.serverId).then(
+					() => undefined,
+					(e: unknown) => (e as Error).message,
+				);
+				const what = cancelled ? "Cancelled." : `${rented.name} didn't come up (${why}).`;
+				if (deleted === undefined) {
+					run.left(undefined);
+					throw new EngineError(code, `${what} Piopio deleted ${rented.name} and Hetzner confirmed it, so its bill has stopped.${cancelled ? "" : " Try again, or another place."}`);
+				}
+				throw new EngineError(code, `${what} Piopio couldn't delete ${rented.name} (${deleted}). It's still billed until it's deleted: choose Remove in Settings › Cloud, or delete it in Hetzner's console (console.hetzner.cloud).`);
+			}
+		});
 	}
 
 	/**
@@ -341,29 +368,50 @@ export class CloudLink {
 	 */
 	async sshInstall(address: string, options: { port?: number; installDocker?: boolean } = {}, log?: (line: string) => void): Promise<CloudStatus> {
 		const target = targetOf(address);
-		const resolved = await this.ssh.resolve(target).catch(sshError);
-		const found = await probe(this.ssh, target).catch(sshError);
-		const who = `${resolved.user}@${resolved.hostname}`;
-		const bundle = this.options.serverBundle ?? localServerBundle();
-		const p = plan(found, who, bundle);
-		if (!p.ok) throw new EngineError("INVALID", p.problem);
-		if (p.needsDocker && !options.installDocker) throw new EngineError("INVALID", `Docker isn't installed on ${who}. Let Piopio install it, or install it yourself and try again.`);
-		const port = options.port ?? SSH_SERVER_PORT;
-		const code = newPairingCode();
-		const machine: SshMachine = { provider: "ssh", address: address.trim(), user: resolved.user, host: resolved.hostname, system: found.system as "linux" | "mac", port };
-		log?.(`Installing on ${who}…`);
-		await this.installOver(target, machine, bundle, { code, installDocker: Boolean(options.installDocker) }, p.ok && p.shipsNode);
-		const url = serverUrl(machine);
-		try {
-			const status = await this.pairWhenUp(url, code, this.options.rent?.waitMs ?? 3 * 60_000);
-			const config = this.saveMachine(machine);
-			log?.("Paired.");
-			return { ...status, ...this.describe(config) };
-		} catch (error) {
-			await this.ssh.run(target, machine.system === "mac" ? MAC_REMOVE : LINUX_REMOVE, undefined, 120_000).catch(() => undefined);
-			const why = error instanceof EngineError && error.code === "ENGINE_UNAVAILABLE" ? ` Is port ${port} open in its firewall, and can this Mac reach ${machine.host}?` : "";
-			throw new EngineError(error instanceof EngineError ? error.code : "INTERNAL", `The server on ${who} didn't answer at ${url} (${(error as Error).message}), so Piopio removed it again.${why}`);
-		}
+		const steps = [
+			{ id: "signin", label: "Signed in over SSH" },
+			{ id: "install", label: "Piopio installed" },
+			{ id: "pair", label: "Paired with this Mac" },
+			{ id: "key", label: "Model key given" },
+		];
+		return this.operations.run("ssh", `Installing on ${address.trim()}`, steps, async (run) => {
+			run.step("signin");
+			const resolved = await this.ssh.resolve(target).catch(sshError);
+			const found = await probe(this.ssh, target).catch(sshError);
+			const who = `${resolved.user}@${resolved.hostname}`;
+			const bundle = this.options.serverBundle ?? localServerBundle();
+			const p = plan(found, who, bundle);
+			if (!p.ok) throw new EngineError("INVALID", p.problem);
+			if (p.needsDocker && !options.installDocker) throw new EngineError("INVALID", `Docker isn't installed on ${who}. Let Piopio install it, or install it yourself and try again.`);
+			const port = options.port ?? SSH_SERVER_PORT;
+			const code = newPairingCode();
+			const machine: SshMachine = { provider: "ssh", address: address.trim(), user: resolved.user, host: resolved.hostname, system: found.system as "linux" | "mac", port };
+			run.step("install", `Installing on ${who}: a minute or two${options.installDocker ? ", Docker first" : ""}.`);
+			run.left({ provider: "ssh", address: machine.address, system: machine.system, name: `Piopio on ${who}` });
+			log?.(`Installing on ${who}…`);
+			const url = serverUrl(machine);
+			try {
+				await this.installOver(target, machine, bundle, { code, installDocker: Boolean(options.installDocker) }, p.ok && p.shipsNode);
+				run.step("pair", `Waiting for it to answer at ${url}.`);
+				const status = await this.pairWhenUp(url, code, this.options.rent?.waitMs ?? 3 * 60_000, run.signal);
+				const config = this.saveMachine(machine);
+				log?.("Paired.");
+				run.step("key");
+				const problem = await this.handServerKeys();
+				return { ...status, ...this.describe(config), ...(problem ? { error: problem } : {}) };
+			} catch (error) {
+				const cancelled = run.signal.aborted;
+				const removed = await this.ssh.run(target, machine.system === "mac" ? MAC_REMOVE : LINUX_REMOVE, undefined, 120_000).then(
+					(r) => (r.code === 0 ? undefined : scriptError(target, r, "Removing it").message),
+					(e: unknown) => (e as Error).message,
+				);
+				if (removed === undefined) run.left(undefined);
+				const why = !cancelled && error instanceof EngineError && error.code === "ENGINE_UNAVAILABLE" ? ` Is port ${port} open in its firewall, and can this Mac reach ${machine.host}?` : "";
+				const what = cancelled ? "Cancelled." : `The server on ${who} didn't answer at ${url} (${(error as Error).message}).`;
+				const after = removed === undefined ? " Piopio removed it again." : ` Piopio couldn't remove it (${removed}): choose Remove in Settings › Cloud to try again.`;
+				throw new EngineError(error instanceof EngineError ? error.code : "INTERNAL", `${what}${after}${why}`);
+			}
+		});
 	}
 
 	/** The install script for the machine's system; a Mac gets this Piopio's bundle (and Node) on stdin. */
@@ -492,6 +540,27 @@ export class CloudLink {
 		if (problem) log?.(problem);
 	}
 
+	/**
+	 * Takes away what a setup that didn't finish left (33 §4): the machine it rented (deleted, said only once Hetzner
+	 * confirmed it), or what it installed over SSH. Then the setup is forgotten.
+	 */
+	async removeLeft(): Promise<void> {
+		const left = this.operations.left();
+		if (!left) throw new EngineError("INVALID", "Nothing was left by the last setup.");
+		if (left.provider === "hetzner") {
+			const token = await this.options.secrets.get(SECRET_HETZNER, "Delete the server left by a setup");
+			if (!token) throw new EngineError("AUTH", `Piopio can't read your Hetzner token from the Keychain. Delete ${left.name} in Hetzner's console (console.hetzner.cloud).`);
+			await this.hetzner(token).remove(left.serverId).catch((error: unknown) => {
+				throw new EngineError("ENGINE_UNAVAILABLE", `Hetzner didn't delete ${left.name} (${(error as Error).message}). It's still billed: try again, or delete it in Hetzner's console.`);
+			});
+		} else {
+			const target = targetOf(left.address);
+			const r = await this.ssh.run(target, left.system === "mac" ? MAC_REMOVE : LINUX_REMOVE, undefined, 120_000).catch(sshError);
+			if (r.code !== 0) sshError(scriptError(target, r, "Removing the server"));
+		}
+		this.operations.dismiss(true);
+	}
+
 	/** Remove (33 §4.1 step 6): deletes the server Piopio rented, so its bill stops, then forgets it here. */
 	async removeServer(): Promise<void> {
 		const machine = this.config()?.machine;
@@ -516,6 +585,13 @@ export class CloudLink {
 	 * server gets this Mac's model key, as a Worker does at setup.
 	 */
 	async pair(rawUrl: string, code: string): Promise<CloudStatus> {
+		const status = await this.pairing(rawUrl, code);
+		const problem = await this.handServerKeys();
+		return { ...status, ...(problem ? { error: problem } : {}) };
+	}
+
+	/** Pairing itself: the code buys the owner token, the certificate is pinned, the cloud connected. No model key yet. */
+	private async pairing(rawUrl: string, code: string): Promise<CloudStatus> {
 		const url = cloudOrigin(rawUrl);
 		if (!code.trim()) throw new EngineError("INVALID", "Type the pairing code the server printed.");
 		let cert: string | undefined;
@@ -537,9 +613,7 @@ export class CloudLink {
 		const body = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
 		if (res.status === 404) throw new EngineError("INVALID", `${url} isn't a Piopio Server (no pairing there).`);
 		if (!res.ok || !body.token) throw new EngineError(res.status === 401 ? "AUTH" : "ENGINE_UNAVAILABLE", body.error ?? `${url}/v1/pair answered ${res.status}.`);
-		const status = await this.connect(url, body.token, undefined, { ...(cert ? { cert } : {}) });
-		const problem = await this.handServerKeys();
-		return { ...status, ...(problem ? { error: problem } : {}) };
+		return this.connect(url, body.token, undefined, { ...(cert ? { cert } : {}) });
 	}
 
 	/**
@@ -733,10 +807,26 @@ export class CloudLink {
 			accountId = accounts[0]!.id;
 		} else if (accounts.length && !accounts.some((a) => a.id === accountId)) throw new EngineError("INVALID", "That token can't reach this account.");
 		const key = await this.modelKey();
-		const owner = hex(32);
-		const url = await this.deployWorker(token, accountId, { OWNER_TOKEN: owner, OPENROUTER_API_KEY: key }, log);
-		await this.options.secrets.set(SECRET_CLOUDFLARE, token);
-		return { status: await this.connect(url, owner, accountId) };
+		const chosen = accountId;
+		const steps = [
+			{ id: "account", label: "Account checked" },
+			{ id: "upload", label: "Piopio sent to your account" },
+			{ id: "secrets", label: "Its keys set" },
+			{ id: "address", label: "Its address made" },
+			{ id: "health", label: "Answering" },
+			{ id: "connect", label: "Connected to this Mac" },
+		];
+		return this.operations.run("setup", "Setting up your cloud on Cloudflare", steps, async (run) => {
+			run.step("account");
+			const owner = hex(32);
+			const url = await this.deployWorker(token, chosen, { OWNER_TOKEN: owner, OPENROUTER_API_KEY: key }, log, (phase) => run.step(phase)).catch((error: unknown) => {
+				if (!run.signal.aborted) throw error;
+				throw new EngineError("INVALID", "Cancelled. What was already sent stays in your Cloudflare account, costing nothing on its own; setting up again on that account reuses it.");
+			});
+			run.step("connect");
+			await this.options.secrets.set(SECRET_CLOUDFLARE, token);
+			return { status: await this.connect(url, owner, chosen) };
+		});
 	}
 
 	/**
@@ -786,7 +876,7 @@ export class CloudLink {
 		return (json.result ?? []).map((a) => ({ id: a.id, name: a.name }));
 	}
 
-	private async deployWorker(token: string, accountId: string, secrets: { OWNER_TOKEN?: string; OPENROUTER_API_KEY?: string }, log?: (line: string) => void): Promise<string> {
+	private async deployWorker(token: string, accountId: string, secrets: { OWNER_TOKEN?: string; OPENROUTER_API_KEY?: string }, log?: (line: string) => void, phase?: (phase: DeployPhase) => void): Promise<string> {
 		const { dir, config } = findWorker(this.options.workerDir);
 		try {
 			return await deploy({
@@ -798,6 +888,7 @@ export class CloudLink {
 				fetchImpl: this.fetchImpl,
 				subdomain: () => `piopio-${hex(3)}`,
 				...(this.options.healthRetryMs !== undefined ? { retryMs: this.options.healthRetryMs } : {}),
+				...(phase ? { phase } : {}),
 				log: (line) => {
 					this.options.log?.(`Cloud: ${line}`);
 					log?.(line);
@@ -805,6 +896,7 @@ export class CloudLink {
 			});
 		} catch (error) {
 			const message = (error as Error).message;
+			if (error instanceof EngineError) throw error;
 			if (/\((401|403)\)/.test(message)) throw new EngineError("AUTH", `Cloudflare refused part of the deploy: ${message}. The token needs the “Edit Cloudflare Workers” template's permissions.`);
 			throw new EngineError("ENGINE_UNAVAILABLE", message);
 		}
@@ -1242,4 +1334,14 @@ async function errorOf(res: import("node:http").IncomingMessage): Promise<string
 	} catch {
 		return raw.slice(0, 300) || `${res.statusCode}`;
 	}
+}
+
+/** Waits `ms`, or less when `signal` aborts (then throws its reason). */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+	return new Promise((resolve, reject) => {
+		if (signal?.aborted) return reject(signal.reason);
+		const timer = setTimeout(() => (signal?.removeEventListener("abort", stop), resolve()), ms);
+		const stop = () => (clearTimeout(timer), reject(signal!.reason));
+		signal?.addEventListener("abort", stop, { once: true });
+	});
 }

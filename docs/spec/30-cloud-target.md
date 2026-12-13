@@ -91,6 +91,15 @@ use), and what you get (agents that answer and run with the Mac off). Then:
   *(2026-12-13: the agent waits while you set up the cloud: once it's connected, Settings says "<agent> is waiting to go
   always on" with Continue, which opens the agent's page with its question. With no agent up there yet, Settings offers
   Choose an Agent.)*
+  *(2026-12-13, setting up as it goes: Cloudflare, Rent one and over SSH run as one **operation** the engine keeps in
+  `cloud-operation.json` (`CloudOperations`), with its steps (Cloudflare: account, sent, keys, address, answering,
+  connected; Rent one: made, installed, paired, model key; SSH: signed in, installed, paired, model key) and what it made
+  that may be left (`left`: the rented machine's id, the SSH address; never secrets). The app follows it by
+  `cloud.operation` notifications: the connect sheet shows the steps, with **Continue in Background** (the sheet closes,
+  the engine goes on, Settings › Cloud shows it) and **Cancel Setup** (`cloud.cancel`: it stops at its next step, and a
+  rented machine is deleted, an SSH install removed, each said only once confirmed). An engine that stopped halfway
+  finds it `interrupted` when it starts again. One that didn't finish stays in Settings › Cloud with why, **Remove
+  <what it left>** (`cloud.removeLeft`) and Dismiss; nothing new starts while something it made may still be there.)*
 
 > **As built (§13, 2026-11-19):** there is no info panel (21 §9). Keep it always on is a pill in the agent's header,
 > beside ⋯.

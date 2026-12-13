@@ -300,7 +300,10 @@ as with a server you started. **A machine that doesn't pair is deleted again**, 
 when Hetzner confirmed the delete; one it couldn't delete is named, still billed, for Hetzner's console. The Hetzner
 token is kept in the Keychain (`CLOUD_HETZNER_TOKEN`) for Remove, before the machine is made, so a Keychain that refuses
 it stops before anything is billed. A server that paired but didn't get the model key (none on the Mac, or the call
-failed) says so with its status (`error`, while reachable) until Update gives it.
+failed) says so with its status (`error`, while reachable) until Update gives it. The machine's id is kept as soon as
+it's made (30 §3.3's operation), so one left by a cancel, a refused delete or Piopio quitting halfway is still known,
+and Settings › Cloud offers to remove it. Over SSH, a failed install is removed again the same way, said only when the
+remove script succeeded.
 
 **Hetzner keeps a machine's user data**, so the script holds only the one-time code; the owner token and model key
 never go in it (the test checks the script for a key).

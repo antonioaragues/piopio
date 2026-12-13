@@ -93,6 +93,11 @@ test("one Cloudflare token: Piopio deploys its Worker, makes the owner token, an
 	// Two accounts: pick one.
 	expect(await client.call("cloud.setup", { apiToken: CF_TOKEN })).toEqual({ accounts: [{ id: "acc1", name: "Ana's account" }, { id: "acc2", name: "Work" }] });
 	const { status } = await client.call("cloud.setup", { apiToken: CF_TOKEN, accountId: "acc1" });
+	// Its steps, each done, kept for Settings until dismissed (docs/spec/30 §3.3).
+	const { operation } = await client.call<{ operation?: { state: string; steps: { id: string; state: string }[] } }>("cloud.operation");
+	expect(operation).toMatchObject({ state: "done" });
+	expect(operation!.steps.map((s) => `${s.id}:${s.state}`)).toEqual(["account:done", "upload:done", "secrets:done", "address:done", "health:done", "connect:done"]);
+	await client.call("cloud.dismiss");
 	expect(status).toMatchObject({ connected: true, reachable: true, managed: true, url: "https://piopio-cloud.acme.workers.dev", agents: [] });
 	expect(fake.secrets.OPENROUTER_API_KEY).toBe("sk-or-mac");
 	expect(fake.secrets.OWNER_TOKEN).toMatch(/^[0-9a-f]{64}$/);
