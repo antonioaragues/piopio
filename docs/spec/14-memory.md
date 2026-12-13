@@ -215,7 +215,10 @@ before Past chats (M4) starts indexing more of your data.
   > the ones the summary took over included, and one line in its prompt to search before answering about earlier
   > work (`engine/src/tools/earlier.ts`). They come only once there's a compaction, and Settings › Memory doesn't turn
   > them off: it's the same conversation, so nothing reaches another model. Piopio's own extension, not proposed to
-  > pi. Agents' conversations (pi-durable) don't have it yet.
+  > pi. **Agents too since 2026-12-13** (`runtime/src/agents/earlier.ts`, on the Mac and in your cloud): the same two
+  > tools over the conversation's pi-durable entries, offered to a conversation once it's compacted (checked before
+  > each person's turn and after each run), and the line rides on the compaction's summary in each request. Contacts
+  > can use them in their own conversation; it's theirs.
 - **Q2 · Learning:** keep "save it and show it with Undo" (today), or offer "ask before saving" as well?
 - **Q3 · Project lessons:** into `AGENTS.md` (committed, shared with whoever uses the repo), or a local file that
   isn't committed (`.pi/` or `AGENTS.local.md`, read only by Piopio)?

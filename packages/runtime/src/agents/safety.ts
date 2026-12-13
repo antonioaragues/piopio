@@ -48,6 +48,9 @@ export const AGENT_TOOL_ACCESS: Readonly<Record<string, ToolAccess>> = {
 	recall: BOTH,
 	forget: BOTH,
 	send_message: BOTH,
+	// This conversation's own earlier turns (roadmap HL6): whoever it's with already saw them.
+	search_this_conversation: BOTH,
+	read_this_conversation: BOTH,
 	// Only the owner's runs: a contact's message can't fill the owner's Inbox with "problems".
 	report_problem: OWNER,
 	ask_owner: BOTH,

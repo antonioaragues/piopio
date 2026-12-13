@@ -25,6 +25,7 @@ import { dropEarlierReasoning, guardMessages, trimResult } from "../context/exte
 import { FailureGuard } from "../context/failures.js";
 import { afterInterruption } from "../context/interrupted.js";
 import { filesSection, fileTools, type AgentFilesBridge } from "./files.js";
+import { earlierTools, isCompacted, withEarlierLine } from "./earlier.js";
 
 type AgentState = ProactiveState & SafetyState & PeerState & {
 	/** contact id → conversation id. */
@@ -238,6 +239,10 @@ export class AgentCore {
 	readonly peers: Peers;
 	private memoryTools: { name: string }[] = [];
 	private fileTools: { name: string }[] = [];
+	/** search_this_conversation and read_this_conversation (roadmap HL6), offered once a conversation is compacted. */
+	private earlier!: ReturnType<typeof earlierTools>;
+	/** The conversations they're offered to now (set by `configure`). */
+	private readonly earlierOn = new Set<string>();
 	private readonly apple: ReturnType<typeof appleTools>;
 
 	constructor(private readonly options: AgentCoreOptions) {
@@ -518,7 +523,12 @@ export class AgentCore {
 		// Tools the definition doesn't turn on are left out of what the model is offered.
 		const builtin = this.def.tools.builtin;
 		const p = this.proactive.tools;
+		// Its own earlier turns (roadmap HL6): only once a compaction summarized some away; before, all are in context.
+		const compacted = await isCompacted({ harness, context }, conversationId).catch(() => false);
+		if (compacted) this.earlierOn.add(String(conversationId));
+		else this.earlierOn.delete(String(conversationId));
 		const off = [
+			...(compacted ? [] : [this.earlier.search, this.earlier.read]),
 			...(builtin.includes("memory") ? [] : this.memoryTools),
 			...(builtin.includes("send_message") ? [] : [p.send]),
 			...(builtin.includes("files") && this.options.files ? [] : this.fileTools),
@@ -565,6 +575,8 @@ export class AgentCore {
 
 	/** Before a turn: the memory relevant to `text`, for the system section (ME2). */
 	async beforeTurn(contactId: string, conversationId: ConversationId, text: string): Promise<void> {
+		// Compacted since it was set up (a /compact, or its last run's): the tools to look back come with this turn (HL6).
+		if (!this.earlierOn.has(String(conversationId)) && (await isCompacted(this.options, conversationId).catch(() => false))) await this.configure(conversationId).catch(() => undefined);
 		const contact = this.contact(contactId);
 		if (!contact || !this.usesMemory) return;
 		await this.recallInto(conversationId, partitionsFor(contact).read, text, `person:${contactId}`);
@@ -878,8 +890,9 @@ export class AgentCore {
 			recordUndo: (token, title, conversationId) => core.safety.recordUndo("file.restore", { token }, title, conversationId as ConversationId),
 		});
 		this.fileTools = files.all;
+		this.earlier = earlierTools({ harness: core.options.harness, context: core.options.context });
 		const p = this.proactive.tools;
-		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, p.send, p.report, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
+		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, this.earlier.search, this.earlier.read, p.send, p.report, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
 		// Who besides the owner may use each tool is decided in one table (safety.ts AGENT_TOOL_ACCESS): a tool that isn't
 		// there stops the agent here, in every test that starts one, rather than reaching contacts by default.
 		const undecided = tools.map((t) => t.name).filter((name) => !(name in AGENT_TOOL_ACCESS));
@@ -917,12 +930,16 @@ export class AgentCore {
 				hook(GenerationTask, {
 					beforeRequest: (request, api) => {
 						core.failures.request(String(api.conversationId), request.messages as never[]);
-						const messages = dropEarlierReasoning(guardMessages(request.messages as never[], core.proactive.tz));
+						const guarded = dropEarlierReasoning(guardMessages(request.messages as never[], core.proactive.tz));
+						// Once its tools are offered, the compaction's summary says to search before going by it (HL6).
+						const messages = core.earlierOn.has(String(api.conversationId)) ? withEarlierLine(guarded) : guarded;
 						return messages === (request.messages as unknown) ? undefined : { messages };
 					},
 					// A person's turn answered: what follows it runs as a background task (`turnTask`), so nothing here
 					// keeps the conversation busy. Runs and other agents' messages have their own follow-up (settled.ts).
 					afterRun: async (run, api) => {
+						// Compacted during this run: its next one gets the tools to look back (roadmap HL6).
+						if (!core.earlierOn.has(String(api.conversationId)) && (await isCompacted(core.options, api.conversationId).catch(() => false))) await core.configure(api.conversationId).catch(() => undefined);
 						if (!(await core.contactOf(api.conversationId))) return undefined;
 						const input: TurnInput = { conversationId: String(api.conversationId), first: Number(run.first), answer: Number(run.answer), last: Number(run.last) };
 						await core.options.harness
