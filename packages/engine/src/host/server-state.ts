@@ -96,6 +96,6 @@ export function showPairingCode(state: ServerState, fingerprint?: string): void 
 	say("");
 	say(`  Pairing code: ${code}   (works once, until ${new Date(until).toLocaleTimeString()})`);
 	if (fingerprint) say(`  Certificate:  ${fingerprint}`);
-	say("  On your Mac: Settings › This Mac & cloud › Cloud › Your own server, with this server's address and the code.");
+	say("  On your Mac: Settings › Cloud › Connect… › Your own server, with this server's address and the code.");
 	say("");
 }

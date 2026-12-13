@@ -52,7 +52,7 @@ describe("computer use's grants (docs/spec/23 §4.4, 48)", () => {
 		expect(s.settings()).toMatchObject({ enabled: false, steps: 50, keepPictures: "conversation", browsersAct: false });
 		const { app, calls } = fakeApp("com.bohemiancoding.sketch3", "Sketch", () => undefined);
 		const r = await computerCaller(app, { kind: "thread", id: "t1" }, s)("computer_apps", {});
-		expect(r).toMatchObject({ isError: true, text: expect.stringContaining("Settings › Computer use") });
+		expect(r).toMatchObject({ isError: true, text: expect.stringContaining("Settings › Tools › Computer use") });
 		expect(calls).toHaveLength(0);
 	});
 

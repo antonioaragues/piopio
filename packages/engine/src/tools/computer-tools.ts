@@ -79,7 +79,7 @@ type Stored = { enabled?: boolean; apps?: { id: string; name: string; level: Com
 export const DEFAULT_STEPS = 50;
 
 /**
- * Settings › Computer use (a file), and what each conversation allowed (in memory: until the engine restarts, as the
+ * Settings › Tools › Computer use (a file), and what each conversation allowed (in memory: until the engine restarts, as the
  * browser's sites). A conversation's grant never lifts an app above its cap, and a block in Settings wins over it.
  */
 export class ComputerUse {
@@ -287,7 +287,7 @@ export function computerCaller(appServices: AppServices, ref: ContainerRef, stor
 function computerCall(appServices: AppServices, ref: ContainerRef, store: ComputerUse, acting: () => boolean): ComputerCall {
 	const never = NEVER_APPS.map((a) => a.id);
 	return async (name, args, ask) => {
-		if (!store.enabled) return { text: "Computer use is off. The user can turn it on in Settings › Computer use.", images: [], isError: true };
+		if (!store.enabled) return { text: "Computer use is off. The user can turn it on in Settings › Tools › Computer use.", images: [], isError: true };
 		let approved: string | undefined;
 		// Each kind of question once per call: a terminal granted "use" still asks for each action, a second question.
 		const asked = new Set<string>();
@@ -346,7 +346,7 @@ export function agentComputerCaller(appServices: AppServices, ref: ContainerRef,
 	const call: AgentComputerCall = async (name, args, ask) => {
 		const s = setting();
 		if (!s) return { text: "Using apps on the Mac is off in this agent's Setup.", images: [], isError: true };
-		if (!store.enabled) return { text: "Computer use is off on this Mac (Settings › Computer use).", images: [], isError: true };
+		if (!store.enabled) return { text: "Computer use is off on this Mac (Settings › Tools › Computer use).", images: [], isError: true };
 		let approved: string | undefined;
 		const asked = new Set<string>();
 		for (;;) {

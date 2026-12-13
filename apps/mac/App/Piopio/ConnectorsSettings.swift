@@ -178,7 +178,8 @@ struct ConnectorsPane: View {
                 FinePrint(engine.client == nil ? "The engine isn't running." : "Loading…")
             } else {
                 ListCard {
-                    ForEach(Array(engine.connectors.enumerated()), id: \.element.id) { i, c in
+                    // GitHub's connector is the GitHub row below: one sign-in, its page turns on its tools in conversations.
+                    ForEach(Array(engine.connectors.filter { $0.id != "github" }.enumerated()), id: \.element.id) { i, c in
                         HStack(spacing: 12) {
                             ConnectorTile(id: c.id, size: 34)
                             VStack(alignment: .leading, spacing: 2) {
@@ -195,7 +196,7 @@ struct ConnectorsPane: View {
                         MemoryTile(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("GitHub").font(.system(size: 13.5, weight: .semibold))
-                            Text("Pull requests, checks and cloning in Build").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                            Text("Pull requests and cloning in Build; issues and code in conversations").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         }
                         Spacer()
                         Button("Connect") { showGitHub = true }.buttonStyle(PillStyle(compact: true))
@@ -417,6 +418,8 @@ enum ConnectorCatalog {
         switch id {
         case "google-calendar": "Your day in every briefing"
         case "outlook": "Calendar and mail"
+        case "gmail": "Mail and drafts"
+        case "google-drive": "Files and Docs"
         case "linear": "Issues and projects"
         case "notion": "Pages and databases"
         case "atlassian": "Jira issues and Confluence pages"
@@ -430,6 +433,8 @@ enum ConnectorCatalog {
         switch c.id {
         case "google-calendar": "Read your calendars, find free time, create events"
         case "outlook": "Calendar and mail: events, messages, drafts"
+        case "gmail": "Search and read mail, write drafts, label and file messages"
+        case "google-drive": "Find and read files and Docs, create and update them"
         case "linear": "Find, create and update issues, projects and comments"
         case "notion": "Search, read and write pages and databases"
         case "atlassian": "Jira issues and Confluence pages: find, create, update"
@@ -704,6 +709,8 @@ struct ConnectorTile: View {
         switch id {
         case "google-calendar": "calendar"
         case "outlook": "envelope"
+        case "gmail": "envelope.open"
+        case "google-drive": "folder"
         case "linear": "checklist"
         case "notion": "doc.text"
         case "atlassian": "square.stack.3d.up"

@@ -468,7 +468,7 @@ private struct McpServerDetail: View {
             VStack(alignment: .leading, spacing: 0) {
                 CardTitle("Where it's used")
                 ListCard {
-                    ToggleRow(title: "Use in Build sessions", subtitle: "Follows your Approvals settings", isOn: Binding(get: { server.enabled }, set: { on in
+                    ToggleRow(title: "Use in Build sessions", subtitle: "Asks as set in Permissions", isOn: Binding(get: { server.enabled }, set: { on in
                         call("mcp.setEnabled", McpSetEnabledParams(on: entry.on, scope: server.scope, cwd: entry.cwd, name: server.name, enabled: on))
                     }))
                     if entry.project == nil {
@@ -766,7 +766,7 @@ struct AddMcpServerView: View {
                 Text("Where it's used").font(.system(size: 13, weight: .semibold)).padding(.top, 14).padding(.bottom, 7)
             }
             ListCard {
-                ToggleRow(title: "Use in Build sessions", subtitle: "Follows your Approvals settings", isOn: $build)
+                ToggleRow(title: "Use in Build sessions", subtitle: "Asks as set in Permissions", isOn: $build)
                 if oneProject {
                     ToggleRow(title: "Use in conversations", subtitle: "Project servers are for Build sessions in that project", last: true, isOn: .constant(false)).disabled(true)
                 } else {

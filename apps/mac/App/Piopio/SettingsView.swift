@@ -233,7 +233,7 @@ private struct PermissionsPane: View {
 
     private var runsWithoutAsking: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CardTitle("Runs without asking", detail: "Each row opens the page where it's set")
+            CardTitle("Runs without asking")
             ListCard {
                 let list = sources
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, source in

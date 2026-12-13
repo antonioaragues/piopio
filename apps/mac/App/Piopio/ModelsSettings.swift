@@ -201,7 +201,7 @@ struct ModelsPane: View {
     }
     private var imagesLine: String {
         if imagesOff { return "Off: conversations don't make pictures" }
-        if imageModels?.models.isEmpty ?? true { return "With an OpenRouter key (above), conversations can make and change pictures" }
+        if imageModels?.models.isEmpty ?? true { return "With an OpenRouter key, conversations can make and change pictures" }
         return "Your prompt, and any image you ask to change, go to OpenRouter. Each picture shows what it cost"
     }
 
