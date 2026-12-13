@@ -113,6 +113,17 @@ final class ThreadModel {
     }
 
     var isRunning: Bool { state?.status == .running }
+
+    /// Your last message got no answer: the engine stopped while answering (a crash, a dropped connection), or you
+    /// stopped it first. The composer offers Ask again, which answers it without sending it twice (ux-ui audit
+    /// 2026-12-12, check 3).
+    var unanswered: UserItem? {
+        _ = revision
+        guard loaded, state?.status == .idle, case .user(let u)? = document.lastItem else { return nil }
+        return u
+    }
+
+    func askAgain(_ item: UserItem) async { await call("sessions.regenerate", ItemParams(ref: ref, itemId: item.id)) }
     /// Nothing needs it now, so EngineController may let it go (it keeps the most recent few): loaded (one that isn't
     /// costs little, and lists make them for every row), off screen, not running or waiting on you, nothing being sent
     /// or edited. Its draft is saved; opened again, it loads from the engine.
@@ -166,6 +177,8 @@ final class ThreadModel {
             let sub = try await engine.subscribe(ref) { [weak self] events in self?.receive(events) }
             subscriptionId = sub.subscriptionId
             state = sub.snapshot.state
+            // On a new engine (a restart, a reconnect) the sidebar's "running" follows what this one says.
+            if notifies { engine.liveStatus[ref.key] = sub.snapshot.state.status }
             await document.load(sub.snapshot)
             loaded = true
             revision += 1 // the items are there: views that read them refresh

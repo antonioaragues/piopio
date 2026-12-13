@@ -271,6 +271,9 @@ final class EngineController {
             // Chats open on screen across a restart or a dropped connection subscribe again on this one: their views
             // stay where they are, so they wouldn't ask by themselves (2026-11-20: after Restart, sending worked and
             // nothing came back).
+            // What was running on the engine before isn't running on this one: each open chat says again as it reattaches
+            // (ux-ui audit 2026-12-12, check 3: the sidebar kept a spinner after a crash).
+            liveStatus = [:]
             for thread in Array(openThreads.values) { Task { await thread.reattach() } }
         } catch {
             status = .failed(String(describing: error))

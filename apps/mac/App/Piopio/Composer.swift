@@ -140,6 +140,14 @@ struct Composer: View {
                 },
                 dismiss: { dismissedPermission = blocked.callId })
         }
+        // A message with no answer (the engine stopped while answering): ask again, without sending it twice.
+        if let unanswered = thread.unanswered, !thread.isSubmitting {
+            return ComposerNotice(
+                id: "unanswered:\(unanswered.id)", tone: .info, symbol: "arrow.clockwise",
+                title: "Your last message has no answer",
+                detail: "Piopio stopped before it answered",
+                primary: .init(title: "Ask again") { Task { await thread.askAgain(unanswered) } })
+        }
         // Just switched runner (docs/spec/31 CA7): Undo until the first message goes to the new one.
         if let from = thread.state?.handoff?.from, let now = thread.state?.model, !thread.isRunning {
             let runner = { (ref: ModelRef) in engine.model(ref).map { $0.isAgent ? ModelPicker.providerTag($0) : "Piopio's agent" } ?? (ref.provider == "claude-code" ? "Claude Code" : "Piopio's agent") }
