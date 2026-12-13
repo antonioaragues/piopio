@@ -26,6 +26,15 @@ let env = ProcessInfo.processInfo.environment
 let home = env["PIOPIO_HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Piopio").path
 try? FileManager.default.createDirectory(atPath: "\(home)/logs", withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 setenv("PIOPIO_HOME", home, 1)
+// Node keeps the code it compiled for main.js here, so later starts skip most of that work. Node trusts what it finds
+// in it and it sits outside the signed bundle: only yours (0700), and in Caches, so it's never in a backup or restored
+// from one. Node checks each entry against the file's contents and its own version, so an update just compiles again.
+// The engine keeps it for itself (main.ts takes it out of what it passes on).
+let compileCache = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/app.piopio/compile-cache").path
+if (try? FileManager.default.createDirectory(atPath: compileCache, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil,
+   chmod(compileCache, 0o700) == 0 {
+    setenv("NODE_COMPILE_CACHE", compileCache, 1)
+}
 // Apple's on-device model for utility work (07-shared §1.3): the helper next to this launcher.
 let fm = contents.appending(path: "MacOS/piopio-fm").path
 if env["PIOPIO_FM"] == nil, FileManager.default.isExecutableFile(atPath: fm) { setenv("PIOPIO_FM", fm, 1) }

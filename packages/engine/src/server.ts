@@ -548,7 +548,9 @@ export class Engine {
 			unlinkSync(socket);
 		}
 		this.token = loadOrCreateToken(this.options.paths);
+		const modelsFrom = performance.now();
 		await this.hub.ready();
+		const modelsMs = performance.now() - modelsFrom;
 		this.server = createServer((stream) => this.accept(new RpcConnectionFor(stream)));
 		await new Promise<void>((resolve, reject) => {
 			this.server!.once("error", reject);
@@ -556,6 +558,8 @@ export class Engine {
 		});
 		chmodSync(socket, 0o600);
 		this.log(`piopio-engine ${ENGINE_VERSION} listening on ${socket}${this.options.faux ? " (faux models)" : ""}`);
+		// From the process's start; the app logs its side (category "startup").
+		this.log(`Startup: listening at ${Math.round(performance.now())} ms (models ${Math.round(modelsMs)} ms)`);
 		// Index older threads for search in the background.
 		this.backfill = this.sessions.backfillSearch().catch(() => 0);
 		// Pick up pi CLI sessions in project folders: what changed while the engine was off, then live.

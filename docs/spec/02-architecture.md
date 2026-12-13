@@ -67,7 +67,7 @@ piopio/
 ## 4. Local Engine (Node)
 
 ### 4.1 Packaging
-- A pinned Node runtime (≥ 22.19, **arm64 only**: Piopio supports Apple silicon only) is shipped in `Piopio.app/Contents/Helpers/node`, and the engine as one esbuild bundle in `Contents/Resources/engine/main.js` with the few files pi reads at runtime. No native deps: `node:sqlite` is enough. A small launcher (`Contents/MacOS/piopio-engine`) starts it, both for the app and for the background LaunchAgent. See [docs/releasing.md](../releasing.md).
+- A pinned Node runtime (≥ 22.19, **arm64 only**: Piopio supports Apple silicon only) is shipped in `Piopio.app/Contents/Helpers/node`, and the engine as one esbuild bundle in `Contents/Resources/engine/main.js` with the few files pi reads at runtime. No native deps: `node:sqlite` is enough. A small launcher (`Contents/MacOS/piopio-engine`) starts it, both for the app and for the background LaunchAgent. Since 2026-12-13 the launcher turns on Node's compile cache (`NODE_COMPILE_CACHE`) in `~/Library/Caches/app.piopio/compile-cache` (0700, outside the data folder so backups never carry it). It saves about 300 ms of the ~1 s it takes to load the bundle, on every start after the first after each update. Node trusts that folder's code, the same boundary as the folders whose code the engine already runs. The engine removes the variable from what it passes on. Both sides log their startup times: `Startup:` lines in `engine.log`, and the app's `startup` log category. See [docs/releasing.md](../releasing.md).
 - Code-signed and notarized with the app (hardened runtime, JIT entitlement for Node).
 - Users can point to a **custom engine build** (dev setting) to hack on the engine without rebuilding the app.
 

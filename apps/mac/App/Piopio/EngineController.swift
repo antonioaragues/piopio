@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import OSLog
 import PiopioKit
 import PiopioTranscript
 import ServiceManagement
@@ -202,10 +203,14 @@ final class EngineController {
             }
         }
         status = .starting
+        let laps = StartupLaps(first: !wasReady)
+        startupLaps = laps
+        defer { startupLaps = nil }
         do {
             // Only yours (the engine tightens the folders it makes as well, but this one often comes first).
             try FileManager.default.createDirectory(at: home.appending(path: "logs"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             var hello = try await connect()
+            laps.lap("connect")
             if hello == nil {
                 // In background mode launchd owns the engine: wait for it instead of starting a second one.
                 if runsInBackground {
@@ -214,11 +219,14 @@ final class EngineController {
                     }
                 } else {
                     try launchEngine()
+                    laps.lap("launch")
                 }
                 for _ in 0..<100 where hello == nil {
                     try await Task.sleep(for: .milliseconds(100))
                     hello = try await connect()
+                    laps.tries += 1
                 }
+                laps.lap("hello")
                 guard hello != nil else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine did not start. See \(home.path)/logs/engine.log") }
             }
             // After an app update, a background engine still runs the old version: restart it once.
@@ -233,9 +241,13 @@ final class EngineController {
             engineVersion = hello?.version
             try await refreshCatalog()
             try await loadModels()
+            laps.lap("models")
             await loadProviders()
+            laps.lap("providers")
             await loadConnectors()
+            laps.lap("connectors")
             status = .ready
+            laps.log(engine: runsInBackground ? "background" : "child")
             wasReady = true
             // Chats open on screen across a restart or a dropped connection subscribe again on this one: their views
             // stay where they are, so they wouldn't ask by themselves (2026-11-20: after Restart, sending worked and
@@ -260,6 +272,8 @@ final class EngineController {
 
     @ObservationIgnored private var stopping = false
     @ObservationIgnored private var restartedStale = false
+    /// Times the start under way, step by step, for the log (category "startup").
+    @ObservationIgnored private var startupLaps: StartupLaps?
     private(set) var engineVersion: String?
 
     // MARK: Background mode
@@ -585,10 +599,14 @@ final class EngineController {
     func refreshCatalog() async throws {
         guard let client else { return }
         threads = try await client.call("sessions.list", ListSessionsParams(kind: .thread), as: ListSessionsResult.self).sessions
+        startupLaps?.lap("threads")
         buildSessions = try await client.call("sessions.list", ListSessionsParams(kind: .build), as: ListSessionsResult.self).sessions
+        startupLaps?.lap("builds")
         agents = try await client.call("sessions.list", ListSessionsParams(kind: .agent), as: ListSessionsResult.self).sessions
-        if settings == nil { await loadSettings() }
+        startupLaps?.lap("agents")
+        if settings == nil { await loadSettings(); startupLaps?.lap("settings") }
         projects = try await client.call("projects.list", Empty(), as: ProjectsListResult.self).projects
+        startupLaps?.lap("projects")
     }
 
     private func applyCatalog(_ change: CatalogChanged) {
@@ -1847,4 +1865,44 @@ private actor ScriptedSecrets {
     private var values: [String: String] = [:]
     func get(_ name: String) -> String? { values[name] }
     func set(_ name: String, value: String?) { values[name] = value }
+}
+
+/// One engine start, timed step by step: a line in the app's log (subsystem app.piopio, category "startup") for each
+/// start that gets to ready. With the engine's own "Startup:" lines in engine.log, it shows where the wait goes.
+@MainActor
+private final class StartupLaps {
+    private static let log = Logger(subsystem: "app.piopio", category: "startup")
+    private let first: Bool
+    private let began = ContinuousClock.now
+    private var last = ContinuousClock.now
+    private var laps: [(String, Duration)] = []
+    /// Connection attempts after launching (or waiting for) the engine, 100 ms apart.
+    var tries = 0
+
+    init(first: Bool) { self.first = first }
+
+    func lap(_ name: String) {
+        let now = ContinuousClock.now
+        laps.append((name, now - last))
+        last = now
+    }
+
+    func log(engine: String) {
+        func ms(_ d: Duration) -> Int { Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000) }
+        let steps = laps.map { "\($0.0) \(ms($0.1))" }.joined(separator: ", ")
+        // The first start also says how long after the app's own launch it was ready.
+        let launch = first ? Self.sinceLaunch().map { ", \($0) ms after app launch" } ?? "" : ""
+        Self.log.notice("Engine ready in \(ms(ContinuousClock.now - self.began), privacy: .public) ms\(launch, privacy: .public) (\(self.first ? "first" : "again", privacy: .public), \(engine, privacy: .public) engine, \(self.tries, privacy: .public) tries): \(steps, privacy: .public)")
+    }
+
+    /// Milliseconds since this process started, from the kernel's record of it.
+    private static func sinceLaunch() -> Int? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return nil }
+        let start = info.kp_proc.p_un.__p_starttime
+        let started = Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
+        return Int((Date().timeIntervalSince1970 - started) * 1000)
+    }
 }

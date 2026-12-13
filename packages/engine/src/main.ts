@@ -8,12 +8,20 @@
  *   PIOPIO_PI_SESSION_DIR / PIOPIO_PI_AGENT_DIR   override pi's folders (tests)
  */
 import { mkdirSync } from "node:fs";
+import { getCompileCacheDir } from "node:module";
 import { join } from "node:path";
 import { acquireEngineLock } from "./lock.js";
 import { ENV_FALLBACK } from "./secrets.js";
 import { logLine, rotateLog } from "./logs.js";
 import { Engine, type ConnectorEndpoints } from "./server.js";
 import { enginePaths } from "./paths.js";
+
+// Imports are evaluated before the first statement: this is how long loading the engine's code took, from the process's
+// start (the "Startup:" lines in engine.log).
+const codeLoaded = performance.now();
+// The launcher's compile cache is for this process: the commands, agents and servers it starts don't write into it.
+const compileCache = getCompileCacheDir();
+delete process.env.NODE_COMPILE_CACHE;
 
 const paths = enginePaths();
 // Before anything opens a file in the folder: a second engine stops here, not after its migrations ran.
@@ -29,6 +37,7 @@ const logFile = join(paths.logsDir, "engine.log");
 rotateLog(logFile);
 setInterval(() => rotateLog(logFile), 3600_000).unref();
 const log = (line: string) => void process.stderr.write(logLine(line));
+log(`Startup: code loaded at ${Math.round(codeLoaded)} ms (compile cache ${compileCache ? "on" : "off"})`);
 // Every process the engine starts (coding agents, commands, MCP servers) inherits this: `piopio mcp` refuses to run
 // under it, so an agent Piopio runs can't loop back into Piopio as an outside agent (docs/spec/41 PM8).
 process.env.PIOPIO_ENGINE_CHILD = "1";
