@@ -61,7 +61,7 @@ private struct AboutSide: View {
             if updater.isConfigured {
                 (Text(updater.installsAutomatically ? "Updates install by themselves when you quit. " : "Updates wait for you to install them. ")
                  + Text("Change").foregroundStyle(Color.accentColor))
-                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                     .multilineTextAlignment(.center)
                     .onTapGesture { openSettings(.general) }
             }
@@ -143,7 +143,7 @@ private struct UpdateStatus: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
                 HStack(spacing: 0) {
-                    Text(detail).foregroundStyle(Color.dsFg3)
+                    Text(detail).foregroundStyle(Color.dsFg2)
                     if let action {
                         Text(" · ").foregroundStyle(Color.dsFg3)
                         Button(action.0, action: action.1).buttonStyle(.plain).foregroundStyle(Color.accentColor)
@@ -159,7 +159,7 @@ private struct UpdateStatus: View {
     private func words(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
-            Text(detail).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+            Text(detail).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
         }
     }
 }

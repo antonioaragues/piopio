@@ -100,7 +100,7 @@ struct UpdatePreview: View {
                 .padding(.top, 14)
                 if isReady {
                     Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.top, 12).padding(.bottom, 8)
-                    Text("Installs anyway when you quit Piopio.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    Text("Installs anyway when you quit Piopio.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 14)

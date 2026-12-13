@@ -590,7 +590,7 @@ struct MainSidebar: View {
                 if engine.liveStatus[agent.ref.key] == .running { SidebarDot(status: .running) }
                 // Unread (design 1a): a blue dot when it wrote to you.
                 else if let inbox = status?.inbox, inbox > 0 { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you") }
-                else if agent.agent?.draft == true { Text("Draft").font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
+                else if agent.agent?.draft == true { Text("Draft").font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
                 else if status?.paused == true { Text("Paused").font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
             }
             .help(Self.agentLine(agent))
@@ -664,7 +664,7 @@ struct MainSidebar: View {
                 Spacer(minLength: 4)
                 if engine.liveStatus[thread.ref.id] == .running { SidebarDot(status: .running) }
                 else if let hours = thread.hoursLeft() {
-                    Text("\(hours)h").font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg3)
+                    Text("\(hours)h").font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg2)
                         .help("Temporary: deleted in \(hours) hour\(hours == 1 ? "" : "s") unless you keep it")
                 }
             }
@@ -702,7 +702,7 @@ struct MainSidebar: View {
                     } else { RowGlyph(symbol: kind.symbol) }
                     Text(drafts.title(kind)).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text("Draft").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                    Text("Draft").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                 }
                 .rowChrome(selected: selected)
             }
@@ -920,7 +920,7 @@ private struct ProjectRow: View {
                     }
                     Spacer(minLength: 4)
                     if project.missing == true {
-                        Text("missing").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                        Text("missing").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                     } else if let linked {
                         Text(linked).font(.system(size: 11)).foregroundStyle(Color.accentColor).lineLimit(1).transition(.opacity)
                     } else if !showsPlus, working > 0 {
@@ -1089,7 +1089,7 @@ private struct NewProjectRow: View {
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1))
             // Where it goes; Return makes it and Esc cancels, as in Finder (the row's help says so).
             Text(error ?? "Makes ~/Piopio/\(trimmed.isEmpty ? "Name" : trimmed.replacingOccurrences(of: "/", with: "-"))")
-                .font(.system(size: 11)).foregroundStyle(error == nil ? Color.dsFg3 : Color.dsFg2)
+                .font(.system(size: 11)).foregroundStyle(error == nil ? Color.dsFg2 : Color.dsFg2)
                 .lineLimit(error == nil ? 1 : 3).truncationMode(.middle)
                 .padding(.leading, 36).padding(.bottom, 4)
         }

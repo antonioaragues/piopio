@@ -384,7 +384,7 @@ private struct HighlightAction: View {
     var body: some View {
         if let link {
             if preInstall {
-                Text("After updating").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                Text("After updating").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
             } else {
                 Button { WhatsNew.open(link.url) } label: {
                     HStack(spacing: 5) { Text(link.label); Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)) }

@@ -97,7 +97,7 @@ struct CommandPalette: View {
                         }
                         if flat.isEmpty {
                             Text(searching ? "Searching conversations…" : query.count < 2 ? "Type at least two characters to search messages" : "No matches")
-                                .font(.system(size: 13)).foregroundStyle(Color.dsFg3).padding(14)
+                                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(14)
                         }
                     }
                     .padding(.horizontal, 8)
