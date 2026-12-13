@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { git } from "../git.js";
 import { acquireEngineLock } from "../lock.js";
 import { logLine } from "../logs.js";
 import { enginePaths } from "../paths.js";
@@ -57,6 +58,14 @@ if (command === "pair") {
 if (command && command !== "serve") {
 	process.stderr.write(`piopio-server: unknown command “${command}”. Use serve, pair or version.\n`);
 	process.exit(2);
+}
+
+// Build sessions commit here (33 PS3): a fresh server has no git identity, so its commits say they're Piopio's.
+if (!(await git(home, ["config", "--global", "user.email"]).catch(() => "")).trim()) {
+	for (const who of ["AUTHOR", "COMMITTER"]) {
+		process.env[`GIT_${who}_NAME`] ??= "Piopio";
+		process.env[`GIT_${who}_EMAIL`] ??= "piopio@users.noreply.github.com";
+	}
 }
 
 const paths = enginePaths(home);

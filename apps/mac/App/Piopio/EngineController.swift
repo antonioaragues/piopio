@@ -52,6 +52,8 @@ final class EngineController {
     var connectorLogin: ConnectorLogin?
     /// Signing in with GitHub by device code, while it runs (G4).
     var gitHubLogin: GitHubSignIn?
+    /// Your server's own GitHub sign-in by device code (docs/spec/33 PS3), shown in Settings › Cloud.
+    var serverGitHubLogin: GitHubSignIn?
     /// The engine has worked in this run (so a failure now is a crash, shown as a banner).
     private(set) var wasReady = false
     /// Latest session status per open thread (sidebar status dots).
@@ -468,6 +470,7 @@ final class EngineController {
                     if auth.event == .done { await self.loadConnectors() }
                 case .gitHubAuth(let auth):
                     if self.gitHubLogin?.loginId == auth.loginId { self.gitHubLogin?.apply(auth.event) }
+                    if self.serverGitHubLogin?.loginId == auth.loginId { self.serverGitHubLogin?.apply(auth.event) }
                 }
             }
         }
@@ -888,6 +891,46 @@ final class EngineController {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         cloud = try await client.call("cloud.sshInstall", CloudSshInstallParams(address: address, port: port.map(Double.init), installDocker: installDocker), as: CloudStatus.self)
         try? await refreshCatalog()
+    }
+
+    /// A Piopio Server is connected: chats and Build sessions can move there (docs/spec/33 PS3).
+    var cloudIsServer: Bool { cloud?.connected == true && cloud?.kind == .server }
+
+    /// Moves a chat or Build session to your server, or brings it back. The reason it couldn't, if it couldn't.
+    func moveSession(_ ref: ContainerRef, toServer: Bool) async -> String? {
+        guard let client else { return "Piopio's engine isn't running." }
+        do {
+            if toServer { _ = try await client.call("sessions.moveToCloud", SessionsMoveToCloudParams(ref: ref), as: SessionSummary.self) }
+            else { _ = try await client.call("sessions.moveToMac", SessionsMoveToMacParams(ref: ref), as: SessionSummary.self) }
+            try? await refreshCatalog()
+            return nil
+        } catch { return (error as? EngineError)?.message ?? error.localizedDescription }
+    }
+
+    func serverGitHubStatus() async -> GitHubStatus? {
+        try? await client?.call("cloud.githubStatus", Empty(), as: GitHubStatus.self)
+    }
+
+    /// Signs your server in to GitHub by device code: the code shows in Settings › Cloud, `serverGitHubLogin` follows it.
+    func signInServerToGitHub() async {
+        guard let client else { return }
+        await cancelServerGitHubSignIn()
+        let state = GitHubSignIn()
+        serverGitHubLogin = state
+        do {
+            state.loginId = try await client.call("cloud.githubSignIn", Empty(), as: GitHubSignInResult.self).loginId
+        } catch {
+            state.apply(.failed((error as? EngineError)?.message ?? error.localizedDescription))
+        }
+    }
+
+    func cancelServerGitHubSignIn() async {
+        if let id = serverGitHubLogin?.loginId, serverGitHubLogin?.finished == false { _ = try? await client?.call("cloud.githubCancelSignIn", LoginIdParams(loginId: id), as: Empty.self) }
+        serverGitHubLogin = nil
+    }
+
+    func signOutServerGitHub() async {
+        _ = try? await client?.call("cloud.githubSignOut", Empty(), as: Empty.self)
     }
 
     /// Deletes the server Piopio rented (the bill stops) or uninstalls the one it installed over SSH, and forgets it.

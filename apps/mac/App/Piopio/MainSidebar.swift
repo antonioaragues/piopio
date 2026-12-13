@@ -410,6 +410,7 @@ struct MainSidebar: View {
                     // Started by an outside agent (docs/spec/41 §7).
                     if let startedBy = s.startedBy { Text("from \(startedBy.client)").font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1) }
                 }
+                if s.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("On your server") }
                 Spacer(minLength: 4)
                 if let worktree = s.worktree, worktree.finished == nil {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).help("Worktree on \(worktree.branch)")
@@ -423,12 +424,30 @@ struct MainSidebar: View {
             Button("Rename…") { newTitle = s.title; renaming = s }
             pinButton(.session(s.ref.id))
             Divider()
+            serverMoveButton(s)
             ExportMenuItems(engine: engine, ref: s.ref)
             Divider()
             Button("Move to Trash", role: .destructive) {
                 if selected { item = .home }
                 Task { await engine.delete(s.ref) }
             }
+        }
+    }
+
+    /// Move to Your Server / Bring Back to This Mac (docs/spec/33 PS3), while a server is connected; why not, if it can't.
+    @ViewBuilder private func serverMoveButton(_ s: SessionSummary) -> some View {
+        if engine.cloudIsServer || s.location == .cloud {
+            let up = s.location != .cloud
+            Button(up ? "Move to Your Server" : "Bring Back to This Mac") {
+                Task {
+                    guard let problem = await engine.moveSession(s.ref, toServer: up) else { return }
+                    let alert = NSAlert()
+                    alert.messageText = up ? "“\(s.title)” didn't move" : "“\(s.title)” didn't come back"
+                    alert.informativeText = problem
+                    alert.runModal()
+                }
+            }
+            .help(up ? (s.ref.kind == .build ? "Its work goes to its branch on GitHub, and it carries on on your server with your Mac off." : "It carries on on your server with your Mac off.") : "It comes back with what it did there.")
         }
     }
 
@@ -641,6 +660,7 @@ struct MainSidebar: View {
                     TemporaryChatIcon(size: 14).foregroundStyle(Color.dsTemporary).frame(width: 18)
                 } else { RowGlyph(symbol: "bubble.left") }
                 Text(thread.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                if thread.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("On your server") }
                 Spacer(minLength: 4)
                 if engine.liveStatus[thread.ref.id] == .running { SidebarDot(status: .running) }
                 else if let hours = thread.hoursLeft() {
@@ -657,6 +677,7 @@ struct MainSidebar: View {
             pinButton(.chat(thread.ref.id))
             Divider()
             ContinueInMenu(engine: engine, ref: thread.ref) { Text("Continue in") }
+            serverMoveButton(thread)
             ExportMenuItems(engine: engine, ref: thread.ref)
             Divider()
             Button("Delete", role: .destructive) {

@@ -429,6 +429,29 @@ export class CloudLink {
 		return status;
 	}
 
+	/** A server's own method, or one for a chat there (docs/spec/33 PS3), on the server's socket. */
+	serverCall<T = unknown>(method: string, params: unknown): Promise<T> {
+		return this.agent(SERVER_SOCKET).call<T>(method, params);
+	}
+
+	/**
+	 * Listens to the server's notifications on its socket, which then stays open and comes back after drops; `onUp`
+	 * runs each time it's (re)connected, to catch up. Follows a new connection or setup.
+	 */
+	watchServer(listener: (method: string, params: unknown) => void, onUp: () => void): () => void {
+		let stopSocket = () => {};
+		const attach = () => {
+			const socket = this.agent(SERVER_SOCKET);
+			socket.notifications.add(listener);
+			const stopReconnect = socket.onReconnect(onUp);
+			stopSocket = () => (socket.notifications.delete(listener), stopReconnect());
+			void socket.hello().then(onUp, () => undefined);
+		};
+		attach();
+		const stopReset = this.onReset(() => (stopSocket(), attach()));
+		return () => (stopSocket(), stopReset());
+	}
+
 	/** A server's agents use the Mac's model keys: given at pairing and on Update, so they never drift from the Mac's. */
 	private async giveServerKeys(): Promise<void> {
 		this.options.secrets.forget(SECRET_OPENROUTER);
@@ -605,6 +628,8 @@ export class AgentSocket {
 	/** Calls waiting for their answer, with the socket they went out on (one that closes ends its own). */
 	private readonly waiters = new Map<number, { ws: Socket; resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
 	readonly subscriptions = new Map<string, (n: Notification) => void>();
+	/** Other notifications the far engine sends (its `catalog.changed`, for chats on a server). */
+	readonly notifications = new Set<(method: string, params: unknown) => void>();
 	private readonly reconnectors = new Set<() => void>();
 	private closed = false;
 	private attempt = 0;
@@ -696,7 +721,10 @@ export class AgentSocket {
 			this.subscriptions.get(message.params.subscriptionId)?.(message.params);
 			return;
 		}
-		if (message.id === undefined) return;
+		if (message.id === undefined) {
+			if (message.method) for (const listener of this.notifications) listener(message.method, message.params);
+			return;
+		}
 		const waiter = this.waiters.get(message.id);
 		this.waiters.delete(message.id);
 		if (!waiter) return;

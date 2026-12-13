@@ -292,6 +292,8 @@ export class Engine {
 		// Your cloud (docs/spec/30 K1): agents that keep going with the Mac off.
 		this.cloud = new CloudLink({ file: join(options.paths.home, "cloud.json"), secrets: this.secrets, log: this.log, ...(options.cloud ?? {}) });
 		this.sessions.cloud = this.cloud;
+		// Chats on your server (33 PS3): kept current here from the start.
+		queueMicrotask(() => this.sessions.watchServer());
 		// The Library (docs/spec/35 §4): it fills from what search reads, so it's set before the backfill below.
 		let libraryNote: NodeJS.Timeout | undefined;
 		this.sessions.library = new Library(join(options.paths.home, "library.json"), () => {
@@ -808,8 +810,8 @@ export class Engine {
 			kind: this.hosting ? "cloud" : "local",
 			version: ENGINE_VERSION,
 			protocolVersion: PROTOCOL_VERSION,
-			// A server hosts agents for now (33 PS0); chats and Build there are PS3.
-			capabilities: { runtimes: this.hosting ? ["agent"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
+			// A server hosts agents (33 PS0), and chats and Build sessions a Mac moves there (PS3).
+			capabilities: { runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
 		};
 	}
 
@@ -833,11 +835,26 @@ export class Engine {
 	 * does, but nothing it offers is taken up: a Mac connected to its server never answers for secrets, app tools or
 	 * consent there.
 	 */
+	private stopSignInRelay?: () => void;
+
+	/** Your server's GitHub sign-in steps, passed on to this Mac's app as its own (`github.auth`). */
+	relayServerSignIns(): void {
+		this.stopSignInRelay ??= this.cloud.watchServer(
+			(method, params) => {
+				if (method === "github.auth") for (const conn of this.authed) conn.notify("github.auth", params as never);
+			},
+			() => {},
+		);
+	}
+
 	acceptStream(stream: import("node:stream").Duplex): void {
 		this.accept(new RpcConnectionFor(stream), { remote: true });
 	}
 
 	private async handle(method: MethodName, params: unknown, conn: RpcConnection, owned: Set<string>): Promise<unknown> {
+		// A chat on your server: the call goes there as it is (docs/spec/33 PS3).
+		const relayed = this.sessions.forwardsTo(method, params);
+		if (relayed) return relayed;
 		const handler = this.handlers[method as keyof AllHandlers] as Handler<MethodName> | undefined;
 		if (!handler) throw new MethodNotFound(`Unknown method ${method}`);
 		return handler(params as never, { conn, owned });

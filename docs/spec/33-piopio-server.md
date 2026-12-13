@@ -342,3 +342,43 @@ agent's plist answered and paired with the Mac's code.
 a GUI login, and whether macOS's application firewall asks about Node's incoming connections there. Linux needs the
 image published (as Rent one).
 
+## 16. PS3 as built (2026-12-13): chats and Build sessions on your server
+
+**What you do:** with a server paired, a chat's or Build session's menu in the sidebar has **Move to Your Server**;
+once there it has a `cloud` glyph and **Bring Back to This Mac**. Settings › Cloud's card has **GitHub on your
+server**: Sign In… by device code, as on the Mac (nothing is copied off this Mac's Keychain, 30 CT2). Build sessions
+there fetch, push and open pull requests with it.
+
+**How** (`sessions/remote.ts`, `sessions/remote-build.ts`):
+- **A chat** moves as a pack (`SessionPack`): its catalog entry without this machine's paths, its pi session files
+  (the header's folder rewritten for the other side), its folder and its attachments. The server takes it in
+  (`sessions.adopt`); the Mac's copies go to the Trash and its entry stays, with `remote` set, mirrored from the
+  server's `catalog.changed` notifications and its list after each reconnection (`watchServer`). Coming back is the
+  same in reverse (`sessions.pack`, then `sessions.retire` there).
+- **While it's there** the Mac's engine relays: opening and subscribing go through a `CloudAgentView` (as a cloud
+  agent's), sending keeps the Mac's copy of attachments, and **every other call with its `ref` goes to the server as
+  it is** (`Sessions.forwardsTo`, at the engine's dispatch): edits, branches, the model, approvals, renames, changes,
+  diffs, pull requests. Calls by folder (`git.*` and the like) go there when the folder is a moved Build session's.
+- **A Build session's work goes by git** (30 §3.2): the Mac makes one commit of what the session has (its commits and
+  what's uncommitted, untracked files included) in a separate index, so your folder, index and branch don't change,
+  and pushes it to the session's branch (its worktree's, or `piopio/<session>`). The server clones the repository the
+  first time (`github.clone`), fetches the branch into a worktree of its own and takes the conversation in
+  (`sessions.adoptBuild`). The Mac's own worktree, if it had one, goes to the Trash (its work is on the branch). Coming
+  back, the server pushes the same way and the Mac fetches the branch into a worktree in the project. In the sidebar it
+  stays under its project.
+- **What stays on the Mac:** temporary chats, a chat with an app, anything a coding agent ran, side conversations, and
+  everything while it's answering (a move waits for the turn to end). A Cloudflare Worker hosts agents only, so moves
+  need a server. A fresh server's commits are by "Piopio" until git has an identity there.
+
+**Shows it works:** `packages/engine/test/server.test.ts`, both engines real: a chat talks on the Mac, moves, answers
+from the server through the Mac, is renamed there and the Mac follows, comes back with both turns and runs here
+again, then is deleted while there (gone on both). A Build session in a worktree moves with an uncommitted file
+(GitHub is a folder of bare repositories, by git's `insteadOf`), the server's worktree has it, `git.status` from the
+Mac answers with the server's files, a pull request made through the Mac is opened by the server (a fake API), and it
+comes back to a worktree with the server's commit and its uncommitted work.
+
+**Not in PS3 yet:** the server's own browser (Chromium, K6 there), MCP servers configured for the server from the Mac
+(MS3; a project's `.pi/mcp.json` already comes with the repository), and Private only (Tailscale). The app still opens
+some files by path (the file viewer, Reveal in Finder, pictures a chat made there), which for a session on the server
+are the server's and don't open. Not tried against a real server or a real GitHub repository yet (the user's block).
+

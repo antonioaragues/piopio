@@ -52,6 +52,24 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			await engine.cloud.removeServer();
 			return {} satisfies Result<"cloud.remove">;
 		},
+		// Your server's own GitHub sign-in (docs/spec/33 PS3): its methods, on the server; its steps come back as
+		// `github.auth` notifications, which this Mac passes on to the app.
+		"cloud.githubStatus": async (_params, _call) => {
+			return await engine.cloud.serverCall<Result<"cloud.githubStatus">>("github.status", {});
+		},
+		"cloud.githubSignIn": async (_params, _call) => {
+			engine.relayServerSignIns();
+			return await engine.cloud.serverCall<Result<"cloud.githubSignIn">>("github.signIn", {});
+		},
+		"cloud.githubCancelSignIn": async (params, _call) => {
+			const p = params as Params<"cloud.githubCancelSignIn">;
+			await engine.cloud.serverCall("github.cancelSignIn", { loginId: p.loginId });
+			return {};
+		},
+		"cloud.githubSignOut": async (_params, _call) => {
+			await engine.cloud.serverCall("github.signOut", {});
+			return {};
+		},
 		"cloud.disconnect": async (_params, _call) => {
 			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
 			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} in your cloud. Move ${up.length === 1 ? "it" : "them"} to this Mac first.`);

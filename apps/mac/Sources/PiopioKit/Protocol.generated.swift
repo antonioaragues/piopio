@@ -1568,6 +1568,19 @@ public struct CloudConnectParams: Codable, Sendable, Hashable {
     public init(url: String, token: String) { self.url = url; self.token = token }
 }
 
+/// The params of `cloud.githubCancelSignIn`.
+public struct CloudGithubCancelSignInParams: Codable, Sendable, Hashable {
+    public var loginId: String
+    public init(loginId: String) { self.loginId = loginId }
+}
+
+/// The result of `cloud.githubSignIn`.
+/// Signs your server in to GitHub by device code; the steps arrive as `github.auth` notifications, as on the Mac.
+public struct CloudGithubSignInResult: Codable, Sendable, Hashable {
+    public var loginId: String
+    public init(loginId: String) { self.loginId = loginId }
+}
+
 /// A memory record on its way between the Mac and the cloud: its partition (the bank is `<agent>/<partition>`).
 public struct CloudMemory: Codable, Sendable, Hashable {
     public enum CreatedBy: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -5015,6 +5028,26 @@ public struct SessionEventsNotification: Codable, Sendable, Hashable {
     public init(subscriptionId: String, seq: Int, events: [SessionEvent]) { self.subscriptionId = subscriptionId; self.seq = seq; self.events = events }
 }
 
+/// A chat or Build session on its way between a Mac and its server (docs/spec/33 PS3): its catalog entry without the
+/// machine's paths, and its files (base64): its pi session, earlier parts', a chat's folder and its attachments. A
+/// Build session's files go by git, on its branch.
+public struct SessionPack: Codable, Sendable, Hashable {
+    public struct File: Codable, Sendable, Hashable {
+        public enum Role: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case session, segment, folder, attachment
+            public var description: String { rawValue }
+        }
+        public var role: Role
+        public var name: String
+        public var index: Int?
+        public var data: String
+        public init(role: Role, name: String, index: Int? = nil, data: String) { self.role = role; self.name = name; self.index = index; self.data = data }
+    }
+    public var entry: [String: JSONValue]
+    public var files: [File]
+    public init(entry: [String: JSONValue], files: [File]) { self.entry = entry; self.files = files }
+}
+
 /// A project session's profile (04-chat P2): "build" (coding tools) or "chat" (a knowledge assistant: no bash, web tools).
 public enum SessionProfile: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
     case build, chat
@@ -5104,6 +5137,10 @@ public enum SessionStatus: String, Codable, Sendable, Hashable, CaseIterable, Cu
 }
 
 public struct SessionSummary: Codable, Sendable, Hashable {
+    public enum Location: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case cloud
+        public var description: String { rawValue }
+    }
     public struct Temporary: Codable, Sendable, Hashable {
         public var expiresAt: String
         public init(expiresAt: String) { self.expiresAt = expiresAt }
@@ -5188,6 +5225,8 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var checks: PrChecks?
         public init(repo: String, number: Int, url: String, title: String, head: String, base: String, state: PrState, checks: PrChecks? = nil) { self.repo = repo; self.number = number; self.url = url; self.title = title; self.head = head; self.base = base; self.state = state; self.checks = checks }
     }
+    /// Where it runs when it isn't this Mac: on your server (docs/spec/33 PS3), which the Mac's engine relays to.
+    public var location: Location?
     /// A temporary chat (docs/spec/14 M4): when it's deleted, 24 hours after its last message, unless kept.
     public var temporary: Temporary?
     /// Started by an outside agent (docs/spec/41 §7): the sidebar says "from <client>", the transcript its level.
@@ -5232,7 +5271,40 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// Tools turned off in this conversation only (docs/design/session-panel, step 3): "connector:<id>" for a connected
     /// app, "mcp:<server>" for an MCP server. Settings decides what's on; this can only take things away.
     public var toolsOff: [String]?
-    public init(temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
+    public init(location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
+}
+
+/// The params of `sessions.adoptBuild`.
+/// On a server: a Build session a Mac moves here (docs/spec/33 PS3): its pack, and the GitHub repository and branch
+/// the Mac pushed its work to. The server fetches it into a worktree of its own, with its own GitHub sign-in.
+public struct SessionsAdoptBuildParams: Codable, Sendable, Hashable {
+    public var pack: SessionPack
+    public var repo: String
+    public var branch: String
+    public var base: String
+    public init(pack: SessionPack, repo: String, branch: String, base: String) { self.pack = pack; self.repo = repo; self.branch = branch; self.base = base }
+}
+
+/// The result of `sessions.adoptBuild`.
+/// On a server: a Build session a Mac moves here (docs/spec/33 PS3): its pack, and the GitHub repository and branch
+/// the Mac pushed its work to. The server fetches it into a worktree of its own, with its own GitHub sign-in.
+public struct SessionsAdoptBuildResult: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The params of `sessions.adopt`.
+/// On a server: takes in a chat a Mac moves here (its pack, from `sessions.moveToCloud`).
+public struct SessionsAdoptParams: Codable, Sendable, Hashable {
+    public var pack: SessionPack
+    public init(pack: SessionPack) { self.pack = pack }
+}
+
+/// The result of `sessions.adopt`.
+/// On a server: takes in a chat a Mac moves here (its pack, from `sessions.moveToCloud`).
+public struct SessionsAdoptResult: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
 }
 
 /// The result of `sessions.decide`.
@@ -5259,10 +5331,56 @@ public struct SessionsFromIssueResult: Codable, Sendable, Hashable {
     public init(ref: ContainerRef) { self.ref = ref }
 }
 
+/// The params of `sessions.moveToCloud`.
+/// Moves a chat or Build session to your server (docs/spec/33 PS3): its history and attachments go there (a chat's
+/// folder too; a Build session's work by git, pushed to its branch on GitHub), and this Mac relays to it from then on
+/// (`location: "cloud"`). Refused while it runs, and for what only runs here (a coding agent, an app, a temporary chat).
+public struct SessionsMoveToCloudParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The params of `sessions.moveToMac`.
+/// Brings a chat or Build session back from your server, with what it did there (a Build session's in a worktree). Refused while it runs.
+public struct SessionsMoveToMacParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The params of `sessions.pack`.
+/// On a server: a chat or Build session packed to go back to the Mac (it stays here until `sessions.retire`). A Build
+/// session's work is pushed to its branch first (`git`).
+public struct SessionsPackParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The result of `sessions.pack`.
+/// On a server: a chat or Build session packed to go back to the Mac (it stays here until `sessions.retire`). A Build
+/// session's work is pushed to its branch first (`git`).
+public struct SessionsPackResult: Codable, Sendable, Hashable {
+    public struct Git: Codable, Sendable, Hashable {
+        public var repo: String
+        public var branch: String
+        public var base: String
+        public init(repo: String, branch: String, base: String) { self.repo = repo; self.branch = branch; self.base = base }
+    }
+    public var pack: SessionPack
+    public var git: Git?
+    public init(pack: SessionPack, git: Git? = nil) { self.pack = pack; self.git = git }
+}
+
 /// The result of `sessions.processStop`.
 public struct SessionsProcessStopResult: Codable, Sendable, Hashable {
     public var process: BackgroundProcess
     public init(process: BackgroundProcess) { self.process = process }
+}
+
+/// The params of `sessions.retire`.
+/// On a server: forgets a chat that went back to the Mac, with its files.
+public struct SessionsRetireParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
 }
 
 /// The params of `browser.setSite`.
@@ -6594,6 +6712,10 @@ public enum ProtocolTypes {
         "catalog.search": SearchParams.self,
         "cloud.connect": CloudConnectParams.self,
         "cloud.disconnect": Empty.self,
+        "cloud.githubCancelSignIn": CloudGithubCancelSignInParams.self,
+        "cloud.githubSignIn": Empty.self,
+        "cloud.githubSignOut": Empty.self,
+        "cloud.githubStatus": Empty.self,
         "cloud.pair": CloudPairParams.self,
         "cloud.remove": Empty.self,
         "cloud.rent": CloudRentParams.self,
@@ -6718,6 +6840,8 @@ public enum ProtocolTypes {
         "secrets.changed": SecretChangedParams.self,
         "server.secrets": ServerSecretsParams.self,
         "sessions.abort": RefParams.self,
+        "sessions.adopt": SessionsAdoptParams.self,
+        "sessions.adoptBuild": SessionsAdoptBuildParams.self,
         "sessions.agentDraft": RefParams.self,
         "sessions.changes": ChangesParams.self,
         "sessions.commands": RefParams.self,
@@ -6735,8 +6859,11 @@ public enum ProtocolTypes {
         "sessions.fromIssue": SessionsFromIssueParams.self,
         "sessions.keep": RefParams.self,
         "sessions.list": ListSessionsParams.self,
+        "sessions.moveToCloud": SessionsMoveToCloudParams.self,
+        "sessions.moveToMac": SessionsMoveToMacParams.self,
         "sessions.navigate": NavigateParams.self,
         "sessions.open": RefParams.self,
+        "sessions.pack": SessionsPackParams.self,
         "sessions.pr.address": AddressPrParams.self,
         "sessions.pr.create": CreatePrParams.self,
         "sessions.pr.draft": RefParams.self,
@@ -6748,6 +6875,7 @@ public enum ProtocolTypes {
         "sessions.rename": RenameParams.self,
         "sessions.respond": RespondParams.self,
         "sessions.restore": RestoreParams.self,
+        "sessions.retire": SessionsRetireParams.self,
         "sessions.review": ReviewParams.self,
         "sessions.reviewFinding": ReviewFindingParams.self,
         "sessions.rewind": RewindParams.self,
@@ -6846,6 +6974,10 @@ public enum ProtocolTypes {
         "catalog.search": SearchResults.self,
         "cloud.connect": CloudStatus.self,
         "cloud.disconnect": Empty.self,
+        "cloud.githubCancelSignIn": Empty.self,
+        "cloud.githubSignIn": CloudGithubSignInResult.self,
+        "cloud.githubSignOut": Empty.self,
+        "cloud.githubStatus": GitHubStatus.self,
         "cloud.pair": CloudStatus.self,
         "cloud.remove": Empty.self,
         "cloud.rent": CloudStatus.self,
@@ -6970,6 +7102,8 @@ public enum ProtocolTypes {
         "secrets.changed": Empty.self,
         "server.secrets": ServerSecretsResult.self,
         "sessions.abort": Empty.self,
+        "sessions.adopt": SessionsAdoptResult.self,
+        "sessions.adoptBuild": SessionsAdoptBuildResult.self,
         "sessions.agentDraft": AgentDraftResult.self,
         "sessions.changes": ChangesResult.self,
         "sessions.commands": CommandsResult.self,
@@ -6987,8 +7121,11 @@ public enum ProtocolTypes {
         "sessions.fromIssue": SessionsFromIssueResult.self,
         "sessions.keep": Empty.self,
         "sessions.list": ListSessionsResult.self,
+        "sessions.moveToCloud": SessionSummary.self,
+        "sessions.moveToMac": SessionSummary.self,
         "sessions.navigate": NavigateResult.self,
         "sessions.open": Snapshot.self,
+        "sessions.pack": SessionsPackResult.self,
         "sessions.pr.address": Empty.self,
         "sessions.pr.create": PrResult.self,
         "sessions.pr.draft": PrDraft.self,
@@ -7000,6 +7137,7 @@ public enum ProtocolTypes {
         "sessions.rename": Empty.self,
         "sessions.respond": Empty.self,
         "sessions.restore": RestoreResult.self,
+        "sessions.retire": Empty.self,
         "sessions.review": CreateSessionResult.self,
         "sessions.reviewFinding": Empty.self,
         "sessions.rewind": RewindResult.self,

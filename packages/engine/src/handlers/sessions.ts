@@ -5,6 +5,10 @@
  */
 import { keepAttachments } from "../attachment-files.js";
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { git as gitRun } from "../git.js";
+import { parseRepo } from "../github.js";
 import { type Params, type Result } from "@piopio/protocol";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
@@ -143,6 +147,38 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			engine.sessions.rename(p.ref, p.title);
 			return {};
 		},
+		"sessions.moveToCloud": async (params, _call) => {
+			const p = params as Params<"sessions.moveToCloud">;
+			return (await engine.sessions.moveToCloud(p.ref)) satisfies Result<"sessions.moveToCloud">;
+		},
+		"sessions.moveToMac": async (params, _call) => {
+			const p = params as Params<"sessions.moveToMac">;
+			return (await engine.sessions.moveToMac(p.ref)) satisfies Result<"sessions.moveToMac">;
+		},
+		// A server's side of a move (docs/spec/33 PS3); on a Mac they're refused.
+		"sessions.adopt": async (params, _call) => {
+			const p = params as Params<"sessions.adopt">;
+			serverOnly(engine);
+			return { ref: engine.sessions.adoptChat(p.pack) } satisfies Result<"sessions.adopt">;
+		},
+		"sessions.adoptBuild": async (params, _call) => {
+			const p = params as Params<"sessions.adoptBuild">;
+			serverOnly(engine);
+			if (!(await engine.github.token())) throw new EngineError("AUTH", "Your server isn't signed in to GitHub, so it can't fetch this project. Sign it in from Settings › Cloud, then move the session again.");
+			const project = await serverProject(engine, p.repo);
+			return { ref: await engine.sessions.adoptBuild(p.pack, project, p.branch, p.base) } satisfies Result<"sessions.adoptBuild">;
+		},
+		"sessions.pack": async (params, _call) => {
+			const p = params as Params<"sessions.pack">;
+			serverOnly(engine);
+			return (await engine.sessions.packForMac(p.ref)) satisfies Result<"sessions.pack">;
+		},
+		"sessions.retire": async (params, _call) => {
+			const p = params as Params<"sessions.retire">;
+			serverOnly(engine);
+			await engine.sessions.delete(p.ref);
+			return {} satisfies Result<"sessions.retire">;
+		},
 		"sessions.delete": async (params, _call) => {
 			const p = params as Params<"sessions.delete">;
 			await engine.sessions.delete(p.ref);
@@ -258,4 +294,30 @@ async function capability(engine: Engine, ref: Params<"sessions.open">["ref"], n
 	const runtime = await engine.sessions.runtime(ref);
 	if (!runtime[name]) throw new EngineError("INVALID", `${ref.kind} sessions don't support ${name} yet.`);
 	return runtime;
+}
+
+/** A method only a Piopio Server answers (docs/spec/33): a Mac's engine refuses it. */
+function serverOnly(engine: Engine): void {
+	if (!engine.hosting) throw new EngineError("INVALID", "Only your server answers this: this engine runs on your Mac.");
+}
+
+/** On a server: the project for a GitHub repository, cloned into its projects folder the first time a session needs it. */
+async function serverProject(engine: Engine, repo: string): Promise<string> {
+	const wanted = repo.toLowerCase();
+	for (const project of engine.projects.list()) {
+		if (project.missing) continue;
+		const origin = (await gitRun(project.path, ["config", "--get", "remote.origin.url"]).catch(() => "")).trim();
+		const r = parseRepo(origin);
+		if (r && `${r.owner}/${r.name}`.toLowerCase() === wanted) return project.path;
+	}
+	if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new EngineError("INVALID", `“${repo}” isn't a GitHub repository.`);
+	const name = repo.split("/")[1]!;
+	const root = engine.options.paths.projectsRoot;
+	mkdirSync(root, { recursive: true });
+	let dest = join(root, name);
+	for (let n = 2; existsSync(dest); n++) dest = join(root, `${name}-${n}`);
+	await engine.github.clone(repo, dest);
+	const project = engine.projects.add(dest);
+	await engine.sessions.syncFolder(project.path);
+	return project.path;
 }

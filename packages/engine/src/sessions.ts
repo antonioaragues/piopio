@@ -69,7 +69,9 @@ import { agentBridge, automationsExtension } from "./automations/tools.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
 import type { SessionEvent } from "@piopio/protocol";
-import { type CloudLink } from "./cloud.js";
+import { CloudAgentView, type CloudLink } from "./cloud.js";
+import { snapshotCommit, workBranch } from "./sessions/remote-build.js";
+import { chatFiles, LOCAL_FOR_REMOTE, mirror, packRef, packSession, unpackSession, type SessionPack } from "./sessions/remote.js";
 import type { SecretBroker } from "./secrets.js";
 import { portsServedIn } from "./ports.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
@@ -1020,6 +1022,13 @@ export class Sessions {
 	 */
 	async delete(ref: ContainerRef): Promise<void> {
 		const entry = this.entry(ref);
+		// On your server: deleted there, then forgotten here (it has no files here).
+		if (entry.remote) {
+			await this.server().call("sessions.delete", { ref }).catch((error: unknown) => {
+				if (!(error instanceof EngineError && error.code === "NOT_FOUND")) throw error;
+			});
+			await this.closeRemoteView(ref.id);
+		}
 		const runtime = this.open.get(ref.id);
 		this.open.delete(ref.id);
 		if (runtime) await (await runtime.catch(() => undefined))?.close();
@@ -1123,6 +1132,7 @@ export class Sessions {
 
 	async runtime(ref: ContainerRef): Promise<Runtime> {
 		if (ref.kind === "agent" && this.entries.get(ref.id)?.cloud) return this.agents.cloudView(ref);
+		if (ref.kind !== "agent" && this.entries.get(ref.id)?.remote) return this.remoteView(ref);
 		let view: Runtime | undefined;
 		if (ref.kind === "agent" && ref.conversationId?.startsWith("run:")) view = await (await this.agent(ref)).runView(ref.conversationId.slice(4));
 		else if (ref.kind === "agent" && ref.conversationId?.startsWith("agent:")) view = await (await this.agent(ref)).peerView(ref.conversationId.slice(6));
@@ -2050,6 +2060,225 @@ export class Sessions {
 		return runtime;
 	}
 
+	// ── On your server (docs/spec/33 PS3): chats that moved there, relayed from here ────────────────
+
+	private readonly remoteViews = new Map<string, Promise<CloudAgentView>>();
+	private stopWatching?: () => void;
+
+	/** The server this Mac is paired with, for chats: a Cloudflare Worker runs agents only. */
+	private server(): { call<T = unknown>(method: string, params: unknown): Promise<T> } {
+		const cloud = this.cloud;
+		if (!cloud?.connected) throw new EngineError("INVALID", "No cloud is connected. Pair your own server in Settings › Cloud.");
+		if (cloud.config()?.kind !== "server") throw new EngineError("INVALID", "Chats move to your own server, not to Cloudflare (it runs agents only). Pair a server in Settings › Cloud.");
+		return { call: (method, params) => cloud.serverCall(method, params) };
+	}
+
+	private remoteView(ref: ContainerRef): Promise<CloudAgentView> {
+		let view = this.remoteViews.get(ref.id);
+		if (!view) {
+			view = CloudAgentView.open(this.cloud!, { kind: ref.kind, id: ref.id });
+			view.catch(() => this.remoteViews.delete(ref.id));
+			this.remoteViews.set(ref.id, view);
+		}
+		this.watchServer();
+		return view;
+	}
+
+	private async closeRemoteView(id: string): Promise<void> {
+		const view = this.remoteViews.get(id);
+		this.remoteViews.delete(id);
+		await (await view?.catch(() => undefined))?.close();
+	}
+
+	/**
+	 * A call the app makes for a chat on the server, sent there as it is (its edits, branches, model, approvals…);
+	 * undefined for anything this Mac answers itself (sessions/remote.ts `LOCAL_FOR_REMOTE`).
+	 */
+	forwardsTo(method: string, params: unknown): Promise<unknown> | undefined {
+		if (LOCAL_FOR_REMOTE.has(method)) return undefined;
+		const p = params as { ref?: ContainerRef; cwd?: unknown } | undefined;
+		const ref = p?.ref;
+		if (ref && typeof ref === "object" && ref.kind !== "agent" && this.entries.get(ref.id)?.remote) return this.server().call(method, params);
+		// git.*, projects.* and the like for a Build session there: its folder is the server's.
+		if (typeof p?.cwd === "string" && !existsSync(p.cwd) && [...this.entries.values()].some((e) => e.remote && e.cwd === p.cwd)) return this.server().call(method, params);
+		return undefined;
+	}
+
+	/**
+	 * Keeps the chats on the server current here: its catalog notifications (a title, a state, one deleted there) and,
+	 * after each (re)connection, its list. Runs while any chat is there.
+	 */
+	watchServer(): void {
+		if (this.stopWatching || !this.cloud || ![...this.entries.values()].some((e) => e.remote)) return;
+		const cloud = this.cloud;
+		this.stopWatching = cloud.watchServer(
+			(method, params) => {
+				if (method !== "catalog.changed") return;
+				const change = params as { upserted?: SessionSummary[]; removed?: ContainerRef[] };
+				this.applyRemote(change.upserted ?? [], change.removed ?? []);
+			},
+			() => void this.syncRemote().catch((error: unknown) => this.log(`Server chats: couldn't read the list (${(error as Error).message})`)),
+		);
+	}
+
+	/** The server's list, read now: what's there is mirrored here, and what's gone from there leaves. */
+	private async syncRemote(): Promise<void> {
+		const cloud = this.cloud;
+		if (!cloud) return;
+		const lists = await Promise.all((["thread", "build"] as const).map((kind) => cloud.serverCall<{ sessions: SessionSummary[] }>("sessions.list", { kind })));
+		const sessions = lists.flatMap((l) => l.sessions);
+		const there = new Set(sessions.map((s) => s.ref.id));
+		this.applyRemote(sessions, [...this.entries.values()].filter((e) => e.remote && !there.has(e.ref.id)).map((e) => e.ref));
+	}
+
+	private applyRemote(upserted: SessionSummary[], removed: ContainerRef[]): void {
+		const changed: CatalogEntry[] = [];
+		for (const s of upserted) {
+			const entry = this.entries.get(s.ref.id);
+			if (!entry?.remote) continue;
+			mirror(entry, s);
+			changed.push(entry);
+		}
+		const gone = removed.map((r) => this.entries.get(r.id)).filter((e): e is CatalogEntry => Boolean(e?.remote));
+		for (const e of gone) this.entries.delete(e.ref.id);
+		if (!changed.length && !gone.length) return;
+		this.save();
+		for (const l of this.listeners) l({ upserted: changed.map(summary), removed: gone.map((e) => e.ref) });
+	}
+
+	/** Refuses while a chat answers or waits for an approval: a move waits for the turn to end (30 §3.2). */
+	private async idle(ref: ContainerRef, title: string): Promise<void> {
+		const open = await this.open.get(ref.id)?.catch(() => undefined);
+		const status = open?.snapshot().state.status;
+		if (status === "running" || status === "waiting_approval") throw new EngineError("BUSY", `“${title}” is answering. Move it once it's done.`);
+	}
+
+	/** Moves a chat to your server (docs/spec/33 PS3): it goes there, its files here go to the Trash. */
+	async moveToCloud(ref: ContainerRef): Promise<SessionSummary> {
+		const entry = this.entry(ref);
+		if (entry.remote) throw new EngineError("INVALID", `“${entry.title}” is on your server already.`);
+		const server = this.server();
+		await this.idle(ref, entry.title);
+		const folder = this.chatFolder(entry);
+		const pack = packSession(entry, { ...(folder ? { folder } : {}), home: this.paths.home });
+		const build = ref.kind === "build" ? await this.pushForServer(entry) : undefined;
+		if (build) await server.call("sessions.adoptBuild", { pack, repo: build.repo, branch: build.branch, base: build.base });
+		else await server.call("sessions.adopt", { pack });
+		const runtime = this.open.get(ref.id);
+		this.open.delete(ref.id);
+		await (await runtime?.catch(() => undefined))?.close();
+		const trash = this.piOverrides.trashDir ?? join(homedir(), ".Trash");
+		for (const file of chatFiles(entry, folder, this.paths.home)) moveToTrash(file, trash);
+		// Its own worktree here: its work is on the branch now, so the folder goes to the Trash and the branch with it.
+		if (build && entry.worktree && !entry.worktree.finished && entry.projectPath && entry.cwd && existsSync(entry.cwd)) {
+			moveToTrash(entry.cwd, trash);
+			await runGit(entry.projectPath, ["worktree", "prune"]).catch(() => undefined);
+			await runGit(entry.projectPath, ["branch", "-D", "--", build.branch]).catch(() => undefined);
+		}
+		for (const field of ["sessionFile", "file", "agentFile", "cwd", "onDisk", "projectPath", "worktree"] as const) delete entry[field];
+		if (entry.segments) entry.segments = entry.segments.map(({ sessionFile: _s, agentFile: _a, ...rest }) => rest);
+		entry.remote = { movedAt: new Date().toISOString(), ...(build ? { build: { project: build.project, branch: build.branch, base: build.base } } : {}) };
+		this.save();
+		this.watchServer();
+		// What the server made of it (a Build session's folder there), here before the move answers.
+		await this.syncRemote().catch(() => this.changed(entry));
+		return summary(this.entries.get(ref.id) ?? entry);
+	}
+
+	/** Brings a chat back from your server, with what it did there; then the server forgets it. */
+	async moveToMac(ref: ContainerRef): Promise<SessionSummary> {
+		const entry = this.entry(ref);
+		if (!entry.remote) throw new EngineError("INVALID", `“${entry.title}” is on this Mac already.`);
+		const server = this.server();
+		const { pack, git: work } = await server.call<{ pack: SessionPack; git?: { repo: string; branch: string; base: string } }>("sessions.pack", { ref });
+		await this.closeRemoteView(ref.id);
+		const back = ref.kind === "build" ? await this.fetchFromServer(entry, pack, work) : unpackSession(pack, { sessionsDir: this.paths.chatsDir, folder: this.scratch(ref.id), home: this.paths.home });
+		this.entries.set(ref.id, back);
+		this.save();
+		this.changed(back);
+		await server.call("sessions.retire", { ref }).catch((error: unknown) => this.log(`Server chats: “${back.title}” came back, but the server kept its copy (${(error as Error).message})`));
+		return summary(back);
+	}
+
+	/** On a server: a chat a Mac moved here. */
+	adoptChat(pack: SessionPack): ContainerRef {
+		const ref = packRef(pack);
+		if (ref.kind !== "thread") throw new EngineError("INVALID", "A Build session comes with its branch (sessions.adoptBuild).");
+		if (this.entries.has(ref.id)) throw new EngineError("CONFLICT", "That chat is here already.");
+		const entry = unpackSession(pack, { sessionsDir: this.paths.chatsDir, folder: this.scratch(ref.id), home: this.paths.home });
+		this.entries.set(entry.ref.id, entry);
+		this.save();
+		this.changed(entry);
+		return entry.ref;
+	}
+
+	/** On a server: a conversation packed to go back to its Mac (it stays until `sessions.retire`); a Build session's work pushed first. */
+	async packForMac(ref: ContainerRef): Promise<{ pack: SessionPack; git?: { repo: string; branch: string; base: string } }> {
+		const entry = this.entry(ref);
+		await this.idle(ref, entry.title);
+		const folder = this.chatFolder(entry);
+		const pack = packSession(entry, { ...(folder ? { folder } : {}), home: this.paths.home });
+		if (ref.kind !== "build") return { pack };
+		const pushed = await this.pushForServer(entry);
+		return { pack, git: { repo: pushed.repo, branch: pushed.branch, base: pushed.base } };
+	}
+
+	/**
+	 * A Build session's work, pushed to its branch on GitHub so the other side can fetch it: its commits and what's
+	 * uncommitted, as one commit made beside the folder (sessions/remote-build.ts). Needs a GitHub origin and a sign-in.
+	 */
+	private async pushForServer(entry: CatalogEntry): Promise<{ repo: string; branch: string; base: string; project: string }> {
+		const github = this.github;
+		const cwd = entry.cwd;
+		if (!github || !cwd || !existsSync(cwd)) throw new EngineError("INVALID", `“${entry.title}” has no folder here to move.`);
+		const project = entry.projectPath ?? cwd;
+		const repo = await github.repoOf(project);
+		const branch = workBranch(entry);
+		const base = entry.worktree?.base ?? (await gitStatus(project)).branch ?? "main";
+		const commit = await snapshotCommit(cwd, `Work in progress from “${entry.title}”, moved by Piopio`, this.paths.home);
+		await github.git(cwd, ["push", "--quiet", "--", "origin", `${commit}:refs/heads/${branch}`]).catch((error: unknown) => {
+			throw new EngineError("CONFLICT", `Piopio couldn't push the work to ${branch} on GitHub (${String((error as Error).message).split("\n")[0]}).`);
+		});
+		return { repo: `${repo.owner}/${repo.name}`, branch, base, project };
+	}
+
+	/** Coming back: the branch fetched into a worktree of its own in the project on this Mac, and the conversation in it. */
+	private async fetchFromServer(entry: CatalogEntry, pack: SessionPack, work?: { branch: string; base: string }): Promise<CatalogEntry> {
+		const build = entry.remote?.build;
+		if (!build || !work) throw new EngineError("INVALID", `Piopio doesn't know where “${entry.title}” goes on this Mac.`);
+		if (!existsSync(build.project)) throw new EngineError("INVALID", `${build.project} isn't on this Mac anymore, so “${entry.title}” can't come back to it.`);
+		return this.intoWorktree(pack, build.project, work.branch, work.base);
+	}
+
+	/** A Build session's branch, fetched from origin into `<data>/worktrees/<project>/<session>`, with its conversation. */
+	private async intoWorktree(pack: SessionPack, project: string, branch: string, base: string): Promise<CatalogEntry> {
+		const ref = packRef(pack);
+		const github = this.github;
+		if (!github) throw new EngineError("INTERNAL", "GitHub isn't set up in this engine.");
+		await github.git(project, ["fetch", "--quiet", "--", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
+		const cwd = join(this.paths.home, "worktrees", this.policy.projectFor(project)?.id ?? "other", ref.id);
+		if (existsSync(cwd)) throw new EngineError("CONFLICT", `${cwd} is in the way.`);
+		// A branch of that name left from an earlier visit goes: its work is on origin.
+		await runGit(project, ["branch", "-D", "--", branch]).catch(() => undefined);
+		await addWorktree(project, cwd, branch, `origin/${branch}`);
+		const entry = unpackSession(pack, { sessionsDir: this.piSessionDir(cwd), folder: cwd, home: this.paths.home });
+		entry.projectPath = project;
+		entry.worktree = { branch, base };
+		return entry;
+	}
+
+	/** On a server: a Build session a Mac moved here, its branch in a worktree of `project` (a clone of its repository). */
+	async adoptBuild(pack: SessionPack, project: string, branch: string, base: string): Promise<ContainerRef> {
+		const ref = packRef(pack);
+		if (ref.kind !== "build") throw new EngineError("INVALID", "A chat comes without a branch (sessions.adopt).");
+		if (this.entries.has(ref.id)) throw new EngineError("CONFLICT", "That session is here already.");
+		const entry = await this.intoWorktree(pack, project, branch, base);
+		this.entries.set(ref.id, entry);
+		this.save();
+		this.changed(entry);
+		return ref;
+	}
+
 	// ── Chats: conversations without a project (one engine for conversations, 2026-11-15) ─────────
 
 	/** A chat's own folder, where its pi session runs. */
@@ -2320,7 +2549,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());
@@ -2329,6 +2558,9 @@ function summary({ file: _f, sessionFile: _s, agentFile: _af, segments: _sg, han
 	}
 	// A chat's folder is the engine's: the app knows a chat by having no project.
 	if (rest.ref.kind === "thread") delete rest.cwd;
+	if (_remote) rest.location = "cloud";
+	// A Build session there stays under its project here; its folder (`cwd`) is the server's, where its git calls go.
+	if (_remote?.build) rest.projectPath = _remote.build.project;
 	// A queued subagent's brief, for its column until it starts (docs/spec/37).
 	if (rest.parent?.state === "queued" && _b) rest.parent = { ...rest.parent, brief: _b };
 	return rest;

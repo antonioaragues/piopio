@@ -30,12 +30,14 @@ let fingerprint: string;
 let url: string;
 let mac: Engine;
 let client: TestClient;
+/** GitHub's API for pull requests, as the server's engine reaches it. */
+let githubApi: { url: string; pulls: { head: string; base: string; title: string }[]; close(): void } | undefined;
 /** A machine "over SSH": the scripts run here, in its own home, with stubs for what differs on a server. */
 let machine: { home: string; bin: string; log: string; env: Record<string, string> };
 let bundleDir: string;
 
 const engineFor = (home: string, host?: ConstructorParameters<typeof Engine>[0]["host"], cloud?: ConstructorParameters<typeof Engine>[0]["cloud"]) =>
-	new Engine({ paths: enginePaths(home), faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, ...(host ? { host } : {}), ...(cloud ? { cloud } : {}) });
+	new Engine({ paths: enginePaths(home), faux: true, github: { token: "github-test-not-a-real-token", gh: false, ...(githubApi ? { api: githubApi.url } : {}) }, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, ...(host ? { host } : {}), ...(cloud ? { cloud } : {}) });
 
 /**
  * A fake Hetzner Cloud API: sizes and places, a firewall, and a "machine" that is this test's own server. Making one
@@ -113,7 +115,32 @@ const fakeSsh: SshRunner = {
 		}),
 };
 
+/** Enough of GitHub's API for a pull request: make one, then read it back. */
+async function fakeGitHubApi() {
+	const { createServer } = await import("node:http");
+	const pulls: { head: string; base: string; title: string }[] = [];
+	const pr = () => ({ number: 1, html_url: "https://github.com/acme/widgets/pull/1", title: pulls[0]?.title ?? "", state: "open", merged: false, draft: false, head: { ref: pulls[0]?.head ?? "", sha: "abc" }, base: { ref: pulls[0]?.base ?? "main" } });
+	const http = createServer((req, res) => {
+		let raw = "";
+		req.on("data", (c) => (raw += c));
+		req.on("end", () => {
+			const send = (body: unknown, code = 200) => (res.writeHead(code, { "content-type": "application/json" }), res.end(JSON.stringify(body)));
+			const path = req.url ?? "";
+			if (req.method === "POST" && path === "/repos/acme/widgets/pulls") return (pulls.push(JSON.parse(raw)), send(pr(), 201));
+			if (path === "/repos/acme/widgets/pulls/1") return send(pr());
+			if (path.includes("/check-runs")) return send({ check_runs: [] });
+			if (path.includes("/status")) return send({ statuses: [] });
+			if (path.includes("/comments") || path.includes("/reviews")) return send([]);
+			if (path === "/user") return send({ login: "octo" });
+			send({ message: "Not Found" }, 404);
+		});
+	});
+	await new Promise<void>((r) => http.listen(0, "127.0.0.1", () => r()));
+	return { url: `http://127.0.0.1:${(http.address() as { port: number }).port}`, pulls, close: () => http.close() };
+}
+
 beforeAll(async () => {
+	githubApi = await fakeGitHubApi();
 	serverHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-server-")));
 	state = new ServerState(serverHome);
 	store = new FileSecretStore(serverHome);
@@ -147,6 +174,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	hetzner?.close();
+	githubApi?.close();
 	client?.close();
 	await mac?.stop();
 	await door?.close();
@@ -368,6 +396,127 @@ test("Over SSH on a Mac: this Piopio's bundle and Node as a launch agent, Update
 	expect([existsSync(base), existsSync(data), existsSync(plistFile)]).toEqual([false, false, false]);
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 }, 60_000);
+
+test("a chat moves to the server, keeps talking through the Mac, and comes back with what it did there", async () => {
+	const { code } = state.newCode();
+	await client.call("cloud.pair", { url, code });
+	const { ref } = await client.call<{ ref: { kind: "thread"; id: string } }>("sessions.create", { kind: "thread", model: { provider: "faux", id: "faux-1" } });
+	await client.call("sessions.subscribe", { ref });
+	await client.call("sessions.submit", { ref, input: { text: "First, on the Mac" }, whenBusy: "followUp" });
+	const items = async () => text((await client.call<{ items: never[] }>("sessions.open", { ref })).items);
+	const idle = () => until(async () => (await client.call<{ state: { status: string } }>("sessions.open", { ref })).state.status, (s) => s === "idle", 15_000);
+	await until(items, (s) => /First, on the Mac/.test(s) && /Echo|faux/i.test(s), 15_000);
+	await idle();
+	const sessionFile = (mac.sessions as unknown as { entries: Map<string, { sessionFile?: string }> }).entries.get(ref.id)!.sessionFile!;
+
+	const moved = await client.call<{ location?: string }>("sessions.moveToCloud", { ref });
+	expect(moved.location).toBe("cloud");
+	// Its file left the Mac; the server has the chat, with its history.
+	expect(existsSync(sessionFile)).toBe(false);
+	expect((await client.call<{ sessions: { ref: { id: string }; location?: string }[] }>("sessions.list", { kind: "thread" })).sessions.find((s) => s.ref.id === ref.id)?.location).toBe("cloud");
+	expect(text((await server.sessions.runtime(ref)).snapshot().items as never[])).toMatch(/First, on the Mac/);
+
+	// Talking to it through the Mac: the reply comes from the server.
+	await client.call("sessions.submit", { ref, input: { text: "Second, on the server" }, whenBusy: "followUp" });
+	await until(items, (s) => (s.match(/Echo|faux/gi) ?? []).length >= 2 && /Second, on the server/.test(s), 15_000);
+	expect(text((await server.sessions.runtime(ref)).snapshot().items as never[])).toMatch(/Second, on the server/);
+	// Any other call goes there as it is, and the Mac's list follows the server's.
+	await idle();
+	await client.call("sessions.rename", { ref, title: "Named on the server" });
+	await until(
+		async () => (await client.call<{ sessions: { ref: { id: string }; title: string }[] }>("sessions.list", { kind: "thread" })).sessions.find((s) => s.ref.id === ref.id)?.title,
+		(t) => t === "Named on the server",
+	);
+	expect(server.sessions.list("thread").find((s) => s.ref.id === ref.id)?.title).toBe("Named on the server");
+
+	const back = await client.call<{ location?: string; title: string }>("sessions.moveToMac", { ref });
+	expect(back.location).toBeUndefined();
+	expect(back.title).toBe("Named on the server");
+	expect(server.sessions.list("thread").some((s) => s.ref.id === ref.id)).toBe(false);
+	const history = await items();
+	expect(history).toMatch(/First, on the Mac[\s\S]*Second, on the server/);
+	// And it runs here again.
+	await client.call("sessions.submit", { ref, input: { text: "Third, home again" }, whenBusy: "followUp" });
+	await until(items, (s) => (s.match(/Echo|faux/gi) ?? []).length >= 3, 15_000);
+	await idle();
+
+	// Deleted while it's there: gone on both.
+	await client.call("sessions.moveToCloud", { ref });
+	await client.call("sessions.delete", { ref });
+	expect(server.sessions.list("thread").some((s) => s.ref.id === ref.id)).toBe(false);
+	expect((await client.call<{ sessions: { ref: { id: string } }[] }>("sessions.list", { kind: "thread" })).sessions.some((s) => s.ref.id === ref.id)).toBe(false);
+	await client.call("cloud.disconnect");
+}, 90_000);
+
+test("a Build session continues on the server on its branch, and comes back to a worktree with what it did there", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	// "GitHub" is a folder of bare repositories here: git reads https://github.com/ as it.
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "piopio-gh-")));
+	const config = join(root, "gitconfig");
+	writeFileSync(config, `[url "file://${root}/remotes/"]\n\tinsteadOf = https://github.com/\n[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n`);
+	const before = process.env.GIT_CONFIG_GLOBAL;
+	process.env.GIT_CONFIG_GLOBAL = config;
+	try {
+		mkdirSync(join(root, "remotes/acme"), { recursive: true });
+		sh(root, "init", "-q", "--bare", "remotes/acme/widgets.git");
+		const seed = join(root, "seed");
+		sh(root, "clone", "-q", "https://github.com/acme/widgets.git", seed);
+		writeFileSync(join(seed, "README.md"), "Widgets\n");
+		sh(seed, "add", "-A");
+		sh(seed, "commit", "-q", "-m", "First");
+		sh(seed, "push", "-q", "origin", "main");
+		const project = join(root, "widgets");
+		sh(root, "clone", "-q", "https://github.com/acme/widgets.git", project);
+		await client.call("projects.add", { path: project });
+
+		const { ref } = await client.call<{ ref: { kind: "build"; id: string } }>("sessions.create", { kind: "build", cwd: project, model: { provider: "faux", id: "faux-1" }, workOn: { kind: "worktree", branch: "feature/notes" } });
+		const macEntry = () => (mac.sessions as unknown as { entries: Map<string, { cwd?: string; worktree?: { branch: string } }> }).entries.get(ref.id)!;
+		const macWorktree = macEntry().cwd!;
+		writeFileSync(join(macWorktree, "notes.md"), "Started on the Mac\n");
+
+		const { code } = state.newCode();
+		await client.call("cloud.pair", { url, code });
+		const moved = await client.call<{ location?: string }>("sessions.moveToCloud", { ref });
+		expect(moved.location).toBe("cloud");
+		// The work went by git, uncommitted file included; the Mac's worktree went to the Trash, the project as it was.
+		expect(sh(join(root, "remotes/acme/widgets.git"), "show", "feature/notes:notes.md")).toBe("Started on the Mac");
+		expect(existsSync(macWorktree)).toBe(false);
+		expect(sh(project, "status", "--porcelain")).toBe("");
+		// On the server: a clone of the repository, and the session in a worktree of its own on the branch.
+		const there = (server.sessions as unknown as { entries: Map<string, { cwd?: string; projectPath?: string; worktree?: { branch: string } }> }).entries.get(ref.id)!;
+		expect(there.worktree?.branch).toBe("feature/notes");
+		expect(readFileSync(join(there.cwd!, "notes.md"), "utf8")).toBe("Started on the Mac\n");
+		expect(sh(there.projectPath!, "config", "--get", "remote.origin.url")).toBe("https://github.com/acme/widgets.git");
+
+		// Work there, seen from the Mac: git calls for its folder go to the server.
+		writeFileSync(join(there.cwd!, "server.md"), "Done on the server\n");
+		const status = await client.call<{ branch?: string; files: { path: string }[] }>("git.status", { cwd: there.cwd! });
+		expect(status.branch).toBe("feature/notes");
+		expect(status.files.map((f) => f.path)).toContain("server.md");
+
+		// A pull request, made through the Mac: the server pushes and opens it, with its own sign-in.
+		sh(there.cwd!, "add", "-A");
+		sh(there.cwd!, "commit", "-q", "-m", "Notes from the server");
+		await client.call("sessions.pr.create", { ref, title: "Notes", body: "From the server" });
+		expect(githubApi!.pulls).toEqual([expect.objectContaining({ head: "feature/notes", base: "main", title: "Notes" })]);
+		expect(sh(join(root, "remotes/acme/widgets.git"), "show", "feature/notes:server.md")).toBe("Done on the server");
+		writeFileSync(join(there.cwd!, "later.md"), "Uncommitted on the server\n");
+
+		const back = await client.call<{ location?: string; worktree?: { branch: string } }>("sessions.moveToMac", { ref });
+		expect(back.location).toBeUndefined();
+		const home = macEntry();
+		expect(home.worktree?.branch).toBe("feature/notes");
+		expect(readFileSync(join(home.cwd!, "notes.md"), "utf8")).toBe("Started on the Mac\n");
+		expect(readFileSync(join(home.cwd!, "server.md"), "utf8")).toBe("Done on the server\n");
+		expect(readFileSync(join(home.cwd!, "later.md"), "utf8")).toBe("Uncommitted on the server\n");
+		expect(server.sessions.list("build").some((s) => s.ref.id === ref.id)).toBe(false);
+		await client.call("cloud.disconnect");
+	} finally {
+		if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+		else process.env.GIT_CONFIG_GLOBAL = before;
+	}
+}, 90_000);
 
 test("a socket with a bad token is refused at the door, and the address is locked out after a few", async () => {
 	const { pinnedWebSocket } = await import("../src/host/pinned.js");

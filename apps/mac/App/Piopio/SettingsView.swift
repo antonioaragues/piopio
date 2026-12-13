@@ -432,6 +432,10 @@ private struct CloudCard: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if cloud.kind == .server {
+                        RowDivider(inset: 14)
+                        ServerGitHubRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
+                    }
                 }
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
@@ -492,6 +496,63 @@ private struct CloudCard: View {
         Task {
             defer { busy = false }
             do { try await engine.disconnectCloud() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
+}
+
+/// Your server's own GitHub sign-in (docs/spec/33 PS3): Build sessions there fetch, push and open pull requests with
+/// it. By device code, as on this Mac; nothing is copied from this Mac's Keychain.
+private struct ServerGitHubRow: View {
+    let engine: EngineController
+    @State private var status: GitHubStatus?
+    @State private var copied = false
+
+    private var login: GitHubSignIn? { engine.serverGitHubLogin }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(status?.connected == true ? "GitHub on your server: \(status?.login ?? "signed in")" : "GitHub on your server").font(.system(size: 13))
+                    Text(status?.connected == true ? "Build sessions there push and open pull requests with it." : "Sign it in so Build sessions can continue there.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                }
+                Spacer()
+                if status?.connected == true, status?.via == .token {
+                    Button("Sign Out") { Task { await engine.signOutServerGitHub(); status = await engine.serverGitHubStatus() } }.buttonStyle(PillStyle(compact: true))
+                } else if status?.connected != true, login == nil {
+                    Button("Sign In…") { copied = false; Task { await engine.signInServerToGitHub() } }.buttonStyle(PillStyle(compact: true))
+                }
+            }
+            if let login {
+                if let failure = login.error {
+                    HStack(spacing: 8) {
+                        Text(failure).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Close") { Task { await engine.cancelServerGitHubSignIn() } }.buttonStyle(PillStyle(compact: true))
+                    }
+                } else if let code = login.code {
+                    HStack(spacing: 10) {
+                        Text(code).font(.system(size: 18, weight: .semibold, design: .monospaced)).textSelection(.enabled)
+                        Spacer()
+                        Button("Cancel") { Task { await engine.cancelServerGitHubSignIn() } }.buttonStyle(PillStyle(compact: true))
+                        Button(copied ? "Open GitHub" : "Copy Code and Open GitHub") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(code, forType: .string)
+                            copied = true
+                            if let url = login.verificationURL { NSWorkspace.shared.open(url) }
+                        }
+                        .buttonStyle(PillStyle(kind: .primary, compact: true))
+                    }
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
+        }
+        .task { status = await engine.serverGitHubStatus() }
+        .onChange(of: login?.finished) { _, finished in
+            guard finished == true, login?.error == nil else { return }
+            Task { status = await engine.serverGitHubStatus(); await engine.cancelServerGitHubSignIn() }
         }
     }
 }

@@ -804,6 +804,14 @@ export const CloudMemory = named("CloudMemory", Type.Object({
 }));
 export type CloudMemory = Static<typeof CloudMemory>;
 
+/**
+ * A chat or Build session on its way between a Mac and its server (docs/spec/33 PS3): its catalog entry without the
+ * machine's paths, and its files (base64): its pi session, earlier parts', a chat's folder and its attachments. A
+ * Build session's files go by git, on its branch.
+ */
+export const SessionPack = named("SessionPack", Type.Object({ entry: Type.Record(Type.String(), Type.Unknown()), files: Type.Array(Type.Object({ role: literals("session", "segment", "folder", "attachment"), name: Type.String(), index: Type.Optional(Type.Integer()), data: Type.String() })) }));
+export type SessionPack = Static<typeof SessionPack>;
+
 /** Your cloud as the Mac sees it (docs/spec/30 K1). */
 export const CloudStatus = named("CloudStatus", Type.Object({
 	connected: Type.Boolean(),
@@ -878,6 +886,8 @@ export const OutsideAccess = named("OutsideAccess", literals("read_only", "super
 export type OutsideAccess = Static<typeof OutsideAccess>;
 
 export const SessionSummary = named("SessionSummary", Type.Object({
+	/** Where it runs when it isn't this Mac: on your server (docs/spec/33 PS3), which the Mac's engine relays to. */
+	location: Type.Optional(literals("cloud")),
 	/** A temporary chat (docs/spec/14 M4): when it's deleted, 24 hours after its last message, unless kept. */
 	temporary: Type.Optional(Type.Object({ expiresAt: Type.String() })),
 	/** Started by an outside agent (docs/spec/41 §7): the sidebar says "from <client>", the transcript its level. */
@@ -1885,6 +1895,28 @@ export const methods = {
 		params: Type.Object({ ref: ContainerRef, title: Type.String() }),
 		result: Type.Object({}),
 	},
+	/**
+	 * Moves a chat or Build session to your server (docs/spec/33 PS3): its history and attachments go there (a chat's
+	 * folder too; a Build session's work by git, pushed to its branch on GitHub), and this Mac relays to it from then on
+	 * (`location: "cloud"`). Refused while it runs, and for what only runs here (a coding agent, an app, a temporary chat).
+	 */
+	"sessions.moveToCloud": { params: Type.Object({ ref: ContainerRef }), result: SessionSummary },
+	/** Brings a chat or Build session back from your server, with what it did there (a Build session's in a worktree). Refused while it runs. */
+	"sessions.moveToMac": { params: Type.Object({ ref: ContainerRef }), result: SessionSummary },
+	/** On a server: takes in a chat a Mac moves here (its pack, from `sessions.moveToCloud`). */
+	"sessions.adopt": { params: Type.Object({ pack: SessionPack }), result: Type.Object({ ref: ContainerRef }) },
+	/**
+	 * On a server: a Build session a Mac moves here (docs/spec/33 PS3): its pack, and the GitHub repository and branch
+	 * the Mac pushed its work to. The server fetches it into a worktree of its own, with its own GitHub sign-in.
+	 */
+	"sessions.adoptBuild": { params: Type.Object({ pack: SessionPack, repo: Type.String(), branch: Type.String(), base: Type.String() }), result: Type.Object({ ref: ContainerRef }) },
+	/**
+	 * On a server: a chat or Build session packed to go back to the Mac (it stays here until `sessions.retire`). A Build
+	 * session's work is pushed to its branch first (`git`).
+	 */
+	"sessions.pack": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({ pack: SessionPack, git: Type.Optional(Type.Object({ repo: Type.String(), branch: Type.String(), base: Type.String() })) }) },
+	/** On a server: forgets a chat that went back to the Mac, with its files. */
+	"sessions.retire": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({}) },
 	/** Threads: deletes the history. Build sessions: moves the pi session file to the Trash. */
 	"sessions.delete": {
 		params: Type.Object({ ref: ContainerRef }),
@@ -2861,6 +2893,12 @@ export const methods = {
 	"cloud.sshInstall": { params: Type.Object({ address: Type.String(), port: Type.Optional(Type.Number()), installDocker: Type.Optional(Type.Boolean()) }), result: CloudStatus },
 	/** Deletes the server Piopio rented (the bill stops) or uninstalls the one it installed over SSH, and forgets it. Refused while agents run there. */
 	"cloud.remove": { params: Type.Object({}), result: Type.Object({}) },
+	/** Your server's own GitHub sign-in (docs/spec/33 PS3), for Build sessions there: as `github.status`, on the server. */
+	"cloud.githubStatus": { params: Type.Object({}), result: GitHubStatus },
+	/** Signs your server in to GitHub by device code; the steps arrive as `github.auth` notifications, as on the Mac. */
+	"cloud.githubSignIn": { params: Type.Object({}), result: Type.Object({ loginId: Type.String() }) },
+	"cloud.githubCancelSignIn": { params: Type.Object({ loginId: Type.String() }), result: Type.Object({}) },
+	"cloud.githubSignOut": { params: Type.Object({}), result: Type.Object({}) },
 	/** Forgets the cloud on this Mac. Refused while agents run there (move them back first). */
 	"cloud.disconnect": { params: Type.Object({}), result: Type.Object({}) },
 	/** The agent's memory: its provider and partitions, each a bank (06 §8). */
@@ -2934,6 +2972,11 @@ export type MethodName = keyof typeof methods;
 export const CALL_TIMEOUT_MS = 60_000;
 export const SLOW_CALL_TIMEOUT_MS = 30 * 60_000;
 export const SLOW_METHODS = [
+	"sessions.moveToCloud",
+	"sessions.moveToMac",
+	"sessions.adopt",
+	"sessions.adoptBuild",
+	"sessions.pack",
 	"agents.deploy",
 	"agents.export",
 	"agents.retire",

@@ -46,6 +46,15 @@ export type CatalogEntry = SessionSummary & {
 	 * `changedBy` says whose the last one was (the Mac's, or the agent's own here, which the Mac reads in).
 	 */
 	hosted?: { deployedAt: string; revision: number; changedBy: "mac" | "cloud"; message?: string };
+	/**
+	 * A chat or Build session on your server (docs/spec/33 PS3): when it moved. This Mac keeps the entry, without files, mirrored from the
+	 * server's catalog, and relays to it (sessions/remote.ts).
+	 */
+	remote?: {
+		movedAt: string;
+		/** A Build session: the project on this Mac it comes back to, and the branch its work travels on. */
+		build?: { project: string; branch: string; base: string };
+	};
 	/** A side conversation (docs/spec/24): its brief while queued, and who drove its last turn (a turn you drove doesn't wake its parent). */
 	sideBrief?: string;
 	sideBy?: "parent" | "you";
