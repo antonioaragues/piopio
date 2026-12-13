@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { LIMITS, buildInput, sdkContent, sdkUser, sdkWithWords } from "../src/input.js";
-import { htmlToMarkdown } from "../src/tools/html.js";
+import { htmlToMarkdown } from "@piopio/runtime";
 import { fetchPage, isPrivateHost, isPrivateAddress, parseSearchResponse, publicFetch, readCapped, readWithin } from "../src/tools/web.js";
 
 describe("htmlToMarkdown", () => {

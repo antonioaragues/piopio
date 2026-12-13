@@ -20,7 +20,7 @@ import { CallToolRequestSchema, GetPromptRequestSchema, isInitializeRequest, Lis
 import type { OutsideAccess, OutsideScope } from "@piopio/protocol";
 import type { OutsideClient, OutsideStore, StoredGrant } from "./store.js";
 import { EngineError } from "../models.js";
-import { escapeHtml } from "../tools/html.js";
+import { escapeHtml } from "@piopio/runtime";
 import { publicFetch, readWithin } from "../tools/web.js";
 import { agentAndMemoryTools, OutsideRefusal, readTools, type OutsideHost, type OutsideProject } from "./tools.js";
 import { WORK_TOOLS, workTools, type Attempts, type OutsideWorkHost } from "./work.js";

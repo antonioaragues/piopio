@@ -8,14 +8,14 @@
  * reopens them and sends each subscriber a `resnapshot`.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, Harness } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, type Extension } from "@earendil-works/pi-durable";
 import { methods, PROTOCOL_VERSION, type ContainerRef, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent } from "@piopio/protocol";
 import { PiHarness, ROOT_SESSION, type PiSession } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { webExtension, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
@@ -75,9 +75,13 @@ export class AgentDO extends DurableObject<Env> {
 		// onWake hands pi's sleeping timers to the object's alarm, so a sleeping task doesn't pin it in memory.
 		harness: async ({ storage, context, onWake }) => {
 			const registry = createRegistry();
+			// Web search and fetch (K4): the Worker's own fetch, OpenRouter's key, each search's cost toward the budget.
+			const web = webExtension({ key: () => this.env.OPENROUTER_API_KEY, onCost: (_model, cost) => void this.addSpend(cost ?? 0) });
+			registry.install(web);
 			const pi = await Harness.open(storage, { models: await createCloudModels(this.env), registry, onWake }, context);
 			const model = defaultModel(this.env);
 			this.agentDef = (await this.ctx.storage.get<StoredAgent>(AGENT_KEY)) ?? defaultAgent(this.agentId, `${model.provider}:${model.id}`);
+			const hostExtensions: Extension[] = [];
 			const host = new AgentHost(pi, () => this.agentDef!, this.ctx.storage, context, {
 				onOutbound: (to, text) => this.telegram.outbound(to, text),
 				// Approvals, undos and runs show in the conversation they belong to, as on the Mac.
@@ -85,6 +89,7 @@ export class AgentDO extends DurableObject<Env> {
 				onUndo: (undo) => routeTo.undo(this.viewHost, undo),
 				onRun: (run) => routeTo.run(this.viewHost, run),
 				// It sets itself up (19 S2) up here too: the Mac reads the change and keeps it in the agent's folder.
+				extraSpend: (month) => this.spend(month),
 				updateSelf: async (change) => {
 					let previous: SelfChange = {};
 					await this.changeItself((stored) => {
@@ -94,14 +99,26 @@ export class AgentDO extends DurableObject<Env> {
 					}, applySelfChange(this.agentDef!.definition, this.agentDef!.instructions, change).message);
 					return previous;
 				},
-			});
+			}, () => hostExtensions);
 			registry.install(host.core.extension);
+			hostExtensions.push(web);
 			await host.core.configureAll();
 			this.host = host;
 			return pi;
 		},
 		defaults: { model: defaultModel(this.env) },
 	});
+
+	/** What its web searches cost this month (K4), beside its model's spend, toward its budget. */
+	private async spend(month: string): Promise<number> {
+		return (await this.ctx.storage.get<number>(`${SPEND_KEY}${month}`)) ?? 0;
+	}
+
+	private async addSpend(cost: number): Promise<void> {
+		if (!cost) return;
+		const key = `${SPEND_KEY}${new Date().toISOString().slice(0, 7)}`;
+		await this.ctx.storage.put(key, ((await this.ctx.storage.get<number>(key)) ?? 0) + cost);
+	}
 
 	/** The agent's Telegram bot, read by webhook (docs/spec/13 §5.3). */
 	readonly telegram: CloudTelegram = (() => {
@@ -772,6 +789,7 @@ export class AgentDO extends DurableObject<Env> {
 }
 
 const ALARMS_KEY = "piopio:alarms";
+const SPEND_KEY = "piopio:spend:";
 const ORIGIN_KEY = "piopio:origin";
 const AGENT_KEY = "piopio:agent";
 /** Set when the agent moved back to the Mac (everything else was deleted). */

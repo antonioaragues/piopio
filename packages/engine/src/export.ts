@@ -1,7 +1,7 @@
 /** Exports a session's visible transcript (the active branch) as Markdown, HTML or JSONL. */
 import { Marked, type Tokens } from "marked";
 import type { ApprovalItem, ResultItem, TimelineItem, ToolItem } from "@piopio/protocol";
-import { escapeHtml } from "./tools/html.js";
+import { escapeHtml } from "@piopio/runtime";
 import { replacedVisuals } from "./tools/visuals.js";
 
 export type ExportFormat = "markdown" | "html" | "jsonl";

@@ -2,7 +2,7 @@
  * The page a browser shows when a sign-in comes back to Piopio (an app's OAuth redirect to loopback). Every such page
  * is made here: its words are escaped, whoever wrote them, and it may run nothing and load nothing.
  */
-import { escapeHtml } from "../tools/html.js";
+import { escapeHtml } from "@piopio/runtime";
 
 /** No scripts, frames, forms or loads: the page is its own inline style and text. */
 export const CALLBACK_CSP = "default-src 'none'; style-src 'unsafe-inline'";

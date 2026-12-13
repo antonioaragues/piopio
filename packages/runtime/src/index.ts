@@ -30,3 +30,5 @@ export * from "./timeline/input.js";
 export * from "./agents/self.js";
 export * from "./timeline/pi-session.js";
 export * from "./timeline/chat-view.js";
+export * from "./tools/html.js";
+export * from "./tools/web.js";

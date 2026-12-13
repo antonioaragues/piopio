@@ -9,7 +9,7 @@
  * job of ours, `AgentWake`, was due at a next wake we computed ourselves, and closed pi in between.)
  */
 import type { Context } from "@earendil-works/chord/context";
-import type { Harness } from "@earendil-works/pi-durable";
+import type { Extension, Harness } from "@earendil-works/pi-durable";
 import { AgentCore, BuiltinMemory, newDefinition, type AgentCoreOptions, type AgentDefinition, type Sql } from "@piopio/runtime";
 
 /**
@@ -44,7 +44,9 @@ export class AgentHost {
 		storage: DurableObjectStorage,
 		context: Context,
 		/** What the object follows: a message the agent sent on its own (a channel delivers it), approvals, undos, runs. */
-		hooks: Pick<AgentCoreOptions, "onOutbound" | "onApproval" | "onUndo" | "onRun" | "updateSelf"> = {},
+		hooks: Pick<AgentCoreOptions, "onOutbound" | "onApproval" | "onUndo" | "onRun" | "updateSelf" | "extraSpend"> = {},
+		/** The host's own tools (web search and fetch, K4); the object installs them in pi's registry too. */
+		extensions: () => Extension[] = () => [],
 	) {
 		this.memory = new BuiltinMemory(durableSql(storage), () => crypto.randomUUID());
 		this.core = new AgentCore({
@@ -52,7 +54,7 @@ export class AgentHost {
 			definition: () => this.agent().definition,
 			instructions: () => this.agent().instructions,
 			memory: () => this.memory,
-			extensions: () => [],
+			extensions,
 			context,
 			...hooks,
 		});

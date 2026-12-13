@@ -7,13 +7,13 @@
  * either way.
  *
  * It answers the session methods the Mac's engine relays for a chat that moved (sessions/remote.ts there): subscribe,
- * submit, abort, open, rename, list, delete. Tools come with K4 (web search and fetch); for now it has the model.
+ * submit, abort, open, rename, list, delete. Its tools are web search and fetch (K4).
  * Reached at `GET /v1/ws?agent=<thr_…>`, with the owner's token, as agents are.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createRegistry, defineExtension, Harness, section } from "@earendil-works/pi-durable";
 import { methods, PROTOCOL_VERSION, type ContainerRef, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent, type SessionSummary } from "@piopio/protocol";
-import { buildInput, ChatView, conversationEntries, durableEntries, durableMessages, InputError, piSessionFile, piSessionMessages } from "@piopio/runtime";
+import { webExtension, buildInput, ChatView, conversationEntries, durableEntries, durableMessages, InputError, piSessionFile, piSessionMessages } from "@piopio/runtime";
 import { PiHarness, ROOT_SESSION } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
@@ -50,7 +50,7 @@ const CHAT_PROMPT = defineExtension({
 	sections: [
 		section(
 			"piopio-cloud-chat",
-			() => `You are Piopio, a helpful assistant, in a chat that runs in the user's own Cloudflare account, so it keeps answering while their Mac is off. Here you have no tools: no files, no browser, no web search, no apps on the Mac. Say so when something needs them, and suggest bringing the chat back to the Mac.`,
+			() => `You are Piopio, a helpful assistant, in a chat that runs in the user's own Cloudflare account, so it keeps answering while their Mac is off. Here you can search the web and read pages; you have no files, no browser and no apps on the Mac. Say so when something needs them, and suggest bringing the chat back to the Mac.`,
 		),
 	],
 });
@@ -63,10 +63,14 @@ export class ChatDO extends DurableObject<Env> {
 	private view?: Promise<ChatView>;
 	private readonly unlisten = new Map<string, () => void>();
 
+	/** Web search and fetch (K4), with the Worker's OpenRouter key. */
+	private readonly web = webExtension({ key: () => this.env.OPENROUTER_API_KEY });
+
 	readonly harness = new PiHarness({
 		harness: async ({ storage, context, onWake }) => {
 			const registry = createRegistry();
 			registry.install(CHAT_PROMPT);
+			registry.install(this.web);
 			const pi = await Harness.open(storage, { models: await createCloudModels(this.env), registry, onWake }, context);
 			this.pi = pi;
 			return pi;
@@ -210,7 +214,7 @@ export class ChatDO extends DurableObject<Env> {
 				chat.model = this.modelFor(pack.entry.model);
 				const { created } = await this.harness.root({
 					// pi-durable names a model by `modelId`, where the protocol says `id`.
-					agent: { model: { provider: chat.model.provider, modelId: chat.model.id } as never, extensions: [CHAT_PROMPT] },
+					agent: { model: { provider: chat.model.provider, modelId: chat.model.id } as never, extensions: [CHAT_PROMPT, this.web] },
 					init: async (tx, conversationId) => {
 						for (const entry of durableEntries(messages)) await tx.appendEntry(conversationId, entry as never);
 					},
