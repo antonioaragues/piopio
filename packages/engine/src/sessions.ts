@@ -2069,7 +2069,7 @@ export class Sessions {
 	private server(): { call<T = unknown>(method: string, params: unknown): Promise<T> } {
 		const cloud = this.cloud;
 		if (!cloud?.connected) throw new EngineError("INVALID", "No cloud is connected. Pair your own server in Settings › Cloud.");
-		if (cloud.config()?.kind !== "server") throw new EngineError("INVALID", "Chats move to your own server, not to Cloudflare (it runs agents only). Pair a server in Settings › Cloud.");
+		if (cloud.config()?.kind !== "server") throw new EngineError("INVALID", "Only your own server does this, not Cloudflare (it runs agents only). Pair a server in Settings › Cloud.");
 		return { call: (method, params) => cloud.serverCall(method, params) };
 	}
 
@@ -2096,7 +2096,12 @@ export class Sessions {
 	 */
 	forwardsTo(method: string, params: unknown): Promise<unknown> | undefined {
 		if (LOCAL_FOR_REMOTE.has(method)) return undefined;
-		const p = params as { ref?: ContainerRef; cwd?: unknown } | undefined;
+		const p = params as { ref?: ContainerRef; cwd?: unknown; on?: string } | undefined;
+		// A setting of your server's (its MCP servers, MS3): the call without `on`, there.
+		if (p?.on === "server") {
+			const { on: _on, ...rest } = p;
+			return this.server().call(method, rest);
+		}
 		const ref = p?.ref;
 		if (ref && typeof ref === "object" && ref.kind !== "agent" && this.entries.get(ref.id)?.remote) return this.server().call(method, params);
 		// git.*, projects.* and the like for a Build session there: its folder is the server's.

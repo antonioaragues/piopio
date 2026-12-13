@@ -350,6 +350,10 @@ runner is described in [ci.md](ci.md).
 - **Chats and Build sessions on the server** (spec 33 §16): Move to Your Server in a conversation's menu. Build
   sessions need a GitHub origin, this Mac able to push to it, and the server signed in to GitHub (Settings › Cloud ›
   GitHub on your server, by device code with Piopio's GitHub app).
+- **The server's browser** is Chromium (`PIOPIO_CHROMIUM`; the image has it; on a Mac over SSH, Google Chrome is
+  found). **MCP servers on your server** are in Settings › Tools. **Private only** (Settings › Cloud) needs Tailscale
+  on this Mac, signed in to the same tailnet, and an auth key (tailscale.com › Settings › Keys, one-off) when the server
+  has no Tailscale of its own; `PIOPIO_TAILSCALE` and `PIOPIO_TAILSCALED` point at other binaries.
 - **Telegram:** make a bot with @BotFather (`/newbot`) and paste its token in the agent's chat. Piopio connects
   it and answers with a pairing link.
 

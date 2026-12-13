@@ -141,6 +141,17 @@ export class FrontDoor {
 		return typeof address === "object" && address ? address.port : port;
 	}
 
+	/**
+	 * Listens on another address, same port (Private only, 33 §5): the sockets open now are closed, so the Mac comes
+	 * back by the new address.
+	 */
+	async rebind(host: string): Promise<void> {
+		const port = (this.server?.address() as { port?: number } | null)?.port;
+		if (!port) return;
+		await this.close();
+		await this.listen(port, host);
+	}
+
 	async close(): Promise<void> {
 		for (const ws of this.sockets.clients) ws.terminate();
 		await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));

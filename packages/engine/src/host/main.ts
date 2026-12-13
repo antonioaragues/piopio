@@ -28,6 +28,8 @@ import { FrontDoor } from "./front-door.js";
 import { FileSecretStore } from "./secret-store.js";
 import { ServerState } from "./server-state.js";
 import { serverTls } from "./tls.js";
+import { bindAddress, privateSteps, Tailnet } from "./tailnet.js";
+import { findChromium, ServerBrowser } from "./browser.js";
 
 const home = process.env.PIOPIO_HOME ?? (existsSync("/data") ? "/data" : join(homedir(), ".piopio-server"));
 mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -78,6 +80,11 @@ const log = (line: string) => void process.stderr.write(logLine(line));
 process.env.PIOPIO_ENGINE_CHILD = "1";
 
 const secrets = new FileSecretStore(home);
+// Private only (33 §5): back on the tailnet after a restart, before the door opens there.
+const tailnet = new Tailnet(home);
+const wasPrivate = state.privateMode();
+if (wasPrivate) await tailnet.resume(wasPrivate).catch((error: unknown) => log(`piopio-server: Tailscale didn't start (${(error as Error).message})`));
+
 const engine = new Engine({
 	paths,
 	log,
@@ -87,11 +94,21 @@ const engine = new Engine({
 	trashDir: join(home, "Trash"),
 	piSessionDir: join(home, "pi-sessions"),
 	piAgentDir: join(home, "pi-agent"),
-	host: { secrets, ownerToken: () => state.ownerToken() },
+	host: {
+		secrets,
+		ownerToken: () => state.ownerToken(),
+		private: privateSteps({ tailnet, state, rebind: (host: string): Promise<void> => door.rebind(host), log }),
+
+	},
 });
 await engine.listen();
+// Its own browser (33 PS3): Chromium answers the browser_* tools the Mac app answers on a Mac.
+const chromium = findChromium();
+const browser = chromium ? new ServerBrowser(home, chromium, { noSandbox: process.env.PIOPIO_CHROMIUM_NO_SANDBOX === "1", log }) : undefined;
+if (browser) engine.app.addToolServer((call) => browser.tool(call), { browser: true });
+else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
-const door = new FrontDoor({
+const door: FrontDoor = new FrontDoor({
 	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list() },
 	version: ENGINE_VERSION,
 	ownerToken: () => state.ownerToken(),
@@ -99,7 +116,17 @@ const door = new FrontDoor({
 	...(tls ? { tls } : {}),
 	log,
 });
-const port = await door.listen(Number(process.env.PIOPIO_PORT ?? 8443));
+// Public, or only on the tailnet (Private only); a tailnet address not up yet is tried again.
+let port = 0;
+for (;;) {
+	try {
+		port = await door.listen(Number(process.env.PIOPIO_PORT ?? 8443), bindAddress(state.privateMode()));
+		break;
+	} catch (error) {
+		log(`piopio-server: can't listen yet (${(error as Error).message}); trying again in 5 s`);
+		await new Promise((r) => setTimeout(r, 5_000));
+	}
+}
 log(`piopio-server ${ENGINE_VERSION} on port ${port} (${tls ? "https" : "http"})${engine.options.faux ? ", faux models" : ""}`);
 // Rented from the app (33 §4.1): the Mac made the code and pairs by itself as soon as this answers.
 const given = process.env.PIOPIO_PAIRING_CODE;
@@ -113,6 +140,8 @@ async function shutdown(signal: string) {
 	stopping = true;
 	log(`piopio-server: ${signal}, shutting down`);
 	await door.close().catch(() => undefined);
+	tailnet.stop();
+	browser?.stop();
 	await engine.stop().catch(() => undefined);
 	process.exit(0);
 }

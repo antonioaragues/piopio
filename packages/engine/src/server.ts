@@ -101,6 +101,8 @@ export type EngineOptions = {
 		secrets: { get(name: string): Promise<string | null>; set(name: string, value: string): Promise<void>; delete(name: string): Promise<void>; names(): string[] };
 		/** The owner's token as it is now: a front-door connection signs in with it. */
 		ownerToken(): string | undefined;
+		/** Private only (33 §5): join the tailnet, then close the public door, or open it again (host/main.ts). */
+		private?: (step: "join" | "close" | "open", authKey?: string) => Promise<{ address?: string }>;
 	};
 	log?: (line: string) => void;
 };

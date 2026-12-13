@@ -54,6 +54,10 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 		},
 		// Your server's own GitHub sign-in (docs/spec/33 PS3): its methods, on the server; its steps come back as
 		// `github.auth` notifications, which this Mac passes on to the app.
+		"cloud.private": async (params, _call) => {
+			const p = params as Params<"cloud.private">;
+			return (await engine.cloud.setPrivate(p.on, p.authKey)) satisfies Result<"cloud.private">;
+		},
 		"cloud.githubStatus": async (_params, _call) => {
 			return await engine.cloud.serverCall<Result<"cloud.githubStatus">>("github.status", {});
 		},

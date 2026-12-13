@@ -377,8 +377,42 @@ again, then is deleted while there (gone on both). A Build session in a worktree
 Mac answers with the server's files, a pull request made through the Mac is opened by the server (a fake API), and it
 comes back to a worktree with the server's commit and its uncommitted work.
 
-**Not in PS3 yet:** the server's own browser (Chromium, K6 there), MCP servers configured for the server from the Mac
-(MS3; a project's `.pi/mcp.json` already comes with the repository), and Private only (Tailscale). The app still opens
+**The rest of PS3** (the same day, below): the server's own browser, its MCP servers, and Private only. The app still opens
 some files by path (the file viewer, Reveal in Finder, pictures a chat made there), which for a session on the server
 are the server's and don't open. Not tried against a real server or a real GitHub repository yet (the user's block).
+
+### 16.1 The server's browser, its MCP servers, and Private only
+
+- **Its own browser** (`host/browser.ts`): Chromium, headless, driven over the DevTools protocol (`ws`; no Playwright).
+  It answers the same `app.tool` calls for `browser_*` that the Mac app answers, registered as the engine's tool
+  server when `piopio-server` finds Chromium (`PIOPIO_CHROMIUM`, the image's `/usr/bin/chromium`, or Chrome on a Mac).
+  So chats, Build sessions (with the project preview's console, requests and scripts) and agents on the server browse
+  with the Mac off. Each conversation has its own tabs; your profile is a folder in the data folder (sign-ins stay), an
+  agent's own profile a browser context while the server runs. The rules are the Mac's: the map's `[e12] role "name"
+  @(x,y)` lines, acting only on the sites the engine sends (another site answers `needsSite`, and the engine asks),
+  password, code and card fields left out of the map and refused. The image runs it without Chromium's own sandbox
+  (`PIOPIO_CHROMIUM_NO_SANDBOX`): the container is the sandbox. *Not yet:* Live View (watching it from the Mac or
+  phone), so signing in to a site on the server's profile waits for it.
+- **Its MCP servers** (MS3): the `mcp.*` methods take `on: "server"`, and the Mac's engine sends such a call to the
+  server as it is. Settings › Tools has **MCP servers on your server**: added, probed, turned on for chats and removed
+  there, in the server's own `pi-agent/mcp.json`; they run on the server. A project's `.pi/mcp.json` comes with its
+  repository, as before.
+- **Private only** (§5, `host/tailnet.ts`, `cloud.private`): Settings › Cloud › **Make Private…**, with a Tailscale
+  auth key when the server isn't on a tailnet yet. The server joins: through the machine's own Tailscale when it has one
+  (the front door then listens on that address only), or its own `tailscaled` in userspace mode (the image ships it; no
+  TUN device, so it works in a container; connections arrive on loopback, where the door then listens). The key goes
+  to `tailscale up` in a file only the server's user reads, removed right after, and isn't kept. **The Mac checks it
+  reaches the server at its tailnet address before the server closes its public door**, so it can't lock you out; a
+  rented machine then moves behind a Hetzner firewall that lets nothing in (`piopio-private`). Make Public reverses
+  it. The choice survives restarts (`server.json`). Telegram keeps working (polling); webhooks and OAuth callbacks
+  from the web don't reach a private server.
+
+**Shows it works:** `test/server-browser.test.ts` drives real Chrome on this Mac against a local page (map, read, type
+read back, the per-site refusal, a secret field left out, select, screenshot, tabs per conversation);
+`test/server.test.ts` adds MCP servers for the server from the Mac, and switches Private only both ways with a fake
+`tailscale` (refused when the tailnet address can't be reached, with nothing changed); `test/tailnet.test.ts` joins in
+userspace mode with fake `tailscale` and `tailscaled` (the key by file, never an argument, the file gone).
+
+**Not verified:** Chromium and Tailscale inside the image (it isn't built yet), a real tailnet, Hetzner's firewall
+actions, and an agent on the server browsing a real site.
 

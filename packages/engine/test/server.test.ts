@@ -13,6 +13,7 @@ import { FrontDoor } from "../src/host/front-door.js";
 import { FileSecretStore } from "../src/host/secret-store.js";
 import { ServerState } from "../src/host/server-state.js";
 import type { SshRunner } from "../src/host/ssh.js";
+import { privateSteps, Tailnet } from "../src/host/tailnet.js";
 import { serverTls } from "../src/host/tls.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
@@ -35,6 +36,8 @@ let githubApi: { url: string; pulls: { head: string; base: string; title: string
 /** A machine "over SSH": the scripts run here, in its own home, with stubs for what differs on a server. */
 let machine: { home: string; bin: string; log: string; env: Record<string, string> };
 let bundleDir: string;
+/** Where the server's door was asked to listen (Private only). */
+const doorMoves: string[] = [];
 
 const engineFor = (home: string, host?: ConstructorParameters<typeof Engine>[0]["host"], cloud?: ConstructorParameters<typeof Engine>[0]["cloud"]) =>
 	new Engine({ paths: enginePaths(home), faux: true, github: { token: "github-test-not-a-real-token", gh: false, ...(githubApi ? { api: githubApi.url } : {}) }, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, ...(host ? { host } : {}), ...(cloud ? { cloud } : {}) });
@@ -144,7 +147,12 @@ beforeAll(async () => {
 	serverHome = realpathSync(mkdtempSync(join(tmpdir(), "piopio-server-")));
 	state = new ServerState(serverHome);
 	store = new FileSecretStore(serverHome);
-	server = engineFor(serverHome, { secrets: store, ownerToken: () => state.ownerToken() });
+	// Private only: a fake `tailscale` that says this machine is on a tailnet at FAKE_TS_IP; the door's moves are noted.
+	const tailscale = join(serverHome, ".fake-tailscale");
+	writeFileSync(tailscale, `#!/bin/sh\nif [ "$1" = ip ]; then echo "$FAKE_TS_IP"; exit 0; fi\nexit 1\n`);
+	chmodSync(tailscale, 0o755);
+	const tailnet = new Tailnet(serverHome, tailscale, "/usr/bin/false");
+	server = engineFor(serverHome, { secrets: store, ownerToken: () => state.ownerToken(), private: privateSteps({ tailnet, state, rebind: async (host) => void doorMoves.push(host), log: () => {} }) });
 	await server.listen();
 	const tls = serverTls(serverHome, { host: "127.0.0.1" });
 	fingerprint = tls.fingerprint;
@@ -517,6 +525,49 @@ test("a Build session continues on the server on its branch, and comes back to a
 		else process.env.GIT_CONFIG_GLOBAL = before;
 	}
 }, 90_000);
+
+test("MCP servers set up for the server from the Mac land there, not here", async () => {
+	const { code } = state.newCode();
+	await client.call("cloud.pair", { url, code });
+	await client.call("mcp.add", { on: "server", scope: "global", name: "notes", command: "node", args: ["notes-mcp.js"], chat: true });
+	const there = await client.call<{ servers: { name: string; chat?: boolean }[] }>("mcp.list", { on: "server" });
+	expect(there.servers).toEqual([expect.objectContaining({ name: "notes", chat: true })]);
+	expect(readFileSync(join(serverHome, "pi-agent", "mcp.json"), "utf8")).toContain("notes-mcp.js");
+	expect((await client.call<{ servers: { name: string }[] }>("mcp.list", {})).servers.map((s) => s.name)).not.toContain("notes");
+	await client.call("mcp.remove", { on: "server", scope: "global", name: "notes" });
+	expect((await client.call<{ servers: unknown[] }>("mcp.list", { on: "server" })).servers).toEqual([]);
+	await client.call("cloud.disconnect");
+	// Without a server, nowhere to send it.
+	await expect(client.call("mcp.list", { on: "server" })).rejects.toThrow(/No cloud is connected/);
+});
+
+test("Private only: the server joins the tailnet, the Mac checks it reaches it there, then the door closes", async () => {
+	const { code } = state.newCode();
+	await client.call("cloud.pair", { url, code });
+	// A tailnet address this Mac can't reach: nothing changes.
+	process.env.FAKE_TS_IP = "10.255.255.1";
+	await expect(client.call("cloud.private", { on: true })).rejects.toThrow(/can't reach it there .* Nothing changed: it's still public/);
+	expect(state.privateMode()).toBeUndefined();
+	expect(doorMoves).toEqual([]);
+
+	process.env.FAKE_TS_IP = "127.0.0.1";
+	const status = await client.call<{ url: string; private?: { address: string }; reachable: boolean }>("cloud.private", { on: true });
+	expect(status).toMatchObject({ private: { address: "127.0.0.1" }, reachable: true });
+	expect(state.privateMode()).toEqual({ mode: "host", address: "127.0.0.1" });
+	await until(() => doorMoves, (m) => m.length === 1);
+	expect(doorMoves).toEqual(["127.0.0.1"]);
+	// It answers there, through the new sockets.
+	expect((await client.call<{ servers: unknown[] }>("mcp.list", { on: "server" })).servers).toEqual([]);
+
+	const open = await client.call<{ private?: unknown; url: string }>("cloud.private", { on: false });
+	expect(open.private).toBeUndefined();
+	expect(open.url).toBe(url);
+	expect(state.privateMode()).toBeUndefined();
+	await until(() => doorMoves, (m) => m.length === 2);
+	expect(doorMoves[1]).toBe("0.0.0.0");
+	delete process.env.FAKE_TS_IP;
+	await client.call("cloud.disconnect");
+}, 60_000);
 
 test("a socket with a bad token is refused at the door, and the address is locked out after a few", async () => {
 	const { pinnedWebSocket } = await import("../src/host/pinned.js");

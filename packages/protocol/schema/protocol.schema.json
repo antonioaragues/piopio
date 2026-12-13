@@ -14,6 +14,7 @@
 			"automations.run",
 			"cloud.connect",
 			"cloud.pair",
+			"cloud.private",
 			"cloud.remove",
 			"cloud.rent",
 			"cloud.setup",
@@ -37,6 +38,7 @@
 			"packages.update",
 			"providers.models",
 			"providers.verifyKey",
+			"server.private",
 			"sessions.adopt",
 			"sessions.adoptBuild",
 			"sessions.export",
@@ -44416,6 +44418,15 @@
 		"mcp.list.params": {
 			"type": "object",
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"cwd": {
 					"type": "string"
 				}
@@ -44522,6 +44533,15 @@
 				"name"
 			],
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"scope": {
 					"anyOf": [
 						{
@@ -44579,6 +44599,15 @@
 		"mcp.probe.params": {
 			"type": "object",
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"command": {
 					"type": "string"
 				},
@@ -44647,6 +44676,15 @@
 				"name"
 			],
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"scope": {
 					"anyOf": [
 						{
@@ -44717,6 +44755,15 @@
 				"chat"
 			],
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"name": {
 					"type": "string"
 				},
@@ -44738,6 +44785,15 @@
 				"enabled"
 			],
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"scope": {
 					"anyOf": [
 						{
@@ -44841,6 +44897,15 @@
 				"name"
 			],
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"scope": {
 					"anyOf": [
 						{
@@ -44874,6 +44939,15 @@
 				"enabled"
 			],
 			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "server"
+						}
+					],
+					"title": "OnServer"
+				},
 				"scope": {
 					"anyOf": [
 						{
@@ -56456,6 +56530,41 @@
 				}
 			}
 		},
+		"server.private.params": {
+			"type": "object",
+			"required": [
+				"step"
+			],
+			"properties": {
+				"step": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "join"
+						},
+						{
+							"type": "string",
+							"const": "close"
+						},
+						{
+							"type": "string",
+							"const": "open"
+						}
+					]
+				},
+				"authKey": {
+					"type": "string"
+				}
+			}
+		},
+		"server.private.result": {
+			"type": "object",
+			"properties": {
+				"address": {
+					"type": "string"
+				}
+			}
+		},
 		"agents.definition.params": {
 			"type": "object",
 			"required": [
@@ -56860,6 +56969,17 @@
 						}
 					}
 				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -56990,6 +57110,17 @@
 											"const": "mac"
 										}
 									]
+								}
+							}
+						},
+						"private": {
+							"type": "object",
+							"required": [
+								"address"
+							],
+							"properties": {
+								"address": {
+									"type": "string"
 								}
 							}
 						},
@@ -57133,6 +57264,17 @@
 						}
 					}
 				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -57264,6 +57406,17 @@
 						}
 					}
 				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -57392,6 +57545,17 @@
 									"const": "mac"
 								}
 							]
+						}
+					}
+				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
 						}
 					}
 				},
@@ -57641,6 +57805,17 @@
 						}
 					}
 				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -57830,6 +58005,17 @@
 						}
 					}
 				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
+						}
+					}
+				},
 				"agents": {
 					"type": "array",
 					"items": {
@@ -57865,6 +58051,147 @@
 		"cloud.remove.result": {
 			"type": "object",
 			"properties": {}
+		},
+		"cloud.private.params": {
+			"type": "object",
+			"required": [
+				"on"
+			],
+			"properties": {
+				"on": {
+					"type": "boolean"
+				},
+				"authKey": {
+					"type": "string"
+				}
+			}
+		},
+		"cloud.private.result": {
+			"type": "object",
+			"required": [
+				"connected",
+				"agents"
+			],
+			"properties": {
+				"connected": {
+					"type": "boolean"
+				},
+				"url": {
+					"type": "string"
+				},
+				"reachable": {
+					"type": "boolean"
+				},
+				"version": {
+					"type": "string"
+				},
+				"error": {
+					"type": "string"
+				},
+				"connectedAt": {
+					"type": "string"
+				},
+				"managed": {
+					"type": "boolean"
+				},
+				"kind": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "worker"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						}
+					]
+				},
+				"fingerprint": {
+					"type": "string"
+				},
+				"machine": {
+					"type": "object",
+					"required": [
+						"provider",
+						"name"
+					],
+					"properties": {
+						"provider": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "hetzner"
+								},
+								{
+									"type": "string",
+									"const": "ssh"
+								}
+							]
+						},
+						"name": {
+							"type": "string"
+						},
+						"location": {
+							"type": "string"
+						},
+						"serverType": {
+							"type": "string"
+						},
+						"monthlyEur": {
+							"type": "number"
+						},
+						"system": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linux"
+								},
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
+						}
+					}
+				},
+				"private": {
+					"type": "object",
+					"required": [
+						"address"
+					],
+					"properties": {
+						"address": {
+							"type": "string"
+						}
+					}
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"deployedAt"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"avatar": {
+								"type": "string"
+							},
+							"deployedAt": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			},
+			"title": "CloudStatus"
 		},
 		"cloud.githubStatus.params": {
 			"type": "object",

@@ -6,13 +6,14 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
+import type { PrivateMode } from "./tailnet.js";
 
 /** How long a pairing code works. */
 export const PAIRING_MS = 15 * 60_000;
 /** Letters and digits that don't read alike (no 0/O, 1/I/L). */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-type State = { ownerToken?: string; pairing?: { code: string; until: number } };
+type State = { ownerToken?: string; pairing?: { code: string; until: number }; private?: PrivateMode };
 
 export class ServerState {
 	private readonly file: string;
@@ -28,6 +29,16 @@ export class ServerState {
 
 	private write(state: State): void {
 		writeFileAtomic(this.file, `${JSON.stringify(state, null, "\t")}\n`, { mode: 0o600 });
+	}
+
+	/** Private only (33 §5): on the tailnet, and how; absent: public. */
+	privateMode(): PrivateMode | undefined {
+		return this.read().private;
+	}
+
+	setPrivate(mode: PrivateMode | undefined): void {
+		const { private: _old, ...rest } = this.read();
+		this.write(mode ? { ...rest, private: mode } : rest);
 	}
 
 	ownerToken(): string | undefined {

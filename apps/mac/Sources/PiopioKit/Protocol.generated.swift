@@ -1606,6 +1606,16 @@ public struct CloudPairParams: Codable, Sendable, Hashable {
     public init(url: String, code: String) { self.url = url; self.code = code }
 }
 
+/// The params of `cloud.private`.
+/// Private only (docs/spec/33 §5): your server joins your tailnet (Tailscale; `authKey` when it isn't on one yet),
+/// this Mac checks it reaches it there, then the server closes its public door (and a rented one's firewall opens
+/// nothing). `on: false` opens it again.
+public struct CloudPrivateParams: Codable, Sendable, Hashable {
+    public var on: Bool
+    public var authKey: String?
+    public init(on: Bool, authKey: String? = nil) { self.on = on; self.authKey = authKey }
+}
+
 /// The params of `cloud.rentOptions`.
 /// Rent one (docs/spec/33 §4.1): the sizes and places a provider token can rent, with their monthly price, and the recommended one.
 public struct CloudRentOptionsParams: Codable, Sendable, Hashable {
@@ -1746,6 +1756,10 @@ public struct CloudStatus: Codable, Sendable, Hashable {
         public var system: System?
         public init(provider: Provider, name: String, location: String? = nil, serverType: String? = nil, monthlyEur: Double? = nil, system: System? = nil) { self.provider = provider; self.name = name; self.location = location; self.serverType = serverType; self.monthlyEur = monthlyEur; self.system = system }
     }
+    public struct Private: Codable, Sendable, Hashable {
+        public var address: String
+        public init(address: String) { self.address = address }
+    }
     public struct Agent: Codable, Sendable, Hashable, Identifiable {
         public var id: String
         public var name: String
@@ -1770,9 +1784,11 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     /// it) or installed over SSH on a machine you have (§4 path B: `name` is user@host; Update installs this Piopio's
     /// server again, Remove uninstalls it).
     public var machine: Machine?
+    /// Private only (docs/spec/33 §5): your server is reachable on your tailnet only, at this address.
+    public var `private`: Private?
     /// The agents the Worker's registry lists.
     public var agents: [Agent]
-    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, machine: Machine? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.kind = kind; self.fingerprint = fingerprint; self.machine = machine; self.agents = agents }
+    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, machine: Machine? = nil, private: Private? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.kind = kind; self.fingerprint = fingerprint; self.machine = machine; self.`private` = `private`; self.agents = agents }
 }
 
 /// The result of `sessions.commands`.
@@ -3216,6 +3232,7 @@ public struct LoginIdParams: Codable, Sendable, Hashable {
 
 /// The params of `mcp.add`.
 public struct McpAddParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var scope: McpScope
     public var cwd: String?
     public var name: String
@@ -3228,7 +3245,7 @@ public struct McpAddParams: Codable, Sendable, Hashable {
     public var enabled: Bool?
     /// Global servers: use in chats too.
     public var chat: Bool?
-    public init(scope: McpScope, cwd: String? = nil, name: String, command: String? = nil, args: [String]? = nil, url: String? = nil, env: [String: String]? = nil, description: String? = nil, enabled: Bool? = nil, chat: Bool? = nil) { self.scope = scope; self.cwd = cwd; self.name = name; self.command = command; self.args = args; self.url = url; self.env = env; self.description = description; self.enabled = enabled; self.chat = chat }
+    public init(on: OnServer? = nil, scope: McpScope, cwd: String? = nil, name: String, command: String? = nil, args: [String]? = nil, url: String? = nil, env: [String: String]? = nil, description: String? = nil, enabled: Bool? = nil, chat: Bool? = nil) { self.on = on; self.scope = scope; self.cwd = cwd; self.name = name; self.command = command; self.args = args; self.url = url; self.env = env; self.description = description; self.enabled = enabled; self.chat = chat }
 }
 
 /// The result of `mcp.detect`.
@@ -3254,8 +3271,9 @@ public struct McpDetectResult: Codable, Sendable, Hashable {
 
 /// The params of `mcp.list`.
 public struct McpListParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var cwd: String?
-    public init(cwd: String? = nil) { self.cwd = cwd }
+    public init(on: OnServer? = nil, cwd: String? = nil) { self.on = on; self.cwd = cwd }
 }
 
 /// The result of `mcp.list`.
@@ -3292,10 +3310,11 @@ public struct McpMemoryProvider: Codable, Sendable, Hashable, Identifiable {
 
 /// The params of `mcp.remove`.
 public struct McpNameParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var scope: McpScope
     public var cwd: String?
     public var name: String
-    public init(scope: McpScope, cwd: String? = nil, name: String) { self.scope = scope; self.cwd = cwd; self.name = name }
+    public init(on: OnServer? = nil, scope: McpScope, cwd: String? = nil, name: String) { self.on = on; self.scope = scope; self.cwd = cwd; self.name = name }
 }
 
 /// A server started to see it works: its tools and how long it took, or what went wrong (with its stderr).
@@ -3316,11 +3335,12 @@ public struct McpProbe: Codable, Sendable, Hashable {
 /// The params of `mcp.probe`.
 /// Starts a server that isn't saved yet and lists its tools (the Add server sheet).
 public struct McpProbeParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var command: String?
     public var args: [String]?
     public var url: String?
     public var env: [String: String]?
-    public init(command: String? = nil, args: [String]? = nil, url: String? = nil, env: [String: String]? = nil) { self.command = command; self.args = args; self.url = url; self.env = env }
+    public init(on: OnServer? = nil, command: String? = nil, args: [String]? = nil, url: String? = nil, env: [String: String]? = nil) { self.on = on; self.command = command; self.args = args; self.url = url; self.env = env }
 }
 
 /// Where an MCP server is configured: your global mcp.json, or a project's.
@@ -3357,39 +3377,43 @@ public struct McpServerInfo: Codable, Sendable, Hashable {
 /// The params of `mcp.setChat`.
 /// A global server in chats, or not.
 public struct McpSetChatParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var name: String
     public var chat: Bool
-    public init(name: String, chat: Bool) { self.name = name; self.chat = chat }
+    public init(on: OnServer? = nil, name: String, chat: Bool) { self.on = on; self.name = name; self.chat = chat }
 }
 
 /// The params of `mcp.setEnabled`.
 public struct McpSetEnabledParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var scope: McpScope
     public var cwd: String?
     public var name: String
     public var enabled: Bool
-    public init(scope: McpScope, cwd: String? = nil, name: String, enabled: Bool) { self.scope = scope; self.cwd = cwd; self.name = name; self.enabled = enabled }
+    public init(on: OnServer? = nil, scope: McpScope, cwd: String? = nil, name: String, enabled: Bool) { self.on = on; self.scope = scope; self.cwd = cwd; self.name = name; self.enabled = enabled }
 }
 
 /// The params of `mcp.setTool`.
 /// One of a server's tools on or off.
 public struct McpSetToolParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var scope: McpScope
     public var cwd: String?
     public var name: String
     public var tool: String
     public var enabled: Bool
-    public init(scope: McpScope, cwd: String? = nil, name: String, tool: String, enabled: Bool) { self.scope = scope; self.cwd = cwd; self.name = name; self.tool = tool; self.enabled = enabled }
+    public init(on: OnServer? = nil, scope: McpScope, cwd: String? = nil, name: String, tool: String, enabled: Bool) { self.on = on; self.scope = scope; self.cwd = cwd; self.name = name; self.tool = tool; self.enabled = enabled }
 }
 
 /// The params of `mcp.status`.
 /// A configured server's status: its last probe, or a new one (`refresh`: Restart).
 public struct McpStatusParams: Codable, Sendable, Hashable {
+    public var on: OnServer?
     public var scope: McpScope
     public var cwd: String?
     public var name: String
     public var refresh: Bool?
-    public init(scope: McpScope, cwd: String? = nil, name: String, refresh: Bool? = nil) { self.scope = scope; self.cwd = cwd; self.name = name; self.refresh = refresh }
+    public init(on: OnServer? = nil, scope: McpScope, cwd: String? = nil, name: String, refresh: Bool? = nil) { self.on = on; self.scope = scope; self.cwd = cwd; self.name = name; self.refresh = refresh }
 }
 
 /// The params of `memory.add`.
@@ -3772,6 +3796,13 @@ public struct OnDeviceStatus: Codable, Sendable, Hashable {
     public var available: Bool
     public var reason: String?
     public init(available: Bool, reason: String? = nil) { self.available = available; self.reason = reason }
+}
+
+/// Where a setting lives when it isn't this Mac: your server (docs/spec/33 PS3, MS3). The Mac's engine sends a call with
+/// `on: "server"` to the server as it is, so its MCP servers are set up from this Mac's Settings.
+public enum OnServer: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case server
+    public var description: String { rawValue }
 }
 
 /// The notification of `onboarding.found`.
@@ -4909,6 +4940,25 @@ public struct SecretsSetParams: Codable, Sendable, Hashable {
     public var name: String
     public var value: String
     public init(name: String, value: String) { self.name = name; self.value = value }
+}
+
+/// The params of `server.private`.
+/// On a server, Private only (docs/spec/33 §5): `join` the tailnet (its address), then `close` the public door; `open` again.
+public struct ServerPrivateParams: Codable, Sendable, Hashable {
+    public enum Step: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case join, close, `open`
+        public var description: String { rawValue }
+    }
+    public var step: Step
+    public var authKey: String?
+    public init(step: Step, authKey: String? = nil) { self.step = step; self.authKey = authKey }
+}
+
+/// The result of `server.private`.
+/// On a server, Private only (docs/spec/33 §5): `join` the tailnet (its address), then `close` the public door; `open` again.
+public struct ServerPrivateResult: Codable, Sendable, Hashable {
+    public var address: String?
+    public init(address: String? = nil) { self.address = address }
 }
 
 /// The params of `server.secrets`.
@@ -6717,6 +6767,7 @@ public enum ProtocolTypes {
         "cloud.githubSignOut": Empty.self,
         "cloud.githubStatus": Empty.self,
         "cloud.pair": CloudPairParams.self,
+        "cloud.private": CloudPrivateParams.self,
         "cloud.remove": Empty.self,
         "cloud.rent": CloudRentParams.self,
         "cloud.rentOptions": CloudRentOptionsParams.self,
@@ -6838,6 +6889,7 @@ public enum ProtocolTypes {
         "providers.setHidden": ProviderHiddenParams.self,
         "providers.verifyKey": ProviderKeyParams.self,
         "secrets.changed": SecretChangedParams.self,
+        "server.private": ServerPrivateParams.self,
         "server.secrets": ServerSecretsParams.self,
         "sessions.abort": RefParams.self,
         "sessions.adopt": SessionsAdoptParams.self,
@@ -6979,6 +7031,7 @@ public enum ProtocolTypes {
         "cloud.githubSignOut": Empty.self,
         "cloud.githubStatus": GitHubStatus.self,
         "cloud.pair": CloudStatus.self,
+        "cloud.private": CloudStatus.self,
         "cloud.remove": Empty.self,
         "cloud.rent": CloudStatus.self,
         "cloud.rentOptions": CloudRentOptionsResult.self,
@@ -7100,6 +7153,7 @@ public enum ProtocolTypes {
         "providers.setHidden": Empty.self,
         "providers.verifyKey": ProviderVerifyResult.self,
         "secrets.changed": Empty.self,
+        "server.private": ServerPrivateResult.self,
         "server.secrets": ServerSecretsResult.self,
         "sessions.abort": Empty.self,
         "sessions.adopt": SessionsAdoptResult.self,

@@ -435,6 +435,8 @@ private struct CloudCard: View {
                     if cloud.kind == .server {
                         RowDivider(inset: 14)
                         ServerGitHubRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
+                        RowDivider(inset: 14)
+                        ServerPrivateRow(engine: engine, address: cloud.private?.address).padding(.horizontal, 14).padding(.vertical, 10)
                     }
                 }
             }
@@ -496,6 +498,59 @@ private struct CloudCard: View {
         Task {
             defer { busy = false }
             do { try await engine.disconnectCloud() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
+}
+
+/// Private only (docs/spec/33 §5): your server on your tailnet (Tailscale), with nothing open to the internet. Piopio
+/// checks this Mac reaches it there before it closes the public door, so it can't lock you out.
+private struct ServerPrivateRow: View {
+    let engine: EngineController
+    let address: String?
+    @State private var asking = false
+    @State private var authKey = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: address == nil ? "lock.open" : "lock").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(address.map { "Private · on your tailnet at \($0)" } ?? "Private only").font(.system(size: 13))
+                    Text(address == nil ? "Reachable only on your tailnet (Tailscale), with nothing open to the internet." : "Only devices on your tailnet reach it. Telegram still works; webhooks and sign-ins from the web don't.")
+                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                if busy { ProgressView().controlSize(.small) }
+                if address != nil {
+                    Button("Make Public") { set(false) }.buttonStyle(PillStyle(compact: true)).disabled(busy)
+                } else if !asking {
+                    Button("Make Private…") { asking = true }.buttonStyle(PillStyle(compact: true))
+                }
+            }
+            if asking && address == nil {
+                HStack(spacing: 8) {
+                    SecureField("Tailscale auth key, if it isn't on your tailnet yet", text: $authKey).textFieldStyle(.roundedBorder)
+                    Button("Cancel") { asking = false; authKey = "" }.buttonStyle(PillStyle(compact: true))
+                    Button("Make Private") { set(true) }.buttonStyle(PillStyle(kind: .primary, compact: true)).disabled(busy)
+                }
+                Text("This Mac needs Tailscale on, on the same tailnet. A one-off key is best: tailscale.com › Settings › Keys.").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+            }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func set(_ on: Bool) {
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do {
+                try await engine.setCloudPrivate(on, authKey: authKey.isEmpty ? nil : authKey)
+                asking = false
+                authKey = ""
+            } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
         }
     }
 }

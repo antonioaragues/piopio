@@ -812,6 +812,12 @@ export type CloudMemory = Static<typeof CloudMemory>;
 export const SessionPack = named("SessionPack", Type.Object({ entry: Type.Record(Type.String(), Type.Unknown()), files: Type.Array(Type.Object({ role: literals("session", "segment", "folder", "attachment"), name: Type.String(), index: Type.Optional(Type.Integer()), data: Type.String() })) }));
 export type SessionPack = Static<typeof SessionPack>;
 
+/**
+ * Where a setting lives when it isn't this Mac: your server (docs/spec/33 PS3, MS3). The Mac's engine sends a call with
+ * `on: "server"` to the server as it is, so its MCP servers are set up from this Mac's Settings.
+ */
+export const OnServer = named("OnServer", literals("server"));
+
 /** Your cloud as the Mac sees it (docs/spec/30 K1). */
 export const CloudStatus = named("CloudStatus", Type.Object({
 	connected: Type.Boolean(),
@@ -840,6 +846,8 @@ export const CloudStatus = named("CloudStatus", Type.Object({
 		monthlyEur: Type.Optional(Type.Number()),
 		system: Type.Optional(literals("linux", "mac")),
 	})),
+	/** Private only (docs/spec/33 §5): your server is reachable on your tailnet only, at this address. */
+	private: Type.Optional(Type.Object({ address: Type.String() })),
 	/** The agents the Worker's registry lists. */
 	agents: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), avatar: Type.Optional(Type.String()), deployedAt: Type.String() })),
 }));
@@ -2317,11 +2325,11 @@ export const methods = {
 		result: ComputerSettings,
 	},
 	"mcp.list": {
-		params: Type.Object({ cwd: Type.Optional(Type.String()) }),
+		params: Type.Object({ on: Type.Optional(OnServer), cwd: Type.Optional(Type.String()) }),
 		result: Type.Object({ servers: Type.Array(McpServerInfo), errors: Type.Array(Type.String()) }),
 	},
 	"mcp.add": {
-		params: Type.Object({
+		params: Type.Object({ on: Type.Optional(OnServer),
 			scope: McpScope,
 			cwd: Type.Optional(Type.String()),
 			name: Type.String(),
@@ -2339,19 +2347,19 @@ export const methods = {
 	},
 	/** Starts a server that isn't saved yet and lists its tools (the Add server sheet). */
 	"mcp.probe": {
-		params: Type.Object({ command: Type.Optional(Type.String()), args: Type.Optional(Type.Array(Type.String())), url: Type.Optional(Type.String()), env: Type.Optional(Type.Record(Type.String(), Type.String())) }),
+		params: Type.Object({ on: Type.Optional(OnServer), command: Type.Optional(Type.String()), args: Type.Optional(Type.Array(Type.String())), url: Type.Optional(Type.String()), env: Type.Optional(Type.Record(Type.String(), Type.String())) }),
 		result: McpProbe,
 	},
 	/** A configured server's status: its last probe, or a new one (`refresh`: Restart). */
 	"mcp.status": {
-		params: Type.Object({ scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String(), refresh: Type.Optional(Type.Boolean()) }),
+		params: Type.Object({ on: Type.Optional(OnServer), scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String(), refresh: Type.Optional(Type.Boolean()) }),
 		result: McpProbe,
 	},
 	/** A global server in chats, or not. */
-	"mcp.setChat": { params: Type.Object({ name: Type.String(), chat: Type.Boolean() }), result: Type.Object({}) },
+	"mcp.setChat": { params: Type.Object({ on: Type.Optional(OnServer), name: Type.String(), chat: Type.Boolean() }), result: Type.Object({}) },
 	/** One of a server's tools on or off. */
 	"mcp.setTool": {
-		params: Type.Object({ scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String(), tool: Type.String(), enabled: Type.Boolean() }),
+		params: Type.Object({ on: Type.Optional(OnServer), scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String(), tool: Type.String(), enabled: Type.Boolean() }),
 		result: Type.Object({}),
 	},
 	/** Servers configured in other apps (Claude Desktop, Cursor, VS Code, Windsurf) that aren't here yet. */
@@ -2367,9 +2375,9 @@ export const methods = {
 			),
 		}),
 	},
-	"mcp.remove": { params: Type.Object({ scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String() }), result: Type.Object({}) },
+	"mcp.remove": { params: Type.Object({ on: Type.Optional(OnServer), scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String() }), result: Type.Object({}) },
 	"mcp.setEnabled": {
-		params: Type.Object({ scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String(), enabled: Type.Boolean() }),
+		params: Type.Object({ on: Type.Optional(OnServer), scope: McpScope, cwd: Type.Optional(Type.String()), name: Type.String(), enabled: Type.Boolean() }),
 		result: Type.Object({}),
 	},
 	/**
@@ -2819,6 +2827,8 @@ export const methods = {
 		params: Type.Object({ secrets: Type.Array(Type.Object({ name: Type.String(), value: Type.Union([Type.String(), Type.Null()]) })) }),
 		result: Type.Object({ names: Type.Array(Type.String()) }),
 	},
+	/** On a server, Private only (docs/spec/33 §5): `join` the tailnet (its address), then `close` the public door; `open` again. */
+	"server.private": { params: Type.Object({ step: literals("join", "close", "open"), authKey: Type.Optional(Type.String()) }), result: Type.Object({ address: Type.Optional(Type.String()) }) },
 	/** The cloud engine: the definition as it is up there, with the change that made it (the agent's own, or the Mac's). */
 	"agents.definition": {
 		params: Type.Object({ ref: ContainerRef }),
@@ -2893,6 +2903,12 @@ export const methods = {
 	"cloud.sshInstall": { params: Type.Object({ address: Type.String(), port: Type.Optional(Type.Number()), installDocker: Type.Optional(Type.Boolean()) }), result: CloudStatus },
 	/** Deletes the server Piopio rented (the bill stops) or uninstalls the one it installed over SSH, and forgets it. Refused while agents run there. */
 	"cloud.remove": { params: Type.Object({}), result: Type.Object({}) },
+	/**
+	 * Private only (docs/spec/33 §5): your server joins your tailnet (Tailscale; `authKey` when it isn't on one yet),
+	 * this Mac checks it reaches it there, then the server closes its public door (and a rented one's firewall opens
+	 * nothing). `on: false` opens it again.
+	 */
+	"cloud.private": { params: Type.Object({ on: Type.Boolean(), authKey: Type.Optional(Type.String()) }), result: CloudStatus },
 	/** Your server's own GitHub sign-in (docs/spec/33 PS3), for Build sessions there: as `github.status`, on the server. */
 	"cloud.githubStatus": { params: Type.Object({}), result: GitHubStatus },
 	/** Signs your server in to GitHub by device code; the steps arrive as `github.auth` notifications, as on the Mac. */
@@ -2974,6 +2990,8 @@ export const SLOW_CALL_TIMEOUT_MS = 30 * 60_000;
 export const SLOW_METHODS = [
 	"sessions.moveToCloud",
 	"sessions.moveToMac",
+	"cloud.private",
+	"server.private",
 	"sessions.adopt",
 	"sessions.adoptBuild",
 	"sessions.pack",

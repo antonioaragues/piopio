@@ -12,7 +12,10 @@ import SwiftUI
 struct McpEntry: Identifiable, Hashable {
     let server: McpServerInfo
     let project: ProjectInfo?
-    var id: String { "\(project?.id ?? "global"):\(server.name)" }
+    /// One of your server's own (docs/spec/33 PS3, MS3): its calls carry `on: .server`.
+    var onServer = false
+    var id: String { "\(onServer ? "server" : project?.id ?? "global"):\(server.name)" }
+    var on: OnServer? { onServer ? .server : nil }
     var cwd: String? { project?.path }
 
     var commandLine: String { server.url ?? ([server.command ?? ""] + (server.args ?? [])).joined(separator: " ") }
@@ -56,6 +59,7 @@ struct McpPane: View {
     @State private var loaded = false
     @State private var detail: String?
     @State private var adding = false
+    @State private var addingToServer = false
     @State private var preset: McpPreset?
     @State private var importing: McpDetectResult.Found?
     @State private var showWaiting = false
@@ -97,6 +101,13 @@ struct McpPane: View {
         .sheet(isPresented: $adding) {
             AddMcpServerView(engine: engine, back: nil, preset: preset) {
                 adding = false
+                Task { await refresh() }
+            }
+            .frame(width: 600)
+        }
+        .sheet(isPresented: $addingToServer) {
+            AddMcpServerView(engine: engine, back: nil, preset: nil, onServer: true) {
+                addingToServer = false
                 Task { await refresh() }
             }
             .frame(width: 600)
@@ -170,16 +181,34 @@ struct McpPane: View {
                 AddButton(title: "Add server") { add(nil) }
             }
             builtIn
-            let global = entries.filter { $0.project == nil }
+            let global = entries.filter { $0.project == nil && !$0.onServer }
             if !global.isEmpty { group("MCP servers for all projects", global, note: "~/.pi/mcp.json") }
             ForEach(projectsWithServers, id: \.id) { project in
                 group("MCP servers in \(project.name) only", entries.filter { $0.project?.id == project.id })
             }
+            if engine.cloudIsServer { serverGroup }
             if !waiting.isEmpty { waitingGroup }
             foundGroup
             commonGroup
             ForEach(errors, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.bottom, 6) }
             FinePrint("Changes apply to sessions you start or reopen.")
+        }
+    }
+
+    /// Your server's own MCP servers (MS3): its chats and Build sessions use them; they run there, not here.
+    @ViewBuilder private var serverGroup: some View {
+        let mine = entries.filter(\.onServer)
+        if mine.isEmpty {
+            CardTitle("MCP servers on your server")
+            ListCard {
+                SettingRow(title: "None yet", subtitle: "They run on your server, for the chats and Build sessions there", last: true) {
+                    Button("Add…") { addingToServer = true }.buttonStyle(PillStyle(compact: true))
+                }
+            }
+            .padding(.bottom, 22)
+        } else {
+            group("MCP servers on your server", mine, note: "they run there")
+            Button("Add to Your Server…") { addingToServer = true }.buttonStyle(PillStyle(compact: true)).padding(.top, -14).padding(.bottom, 22)
         }
     }
 
@@ -346,6 +375,9 @@ struct McpPane: View {
             if project.trust == .trusted { all += own.map { McpEntry(server: $0, project: project) } } else if !own.isEmpty { waits.append((project, own.count)) }
             errs += result.errors.filter { !errs.contains($0) }
         }
+        if engine.cloudIsServer, let there = try? await client.call("mcp.list", McpListParams(on: .server), as: McpListResult.self) {
+            all += there.servers.filter { $0.scope == .global }.map { McpEntry(server: $0, project: nil, onServer: true) }
+        }
         entries = all
         waiting = waits
         errors = errs
@@ -354,7 +386,7 @@ struct McpPane: View {
         // Each server's status, started in parallel (the engine keeps them a while).
         await withTaskGroup(of: (String, McpProbe?).self) { group in
             for entry in all where statuses[entry.id] == nil {
-                group.addTask { (entry.id, try? await client.call("mcp.status", McpStatusParams(scope: entry.server.scope, cwd: entry.cwd, name: entry.server.name), as: McpProbe.self)) }
+                group.addTask { (entry.id, try? await client.call("mcp.status", McpStatusParams(on: entry.on, scope: entry.server.scope, cwd: entry.cwd, name: entry.server.name), as: McpProbe.self)) }
             }
             for await (id, status) in group { if let status { statuses[id] = status } }
         }
@@ -437,11 +469,11 @@ private struct McpServerDetail: View {
                 CardTitle("Where it's used")
                 ListCard {
                     ToggleRow(title: "Use in Build sessions", subtitle: "Follows your Approvals settings", isOn: Binding(get: { server.enabled }, set: { on in
-                        call("mcp.setEnabled", McpSetEnabledParams(scope: server.scope, cwd: entry.cwd, name: server.name, enabled: on))
+                        call("mcp.setEnabled", McpSetEnabledParams(on: entry.on, scope: server.scope, cwd: entry.cwd, name: server.name, enabled: on))
                     }))
                     if entry.project == nil {
                         ToggleRow(title: "Use in conversations", subtitle: "Tools run there without asking", subtitleColor: .dsAmber, last: true, isOn: Binding(get: { server.chat == true }, set: { on in
-                            call("mcp.setChat", McpSetChatParams(name: server.name, chat: on))
+                            call("mcp.setChat", McpSetChatParams(on: entry.on, name: server.name, chat: on))
                         }))
                     } else {
                         ToggleRow(title: "Use in conversations", subtitle: "Project servers are for Build sessions in that project", last: true, isOn: .constant(false)).disabled(true)
@@ -464,7 +496,7 @@ private struct McpServerDetail: View {
                             }
                             Spacer()
                             Toggle("", isOn: Binding(get: { !hidden.contains(tool.name) }, set: { on in
-                                call("mcp.setTool", McpSetToolParams(scope: server.scope, cwd: entry.cwd, name: server.name, tool: tool.name, enabled: on))
+                                call("mcp.setTool", McpSetToolParams(on: entry.on, scope: server.scope, cwd: entry.cwd, name: server.name, tool: tool.name, enabled: on))
                             }))
                             .toggleStyle(.switch).controlSize(.mini).labelsHidden()
                         }
@@ -478,7 +510,7 @@ private struct McpServerDetail: View {
         .alert("Remove \(server.name)?", isPresented: $removing) {
             Button("Remove", role: .destructive) {
                 Task {
-                    _ = try? await engine.client?.call("mcp.remove", McpNameParams(scope: server.scope, cwd: entry.cwd, name: server.name), as: Empty.self)
+                    _ = try? await engine.client?.call("mcp.remove", McpNameParams(on: entry.on, scope: server.scope, cwd: entry.cwd, name: server.name), as: Empty.self)
                     changed()
                     back()
                 }
@@ -513,7 +545,7 @@ private struct McpServerDetail: View {
     private func restart() {
         restarting = true
         Task {
-            if let r = try? await engine.client?.call("mcp.status", McpStatusParams(scope: server.scope, cwd: entry.cwd, name: server.name, refresh: true), as: McpProbe.self) { restarted(r) }
+            if let r = try? await engine.client?.call("mcp.status", McpStatusParams(on: entry.on, scope: server.scope, cwd: entry.cwd, name: server.name, refresh: true), as: McpProbe.self) { restarted(r) }
             restarting = false
         }
     }
@@ -609,6 +641,8 @@ struct AddMcpServerView: View {
     let back: (() -> Void)?
     /// A popular server picked on the page: its name and command start filled in.
     var preset: McpPreset?
+    /// For your server (MS3): probed and saved there, for all its conversations.
+    var onServer = false
     let done: () -> Void
     @State private var mode: Mode = .command
     @State private var name = ""
@@ -639,7 +673,7 @@ struct AddMcpServerView: View {
                 Button(action: back) { Label("All connectors", systemImage: "chevron.left").font(.system(size: 12.5)) }
                     .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 12)
             }
-            Text("Add an MCP server").font(.system(size: 17, weight: .bold))
+            Text(onServer ? "Add an MCP server to your server" : "Add an MCP server").font(.system(size: 17, weight: .bold))
             Text("Run a command on this Mac, or connect to a URL").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.top, 2)
             Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14).padding(.bottom, 12)
@@ -689,9 +723,13 @@ struct AddMcpServerView: View {
                     probeStatus
                 }
                 row("Available to") {
-                    Picker("", selection: $oneProject) { Text("All projects").tag(false); Text("One project…").tag(true) }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    if oneProject {
+                    if onServer {
+                        Text("Your server's conversations").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    } else {
+                        Picker("", selection: $oneProject) { Text("All projects").tag(false); Text("One project…").tag(true) }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
+                    if oneProject && !onServer {
                         Picker("", selection: $projectId) {
                             Text("Choose…").tag("")
                             ForEach(engine.projects) { Text($0.name).tag($0.id) }
@@ -832,7 +870,7 @@ struct AddMcpServerView: View {
         probing = true
         defer { probing = false }
         let words = Self.split(command)
-        let params = McpProbeParams(command: mode == .url ? nil : words.first, args: mode == .url ? nil : Array(words.dropFirst()), url: mode == .url ? url.trimmingCharacters(in: .whitespaces) : nil, env: envMap)
+        let params = McpProbeParams(on: onServer ? .server : nil, command: mode == .url ? nil : words.first, args: mode == .url ? nil : Array(words.dropFirst()), url: mode == .url ? url.trimmingCharacters(in: .whitespaces) : nil, env: envMap)
         probe = try? await client.call("mcp.probe", params, as: McpProbe.self)
         if name.isEmpty, probe?.ok == true { name = suggestedName }
     }
@@ -861,8 +899,8 @@ struct AddMcpServerView: View {
 
     private func add() {
         let words = Self.split(command)
-        let p = project
-        let params = McpAddParams(scope: p == nil ? .global : .project, cwd: p?.path, name: name.trimmingCharacters(in: .whitespaces),
+        let p = onServer ? nil : project
+        let params = McpAddParams(on: onServer ? .server : nil, scope: p == nil ? .global : .project, cwd: p?.path, name: name.trimmingCharacters(in: .whitespaces),
                                   command: mode == .url ? nil : words.first, args: mode == .url ? nil : Array(words.dropFirst()), url: mode == .url ? url.trimmingCharacters(in: .whitespaces) : nil,
                                   env: envMap, enabled: build ? nil : false, chat: p == nil ? chat : nil)
         Task {

@@ -907,6 +907,12 @@ final class EngineController {
         } catch { return (error as? EngineError)?.message ?? error.localizedDescription }
     }
 
+    /// Private only (docs/spec/33 §5): your server on your tailnet, or public again.
+    func setCloudPrivate(_ on: Bool, authKey: String?) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        cloud = try await client.call("cloud.private", CloudPrivateParams(on: on, authKey: authKey), as: CloudStatus.self)
+    }
+
     func serverGitHubStatus() async -> GitHubStatus? {
         try? await client?.call("cloud.githubStatus", Empty(), as: GitHubStatus.self)
     }

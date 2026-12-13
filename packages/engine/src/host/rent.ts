@@ -131,6 +131,22 @@ export class HetznerApi {
 		return { serverId: made.server.id, firewallId, ip, name, location: choice.location, serverType: choice.serverType };
 	}
 
+	/**
+	 * Private only (33 §5): the machine behind a firewall that lets nothing in (`piopio-private`, made once), or back
+	 * behind the HTTPS one. Tailscale reaches it from the inside out, so it needs no open port.
+	 */
+	async setPrivate(serverId: number, on: boolean): Promise<void> {
+		const open = await this.firewall();
+		const { firewalls } = await this.call<{ firewalls: { id: number; name: string }[] }>("GET", "/firewalls?label_selector=made-by%3Dpiopio");
+		const closed = firewalls.find((f) => f.name === "piopio-private")?.id ?? (await this.call<{ firewall: { id: number } }>("POST", "/firewalls", { name: "piopio-private", labels: LABEL, rules: [] })).firewall.id;
+		const resources = { apply_to: [{ type: "server", server: { id: serverId } }] };
+		const [add, remove] = on ? [closed, open] : [open, closed];
+		await this.call("POST", `/firewalls/${add}/actions/apply_to_resources`, resources);
+		await this.call("POST", `/firewalls/${remove}/actions/remove_from_resources`, { remove_from: resources.apply_to }).catch((error: unknown) => {
+			if (!(error instanceof RentError && error.kind === "not_found")) throw error;
+		});
+	}
+
 	/** Deletes the machine (the bill stops); the firewall stays for the next one. */
 	async remove(serverId: number): Promise<void> {
 		await this.call("DELETE", `/servers/${serverId}`).catch((error: unknown) => {

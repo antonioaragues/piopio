@@ -59,6 +59,8 @@ export type CloudConfig = {
 	cert?: string;
 	/** A server Piopio made: rented (what Remove deletes) or installed over SSH (what Update and Remove reach). */
 	machine?: RentedMachine | SshMachine;
+	/** Private only (33 §5): reached at its tailnet address (`url`), and the public address it had (`publicUrl`). */
+	private?: { address: string; publicUrl: string };
 };
 
 /** A server Piopio rented (docs/spec/33 §4.1). The provider's token is in the Keychain. */
@@ -219,7 +221,7 @@ export class CloudLink {
 			: m.provider === "ssh"
 				? { provider: "ssh", name: `${m.user}@${m.host}`, system: m.system }
 				: { provider: m.provider, name: m.name, location: m.location, serverType: m.serverType, ...(m.monthlyEur !== undefined ? { monthlyEur: m.monthlyEur } : {}) };
-		return { kind: config.kind ?? "worker", ...(config.cert ? { fingerprint: fingerprintOf(config.cert) } : {}), ...(machine ? { machine } : {}) };
+		return { kind: config.kind ?? "worker", ...(config.cert ? { fingerprint: fingerprintOf(config.cert) } : {}), ...(machine ? { machine } : {}), ...(config.private ? { private: { address: config.private.address } } : {}) };
 	}
 
 	private saveMachine(machine: RentedMachine | SshMachine): CloudConfig {
@@ -427,6 +429,47 @@ export class CloudLink {
 		const status = await this.connect(url, body.token, undefined, { ...(cert ? { cert } : {}) });
 		await this.giveServerKeys().catch((error: unknown) => this.options.log?.(`Cloud: couldn't give the server a model key: ${(error as Error).message}`));
 		return status;
+	}
+
+	/**
+	 * Private only (docs/spec/33 §5). On: the server joins your tailnet, this Mac checks it reaches it at that address
+	 * (nothing changes if it can't), the server closes its public door, and this Mac uses the tailnet address from then
+	 * on; a rented machine's firewall then opens nothing. Off: the reverse.
+	 */
+	async setPrivate(on: boolean, authKey?: string): Promise<CloudStatus> {
+		const config = this.config();
+		if (config?.kind !== "server") throw new EngineError("INVALID", "Private only is for your own server.");
+		if (on === Boolean(config.private)) return this.status();
+		if (on) {
+			const { address } = await this.serverCall<{ address?: string }>("server.private", { step: "join", ...(authKey?.trim() ? { authKey: authKey.trim() } : {}) });
+			if (!address) throw new EngineError("INTERNAL", "Your server joined your tailnet but didn't say its address.");
+			const port = new URL(config.url).port;
+			const url = `https://${address}${port ? `:${port}` : ""}`;
+			try {
+				await this.check(url, await this.token(), config.cert);
+			} catch (error) {
+				throw new EngineError("ENGINE_UNAVAILABLE", `Your server is on your tailnet at ${address}, but this Mac can't reach it there (${(error as Error).message}). Is Tailscale on and signed in here, on the same tailnet? Nothing changed: it's still public.`);
+			}
+			await this.serverCall("server.private", { step: "close" });
+			this.switchTo({ ...config, url, private: { address, publicUrl: config.url } });
+		} else {
+			await this.serverCall("server.private", { step: "open" });
+			const { private: was, ...rest } = config;
+			this.switchTo({ ...rest, url: was!.publicUrl });
+		}
+		const machine = config.machine;
+		if (machine?.provider === "hetzner") {
+			const token = await this.options.secrets.get(SECRET_HETZNER, "Close your server's firewall");
+			if (token) await this.hetzner(token).setPrivate(machine.serverId, on).catch((error: unknown) => this.options.log?.(`Cloud: Hetzner's firewall wasn't changed (${(error as Error).message})`));
+		}
+		return this.status();
+	}
+
+	/** The same cloud at another address: saved, and the sockets reopened there. */
+	private switchTo(config: CloudConfig): void {
+		writeFileAtomic(this.options.file, JSON.stringify(config, null, "\t"));
+		this.close();
+		for (const reset of [...this.resets]) reset();
 	}
 
 	/** A server's own method, or one for a chat there (docs/spec/33 PS3), on the server's socket. */
