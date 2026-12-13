@@ -69,7 +69,8 @@ These hold for every feature from now on; a spec that adds a setting names its p
 - **SR3 · Size.** A page with one card folds into a neighbour. A page with more than five cards turns its parts into
   rows that push a page (the detail pattern from docs/design/settings), so the top of every page fits the window.
 - **SR4 · Choices, then things.** On a page with both, the choices you'll change come first and the list of things
-  you have comes after.
+  you have comes after. *Exception (2026-12-13, the user):* Models lists providers first, under its Add provider
+  button, since the roles pick from them.
 - **SR5 · Typed links.** Settings opens from a `SettingsLink` value (page, and optionally the thing inside it), never
   from a title string. The compiler catches a renamed page.
 
@@ -80,13 +81,13 @@ Four groups, 12 pages. Today's 12 plus the 5 promised would have been 17.
 | Group | Page | Holds | From |
 |---|---|---|---|
 | — | **General** | Areas; Appearance, Quick Chat, Notifications, Open files in, Updates; **Voice ›** (pushed: shortcut, send when I let go, language, words) | General; Voice (42) |
-| — | **Conversations** | Suggestions (follow-ups, propose follow-ups); Side conversations (unrelated subject, wake this one) | Chat |
-| Thinking | **Models** | Default model per role, Background work, Images; then providers and **Coding agents on this Mac** | Models (reordered, SR4) |
-| Thinking | **Memory** | About me ›, each agent's memory ›; Learning (one switch for chats, one per agent); Past conversations; Search by meaning; Your data | Memory (duplicate switch removed) |
+| — | **Conversations** | Suggestions (Suggest replies); Side conversations in Build (unrelated subject, Offer work it notices, wake this one) | Chat (two "follow-ups" renamed 2026-12-13) |
+| Thinking | **Models** | Providers and **Coding agents on this Mac**; then default model per role, Background work, Images | Models (providers first, 2026-12-13) |
+| Thinking | **Memory** | About me ›, each agent's memory ›; Learning (chats suggest facts; each agent's switch is in its Setup › Memory, SR1, 2026-12-13); Past conversations; Search by meaning; Your data | Memory (duplicate switch removed) |
 | Abilities | **Connectors** | Your accounts: Google, Microsoft, **GitHub** (gh or token on its page) | Connectors; Git & GitHub |
 | Abilities | **Tools** | Built in: **Browser ›** (sites, browsing data), **Computer use ›**; Added: MCP servers by scope, found in other apps, + Add server | MCP servers; Browser; Computer use (23) |
 | Abilities | **Skills & extensions** | Four rows that push: Skills, Subagents, Hooks, Packages (with update count) | Extensions |
-| Abilities | **Permissions** | Build commands (inside the project, Auto review); **Runs without asking**: one line per source with a count, each opening its page; Projects: trust and network at a glance, each opening the project sheet's Permissions | Approvals |
+| Abilities | **Permissions** | Build commands (inside the project, Auto review); **Runs without asking**: one line per source with a count, each opening its page. No list of projects (2026-12-13, SR1): a line says they're in each project's settings | Approvals |
 | System | **This Mac** | Local engine, keep running, command line, details, data folder | This Mac & cloud |
 | System | **Cloud** | Cloudflare or server, always-on agents, phones, a link to Overview for usage | This Mac & cloud › Cloud; 30, 33 |
 | System | **Outside agents** | The switch, address, Copy setup, grants (shown once 41 MS0 ships) | 41 |
@@ -106,7 +107,7 @@ nothing itself (SR1).
 
 | Row | Count from | Opens |
 |---|---|---|
-| Build commands | Approval mode per project, Auto review | the Projects card below |
+| Build commands | Approval mode per project, Auto review | nothing (each project's settings, from the project) |
 | Connectors | capabilities set to Runs (`connectors.json`) | Connectors › the account |
 | Tools in conversations | MCP servers on in conversations | Tools › the server |
 | Browser | sites allowed | Tools › Browser |

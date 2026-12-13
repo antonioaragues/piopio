@@ -154,12 +154,11 @@ private struct GeneralPane: View {
 
 // MARK: Permissions
 
-/// What Piopio does without asking you (docs/spec/45 §4.2, SA4): Build's commands, a read-only card that counts what
-/// runs on its own wherever it's set, and the projects, each opening its own settings sheet (SA1: trust, network,
-/// rules and hooks live there).
+/// What Piopio does without asking you (docs/spec/45 §4.2, SA4): Build's commands, and a read-only card that counts what
+/// runs on its own wherever it's set. Projects aren't listed (2026-12-13, SR1): trust, network, rules and hooks are in
+/// each project's own settings, opened from the project.
 private struct PermissionsPane: View {
     let engine: EngineController
-    @State private var query = ""
     @State private var chatServers: [String] = []
     @State private var allowedSites: [String] = []
 
@@ -178,8 +177,8 @@ private struct PermissionsPane: View {
                 .help("Before asking you about a command, the session's own model looks at it and runs the clearly safe ones. It costs a request per command and can be wrong; risky commands still ask.")
             }
             .padding(.bottom, 22)
-            runsWithoutAsking.padding(.bottom, 22)
-            projectsCard
+            runsWithoutAsking
+            FinePrint("A project's trust, network, always-allowed rules and hooks are in its own settings: Project Settings… on the project in the sidebar.").padding(.top, 12)
         }
         .task { if engine.settings == nil { await engine.loadSettings() } }
         .task(id: engine.status) { await load() }
@@ -292,62 +291,6 @@ private struct PermissionsPane: View {
         if let sites = try? await client.call("browser.sites", Empty(), as: BrowserSitesResult.self) {
             allowedSites = sites.sites.filter { $0.level == .allowed }.map(\.site)
         }
-    }
-
-    // MARK: Projects
-
-    private var shown: [ProjectInfo] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? engine.projects : engine.projects.filter { $0.name.localizedCaseInsensitiveContains(q) }
-    }
-
-    private var projectsCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CardTitle(title: "Projects", detail: engine.projects.isEmpty ? nil : "\(engine.projects.count)") {
-                if engine.projects.count > 6 {
-                    TextField("Search", text: $query).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 180)
-                }
-            }
-            if engine.projects.isEmpty {
-                FinePrint("Add a project in Build to set its permissions.")
-            } else if shown.isEmpty {
-                FinePrint("No project matches “\(query)”.")
-            } else {
-                ListCard {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, project in
-                        SettingsListRow(name: project.name, dot: project.waitsForTrust ? .dsAmber : nil, open: { openSheet(project) }) {
-                            MemoryTile(symbol: "folder", color: .gray)
-                        } subtitle: {
-                            Text(Self.line(project))
-                        } trailing: {
-                            Text(ApprovalModeMenu.title(project.approvalMode)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
-                        }
-                        if i < shown.count - 1 { RowDivider() }
-                    }
-                }
-                FinePrint("Trust, network, always-allowed rules and hooks are in each project's settings.").padding(.top, 12)
-            }
-        }
-    }
-
-    /// "Trusted · network filtered · 3 rules".
-    static func line(_ project: ProjectInfo) -> String {
-        var parts: [String] = []
-        switch project.trust {
-        case .trusted: parts.append("Trusted")
-        case .untrusted: parts.append("Not trusted")
-        case .undecided: parts.append(project.waitsForTrust ? "Trust not decided" : "Nothing to trust")
-        }
-        parts.append("network \((project.network ?? .open).rawValue)")
-        let rules = project.rules.count
-        if rules > 0 { parts.append("\(rules) rule\(rules == 1 ? "" : "s")") }
-        return parts.joined(separator: " · ")
-    }
-
-    /// The project's own settings sheet, at its Permissions, in the main window.
-    private func openSheet(_ project: ProjectInfo) {
-        NSApp.keyWindow?.performClose(nil)
-        NotificationCenter.default.post(name: .projectSettings, object: project.id + "|permissions")
     }
 }
 

@@ -644,7 +644,8 @@ struct AddMcpServerView: View {
     /// For your server (MS3): probed and saved there, for all its conversations.
     var onServer = false
     let done: () -> Void
-    @State private var mode: Mode = .command
+    // Captures: PIOPIO_DEMO_MCP_MODE=command|url|json picks the tab.
+    @State private var mode: Mode = Mode.allCases.first { "\($0)" == ProcessInfo.processInfo.environment["PIOPIO_DEMO_MCP_MODE"] } ?? .command
     @State private var name = ""
     // Captures: PIOPIO_DEMO_MCP_COMMAND fills in the command.
     @State private var command = ProcessInfo.processInfo.environment["PIOPIO_DEMO_MCP_COMMAND"] ?? ""
@@ -677,7 +678,8 @@ struct AddMcpServerView: View {
             Text("Run a command on this Mac, or connect to a URL").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.top, 2)
             Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14).padding(.bottom, 12)
-            if mode == .json { jsonForm } else { form }
+            // Paste JSON takes the form's place at the form's size, so the sheet doesn't jump between tabs.
+            if mode == .json { form.hidden().overlay(alignment: .topLeading) { jsonForm } } else { form }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 8) }
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
@@ -780,7 +782,7 @@ struct AddMcpServerView: View {
                 .font(.system(size: 12, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(8)
-                .frame(height: 200)
+                .frame(minHeight: 120, maxHeight: .infinity)
                 .settingsRows()
                 .overlay(alignment: .topLeading) {
                     if json.isEmpty {

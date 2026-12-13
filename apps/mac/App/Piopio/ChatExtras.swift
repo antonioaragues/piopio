@@ -52,12 +52,13 @@ struct ChatPane: View {
             SettingsHeader(title: "Conversations", summary: "How conversations suggest replies, and how Build sessions split off side conversations.")
             CardTitle("Suggestions")
             ListCard {
-                ToggleRow(title: "Suggest follow-up messages", subtitle: "A few replies under each answer", last: true, isOn: Binding(get: { settings?.chat.followUps ?? true }, set: { v in
+                ToggleRow(title: "Suggest replies", subtitle: "A few things you might say next, under each answer", last: true, isOn: Binding(get: { settings?.chat.followUps ?? true }, set: { v in
                     Task { await engine.updateSettings(SettingsPatch(chat: .init(followUps: v))) }
                 }))
             }
             .padding(.bottom, 22)
             // Side conversations (docs/spec/24 §6): what happens when you bring up something unrelated. Build only (2026-12-12).
+            // "Suggest replies" and "Offer work it notices" were both "follow-ups" until 2026-12-13: two different things, one word.
             CardTitle("Side conversations in Build")
             ListCard {
                 SettingRow(title: "When I bring up something unrelated", subtitle: "A new subject can get its own conversation, linked to this one") {
@@ -70,7 +71,7 @@ struct ChatPane: View {
                     }
                     .labelsHidden().fixedSize()
                 }
-                ToggleRow(title: "Propose follow-ups", subtitle: "Work Piopio notices along the way, as cards you can start", isOn: Binding(get: { settings?.chat.sidePropose ?? true }, set: { v in
+                ToggleRow(title: "Offer work it notices", subtitle: "Tasks for later, as cards that start their own conversation", isOn: Binding(get: { settings?.chat.sidePropose ?? true }, set: { v in
                     Task { await engine.updateSettings(SettingsPatch(chat: .init(sidePropose: v))) }
                 }))
                 ToggleRow(title: "Let side conversations wake this one", subtitle: "Their reports start a turn here; off, they wait for your next message", last: true, isOn: Binding(get: { settings?.chat.sideWake ?? true }, set: { v in

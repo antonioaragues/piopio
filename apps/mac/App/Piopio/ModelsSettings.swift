@@ -116,7 +116,36 @@ struct ModelsPane: View {
                 AddButton(title: "Add provider") { adding = .catalog }
             }
 
-            // Choices first (docs/spec/45 SR4): which model does each job, background work and pictures included.
+            // What you have first, the Add provider button's list (user, 2026-12-13; was SR4's choices first).
+            // Only coding agents on this Mac (docs/spec/31): no empty Connected list.
+            if !connected.isEmpty {
+                CardTitle("Providers")
+                ListCard {
+                    ForEach(Array(connected.enumerated()), id: \.element.id) { i, p in
+                        ConnectedProviderRow(engine: engine, provider: p) { detail = p.id }
+                        if i < connected.count - 1 { RowDivider() }
+                    }
+                }
+                Text("Keys stay in the macOS Keychain.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 10).padding(.bottom, 22)
+            }
+            if let found = banner {
+                DetectedBanner(found: found, add: { addDetected(found) }, dismiss: { dismissedRaw = (Array(dismissed) + [found.baseUrl]).joined(separator: "\n") })
+                    .padding(.bottom, 22)
+            }
+
+            if !agents.isEmpty {
+                CardTitle(title: "Coding agents on this Mac") {
+                    Text("Each runs a whole conversation on your own plan").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
+                ListCard {
+                    ForEach(Array(agents.enumerated()), id: \.element.id) { i, p in
+                        CodingAgentRow(provider: p)
+                        if i < agents.count - 1 { RowDivider() }
+                    }
+                }
+                .padding(.bottom, 22)
+            }
+            // Then which model does each job, background work and pictures included: picked from the providers above.
             CardTitle(title: "Which model does what") {
                 Text("Any conversation can still switch").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
@@ -158,33 +187,6 @@ struct ModelsPane: View {
                 .padding(.horizontal, 14).frame(minHeight: 54)
             }
             .padding(.bottom, 22)
-            // Only coding agents on this Mac (docs/spec/31): no empty Connected list.
-            if !connected.isEmpty {
-                CardTitle("Providers")
-                ListCard {
-                    ForEach(Array(connected.enumerated()), id: \.element.id) { i, p in
-                        ConnectedProviderRow(engine: engine, provider: p) { detail = p.id }
-                        if i < connected.count - 1 { RowDivider() }
-                    }
-                }
-                Text("Keys stay in the macOS Keychain.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 10).padding(.bottom, 22)
-            }
-            if let found = banner {
-                DetectedBanner(found: found, add: { addDetected(found) }, dismiss: { dismissedRaw = (Array(dismissed) + [found.baseUrl]).joined(separator: "\n") })
-                    .padding(.bottom, 22)
-            }
-
-            if !agents.isEmpty {
-                CardTitle(title: "Coding agents on this Mac") {
-                    Text("Each runs a whole conversation on your own plan").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                }
-                ListCard {
-                    ForEach(Array(agents.enumerated()), id: \.element.id) { i, p in
-                        CodingAgentRow(provider: p)
-                        if i < agents.count - 1 { RowDivider() }
-                    }
-                }
-            }
         }
     }
 
@@ -199,7 +201,7 @@ struct ModelsPane: View {
     }
     private var imagesLine: String {
         if imagesOff { return "Off: conversations don't make pictures" }
-        if imageModels?.models.isEmpty ?? true { return "With an OpenRouter key (below), conversations can make and change pictures" }
+        if imageModels?.models.isEmpty ?? true { return "With an OpenRouter key (above), conversations can make and change pictures" }
         return "Your prompt, and any image you ask to change, go to OpenRouter. Each picture shows what it cost"
     }
 

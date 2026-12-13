@@ -154,25 +154,14 @@ struct MemoryPane: View {
     // MARK: Learning
 
     @ViewBuilder private var learning: some View {
-        let agents = banks?.agents ?? []
         CardTitle("Learning")
         ListCard {
-            ToggleRow(title: "Chats suggest facts", subtitle: "When you mention something lasting. Nothing is saved until you save it", last: agents.isEmpty, isOn: Binding(get: { settings?.aboutMe.capture ?? false }, set: { v in
+            ToggleRow(title: "Chats suggest facts", subtitle: "When you mention something lasting. Nothing is saved until you save it", last: true, isOn: Binding(get: { settings?.aboutMe.capture ?? false }, set: { v in
                 Task { await engine.updateSettings(SettingsPatch(aboutMe: .init(capture: v))) }
             }))
-            ForEach(Array(agents.enumerated()), id: \.element.id) { i, agent in
-                ToggleRow(title: "\(agent.name) learns facts by itself", subtitle: agent.provider == nil || agent.provider == "builtin" ? nil : "Its MCP memory decides what it keeps", last: i == agents.count - 1, isOn: Binding(get: { agent.learns }, set: { v in setLearning(agent, v) }))
-                    .disabled(agent.provider != nil && agent.provider != "builtin")
-            }
         }
-        FinePrint("What's learned shows in the conversation, with Undo.").padding(.top, 12)
-    }
-
-    private func setLearning(_ agent: MemoryBanksResult.Agent, _ learn: Bool) {
-        Task {
-            _ = try? await engine.client?.call("memory.setLearning", MemoryLearningParams(ref: ContainerRef(kind: .agent, id: agent.id), learn: learn), as: Empty.self)
-            tick += 1
-        }
+        // Each agent's switch is on the agent (spec 45 SR1): its row above says whether it learns.
+        FinePrint("Agents learn on their own; turn it off in an agent's Setup › Memory. What's learned shows in the conversation, with Undo.").padding(.top, 12)
     }
 
     // MARK: Your data

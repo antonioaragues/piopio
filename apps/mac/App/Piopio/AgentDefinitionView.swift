@@ -132,6 +132,26 @@ struct AgentDefinitionView: View {
         }
     }
 
+    /// Piopio's own memory, not an MCP one: only then does `memory.learn` apply.
+    private var ownMemory: Bool {
+        guard case .object(let m)? = def?.memory, case .string(let provider)? = m["provider"] else { return true }
+        return provider == "builtin"
+    }
+
+    /// The definition's `memory.learn` (on unless it says false); the form saves the change like any other.
+    private var learns: Binding<Bool> {
+        Binding(get: {
+            guard case .object(let m)? = def?.memory, case .bool(let on)? = m["learn"] else { return true }
+            return on
+        }, set: { on in
+            var m: [String: JSONValue] = [:]
+            if case .object(let current)? = def?.memory { m = current }
+            if m["provider"] == nil { m["provider"] = .string("builtin") }
+            m["learn"] = .bool(on)
+            def?.memory = .object(m)
+        })
+    }
+
     private func countLearned() async {
         guard let info = await engine.agentMemory(summary.ref), let owner = info.partitions.first(where: { $0.id == "owner" }) ?? info.partitions.first else { return }
         let list = await engine.memoryList(provider: info.provider, bank: owner.bank)
@@ -442,6 +462,12 @@ struct AgentDefinitionView: View {
                     Button("View") { showingMemory = true }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
                 }
                 .font(.system(size: 12.5))
+            }
+            // Its learning switch lives on the agent (spec 45 SR1); Settings › Memory only lists it.
+            if def?.tools.builtin.contains("memory") == true {
+                SetupRow("Learns facts by itself", subtitle: ownMemory ? "What it learns shows in its conversation, with Undo" : "Its MCP memory decides what it keeps") {
+                    Toggle("", isOn: learns).toggleStyle(.switch).labelsHidden().controlSize(.small).disabled(!ownMemory)
+                }
             }
             if def?.tools.builtin.contains("files") == true {
                 SetupRow("Files", subtitle: fileCount == 0 ? "Send them in its chat" : nil) {
