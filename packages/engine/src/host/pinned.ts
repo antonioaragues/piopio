@@ -4,6 +4,7 @@
  * place of the host name (an IP address, a name that changes). A server with a certificate a public authority signed
  * (your domain) is reached as any https site, with no pin.
  */
+/// <reference path="./ws.d.ts" />
 import { request } from "node:https";
 import { connect } from "node:tls";
 import { WebSocket as WS } from "ws";

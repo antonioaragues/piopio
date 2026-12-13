@@ -14,6 +14,7 @@
  * Who may use it (33 §6.2): the owner's token, from the first byte. Repeated bad tokens or codes from one address slow
  * down and then lock that address out for a while.
  */
+/// <reference path="./ws.d.ts" />
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
