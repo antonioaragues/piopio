@@ -83,7 +83,11 @@ final class EngineController {
     let home = EngineClient.defaultHome()
     private var socket: URL { home.appending(path: "engine.sock") }
 
-    var needsKey: Bool { !faux && !hasKey && !providers.contains(where: \.isConnected) }
+    /// Until providers are read it can't tell, and says no: a start shows the app before they're in (start()), and
+    /// "add a key" shouldn't flash for someone who has one.
+    var needsKey: Bool { providersLoaded && !faux && !hasKey && !providers.contains(where: \.isConnected) }
+    /// Providers have been read from this engine at least once.
+    private(set) var providersLoaded = false
 
     private(set) var isMaintaining = false
     private(set) var dataGeneration = 0
@@ -205,9 +209,8 @@ final class EngineController {
             }
         }
         status = .starting
+        // Timed step by step, for the log (category "startup").
         let laps = StartupLaps(first: !wasReady)
-        startupLaps = laps
-        defer { startupLaps = nil }
         do {
             // Only yours (the engine tightens the folders it makes as well, but this one often comes first).
             try FileManager.default.createDirectory(at: home.appending(path: "logs"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -242,15 +245,24 @@ final class EngineController {
             }
             engineVersion = hello?.version
             try await refreshCatalog()
+            laps.lap("catalog")
             try await loadModels()
             laps.lap("models")
-            await loadProviders()
-            laps.lap("providers")
-            await loadConnectors()
-            laps.lap("connectors")
+            // A first run's welcome decides on whether a model is connected (RootView), so it waits for providers.
+            // Otherwise nothing on screen waits for them or for connectors: they come in after ready (Claude Code's
+            // check alone can take a while).
+            let providersFirst = !Areas.welcomeDone
+            if providersFirst { await loadProviders(); laps.lap("providers") }
             status = .ready
-            laps.log(engine: runsInBackground ? "background" : "child")
+            laps.ready()
             wasReady = true
+            let engineKind = runsInBackground ? "background" : "child"
+            Task {
+                if !providersFirst { await loadProviders(); laps.lap("providers") }
+                await loadConnectors()
+                laps.lap("connectors")
+                laps.log(engine: engineKind)
+            }
             // Chats open on screen across a restart or a dropped connection subscribe again on this one: their views
             // stay where they are, so they wouldn't ask by themselves (2026-11-20: after Restart, sending worked and
             // nothing came back).
@@ -274,8 +286,6 @@ final class EngineController {
 
     @ObservationIgnored private var stopping = false
     @ObservationIgnored private var restartedStale = false
-    /// Times the start under way, step by step, for the log (category "startup").
-    @ObservationIgnored private var startupLaps: StartupLaps?
     private(set) var engineVersion: String?
 
     // MARK: Background mode
@@ -601,15 +611,16 @@ final class EngineController {
 
     func refreshCatalog() async throws {
         guard let client else { return }
-        threads = try await client.call("sessions.list", ListSessionsParams(kind: .thread), as: ListSessionsResult.self).sessions
-        startupLaps?.lap("threads")
-        buildSessions = try await client.call("sessions.list", ListSessionsParams(kind: .build), as: ListSessionsResult.self).sessions
-        startupLaps?.lap("builds")
-        agents = try await client.call("sessions.list", ListSessionsParams(kind: .agent), as: ListSessionsResult.self).sessions
-        startupLaps?.lap("agents")
-        if settings == nil { await loadSettings(); startupLaps?.lap("settings") }
-        projects = try await client.call("projects.list", Empty(), as: ProjectsListResult.self).projects
-        startupLaps?.lap("projects")
+        // At once: the engine answers each as it can, and none needs another's answer.
+        async let threadList = client.call("sessions.list", ListSessionsParams(kind: .thread), as: ListSessionsResult.self)
+        async let buildList = client.call("sessions.list", ListSessionsParams(kind: .build), as: ListSessionsResult.self)
+        async let agentList = client.call("sessions.list", ListSessionsParams(kind: .agent), as: ListSessionsResult.self)
+        async let projectList = client.call("projects.list", Empty(), as: ProjectsListResult.self)
+        if settings == nil { await loadSettings() }
+        threads = try await threadList.sessions
+        buildSessions = try await buildList.sessions
+        agents = try await agentList.sessions
+        projects = try await projectList.projects
     }
 
     private func applyCatalog(_ change: CatalogChanged) {
@@ -1706,6 +1717,7 @@ final class EngineController {
     func loadProviders() async {
         guard let client, let list = try? await client.call("providers.list", Empty(), as: ProvidersListResult.self) else { return }
         providers = list.providers
+        providersLoaded = true
         if faux { hasKey = await scriptedSecrets.get(secretOpenRouter) != nil } else { hasKey = Keychain.exists(secretOpenRouter) }
     }
 
@@ -1906,6 +1918,10 @@ private final class StartupLaps {
     private let began = ContinuousClock.now
     private var last = ContinuousClock.now
     private var laps: [(String, Duration)] = []
+    /// When the app was shown as ready, and how many steps came before; the rest loaded behind.
+    private var readyAt: Duration?
+    private var readyIndex = 0
+    private var readyAfterLaunch: Int?
     /// Connection attempts after launching (or waiting for) the engine, 100 ms apart.
     var tries = 0
 
@@ -1917,12 +1933,20 @@ private final class StartupLaps {
         last = now
     }
 
+    func ready() {
+        readyAt = ContinuousClock.now - began
+        readyIndex = laps.count
+        // The first start also says how long after the app's own launch it was ready.
+        if first { readyAfterLaunch = Self.sinceLaunch() }
+    }
+
     func log(engine: String) {
         func ms(_ d: Duration) -> Int { Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000) }
-        let steps = laps.map { "\($0.0) \(ms($0.1))" }.joined(separator: ", ")
-        // The first start also says how long after the app's own launch it was ready.
-        let launch = first ? Self.sinceLaunch().map { ", \($0) ms after app launch" } ?? "" : ""
-        Self.log.notice("Engine ready in \(ms(ContinuousClock.now - self.began), privacy: .public) ms\(launch, privacy: .public) (\(self.first ? "first" : "again", privacy: .public), \(engine, privacy: .public) engine, \(self.tries, privacy: .public) tries): \(steps, privacy: .public)")
+        func list(_ part: ArraySlice<(String, Duration)>) -> String { part.map { "\($0.0) \(ms($0.1))" }.joined(separator: ", ") }
+        let steps = "\(list(laps[..<readyIndex])); then \(list(laps[readyIndex...]))"
+        let ready = readyAt.map(ms) ?? -1
+        let launch = readyAfterLaunch.map { ", \($0) ms after app launch" } ?? ""
+        Self.log.notice("Engine ready in \(ready, privacy: .public) ms\(launch, privacy: .public), all loaded in \(ms(ContinuousClock.now - self.began), privacy: .public) ms (\(self.first ? "first" : "again", privacy: .public), \(engine, privacy: .public) engine, \(self.tries, privacy: .public) tries): \(steps, privacy: .public)")
     }
 
     /// Milliseconds since this process started, from the kernel's record of it.
