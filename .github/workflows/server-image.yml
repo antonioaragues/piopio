@@ -55,8 +55,13 @@ jobs:
           echo "engine=$engine" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "Engine $engine → $tags" >> "$GITHUB_STEP_SUMMARY"
-      # arm64 is built under emulation (Ubuntu's own QEMU), with a builder that can push both into one manifest.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support
+      # arm64 is built under emulation (Ubuntu's own QEMU; on 26.04 `qemu-user-binfmt`, which was `qemu-user-static`),
+      # with a builder that can push both into one manifest. Checked first, so a runner change fails here, not mid-build.
+      - name: Emulation for arm64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-binfmt || sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support
+          [[ "$(docker run --rm --platform linux/arm64 node:22-bookworm-slim uname -m)" == aarch64 ]]
       - run: docker buildx create --use --name piopio --driver docker-container
       - name: Sign in to the registry
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
