@@ -57706,6 +57706,253 @@
 			},
 			"title": "CloudStatus"
 		},
+		"browser.liveStart.params": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"browser.liveStart.result": {
+			"type": "object",
+			"required": [
+				"liveId"
+			],
+			"properties": {
+				"liveId": {
+					"type": "string"
+				},
+				"url": {
+					"type": "string"
+				}
+			}
+		},
+		"browser.liveInput.params": {
+			"type": "object",
+			"required": [
+				"liveId",
+				"event"
+			],
+			"properties": {
+				"liveId": {
+					"type": "string"
+				},
+				"event": {
+					"anyOf": [
+						{
+							"type": "object",
+							"required": [
+								"kind",
+								"type",
+								"x",
+								"y"
+							],
+							"properties": {
+								"kind": {
+									"type": "string",
+									"const": "mouse"
+								},
+								"type": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "down"
+										},
+										{
+											"type": "string",
+											"const": "up"
+										},
+										{
+											"type": "string",
+											"const": "move"
+										}
+									]
+								},
+								"x": {
+									"type": "number"
+								},
+								"y": {
+									"type": "number"
+								},
+								"button": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "left"
+										},
+										{
+											"type": "string",
+											"const": "right"
+										}
+									]
+								},
+								"clickCount": {
+									"type": "integer"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"kind",
+								"x",
+								"y",
+								"dx",
+								"dy"
+							],
+							"properties": {
+								"kind": {
+									"type": "string",
+									"const": "wheel"
+								},
+								"x": {
+									"type": "number"
+								},
+								"y": {
+									"type": "number"
+								},
+								"dx": {
+									"type": "number"
+								},
+								"dy": {
+									"type": "number"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"kind",
+								"key"
+							],
+							"properties": {
+								"kind": {
+									"type": "string",
+									"const": "key"
+								},
+								"key": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"kind",
+								"text"
+							],
+							"properties": {
+								"kind": {
+									"type": "string",
+									"const": "text"
+								},
+								"text": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"kind",
+								"url"
+							],
+							"properties": {
+								"kind": {
+									"type": "string",
+									"const": "open"
+								},
+								"url": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"kind"
+							],
+							"properties": {
+								"kind": {
+									"type": "string",
+									"const": "back"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"required": [
+								"kind"
+							],
+							"properties": {
+								"kind": {
+									"type": "string",
+									"const": "reload"
+								}
+							}
+						}
+					],
+					"title": "LiveInput"
+				}
+			}
+		},
+		"browser.liveInput.result": {
+			"type": "object",
+			"properties": {
+				"problem": {
+					"type": "string"
+				}
+			}
+		},
+		"browser.liveStop.params": {
+			"type": "object",
+			"required": [
+				"liveId"
+			],
+			"properties": {
+				"liveId": {
+					"type": "string"
+				}
+			}
+		},
+		"browser.liveStop.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"cloud.connect.params": {
 			"type": "object",
 			"required": [
@@ -71604,6 +71851,46 @@
 						}
 					],
 					"title": "ProviderAuthEvent"
+				}
+			}
+		},
+		"browser.liveFrame.notification": {
+			"type": "object",
+			"required": [
+				"liveId",
+				"data",
+				"width",
+				"height"
+			],
+			"properties": {
+				"liveId": {
+					"type": "string"
+				},
+				"data": {
+					"type": "string"
+				},
+				"width": {
+					"type": "number"
+				},
+				"height": {
+					"type": "number"
+				},
+				"url": {
+					"type": "string"
+				}
+			}
+		},
+		"browser.liveEnded.notification": {
+			"type": "object",
+			"required": [
+				"liveId"
+			],
+			"properties": {
+				"liveId": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string"
 				}
 			}
 		},

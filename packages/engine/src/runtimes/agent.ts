@@ -19,7 +19,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AgentConversationView, AgentCore, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
+import { AgentConversationView, AgentCore, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { BOT_TOKEN } from "../channels/telegram.js";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
@@ -177,7 +177,8 @@ export class AgentRuntime implements Runtime {
 					const site = request.site;
 					const page = typeof request.args.url === "string" ? request.args.url : undefined;
 					return core.safety.ask({ callId: `${api.callId}:site:${site}`, tool: "browser_site", args: { site, ...(page ? { page } : {}) }, key: `browser_site:${site}` }, api as never, context as never);
-				}) as unknown as Extension)
+					// On your server, the prompt says so (and how the owner signs it in: Live View).
+				}, options.place === "server" ? awayBrowserSection("server") : undefined) as unknown as Extension)
 			: undefined;
 		const wantsBrowser = () => Boolean(browser && options.definition().tools.browser);
 		// Computer use (docs/spec/23 U4): an app it may not use yet, a step that takes the pointer, or a locked Mac asks

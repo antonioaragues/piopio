@@ -76,7 +76,11 @@ await engine.listen();
 // Its own browser (33 PS3): Chromium answers the browser_* tools the Mac app answers on a Mac.
 const chromium = findChromium();
 const browser = chromium ? new ServerBrowser(home, chromium, { noSandbox: process.env.PIOPIO_CHROMIUM_NO_SANDBOX === "1", log }) : undefined;
-if (browser) engine.app.addToolServer((call) => browser.tool(call), { browser: true });
+if (browser) {
+	engine.app.addToolServer((call) => browser.tool(call), { browser: true });
+	// Live View (33 §19): the owner's Mac watches and takes over this browser.
+	engine.liveBrowser = browser;
+}
 else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
 const door: FrontDoor = new FrontDoor({

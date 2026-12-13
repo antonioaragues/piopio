@@ -544,8 +544,9 @@ owner's sign-ins. `engine.hello` lists `browser` when the Worker has the binding
 place of Browser Run, `PIOPIO_TEST_CDP_URL`) through the same code: a cloud agent opens a page at a public-looking name,
 clicks a button by its ref, reads the result, and a local address is refused before opening.
 
-**Not in K6 yet:** Live View (watching or taking over the cloud browser from the Mac or the phone), so signing in to a
-site there isn't possible; a profile that keeps sign-ins across sessions; a browser for cloud chats.
+**Not in K6 yet:** a profile that keeps sign-ins across sessions; a browser for cloud chats. Live View (watching and
+taking over the cloud browser from the Mac) is built since 2026-12-13, the same for the Worker and a server (33 §19);
+from the phone it waits for K3.
 
 **Not verified:** Browser Run on the account (whether the "Edit Cloudflare Workers" token may create the browser
 binding, so Update could be refused for it), its limits on the plan, and real sites.

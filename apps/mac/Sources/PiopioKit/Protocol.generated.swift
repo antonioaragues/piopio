@@ -1427,6 +1427,65 @@ public struct BranchInfo: Codable, Sendable, Hashable {
     public init(index: Int, count: Int, previous: String? = nil, next: String? = nil) { self.index = index; self.count = count; self.previous = previous; self.next = next }
 }
 
+/// The notification of `browser.liveEnded`.
+/// A Live View ended there (the browser closed, the cloud went away).
+public struct BrowserLiveEndedNotification: Codable, Sendable, Hashable {
+    public var liveId: String
+    public var reason: String?
+    public init(liveId: String, reason: String? = nil) { self.liveId = liveId; self.reason = reason }
+}
+
+/// The notification of `browser.liveFrame`.
+/// A frame of a Live View (`browser.liveStart`): a JPEG, base64, and the page's size in CSS pixels.
+public struct BrowserLiveFrameNotification: Codable, Sendable, Hashable {
+    public var liveId: String
+    public var data: String
+    public var width: Double
+    public var height: Double
+    public var url: String?
+    public init(liveId: String, data: String, width: Double, height: Double, url: String? = nil) { self.liveId = liveId; self.data = data; self.width = width; self.height = height; self.url = url }
+}
+
+/// The params of `browser.liveInput`.
+/// What you do in a Live View: positions are fractions of the frame; `problem` when it wasn't done (an address refused).
+public struct BrowserLiveInputParams: Codable, Sendable, Hashable {
+    public var liveId: String
+    public var event: LiveInput
+    public init(liveId: String, event: LiveInput) { self.liveId = liveId; self.event = event }
+}
+
+/// The result of `browser.liveInput`.
+/// What you do in a Live View: positions are fractions of the frame; `problem` when it wasn't done (an address refused).
+public struct BrowserLiveInputResult: Codable, Sendable, Hashable {
+    public var problem: String?
+    public init(problem: String? = nil) { self.problem = problem }
+}
+
+/// The params of `browser.liveStart`.
+/// Live View (docs/spec/30 §4.2, 33 §19): the browser of a conversation away from this Mac (an agent in your cloud or
+/// on your server, a chat or Build session on your server), streamed as `browser.liveFrame` notifications to this
+/// client until `browser.liveStop` (or `browser.liveEnded`). With no tab yet, a blank one in its profile.
+public struct BrowserLiveStartParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The result of `browser.liveStart`.
+/// Live View (docs/spec/30 §4.2, 33 §19): the browser of a conversation away from this Mac (an agent in your cloud or
+/// on your server, a chat or Build session on your server), streamed as `browser.liveFrame` notifications to this
+/// client until `browser.liveStop` (or `browser.liveEnded`). With no tab yet, a blank one in its profile.
+public struct BrowserLiveStartResult: Codable, Sendable, Hashable {
+    public var liveId: String
+    public var url: String?
+    public init(liveId: String, url: String? = nil) { self.liveId = liveId; self.url = url }
+}
+
+/// The params of `browser.liveStop`.
+public struct BrowserLiveStopParams: Codable, Sendable, Hashable {
+    public var liveId: String
+    public init(liveId: String) { self.liveId = liveId }
+}
+
 /// The result of `browser.sites`.
 public struct BrowserSitesResult: Codable, Sendable, Hashable {
     public struct Site: Codable, Sendable, Hashable {
@@ -3284,6 +3343,51 @@ public struct ListSessionsParams: Codable, Sendable, Hashable {
 public struct ListSessionsResult: Codable, Sendable, Hashable {
     public var sessions: [SessionSummary]
     public init(sessions: [SessionSummary]) { self.sessions = sessions }
+}
+
+/// What you do in a Live View (`browser.liveInput`): positions are fractions of the frame (0–1); `key` as browser_key takes it.
+public enum LiveInput: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case down, up, move
+        public var description: String { rawValue }
+    }
+    public enum Button: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case left, right
+        public var description: String { rawValue }
+    }
+    case mouse(type: Kind, x: Double, y: Double, button: Button? = nil, clickCount: Int? = nil)
+    case wheel(x: Double, y: Double, dx: Double, dy: Double)
+    case key(String)
+    case text(String)
+    case `open`(String)
+    case back
+    case reload
+    private enum CodingKeys: String, CodingKey { case kind, type, x, y, button, clickCount, dx, dy, key, text, url }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let tag = try c.decode(String.self, forKey: .kind)
+        switch tag {
+        case "mouse": self = .mouse(type: try c.decode(Kind.self, forKey: .type), x: try c.decode(Double.self, forKey: .x), y: try c.decode(Double.self, forKey: .y), button: try c.decodeIfPresent(Button.self, forKey: .button), clickCount: try c.decodeIfPresent(Int.self, forKey: .clickCount))
+        case "wheel": self = .wheel(x: try c.decode(Double.self, forKey: .x), y: try c.decode(Double.self, forKey: .y), dx: try c.decode(Double.self, forKey: .dx), dy: try c.decode(Double.self, forKey: .dy))
+        case "key": self = .key(try c.decode(String.self, forKey: .key))
+        case "text": self = .text(try c.decode(String.self, forKey: .text))
+        case "open": self = .`open`(try c.decode(String.self, forKey: .url))
+        case "back": self = .back
+        case "reload": self = .reload
+        default: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown kind \(tag)")
+        }
+    }
+    public func encode(to encoder: Encoder) throws {
+        switch self {
+        case .mouse(let type, let x, let y, let button, let clickCount): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("mouse", forKey: .kind); try c.encode(type, forKey: .type); try c.encode(x, forKey: .x); try c.encode(y, forKey: .y); try c.encodeIfPresent(button, forKey: .button); try c.encodeIfPresent(clickCount, forKey: .clickCount)
+        case .wheel(let x, let y, let dx, let dy): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("wheel", forKey: .kind); try c.encode(x, forKey: .x); try c.encode(y, forKey: .y); try c.encode(dx, forKey: .dx); try c.encode(dy, forKey: .dy)
+        case .key(let key): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("key", forKey: .kind); try c.encode(key, forKey: .key)
+        case .text(let text): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("text", forKey: .kind); try c.encode(text, forKey: .text)
+        case .`open`(let url): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("open", forKey: .kind); try c.encode(url, forKey: .url)
+        case .back: var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("back", forKey: .kind)
+        case .reload: var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("reload", forKey: .kind)
+        }
+    }
 }
 
 /// A model server answering on this Mac and not added yet (Ollama, LM Studio…).
@@ -6832,6 +6936,9 @@ public enum ProtocolTypes {
         "automations.run": AutomationIdParams.self,
         "automations.runs": AutomationsRunsParams.self,
         "automations.update": AutomationsUpdateParams.self,
+        "browser.liveInput": BrowserLiveInputParams.self,
+        "browser.liveStart": BrowserLiveStartParams.self,
+        "browser.liveStop": BrowserLiveStopParams.self,
         "browser.setSite": SetSiteParams.self,
         "browser.sites": Empty.self,
         "catalog.search": SearchParams.self,
@@ -7100,6 +7207,9 @@ public enum ProtocolTypes {
         "automations.run": AutomationRunResult.self,
         "automations.runs": AutomationsRunsResult.self,
         "automations.update": AutomationResult.self,
+        "browser.liveInput": BrowserLiveInputResult.self,
+        "browser.liveStart": BrowserLiveStartResult.self,
+        "browser.liveStop": Empty.self,
         "browser.setSite": Empty.self,
         "browser.sites": BrowserSitesResult.self,
         "catalog.search": SearchResults.self,
@@ -7326,6 +7436,8 @@ public enum ProtocolTypes {
     public static let notifications: [String: any (Codable & Sendable).Type] = [
         "apps.data": AppResult.self,
         "automations.changed": Empty.self,
+        "browser.liveEnded": BrowserLiveEndedNotification.self,
+        "browser.liveFrame": BrowserLiveFrameNotification.self,
         "budget.changed": BudgetChanged.self,
         "catalog.changed": CatalogChanged.self,
         "connectors.auth": ConnectorAuthNotification.self,

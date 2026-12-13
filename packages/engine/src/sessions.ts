@@ -2139,6 +2139,11 @@ export class Sessions {
 	 * A call the app makes for a chat on the server, sent there as it is (its edits, branches, model, approvals…);
 	 * undefined for anything this Mac answers itself (sessions/remote.ts `LOCAL_FOR_REMOTE`).
 	 */
+	/** Whether a chat or Build session lives on your server or in your cloud now (not an agent: see `agents.isCloud`). */
+	isRemote(ref: ContainerRef): boolean {
+		return Boolean(this.entries.get(ref.id)?.remote);
+	}
+
 	forwardsTo(method: string, params: unknown): Promise<unknown> | undefined {
 		if (LOCAL_FOR_REMOTE.has(method)) return undefined;
 		const p = params as { ref?: ContainerRef; cwd?: unknown; on?: string } | undefined;

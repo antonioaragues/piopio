@@ -444,6 +444,32 @@ export class AgentDO extends DurableObject<Env> {
 		if (!(await this.signedIn(connection))) throw new RpcError("AUTH", "The owner token changed. Sign in again.");
 
 		switch (method as MethodName) {
+			// Live View (30 §4.2): its Browser Run tab streamed to the Mac that asked, which can take it over (a sign-in).
+			case "browser.liveStart": {
+				if (!this.browser) throw new RpcError("INVALID", "Your cloud has no browser: click Update in Settings › Cloud.");
+				const send = (m: string, p: unknown) => {
+					if (connection.readyState === WebSocket.OPEN) connection.send(JSON.stringify({ jsonrpc: "2.0", method: m, params: p }));
+				};
+				const view = await this.browser.live({ ref: { kind: "agent", id: this.agentId } }, (frame) => send("browser.liveFrame", { liveId: view.id, ...frame }), {
+					checkUrl: cloudCheckUrl,
+					onEnd: () => send("browser.liveEnded", { liveId: view.id }),
+				});
+				this.liveViews.set(view.id, connection.id);
+				return { liveId: view.id } satisfies Result<"browser.liveStart">;
+			}
+			case "browser.liveInput": {
+				const p = params as Params<"browser.liveInput">;
+				const view = this.browser?.liveView(p.liveId);
+				if (!view) throw new RpcError("NOT_FOUND", "That Live View has ended.");
+				const problem = await view.input(p.event as never);
+				return (problem ? { problem } : {}) satisfies Result<"browser.liveInput">;
+			}
+			case "browser.liveStop": {
+				const p = params as Params<"browser.liveStop">;
+				await this.browser?.liveView(p.liveId)?.stop();
+				this.liveViews.delete(p.liveId);
+				return {};
+			}
 			case "engine.status": {
 				let subscriptions = 0;
 				for (const c of this.webSockets.getConnections<ConnState>()) subscriptions += c.state?.subs?.length ?? 0;
@@ -843,7 +869,15 @@ export class AgentDO extends DurableObject<Env> {
 		connection.setState({ ...state, subs: (state.subs ?? []).map((s) => (s.id === sub.id ? { ...s, seq: sub.seq } : s)) } satisfies ConnState);
 	}
 
+	/** Live Views under way, with the connection each streams to (stopped when it closes). */
+	private readonly liveViews = new Map<string, string>();
+
 	private async dropSubscriptions(connection: Connection): Promise<void> {
+		for (const [id, owner] of [...this.liveViews]) {
+			if (owner !== connection.id) continue;
+			this.liveViews.delete(id);
+			void this.browser?.liveView(id)?.stop();
+		}
 		const subs = ((connection.state ?? {}) as ConnState).subs ?? [];
 		for (const sub of subs) {
 			const opening = this.views.get(sub.session);
@@ -871,4 +905,4 @@ const AGENT_KEY = "piopio:agent";
 /** Set when the agent moved back to the Mac (everything else was deleted). */
 const RETIRED_KEY = "piopio:retired";
 
-const SUPPORTED = new Set<string>([...AGENT_MEMORY_METHODS, "engine.hello", "engine.status", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "agents.runs", "agents.conversations", "agents.deploy", "agents.export", "agents.definition", "agents.retire", "agents.runNow", "agents.pause", "agents.decide", "agents.undo", "agents.status", "inbox.list", "inbox.read"]);
+const SUPPORTED = new Set<string>([...AGENT_MEMORY_METHODS, "engine.hello", "engine.status", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "agents.runs", "agents.conversations", "agents.deploy", "agents.export", "agents.definition", "agents.retire", "agents.runNow", "agents.pause", "agents.decide", "agents.undo", "agents.status", "inbox.list", "inbox.read", "browser.liveStart", "browser.liveInput", "browser.liveStop"]);

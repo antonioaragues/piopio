@@ -828,6 +828,14 @@ export class CloudLink {
 	}
 
 	/** The socket to one cloud agent's object, opened on first use. */
+	/**
+	 * The socket a conversation away from this Mac answers on (Live View, 33 §19): an agent's own, else your server's
+	 * (a chat or Build session there).
+	 */
+	socketFor(ref: ContainerRef): AgentSocket {
+		return ref.kind === "agent" ? this.agent(ref.id) : this.agent(this.serverSocket());
+	}
+
 	agent(id: string): AgentSocket {
 		const config = this.config();
 		if (!config) throw new EngineError("ENGINE_UNAVAILABLE", "No cloud is connected. Connect one in Settings › Cloud.");

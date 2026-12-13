@@ -508,6 +508,10 @@ final class EngineController {
                 case .gitHubAuth(let auth):
                     if self.gitHubLogin?.loginId == auth.loginId { self.gitHubLogin?.apply(auth.event) }
                     if self.serverGitHubLogin?.loginId == auth.loginId { self.serverGitHubLogin?.apply(auth.event) }
+                case .liveFrame(let frame):
+                    LiveViews.shared.frame(frame)
+                case .liveEnded(let ended):
+                    LiveViews.shared.ended(ended)
                 }
             }
         }
@@ -1016,6 +1020,21 @@ final class EngineController {
     func updateCloud() async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         cloud = try await client.call("cloud.update", Empty(), as: CloudStatus.self)
+    }
+
+    /// Live View (docs/spec/33 §19): the browser of a conversation in your cloud or on your server, streamed here.
+    func liveStart(_ ref: ContainerRef) async throws -> BrowserLiveStartResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("browser.liveStart", BrowserLiveStartParams(ref: ref), as: BrowserLiveStartResult.self)
+    }
+
+    func liveInput(_ liveId: String, _ event: LiveInput) async throws -> BrowserLiveInputResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("browser.liveInput", BrowserLiveInputParams(liveId: liveId, event: event), as: BrowserLiveInputResult.self)
+    }
+
+    func liveStop(_ liveId: String) async {
+        _ = try? await client?.call("browser.liveStop", BrowserLiveStopParams(liveId: liveId), as: Empty.self)
     }
 
     /// Your own server's data to `target`, encrypted on this Mac with `password` (docs/spec/33 §18).

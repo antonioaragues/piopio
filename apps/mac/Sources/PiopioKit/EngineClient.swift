@@ -208,6 +208,14 @@ public actor EngineClient {
                 } else if method == "budget.changed" {
                     let n = try? decoder.decode(NotificationEnvelope<BudgetChanged>.self, from: line)
                     providersContinuation.yield(.budgetChanged(n?.params ?? BudgetChanged(notify: nil)))
+                } else if method == "browser.liveFrame" {
+                    if let n = try? decoder.decode(NotificationEnvelope<BrowserLiveFrameNotification>.self, from: line) {
+                        providersContinuation.yield(.liveFrame(n.params))
+                    }
+                } else if method == "browser.liveEnded" {
+                    if let n = try? decoder.decode(NotificationEnvelope<BrowserLiveEndedNotification>.self, from: line) {
+                        providersContinuation.yield(.liveEnded(n.params))
+                    }
                 } else if method == "onboarding.found" {
                     if let n = try? decoder.decode(NotificationEnvelope<OnboardingFoundNotification>.self, from: line) {
                         providersContinuation.yield(.onboardingFound(n.params))

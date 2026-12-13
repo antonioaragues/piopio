@@ -164,8 +164,16 @@ struct AgentPage: View {
                     // Watch (docs/spec/22 §5, W3): its live browser, where you can sign it in or take over.
                     if watching {
                         Divider()
-                        BrowserPanel(refID: summary.ref.id, onStop: { Task { await engine.thread(summary.ref).stop() } },
-                                     onClose: { BrowserCenter.shared.openPanels.remove(summary.ref.id) })
+                        Group {
+                            // In your cloud or on your server: Live View of the browser there (33 §19).
+                            if inCloud {
+                                LiveViewPanel(engine: engine, ref: summary.ref, place: engine.cloud?.kind == .server ? "your server" : "your cloud",
+                                              onClose: { BrowserCenter.shared.openPanels.remove(summary.ref.id) })
+                            } else {
+                                BrowserPanel(refID: summary.ref.id, onStop: { Task { await engine.thread(summary.ref).stop() } },
+                                             onClose: { BrowserCenter.shared.openPanels.remove(summary.ref.id) })
+                            }
+                        }
                             .frame(width: browserWidth)
                             .overlay(alignment: .leading) {
                                 ColumnResizeHandle(name: "Browser", width: browserWidth, range: 320...browserMax, preferred: $browserPreferred)
@@ -224,6 +232,10 @@ struct AgentPage: View {
     /// Opens or closes its browser, in the profile its Setup gives it (so what you sign in to there is its own). The
     /// browser sits beside the chat, so from Setup, Watch goes to the chat with it open.
     private func toggleWatch() {
+        if inCloud {
+            if watching && tab == .chat { BrowserCenter.shared.openPanels.remove(summary.ref.id) } else { BrowserCenter.shared.openPanels.insert(summary.ref.id); tab = .chat }
+            return
+        }
         let session = BrowserCenter.shared.session(summary.ref.id)
         session.isAgent = true
         let profile = def?.tools.browser?.profile == "yours" ? nil : "agent:\(summary.ref.id)"
@@ -361,7 +373,7 @@ struct AgentPage: View {
                     .buttonStyle(.plain)
                     .help("Open Automations, showing \(summary.title)'s")
                 }
-                if def?.tools.browser != nil, !inCloud {
+                if def?.tools.browser != nil {
                     Button { toggleWatch() } label: {
                         Label("Watch", systemImage: "globe").font(.system(size: 12.5, weight: .medium))
                             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -369,7 +381,7 @@ struct AgentPage: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(watching ? "Hide its browser" : "Its browser: watch it work, sign it in, or take over")
+                    .help(watching ? "Hide its browser" : inCloud ? "Its browser, live from \(engine.cloud?.kind == .server ? "your server" : "your cloud"): watch it work, sign it in, or take over" : "Its browser: watch it work, sign it in, or take over")
                 }
                 placeButton
                 moreMenu

@@ -498,3 +498,40 @@ change on the server, Restore (the change gone, the old data set aside), still p
 **Not yet:** Docker's image wasn't rebuilt for this run (its entry runs `server.js serve` as before), and the server
 keeps every `.before-restore-` folder until the owner deletes it.
 
+## 19. Live View (2026-12-13)
+
+**What you do:** on the page of an agent in your cloud or on your server, **Watch** (as for one on the Mac) opens its
+browser beside the chat, live. You see what it does as it does it, and you can take over there: open an address, click,
+scroll, type, paste (⌘V types this Mac's clipboard, a password from your password manager say). That's how you sign an
+agent in: what you type goes to the site, not to the agent, which then carries on signed in. With no tab yet, Watch
+opens a blank one in its profile, so you can sign it in before it needs it.
+
+**How:** one path for both clouds, in `@piopio/runtime`'s `CdpBrowser.live`: Chromium's own screencast (JPEG frames as
+the page changes) and its input commands, on the conversation's current tab. Positions travel as fractions of the frame,
+so the panel's size doesn't matter; ⌘ goes as Control (the browser there runs on Linux). What you open is checked as the
+agent's addresses are (the Worker's no-private rule, the server's).
+- **A server** streams its own Chromium (`engine.liveBrowser`); **the Worker**'s agent object streams its Browser Run
+  session; each sends `browser.liveFrame` notifications on the socket that asked, and stops when it closes.
+- **The Mac** relays (`live-view.ts`): `browser.liveStart` goes to the conversation's socket (an agent's own, or the
+  server's for a chat or Build session there), its frames reach the app under this Mac's own id, and a dropped socket
+  ends it (the panel offers Watch Again).
+- Not Browser Run's own Live View (a Cloudflare-hosted page with a signed link): it serves only the Worker, while this
+  serves both, through what both already share. If Browser Run turns out to refuse screencasts, its own Live View is
+  the fallback for the Worker (`Cloudflare.getLiveView`, 30 §4.2).
+- Agents away from the Mac get one browser prompt (`awayBrowserSection`), for the cloud or the server: they start with
+  none of the owner's sign-ins, the owner signs them in with Watch, and how long a sign-in lasts there. A server's
+  agents had been given the Mac's (which said their browser was on the Mac).
+
+**Shows it works:** `packages/engine/test/live-view.test.ts`, with both engines real, the server behind its TLS front
+door and its Chromium (Chrome here): Watch on a Mac agent is refused (the app's own browser is for that); on one moved to
+the server, frames arrive at the Mac (real JPEGs), the owner opens a site, clicks its name field, types the name, Tab,
+a password and Return, and the site sees that sign-in; a `file:` address is refused; the agent then reads the page
+signed in, in the same tab; Stop ends the frames and its input. `packages/cloud/test/browser.test.ts` does the same
+through the Worker (Miniflare driving a real Chrome in place of Browser Run): a private address refused, a site opened,
+its button pressed with the keyboard, the agent reads what that did.
+
+**Not yet:** sign-ins that outlive the browser session (a server's agent profiles are browser contexts, kept until the
+server restarts; Browser Run's session closes after ten minutes unused): saving a profile's cookies is next. Live View
+for chats and Build sessions on the server works in the engine but has no button in the app yet. The phone (K3).
+Browser Run's screencast on the account isn't verified.
+

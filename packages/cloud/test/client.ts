@@ -5,6 +5,8 @@ export class WsClient {
 	private id = 1;
 	private waiters = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 	readonly events: SessionEventsNotification[] = [];
+	/** Other notifications (a Live View's frames), in order. */
+	readonly notifications: { method: string; params: any }[] = [];
 	private eventListeners: ((n: SessionEventsNotification) => void)[] = [];
 	readonly closed: Promise<{ code: number; reason: string }>;
 
@@ -57,6 +59,8 @@ export class WsClient {
 		if (m.method === "session.events") {
 			this.events.push(m.params);
 			for (const l of this.eventListeners) l(m.params);
+		} else if (m.method && !("id" in m)) {
+			this.notifications.push({ method: m.method, params: m.params });
 		} else if ("id" in m) {
 			const w = this.waiters.get(m.id);
 			this.waiters.delete(m.id);

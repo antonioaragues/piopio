@@ -54,6 +54,15 @@ export class ServerBrowser {
 		return this.browser.tool(p);
 	}
 
+	/** Live View (33 §19): a conversation's tab streamed to the owner's Mac. */
+	live(...args: Parameters<CdpBrowser["live"]>): ReturnType<CdpBrowser["live"]> {
+		return this.browser.live(...args);
+	}
+
+	liveView(id: string): ReturnType<CdpBrowser["liveView"]> {
+		return this.browser.liveView(id);
+	}
+
 	private async launch(): Promise<CdpLike> {
 		const profile = join(this.home, "browser", "profile");
 		mkdirSync(profile, { recursive: true, mode: 0o700 });

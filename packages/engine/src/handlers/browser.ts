@@ -17,5 +17,19 @@ export function browserHandlers(engine: Engine): Handlers<"browser"> {
 			engine.browserSites.set(p.site, p.level);
 			return {};
 		},
+		// Live View (docs/spec/33 §19): a server's own browser, or relayed from a Mac to where the conversation is.
+		"browser.liveStart": async (params, call) => {
+			const p = params as Params<"browser.liveStart">;
+			return (await engine.liveViews.start(p.ref, call.conn)) satisfies Result<"browser.liveStart">;
+		},
+		"browser.liveInput": async (params, _call) => {
+			const p = params as Params<"browser.liveInput">;
+			return (await engine.liveViews.input(p.liveId, p.event)) satisfies Result<"browser.liveInput">;
+		},
+		"browser.liveStop": async (params, _call) => {
+			const p = params as Params<"browser.liveStop">;
+			await engine.liveViews.stop(p.liveId);
+			return {};
+		},
 	};
 }

@@ -23,7 +23,8 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { McpConfig, type RawServer } from "./mcp.js";
 import { McpStatus } from "./mcp-probe.js";
 import { Projects } from "./projects.js";
-import { Sessions } from "./sessions.js";
+import { agentBrowserProfile, Sessions } from "./sessions.js";
+import { checkUrl } from "./tools/browser-tools.js";
 import { AboutMe } from "./about-me.js";
 import { Settings } from "./settings.js";
 import { notInChat } from "./tools/mcp-chat.js";
@@ -34,7 +35,7 @@ import { AgentFiles } from "./agent-files.js";
 import { DEFAULT_HOOKS_PORT, Hooks } from "./hooks.js";
 import { Outside } from "./outside/index.js";
 import { isCodingAgent } from "./coding-agents.js";
-import type { SpendRange } from "@piopio/protocol";
+import type { ContainerRef, SpendRange } from "@piopio/protocol";
 
 import { AppServices } from "./app-services.js";
 import { BrowserSites } from "./tools/browser-tools.js";
@@ -109,6 +110,7 @@ export type EngineOptions = {
 
 import { InputReceipts } from "./requests.js";
 import { MacBridge, ServerBridge, type BridgeSocket } from "./bridge.js";
+import { LiveViews, type LiveBrowser } from "./live-view.js";
 import type { AppToolResult } from "@piopio/runtime";
 import { CloudLink } from "./cloud.js";
 import { HostedAgents } from "./sessions/hosted.js";
@@ -304,6 +306,13 @@ export class Engine {
 			log: this.log,
 		});
 		this.cloud.bridgeState = () => this.bridge.status;
+		// Live View (33 §19): a server streams its own browser; a Mac relays to where the conversation is.
+		this.liveViews = new LiveViews({
+			browser: () => this.liveBrowser,
+			profileOf: (ref) => (ref.kind === "agent" ? agentBrowserProfile(ref.id, this.sessions.agents.agentDefinition(ref.id).definition.tools.browser) : undefined),
+			checkUrl: (url) => checkUrl(url, options.allowPrivateFetch ?? false),
+			...(options.host ? {} : { remote: (ref: ContainerRef) => ((ref.kind === "agent" ? this.sessions.agents.isCloud(ref.id) : this.sessions.isRemote(ref)) && this.cloud.connected ? this.cloud.socketFor(ref) : undefined) }),
+		});
 		// A server's end (33 §3): its agents' Apple-app calls go to the owner's Mac through the socket the Mac keeps here.
 		if (options.host) {
 			this.serverBridge = new ServerBridge();
@@ -865,6 +874,9 @@ export class Engine {
 	 * consent there.
 	 */
 	readonly bridge: MacBridge;
+	readonly liveViews: LiveViews;
+	/** A server's own browser, for Live View (host/serve.ts sets it when there's Chromium). */
+	liveBrowser?: LiveBrowser;
 	/** A server's end of the Mac Bridge (33 §3); none on a Mac. */
 	readonly serverBridge?: ServerBridge;
 

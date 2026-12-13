@@ -177,6 +177,25 @@ const siteOf = (url: string): string | undefined => {
 	}
 };
 
+/** One frame of a Live View: a JPEG (base64) and the page's size in CSS pixels, with the address it shows. */
+export type LiveFrame = { data: string; width: number; height: number; url?: string };
+
+/**
+ * What the owner does in a Live View. Positions are fractions of the frame (0–1), so the viewer's size doesn't matter;
+ * `key` is a combination as `browser_key` takes it (`Enter`, `cmd+a`); `text` is typed or pasted as is.
+ */
+export type LiveInput =
+	| { kind: "mouse"; type: "down" | "up" | "move"; x: number; y: number; button?: "left" | "right"; clickCount?: number }
+	| { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+	| { kind: "key"; key: string }
+	| { kind: "text"; text: string }
+	| { kind: "open"; url: string }
+	| { kind: "back" }
+	| { kind: "reload" };
+
+/** A Live View under way: what the owner does goes to `input`; `stop` ends the stream (the tab stays). */
+export type LiveSession = { id: string; input(event: LiveInput): Promise<string | undefined>; stop(): Promise<void> };
+
 export class CdpBrowser {
 	private cdp?: Promise<CdpLike>;
 	/** Tabs by conversation (and profile), the current one last used. */
@@ -217,6 +236,7 @@ export class CdpBrowser {
 
 	/** The browser went away (its process ended, its session closed): the next call starts again, with no tabs. */
 	lost(): void {
+		for (const view of [...(this.views?.values() ?? [])]) void view.stop();
 		this.cdp = undefined;
 		this.tabs.clear();
 		this.contexts.clear();
@@ -449,7 +469,96 @@ export class CdpBrowser {
 		return { ok: false, output: `${this.whose} browser has no ${p.name}.` };
 	}
 
+	/** Live Views under way, by id. */
+	private readonly views = new Map<string, LiveSession>();
+	private nextView = 1;
+
+	/**
+	 * Live View (docs/spec/30 §4.2, 33 §19): the conversation's current tab streamed as it changes (Chromium's screencast),
+	 * and the owner's mouse, keys and text sent to it, to watch it work or take over (a sign-in). With no tab yet, a blank
+	 * one in its profile, so an agent's own profile can be signed in to before it needs it. `checkUrl` checks an address
+	 * the owner opens, as the tools do. One stream per tab: a new one replaces the one before.
+	 */
+	async live(p: Pick<Params, "ref" | "profile">, onFrame: (frame: LiveFrame) => void, o: { checkUrl?: (url: string) => Promise<string | undefined>; onEnd?: () => void } = {}): Promise<LiveSession> {
+		const cdp = await this.connection();
+		const tab = await this.tab({ ...p, name: "browser_live", args: {}, groups: ["browser"], shortcuts: [] } as Params);
+		for (const view of this.views.values()) if ((view as LiveSession & { tab?: string }).tab === tab.id) await view.stop();
+		let size = { width: 1280, height: 800 };
+		let url: string | undefined;
+		let ended = false;
+		const listener = (method: string, params: Record<string, unknown>, sessionId?: string) => {
+			if (sessionId !== tab.sessionId) return;
+			if (method === "Page.screencastFrame") {
+				const meta = params.metadata as { deviceWidth?: number; deviceHeight?: number };
+				if (meta?.deviceWidth && meta.deviceHeight) size = { width: meta.deviceWidth, height: meta.deviceHeight };
+				void cdp.send("Page.screencastFrameAck", { sessionId: params.sessionId }, tab.sessionId).catch(() => undefined);
+				onFrame({ data: String(params.data), ...size, ...(url ? { url } : {}) });
+			} else if (method === "Page.frameNavigated" && !(params.frame as { parentId?: string })?.parentId) url = (params.frame as { url?: string })?.url;
+			else if (method === "Inspector.detached" || method === "Target.detachedFromTarget") end();
+		};
+		const end = () => {
+			if (ended) return;
+			ended = true;
+			cdp.events.delete(listener);
+			this.views.delete(id);
+			o.onEnd?.();
+		};
+		cdp.events.add(listener);
+		url = (await this.where(tab).catch(() => undefined))?.url;
+		await cdp.send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 1440, maxHeight: 1000, everyNthFrame: 1 }, tab.sessionId);
+		const id = `v${this.nextView++}`;
+		const at = (x: number, y: number) => ({ x: Math.max(0, Math.min(1, x)) * size.width, y: Math.max(0, Math.min(1, y)) * size.height });
+		const view: LiveSession & { tab: string } = {
+			id,
+			tab: tab.id,
+			input: async (e) => {
+				if (ended) return "This Live View has ended.";
+				switch (e.kind) {
+					case "mouse": {
+						const type = e.type === "down" ? "mousePressed" : e.type === "up" ? "mouseReleased" : "mouseMoved";
+						await cdp.send("Input.dispatchMouseEvent", { type, ...at(e.x, e.y), ...(e.type === "move" ? {} : { button: e.button ?? "left", clickCount: e.clickCount ?? 1 }) }, tab.sessionId);
+						return undefined;
+					}
+					case "wheel":
+						await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at(e.x, e.y), deltaX: e.dx, deltaY: e.dy }, tab.sessionId);
+						return undefined;
+					case "key":
+						await this.press(tab, e.key);
+						return undefined;
+					case "text":
+						await cdp.send("Input.insertText", { text: e.text }, tab.sessionId);
+						return undefined;
+					case "open": {
+						const problem = await o.checkUrl?.(e.url);
+						if (problem) return problem;
+						await cdp.send("Page.navigate", { url: e.url }, tab.sessionId);
+						return undefined;
+					}
+					case "back":
+						await cdp.send("Runtime.evaluate", { expression: "history.back()" }, tab.sessionId);
+						return undefined;
+					case "reload":
+						await cdp.send("Page.reload", {}, tab.sessionId);
+						return undefined;
+				}
+			},
+			stop: async () => {
+				if (ended) return;
+				end();
+				await cdp.send("Page.stopScreencast", {}, tab.sessionId).catch(() => undefined);
+			},
+		};
+		this.views.set(id, view);
+		return view;
+	}
+
+	/** A Live View under way, by its id. */
+	liveView(id: string): LiveSession | undefined {
+		return this.views.get(id);
+	}
+
 	close(): void {
+		for (const view of [...this.views.values()]) void view.stop();
 		void this.cdp?.then((c) => c.close()).catch(() => undefined);
 		this.lost();
 	}
