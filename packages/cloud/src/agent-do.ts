@@ -15,13 +15,14 @@ import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { AppUnavailable, approvalRules, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { AppUnavailable, approvalRules, browserCaller, durableBrowserExtension, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
 import type { Env } from "./env.js";
 import { createCloudModels, defaultModel } from "./models.js";
 import { MAC_AWAY, REGISTRY_NAME, type BridgeAnswer } from "./registry-do.js";
+import { CLOUD_BROWSER_SECTION, cloudBrowser, cloudCheckUrl } from "./browser.js";
 
 export const CLOUD_VERSION = "0.0.0";
 
@@ -80,6 +81,10 @@ export class AgentDO extends DurableObject<Env> {
 			const web = webExtension({ key: () => this.env.OPENROUTER_API_KEY, onCost: (_model, cost) => void this.addSpend(cost ?? 0) });
 			registry.install(web);
 			registry.install(CLOUD_PLACE);
+			// The browser (K6): Browser Run, driven as a server's Chromium is; acting on a site its setup doesn't allow asks
+			// the owner like its other approvals, and the call parks until they answer.
+			const browserExt = this.browser ? this.browserExtension() : undefined;
+			if (browserExt) registry.install(browserExt);
 			const pi = await Harness.open(storage, { models: await createCloudModels(this.env), registry, onWake }, context);
 			const model = defaultModel(this.env);
 			this.agentDef = (await this.ctx.storage.get<StoredAgent>(AGENT_KEY)) ?? defaultAgent(this.agentId, `${model.provider}:${model.id}`);
@@ -112,7 +117,8 @@ export class AgentDO extends DurableObject<Env> {
 			}, () => {
 				// Connected apps (K4): installed as they are now, after the owner connected or removed one.
 				if (this.apps) registry.install(this.apps.extension);
-				return [...hostExtensions, ...(this.apps ? [this.apps.extension] : [])];
+				const wantsBrowser = Boolean(browserExt && this.agentDef?.definition.tools.browser);
+				return [...hostExtensions, ...(wantsBrowser ? [browserExt!] : []), ...(this.apps ? [this.apps.extension] : [])];
 			});
 			registry.install(host.core.extension);
 			hostExtensions.push(web, CLOUD_PLACE);
@@ -124,6 +130,34 @@ export class AgentDO extends DurableObject<Env> {
 	});
 
 	private piRegistry?: ReturnType<typeof createRegistry>;
+	/** Its browser (K6): Browser Run, or none on a Worker deployed without the binding. */
+	private readonly browser = cloudBrowser(this.env);
+
+	/** The agent's browser tools over Browser Run, one call at a time on its tabs, with the sites its setup allows. */
+	private browserExtension(): Extension {
+		const call = browserCaller({ tool: (p) => this.browser!.tool(p) }, { kind: "agent", id: this.agentId }, {
+			checkUrl: cloudCheckUrl,
+			unavailable: "Your cloud's browser isn't available now. Try again later.",
+			agent: {
+				profile: () => undefined,
+				sites: () => {
+					const b = this.agentDef?.definition.tools.browser;
+					return b?.use === "allowed" ? (b.sites ?? []) : [];
+				},
+			},
+		});
+		return durableBrowserExtension(
+			call,
+			(api, context) => async (request) => {
+				const core = this.host?.core;
+				if (!core) return { approved: false, reason: "the agent isn't ready" };
+				const site = request.site;
+				const page = typeof request.args.url === "string" ? request.args.url : undefined;
+				return core.safety.ask({ callId: `${api.callId}:site:${site}`, tool: "browser_site", args: { site, ...(page ? { page } : {}) }, key: `browser_site:${site}` }, api as never, context as never) as never;
+			},
+			CLOUD_BROWSER_SECTION,
+		) as unknown as Extension;
+	}
 	/** The cloud's connected apps (K4) as this agent last read them: their tools, and the approvals their changes need. */
 	private apps?: { version: number; extension: Extension; rules: string[] };
 
@@ -403,7 +437,7 @@ export class AgentDO extends DurableObject<Env> {
 				kind: "cloud",
 				version: CLOUD_VERSION,
 				protocolVersion: PROTOCOL_VERSION,
-				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps", "mac-apps"] },
+				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps", "mac-apps", ...(this.browser ? (["browser"] as const) : [])] },
 			} satisfies Result<"engine.hello">;
 		}
 		if (!state.owner) throw new RpcError("AUTH", "Call engine.hello first.");
@@ -837,7 +871,7 @@ const CLOUD_PLACE = defineExtension({
 		section(
 			"cloud-place",
 			() =>
-				"You run in the owner's own cloud (their Cloudflare account), so you keep working while their Mac is off. Here you can search the web, read pages, and use the apps connected for the cloud. The Mac's apps (Calendar, Reminders, Notes, Mail and Shortcuts) work through the owner's Mac while it's on; when it's away their tools say so: then tell the owner you'll do it when their Mac is back, or set a reminder to try again. The Mac's files and its browser aren't reachable from here.",
+				"You run in the owner's own cloud (their Cloudflare account), so you keep working while their Mac is off. Here you can search the web, read pages, and use the apps connected for the cloud. The Mac's apps (Calendar, Reminders, Notes, Mail and Shortcuts) work through the owner's Mac while it's on; when it's away their tools say so: then tell the owner you'll do it when their Mac is back, or set a reminder to try again. The Mac's files aren't reachable from here; your browser, when your setup has it on, is in the cloud and has none of the owner's sign-ins.",
 		),
 	],
 });

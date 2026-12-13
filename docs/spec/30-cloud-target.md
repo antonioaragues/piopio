@@ -519,3 +519,35 @@ Mac app, and the bridge comes back.
 Mac is back (§5's "runs on reconnect"), asking a Mac agent from the cloud, and the phone's requests for Mac
 conversations (they need the phone app, K3). A server's agents don't use the bridge.
 
+## 17. K6 as built (2026-12-13): the cloud browser
+
+**The spike's answer:** a Worker reaches Browser Run through its binding's own endpoint: `fetch` on
+`/v1/devtools/browser` with an Upgrade header returns a WebSocket that speaks the plain DevTools protocol (the session
+id in `cf-browser-session-id`, deleted with a `DELETE` when done; `keep_alive` up to ten minutes). That's what the
+Agents SDK's `connectBrowser` does underneath; Piopio doesn't import `agents/browser` itself, because that entry brings
+`@cloudflare/codemode`.
+
+**One browser for a server and the cloud:** the browser PS3 built for a Piopio Server moved to `@piopio/runtime`
+(`tools/cdp-browser.ts`: `CdpBrowser`, and `cdpOverSocket`, a DevTools client over any standard WebSocket). A server
+gives it the Chromium it starts (Node's own WebSocket); the Worker gives it a Browser Run session
+(`packages/cloud/src/browser.ts`). The browser tools' definitions, their per-site rule and the agents' extension moved
+there too (`tools/browser.ts`), so the Mac, a server and the Worker run one set; the Mac keeps its sites file, its
+address check with DNS, and the Build and chat extension.
+
+**What a cloud agent gets:** when its Setup has the browser on, the same `browser_*` tools as on the Mac, on Browser
+Run: the page map, reading, acting by ref, screenshots, its own tabs. Acting on a site its Setup doesn't allow asks the
+owner like its other approvals (the card reaches the Mac), and the call parks until they answer. Addresses are checked
+before opening (http(s), nothing local or private). Its prompt says the browser is in the cloud and has none of the
+owner's sign-ins. `engine.hello` lists `browser` when the Worker has the binding; the deploy uploads it
+(`"browser": { "binding": "BROWSER" }`).
+
+**Shows it works:** `packages/cloud/test/browser.test.ts`: the Worker in Miniflare drives a real local Chrome (in
+place of Browser Run, `PIOPIO_TEST_CDP_URL`) through the same code: a cloud agent opens a page at a public-looking name,
+clicks a button by its ref, reads the result, and a local address is refused before opening.
+
+**Not in K6 yet:** Live View (watching or taking over the cloud browser from the Mac or the phone), so signing in to a
+site there isn't possible; a profile that keeps sign-ins across sessions; a browser for cloud chats.
+
+**Not verified:** Browser Run on the account (whether the "Edit Cloudflare Workers" token may create the browser
+binding, so Update could be refused for it), its limits on the plan, and real sites.
+

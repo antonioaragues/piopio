@@ -74,5 +74,5 @@ test.skipIf(!chromium)("the server's browser opens, maps, reads, types, asks per
 	// Another conversation has its own tabs.
 	expect((await browser.tool({ name: "browser_tabs", args: { op: "list" }, ref: { kind: "thread", id: "thr_other" }, groups: ["browser"], shortcuts: [] })).output).toBe("No tabs yet.");
 	// Anything but the browser isn't served here.
-	await expect(browser.tool({ name: "calendar_events", args: {}, groups: ["apple"], shortcuts: [] })).rejects.toThrow(/no Mac app/);
+	await expect(browser.tool({ name: "calendar_events", args: {}, groups: ["apple"], shortcuts: [] })).rejects.toThrow(/Only the browser is served here/);
 }, 90_000);

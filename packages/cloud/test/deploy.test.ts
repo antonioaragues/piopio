@@ -66,6 +66,7 @@ test("first deploy: upload with DO migration, secrets, workers.dev, health check
 			{ type: "durable_object_namespace", name: "REGISTRY", class_name: "RegistryDO" },
 			{ type: "durable_object_namespace", name: "CHAT", class_name: "ChatDO" },
 			{ type: "ratelimit", name: "REQUEST_LIMIT", namespace_id: "1001", simple: { limit: 300, period: 60 } },
+			{ type: "browser", name: "BROWSER" },
 		],
 		keep_bindings: ["secret_text"],
 		migrations: { new_tag: "v3", steps: [{ new_sqlite_classes: ["AgentDO"] }, { new_sqlite_classes: ["RegistryDO"] }, { new_sqlite_classes: ["ChatDO"] }] },

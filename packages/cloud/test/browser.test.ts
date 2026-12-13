@@ -1,0 +1,99 @@
+/**
+ * K6, the cloud browser (docs/spec/30 §4.2): a cloud agent opens a page, clicks and reads it, through the runtime's
+ * browser driven over the Agents SDK's DevTools connection, as it drives Browser Run in the account. Here the Worker
+ * (Miniflare) drives a real local Chrome instead (`PIOPIO_TEST_CDP_URL`), whose host rule sends a made-up public name
+ * to a local page, so the Worker's private-address check passes as it would for a real site. Skipped without Chrome.
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { newDefinition } from "@piopio/runtime";
+import { findChromium } from "../../engine/src/host/browser.js";
+import { WsClient } from "./client.js";
+
+const TOKEN = "k6-test-owner-token";
+const config = JSON.parse(readFileSync(new URL("../wrangler.json", import.meta.url), "utf8")) as { name: string; compatibility_date: string; compatibility_flags: string[] };
+const chromium = findChromium();
+let mf: Miniflare | undefined;
+let chrome: ChildProcess | undefined;
+let page: Server;
+let base: URL;
+
+beforeAll(async () => {
+	if (!chromium) return;
+	page = createServer((_req, res) => (res.writeHead(200, { "content-type": "text/html" }), res.end(`<!doctype html><title>Shop</title><main><h1>Widgets</h1><button onclick="document.getElementById('out').textContent='Clicked in the cloud'">Go</button><p id="out"></p></main>`)));
+	await new Promise<void>((r) => page.listen(0, "127.0.0.1", () => r()));
+	const pagePort = (page.address() as { port: number }).port;
+	const profile = mkdtempSync(join(tmpdir(), "piopio-k6-chrome-"));
+	chrome = spawn(chromium, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--host-resolver-rules=MAP shop.example.test 127.0.0.1:${pagePort}`, "about:blank"], { stdio: "ignore" });
+	const portFile = join(profile, "DevToolsActivePort");
+	for (let i = 0; i < 100 && !existsSync(portFile); i++) await new Promise((r) => setTimeout(r, 100));
+	const cdpPort = readFileSync(portFile, "utf8").split("\n")[0]!.trim();
+	mf = new Miniflare(
+		convertV4MiniflareOptions({
+			name: config.name,
+			modules: true,
+			scriptPath: fileURLToPath(new URL("../dist/index.js", import.meta.url)),
+			compatibilityDate: config.compatibility_date,
+			compatibilityFlags: config.compatibility_flags,
+			durableObjects: { AGENT: { className: "AgentDO", useSQLite: true }, REGISTRY: { className: "RegistryDO", useSQLite: true }, CHAT: { className: "ChatDO", useSQLite: true } },
+			bindings: { OWNER_TOKEN: TOKEN, PIOPIO_FAUX_MODEL: "1", PIOPIO_FAUX_TPS: "400", PIOPIO_TEST_CDP_URL: `http://127.0.0.1:${cdpPort}` },
+		}),
+	);
+	base = await mf.ready;
+}, 60_000);
+
+afterAll(async () => {
+	await mf?.dispose();
+	chrome?.kill("SIGTERM");
+	page?.close();
+});
+
+test.skipIf(!chromium)("a cloud agent opens a page, clicks and reads it in its cloud browser", async () => {
+	const c = await WsClient.connect(`${base.href.replace(/^http/, "ws")}v1/ws?agent=agt_browser1`, TOKEN);
+	expect((await c.call<{ capabilities: { tools?: string[] } }>("engine.hello", { token: TOKEN, client: "test", protocolVersion: "1.0" })).capabilities.tools).toContain("browser");
+	const ref = { kind: "agent" as const, id: "agt_browser1" };
+	const made = newDefinition({ id: "agt_browser1", slug: "agtbrowser1", name: "Shopper", owner: "Ana", model: "faux:echo", template: "personal-assistant" });
+	made.definition.tools.browser = { use: "allowed", sites: ["shop.example.test"] };
+	await c.call("agents.deploy", { ref, definition: made.definition, instructions: made.instructions });
+	const sub = await c.call<{ subscriptionId: string }>("sessions.subscribe", { ref });
+	const outputs: Record<string, string[]> = {};
+	const output = async (tool: string, n: number) => {
+		const end = Date.now() + 30_000;
+		for (;;) {
+			for (const e of c.events.splice(0).flatMap((x) => (x.subscriptionId === sub.subscriptionId ? x.events : []))) {
+				const items = e.type === "resnapshot" ? e.snapshot.items : e.type === "item.added" || e.type === "item.updated" ? [e.item] : [];
+				for (const i of items.flatMap((x) => (x.kind === "steps" ? (x as unknown as { tools: typeof items }).tools : [x]))) {
+					const t = i as { kind: string; tool?: string; status?: string; output?: string; id: string };
+					if (t.kind !== "tool" || !t.tool || (t.status !== "done" && t.status !== "error")) continue;
+					const list = (outputs[`${t.tool}:ids`] ??= []);
+					if (list.includes(t.id)) continue;
+					list.push(t.id);
+					(outputs[t.tool] ??= []).push(String(t.output ?? ""));
+				}
+			}
+			if ((outputs[tool]?.length ?? 0) >= n) return outputs[tool]![n - 1]!;
+			if (Date.now() > end) throw new Error(`no ${tool} #${n}: ${JSON.stringify(outputs).slice(0, 800)}`);
+			await new Promise((r) => setTimeout(r, 100));
+		}
+	};
+
+	await c.call("sessions.submit", { ref, input: { text: '/call browser_open {"url":"http://shop.example.test/"}' } });
+	const opened = await output("browser_open", 1);
+	expect(opened).toMatch(/Shop — http:\/\/shop\.example\.test\//);
+	const go = /\[(e\d+)\] button "Go"/.exec(opened)?.[1];
+	expect(go).toBeDefined();
+	await c.call("sessions.submit", { ref, input: { text: `/call browser_click {"ref":"${go}"}` }, whenBusy: "followUp" });
+	expect(await output("browser_click", 1)).toMatch(/^Clicked\./);
+	await c.call("sessions.submit", { ref, input: { text: "/call browser_read {}" }, whenBusy: "followUp" });
+	expect(await output("browser_read", 1)).toContain("Clicked in the cloud");
+	// A local address is refused before the browser opens it.
+	await c.call("sessions.submit", { ref, input: { text: '/call browser_open {"url":"http://127.0.0.1:9/"}' }, whenBusy: "followUp" });
+	expect(await output("browser_open", 2)).toContain("Refusing to open 127.0.0.1");
+	c.close();
+}, 120_000);

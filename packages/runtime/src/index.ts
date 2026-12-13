@@ -33,3 +33,5 @@ export * from "./timeline/chat-view.js";
 export * from "./tools/html.js";
 export * from "./tools/web.js";
 export * from "./agents/remote-mcp.js";
+export * from "./tools/cdp-browser.js";
+export * from "./tools/browser.js";

@@ -13,9 +13,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { WebSocket } from "ws";
 import type { ReverseParams, ReverseResult } from "@piopio/protocol";
-import { AppUnavailable } from "@piopio/runtime";
+import { CdpBrowser, cdpOverSocket, type CdpLike } from "@piopio/runtime";
 
 type Params = ReverseParams<"app.tool">;
 type Result = ReverseResult<"app.tool">;
@@ -26,440 +25,57 @@ export function findChromium(): string | undefined {
 	return candidates.find((c): c is string => Boolean(c) && existsSync(c!));
 }
 
-/** The DevTools protocol over one socket, with flattened sessions (one per tab). */
-class Cdp {
-	private nextId = 1;
-	private readonly waiters = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-	readonly events = new Set<(method: string, params: Record<string, unknown>, sessionId?: string) => void>();
-
-	private constructor(private readonly ws: WebSocket) {
-		ws.on("message", (data) => {
-			const m = JSON.parse(data.toString("utf8")) as { id?: number; result?: unknown; error?: { message: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
-			if (m.id !== undefined) {
-				const w = this.waiters.get(m.id);
-				this.waiters.delete(m.id);
-				if (m.error) w?.reject(new Error(m.error.message));
-				else w?.resolve(m.result);
-			} else if (m.method) for (const l of this.events) l(m.method, m.params ?? {}, m.sessionId);
-		});
-		ws.on("close", () => {
-			for (const w of this.waiters.values()) w.reject(new Error("The browser closed."));
-			this.waiters.clear();
-		});
-	}
-
-	static open(url: string): Promise<Cdp> {
-		return new Promise((resolve, reject) => {
-			const ws = new WebSocket(url, { maxPayload: 256 * 1024 * 1024 });
-			ws.on("open", () => resolve(new Cdp(ws)));
-			ws.on("error", reject);
-		});
-	}
-
-	send<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs = 30_000): Promise<T> {
-		const id = this.nextId++;
-		return new Promise<T>((resolve, reject) => {
-			const timer = setTimeout(() => (this.waiters.delete(id), reject(new Error(`${method} took too long.`))), timeoutMs);
-			this.waiters.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v as T)), reject: (e) => (clearTimeout(timer), reject(e)) });
-			this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-		});
-	}
-
-	close(): void {
-		this.ws.close();
-	}
+/** Chromium's DevTools endpoint, with Node's own WebSocket, as the runtime's client. */
+function openCdp(url: string, onClose: () => void): Promise<CdpLike> {
+	return new Promise((resolve, reject) => {
+		const ws = new WebSocket(url);
+		ws.addEventListener("open", () => resolve(cdpOverSocket(ws as never, onClose)), { once: true });
+		ws.addEventListener("error", () => reject(new Error("Couldn't reach Chromium's DevTools.")), { once: true });
+	});
 }
 
-type Tab = { id: string; targetId: string; sessionId: string; console: string[]; requests: { method: string; url: string; status?: number; failed?: boolean; at: number }[] };
-
-/** What runs in the page: the map, finding, reading, and acting on refs. One string, evaluated once per document. */
-const PAGE = String.raw`(() => {
-	if (window.__piopio) return;
-	const SECRET = /password|one-time-code|cc-|card|cvc|cvv/i;
-	const secret = (el) => el.type === "password" || SECRET.test(el.autocomplete || "") || SECRET.test(el.name || "") || SECRET.test(el.id || "");
-	const interactive = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=textbox],[contenteditable=''],[contenteditable=true],[onclick]";
-	let next = 1;
-	const role = (el) => el.getAttribute("role") || ({ A: "link", BUTTON: "button", SELECT: "select", TEXTAREA: "textbox", SUMMARY: "button" })[el.tagName] || (el.tagName === "INPUT" ? ({ checkbox: "checkbox", radio: "radio", submit: "button", button: "button", search: "searchbox" })[el.type] || "textbox" : el.isContentEditable ? "textbox" : "generic");
-	const name = (el) => (el.getAttribute("aria-label") || el.labels?.[0]?.innerText || el.getAttribute("title") || el.getAttribute("placeholder") || el.innerText || el.value || el.getAttribute("alt") || "").replace(/\s+/g, " ").trim().slice(0, 80);
-	const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
-	const inView = (r) => r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
-	const line = (el) => {
-		if (!el.dataset.piopioRef) el.dataset.piopioRef = "e" + next++;
-		const r = el.getBoundingClientRect();
-		const bits = [];
-		if (el.value && el.tagName !== "BUTTON" && !secret(el)) bits.push("value=" + JSON.stringify(String(el.value).slice(0, 60)));
-		if (el.checked) bits.push("checked");
-		if (el.disabled) bits.push("disabled");
-		return "[" + el.dataset.piopioRef + "] " + role(el) + " " + JSON.stringify(name(el)) + (bits.length ? " " + bits.join(" ") : "") + " @(" + Math.round(r.left + r.width / 2) + "," + Math.round(r.top + r.height / 2) + ")";
-	};
-	const all = () => [...document.querySelectorAll(interactive)].filter((el) => visible(el) && !secret(el));
-	window.__piopio = {
-		map: (everything) => all().filter((el) => everything || inView(el.getBoundingClientRect())).slice(0, 300).map(line).join("\n"),
-		find: (text) => { const t = text.toLowerCase(); return all().filter((el) => name(el).toLowerCase().includes(t)).slice(0, 50).map(line).join("\n"); },
-		el: (ref) => document.querySelector('[data-piopio-ref="' + ref + '"]'),
-		secret: (ref) => { const el = window.__piopio.el(ref); return !el || secret(el); },
-		center: (ref) => { const el = window.__piopio.el(ref); if (!el) return null; el.scrollIntoView({ block: "center", inline: "center" }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
-		rect: (ref) => { const el = window.__piopio.el(ref); if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; },
-		read: (selector) => {
-			const root = selector ? document.querySelector(selector) : (document.querySelector("main, article, [role=main]") || document.body);
-			if (!root) return "";
-			const out = [];
-			const walk = (n) => {
-				if (n.nodeType === 3) { const t = n.textContent.replace(/\s+/g, " "); if (t.trim()) out.push(t); return; }
-				if (n.nodeType !== 1) return;
-				const tag = n.tagName;
-				if (["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "TEMPLATE"].includes(tag) || !visible(n) && tag !== "BODY") return;
-				if (/^H[1-6]$/.test(tag)) { out.push("\n\n" + "#".repeat(+tag[1]) + " " + n.innerText.trim() + "\n\n"); return; }
-				if (tag === "A" && n.href) { out.push("[" + n.innerText.trim() + "](" + n.href + ")"); return; }
-				if (tag === "LI") out.push("\n- ");
-				if (["P", "DIV", "SECTION", "TR", "BR", "UL", "OL", "TABLE"].includes(tag)) out.push("\n");
-				for (const c of n.childNodes) walk(c);
-				if (["P", "SECTION", "TABLE"].includes(tag)) out.push("\n");
-			};
-			walk(root);
-			return out.join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 60000);
-		},
-		setValue: (ref, text, append) => {
-			const el = window.__piopio.el(ref);
-			if (!el) return null;
-			el.focus();
-			if (el.isContentEditable) { if (!append) el.textContent = ""; }
-			else if (!append) { el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); }
-			return true;
-		},
-		value: (ref) => { const el = window.__piopio.el(ref); return el ? (el.isContentEditable ? el.textContent : el.value) : null; },
-		choose: (ref, value) => {
-			const el = window.__piopio.el(ref);
-			if (!el) return "No element " + ref + ": map the page again.";
-			if (el.tagName === "SELECT") {
-				const opt = [...el.options].find((o) => o.value === String(value) || o.text.trim() === String(value));
-				if (!opt) return "No option " + JSON.stringify(value) + ": it has " + [...el.options].map((o) => JSON.stringify(o.text.trim())).join(", ");
-				el.value = opt.value;
-			} else if (el.type === "checkbox" || el.type === "radio") el.checked = value === true || value === "true";
-			else return "That isn't a select, a checkbox or a radio.";
-			el.dispatchEvent(new Event("input", { bubbles: true }));
-			el.dispatchEvent(new Event("change", { bubbles: true }));
-			return "";
-		},
-		has: (text) => document.body.innerText.includes(text),
-	};
-})()`;
-
-const KEYS: Record<string, { key: string; code: string; keyCode: number; text?: string }> = {
-	enter: { key: "Enter", code: "Enter", keyCode: 13, text: "\r" },
-	tab: { key: "Tab", code: "Tab", keyCode: 9 },
-	escape: { key: "Escape", code: "Escape", keyCode: 27 },
-	backspace: { key: "Backspace", code: "Backspace", keyCode: 8 },
-	delete: { key: "Delete", code: "Delete", keyCode: 46 },
-	space: { key: " ", code: "Space", keyCode: 32, text: " " },
-	arrowdown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
-	arrowup: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
-	arrowleft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },
-	arrowright: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
-	pagedown: { key: "PageDown", code: "PageDown", keyCode: 34 },
-	pageup: { key: "PageUp", code: "PageUp", keyCode: 33 },
-	home: { key: "Home", code: "Home", keyCode: 36 },
-	end: { key: "End", code: "End", keyCode: 35 },
-};
-
-/** A site as grants name it: the host without `www.`. */
-const siteOf = (url: string): string | undefined => {
-	try {
-		const u = new URL(url);
-		return u.protocol === "http:" || u.protocol === "https:" ? u.hostname.toLowerCase().replace(/^www\./, "") : undefined;
-	} catch {
-		return undefined;
-	}
-};
-
+/**
+ * The server's own browser: the Chromium found here, started headless with its profile in the data folder, driven by
+ * the runtime's `CdpBrowser` (the same as the Worker's on Browser Run).
+ */
 export class ServerBrowser {
 	private process?: ChildProcess;
-	private cdp?: Promise<Cdp>;
-	/** Tabs by conversation (and profile), the current one last used. */
-	private readonly tabs = new Map<string, { list: Tab[]; current?: string }>();
-	private readonly contexts = new Map<string, string>();
-	private nextTab = 1;
+	private readonly browser: CdpBrowser;
 
 	constructor(
 		private readonly home: string,
 		private readonly chromium: string,
 		private readonly options: { noSandbox?: boolean; log?: (line: string) => void } = {},
-	) {}
-
-	/** An `app.tool` call: the browser's tools here; anything else isn't served by this machine. */
-	async tool(p: Params): Promise<Result> {
-		if (!p.groups.includes("browser") || !p.name.startsWith("browser_")) throw new AppUnavailable("This server has no Mac app for that.");
-		try {
-			return await this.run(p);
-		} catch (error) {
-			return { ok: false, output: `The browser couldn't do it: ${(error as Error).message}` };
-		}
+	) {
+		this.browser = new CdpBrowser(() => this.launch(), "This server's");
 	}
 
-	private connection(): Promise<Cdp> {
-		this.cdp ??= this.launch().catch((error: unknown) => {
-			this.cdp = undefined;
-			throw error;
-		});
-		return this.cdp;
+	tool(p: Params): Promise<Result> {
+		return this.browser.tool(p);
 	}
 
-	private async launch(): Promise<Cdp> {
+	private async launch(): Promise<CdpLike> {
 		const profile = join(this.home, "browser", "profile");
 		mkdirSync(profile, { recursive: true, mode: 0o700 });
 		const portFile = join(profile, "DevToolsActivePort");
 		rmSync(portFile, { force: true });
 		const args = ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", ...(this.options.noSandbox ? ["--no-sandbox"] : []), "about:blank"];
-		this.process = spawn(this.chromium, args, { stdio: "ignore" });
-		this.process.on("exit", () => {
-			this.cdp = undefined;
-			this.tabs.clear();
-			this.contexts.clear();
-		});
+		const process = spawn(this.chromium, args, { stdio: "ignore" });
+		this.process = process;
+		process.on("exit", () => this.browser.lost());
 		for (let i = 0; i < 100; i++) {
 			if (existsSync(portFile)) {
 				const [port, path] = readFileSync(portFile, "utf8").split("\n");
-				if (port && path) {
-					const cdp = await Cdp.open(`ws://127.0.0.1:${port.trim()}${path.trim()}`);
-					cdp.events.add((method, params, sessionId) => this.onEvent(method, params, sessionId));
-					return cdp;
-				}
+				if (port && path) return openCdp(`ws://127.0.0.1:${port.trim()}${path.trim()}`, () => this.browser.lost());
 			}
-			if (this.process.exitCode !== null) throw new Error("Chromium stopped as it started.");
+			if (process.exitCode !== null) throw new Error("Chromium stopped as it started.");
 			await new Promise((r) => setTimeout(r, 100));
 		}
 		throw new Error("Chromium didn't start.");
 	}
 
-	private onEvent(method: string, params: Record<string, unknown>, sessionId?: string): void {
-		const tab = [...this.tabs.values()].flatMap((t) => t.list).find((t) => t.sessionId === sessionId);
-		if (!tab) return;
-		if (method === "Runtime.consoleAPICalled") tab.console.push(`[${String(params.type)}] ${((params.args as { value?: unknown; description?: string }[]) ?? []).map((a) => (a.value !== undefined ? String(a.value) : (a.description ?? ""))).join(" ")}`);
-		else if (method === "Runtime.exceptionThrown") tab.console.push(`[error] ${String((params.exceptionDetails as { exception?: { description?: string }; text?: string })?.exception?.description ?? (params.exceptionDetails as { text?: string })?.text)}`);
-		else if (method === "Network.requestWillBeSent") {
-			const r = params.request as { method: string; url: string };
-			if (["XHR", "Fetch"].includes(String(params.type))) tab.requests.push({ method: r.method, url: r.url, at: Date.now() });
-		} else if (method === "Network.responseReceived" && ["XHR", "Fetch"].includes(String(params.type))) {
-			const res = params.response as { url: string; status: number };
-			const req = [...tab.requests].reverse().find((q) => q.url === res.url && q.status === undefined);
-			if (req) req.status = res.status;
-		} else if (method === "Network.loadingFailed") {
-			const last = tab.requests.at(-1);
-			if (last && last.status === undefined) last.failed = true;
-		}
-		if (tab.console.length > 500) tab.console.splice(0, tab.console.length - 500);
-		if (tab.requests.length > 500) tab.requests.splice(0, tab.requests.length - 500);
-	}
-
-	/** The conversation's tabs: by its ref and the profile it uses (an agent's own, the project preview's, or yours). */
-	private key(p: Params): string {
-		const profile = p.preview ? `preview:${p.preview.profile}` : (p.profile ?? "");
-		return `${p.ref?.id ?? "none"}|${profile}`;
-	}
-
-	private async newTab(p: Params, url = "about:blank"): Promise<Tab> {
-		const cdp = await this.connection();
-		const profile = p.preview ? `preview:${p.preview.profile}` : p.profile;
-		let browserContextId: string | undefined;
-		if (profile) {
-			browserContextId = this.contexts.get(profile) ?? (await cdp.send<{ browserContextId: string }>("Target.createBrowserContext")).browserContextId;
-			this.contexts.set(profile, browserContextId);
-		}
-		const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", ...(browserContextId ? { browserContextId } : {}) });
-		const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
-		await Promise.all(["Page.enable", "Runtime.enable", "Network.enable"].map((m) => cdp.send(m, {}, sessionId)));
-		await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE }, sessionId);
-		const tab: Tab = { id: `t${this.nextTab++}`, targetId, sessionId, console: [], requests: [] };
-		const entry = this.tabs.get(this.key(p)) ?? { list: [] };
-		entry.list.push(tab);
-		entry.current = tab.id;
-		this.tabs.set(this.key(p), entry);
-		if (url !== "about:blank") await this.navigate(tab, url);
-		return tab;
-	}
-
-	private async tab(p: Params): Promise<Tab> {
-		const entry = this.tabs.get(this.key(p));
-		return entry?.list.find((t) => t.id === entry.current) ?? entry?.list.at(-1) ?? this.newTab(p);
-	}
-
-	private async evaluate<T>(tab: Tab, expression: string, awaitPromise = false): Promise<T> {
-		const cdp = await this.connection();
-		await cdp.send("Runtime.evaluate", { expression: PAGE }, tab.sessionId);
-		const r = await cdp.send<{ result: { value?: unknown }; exceptionDetails?: { exception?: { description?: string }; text?: string } }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise }, tab.sessionId);
-		if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split("\n")[0] ?? r.exceptionDetails.text ?? "The script failed.");
-		return r.result.value as T;
-	}
-
-	/** Navigates and waits for the load, then a moment for scripts to settle. */
-	private async navigate(tab: Tab, url: string): Promise<void> {
-		const cdp = await this.connection();
-		const loaded = new Promise<void>((resolve) => {
-			const listener = (method: string, _p: unknown, sessionId?: string) => {
-				if (method === "Page.loadEventFired" && sessionId === tab.sessionId) (cdp.events.delete(listener), resolve());
-			};
-			cdp.events.add(listener);
-			setTimeout(() => (cdp.events.delete(listener), resolve()), 15_000);
-		});
-		const r = await cdp.send<{ errorText?: string }>("Page.navigate", { url }, tab.sessionId);
-		if (r.errorText) throw new Error(`${url}: ${r.errorText}`);
-		await loaded;
-		await this.settle();
-	}
-
-	private settle(ms = 300): Promise<void> {
-		return new Promise((r) => setTimeout(r, ms));
-	}
-
-	private async where(tab: Tab): Promise<{ title: string; url: string }> {
-		return this.evaluate(tab, "({ title: document.title, url: location.href })");
-	}
-
-	private async summary(tab: Tab, lead: string): Promise<Result> {
-		const { title, url } = await this.where(tab);
-		const map = await this.evaluate<string>(tab, "window.__piopio.map(false)");
-		return { ok: true, output: `${lead}\n${title || "(no title)"} — ${url}\n\n${map || "(nothing to act on in view)"}` };
-	}
-
-	/** Acting needs the page's site among those allowed now; the preview acts freely on its local pages. */
-	private async allowed(p: Params, tab: Tab): Promise<string | undefined> {
-		if (p.preview) return undefined;
-		const site = siteOf((await this.where(tab)).url);
-		if (!site) return undefined;
-		const ok = (p.sites ?? []).some((s) => site === s || site.endsWith(`.${s}`));
-		return ok ? undefined : site;
-	}
-
-	private async mouse(tab: Tab, x: number, y: number, clickCount: number): Promise<void> {
-		const cdp = await this.connection();
-		await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, tab.sessionId);
-		for (let i = 1; i <= clickCount; i++) {
-			await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: i }, tab.sessionId);
-			await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: i }, tab.sessionId);
-		}
-	}
-
-	private async press(tab: Tab, combo: string): Promise<void> {
-		const cdp = await this.connection();
-		const parts = combo.split("+");
-		const keyName = parts.pop()!;
-		const mods = parts.map((m) => m.toLowerCase());
-		const modifiers = (mods.includes("alt") || mods.includes("option") ? 1 : 0) | (mods.includes("ctrl") || mods.includes("control") ? 2 : 0) | (mods.includes("cmd") || mods.includes("meta") ? 4 : 0) | (mods.includes("shift") ? 8 : 0);
-		const known = KEYS[keyName.toLowerCase()];
-		const key = known ?? { key: keyName, code: keyName.length === 1 ? `Key${keyName.toUpperCase()}` : keyName, keyCode: keyName.toUpperCase().charCodeAt(0), text: keyName.length === 1 ? keyName : undefined };
-		const text = modifiers & 6 ? undefined : key.text;
-		await cdp.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key: key.key, code: key.code, windowsVirtualKeyCode: key.keyCode, modifiers, ...(text ? { text } : {}) }, tab.sessionId);
-		await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: key.key, code: key.code, windowsVirtualKeyCode: key.keyCode, modifiers }, tab.sessionId);
-	}
-
-	private async run(p: Params): Promise<Result> {
-		const a = (p.args ?? {}) as Record<string, unknown>;
-		const cdp = await this.connection();
-		if (p.name === "browser_open") {
-			const url = String(a.url ?? "");
-			const tab = a.newTab ? await this.newTab(p, url) : await this.tab(p);
-			if (!a.newTab) await this.navigate(tab, url);
-			return this.summary(tab, "Opened.");
-		}
-		if (p.name === "browser_tabs") {
-			const entry = this.tabs.get(this.key(p)) ?? { list: [] };
-			if (a.op === "switch" || a.op === "close") {
-				const t = entry.list.find((x) => x.id === a.tab);
-				if (!t) return { ok: false, output: `No tab ${String(a.tab)}: list them first.` };
-				if (a.op === "close") {
-					await cdp.send("Target.closeTarget", { targetId: t.targetId });
-					entry.list = entry.list.filter((x) => x !== t);
-					if (entry.current === t.id) entry.current = entry.list.at(-1)?.id;
-				} else entry.current = t.id;
-			}
-			const lines = await Promise.all(entry.list.map(async (t) => `${t.id === entry.current ? "*" : " "} ${t.id}  ${(await this.where(t).catch(() => ({ title: "", url: "" }))).url}`));
-			return { ok: true, output: lines.join("\n") || "No tabs yet." };
-		}
-		const tab = await this.tab(p);
-		switch (p.name) {
-			case "browser_read":
-				return { ok: true, output: (await this.evaluate<string>(tab, `window.__piopio.read(${JSON.stringify(a.selector ?? "")})`)) || "(the page has no text)" };
-			case "browser_map":
-				return { ok: true, output: (await this.evaluate<string>(tab, `window.__piopio.map(${a.filter === "all"})`)) || "(nothing to act on)" };
-			case "browser_find":
-				return { ok: true, output: (await this.evaluate<string>(tab, `window.__piopio.find(${JSON.stringify(String(a.text ?? ""))})`)) || `Nothing named “${String(a.text)}”.` };
-			case "browser_screenshot": {
-				const clip = a.ref ? await this.evaluate<{ x: number; y: number; width: number; height: number } | null>(tab, `window.__piopio.rect(${JSON.stringify(a.ref)})`) : undefined;
-				if (a.ref && !clip) return { ok: false, output: `No element ${String(a.ref)}: map the page again.` };
-				const shot = await cdp.send<{ data: string }>("Page.captureScreenshot", { format: "png", ...(a.fullPage ? { captureBeyondViewport: true } : {}), ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }, tab.sessionId);
-				return { ok: true, output: "The page as it looks now.", images: [{ mimeType: "image/png", data: shot.data }] };
-			}
-			case "browser_scroll": {
-				const by = typeof a.by === "number" ? a.by : null;
-				await this.evaluate(tab, a.ref ? `window.__piopio.el(${JSON.stringify(a.ref)})?.scrollBy(0, ${by ?? "innerHeight * 0.9"})` : `scrollBy(0, ${by ?? "innerHeight * 0.9"})`);
-				await this.settle(200);
-				return this.summary(tab, "Scrolled.");
-			}
-			case "browser_back":
-				await this.evaluate(tab, "history.back()");
-				await this.settle(1000);
-				return this.summary(tab, "Back.");
-			case "browser_wait": {
-				const until = Date.now() + Math.min(60, Number(a.timeout ?? 10)) * 1000;
-				for (;;) {
-					const has = await this.evaluate<boolean>(tab, `window.__piopio.has(${JSON.stringify(String(a.text ?? ""))})`).catch(() => false);
-					if (has !== Boolean(a.gone)) return { ok: true, output: a.gone ? `“${String(a.text)}” is gone.` : `“${String(a.text)}” is on the page.` };
-					if (Date.now() > until) return { ok: false, output: `Waited, but “${String(a.text)}” ${a.gone ? "is still there" : "didn't appear"}.` };
-					await this.settle(250);
-				}
-			}
-			case "browser_console": {
-				const level = String(a.level ?? "all");
-				const lines = tab.console.filter((l) => level === "all" || (level === "error" ? l.startsWith("[error]") : l.startsWith("[error]") || l.startsWith("[warn")));
-				if (a.clear) tab.console.length = 0;
-				return { ok: true, output: lines.join("\n") || "No console messages." };
-			}
-			case "browser_requests": {
-				const list = tab.requests.filter((r) => (!a.failed || r.failed || (r.status ?? 0) >= 400) && (!a.filter || r.url.includes(String(a.filter))));
-				if (a.clear) tab.requests.length = 0;
-				return { ok: true, output: list.map((r) => `${r.method} ${r.url} ${r.failed ? "failed" : (r.status ?? "…")}`).join("\n") || "No requests." };
-			}
-			case "browser_eval": {
-				if (!p.preview) return { ok: false, output: "Scripts run in the project preview only." };
-				const value = await this.evaluate<unknown>(tab, `(async () => { ${String(a.script ?? "")} })()`, true);
-				return { ok: true, output: JSON.stringify(value) ?? "undefined" };
-			}
-		}
-		// Acting: only on a site allowed now.
-		const site = await this.allowed(p, tab);
-		if (site) return { ok: false, output: "", needsSite: site };
-		switch (p.name) {
-			case "browser_click": {
-				const at = a.ref ? await this.evaluate<{ x: number; y: number } | null>(tab, `window.__piopio.center(${JSON.stringify(a.ref)})`) : typeof a.x === "number" && typeof a.y === "number" ? { x: a.x, y: a.y } : null;
-				if (!at) return { ok: false, output: a.ref ? `No element ${String(a.ref)}: map the page again.` : "Give a ref, or x and y." };
-				await this.mouse(tab, at.x, at.y, a.double ? 2 : 1);
-				await this.settle(800);
-				return this.summary(tab, "Clicked.");
-			}
-			case "browser_type": {
-				const ref = JSON.stringify(String(a.ref ?? ""));
-				if (await this.evaluate<boolean>(tab, `window.__piopio.secret(${ref})`)) return { ok: false, output: "That field is for a password, a code or a card, or isn't there: the user fills it." };
-				await this.evaluate(tab, `window.__piopio.setValue(${ref}, "", ${Boolean(a.append)})`);
-				await cdp.send("Input.insertText", { text: String(a.text ?? "") }, tab.sessionId);
-				if (a.submit) await this.press(tab, "Enter");
-				await this.settle(a.submit ? 800 : 100);
-				const value = a.submit ? null : await this.evaluate<string | null>(tab, `window.__piopio.value(${ref})`);
-				return a.submit ? this.summary(tab, "Typed and submitted.") : { ok: true, output: `The field now reads: ${JSON.stringify(value ?? "")}` };
-			}
-			case "browser_select": {
-				const problem = await this.evaluate<string>(tab, `window.__piopio.choose(${JSON.stringify(String(a.ref ?? ""))}, ${JSON.stringify(a.value)})`);
-				return problem ? { ok: false, output: problem } : this.summary(tab, "Chosen.");
-			}
-			case "browser_key":
-				for (const combo of String(a.keys ?? "").split(/\s+/).filter(Boolean)) await this.press(tab, combo);
-				await this.settle(400);
-				return this.summary(tab, "Pressed.");
-		}
-		return { ok: false, output: `This server's browser has no ${p.name}.` };
-	}
-
 	stop(): void {
-		void this.cdp?.then((c) => c.close()).catch(() => undefined);
+		this.browser.close();
 		this.process?.kill("SIGTERM");
 	}
 }

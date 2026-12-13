@@ -9,6 +9,10 @@ export interface Env {
 	 * wakes. Absent in tests that don't set it and on a Worker deployed before it existed: then nothing is limited.
 	 */
 	REQUEST_LIMIT?: RateLimit;
+	/** Browser Run (docs/spec/30 K6): cloud agents' browser. Absent on a Worker deployed before it. */
+	BROWSER?: Fetcher;
+	/** Tests: a local Chrome's DevTools address to drive instead of Browser Run. Never deployed (PIOPIO_TEST_*). */
+	PIOPIO_TEST_CDP_URL?: string;
 	/** Owner bearer token, checked by `engine.hello`. */
 	OWNER_TOKEN: string;
 	OPENROUTER_API_KEY?: string;
