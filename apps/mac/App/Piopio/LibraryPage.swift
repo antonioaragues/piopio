@@ -33,7 +33,7 @@ struct LibraryPage: View {
     private var shown: [LibraryEntry] {
         engine.library.filter { i in
             (kind == nil || i.kind.filter == kind)
-                && (place == nil || place!.holds(i))
+                && (place == nil || LibraryPlace.of(i) == place)
                 && (query.isEmpty || LibraryText.matches(i, query))
         }
     }
@@ -441,7 +441,7 @@ struct LibraryPlaceLabel: View {
     @State private var hovering = false
 
     var body: some View {
-        let place = LibraryPlace.row(item)
+        let place = LibraryPlace.of(item)
         HStack(spacing: 6) {
             switch place {
             case .agent(let id):
@@ -529,7 +529,7 @@ private struct LibraryRow: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             // Where it lives, in the sidebar's words; a click shows only that place. The exact conversation is in the
             // tooltip, the preview and Open the Conversation.
-            Button { actions.filterPlace(LibraryPlace.row(item)) } label: {
+            Button { actions.filterPlace(LibraryPlace.of(item)) } label: {
                 LibraryPlaceLabel(engine: engine, item: item, interactive: true, iconOnly: placeWidth < 80)
             }
             .buttonStyle(.plain)
@@ -907,8 +907,6 @@ enum LibraryPlace: Hashable {
     case project(String)
     case agent(String)
     case conversations
-    /// One conversation outside a project (its ref, and its title): a row names it, and a click shows only its items.
-    case conversation(String, String)
     case added
 
     static func of(_ item: LibraryEntry) -> LibraryPlace {
@@ -916,20 +914,6 @@ enum LibraryPlace: Hashable {
         if let project = origin.project { return .project(project) }
         if origin.ref.kind == .agent { return .agent(origin.ref.id) }
         return .conversations
-    }
-
-    /// A row's place: the conversation itself, by its title, rather than "Conversation" on every row (ux-ui audit
-    /// 2026-12-12).
-    static func row(_ item: LibraryEntry) -> LibraryPlace {
-        guard case .conversations = of(item), let origin = item.origin else { return of(item) }
-        return .conversation(key(origin.ref), origin.title)
-    }
-
-    private static func key(_ ref: ContainerRef) -> String { "\(ref.kind):\(ref.id):\(ref.conversationId ?? "")" }
-
-    func holds(_ item: LibraryEntry) -> Bool {
-        if case .conversation(let key, _) = self { return item.origin.map { Self.key($0.ref) } == key }
-        return Self.of(item) == self
     }
 
     static func all(_ items: [LibraryEntry]) -> [LibraryPlace] {
@@ -941,7 +925,7 @@ enum LibraryPlace: Hashable {
         switch self {
         case .project: "folder"
         case .agent: "person.crop.circle"
-        case .conversations, .conversation: "bubble.left"
+        case .conversations: "bubble.left"
         case .added: "plus.circle"
         }
     }
@@ -956,7 +940,6 @@ enum LibraryPlace: Hashable {
         case .project(let path): engine.projects.first { $0.path == path }?.name ?? (path as NSString).lastPathComponent
         case .agent(let id): engine.agents.first { $0.ref.id == id }?.title ?? "An agent"
         case .conversations: "Conversations"
-        case .conversation(_, let title): title
         case .added: "Added by you"
         }
     }
@@ -965,8 +948,7 @@ enum LibraryPlace: Hashable {
 enum LibraryText {
     /// The tooltip on a row's place: the exact conversation, and what a click does.
     @MainActor static func placeHelp(_ item: LibraryEntry, _ engine: EngineController) -> String {
-        let place = LibraryPlace.row(item)
-        if case .conversation(_, let title) = place { return "Made in “\(title)”. Click to show only what it made." }
+        let place = LibraryPlace.of(item)
         let only = "\(place.rowLabel(engine)) · click to show only \(place.label(engine))"
         guard let origin = item.origin else { return only }
         return "Made in “\(origin.title)”. \(only)."
@@ -1014,10 +996,10 @@ enum LibraryText {
         return time(item.at)
     }
 
-    /// A row's second line: its note, or its kind; and who made it when that's an agent the place doesn't name.
     /// What a row calls it: an app by its own title, anything else by its file's name.
     static func title(_ item: LibraryEntry) -> String { item.title ?? item.name }
 
+    /// A row's second line: its note, or its kind; and who made it when that's an agent the place doesn't name.
     static func second(_ item: LibraryEntry) -> String {
         // An app shown by its title says what file it is first: "App · tip-calculator.html · Splits a bill…".
         let file = item.title != nil ? "\(item.kind.label) · \(item.name)" : nil

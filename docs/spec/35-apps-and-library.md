@@ -484,12 +484,11 @@ As the window narrows, the name keeps about 260 pt: the place gives way first (t
 with the place in the tooltip), then the "in a conversation" badge. The time keeps 52 pt, and the hover actions
 float over the end of the row instead of holding a column of their own. The search field shrinks too.
 
-**Fifth pass (2026-12-13, ux-ui audit Wave 3): which conversation.** With every chat's items saying
-"Conversation", rows read the same, so the place column names the conversation again (its title, not a prompt's
-start when the title is a good one), and a click shows only what that conversation made; the place menu keeps
-"Conversations" for all of them. An app leads with its own title, from its manifest ("Tip calculator"), and the
-note line starts "App · tip-calculator.html". This reverses the fourth pass's choice for chats; projects, agents and
-"Added by you" are as they were.
+**Fifth pass (2026-12-13, ux-ui audit Wave 3): apps by their title.** An app leads with its own title, from its
+manifest ("Tip calculator"), and the note line starts "App · tip-calculator.html". The audit also asked for the
+conversation's name in the place column instead of "Conversation" on every chat's row; that went in and came back
+out the same day: conversation titles are still the first message's first line ("Mañana tengo una reu…"), the
+fourth pass's reason. Once conversations get real names, the column can name them.
 
 ## 14. L2: decisions after the review (2026-11-22)
 
