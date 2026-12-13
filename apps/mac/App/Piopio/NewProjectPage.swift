@@ -11,6 +11,8 @@ extension Notification.Name {
     static let newProject = Notification.Name("piopio.newProject")
     /// File › Turn Conversation into Agent… (the open conversation).
     static let turnIntoAgent = Notification.Name("piopio.turnIntoAgent")
+    /// Clone from GitHub… (the Projects + menu): the clone sheet, then the new project.
+    static let cloneRepository = Notification.Name("piopio.cloneRepository")
 }
 
 /// New project: a name and, optionally, instructions; or a folder on this Mac instead. `done` gets the project, or nil
@@ -25,6 +27,8 @@ struct NewProjectPage: View {
     @State private var error: String?
     @State private var saving = false
     @State private var cloning = false
+    /// The three ways in come first (ux-ui audit 2026-12-12); the name and instructions are the third one's next step.
+    @State private var startingEmpty = false
     @FocusState private var focus: StartField?
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -38,6 +42,58 @@ struct NewProjectPage: View {
     }
 
     var body: some View {
+        if startingEmpty { form } else { choices }
+    }
+
+    /// How: a folder you have, a repository, or an empty one.
+    private var choices: some View {
+        StartColumn(top: 112) {
+            StartHeader(kind: .project, description: description) { TitleText(text: "New project") }
+            VStack(alignment: .leading, spacing: 8) {
+                choice("folder", "Open a folder you have", "Its conversations read and change its files", action: chooseFolder)
+                if continuing == nil {
+                    choice("arrow.down.to.line", "Clone from GitHub", "A repository, into a folder in ~/Piopio") { cloning = true }
+                }
+                choice("plus", "Start an empty one", "A folder in ~/Piopio; then a name and instructions") {
+                    startingEmpty = true
+                }
+                StartError(text: error)
+                HStack {
+                    Spacer()
+                    Button("Back") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
+                }
+                .padding(.top, 6)
+            }
+            .padding(.top, 8)
+        }
+        .disabled(saving)
+        .sheet(isPresented: $cloning) { CloneSheet(engine: engine) { project in cloning = false; if let project { done(project) } } }
+        .onExitCommand { done(nil) }
+    }
+
+    private func choice(_ icon: String, _ title: String, _ detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg2)
+                    .frame(width: 32, height: 32)
+                    .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            }
+            .padding(.horizontal, 12).frame(height: 56)
+            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// An empty one: its name and, optionally, instructions.
+    private var form: some View {
         StartColumn(top: 112) {
             StartHeader(kind: .project, description: description) {
                 TitleField(placeholder: "Project name", text: $name, focused: $focus) { focus = .text }
@@ -52,19 +108,15 @@ struct NewProjectPage: View {
                 FinePrint("Makes the folder ~/Piopio/\(folderName), with the instructions in AGENTS.md and the shared notes in NOTES.md. Edit them there any time.")
                 StartError(text: error)
                 HStack {
-                    Button("Open a folder instead…", action: chooseFolder).buttonStyle(PillStyle())
-                        .help("A folder you already have: its conversations read and change its files")
-                    if continuing == nil { Button("Clone from GitHub…") { cloning = true }.buttonStyle(PillStyle()) }
                     Spacer()
-                    Button("Back") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
+                    Button("Back") { startingEmpty = false }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
                     MainAction(title: "Create project ⌘↩", busy: saving, enabled: !trimmed.isEmpty, action: create)
                 }
             }
         }
         .disabled(saving)
         .onAppear { focus = .name }
-        .sheet(isPresented: $cloning) { CloneSheet(engine: engine) { project in cloning = false; if let project { done(project) } } }
-        .onExitCommand { done(nil) }
+        .onExitCommand { startingEmpty = false }
     }
 
     private func create() {

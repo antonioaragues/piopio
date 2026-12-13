@@ -364,6 +364,24 @@ struct GitHubDeviceSignIn: View {
 }
 
 /// Clone (G5): one of your repositories, or any URL, into ~/Piopio as a new project.
+/// Clone from GitHub… from the Projects + menu: the clone sheet, then the new project.
+struct CloneHost: ViewModifier {
+    let engine: EngineController
+    @Binding var item: SidebarItem
+    @State private var cloning = false
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .cloneRepository)) { _ in cloning = true }
+            .sheet(isPresented: $cloning) {
+                CloneSheet(engine: engine) { project in
+                    cloning = false
+                    if let project { item = .project(project.id) }
+                }
+            }
+    }
+}
+
 struct CloneSheet: View {
     let engine: EngineController
     let done: (ProjectInfo?) -> Void

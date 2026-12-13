@@ -1034,6 +1034,8 @@ private struct ProjectsAddMenu: View {
         Menu {
             Button { NotificationCenter.default.post(name: .newProject, object: nil) } label: { Text("New Project"); Text("An empty folder in ~/Piopio") }
             Button { NotificationCenter.default.post(name: .openProject, object: nil) } label: { Text("Open Folder…"); Text("One you already have") }
+            // The third way in (ux-ui audit 2026-12-12): it was only on the New project page.
+            Button { NotificationCenter.default.post(name: .cloneRepository, object: nil) } label: { Text("Clone from GitHub…"); Text("Into a folder in ~/Piopio") }
             if !recent.isEmpty {
                 Section("On This Mac") {
                     ForEach(recent.prefix(4)) { folder($0) }

@@ -117,6 +117,7 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .openProject)) { note in openFolder(note.object as? URL) }
         .modifier(ProjectSettingsHost(engine: engine, item: itemBinding, sheet: $projectSheet))
+        .modifier(CloneHost(engine: engine, item: itemBinding))
         .modifier(MigrationReportHost(engine: engine))
         // The conversation start page's box follows the page (also from a link or a saved selection): a project's has that
         // project chosen, the plain one no project.
