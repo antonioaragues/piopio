@@ -71,6 +71,10 @@ final class EngineController {
     /// Spend, read again every few minutes while connected: one at a time (each connection used to add its own).
     @ObservationIgnored private var usagePoller: Task<Void, Never>?
     @ObservationIgnored private var openThreads: [String: ThreadModel] = [:]
+    /// Bumped when open conversations are dropped (`forget`: a move to or from the cloud, a delete). `thread(_:)` reads
+    /// it, so a page showing a dropped one asks again and gets the new one; without it the page kept the closed model,
+    /// whose messages still went to the agent but whose answers never came back (a move back, 2026-12-14).
+    private var threadsDropped = 0
     /// `openThreads`' keys, the most recently used last. Each open conversation holds its whole transcript and a live
     /// subscription; past `keptThreads`, the oldest that nothing needs (`ThreadModel.canLetGo`) are let go.
     @ObservationIgnored private var threadOrder: [String] = []
@@ -796,6 +800,7 @@ final class EngineController {
     // MARK: Threads
 
     func thread(_ ref: ContainerRef) -> ThreadModel {
+        _ = threadsDropped
         if threadOrder.last != ref.key {
             threadOrder.removeAll { $0 == ref.key }
             threadOrder.append(ref.key)
@@ -823,10 +828,12 @@ final class EngineController {
 
     /// Drops the open models of a session (and its agent conversations).
     private func forget(_ id: String) {
-        for key in openThreads.keys where key == id || key.hasPrefix(id + "/") {
+        let keys = openThreads.keys.filter { $0 == id || $0.hasPrefix(id + "/") }
+        for key in keys {
             openThreads[key]?.close()
             openThreads[key] = nil
         }
+        if !keys.isEmpty { threadsDropped += 1 }
     }
 
     /// An engine method without a result.
