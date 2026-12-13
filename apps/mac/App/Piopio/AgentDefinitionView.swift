@@ -228,6 +228,7 @@ struct AgentDefinitionView: View {
                     Button("Open Automations ›") { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.automations(summary.ref.id).raw) }
                 }
                 Button(mine.isEmpty ? "Ask \(name) for one" : "Ask for another") { askInChat("Every morning at 8, ") }
+                    .accessibilityLabel(mine.isEmpty ? "Ask \(name) for an automation" : "Ask \(name) for another automation")
             }
             .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.accentColor)
         }

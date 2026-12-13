@@ -12,6 +12,7 @@ import type { CloudMemory, ContainerRef, ModelRef, Params, Result } from "@piopi
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import { AgentRuntime } from "../runtimes/agent.js";
+import { describeAgentChange } from "../agent-change.js";
 import { alwaysLabel, applySelfChange, type SelfChange, type AgentMemoryMethod, CLOUD_MEMORY, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
 import { exportTranscript } from "../export.js";
 import type { ConsultBridge } from "../consult.js";
@@ -163,6 +164,16 @@ export class Agents {
 		const errors = this.validateAgent(definition, ref.id);
 		if (!errors.length && def.id !== ref.id) errors.push({ path: "/id", message: "The id can't change." });
 		if (errors.length) return { errors, saved: false };
+		// History's line: what this save changed, unless the caller said (ux-ui audit 2026-12-12: every save read the same).
+		if (!message?.trim()) {
+			let before: { definition: AgentDefinition; instructions: string } | undefined;
+			try {
+				before = this.agentDefinition(ref.id);
+			} catch {
+				before = undefined;
+			}
+			message = describeAgentChange(before, { definition: def, instructions });
+		}
 		if (entry.cloud) {
 			// It runs in your cloud: the change goes up as data first (its schedules there stay unless this one has some),
 			// and is kept here once the cloud took it. Refused when the agent changed itself up there since this Mac's
@@ -174,7 +185,7 @@ export class Agents {
 				if (error instanceof EngineError && error.code === "CONFLICT") await this.pullCloudDefinition(ref.id).catch(() => undefined);
 				throw error;
 			}
-			const saved = await this.services.files.save(entry.agentFolder!, { definition: def, instructions }, message?.trim() || "Edit the definition");
+			const saved = await this.services.files.save(entry.agentFolder!, { definition: def, instructions }, message);
 			this.definitions.set(ref.id, { definition: def, instructions });
 			entry.title = def.name;
 			this.setAgentInfo(entry, def);
@@ -184,14 +195,14 @@ export class Agents {
 			this.host.changed(entry);
 			return { errors: [], saved };
 		}
-		const saved = await this.services.files.save(entry.agentFolder!, { definition: def, instructions }, message?.trim() || "Edit the definition");
+		const saved = await this.services.files.save(entry.agentFolder!, { definition: def, instructions }, message);
 		const toolsBefore = this.definitions.get(ref.id)?.definition.tools;
 		this.definitions.set(ref.id, { definition: def, instructions });
 		entry.title = def.name;
 		this.setAgentInfo(entry, def);
 		entry.updatedAt = new Date().toISOString();
 		// Hosted for a Mac (a Piopio Server): a change that isn't the Mac's is the agent's own, which the Mac reads in.
-		if (entry.hosted && !this.macEditing.has(ref.id)) entry.hosted = { ...entry.hosted, revision: entry.hosted.revision + 1, changedBy: "cloud", message: message?.trim() || "Edit the definition" };
+		if (entry.hosted && !this.macEditing.has(ref.id)) entry.hosted = { ...entry.hosted, revision: entry.hosted.revision + 1, changedBy: "cloud", message: message };
 		this.host.save();
 		this.host.changed(entry);
 		if (this.host.isOpen(ref.id)) await (await this.host.agent(ref)).reconfigure();
