@@ -488,7 +488,7 @@ float over the end of the row instead of holding a column of their own. The sear
 manifest ("Tip calculator"), and the note line starts "App · tip-calculator.html". The audit also asked for the
 conversation's name in the place column instead of "Conversation" on every chat's row; that went in and came back
 out the same day: conversation titles are still the first message's first line ("Mañana tengo una reu…"), the
-fourth pass's reason. Once conversations get real names, the column can name them.
+fourth pass's reason. The user chose to keep those titles as they are (2026-12-13), so chats keep "Conversation".
 
 ## 14. L2: decisions after the review (2026-11-22)
 
