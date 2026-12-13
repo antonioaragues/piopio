@@ -49,7 +49,7 @@ struct CardTitle<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title).font(.system(size: 13, weight: .semibold))
-            if let detail { Text(detail).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+            if let detail { Text(detail).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
             Spacer()
             trailing
         }
@@ -69,11 +69,11 @@ struct RowDivider: View {
     var body: some View { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.leading, max(inset, 14)).padding(.trailing, 14) }
 }
 
-/// Fine print (12 fg3) under or beside what it's about.
+/// Fine print (12 fg2) under or beside what it's about. fg2, not fg3: it says what a choice does (ux-ui audit 2026-12-12).
 struct FinePrint: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
 }
 
 /// A small capsule badge: where something is used, a version, "Soon".
@@ -126,7 +126,7 @@ struct SettingsListRow<Tile: View, Subtitle: View, Trailing: View>: View {
                         Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
                         if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
                     }
-                    subtitle.font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    subtitle.font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 Spacer(minLength: 12)
                 trailing
@@ -257,11 +257,11 @@ struct PermissionMenu: View {
     }
 }
 
-/// The one settings row: a title (13) and an optional subtitle (11.5 fg3) on the left, its control on the right.
+/// The one settings row: a title (13) and an optional subtitle (11.5 fg2: it explains the choice) on the left, its control on the right.
 struct SettingRow<Control: View>: View {
     let title: String
     var subtitle: String?
-    var subtitleColor: Color = .dsFg3
+    var subtitleColor: Color = .dsFg2
     var last = false
     @ViewBuilder var control: Control
 
@@ -285,7 +285,7 @@ struct SettingRow<Control: View>: View {
 struct ToggleRow: View {
     let title: String
     var subtitle: String?
-    var subtitleColor: Color = .dsFg3
+    var subtitleColor: Color = .dsFg2
     var last = false
     @Binding var isOn: Bool
 

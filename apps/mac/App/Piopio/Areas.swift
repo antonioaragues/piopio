@@ -160,11 +160,11 @@ struct AreasCard: View {
                 AreaTile(area: area, size: 34).saturation(on ? 1 : 0).opacity(on ? 1 : 0.55)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(area.title).font(.system(size: 13.5, weight: .semibold))
-                    Text(holds(area)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Text(holds(area)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Spacer()
                 if let note = note(area, on: on, locked: locked) {
-                    Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).multilineTextAlignment(.trailing)
+                    Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.trailing)
                 }
                 Toggle("", isOn: Binding(get: { on }, set: { value in toggle(area, value) }))
                     .toggleStyle(.switch).controlSize(.small).labelsHidden()

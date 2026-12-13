@@ -115,9 +115,9 @@ struct ComputerUseSettingsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("Never, whatever you allow")
             ListCard {
-                SettingRow(title: "Piopio itself, password and Touch ID prompts, the login window", subtitle: "So it can't approve its own requests or type your password") { Text("Built in").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                SettingRow(title: s.never.map(\.name).filter { !["Piopio", "Password prompts", "Touch ID prompts", "Login window"].contains($0) }.joined(separator: ", "), subtitle: "And secure fields in any app: never read, never typed into") { Text("Built in").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                SettingRow(title: "Terminals", subtitle: "\(s.askEveryTime.map(\.name).joined(separator: ", ")). Every action asks: Piopio's own commands are the better way", last: true) { Text("Asks every time").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                SettingRow(title: "Piopio itself, password and Touch ID prompts, the login window", subtitle: "So it can't approve its own requests or type your password") { Text("Built in").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                SettingRow(title: s.never.map(\.name).filter { !["Piopio", "Password prompts", "Touch ID prompts", "Login window"].contains($0) }.joined(separator: ", "), subtitle: "And secure fields in any app: never read, never typed into") { Text("Built in").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                SettingRow(title: "Terminals", subtitle: "\(s.askEveryTime.map(\.name).joined(separator: ", ")). Every action asks: Piopio's own commands are the better way", last: true) { Text("Asks every time").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             }
         }
         .padding(.bottom, 22)
@@ -127,7 +127,7 @@ struct ComputerUseSettingsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("How it works")
             ListCard {
-                ToggleRow(title: "Act in browsers", subtitle: s.browsersAct ? "It can click and type in \(s.browsers.map(\.name).prefix(3).joined(separator: ", ")) and others, where you're signed in to everything" : "Look only. Websites go to Piopio's own browser, which keeps its own sign-ins", subtitleColor: s.browsersAct ? .dsRed : .dsFg3, isOn: Binding(get: { s.browsersAct }, set: { on in Task { await set(ComputerSetParams(browsersAct: on)) } }))
+                ToggleRow(title: "Act in browsers", subtitle: s.browsersAct ? "It can click and type in \(s.browsers.map(\.name).prefix(3).joined(separator: ", ")) and others, where you're signed in to everything" : "Look only. Websites go to Piopio's own browser, which keeps its own sign-ins", subtitleColor: s.browsersAct ? .dsRed : .dsFg2, isOn: Binding(get: { s.browsersAct }, set: { on in Task { await set(ComputerSetParams(browsersAct: on)) } }))
                 SettingRow(title: "Actions before it checks in", subtitle: "In one turn; then it stops and tells you what's left") {
                     Picker("", selection: Binding(get: { s.steps }, set: { n in Task { await set(ComputerSetParams(steps: n)) } })) {
                         ForEach(Array(Set([25, 50, 100, 200, s.steps])).sorted(), id: \.self) { Text("\($0)").tag($0) }

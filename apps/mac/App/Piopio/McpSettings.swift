@@ -143,7 +143,7 @@ struct McpPane: View {
                 } subtitle: {
                     Text("Reads pages freely; asks the first time it clicks or types on a site")
                 } trailing: {
-                    Text(sitesLine).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Text(sitesLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 SettingsListRow(name: "Computer use", open: { computer = true }) {
                     MemoryTile(symbol: "macwindow.on.rectangle", color: .gray)
@@ -224,7 +224,7 @@ struct McpPane: View {
                             InitialTile(name: w.project.name, size: 26)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(w.project.name).font(.system(size: 13, weight: .medium))
-                                Text("\(w.count) server\(w.count == 1 ? "" : "s") in .pi/mcp.json, not loaded until you trust the project").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                                Text("\(w.count) server\(w.count == 1 ? "" : "s") in .pi/mcp.json, not loaded until you trust the project").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                             }
                             Spacer()
                             Button("Trust project…") { trust(w.project) }.buttonStyle(PillStyle(compact: true))
@@ -299,7 +299,7 @@ struct McpPane: View {
                             LetterTile(text: LetterTile.initials(p.name), color: .gray)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.name).font(.system(size: 13.5, weight: .semibold))
-                                Text(p.line).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                                Text(p.line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             }
                             Spacer()
                             Button("Add…") { add(p) }.buttonStyle(PillStyle(compact: true))
@@ -453,14 +453,14 @@ private struct McpServerDetail: View {
                 ListCard {
                     let tools = status?.tools ?? []
                     if tools.isEmpty {
-                        Text(status == nil ? "Starting the server…" : "Its tools show once it starts.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                        Text(status == nil ? "Starting the server…" : "Its tools show once it starts.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                             .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                     }
                     ForEach(Array(tools.enumerated()), id: \.element.name) { i, tool in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(tool.name).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(hidden.contains(tool.name) ? Color.dsFg3 : Color.dsFg)
-                                if let d = tool.description { Text(d).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                                if let d = tool.description { Text(d).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1) }
                             }
                             Spacer()
                             Toggle("", isOn: Binding(get: { !hidden.contains(tool.name) }, set: { on in
@@ -650,7 +650,7 @@ struct AddMcpServerView: View {
                     Text("Saved to \(project.map { "\($0.name)/.pi/mcp.json" } ?? "~/.pi/agent/mcp.json")")
                     Text("Or in a terminal: pi mcp add").font(.system(size: 11, design: .monospaced))
                 }
-                .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 Button("Cancel", action: done).buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
                 Button(probe?.ok == false ? "Add anyway" : "Add server") { add() }
@@ -705,7 +705,7 @@ struct AddMcpServerView: View {
                         HStack(spacing: 5) {
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showEnv ? 90 : 0))
                             Text("Environment variables\(env.isEmpty ? "" : " (\(env.count))")").font(.system(size: 12.5))
-                            Text("${NAME} reads it from your environment").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                            Text("${NAME} reads it from your environment").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                         }
                         .foregroundStyle(Color.dsFg2).contentShape(Rectangle())
                     }
@@ -750,17 +750,17 @@ struct AddMcpServerView: View {
                             .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg3).padding(13).allowsHitTesting(false)
                     }
                 }
-            Text(jsonError ?? "Paste a server from a README or another app's config; it fills in the form.").font(.system(size: 11.5)).foregroundStyle(jsonError == nil ? Color.dsFg3 : Color.dsFg2)
+            Text(jsonError ?? "Paste a server from a README or another app's config; it fills in the form.").font(.system(size: 11.5)).foregroundStyle(jsonError == nil ? Color.dsFg2 : Color.dsFg2)
         }
         .onChange(of: json) { _, text in fill(from: text) }
     }
 
     @ViewBuilder private var probeStatus: some View {
         if probing {
-            HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Starting…") }.font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize()
+            HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Starting…") }.font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize()
         } else if let probe {
             if probe.ok {
-                StatusText(color: .dsFg3, text: "Started\(probe.ms.map { " · " + McpServerDetailSeconds.text($0) } ?? "")").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg3).fixedSize()
+                StatusText(color: .dsFg3, text: "Started\(probe.ms.map { " · " + McpServerDetailSeconds.text($0) } ?? "")").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2).fixedSize()
             } else {
                 Text(probe.error ?? "Couldn't start").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2).frame(maxWidth: 220, alignment: .trailing).help(probe.log ?? "")
             }
@@ -778,7 +778,7 @@ struct AddMcpServerView: View {
             }
             Button { env.append(HeaderRow(name: "", value: "")) } label: { Label("Add variable", systemImage: "plus") }
                 .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-            Text("Saved in mcp.json as written, where the pi CLI reads it too. Keep secrets in your shell and use ${NAME}.").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+            Text("Saved in mcp.json as written, where the pi CLI reads it too. Keep secrets in your shell and use ${NAME}.").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
         }
     }
 

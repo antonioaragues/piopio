@@ -26,7 +26,7 @@ struct HooksCard: View {
             ListCard {
                 if mine.isEmpty {
                     Text(project == nil ? "None yet. A hook runs a command every time, at the moment you pick: after an edit, before a command, when Piopio finishes." : "None yet. A project's hooks travel with it, in .pi/extensions.")
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                         .padding(.horizontal, 14).frame(minHeight: 52, alignment: .leading)
                 }
                 ForEach(Array(mine.enumerated()), id: \.element.id) { i, hook in
@@ -60,7 +60,7 @@ struct HooksCard: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hook.sentence).font(.system(size: 13)).foregroundStyle(hook.on ? Color.dsFg : Color.dsFg3).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(hook.spec == nil ? "\(hook.name) · changed by hand, opens as code" : hook.name).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    Text(hook.spec == nil ? "\(hook.name) · changed by hand, opens as code" : hook.name).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
@@ -196,7 +196,7 @@ struct HookSheet: View {
             .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             if info != nil {
                 Button("Delete…", role: .destructive) { confirmDelete = true }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsRed)
@@ -298,7 +298,7 @@ struct HookSheet: View {
 
     private var tryButton: some View {
         Button(action: tryIt) {
-            if trying { Text("Trying…").foregroundStyle(Color.dsFg3) }
+            if trying { Text("Trying…").foregroundStyle(Color.dsFg2) }
             else if let tried { Text(tried.text).foregroundStyle(tried.ok ? Color.dsGreen : Color.dsRed) }
             else { Text("Try it").foregroundStyle(Color.accentColor) }
         }

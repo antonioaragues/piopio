@@ -331,7 +331,7 @@ private struct AboutMeHistorySheet: View {
                             }
                             Spacer()
                             if undone.contains(r.id) {
-                                Text("Undone").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                                Text("Undone").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             } else {
                                 Button("Undo") {
                                     Task {
@@ -373,7 +373,7 @@ struct MemorySearchCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("Search")
             ListCard {
-                SettingRow(title: "Search by meaning", subtitle: subtitle, subtitleColor: warning ? .dsAmber : .dsFg3, last: true) {
+                SettingRow(title: "Search by meaning", subtitle: subtitle, subtitleColor: warning ? .dsAmber : .dsFg2, last: true) {
                     Toggle("", isOn: Binding(get: { byMeaning }, set: { choose($0) })).toggleStyle(.switch).controlSize(.small).labelsHidden()
                         .disabled(!canUseMeaning && !byMeaning)
                 }

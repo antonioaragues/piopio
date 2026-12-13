@@ -212,7 +212,7 @@ struct MemoryPane: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13))
-                Text(subtitle).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text(subtitle).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
             action()
@@ -448,7 +448,7 @@ struct MemoryBrowser: View {
             VStack(spacing: 6) {
                 Image(systemName: query.isEmpty ? "tray" : "magnifyingglass").font(.system(size: 22)).foregroundStyle(Color.dsFg3)
                 Text(query.isEmpty ? (filter == .facts ? "No facts here yet" : "Nothing here yet") : "Nothing matches “\(query)”").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                if query.isEmpty, filter == .facts { Text("Facts appear as they're learned or added.").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                if query.isEmpty, filter == .facts { Text("Facts appear as they're learned or added.").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

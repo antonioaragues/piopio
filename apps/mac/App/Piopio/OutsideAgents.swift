@@ -66,7 +66,7 @@ struct OutsideConsentSheet: View {
                     ForEach(OutsideAccess.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 300)
-                Text(access.summary).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text(access.summary).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Projects").font(.system(size: 13, weight: .semibold))
@@ -130,7 +130,7 @@ struct OutsideAgentsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeader(title: "Outside agents", summary: "Claude Code, Codex, Cursor and other apps can use Piopio: search and read your conversations. You approve each one here.")
             ListCard {
-                ToggleRow(title: "Let other apps use Piopio", subtitle: subtitle, subtitleColor: status?.problem == nil ? .dsFg3 : .dsRed, last: true, isOn: Binding(get: { status?.enabled ?? false }, set: { on in
+                ToggleRow(title: "Let other apps use Piopio", subtitle: subtitle, subtitleColor: status?.problem == nil ? .dsFg2 : .dsRed, last: true, isOn: Binding(get: { status?.enabled ?? false }, set: { on in
                     Task { status = await engine.enableOutside(on) ?? status }
                 }))
             }
@@ -206,7 +206,7 @@ private struct GrantRow: View {
     let showActivity: () -> Void
 
     var body: some View {
-        SettingRow(title: grant.client, subtitle: line, subtitleColor: grant.expired ? .dsRed : .dsFg3, last: last) {
+        SettingRow(title: grant.client, subtitle: line, subtitleColor: grant.expired ? .dsRed : .dsFg2, last: last) {
             Menu {
                 ForEach(OutsideAccess.allCases, id: \.self) { level in
                     Button {
@@ -248,7 +248,7 @@ struct OutsideStartedBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.down.left.circle").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text("Started by \(startedBy.client) · \(startedBy.access.title)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+            Text("Started by \(startedBy.client) · \(startedBy.access.title)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
             Spacer()
         }
         .padding(.horizontal, 20).padding(.vertical, 8)

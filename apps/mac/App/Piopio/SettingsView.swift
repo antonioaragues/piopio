@@ -251,7 +251,7 @@ private struct PermissionsPane: View {
                 .frame(width: 26, height: 26).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(source.name).font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Text(source.line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail)
+                Text(source.line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 12)
             Text(source.count).font(.system(size: 12.5, weight: source.muted ? .regular : .medium)).foregroundStyle(source.muted ? Color.dsFg3 : Color.dsFg)
@@ -320,7 +320,7 @@ private struct PermissionsPane: View {
                         } subtitle: {
                             Text(Self.line(project))
                         } trailing: {
-                            Text(ApprovalModeMenu.title(project.approvalMode)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                            Text(ApprovalModeMenu.title(project.approvalMode)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                         }
                         if i < shown.count - 1 { RowDivider() }
                     }
@@ -378,7 +378,7 @@ private struct CloudCard: View {
                                 else { StatusText(color: .dsFg, text: "Can't reach it").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg) }
                             }
                         }
-                        Text(line(cloud)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(2)
+                        Text(line(cloud)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2)
                     }
                     Spacer()
                     if busy { ProgressView().controlSize(.small) }
@@ -412,7 +412,7 @@ private struct CloudCard: View {
                     RowDivider(inset: 14)
                     VStack(alignment: .leading, spacing: 6) {
                         if cloud.agents.isEmpty {
-                            Text("No agents there yet. Open an agent's info panel and choose Keep it always on.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                            Text("No agents there yet. Open an agent's info panel and choose Keep it always on.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                         } else {
                             ForEach(cloud.agents) { agent in
                                 HStack(spacing: 8) {
@@ -632,8 +632,8 @@ private struct CloudConnectSheet: View {
                 Spacer()
                 if busy {
                     ProgressView().controlSize(.small)
-                    if place == .server { Text(busyLine).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                    else if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                    if place == .server { Text(busyLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                    else if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 }
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
                 Button(actionTitle, action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
@@ -723,7 +723,7 @@ private struct CloudConnectSheet: View {
                         Picker("Place", selection: $location) {
                             ForEach(rentChoices.locations.filter { l in rentChoices.options.first { $0.id == serverType }?.locations.contains(l.id) ?? true }) { l in Text(l.label).tag(Optional(l.id)) }
                         }
-                        Text("It's billed by Hetzner until you remove it here.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                        Text("It's billed by Hetzner until you remove it here.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                     }
                 }
             }
@@ -776,7 +776,7 @@ private struct CloudConnectSheet: View {
                         if found.needsDocker {
                             Toggle("Install Docker on \(found.name) first", isOn: $installDocker).toggleStyle(.checkbox).font(.system(size: 12.5))
                         }
-                        Text("Port \(sshPort) must be open in its firewall for this Mac to reach it.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                        Text("Port \(sshPort) must be open in its firewall for this Mac to reach it.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                     }
                 }
             }
@@ -817,7 +817,7 @@ private struct CloudConnectSheet: View {
     private var byHand: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("The address and owner token of a Worker you deployed yourself (packages/cloud, node scripts/deploy.ts). Piopio can't update this one for you.")
-                .font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             TextField("https://piopio-cloud.<you>.workers.dev", text: $url).textFieldStyle(.roundedBorder)
             SecureField("Owner token", text: $ownerToken).textFieldStyle(.roundedBorder)
         }
@@ -935,7 +935,7 @@ private struct MacPane: View {
                 }))
                 .disabled(!engine.canRunInBackground)
                 // `piopio ask` from Terminal, scripts and CI (roadmap PAR11): a link to the command the app carries.
-                SettingRow(title: "Command line", subtitle: cliLine, subtitleColor: cliProblem == nil ? .dsFg3 : .dsWarn) {
+                SettingRow(title: "Command line", subtitle: cliLine, subtitleColor: cliProblem == nil ? .dsFg2 : .dsWarn) {
                     if CommandLineTool.source != nil {
                         Button(cliInstalled ? "Remove" : "Install") {
                             do {
@@ -986,7 +986,7 @@ private struct MacPane: View {
     @ViewBuilder private var state: some View {
         switch engine.status {
         case .ready: StatusText(color: .dsFg3, text: "Running").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-        case .starting: HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Starting…") }.font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+        case .starting: HStack(spacing: 5) { ProgressView().controlSize(.mini); Text("Starting…") }.font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         case .failed: StatusText(color: .dsFg, text: "Stopped").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg)
         }
     }

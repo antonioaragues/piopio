@@ -17,7 +17,7 @@ struct YourSkillsCard: View {
             ListCard {
                 if skills.isEmpty {
                     Text("None yet. /learn proposes one when you walk Piopio through a job worth repeating, or make one here.")
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                         .padding(.horizontal, 14).frame(minHeight: 52, alignment: .leading)
                 }
                 ForEach(Array(skills.enumerated()), id: \.element.id) { i, skill in
@@ -27,9 +27,9 @@ struct YourSkillsCard: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(skill.name).font(.system(size: 13.5, weight: .semibold))
-                                    if skill.manual { Text("/skill:\(skill.name) only").font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
+                                    if skill.manual { Text("/skill:\(skill.name) only").font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
                                 }
-                                Text(skill.description).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                                Text(skill.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             }
                             Spacer(minLength: 12)
                             Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3)
@@ -110,7 +110,7 @@ struct SkillSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
             content()
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
         }
     }
 

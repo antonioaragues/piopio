@@ -163,7 +163,7 @@ struct ConnectorsPane: View {
                  ? "Signed in as \(gitHub?.login ?? "you") · \(gitHub?.via == .gh ? "through the GitHub CLI" : "with a token")"
                  : "Pull requests, checks and cloning in Build")
         } trailing: {
-            Text(gitHub?.connected == true ? "Build" : "Sign in").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Text(gitHub?.connected == true ? "Build" : "Sign in").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 
@@ -183,7 +183,7 @@ struct ConnectorsPane: View {
                             ConnectorTile(id: c.id, size: 34)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c.name).font(.system(size: 13.5, weight: .semibold))
-                                Text(ConnectorCatalog.tagline(c.id)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                                Text(ConnectorCatalog.tagline(c.id)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             }
                             Spacer()
                             Button("Connect") { adding = .connect(c.id) }.buttonStyle(PillStyle(compact: true))
@@ -195,7 +195,7 @@ struct ConnectorsPane: View {
                         MemoryTile(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("GitHub").font(.system(size: 13.5, weight: .semibold))
-                            Text("Pull requests, checks and cloning in Build").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                            Text("Pull requests, checks and cloning in Build").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         }
                         Spacer()
                         Button("Connect") { showGitHub = true }.buttonStyle(PillStyle(compact: true))
@@ -229,7 +229,7 @@ private struct ConnectorAccountRow: View {
                 Text("\(account.label) · \(ConnectorCatalog.summary(connector))")
             }
         } trailing: {
-            Text(connector.chats ? "Chats & agents" : "Agents only").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Text(connector.chats ? "Chats & agents" : "Agents only").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 }
@@ -380,7 +380,7 @@ struct CapabilitiesCard: View {
                         if !c.tools.isEmpty {
                             Text(c.tools.joined(separator: ", ")).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
                         }
-                        if let note = c.note { Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                        if let note = c.note { Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
                     }
                     Spacer()
                     PermissionMenu(permission: c.permission, choices: c.choices) { set(c, $0) }
@@ -575,7 +575,7 @@ struct AddConnectorSheet: View {
             tile(name: c.name, line: ConnectorCatalog.line(c)) {
                 ConnectorTile(id: c.id, size: 28)
             } badge: {
-                if !c.accounts.isEmpty { Label("Connected", systemImage: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg3) }
+                if !c.accounts.isEmpty { Label("Connected", systemImage: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2) }
             }
         }
         .buttonStyle(.plain)
@@ -636,7 +636,7 @@ private struct ConnectStep: View {
             HStack {
                 // Also when it's your own client, which may be out of date (Calendar's old one, 2026-12-11).
                 if !connector.ready || connector.ownClient {
-                    Button("Developer setup…") { developer = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Button("Developer setup…") { developer = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Spacer()
                 Button("Cancel") {
@@ -784,7 +784,7 @@ private struct ConnectorSignInSheet: View {
                 if let error = login.error {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Label("Connected.", systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg3)
+                    Label("Connected.", systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
                 }
             } else {
                 HStack(spacing: 8) {

@@ -87,7 +87,7 @@ struct ProviderSignInSheet: View {
                 ProviderTile(provider: login.provider, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect \(login.provider.name)").font(.system(size: 17, weight: .bold))
-                    Text(login.provider.methods.first { $0.type == login.method }?.label ?? "").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Text(login.provider.methods.first { $0.type == login.method }?.label ?? "").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
             Text(billingNote).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
@@ -120,7 +120,7 @@ struct ProviderSignInSheet: View {
             if let error = login.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             } else {
-                Label("Connected. Its models are in the model picker now.", systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg3)
+                Label("Connected. Its models are in the model picker now.", systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
@@ -150,10 +150,10 @@ struct ProviderSignInSheet: View {
                 if login.prompt == nil, login.deviceCode == nil {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(login.progress ?? (login.url == nil ? "Starting…" : "Waiting for the browser…")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                        Text(login.progress ?? (login.url == nil ? "Starting…" : "Waiting for the browser…")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                     }
                 }
-                if let info = login.info { Text(info).font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true) }
+                if let info = login.info { Text(info).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
             }
         }
     }
@@ -169,7 +169,7 @@ struct ProviderSignInSheet: View {
                         Button { Task { await engine.answerLogin(option.id) } } label: {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(option.label).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
-                                if let d = option.description { Text(d).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                                if let d = option.description { Text(d).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
