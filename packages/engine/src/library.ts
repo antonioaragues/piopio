@@ -16,7 +16,7 @@ import type { ModelRef } from "@piopio/protocol";
 import { agentUtility } from "./runtimes/agent.js";
 import { SearchIndex } from "./search.js";
 import { replacedVisuals } from "./tools/visuals.js";
-import { isAppFile } from "./app-manifest.js";
+import { appTitle, isAppFile } from "./app-manifest.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 
 /** Where an item came from, as the session manager knows it. */
@@ -417,14 +417,27 @@ export class Library {
 		return s;
 	}
 
+	/** Apps' titles by path, read again when the file changes. */
+	private titles = new Map<string, { changedAt: string; title?: string }>();
+
+	private titleOf(path: string, changedAt: string): string | undefined {
+		const known = this.titles.get(path);
+		if (known?.changedAt === changedAt) return known.title;
+		const title = appTitle(path);
+		this.titles.set(path, { changedAt, ...(title ? { title } : {}) });
+		return title;
+	}
+
 	private view(s: Stored): LibraryItem {
 		const id = idOf(s.key);
 		const disk = s.path ? stat(s.path) : undefined;
 		if (s.kind === "visual" && s.path && !disk) return this.view({ ...s, path: undefined });
+		const title = s.kind === "app" && s.path && disk ? this.titleOf(s.path, disk.changedAt) : undefined;
 		return {
 			id,
 			kind: s.kind,
 			name: s.name,
+			...(title ? { title } : {}),
 			at: s.at,
 			by: s.by,
 			how: s.how,

@@ -113,6 +113,17 @@ export function isAppFile(path: string): boolean {
 }
 
 /** The page's manifest, checked; throws with what's wrong. */
+/** An app page's own name (its manifest's title), or undefined: the Library shows it before the file's name. */
+export function appTitle(path: string): string | undefined {
+	try {
+		const m = MANIFEST_RE.exec(readFileSync(path, "utf8").slice(0, 16_384));
+		const title = m ? (JSON.parse(m[1]!) as { title?: unknown }).title : undefined;
+		return typeof title === "string" && title.trim() ? title.trim().slice(0, 80) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export function parseManifest(html: string): AppManifest {
 	const m = MANIFEST_RE.exec(html);
 	if (!m) throw new Error("This page has no app manifest.");

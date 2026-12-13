@@ -1338,6 +1338,8 @@ export const LibraryItem = named("LibraryItem", Type.Object({
 	id: Type.String(),
 	kind: LibraryKind,
 	name: Type.String(),
+	/** An app's own name, from its page's manifest: shown before the file's name. */
+	title: Type.Optional(Type.String()),
 	/** The file; absent for a visual that was never saved. */
 	path: Type.Optional(Type.String()),
 	/** What it is, in a line: the note it was handed over with. */

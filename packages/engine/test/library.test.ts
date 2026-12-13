@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -37,6 +37,21 @@ describe("Library (docs/spec/35 §4)", () => {
 		const [item] = lib.list().items;
 		expect(item).toMatchObject({ kind: "data", name: "gas.csv", path: csv, note: "Gas offers compared", by: "Piopio", how: "presented", origin: { ref: chat.ref, title: "Gas contract" }, size: 8 });
 		expect(item!.missing).toBeUndefined();
+	});
+
+	it("names an app by its page's title, read again when the file changes", () => {
+		const lib = new Library(join(dir, "library.json"));
+		const page = (title: string) => `<!DOCTYPE html><html><head><script type="application/json" id="piopio-app">{"title":"${title}","sources":{}}</script></head><body></body></html>`;
+		const app = file("tip-calculator.html", page("Tip calculator"));
+		const plain = file("notes.html", "<p>hi</p>");
+		lib.observe(chat, [user(0), presented(1, { path: app, name: "tip-calculator.html" }, { path: plain, name: "notes.html" })]);
+		const byName = () => Object.fromEntries(lib.list().items.map((i) => [i.name, i]));
+		expect(byName()["tip-calculator.html"]).toMatchObject({ kind: "app", title: "Tip calculator" });
+		expect(byName()["notes.html"]!.title).toBeUndefined();
+		writeFileSync(app, page("Bill splitter"));
+		const later = new Date(Date.now() + 5_000);
+		utimesSync(app, later, later);
+		expect(byName()["tip-calculator.html"]!.title).toBe("Bill splitter");
 	});
 
 	it("keeps where a file first came from when another conversation hands it over again", () => {

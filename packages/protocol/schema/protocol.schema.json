@@ -52973,6 +52973,9 @@
 							"name": {
 								"type": "string"
 							},
+							"title": {
+								"type": "string"
+							},
 							"path": {
 								"type": "string"
 							},
@@ -53143,6 +53146,9 @@
 								"title": "LibraryKind"
 							},
 							"name": {
+								"type": "string"
+							},
+							"title": {
 								"type": "string"
 							},
 							"path": {
@@ -53343,6 +53349,9 @@
 							"title": "LibraryKind"
 						},
 						"name": {
+							"type": "string"
+						},
+						"title": {
 							"type": "string"
 						},
 						"path": {
@@ -53577,6 +53586,9 @@
 							"title": "LibraryKind"
 						},
 						"name": {
+							"type": "string"
+						},
+						"title": {
 							"type": "string"
 						},
 						"path": {
@@ -55288,6 +55300,9 @@
 							"title": "LibraryKind"
 						},
 						"name": {
+							"type": "string"
+						},
+						"title": {
 							"type": "string"
 						},
 						"path": {

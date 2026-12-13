@@ -3089,6 +3089,8 @@ public struct LibraryEntry: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var kind: LibraryKind
     public var name: String
+    /// An app's own name, from its page's manifest: shown before the file's name.
+    public var title: String?
     /// The file; absent for a visual that was never saved.
     public var path: String?
     /// What it is, in a line: the note it was handed over with.
@@ -3107,7 +3109,7 @@ public struct LibraryEntry: Codable, Sendable, Hashable, Identifiable {
     public var size: Int?
     public var changedAt: String?
     public var pinned: Bool?
-    public init(id: String, kind: LibraryKind, name: String, path: String? = nil, note: String? = nil, at: String, by: String, how: How, origin: Origin? = nil, visual: Visual? = nil, missing: Bool? = nil, size: Int? = nil, changedAt: String? = nil, pinned: Bool? = nil) { self.id = id; self.kind = kind; self.name = name; self.path = path; self.note = note; self.at = at; self.by = by; self.how = how; self.origin = origin; self.visual = visual; self.missing = missing; self.size = size; self.changedAt = changedAt; self.pinned = pinned }
+    public init(id: String, kind: LibraryKind, name: String, title: String? = nil, path: String? = nil, note: String? = nil, at: String, by: String, how: How, origin: Origin? = nil, visual: Visual? = nil, missing: Bool? = nil, size: Int? = nil, changedAt: String? = nil, pinned: Bool? = nil) { self.id = id; self.kind = kind; self.name = name; self.title = title; self.path = path; self.note = note; self.at = at; self.by = by; self.how = how; self.origin = origin; self.visual = visual; self.missing = missing; self.size = size; self.changedAt = changedAt; self.pinned = pinned }
 }
 
 /// The result of `library.add` and `library.relocate`.

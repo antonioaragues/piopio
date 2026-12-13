@@ -33,7 +33,7 @@ struct LibraryPage: View {
     private var shown: [LibraryEntry] {
         engine.library.filter { i in
             (kind == nil || i.kind.filter == kind)
-                && (place == nil || LibraryPlace.of(i) == place)
+                && (place == nil || place!.holds(i))
                 && (query.isEmpty || LibraryText.matches(i, query))
         }
     }
@@ -392,7 +392,7 @@ struct LibraryDragPreview: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: item.kind.symbol).foregroundStyle(Color.dsFg3)
-            Text(item.name).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+            Text(LibraryText.title(item)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Color.dsWin, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
@@ -441,7 +441,7 @@ struct LibraryPlaceLabel: View {
     @State private var hovering = false
 
     var body: some View {
-        let place = LibraryPlace.of(item)
+        let place = LibraryPlace.row(item)
         HStack(spacing: 6) {
             switch place {
             case .agent(let id):
@@ -516,7 +516,7 @@ private struct LibraryRow: View {
             // Name, then what it is (its note), so three report.md files tell themselves apart.
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
-                    Text(item.name).font(.system(size: 13.5)).foregroundStyle(item.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
+                    Text(LibraryText.title(item)).font(.system(size: 13.5)).foregroundStyle(item.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
                         .layoutPriority(1)
                     if item.missing == true { LibraryBadge(text: "File missing") }
                     else if item.kind == .visual, item.path == nil, roomy { LibraryBadge(text: "in a conversation") }
@@ -529,7 +529,7 @@ private struct LibraryRow: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             // Where it lives, in the sidebar's words; a click shows only that place. The exact conversation is in the
             // tooltip, the preview and Open the Conversation.
-            Button { actions.filterPlace(LibraryPlace.of(item)) } label: {
+            Button { actions.filterPlace(LibraryPlace.row(item)) } label: {
                 LibraryPlaceLabel(engine: engine, item: item, interactive: true, iconOnly: placeWidth < 80)
             }
             .buttonStyle(.plain)
@@ -598,7 +598,7 @@ private struct LibraryTile: View {
                 .frame(height: 96).frame(maxWidth: .infinity).clipped()
                 .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
+                Text(LibraryText.title(item)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
                 Text("\(item.kind.label) · \(LibraryText.changed(item))").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -635,7 +635,7 @@ private struct LibraryPreview: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).textSelection(.enabled)
+                    Text(LibraryText.title(item)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).textSelection(.enabled)
                     Text(item.note ?? LibraryText.what(item)).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
@@ -907,6 +907,8 @@ enum LibraryPlace: Hashable {
     case project(String)
     case agent(String)
     case conversations
+    /// One conversation outside a project (its ref, and its title): a row names it, and a click shows only its items.
+    case conversation(String, String)
     case added
 
     static func of(_ item: LibraryEntry) -> LibraryPlace {
@@ -914,6 +916,20 @@ enum LibraryPlace: Hashable {
         if let project = origin.project { return .project(project) }
         if origin.ref.kind == .agent { return .agent(origin.ref.id) }
         return .conversations
+    }
+
+    /// A row's place: the conversation itself, by its title, rather than "Conversation" on every row (ux-ui audit
+    /// 2026-12-12).
+    static func row(_ item: LibraryEntry) -> LibraryPlace {
+        guard case .conversations = of(item), let origin = item.origin else { return of(item) }
+        return .conversation(key(origin.ref), origin.title)
+    }
+
+    private static func key(_ ref: ContainerRef) -> String { "\(ref.kind):\(ref.id):\(ref.conversationId ?? "")" }
+
+    func holds(_ item: LibraryEntry) -> Bool {
+        if case .conversation(let key, _) = self { return item.origin.map { Self.key($0.ref) } == key }
+        return Self.of(item) == self
     }
 
     static func all(_ items: [LibraryEntry]) -> [LibraryPlace] {
@@ -925,7 +941,7 @@ enum LibraryPlace: Hashable {
         switch self {
         case .project: "folder"
         case .agent: "person.crop.circle"
-        case .conversations: "bubble.left"
+        case .conversations, .conversation: "bubble.left"
         case .added: "plus.circle"
         }
     }
@@ -940,6 +956,7 @@ enum LibraryPlace: Hashable {
         case .project(let path): engine.projects.first { $0.path == path }?.name ?? (path as NSString).lastPathComponent
         case .agent(let id): engine.agents.first { $0.ref.id == id }?.title ?? "An agent"
         case .conversations: "Conversations"
+        case .conversation(_, let title): title
         case .added: "Added by you"
         }
     }
@@ -948,7 +965,9 @@ enum LibraryPlace: Hashable {
 enum LibraryText {
     /// The tooltip on a row's place: the exact conversation, and what a click does.
     @MainActor static func placeHelp(_ item: LibraryEntry, _ engine: EngineController) -> String {
-        let only = "\(LibraryPlace.of(item).rowLabel(engine)) · click to show only \(LibraryPlace.of(item).label(engine))"
+        let place = LibraryPlace.row(item)
+        if case .conversation(_, let title) = place { return "Made in “\(title)”. Click to show only what it made." }
+        let only = "\(place.rowLabel(engine)) · click to show only \(place.label(engine))"
         guard let origin = item.origin else { return only }
         return "Made in “\(origin.title)”. \(only)."
     }
@@ -956,7 +975,7 @@ enum LibraryText {
     static func matches(_ item: LibraryEntry, _ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return true }
-        return [item.name, item.note, item.origin?.title, item.by, item.path].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) }
+        return [item.title, item.name, item.note, item.origin?.title, item.by, item.path].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) }
     }
 
     /// Today, Yesterday, Earlier this week, then by month.
@@ -996,8 +1015,14 @@ enum LibraryText {
     }
 
     /// A row's second line: its note, or its kind; and who made it when that's an agent the place doesn't name.
+    /// What a row calls it: an app by its own title, anything else by its file's name.
+    static func title(_ item: LibraryEntry) -> String { item.title ?? item.name }
+
     static func second(_ item: LibraryEntry) -> String {
-        let what = item.note ?? item.kind.label
+        // An app shown by its title says what file it is first: "App · tip-calculator.html · Splits a bill…".
+        let file = item.title != nil ? "\(item.kind.label) · \(item.name)" : nil
+        let parts = [file, item.note].compactMap { $0 }
+        let what = parts.isEmpty ? item.kind.label : parts.joined(separator: " · ")
         let agent = item.by != "Piopio" && item.by != "You" && item.by != item.origin?.title
         return agent ? "\(what) · by \(item.by)" : what
     }
