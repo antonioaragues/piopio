@@ -1,0 +1,15 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-14T00:05:00Z"},"title":"Piopio Cloud settings: three directions","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":260,"w":680,"h":640,"title":"A1 · Not connected: two doors"},
+"A-Connected.dc.html":{"x":760,"y":260,"w":680,"h":760,"title":"A2 · Connected"},
+"A-ServerSheet.dc.html":{"x":1520,"y":260,"w":560,"h":560,"title":"A3 · Set up a server (sheet)"},
+"B-Setup.dc.html":{"x":0,"y":1400,"w":680,"h":720,"title":"B1 · Setup in the page"},
+"B-Progress.dc.html":{"x":760,"y":1400,"w":680,"h":720,"title":"B2 · Setting up, then pick agents"},
+"C-AlwaysOn.dc.html":{"x":0,"y":2540,"w":680,"h":700,"title":"C1 · Always on: agents first"},
+"C-Where.dc.html":{"x":760,"y":2540,"w":560,"h":520,"title":"C2 · First agent: where should it run?"},
+"C-Manage.dc.html":{"x":1400,"y":2540,"w":680,"h":760,"title":"C3 · Runs on › Manage"}
+},"order":["Main.dc.html","A-Connected.dc.html","A-ServerSheet.dc.html","B-Setup.dc.html","B-Progress.dc.html","C-AlwaysOn.dc.html","C-Where.dc.html","C-Manage.dc.html"],
+"notes":{
+"tA":{"x":0,"y":0,"text":"A · Two doors","kind":"title1","maxW":2080},
+"tB":{"x":0,"y":1140,"text":"B · Setup in the page","kind":"title1","maxW":1440},
+"tC":{"x":0,"y":2280,"text":"C · Agents first","kind":"title1","maxW":2080}
+},"designSystems":[]}

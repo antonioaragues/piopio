@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Set up your own server</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 560px; height: 560px; box-sizing: border-box; padding: 24px; background: #FCFCFB; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0,0,0,0.10), 0 12px 32px rgba(0,0,0,0.12); display: flex; flex-direction: column; gap: 16px; color: #1F1F1E">
+<div>
+<h1 style="margin: 0; font-size: 17px; font-weight: 700">Set up your own server</h1>
+<p style="margin: 4px 0 0; font-size: 12.5px; color: #6B6B67">Piopio installs itself there and pairs with this Mac. How do you reach it?</p>
+</div>
+
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px">
+<div style="padding: 13px 14px; border-bottom: 1px solid rgba(0,0,0,0.06); background: rgba(0,0,0,0.025); border-radius: 12px 12px 0 0">
+<div style="display: flex; gap: 11px; align-items: flex-start">
+<span style="width: 16px; height: 16px; border-radius: 50%; border: 5px solid #1F1F1E; box-sizing: border-box; margin-top: 1px; flex-shrink: 0"></span>
+<div style="flex-grow: 1">
+<div style="font-size: 13px; font-weight: 600">With SSH <span style="font-weight: 400; color: #6B6B67">· recommended</span></div>
+<div style="font-size: 12px; color: #6B6B67; margin-top: 2px">A Linux machine or a Mac you reach with ssh and a key, as in Terminal.</div>
+<div style="display: flex; gap: 8px; margin-top: 10px">
+<label style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #6B6B67">Address
+<input placeholder="user@host or an SSH alias" style="height: 30px; border: 1px solid rgba(0,0,0,0.14); border-radius: 7px; padding: 0 10px; font-size: 13px; background: #fff"></label>
+<label style="width: 84px; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #6B6B67">Port
+<input value="8443" style="height: 30px; border: 1px solid rgba(0,0,0,0.14); border-radius: 7px; padding: 0 10px; font-size: 13px; background: #fff"></label>
+</div>
+</div>
+</div>
+</div>
+<div style="padding: 13px 14px; border-bottom: 1px solid rgba(0,0,0,0.06); display: flex; gap: 11px; align-items: flex-start">
+<span style="width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,0.25); box-sizing: border-box; margin-top: 1px; flex-shrink: 0"></span>
+<div>
+<div style="font-size: 13px; font-weight: 600">With one command</div>
+<div style="font-size: 12px; color: #6B6B67; margin-top: 2px">Paste a Docker command on the machine, then the code it prints.</div>
+</div>
+</div>
+<div style="padding: 13px 14px; display: flex; gap: 11px; align-items: flex-start">
+<span style="width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,0.25); box-sizing: border-box; margin-top: 1px; flex-shrink: 0"></span>
+<div>
+<div style="font-size: 13px; font-weight: 600">Rent one at Hetzner</div>
+<div style="font-size: 12px; color: #6B6B67; margin-top: 2px">With a Hetzner API token. Billed by Hetzner until you remove it.</div>
+</div>
+</div>
+</div>
+
+<p style="margin: 0; font-size: 12px; line-height: 1.45; color: #6B6B67">Piopio uses your SSH keys and never asks for a password. On Linux it needs root or sudo without a password.</p>
+
+<div style="flex-grow: 1"></div>
+<div style="display: flex; justify-content: flex-end; gap: 8px">
+<button style="height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: rgba(0,0,0,0.06); color: #1F1F1E; font-size: 13px">Cancel</button>
+<button style="height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: #1F1F1E; color: #fff; font-size: 13px; font-weight: 600">Check Connection</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":560}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

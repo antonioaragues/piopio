@@ -94,7 +94,7 @@ into This Mac and Outside agents into Permissions (SR3), from docs/settings-revi
 | Abilities | **Skills & extensions** | Four rows that push: Skills, Subagents, Hooks, Packages (with update count) | Extensions |
 | Abilities | **Permissions** | Build commands (inside the project, Auto review); **Runs without asking**: one line per source with a count, each opening its page. No list of projects (2026-12-13, SR1): a line says they're in each project's settings; **Other apps › Outside agents ›** (pushed; its own page until 2026-12-13) | Approvals; 41 |
 | System | **This Mac** | Local engine, keep running, command line, details, data folder; **Backup** (back up, restore; its own page until 2026-12-13) | This Mac & cloud; Backup |
-| System | **Cloud** | Cloudflare or server, always-on agents, phones, a link to Overview for usage | This Mac & cloud › Cloud; 30, 33 |
+| System | **Cloud** | Not connected: two doors (Cloudflare, your own server). Connected: status row (Update, ⋯), always-on agents, what they can use, your server's rows; phones later (docs/design/cloud, direction A, 2026-12-14) | This Mac & cloud › Cloud; 30, 33 |
 
 ### 4.1 Moves out of Settings (SR1)
 
