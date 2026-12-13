@@ -3,8 +3,8 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// The Inspector's Changes block (2a, folded into the one column on 2026-11-15): a row like Read ("38 files · 9
-/// commits ›") that unfolds into the timeline. Open: +/−, how many are new and Review all; then what isn't saved yet,
+/// The Inspector's This session block (2a, folded into the one column on 2026-11-15): a row like Read ("38 files · 9
+/// commits ›") that unfolds into the timeline. Open: +/−, how many are new and Review all; then what's uncommitted,
 /// then each commit since the session started, newest first and open, three before "N earlier commits". A file opens
 /// its diff. Without git, one node with the files.
 struct ChangesBlock: View {
@@ -75,9 +75,11 @@ struct ChangesBlock: View {
         var parts: [String] = []
         if !files.isEmpty { parts.append(Self.count(files.count, "file")) }
         if !commits.isEmpty { parts.append(Self.count(commits.count, "commit")) }
-        if parts.isEmpty, !unsaved.isEmpty { parts.append("\(unsaved.count) not saved") }
+        if parts.isEmpty, !unsaved.isEmpty { parts.append("\(unsaved.count) uncommitted") }
         return HStack(alignment: .firstTextBaseline) {
-            Text("Changes").font(.system(size: 13, weight: .semibold))
+            // Named for what it counts (ux-ui audit 2026-12-12): this session's changes; Git's working tree is
+            // "Uncommitted" below, and a turn's own edits are in the turn.
+            Text("This session").font(.system(size: 13, weight: .semibold))
             Spacer(minLength: 8)
             if nothing {
                 Text("Nothing yet").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
@@ -91,8 +93,8 @@ struct ChangesBlock: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(open ? "Hide the changes" : "What it changed: what isn't saved yet, and each commit")
-                .accessibilityLabel("Changes, \(parts.joined(separator: ", "))")
+                .help(open ? "Hide the changes" : "What it changed: what isn't committed, and each commit")
+                .accessibilityLabel("This session's changes, \(parts.joined(separator: ", "))")
                 .accessibilityValue(open ? "expanded" : "collapsed")
             }
         }
@@ -115,16 +117,17 @@ struct ChangesBlock: View {
 
     // MARK: Nodes
 
-    /// Uncommitted changes: an amber ring, their files, Commit….
+    /// Uncommitted changes: an amber ring, their files (one the session didn't change says so, as the commit sheet
+    /// sorts it), Commit…. "Uncommitted", not "Not saved yet": the files are saved, only not committed.
     private func unsavedNode(last: Bool) -> some View {
         TimelineNode(dot: .ring(Color.dsWarn), last: last) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Not saved yet").font(.system(size: 13, weight: .semibold))
+                Text("Uncommitted").font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 6)
                 Text(Self.count(unsaved.count, "file")).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             ForEach(unsaved) { file in
-                FileLine(path: file.path, added: file.added ?? 0, removed: file.removed ?? 0, note: file.status == .deleted ? "deleted" : nil,
+                FileLine(path: file.path, added: file.added ?? 0, removed: file.removed ?? 0, note: note(file),
                          preview: preview(file.path, deleted: file.status == .deleted)) { onReview(file.path) }
                     .contextMenu {
                         Button("Review Diff") { onReview(file.path) }
@@ -134,6 +137,15 @@ struct ChangesBlock: View {
             }
             if let commit { SummaryLink("Commit…", action: commit).padding(.top, 2) }
         }
+    }
+
+    /// "deleted", "not this session" (Git lists it, the session didn't change it: yours from before, or another
+    /// session's in this checkout), or both.
+    private func note(_ file: GitFile) -> String? {
+        // Git lists paths from the repository's root, the session from its folder (maybe a subfolder of it).
+        let mine = files.contains { file.path == $0.path || file.path.hasSuffix("/" + $0.path) }
+        let parts = [file.status == .deleted ? "deleted" : nil, mine ? nil : "not this session"].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// A commit: its title and when; "N files +A −D ›" opens its files in place. The newest starts open.
