@@ -109,8 +109,8 @@ use), and what you get (agents that answer and run with the Mac off). Then:
   about to expire, and Disconnect revokes it at Cloudflare. The API token stays under **Use an API token**, and a Worker
   you deployed yourself under Advanced. Scopes, from Cloudflare's own list: `account-settings.read`,
   `memberships.read`, `workers-scripts.edit`, `browser-rendering.write`; no `offline_access` (not listed), so a refresh
-  token is used only if one comes, else Update asks to sign in again. Not verified until the private trial: the
-  loopback redirect end to end, and refresh.)*
+  token is used only if one comes, else Update asks to sign in again. Tried 2026-12-13 with the private client:
+  the loopback redirect and the deploy work end to end. Not verified: refresh.)*
 
 > **As built (§13, 2026-11-19):** there is no info panel (21 §9). Keep it always on is a pill in the agent's header,
 > beside ⋯.

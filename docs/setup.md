@@ -20,7 +20,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Notarization | **Set 2026-12-11** (`piopio-notary` in the login keychain, checked with `notarytool history`) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Set 2026-12-11**: key in the login keychain, feed on GitHub Releases (defaults in `scripts/release.sh`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
-| Cloudflare OAuth client (Continue with Cloudflare) | **Registered 2026-12-13, private**; its Client ID built in (`CLOUDFLARE_CLIENT_ID`). Not tried yet | [14](#14-cloudflare-oauth-client) |
+| Cloudflare OAuth client (Continue with Cloudflare) | **Registered 2026-12-13, private**; its Client ID built in (`CLOUDFLARE_CLIENT_ID`). **Tried 2026-12-13** with the owner's account: signed in, deployed, connected. Refresh not checked yet; not public yet | [14](#14-cloudflare-oauth-client) |
 
 Update this table when something changes.
 
@@ -400,9 +400,9 @@ Lets Settings › Cloud › Connect offer **Continue with Cloudflare**: the brow
 allow Piopio, and it deploys to your account with nothing pasted (docs/spec/30 §3.3). Until a client ID is set, the app
 offers the API token only. Code: `packages/engine/src/cloudflare-oauth.ts`.
 
-**What isn't known until it's tried** (Cloudflare's docs don't say): whether the `http://localhost:<port>/callback`
-redirect works end to end (the form takes it), and whether refresh tokens come. Each is a setting in that file, so the
-answers change values there, not code.
+**Tried 2026-12-13** (private client, the owner's account): the `http://localhost:8977/callback` redirect works, and the
+four scopes deploy the Worker end to end (about 10 s). Still unknown: whether a refresh token comes (Update after the
+access token expires says so: it renews, or asks to sign in again).
 
 1. In the Cloudflare dashboard: **Manage Account › OAuth clients › Create** (needs Super Administrator, Administrator
    or OAuth Client Write on the account).
