@@ -95,7 +95,7 @@ struct LearnEditSheet: View {
                     .frame(height: 120)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.dsLine, lineWidth: 0.5))
             }
-            if let why = item.wrappedValue.why { Text(why).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+            if let why = item.wrappedValue.why { Text(why).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
             let missing = item.wrappedValue.missing
             if !missing.isEmpty { Text("Needs \(LearnItem.listed(missing))").font(.system(size: 11.5)).foregroundStyle(Color.dsAmber) }
         }
