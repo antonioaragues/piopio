@@ -201,7 +201,7 @@ struct OverviewPage: View {
             .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             if let asOf = s.cloudAsOf.flatMap(Self.date) {
                 Text("Cloud usage up to \(asOf.formatted(Calendar.current.isDateInToday(asOf) ? .dateTime.hour().minute() : .dateTime.day().month(.abbreviated).hour().minute()))")
-                    .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     .help("Your cloud couldn't be reached since then; what it spent after isn't counted yet.")
             }
         }
@@ -343,7 +343,7 @@ struct OverviewPage: View {
             }
             if day.unknownCalls > 0 {
                 Text("\(day.unknownCalls) request\(day.unknownCalls == 1 ? "" : "s") without a price, not in this amount")
-                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -452,20 +452,20 @@ struct OverviewPage: View {
                 if let limit, let b {
                     Text("\(money(b.spentUsd)) of \(money(limit))").foregroundStyle(warn ? Color.dsWarn : Color.dsFg2).monospacedDigit().lineLimit(1)
                 } else {
-                    Text("no budget").foregroundStyle(Color.dsFg3)
+                    Text("no budget").foregroundStyle(Color.dsFg2)
                 }
             }
             Meter(value: limit == nil ? 0 : used, fill: warn ? Color.dsWarn : DataColor.yolk)
             HStack(spacing: 2) {
                 if let limit, let b {
-                    Text(piopioBudgetLine(b, limit: limit)).foregroundStyle(warn ? Color.dsWarn : Color.dsFg3).lineLimit(1)
+                    Text(piopioBudgetLine(b, limit: limit)).foregroundStyle(warn ? Color.dsWarn : Color.dsFg2).lineLimit(1)
                     Spacer(minLength: 6)
                     Button("Change…") { budgetText = String(format: "%.0f", limit); editingBudget = true }
                         .buttonStyle(SelectorStyle()).foregroundStyle(Color.dsFg2)
                         .popover(isPresented: $editingBudget, arrowEdge: .bottom) { budgetEditor }
                     Button("Turn off") { setBudget(nil) }.buttonStyle(SelectorStyle()).foregroundStyle(Color.dsFg2)
                 } else {
-                    Text("Off until you set one").foregroundStyle(Color.dsFg3)
+                    Text("Off until you set one").foregroundStyle(Color.dsFg2)
                     Spacer(minLength: 6)
                     Button("Set a budget…") { budgetText = ""; editingBudget = true }
                         .buttonStyle(SelectorStyle()).foregroundStyle(Color.dsFg2)

@@ -150,7 +150,7 @@ struct OverviewSetupTab: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(node.name).font(.system(size: 13, weight: .medium)).foregroundStyle(quiet ? Color.dsFg3 : Color.dsFg).lineLimit(1)
                     Text(needs ? (node.reason ?? node.line) : node.line)
-                        .font(.system(size: 12)).foregroundStyle(needs ? StatusTone.approval.dot : Color.dsFg3)
+                        .font(.system(size: 12)).foregroundStyle(needs ? StatusTone.approval.dot : Color.dsFg2)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -241,7 +241,7 @@ struct OverviewSetupTab: View {
                     Text(MainSidebar.money(row.monthUsd)).monospacedDigit()
                 }
                 .font(.system(size: 13))
-                .foregroundStyle(quiet ? Color.dsFg3 : Color.dsFg)
+                .foregroundStyle(quiet ? Color.dsFg2 : Color.dsFg)
                 .padding(.vertical, 7)
                 .contentShape(Rectangle())
                 .onTapGesture { open(.init(kind: row.kind == .agent ? .agent : .automation, id: row.id, pane: nil)) }

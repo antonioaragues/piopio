@@ -230,7 +230,7 @@ struct OverviewActivityTab: View {
             // The browser's data lives in WebKit, which doesn't say how big it is: only the action.
             HStack(spacing: 10) {
                 Text("Browser data").font(.system(size: 13))
-                Text(browserCleared ? "cleared" : "sign-ins, cookies and cache of Piopio's browser").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                Text(browserCleared ? "cleared" : "sign-ins, cookies and cache of Piopio's browser").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 Spacer()
                 Button("Clear browser data…") { confirmBrowser = true }.buttonStyle(SelectorStyle()).font(.system(size: 12.5))
             }

@@ -86,7 +86,7 @@ struct OverviewGlance: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("This month").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Spacer()
-                Text("This Mac").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                Text("This Mac").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
             }
             HStack(alignment: .top, spacing: 8) {
                 cell(spend.map { MainSidebar.money($0.knownUsd) }, forecast, tab: .spend)
@@ -121,7 +121,7 @@ struct OverviewGlance: View {
         Button { open(tab) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(value ?? "–").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.dsFg).monospacedDigit()
-                Text(label).font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(label).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
