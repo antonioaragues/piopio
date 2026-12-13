@@ -139,7 +139,8 @@ extension View {
 
 // MARK: Session
 
-/// Setup, Tools and Skills, then what it read, what it changed (not in a chat's lens), then the plan (4a's order).
+/// Setup, Tools and Skills, then what it read, what it changed (not in a chat's lens), then the plan (4a's order);
+/// with uncommitted files, what it changed comes first.
 struct SessionTab: View {
     let engine: EngineController
     let session: ThreadModel
@@ -162,21 +163,35 @@ struct SessionTab: View {
             // there is any, is always the last (docs/spec/43 BG5).
             let plan = PlanBlock.shown(session) != nil
             let tail = plan || background != nil
+            // Uncommitted files are what's waiting for you: the session's changes come first, on a card, above the
+            // rows that rarely change (ux-ui audit 2026-12-12). Once committed, back to 4a's order.
+            if waiting {
+                changes
+                    .padding(.horizontal, 12).padding(.vertical, 12)
+                    .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+                    .padding(.horizontal, -6).padding(.top, 14).padding(.bottom, 4)
+            }
             setup.inspectorBlock()
             ToolsBlock(engine: engine, thread: session, summary: summary).inspectorBlock()
             SkillsBlock(thread: session).inspectorBlock()
             ReadBlock(thread: session, cwd: summary.cwd, openFile: onOpenFile, showInFiles: onShowInFiles)
-                .inspectorBlock(last: chatLens && !tail)
-            if !chatLens {
-                ChangesBlock(engine: engine, session: session, summary: summary, git: git, files: files,
-                             commit: git?.status?.repo == true && (git?.changedCount ?? 0) > 0 ? { committing = true } : nil,
-                             onReview: onReview, open: $changesOpen)
-                    .inspectorBlock(last: !tail)
-            }
+                .inspectorBlock(last: (chatLens || waiting) && !tail)
+            if !chatLens && !waiting { changes.inspectorBlock(last: !tail) }
             if plan { PlanBlock(session: session).inspectorBlock(last: background == nil) }
             if let background { background.inspectorBlock(last: true) }
         }
         .padding(.horizontal, 18)
+        // It opens by itself when files become uncommitted (closed, the card hid them); you can close it again.
+        .onChange(of: waiting, initial: true) { _, now in if now { changesOpen = true } }
+    }
+
+    private var waiting: Bool { !chatLens && git?.status?.repo == true && (git?.changedCount ?? 0) > 0 }
+
+    private var changes: some View {
+        ChangesBlock(engine: engine, session: session, summary: summary, git: git, files: files,
+                     commit: git?.status?.repo == true && (git?.changedCount ?? 0) > 0 ? { committing = true } : nil,
+                     onReview: onReview, open: $changesOpen)
     }
 
     private var setup: some View {
