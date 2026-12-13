@@ -108,7 +108,7 @@ use), and what you get (agents that answer and run with the Mac off). Then:
   tokens stay in the Keychain (`CLOUD_CLOUDFLARE_OAUTH`); Update renews the access token with the refresh token when it's
   about to expire, and Disconnect revokes it at Cloudflare. The API token stays under **Use an API token**, and a Worker
   you deployed yourself under Advanced. Scopes, from Cloudflare's own list: `account-settings.read`,
-  `memberships.read`, `workers-scripts.write`, `browser-rendering.write`; no `offline_access` (not listed), so a refresh
+  `memberships.read`, `workers-scripts.edit`, `browser-rendering.write`; no `offline_access` (not listed), so a refresh
   token is used only if one comes, else Update asks to sign in again. Not verified until the private trial: the
   loopback redirect end to end, and refresh.)*
 

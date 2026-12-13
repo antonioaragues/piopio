@@ -181,7 +181,7 @@ test("Continue with Cloudflare: sign in in the browser, set up with it, Update r
 	const auth = await until(() => client.notifications.find((n) => n.method === "cloud.auth" && n.params.event.type === "auth_url"));
 	const page = new URL(auth.params.event.url);
 	expect(`${page.origin}${page.pathname}`).toBe("https://dash.cloudflare.com/oauth2/auth");
-	expect(Object.fromEntries(page.searchParams)).toMatchObject({ client_id: "piopio-test-client", response_type: "code", code_challenge_method: "S256", scope: "account-settings.read memberships.read workers-scripts.write browser-rendering.write" });
+	expect(Object.fromEntries(page.searchParams)).toMatchObject({ client_id: "piopio-test-client", response_type: "code", code_challenge_method: "S256", scope: "account-settings.read memberships.read workers-scripts.edit browser-rendering.write" });
 	const redirect = new URL(page.searchParams.get("redirect_uri")!);
 	expect(redirect.hostname).toBe("localhost");
 	fake.challenge = page.searchParams.get("code_challenge")!;

@@ -411,7 +411,8 @@ answers change values there, not code.
    - **Redirect URL:** `http://localhost:8977/callback` (`CLOUDFLARE_REDIRECT_PORT`). If it refuses `localhost`, try
      `http://127.0.0.1:8977/callback` and tell Claude: the code then needs that host.
    - **Scopes** (IDs from `GET /client/v4/oauth/scopes`, read 2026-12-13; `CLOUDFLARE_SCOPES`): Account Settings Read
-     (`account-settings.read`), Memberships Read (`memberships.read`), Workers Scripts Write (`workers-scripts.write`),
+     (`account-settings.read`), Memberships Read (`memberships.read`), Workers › Edit (`workers-scripts.edit`; the form has
+     no Scripts Write),
      Browser Run Write (`browser-rendering.write`). Cloudflare lists no `offline_access`, so Piopio doesn't ask for
      one; a refresh token that comes anyway is used, else Update asks to sign in again once the access token expired.
      To list them again (any API token of yours):

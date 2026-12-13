@@ -23,11 +23,12 @@ export const CLOUDFLARE_CLIENT_ID: string | undefined = "818a7b36b29bb5459e6c74b
  * What the deploy needs (docs/spec/30 §13), as Cloudflare's `GET /client/v4/oauth/scopes` names them (read
  * 2026-12-13): the accounts you belong to and the one chosen (`memberships.read`, `account-settings.read`, as the "Edit
  * Cloudflare Workers" token template has them); the Worker itself, with its Durable Objects migrations, secrets,
- * workers.dev address and the account's subdomain (`workers-scripts.write`); its browser binding
+ * workers.dev address and the account's subdomain (`workers-scripts.edit`, "Workers Editor": the dashboard's form
+ * offers Admin, Edit, Content Read and Metadata Read for Workers, not the list's `workers-scripts.write`); its browser binding
  * (`browser-rendering.write`). No `offline_access`: Cloudflare doesn't list it for clients, and asking for a scope the
  * client doesn't have could refuse the sign-in. A refresh token that comes anyway is used.
  */
-export const CLOUDFLARE_SCOPES = ["account-settings.read", "memberships.read", "workers-scripts.write", "browser-rendering.write"];
+export const CLOUDFLARE_SCOPES = ["account-settings.read", "memberships.read", "workers-scripts.edit", "browser-rendering.write"];
 
 /** The redirect port registered with the client (an exact redirect URL is the safe assumption). */
 export const CLOUDFLARE_REDIRECT_PORT = 8977;
