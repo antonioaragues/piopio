@@ -8,20 +8,20 @@
  * reopens them and sends each subscriber a `resnapshot`.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createRegistry, defineExtension, Harness, section, type Extension } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, type Extension } from "@earendil-works/pi-durable";
 import { methods, PROTOCOL_VERSION, type ContainerRef, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent } from "@piopio/protocol";
 import { PiHarness, ROOT_SESSION, type PiSession } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { AppUnavailable, approvalRules, browserCaller, durableBrowserExtension, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { AppUnavailable, MAC_AWAY, placeExtension, type BridgeAnswer, approvalRules, browserCaller, durableBrowserExtension, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
 import type { Env } from "./env.js";
 import { createCloudModels, defaultModel } from "./models.js";
-import { MAC_AWAY, REGISTRY_NAME, type BridgeAnswer } from "./registry-do.js";
+import { REGISTRY_NAME } from "./registry-do.js";
 import { CLOUD_BROWSER_SECTION, cloudBrowser, cloudCheckUrl } from "./browser.js";
 
 export const CLOUD_VERSION = "0.0.0";
@@ -861,20 +861,8 @@ export class AgentDO extends DurableObject<Env> {
 	}
 }
 
-/**
- * Where it runs and what that means (K4: tools say where they run), so it never promises what it can't do here: the web
- * and connected apps are here; the Mac's files, browser and apps need the owner's Mac.
- */
-const CLOUD_PLACE = defineExtension({
-	name: "piopio-cloud-place",
-	sections: [
-		section(
-			"cloud-place",
-			() =>
-				"You run in the owner's own cloud (their Cloudflare account), so you keep working while their Mac is off. Here you can search the web, read pages, and use the apps connected for the cloud. The Mac's apps (Calendar, Reminders, Notes, Mail and Shortcuts) work through the owner's Mac while it's on; when it's away their tools say so: then tell the owner you'll do it when their Mac is back, or set a reminder to try again. The Mac's files aren't reachable from here; your browser, when your setup has it on, is in the cloud and has none of the owner's sign-ins.",
-		),
-	],
-});
+/** Where it runs and what that means (K4), in the words a server's agents get too. */
+const CLOUD_PLACE = placeExtension("cloud");
 
 const ALARMS_KEY = "piopio:alarms";
 const SPEND_KEY = "piopio:spend:";

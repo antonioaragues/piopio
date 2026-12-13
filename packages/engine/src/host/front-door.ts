@@ -8,6 +8,8 @@
  * - `GET /v1/agents`: the agents hosted here (owner only).
  * - `GET /v1/ws?agent=<id>`: the Engine Protocol over a WebSocket (owner only, checked at the upgrade and again by
  *   `engine.hello`), one JSON-RPC message per text frame, as the Worker's.
+ * - `GET /v1/bridge`: the owner's Mac's end of the Mac Bridge (owner only; 33 §3, the Worker's K5): hosted agents reach
+ *   the Mac's Apple apps through it. Pairing again closes it at its next message.
  *
  * Who may use it (33 §6.2): the owner's token, from the first byte. Repeated bad tokens or codes from one address slow
  * down and then lock that address out for a while.
@@ -17,6 +19,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createServer as createTlsServer } from "node:https";
 import { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { BridgeSocket } from "../bridge.js";
 
 /** What the front door needs of the engine behind it. */
 export interface HostedEngine {
@@ -24,6 +27,8 @@ export interface HostedEngine {
 	acceptStream(stream: Duplex): void;
 	/** The agents hosted here, for `GET /v1/agents` (the Worker's registry). */
 	hostedAgents(): { id: string; name: string; avatar?: string; deployedAt: string }[];
+	/** The owner's Mac's bridge socket (`GET /v1/bridge`). */
+	acceptBridge?(socket: BridgeSocket): void;
 }
 
 export type FrontDoorOptions = {
@@ -214,12 +219,36 @@ export class FrontDoor {
 		const reject = (status: number, error: string) => {
 			socket.end(`HTTP/1.1 ${status} ${status === 401 ? "Unauthorized" : status === 429 ? "Too Many Requests" : status === 503 ? "Service Unavailable" : "Bad Request"}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ error })}`);
 		};
-		if (url.pathname !== "/v1/ws") return reject(404, "Not found");
+		const bridge = url.pathname === "/v1/bridge" && this.options.engine.acceptBridge;
+		if (url.pathname !== "/v1/ws" && !bridge) return reject(404, "Not found");
 		const refused = this.refused(request);
 		if (refused) return reject(refused.status, refused.error);
+		if (bridge) {
+			const token = bearer(request)!;
+			this.sockets.handleUpgrade(request, socket as never, head, (ws) => this.options.engine.acceptBridge!(this.bridgeSocket(ws, token)));
+			return;
+		}
 		const agent = url.searchParams.get("agent") ?? "default";
 		if (!AGENT_ID.test(agent)) return reject(400, "Bad agent id");
 		this.sockets.handleUpgrade(request, socket as never, head, (ws) => this.options.engine.acceptStream(new FrameStream(ws)));
+	}
+
+	/** The Mac's bridge socket, for the engine: text frames only, and only while its token is still the owner's. */
+	private bridgeSocket(ws: WebSocket, token: string): BridgeSocket {
+		ws.on("error", () => ws.terminate());
+		return {
+			send: (text) => {
+				if (ws.readyState === ws.OPEN) ws.send(text);
+			},
+			close: () => ws.close(1000, "Another connection took over."),
+			onMessage: (listener) =>
+				ws.on("message", (data, binary) => {
+					const owner = this.options.ownerToken();
+					if (!owner || !sameSecret(token, owner)) return void ws.close(4001, "This server was paired again.");
+					if (!binary) listener(String(data));
+				}),
+			onClose: (listener) => ws.on("close", listener),
+		};
 	}
 
 	private json(response: ServerResponse, status: number, body: unknown): void {

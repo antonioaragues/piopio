@@ -48,6 +48,7 @@ import type { ChatResources } from "./tools/chat-resources.js";
 import { AgentRuntime, type AgentOpenOptions } from "./runtimes/agent.js";
 import { writingExtension } from "./tools/writing.js";
 import { durableVisualsExtension, visualChecker, type VisualCheck } from "./tools/visuals.js";
+import { placeExtension } from "@piopio/runtime";
 import type { AgentFiles } from "./agent-files.js";
 import { AgentFileStore } from "./agent-file-store.js";
 import type { AppServices } from "./app-services.js";
@@ -1367,13 +1368,17 @@ export class Sessions {
 	/** No em dashes, tables as Markdown tables (tools/writing.ts), in conversations and agents. */
 	private writing?: Extension;
 	private visuals?: Extension;
+	private serverPlace?: Extension;
 
 	private agentExtras(): Extension[] {
 		const s = this.chat?.settings.get().aboutMe;
 		const aboutMe = s?.enabled && s.inAgents ? this.aboutMeFor("agent") : undefined;
 		this.writing ??= writingExtension() as unknown as Extension;
 		this.visuals ??= durableVisualsExtension() as unknown as Extension;
-		return aboutMe ? [aboutMe, this.writing, this.visuals] : [this.writing, this.visuals];
+		// On your server (33): where it runs, and that the Mac's apps go through the owner's Mac (the Mac Bridge).
+		if (this.agentHost?.place === "server") this.serverPlace ??= placeExtension("server") as unknown as Extension;
+		const base = [this.writing, this.visuals, ...(this.serverPlace ? [this.serverPlace] : [])];
+		return aboutMe ? [aboutMe, ...base] : base;
 	}
 
 	/** Sites the browser may act on (docs/spec/22 §4.4); set by the engine. */

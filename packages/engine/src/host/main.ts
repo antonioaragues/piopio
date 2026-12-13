@@ -116,7 +116,7 @@ if (browser) engine.app.addToolServer((call) => browser.tool(call), { browser: t
 else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
 const door: FrontDoor = new FrontDoor({
-	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list() },
+	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket) },
 	version: ENGINE_VERSION,
 	ownerToken: () => state.ownerToken(),
 	pair: (code) => state.pair(code),

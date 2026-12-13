@@ -8,6 +8,8 @@ export * from "./agents/core.js";
 export * from "./agents/proactive.js";
 export * from "./agents/safety.js";
 export * from "./agents/apple.js";
+export * from "./agents/mac-bridge.js";
+export * from "./agents/place.js";
 export * from "./agents/peers.js";
 export * from "./agents/time.js";
 export * from "./agents/files.js";

@@ -108,7 +108,7 @@ export type EngineOptions = {
 };
 
 import { InputReceipts } from "./requests.js";
-import { MacBridge } from "./bridge.js";
+import { MacBridge, ServerBridge, type BridgeSocket } from "./bridge.js";
 import type { AppToolResult } from "@piopio/runtime";
 import { CloudLink } from "./cloud.js";
 import { HostedAgents } from "./sessions/hosted.js";
@@ -304,6 +304,11 @@ export class Engine {
 			log: this.log,
 		});
 		this.cloud.bridgeState = () => this.bridge.status;
+		// A server's end (33 §3): its agents' Apple-app calls go to the owner's Mac through the socket the Mac keeps here.
+		if (options.host) {
+			this.serverBridge = new ServerBridge();
+			this.app.addToolServer((p) => this.serverBridge!.tool(p));
+		}
 		this.cloud.onReset(() => this.bridge.start());
 		this.cloud.onDisconnect(() => this.bridge.start());
 		// Chats on your server (33 PS3): kept current here from the start.
@@ -709,6 +714,7 @@ export class Engine {
 	async stop(): Promise<void> {
 		this.wake.stop();
 		this.bridge.stop();
+		this.serverBridge?.close();
 		clearInterval(this.cloudTick);
 		this.cloud?.close();
 		this.telegram?.stop();
@@ -834,7 +840,7 @@ export class Engine {
 			// A server hosts agents (33 PS0), and chats and Build sessions a Mac moves there (PS3).
 			// Tools say where they run (30 §8, K4): a server has the web, apps it connects itself and, with Chromium, a
 			// browser; a Mac has everything of its own.
-			capabilities: { tools: this.hosting ? ["web", "apps", ...(this.app.connected ? (["browser"] as const) : [])] : ["web", "apps", "browser", "files", "mac-apps", "computer"], runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
+			capabilities: { tools: this.hosting ? ["web", "apps", ...(this.app.browser ? (["browser"] as const) : []), ...(this.serverBridge?.connected ? (["mac-apps"] as const) : [])] : ["web", "apps", "browser", "files", "mac-apps", "computer"], runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
 		};
 	}
 
@@ -859,6 +865,14 @@ export class Engine {
 	 * consent there.
 	 */
 	readonly bridge: MacBridge;
+	/** A server's end of the Mac Bridge (33 §3); none on a Mac. */
+	readonly serverBridge?: ServerBridge;
+
+	/** The owner's Mac's bridge socket, handed over by a server's front door. */
+	acceptBridge(socket: BridgeSocket): void {
+		if (!this.serverBridge) return socket.close();
+		this.serverBridge.accept(socket);
+	}
 
 	/**
 	 * A cloud agent's call to this Mac's Apple apps (the Mac Bridge): only for one of this Mac's own cloud agents, with

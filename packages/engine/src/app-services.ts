@@ -41,6 +41,11 @@ export class AppServices {
 		return this.tools.length > 0;
 	}
 
+	/** A connected client (the Mac app, or a server's Chromium) runs the browser's tools. */
+	get browser(): boolean {
+		return this.tools.some((t) => t.browser);
+	}
+
 	/** A connected client runs computer use's tools (docs/spec/23): until one does, conversations don't get them. */
 	get computer(): boolean {
 		return this.tools.some((t) => t.computer);
@@ -60,7 +65,8 @@ export class AppServices {
 			try {
 				return await requester(params);
 			} catch (error) {
-				last = error;
+				// Words for the model (a server's "the owner's Mac is away") win over another server's "not mine".
+				if (!(last instanceof AppUnavailable && last.forModel)) last = error;
 			}
 		}
 		if (last) throw last instanceof Error ? last : new Error(String(last));

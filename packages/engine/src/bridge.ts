@@ -1,15 +1,16 @@
 /**
- * The Mac Bridge (docs/spec/30 §5, K5): while your Cloudflare cloud is connected, this engine keeps one outbound
- * WebSocket to the Worker (`/v1/bridge`, the owner's token; no port opens on the Mac), so cloud agents reach what only
- * the Mac has: its Apple apps (Calendar, Reminders, Notes, Mail, Shortcuts), through the same `app.tool` calls the
- * Mac's own agents make.
+ * The Mac Bridge (docs/spec/30 §5, K5; 33 §3): while your cloud is connected (your Cloudflare Worker or your own
+ * server), this engine keeps one outbound WebSocket to it (`/v1/bridge`, the owner's token; no port opens on the Mac),
+ * so agents there reach what only the Mac has: its Apple apps (Calendar, Reminders, Notes, Mail, Shortcuts), through
+ * the same `app.tool` calls the Mac's own agents make. `MacBridge` is the Mac's end; `ServerBridge` a server's.
  *
  * The grants are the Mac's: a call is answered only for one of this Mac's own cloud agents, with the Apple apps that
  * agent has on in the Mac's copy of its definition, whatever the call says. While the bridge is down (the Mac asleep,
  * Piopio closed), a cloud agent's call comes back at once with "needs your Mac" (the Worker says so).
  */
+import type { ReverseParams, ReverseResult } from "@piopio/protocol";
 import type { AppToolResult } from "@piopio/runtime";
-import { AppUnavailable } from "@piopio/runtime";
+import { AppUnavailable, BridgeCalls, MAC_AWAY } from "@piopio/runtime";
 
 type Socket = WebSocket;
 export type BridgeState = "off" | "connecting" | "connected";
@@ -156,3 +157,61 @@ export class MacBridge {
 		}
 	}
 }
+
+/** The Mac's socket as a server's front door hands it over (host/front-door.ts). */
+export interface BridgeSocket {
+	send(text: string): void;
+	close(): void;
+	onMessage(listener: (text: string) => void): void;
+	onClose(listener: () => void): void;
+}
+
+/**
+ * A server's end of the Mac Bridge (33 §3): it keeps the owner's Mac's socket (a newer one replaces the older: one Mac)
+ * and answers its hosted agents' Apple-app calls through it. The Mac decides with its own grants; while it's away, a call
+ * says so at once, in words for the model.
+ */
+export class ServerBridge {
+	private socket?: BridgeSocket;
+	private readonly calls: BridgeCalls;
+
+	constructor(options: { callMs?: number } = {}) {
+		this.calls = new BridgeCalls(options.callMs);
+	}
+
+	get connected(): boolean {
+		return Boolean(this.socket);
+	}
+
+	accept(socket: BridgeSocket): void {
+		const old = this.socket;
+		this.socket = socket;
+		if (old) {
+			this.calls.dropAll();
+			old.close();
+		}
+		socket.onMessage((text) => (text === "ping" ? socket.send("pong") : this.calls.answer(text)));
+		socket.onClose(() => {
+			if (this.socket !== socket) return;
+			this.socket = undefined;
+			this.calls.dropAll();
+		});
+	}
+
+	/** A hosted agent's Apple-app call (`AppServices`' tool server for them). */
+	async tool(p: ReverseParams<"app.tool">): Promise<ReverseResult<"app.tool">> {
+		if (!p.agent) throw new AppUnavailable("Only agents reach the owner's Mac from a server.");
+		const socket = this.socket;
+		const answer = await this.calls.call(socket ? (text) => socket.send(text) : undefined, { name: p.name, args: p.args, agent: p.agent, groups: p.groups, shortcuts: p.shortcuts });
+		if (answer.unavailable || !answer.result) throw new AppUnavailable(answer.unavailable ?? MAC_AWAY, true);
+		// What the Mac app answered, as it answers its own engine.
+		return answer.result as ReverseResult<"app.tool">;
+	}
+
+	close(): void {
+		this.socket?.close();
+		this.socket = undefined;
+		this.calls.dropAll();
+	}
+}
+

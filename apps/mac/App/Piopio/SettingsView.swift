@@ -424,9 +424,10 @@ private struct CloudCard: View {
                             }
                         }
                         if let e = cloud.error { Text(e).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
-                        // The Mac Bridge (docs/spec/30 §5, K5): cloud agents use this Mac's Apple apps while it's reachable.
+                        // The Mac Bridge (docs/spec/30 §5, K5; 33 §3): agents there use this Mac's Apple apps while it's reachable.
                         if let bridge = cloud.bridge {
-                            Label(bridge == .connected ? "This Mac · reachable from the cloud: agents there can use its Apple apps" : bridge == .connecting ? "Reaching your cloud from this Mac…" : "This Mac isn't reachable from the cloud",
+                            let there = cloud.kind == .server ? "your server" : "the cloud"
+                            Label(bridge == .connected ? "This Mac · reachable from \(there): agents there can use its Apple apps" : bridge == .connecting ? "Reaching \(cloud.kind == .server ? "your server" : "your cloud") from this Mac…" : "This Mac isn't reachable from \(there)",
                                   systemImage: bridge == .connected ? "laptopcomputer" : "laptopcomputer.slash")
                                 .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                         }

@@ -689,7 +689,7 @@ export class CloudLink {
 	async status(): Promise<CloudStatus> {
 		const config = this.config();
 		if (!config) return { connected: false, agents: [] };
-		const bridge = config.kind !== "server" ? this.bridgeState?.() : undefined;
+		const bridge = this.bridgeState?.();
 		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config), ...(bridge ? { bridge } : {}) };
 		try {
 			const { version, agents } = await this.check(config.url, await this.token());
@@ -725,10 +725,10 @@ export class CloudLink {
 	/** The Mac Bridge's state, for Settings (set by the engine's MacBridge). */
 	bridgeState?: () => "connected" | "connecting" | "off";
 
-	/** Where the Mac Bridge goes (K5): your Worker's address and owner token; nothing for a server or no cloud. */
+	/** Where the Mac Bridge goes (K5, 33 §3): your cloud's address and owner token (a Worker or your server); none without one. */
 	async bridgeTarget(): Promise<{ url: string; token: string } | undefined> {
 		const config = this.config();
-		if (!config || config.kind === "server") return undefined;
+		if (!config) return undefined;
 		return { url: config.url, token: await this.token() };
 	}
 

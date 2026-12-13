@@ -425,3 +425,26 @@ certificate). A real Mac engine paired with it (the pinned certificate matched t
 up, talked to it and brought it back, and Chromium rendered a page with its scripts inside the container. Still not
 published to ghcr.io (a public step, the owner's).
 
+## 17. The Mac Bridge to your server (2026-12-13)
+
+**What happens:** as with Cloudflare (30 §16), the Mac's engine keeps one outbound WebSocket to its server
+(`/v1/bridge` on the front door, the owner's token, the pinned certificate), and an agent hosted there uses the Mac's
+Apple apps (Calendar, Reminders, Notes, Mail, Shortcuts) through it while the Mac is on. Settings › Cloud says
+`This Mac · reachable from your server`.
+- **The same rules:** the Mac answers only for its own agents there, with the Apple apps each has on in the Mac's copy of
+  its definition. When the Mac is away, the call comes back at once with words for the model (say you'll do it when the
+  Mac is back, or set a reminder); nothing is queued. A newer socket replaces an older one; pairing the server again
+  closes the old one at its next message.
+- **On the server** (`ServerBridge` in `bridge.ts`) the socket is one more of `AppServices`' tool servers, beside its
+  Chromium, so hosted agents' Apple tools need nothing new. What waits for the Mac's answers (`BridgeCalls`) and the
+  "where you run" prompt (`placeExtension`) are `@piopio/runtime`'s, shared with the Worker; a server's agents now get
+  that prompt too (they had none).
+
+**Shows it works:** `packages/engine/test/server-bridge.test.ts`: both engines real, the server behind its TLS front
+door. An agent moved to the server adds an Apple Reminder through the Mac (the test client answers as the Mac app, and
+gets the agent's grants as the Mac has them); with the Mac's bridge stopped, its call says at once that the Mac isn't
+reachable (with the server's Chromium answering tools too), and nothing reaches the Mac app; pairing again closes the
+old bridge.
+
+**Not yet:** computer use and the Mac's files through the bridge (30 §16's "not yet" applies here too).
+

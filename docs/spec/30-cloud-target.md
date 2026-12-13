@@ -507,8 +507,7 @@ Settings › Cloud says `This Mac · reachable from the cloud` (or that it isn't
 - **When the Mac is away** (asleep, off, Piopio closed), the call comes back at once: the tool says the owner's Mac
   isn't reachable, and the agent's prompt tells it to say it'll do it when the Mac is back, or to set a reminder to try
   again. Nothing is queued.
-- The engine (`bridge.ts`) reconnects with backoff, follows connecting and disconnecting the cloud, and doesn't run on a
-  server (a server's agents have no Mac app).
+- The engine (`bridge.ts`) reconnects with backoff and follows connecting and disconnecting the cloud.
 
 **Shows it works:** `packages/cloud/test/bridge.test.ts`: the Worker in Miniflare and the Mac's engine; a cloud agent
 adds an Apple Reminder through the bridge (the test client answers as the Mac app, and gets the agent's grants as the
@@ -517,7 +516,7 @@ Mac app, and the bridge comes back.
 
 **Not in K5 yet:** local MCP servers and granted files through the bridge, a parked step that runs by itself when the
 Mac is back (§5's "runs on reconnect"), asking a Mac agent from the cloud, and the phone's requests for Mac
-conversations (they need the phone app, K3). A server's agents don't use the bridge.
+conversations (they need the phone app, K3). Your own server has the same bridge since 2026-12-13 (33 §17).
 
 ## 17. K6 as built (2026-12-13): the cloud browser
 
