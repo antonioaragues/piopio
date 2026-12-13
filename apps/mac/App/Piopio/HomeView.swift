@@ -109,7 +109,7 @@ struct HomeView: View {
             top(AskBox.Perch(model: piopio, size: 56, trailing: 26, top: 44))
             HStack(spacing: 8) {
                 Circle().fill(StatusTone.ready.dot).frame(width: 6, height: 6)
-                Text("All quiet. When something needs you, it'll show up here.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text("All quiet. When something needs you, it'll show up here.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
             .padding(.top, 18)
             .padding(.leading, 6)
@@ -254,7 +254,7 @@ struct HomeView: View {
             timelineRow(row)
         }
         if let held = agenda?.held, held > 0 {
-            Text("\(held) message\(held == 1 ? "" : "s") held until quiet hours end").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Text("\(held) message\(held == 1 ? "" : "s") held until quiet hours end").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
         }
     }
@@ -578,7 +578,7 @@ struct AskBox: View {
                     AttachButton(pick: attach, help: "Add files, photos or PDFs (⌘U)", size: 28)
                     targetMenu
                     if project != nil {
-                        if buildOn { permissionsMenu } else { Text(ApprovalMode.readOnly.title).font(.system(size: 13)).foregroundStyle(Color.dsFg3).padding(.horizontal, 6) }
+                        if buildOn { permissionsMenu } else { Text(ApprovalMode.readOnly.title).font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.horizontal, 6) }
                     }
                     Spacer(minLength: 6)
                     if agent == nil {

@@ -241,7 +241,7 @@ struct WaitingItem: View {
         VStack(alignment: .leading, spacing: 8) {
             if let thread {
                 ForEach(thread.prompts) { prompt in PromptCard(session: thread, prompt: prompt, primary: false) }
-                if thread.prompts.isEmpty { Text("Waiting on you…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                if thread.prompts.isEmpty { Text("Waiting on you…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
             } else if let body = content, !body.isEmpty {
                 // What came in, in an inset box; a failed run's log in mono.
                 Text(body).font(entry.kind == .runFailed ? .system(size: 12.5, design: .monospaced) : .system(size: 13)).foregroundStyle(Color.dsFg)

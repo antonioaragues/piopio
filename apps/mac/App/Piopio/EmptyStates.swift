@@ -68,7 +68,7 @@ struct BuildFirstRun: View {
                 }
                 if let found, found.piSessions > 0 {
                     HStack(spacing: 4) {
-                        Text("Using the pi CLI?").foregroundStyle(Color.dsFg3)
+                        Text("Using the pi CLI?").foregroundStyle(Color.dsFg2)
                         Button("Import \(found.piSessions) session\(found.piSessions == 1 ? "" : "s") from ~/.pi") { importPi(found.piFolders) }
                             .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                     }

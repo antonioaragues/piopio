@@ -317,7 +317,7 @@ struct ConversationStart: View {
     private func instructionsLine(_ p: ProjectInfo) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text("Instructions for every conversation here go in AGENTS.md.").foregroundStyle(Color.dsFg3)
+            Text("Instructions for every conversation here go in AGENTS.md.").foregroundStyle(Color.dsFg2)
             Button("Write them") { NotificationCenter.default.post(name: .projectSettings, object: p.id + "|instructions") }
             .buttonStyle(.plain).foregroundStyle(Color.accentColor)
             .help("Edit \(p.name)'s AGENTS.md")
@@ -899,7 +899,7 @@ private struct AgentStart: View {
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.leading, 4)
                     .help(inCloud ? "Keeps going with your Mac off. Can't open files or apps on this Mac." : "Stops while your Mac sleeps or is off.")
                 } else {
-                    Text("Runs on this Mac").font(.system(size: 13)).foregroundStyle(Color.dsFg3).padding(.leading, 4)
+                    Text("Runs on this Mac").font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.leading, 4)
                 }
             } action: {
                 MainAction(title: "Create ⌘↩", busy: creating, enabled: canCreate, action: create)
@@ -1037,7 +1037,7 @@ private struct TemplateGrid: View {
                     Text(t?.description ?? "Instructions you write").font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Text(t?.schedule.map(CronText.describe) ?? "When you message it").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    Text(t?.schedule.map(CronText.describe) ?? "When you message it").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
