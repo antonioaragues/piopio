@@ -330,6 +330,24 @@ private struct HomeTabs: View {
     let select: (HomeView.Tab) -> Void
 
     var body: some View {
+        // One tab has nothing to pick between: its name as a heading (ux-ui audit 2026-12-12).
+        if tabs.count == 1, let only = tabs.first {
+            HStack(spacing: 6) {
+                Text(only.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg2)
+                if only == .waiting {
+                    Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(StatusTone.badge, in: Capsule())
+                }
+            }
+            .padding(.leading, 4)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            segments
+        }
+    }
+
+    private var segments: some View {
         HStack(spacing: 4) {
             ForEach(tabs, id: \.self) { t in
                 let on = t == selected
