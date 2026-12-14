@@ -68,7 +68,9 @@ struct SettingsView: View {
             .contentCard()
             .padding([.top, .bottom, .trailing], CardLayout.margin)
         }
-        .frame(width: 820, height: 560)
+        // Taller than it was (560), and resizable: most pages scrolled, General's updates sat below the fold
+        // (settings review 2026-12-13 §5). 820×560 stays the least.
+        .frame(minWidth: 820, idealWidth: 860, maxWidth: 1200, minHeight: 560, idealHeight: 720, maxHeight: 1600)
         .background(Color.dsSide)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -95,10 +97,6 @@ private struct GeneralPane: View {
 
     var body: some View {
         SettingsHeader(title: "General", summary: "What Piopio shows, how it looks, and how it reaches you.")
-        AreasCard(engine: engine) {
-            NSApp.keyWindow?.performClose(nil)
-            NotificationCenter.default.post(name: .runSetupAgain, object: nil)
-        }
         CardTitle("App")
         ListCard {
             SettingRow(title: "Appearance", subtitle: AppAppearance.current == .system ? "Follows macOS" : "Just for Piopio") {
@@ -147,6 +145,12 @@ private struct GeneralPane: View {
             }
         }
         .id(tick)
+        .padding(.bottom, 22)
+        // Chosen once in setup, so last, not first (settings review 2026-12-13 §3.4).
+        AreasCard(engine: engine) {
+            NSApp.keyWindow?.performClose(nil)
+            NotificationCenter.default.post(name: .runSetupAgain, object: nil)
+        }
     }
 }
 
@@ -185,7 +189,7 @@ private struct PermissionsPane: View {
             if build {
                 CardTitle("Build commands")
                 ListCard {
-                    ToggleRow(title: "Keep commands inside the project", subtitle: "They read and use the network (filtered in a project you haven't trusted), but writing outside the project asks", isOn: Binding(get: { engine.settings?.build?.sandbox ?? true }, set: { v in
+                    ToggleRow(title: "Keep commands inside the project", subtitle: "Writing outside the project asks first", isOn: Binding(get: { engine.settings?.build?.sandbox ?? true }, set: { v in
                         Task { await engine.updateSettings(SettingsPatch(build: .init(sandbox: v))) }
                     }))
                     .help("Commands run in macOS's sandbox: they can read and use the network, but only write in the project, temporary folders and package caches. To write elsewhere they ask you first. In a project you haven't trusted, the network is filtered too: package registries, GitHub and the sites you allow. Off, they run with full access.")
@@ -273,27 +277,27 @@ private struct PermissionsPane: View {
                 let list = sources
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, source in
                     sourceRow(source)
-                    if i < list.count - 1 { RowDivider(inset: 52) }
+                    if i < list.count - 1 { RowDivider() }
                 }
             }
         }
     }
 
     @ViewBuilder private func sourceRow(_ source: Source) -> some View {
+        // A tile row, as SettingsListRow (34pt tile, 56pt), so the page has two row heights, not three.
         let row = HStack(spacing: 12) {
-            Image(systemName: source.symbol).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
-                .frame(width: 26, height: 26).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            SettingsTile(.symbol(source.symbol))
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.name).font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Text(source.line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
+                Text(source.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text(source.line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 12)
-            Text(source.count).font(.system(size: 12.5, weight: source.muted ? .regular : .medium)).foregroundStyle(source.muted ? Color.dsFg3 : Color.dsFg)
+            Text(source.count).font(.system(size: 12.5, weight: source.muted ? .regular : .medium)).foregroundStyle(source.muted ? Color.dsFg2 : Color.dsFg)
             if source.open != nil {
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
             }
         }
-        .padding(.horizontal, 14).frame(minHeight: 52)
+        .padding(.horizontal, 14).frame(minHeight: 56)
         .contentShape(Rectangle())
         if let open = source.open {
             Button(action: open) { row }.buttonStyle(HoverRowStyle())
@@ -360,8 +364,7 @@ private struct MacPane: View {
             CardTitle("Engine")
             ListCard {
                 HStack(spacing: 12) {
-                    Image(systemName: "cpu").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg2)
-                        .frame(width: 34, height: 34).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    SettingsTile(.symbol("cpu"))
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text("Local engine").font(.system(size: 13.5, weight: .semibold))

@@ -92,6 +92,7 @@ struct PiopioApp: App {
         Settings {
             SettingsView(engine: engine).tint(Color.dsInv)
         }
+        .windowResizability(.contentMinSize)
         .restorationBehavior(.disabled)
 
         Window("About Piopio", id: AboutView.windowID) {

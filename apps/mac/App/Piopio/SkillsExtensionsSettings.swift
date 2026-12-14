@@ -56,18 +56,18 @@ struct SkillsExtensionsPane: View {
             }
             ListCard {
                 row("Skills", symbol: "text.book.closed", what: "How to do a kind of task, written by you or /learn",
-                    items: skills.map(\.name), empty: "None yet", count: skills.count) { sub = .skills }
+                    items: skills.map(\.name), count: skills.count) { sub = .skills }
                 RowDivider()
                 row("Subagents", symbol: "person.2", what: "Helpers a conversation hands work to",
-                    items: subagents.map(\.name), empty: "None yet", count: subagents.count) { sub = .subagents }
+                    items: subagents.map(\.name), count: subagents.count) { sub = .subagents }
                 if build {
                     RowDivider()
                     row("Hooks", symbol: "bolt", what: "A command that runs when something happens in Build",
-                        items: hooks.map { $0.sentence.isEmpty ? $0.name : $0.sentence }, empty: "None yet", count: hooks.count) { sub = .hooks }
+                        items: hooks.map { $0.sentence.isEmpty ? $0.name : $0.sentence }, count: hooks.count) { sub = .hooks }
                 }
                 RowDivider()
                 row("Packages", symbol: "shippingbox", what: "pi packages from npm, git or a folder",
-                    items: packages.map(PackageText.name), empty: "None installed", count: packages.count, updates: updates) { sub = .packages }
+                    items: packages.map(PackageText.name), count: packages.count, updates: updates) { sub = .packages }
             }
             HStack(spacing: 18) {
                 legend(.dsGreen, "Skills and subagents work everywhere")
@@ -86,26 +86,26 @@ struct SkillsExtensionsPane: View {
         return [n(skills.count, "skill"), n(subagents.count, "subagent"), n(hooks.count, "hook"), n(packages.count, "package"), "shared with the pi CLI"].joined(separator: " · ")
     }
 
-    private func row(_ name: String, symbol: String, what: String, items: [String], empty: String, count: Int, updates: Int = 0, open: @escaping () -> Void) -> some View {
+    private func row(_ name: String, symbol: String, what: String, items: [String], count: Int, updates: Int = 0, open: @escaping () -> Void) -> some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.dsFg2)
-                    .frame(width: 34, height: 34).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                SettingsTile(.symbol(symbol))
+                // Two lines like every tile row (was three, 70pt): what you have, or what it's for while there's none.
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
-                    Text(what).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
-                    Text(items.isEmpty ? empty : items.joined(separator: ", ")).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail)
+                    Text(items.isEmpty ? what : items.joined(separator: ", ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
                 }
+                .help(what)
                 Spacer(minLength: 12)
                 if updates > 0 {
                     Text("\(updates) update\(updates == 1 ? "" : "s")").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 9).frame(height: 22).background(Color.dsAccentSoft, in: Capsule())
                 } else {
-                    Text("\(count)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                    Text("\(count)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                 }
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
             }
-            .padding(.horizontal, 14).frame(minHeight: 70)
+            .padding(.horizontal, 14).frame(minHeight: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(HoverRowStyle())

@@ -378,8 +378,12 @@ struct MemorySearchCard: View {
             CardTitle("Search")
             ListCard {
                 SettingRow(title: "Search by meaning", subtitle: subtitle, subtitleColor: warning ? .dsAmber : .dsFg2, last: true) {
-                    Toggle("", isOn: Binding(get: { byMeaning }, set: { choose($0) })).toggleStyle(.switch).controlSize(.small).labelsHidden()
-                        .disabled(!canUseMeaning && !byMeaning)
+                    // No switch that can't be turned on: a way to Models instead (settings review 2026-12-13 §5).
+                    if !canUseMeaning && !byMeaning {
+                        Button("Set Up in Models…") { openSettings(.models) }.buttonStyle(PillStyle(compact: true))
+                    } else {
+                        Toggle("", isOn: Binding(get: { byMeaning }, set: { choose($0) })).toggleStyle(.switch).controlSize(.small).labelsHidden()
+                    }
                 }
                 .help("Off, memory is found by the words of the question, on this Mac. On, it also finds the same idea said differently: each memory's text is sent once to OpenRouter to compute its meaning (about $0.002 per 1,000 messages), which stays on this Mac.")
             }
@@ -388,11 +392,11 @@ struct MemorySearchCard: View {
     }
 
     private var warning: Bool {
-        (!canUseMeaning && !byMeaning) || status?.reason == "failing" || status?.reason == "no_key"
+        byMeaning && (status?.reason == "failing" || status?.reason == "no_key")
     }
 
     private var subtitle: String {
-        if !canUseMeaning && !byMeaning { return "Needs OpenRouter (or an OpenAI API key) in Models" }
+        if !canUseMeaning && !byMeaning { return "Finds the same idea in other words. Needs OpenRouter or an OpenAI API key" }
         if byMeaning, let line = statusLine { return line }
         return byMeaning ? "Also finds the same idea in other words, through OpenRouter" : "By the words of the question, on this Mac"
     }

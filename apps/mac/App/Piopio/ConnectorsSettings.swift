@@ -721,10 +721,7 @@ struct ConnectorTile: View {
     }
 
     var body: some View {
-        let symbol = id == "outlook" ? "envelope.fill" : Self.symbol(id)
-        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(Color.dsFg2)
-            .frame(width: size, height: size)
-            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+        SettingsTile(.symbol(id == "outlook" ? "envelope.fill" : Self.symbol(id)), size: size)
     }
 }
 

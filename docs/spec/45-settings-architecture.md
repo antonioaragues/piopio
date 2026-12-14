@@ -175,3 +175,18 @@ at its Permissions, General, and an agent's Setup (it shares the boxed rows).
   between Cloud and Backup, so the sidebar has 12 pages.
 - **Copy.** Messages that named old pages now say Settings › This Mac, Cloud, Conversations, Tools, Connectors ›
   GitHub or the project's settings, in the app and the engine.
+
+## 8. Settings review, 2026-12-13/14
+
+`docs/settings-review-2026-12-13.md` (local) took stock after a month of growth; all eight of its steps are built.
+§7 above is the first build; where it differs, this section and the §4 map win.
+
+- **Lists of your things became one row each** (SR1): Permissions lists no projects, Tools has one "In projects ›"
+  row, Memory one "Agents' memory ›" row, and each agent's learning switch is in its Setup › Memory.
+- **Twelve pages became ten** (SR3): Backup is a card on This Mac, Outside agents a row on Permissions.
+- **Settings follows Areas** (SR6), **GitHub is one row and one page** in Connectors, **Cloud** is direction A of
+  docs/design/cloud, and **Models** lists providers before the model per role.
+- **Design.** One `SettingsTile` (symbol, letters or an agent's avatar; 34pt in a row, 48 on a detail page) that
+  every named tile draws through; two row heights, 46pt for a row with a control and 56pt for a row with a tile; the
+  window opens at 860 × 720 and resizes (820 × 560 the least); one-line subtitles, the rest in a tooltip; no switch
+  that can't be turned on (Search by meaning offers "Set Up in Models…" instead); one black button per page, Add.

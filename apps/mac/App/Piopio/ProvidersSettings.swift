@@ -58,7 +58,7 @@ enum ProvidersCard {
 /// The provider's initials on a color of its own (no brand logos).
 struct ProviderTile: View {
     let provider: ProviderInfo
-    var size: CGFloat = 32
+    var size: CGFloat = 34
 
     var body: some View {
         let initials: String = switch provider.id {
@@ -67,9 +67,7 @@ struct ProviderTile: View {
         case "openai-api": "API"
         default: String(provider.name.split(separator: " ").compactMap(\.first).prefix(2)).uppercased()
         }
-        Text(initials).font(.system(size: initials.count > 2 ? size * 0.28 : size * 0.34, weight: .semibold)).foregroundStyle(Color.dsFg2)
-            .frame(width: size, height: size)
-            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+        SettingsTile(.letters(initials), size: size)
     }
 }
 
@@ -207,14 +205,10 @@ struct ProviderSignInSheet: View {
 /// An endpoint's initials ("LiteLLM (home)" → "LH") on a color of its own.
 struct EndpointTile: View {
     let name: String
-    var size: CGFloat = 32
+    var size: CGFloat = 34
 
     var body: some View {
         let words = name.split(separator: " ").map { $0.filter { $0.isLetter || $0.isNumber } }.filter { !$0.isEmpty }
-        let initials = (words.count > 1 ? String(words[0].prefix(1) + words[1].prefix(1)) : String(words.first?.prefix(2) ?? "?")).uppercased()
-        Text(initials).font(.system(size: size * 0.34, weight: .semibold))
-            .foregroundStyle(Color.dsFg2)
-            .frame(width: size, height: size)
-            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+        SettingsTile(.letters((words.count > 1 ? String(words[0].prefix(1) + words[1].prefix(1)) : String(words.first?.prefix(2) ?? "?")).uppercased()), size: size)
     }
 }

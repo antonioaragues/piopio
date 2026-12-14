@@ -58,10 +58,7 @@ struct PackageTile: View {
     let skills: Int
     var size: CGFloat = 34
     var body: some View {
-        let (symbol, color) = PackageText.tile(extensions: extensions, skills: skills)
-        Image(systemName: symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Color.dsFg2)
-            .frame(width: size, height: size)
-            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+        SettingsTile(.symbol(PackageText.tile(extensions: extensions, skills: skills).0), size: size)
     }
 }
 

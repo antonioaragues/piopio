@@ -143,10 +143,10 @@ struct AreasCard: View {
                     row(area, last: area == AreaSet.switchable.last)
                 }
             }
-            FinePrint("Conversations are always on. Build adds code tools to project folders (editing, commands, git, the terminal); without it, folders are Read only. Hiding an area keeps everything in it, and nothing that runs stops.")
+            FinePrint("Conversations are always on. Hiding an area keeps what's in it, and nothing that runs stops.")
+                .help("Build adds code tools to project folders: editing, commands, git, the terminal. Without it, folders are read-only.")
                 .padding(.top, 12)
         }
-        .padding(.bottom, 22)
         .sheet(isPresented: $confirmingAgents) {
             AgentsOffSheet(engine: engine, running: runningAgents) { confirmingAgents = false }
         }

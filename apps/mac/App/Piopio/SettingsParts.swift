@@ -86,16 +86,48 @@ struct SettingsBadge: View {
     }
 }
 
-/// A tile with letters on a color (servers, packages, apps without a symbol).
+/// The one tile Settings rows use (settings review 2026-12-13 §5): a rounded square in the chip grey, 34pt in a row and
+/// 48 on a detail page, with a symbol, letters, or an agent's avatar (on yolk, the agents' color). Every named tile
+/// (MemoryTile, LetterTile, ConnectorTile, ProviderTile…) draws through it, so they can't drift apart again.
+struct SettingsTile: View {
+    enum Content {
+        case symbol(String)
+        case letters(String)
+        case avatar(String)
+    }
+
+    let content: Content
+    var size: CGFloat = 34
+
+    init(_ content: Content, size: CGFloat = 34) {
+        self.content = content
+        self.size = size
+    }
+
+    var body: some View {
+        Group {
+            switch content {
+            case .symbol(let name):
+                Image(systemName: name).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Color.dsFg2)
+            case .letters(let text):
+                Text(text).font(.system(size: text.count > 2 ? size * 0.28 : size * 0.34, weight: .semibold)).foregroundStyle(Color.dsFg2)
+            case .avatar(let avatar):
+                AvatarGlyph(avatar: avatar, size: size * 0.55, color: .dsFg)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(isAvatar ? Color.dsYolkSoft : Color.dsChip, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+    }
+
+    private var isAvatar: Bool { if case .avatar = content { true } else { false } }
+}
+
+/// A tile with letters (servers, packages, apps without a symbol).
 struct LetterTile: View {
     let text: String
     var color: Color
     var size: CGFloat = 34
-    var body: some View {
-        Text(text).font(.system(size: size * 0.33, weight: .semibold)).foregroundStyle(Color.dsFg2)
-            .frame(width: size, height: size)
-            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
-    }
+    var body: some View { SettingsTile(.letters(text), size: size) }
 
     /// "playwright" → "PW", "@mario/pi-review" → "PR".
     static func initials(_ name: String) -> String {

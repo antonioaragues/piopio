@@ -43,7 +43,7 @@ struct ComputerUseSettingsPane: View {
 
     @ViewBuilder private var content: some View {
         SettingsBackLink(title: "Tools", action: back)
-        SettingsHeader(title: "Computer use", summary: "Piopio can see and use apps on this Mac, one at a time, when you allow each one. Pictures of an app's window go to the model the conversation already uses.")
+        SettingsHeader(title: "Computer use", summary: "Piopio can use apps on this Mac, one at a time, when you allow each one.")
         if let s = settings {
             VStack(alignment: .leading, spacing: 0) {
                 ListCard {
@@ -75,7 +75,7 @@ struct ComputerUseSettingsPane: View {
                     else { Button("Allow…") { _ = CGRequestScreenCaptureAccess(); open("Privacy_ScreenCapture") }.buttonStyle(PillStyle(compact: true)) }
                 }
             }
-            FinePrint("macOS asks you in System Settings. Piopio sees the change when you come back here.").padding(.top, 8)
+            FinePrint("macOS asks you in System Settings. Pictures of a window go to the model the conversation already uses.").padding(.top, 8)
         }
         .padding(.bottom, 22)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

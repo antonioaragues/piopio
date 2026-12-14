@@ -110,8 +110,7 @@ struct CloudPane: View {
     private func door(symbol: String, title: String, badge: String?, line: String, cost: String, action: String, primary: Bool, open: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg)
-                    .frame(width: 34, height: 34).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                SettingsTile(.symbol(symbol))
                 Text(title).font(.system(size: 14.5, weight: .semibold))
                 if let badge {
                     Text(badge).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsGreen)
@@ -135,7 +134,7 @@ struct CloudPane: View {
             Text(text).font(.system(size: 12.5))
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14).frame(minHeight: 40)
+        .padding(.horizontal, 14).frame(minHeight: 46)
     }
 
     private func link(_ title: String, action: @escaping () -> Void) -> some View {
@@ -194,8 +193,7 @@ struct CloudPane: View {
     private func statusRow(_ cloud: CloudStatus) -> some View {
         let server = cloud.kind == .server
         return HStack(spacing: 12) {
-            Image(systemName: server ? "server.rack" : "cloud.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg)
-                .frame(width: 34, height: 34).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            SettingsTile(.symbol(server ? "server.rack" : "cloud.fill"))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(server ? "Your own server" : "Cloudflare").font(.system(size: 13.5, weight: .semibold))
@@ -263,7 +261,7 @@ struct CloudPane: View {
                     Spacer()
                     Button("Continue") { engine.continueAlwaysOn(waiting.ref.id) }.buttonStyle(PillStyle(kind: .primary, compact: true))
                 }
-                .padding(.horizontal, 14).frame(minHeight: 52)
+                .padding(.horizontal, 14).frame(minHeight: 56)
                 if !cloud.agents.isEmpty { RowDivider(inset: 14) }
             }
             ForEach(Array(cloud.agents.enumerated()), id: \.element.id) { i, agent in
@@ -275,7 +273,7 @@ struct CloudPane: View {
                     }
                     Spacer()
                 }
-                .padding(.horizontal, 14).frame(minHeight: 52)
+                .padding(.horizontal, 14).frame(minHeight: 56)
                 if i < cloud.agents.count - 1 { RowDivider(inset: 14) }
             }
             if waiting == nil && cloud.agents.isEmpty {

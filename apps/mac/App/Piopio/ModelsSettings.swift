@@ -306,8 +306,7 @@ struct ModelsPane: View {
 
     private func optionRow(tile: String, title: String, badge: String?, line: String, action: String, perform: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
-            Text(tile).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2)
-                .frame(width: 34, height: 34).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            SettingsTile(.letters(tile))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title).font(.system(size: 13.5, weight: .semibold))

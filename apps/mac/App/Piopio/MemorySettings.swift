@@ -72,7 +72,7 @@ struct MemoryPane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeader(title: "Memory", summary: summary) {
                 Button { browsing = BrowseTarget(bank: nil) } label: { Label("Browse…", systemImage: "rectangle.stack").font(.system(size: 12.5, weight: .semibold)) }
-                    .buttonStyle(PillStyle(kind: .strong))
+                    .buttonStyle(PillStyle())
                     .disabled((banks?.banks ?? []).isEmpty)
             }
             VStack(alignment: .leading, spacing: 0) { remembers }.padding(.bottom, 22)
@@ -183,8 +183,9 @@ struct MemoryPane: View {
             ToggleRow(title: "Look in your earlier conversations", subtitle: "When you mention something said elsewhere: chats with your other chats, a project with its own", last: true, isOn: Binding(get: { settings?.memory.pastChats ?? true }, set: { v in
                 Task { await engine.updateSettings(SettingsPatch(memory: .init(pastChats: v))) }
             }))
+            .help("Searched on this Mac, by words. A conversation that ran only on models on this Mac is never shown to a cloud model. Takes effect in conversations you start after changing it.")
         }
-        FinePrint("Searched on this Mac, by words. Only what a conversation uses goes to its model, and it says which ones. One that ran only on models on this Mac is never shown to a cloud model. Takes effect in conversations you start after changing it.").padding(.top, 12)
+        FinePrint("Only what a conversation uses goes to its model, and it says which ones.").padding(.top, 12)
     }
 
     // MARK: Learning
@@ -303,22 +304,14 @@ struct MemoryTile: View {
     let symbol: String
     var color: Color
     var size: CGFloat = 34
-    var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(Color.dsChip)
-            .frame(width: size, height: size)
-            .overlay(Image(systemName: symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Color.dsFg2))
-    }
+    var body: some View { SettingsTile(.symbol(symbol), size: size) }
 }
 
 /// An agent's emoji on a soft tile.
 struct EmojiTile: View {
     let text: String
     var size: CGFloat = 34
-    var body: some View {
-        AvatarGlyph(avatar: text, size: size * 0.55, color: .dsFg)
-            .frame(width: size, height: size)
-            .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
-    }
+    var body: some View { SettingsTile(.avatar(text), size: size) }
 }
 
 // MARK: - Browse
