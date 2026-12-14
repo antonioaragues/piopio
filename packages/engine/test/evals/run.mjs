@@ -159,7 +159,7 @@ async function runOne(scenario, runner, browser, spent) {
 	const started = Date.now();
 	const deadline = started + scenario.timeoutMs;
 	const usage = async () => {
-		const sum = { costUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
+		const sum = { costUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 		for (const ref of sessions) {
 			const u = (await client.call("sessions.open", { ref }).catch(() => undefined))?.state.usage;
 			for (const k of Object.keys(sum)) sum[k] += u?.[k] ?? 0;
@@ -326,8 +326,8 @@ async function runOne(scenario, runner, browser, spent) {
 		checks,
 		costUsd: Math.round(usd * 10000) / 10000,
 		// Claude Code, Codex and Antigravity on a plan cost nothing by key (docs/spec/31 CA6): the tokens say how much ran.
-		tokens: { input: used.inputTokens, output: used.outputTokens, cacheRead: used.cacheReadTokens },
-		seconds: Math.round((Date.now() - started) / 1000),
+		tokens: { input: used.inputTokens, output: used.outputTokens, cacheRead: used.cacheReadTokens, cacheWrite: used.cacheWriteTokens },
+		seconds: (Date.now() - started) / 1000,
 		approvals,
 		toolCalls,
 		browserCalls: browser.calls.map((c) => `${c.name}${c.ok ? "" : " (failed)"}`),
@@ -337,7 +337,10 @@ async function runOne(scenario, runner, browser, spent) {
 
 // ── The run ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const browser = await ChromeStandIn.start(root);
+const noBrowser = args.includes("--no-browser");
+const browser = noBrowser
+	? { calls: [], tool: () => ({ ok: false, output: "Browser disabled for this run." }), stop() {} }
+	: await ChromeStandIn.start(root);
 const results = [];
 let spent = 0;
 const runStarted = new Date();
@@ -374,7 +377,7 @@ const report = {
 	engineBuiltAt: statSync(dist).mtime.toISOString(),
 	pi: piVersion,
 	agents: { claude: version("claude"), codex: version("codex"), antigravity: version("agy") },
-	browser: "headless Google Chrome stand-in (browser.mjs)",
+	browser: noBrowser ? "disabled" : "headless Google Chrome stand-in (browser.mjs)",
 	budgetUsd: budget,
 	spentUsd: Math.round(spent * 10000) / 10000,
 	passed: `${results.filter((r) => r.pass).length}/${results.length}`,

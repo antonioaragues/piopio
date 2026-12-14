@@ -192,3 +192,21 @@ also `session({ approvalMode, planMode })`, `chat({ project })`, `project()`, `a
 [scenarios/kit.mjs](scenarios/kit.mjs) has `runShop(ctx, code)` (the code compiled and called), `png()`, `commands()`
 and `toolText()`. Check
 the result, not the words; a bug found in real use goes in as a scenario before it's fixed.
+
+## Compare coding tasks
+
+Run from this directory after building. Set OPENROUTER_API_KEY for the native agent.
+The example uses a shared budget across all repetitions. Adjust model IDs to your account.
+Only include signed-in CLIs. Use --no-browser only for tasks that do not need Chrome.
+
+```bash
+node run.mjs --no-browser --scenarios explain-code,fix-failing-test,add-test,multi-file-discount,rename-type \
+  --runners openrouter:anthropic/claude-haiku-5.5,claude-code:haiku,codex-cli:gpt-6.2-sol,openrouter:deepseek/deepseek-v4.1-flash-1017 \
+  --repeat 3 --budget 2 --label comparison
+node compare.mjs results/*comparison*.json
+```
+
+Each report stands alone. ✓ columns are medians over successful attempts. Time includes scenario
+checks and teardown after session setup. Missing counters in historical reports appear as dashes.
+Provider counters may be incomplete. Zero reported spend on a subscription is shown as unknown.
+Check actual model versions and reasoning settings before attributing differences to a harness.
