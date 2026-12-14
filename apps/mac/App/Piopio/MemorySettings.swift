@@ -17,7 +17,8 @@ struct MemoryPane: View {
     @State private var erasing: EraseTarget?
     @State private var router = SettingsRouter.shared
 
-    enum Page { case main, aboutMe }
+    /// The main page, About me, or Agents' memory (one row on the main page since 2026-12-14, review §3.1).
+    enum Page { case main, aboutMe, agents }
     struct BrowseTarget: Identifiable { let bank: String?; var id: String { bank ?? "" } }
     struct EraseTarget: Identifiable { let bank: String; let label: String; let records: Int; var id: String { bank } }
 
@@ -28,6 +29,7 @@ struct MemoryPane: View {
             switch page {
             case .main: main
             case .aboutMe: aboutMe
+            case .agents: agentsPage
             }
         }
         .onChange(of: router.target, initial: true) {
@@ -38,12 +40,13 @@ struct MemoryPane: View {
             banks = try? await engine.client?.call("memory.banks", Empty(), as: MemoryBanksResult.self)
         }
         .task {
-            // Captures: PIOPIO_DEMO_MEMORY=browse opens Browse; about-me opens About me.
+            // Captures: PIOPIO_DEMO_MEMORY=browse opens Browse; about-me opens About me; agents, Agents' memory.
             switch ProcessInfo.processInfo.environment["PIOPIO_DEMO_MEMORY"] {
             case "browse":
                 try? await Task.sleep(for: .seconds(1.2))
                 browsing = BrowseTarget(bank: banks?.banks.first { $0.area == "agent" }?.bank)
             case "about-me": page = .aboutMe
+            case "agents": page = .agents
             default: break
             }
         }
@@ -92,10 +95,10 @@ struct MemoryPane: View {
 
     private func bank(_ name: String) -> MemoryBanksResult.Bank? { banks?.banks.first { $0.bank == name } }
 
+    /// What Piopio remembers: About me, and all agents' memory as one row (it grew a row per agent).
     @ViewBuilder private var remembers: some View {
-        let agentsOn = Areas.shared.contains(.agents)
-        let agents = agentsOn ? banks?.agents ?? [] : []
-        let others = agentsOn ? (banks?.banks ?? []).filter { $0.area == "other" } : []
+        let agents = Areas.shared.contains(.agents) ? banks?.agents ?? [] : []
+        let others = Areas.shared.contains(.agents) ? (banks?.banks ?? []).filter { $0.area == "other" } : []
         CardTitle("What Piopio remembers")
         ListCard {
             SettingsListRow(name: "About me", open: { page = .aboutMe }) {
@@ -103,25 +106,57 @@ struct MemoryPane: View {
             } subtitle: {
                 Text("\(count(bank("about-me")?.facts ?? 0, "fact")) · \(shareLine)")
             } trailing: { EmptyView() }
-            ForEach(agents) { agent in
+            if !agents.isEmpty || !others.isEmpty {
                 RowDivider()
-                let mine = (banks?.banks ?? []).filter { $0.agent?.id == agent.id }
-                SettingsListRow(name: agent.name, open: { browsing = BrowseTarget(bank: mine.first?.bank ?? "\(agent.id)/owner") }) {
-                    EmojiTile(text: agent.avatar ?? String(agent.name.prefix(1)))
+                SettingsListRow(name: "Agents' memory", open: { page = .agents }) {
+                    MemoryTile(symbol: "bird.fill", color: .gray)
                 } subtitle: {
-                    Text(agentLine(agent, mine))
-                } trailing: {
-                    if agent.provider != nil, agent.provider != "builtin" { SettingsBadge("MCP memory") }
-                }
-            }
-            if !others.isEmpty {
-                RowDivider()
-                SettingsListRow(name: "From deleted agents", open: { browsing = BrowseTarget(bank: others.first?.bank) }) {
-                    MemoryTile(symbol: "archivebox.fill", color: .gray)
-                } subtitle: {
-                    Text("\(count(others.reduce(0) { $0 + $1.records }, "memory", plural: "memories")) left behind")
+                    Text(agentsLine(agents, others))
                 } trailing: { EmptyView() }
             }
+        }
+    }
+
+    /// "3 agents · 42 facts · 2 learn by themselves".
+    private func agentsLine(_ agents: [MemoryBanksResult.Agent], _ others: [MemoryBanksResult.Bank]) -> String {
+        let facts = (banks?.banks ?? []).filter { $0.agent != nil }.reduce(0) { $0 + $1.facts }
+        let learning = agents.filter(\.learns).count
+        return ([count(agents.count, "agent"), count(facts, "fact")]
+                + (agents.isEmpty ? [] : [learning == agents.count ? "all learn by themselves" : "\(learning) learn\(learning == 1 ? "s" : "") by themselves"])
+                + (others.isEmpty ? [] : ["\(count(others.reduce(0) { $0 + $1.records }, "memory", plural: "memories")) from deleted agents"])).joined(separator: " · ")
+    }
+
+    /// Memory › Agents' memory: each agent's (opening Browse at its memory), then what deleted agents left behind.
+    private var agentsPage: some View {
+        let agents = banks?.agents ?? []
+        let others = (banks?.banks ?? []).filter { $0.area == "other" }
+        return VStack(alignment: .leading, spacing: 0) {
+            SettingsBackLink(title: "Memory") { page = .main }
+            SettingsHeader(title: "Agents' memory", summary: "What each agent has learned and kept. Each one's learning is in its Setup › Memory.")
+            ListCard {
+                ForEach(Array(agents.enumerated()), id: \.element.id) { i, agent in
+                    let mine = (banks?.banks ?? []).filter { $0.agent?.id == agent.id }
+                    SettingsListRow(name: agent.name, open: { browsing = BrowseTarget(bank: mine.first?.bank ?? "\(agent.id)/owner") }) {
+                        EmojiTile(text: agent.avatar ?? String(agent.name.prefix(1)))
+                    } subtitle: {
+                        Text(agentLine(agent, mine))
+                    } trailing: {
+                        if agent.provider != "builtin" { SettingsBadge("MCP memory") }
+                    }
+                    if i < agents.count - 1 || !others.isEmpty { RowDivider() }
+                }
+                if !others.isEmpty {
+                    SettingsListRow(name: "From deleted agents", open: { browsing = BrowseTarget(bank: others.first?.bank) }) {
+                        MemoryTile(symbol: "archivebox.fill", color: .gray)
+                    } subtitle: {
+                        Text("\(count(others.reduce(0) { $0 + $1.records }, "memory", plural: "memories")) left behind")
+                    } trailing: { EmptyView() }
+                }
+                if agents.isEmpty && others.isEmpty {
+                    SettingRow(title: "No agent remembers anything yet", subtitle: "An agent with the Remember tool keeps what it learns here", last: true) { EmptyView() }
+                }
+            }
+            FinePrint("Each row opens Browse at that memory: search it, see its history, or erase it.").padding(.top, 12)
         }
     }
 
