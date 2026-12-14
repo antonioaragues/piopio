@@ -65,14 +65,18 @@ struct ConnectorsPane: View {
         engine.connectors.flatMap { c in c.accounts.map { (c, $0) } }
     }
 
+    /// Every account but GitHub's: GitHub is one row (its sign-in and its tools), opening one page (review 2026-12-13 §3.3).
+    private var otherAccounts: [(connector: ConnectorInfo, account: ConnectorInfo.Account)] {
+        accounts.filter { $0.connector.id != "github" }
+    }
+
     var body: some View {
         Group {
             if showGitHub {
                 GitHubPane(engine: engine, back: { showGitHub = false; Task { gitHub = await engine.gitHubStatus() } },
-                           connectTools: gitHubAsConnector ? nil : { showGitHub = false; adding = .connect("github") })
-            } else if let id = detail, let item = accounts.first(where: { $0.account.id == id }) {
-                ConnectorDetailView(engine: engine, connector: item.connector, account: item.account, back: { detail = nil }, switched: { detail = $0 },
-                                    openGitHub: item.connector.id == "github" ? { showGitHub = true } : nil)
+                           connectTools: { adding = .connect("github") })
+            } else if let id = detail, let item = otherAccounts.first(where: { $0.account.id == id }) {
+                ConnectorDetailView(engine: engine, connector: item.connector, account: item.account, back: { detail = nil }, switched: { detail = $0 })
             } else if accounts.isEmpty, gitHub?.connected != true {
                 empty
             } else {
@@ -121,16 +125,19 @@ struct ConnectorsPane: View {
     }
 
     private func openPending() {
+        // GitHub's connector lives on GitHub's page.
+        if pendingConnector == "github" { pendingConnector = nil; detail = nil; showGitHub = true; return }
         guard let id = pendingConnector, let account = accounts.first(where: { $0.connector.id == id })?.account else { return }
         pendingConnector = nil
         showGitHub = false
         detail = account.id
     }
 
-    /// GitHub's connector, once connected, is GitHub's row; until then the sign-in has a row of its own.
-    private var gitHubAsConnector: Bool { accounts.contains { $0.connector.id == "github" } }
-    private var gitHubSignedIn: Bool { gitHub?.connected == true && !gitHubAsConnector }
-    private var connectedCount: Int { accounts.count + (gitHubSignedIn ? 1 : 0) }
+    /// GitHub's tools in conversations and agents: its connector's account, which uses the same sign-in.
+    private var gitHubTools: (connector: ConnectorInfo, account: ConnectorInfo.Account)? { accounts.first { $0.connector.id == "github" } }
+    /// Signed in, or its tools connected: GitHub is in the Connected list.
+    private var gitHubOn: Bool { gitHub?.connected == true || gitHubTools != nil }
+    private var connectedCount: Int { otherAccounts.count + (gitHubOn ? 1 : 0) }
 
     // c1
     private var page: some View {
@@ -140,30 +147,34 @@ struct ConnectorsPane: View {
             }
             CardTitle("Connected")
             ListCard {
-                ForEach(Array(accounts.enumerated()), id: \.element.account.id) { i, item in
+                ForEach(Array(otherAccounts.enumerated()), id: \.element.account.id) { i, item in
                     ConnectorAccountRow(engine: engine, connector: item.connector, account: item.account, highlighted: highlight == item.account.id) { detail = item.account.id }
-                    if i < accounts.count - 1 || gitHubSignedIn { RowDivider() }
+                    if i < otherAccounts.count - 1 || gitHubOn { RowDivider() }
                 }
-                if gitHubSignedIn { gitHubRow }
+                if gitHubOn { gitHubRow }
             }
             FinePrint("Reading runs on its own; anything that changes something asks you first. Change it per connector.").padding(.top, 12)
-            if gitHub?.connected != true, !gitHubAsConnector {
+            if !gitHubOn {
                 CardTitle("Not connected").padding(.top, 22)
                 ListCard { gitHubRow }
             }
         }
     }
 
-    /// GitHub: Build's pull requests, checks and cloning; signed in through gh or a token.
+    /// GitHub, once: its sign-in (gh or a token) for Build, and its tools in conversations and agents, which use it.
     private var gitHubRow: some View {
-        SettingsListRow(name: "GitHub", dot: gitHub?.error != nil && gitHub?.connected != true ? .dsAmber : nil, open: { showGitHub = true }) {
-            MemoryTile(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
+        let signedIn = gitHub?.connected == true
+        let tools = gitHubTools
+        return SettingsListRow(name: "GitHub", dot: (gitHub?.error != nil && !signedIn) || (tools != nil && !signedIn) || tools?.account.problem != nil ? .dsAmber : nil,
+                               highlighted: tools.map { highlight == $0.account.id } ?? false, open: { showGitHub = true }) {
+            ConnectorTile(id: "github", size: 34)
         } subtitle: {
-            Text(gitHub?.connected == true
+            Text(signedIn
                  ? "Signed in as \(gitHub?.login ?? "you") · \(gitHub?.via == .gh ? "through the GitHub CLI" : "with a token")"
-                 : "Pull requests, checks and cloning in Build")
+                 : tools != nil ? "Not signed in: its tools can't reach GitHub" : "Pull requests and cloning in Build; issues and code in conversations")
         } trailing: {
-            Text(gitHub?.connected == true ? "Build" : "Sign in").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            Text(!signedIn && tools == nil ? "Sign in" : tools == nil ? "Build" : tools?.connector.chats == true ? "Build, chats & agents" : "Build & agents")
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 
@@ -243,8 +254,6 @@ struct ConnectorDetailView: View {
     let account: ConnectorInfo.Account
     let back: () -> Void
     let switched: (String) -> Void
-    /// GitHub's sign-in page (its connector uses that sign-in: docs/spec/45 SA2).
-    var openGitHub: (() -> Void)?
     @State private var calendars: [ConnectorCalendarsResult.Calendar] = []
     @State private var calendarsError: String?
     @State private var disconnecting = false
@@ -269,16 +278,7 @@ struct ConnectorDetailView: View {
             }
             .buttonStyle(PillStyle(kind: account.problem == nil ? .secondary : .primary, compact: true))
         } content: {
-            if let openGitHub {
-                VStack(alignment: .leading, spacing: 0) {
-                    CardTitle("Sign-in")
-                    ListCard {
-                        SettingRow(title: "GitHub sign-in", subtitle: "The same one Build uses for pull requests, checks and cloning", last: true) {
-                            Button("Manage…", action: openGitHub).buttonStyle(PillStyle(compact: true))
-                        }
-                    }
-                }
-            } else if connector.ownClient {
+            if connector.ownClient {
                 // Your own OAuth client (Developer setup), so it can be changed once connected: Google Calendar moved
                 // to Google's agent client on 2026-12-11 (docs/setup.md §7.7).
                 VStack(alignment: .leading, spacing: 0) {

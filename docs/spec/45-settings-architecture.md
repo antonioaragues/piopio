@@ -89,7 +89,7 @@ into This Mac and Outside agents into Permissions (SR3), from docs/settings-revi
 | — | **Conversations** | Suggestions (Suggest replies); Side conversations in Build (unrelated subject, Offer work it notices, wake this one) | Chat (two "follow-ups" renamed 2026-12-13) |
 | Thinking | **Models** | Providers and **Coding agents on this Mac**; then default model per role, Background work, Images | Models (providers first, 2026-12-13) |
 | Thinking | **Memory** | About me ›, each agent's memory ›; Learning (chats suggest facts; each agent's switch is in its Setup › Memory, SR1, 2026-12-13); Past conversations; Search by meaning; Your data | Memory (duplicate switch removed) |
-| Abilities | **Connectors** | Your accounts: Google, Microsoft, **GitHub** (gh or token on its page) | Connectors; Git & GitHub |
+| Abilities | **Connectors** | Your accounts: Google, Microsoft, **GitHub** (one row and one page since 2026-12-14: its sign-in, gh or token, then where it's used: Build while signed in, and its tools in conversations and agents with what they may do) | Connectors; Git & GitHub |
 | Abilities | **Tools** | Built in: **Browser ›** (sites, browsing data), **Computer use ›**; Added: MCP servers by scope, found in other apps, + Add server | MCP servers; Browser; Computer use (23) |
 | Abilities | **Skills & extensions** | Four rows that push: Skills, Subagents, Hooks, Packages (with update count) | Extensions |
 | Abilities | **Permissions** | Build commands (inside the project, Auto review); **Runs without asking**: one line per source with a count, each opening its page. No list of projects (2026-12-13, SR1): a line says they're in each project's settings; **Other apps › Outside agents ›** (pushed; its own page until 2026-12-13) | Approvals; 41 |

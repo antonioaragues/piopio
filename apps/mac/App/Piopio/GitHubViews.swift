@@ -239,24 +239,32 @@ struct WorkPRSheet: View {
     }
 }
 
-/// GitHub's sign-in (G4): signed in through `gh`, with GitHub by device code, with a token of yours, or not at all.
-/// Connectors › GitHub (docs/spec/45 SA2): its own page.
+/// Connectors › GitHub (docs/spec/45 SA2), GitHub's one page since 2026-12-14: its sign-in (G4: through `gh`, by
+/// device code, with a token of yours, or not at all), then where it's used: Build while signed in, and its tools in
+/// conversations and agents (the GitHub connector, which uses the same sign-in) with what they may do.
 struct GitHubPane: View {
     let engine: EngineController
     let back: () -> Void
-    /// Adds the GitHub connector (its tools in conversations), when it isn't connected yet.
+    /// Adds the GitHub connector (its tools in conversations and agents).
     var connectTools: (() -> Void)?
     @State private var status: GitHubStatus?
     @State private var token = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var turningOff = false
+
+    /// The GitHub connector and its account, when its tools are on.
+    private var tools: (connector: ConnectorInfo, account: ConnectorInfo.Account)? {
+        guard let c = engine.connectors.first(where: { $0.id == "github" }), let a = c.accounts.first else { return nil }
+        return (c, a)
+    }
 
     private var signingIn: GitHubSignIn? { engine.gitHubLogin }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsBackLink(title: "Connectors", action: back)
-            SettingsHeader(title: "GitHub", summary: "Pull requests, checks and cloning in Build")
+            SettingsHeader(title: "GitHub", summary: "One sign-in for Build, and for your conversations and agents")
             CardTitle("Account")
             ListCard {
                 HStack(spacing: 12) {
@@ -286,14 +294,40 @@ struct GitHubPane: View {
                 }
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).padding(.top, 6) }
-            if let connectTools, status?.connected == true {
-                CardTitle("In conversations").padding(.top, 22)
+            if status?.connected == true || tools != nil {
+                CardTitle("Where it's used").padding(.top, 22)
                 ListCard {
-                    SettingRow(title: "GitHub's tools", subtitle: "Issues, pull requests and code in any conversation, with this sign-in", last: true) {
-                        Button("Connect…", action: connectTools).buttonStyle(PillStyle(compact: true))
+                    SettingRow(title: "Build", subtitle: "Pull requests, checks and cloning") {
+                        Text(status?.connected == true ? "While signed in" : "Sign in first").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
+                    if let tools {
+                        ToggleRow(title: "Conversations", subtitle: "Issues, pull requests and code. Agents can always use it", last: true, isOn: Binding(get: { tools.connector.chats }, set: { on in
+                            Task { try? await engine.configure(ConnectorConfigureParams(connector: tools.connector.id, chats: on)) }
+                        }))
+                    } else {
+                        SettingRow(title: "Conversations and agents", subtitle: "Issues, pull requests and code, with this sign-in", last: true) {
+                            if let connectTools { Button("Turn On…", action: connectTools).buttonStyle(PillStyle(compact: true)) }
+                        }
                     }
                 }
             }
+            // Its tools' permissions, as on any connector's page (they used to be on their own page here).
+            if let tools {
+                CardTitle("What it can do").padding(.top, 22)
+                CapabilitiesCard(capabilities: tools.connector.capabilities) { capability, permission in
+                    Task { await engine.setPermission(permission, for: capability, of: tools.connector) }
+                }
+                Button("Turn Off in Conversations and Agents…") { turningOff = true }
+                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor).padding(.top, 12)
+            }
+        }
+        .alert("Turn off GitHub's tools?", isPresented: $turningOff) {
+            Button("Turn Off", role: .destructive) {
+                if let tools { Task { await engine.disconnect(account: tools.account) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Conversations and agents can no longer use GitHub. Build keeps your sign-in.")
         }
         .task {
             // A sign-in that finished while this page was closed: its row goes, the account shows.
