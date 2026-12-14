@@ -38,8 +38,8 @@ struct McpPreset: Identifiable, Hashable {
     let line: String
     var id: String { name }
 
+    /// Offered in the Add server sheet (and on an empty Tools page). No browser here: one is built in (review 2026-12-13).
     static let common: [McpPreset] = [
-        McpPreset(name: "playwright", command: "npx @playwright/mcp@latest", line: "A browser the agent drives: open pages, click, fill forms"),
         McpPreset(name: "context7", command: "npx -y @upstash/context7-mcp", line: "Current docs and examples for the libraries you use"),
         McpPreset(name: "filesystem", command: "npx -y @modelcontextprotocol/server-filesystem \(NSHomeDirectory())/Documents", line: "Read and write files in the folders you name"),
     ]
@@ -62,7 +62,8 @@ struct McpPane: View {
     @State private var addingToServer = false
     @State private var preset: McpPreset?
     @State private var importing: McpDetectResult.Found?
-    @State private var showWaiting = false
+    /// Settings › Tools › In projects: each project's servers, and the projects waiting for trust.
+    @State private var inProjects = false
     @State private var browser = false
     @State private var computer = false
     @State private var sites: [BrowserSitesResult.Site] = []
@@ -82,6 +83,8 @@ struct McpPane: View {
                 McpServerDetail(engine: engine, entry: entry, status: statuses[id], back: { detail = nil }, changed: { Task { await refresh() } }) { refreshed in
                     statuses[id] = refreshed
                 }
+            } else if inProjects {
+                projectsPage
             } else if loaded, entries.isEmpty, waiting.isEmpty {
                 empty
             } else {
@@ -97,9 +100,10 @@ struct McpPane: View {
             if env["PIOPIO_DEMO_ADD_MCP"] == "1" { adding = true }
             if let name = env["PIOPIO_DEMO_MCP_DETAIL"] { detail = entries.first { $0.server.name == name }?.id }
             if env["PIOPIO_DEMO_COMPUTER_SETTINGS"] == "1" { computer = true }
+            if env["PIOPIO_DEMO_MCP_PROJECTS"] == "1" { inProjects = true }
         }
         .sheet(isPresented: $adding) {
-            AddMcpServerView(engine: engine, back: nil, preset: preset) {
+            AddMcpServerView(engine: engine, back: nil, preset: preset, suggestions: McpPreset.common.filter { p in !entries.contains { $0.server.name == p.name } }) {
                 adding = false
                 Task { await refresh() }
             }
@@ -137,6 +141,7 @@ struct McpPane: View {
         guard let name = pendingServer, let entry = entries.first(where: { $0.server.name == name }) else { return }
         pendingServer = nil
         browser = false
+        inProjects = entry.project != nil
         detail = entry.id
     }
 
@@ -183,13 +188,10 @@ struct McpPane: View {
             builtIn
             let global = entries.filter { $0.project == nil && !$0.onServer }
             if !global.isEmpty { group("MCP servers for all projects", global, note: "~/.pi/mcp.json") }
-            ForEach(projectsWithServers, id: \.id) { project in
-                group("MCP servers in \(project.name) only", entries.filter { $0.project?.id == project.id })
-            }
+            // A project's own servers: one row, not a card per project (review 2026-12-13 §3.1).
+            if !projectsWithServers.isEmpty || !waiting.isEmpty { projectsRow }
             if engine.cloudIsServer { serverGroup }
-            if !waiting.isEmpty { waitingGroup }
             foundGroup
-            commonGroup
             ForEach(errors, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.bottom, 6) }
             FinePrint("Changes apply to sessions you start or reopen.")
         }
@@ -217,6 +219,40 @@ struct McpPane: View {
         return ["Browser built in", "\(entries.count) MCP server\(entries.count == 1 ? "" : "s")", tools > 0 ? "\(tools) tools" : nil, "servers shared with the pi CLI"].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// "In projects ›": how many servers, in how many projects, and how many wait for trust.
+    private var projectsRow: some View {
+        let mine = entries.filter { $0.project != nil }
+        let projects = projectsWithServers.count
+        let waits = waiting.reduce(0) { $0 + $1.count }
+        return VStack(alignment: .leading, spacing: 0) {
+            CardTitle("MCP servers in projects")
+            ListCard {
+                SettingsListRow(name: "In projects", dot: waiting.isEmpty ? nil : .dsAmber, open: { inProjects = true }) {
+                    MemoryTile(symbol: "folder", color: .gray)
+                } subtitle: {
+                    Text(mine.isEmpty ? "None loaded yet: their projects aren't trusted"
+                         : "\(mine.count) server\(mine.count == 1 ? "" : "s") in \(projects) project\(projects == 1 ? "" : "s"), for Build sessions there")
+                } trailing: {
+                    if waits > 0 { Text("\(waits) waiting for trust").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                }
+            }
+        }
+        .padding(.bottom, 18)
+    }
+
+    /// Tools › In projects: each project's own servers (.pi/mcp.json), then the projects waiting for trust.
+    private var projectsPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsBackLink(title: "Tools") { inProjects = false }
+            SettingsHeader(title: "MCP servers in projects", summary: "Each project's .pi/mcp.json, for Build sessions in that project. Shared with the pi CLI.")
+            ForEach(projectsWithServers, id: \.id) { project in
+                group(project.name, entries.filter { $0.project?.id == project.id }, note: "\(project.name)/.pi/mcp.json")
+            }
+            if !waiting.isEmpty { waitingGroup }
+            if projectsWithServers.isEmpty && waiting.isEmpty { FinePrint("No project has servers of its own now.") }
+        }
+    }
+
     private var projectsWithServers: [ProjectInfo] {
         var seen = Set<String>()
         return entries.compactMap(\.project).filter { seen.insert($0.id).inserted }
@@ -238,29 +274,20 @@ struct McpPane: View {
     /// Servers in projects you haven't trusted: pi doesn't load them until you do.
     private var waitingGroup: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(.easeOut(duration: 0.15)) { showWaiting.toggle() } } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showWaiting ? 90 : 0))
-                    Text("Waiting for trust (\(waiting.reduce(0) { $0 + $1.count }))").font(.system(size: 13, weight: .semibold))
-                }
-                .foregroundStyle(Color.dsFg2).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).padding(.bottom, 7)
-            if showWaiting {
-                ListCard {
-                    ForEach(Array(waiting.enumerated()), id: \.element.project.id) { i, w in
-                        HStack(spacing: 12) {
-                            InitialTile(name: w.project.name, size: 26)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(w.project.name).font(.system(size: 13, weight: .medium))
-                                Text("\(w.count) server\(w.count == 1 ? "" : "s") in .pi/mcp.json, not loaded until you trust the project").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
-                            }
-                            Spacer()
-                            Button("Trust project…") { trust(w.project) }.buttonStyle(PillStyle(compact: true))
+            CardTitle("Waiting for trust", detail: "\(waiting.reduce(0) { $0 + $1.count })")
+            ListCard {
+                ForEach(Array(waiting.enumerated()), id: \.element.project.id) { i, w in
+                    HStack(spacing: 12) {
+                        InitialTile(name: w.project.name, size: 26)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(w.project.name).font(.system(size: 13, weight: .medium))
+                            Text("\(w.count) server\(w.count == 1 ? "" : "s") in .pi/mcp.json, not loaded until you trust the project").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
                         }
-                        .padding(.horizontal, 14).frame(minHeight: 50)
-                        if i < waiting.count - 1 { RowDivider(inset: 52) }
+                        Spacer()
+                        Button("Trust project…") { trust(w.project) }.buttonStyle(PillStyle(compact: true))
                     }
+                    .padding(.horizontal, 14).frame(minHeight: 50)
+                    if i < waiting.count - 1 { RowDivider(inset: 52) }
                 }
             }
         }
@@ -641,6 +668,8 @@ struct AddMcpServerView: View {
     let back: (() -> Void)?
     /// A popular server picked on the page: its name and command start filled in.
     var preset: McpPreset?
+    /// Well-known servers you don't have yet: one click fills in the form (they used to be a card on Tools).
+    var suggestions: [McpPreset] = []
     /// For your server (MS3): probed and saved there, for all its conversations.
     var onServer = false
     let done: () -> Void
@@ -676,6 +705,16 @@ struct AddMcpServerView: View {
             }
             Text(onServer ? "Add an MCP server to your server" : "Add an MCP server").font(.system(size: 17, weight: .bold))
             Text("Run a command on this Mac, or connect to a URL").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.top, 2)
+            if !suggestions.isEmpty, !onServer {
+                HStack(spacing: 6) {
+                    Text("Suggested").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    ForEach(suggestions) { p in
+                        Button(p.name) { name = p.name; command = p.command; mode = .command }
+                            .buttonStyle(PillStyle(compact: true)).help(p.line)
+                    }
+                }
+                .padding(.top, 10)
+            }
             Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14).padding(.bottom, 12)
             // Paste JSON takes the form's place at the form's size, so the sheet doesn't jump between tabs.
