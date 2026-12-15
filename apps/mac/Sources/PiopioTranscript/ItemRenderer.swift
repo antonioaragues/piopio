@@ -121,7 +121,7 @@ nonisolated struct ItemRenderer: Sendable {
             return out
         case .assistant(let a):
             let out = NSMutableAttributedString()
-            let thinking = a.parts.filter { $0.isThinking }.map(\.text).joined()
+            let thinking = a.thoughtInLine == true ? "" : a.parts.filter { $0.isThinking }.map(\.text).joined()
             if !thinking.isEmpty { out.append(thinkingCard(DisclosureCard(kind: .thinking, title: Self.thought(a.thinkingMs), detail: "", body: thinking))) }
             // A new agent's greeting (docs/spec/19 S2) reads as its first message, with no label.
             // A run's message follows its run line (docs/spec/21 D3), which says so; others are marked here.
@@ -497,8 +497,10 @@ nonisolated struct ItemRenderer: Sendable {
         let waiting = s.tools.contains { $0.status == .pendingApproval }
         let card = DisclosureCard(kind: .activity, title: "", body: "")
         var nested = s.tools.map { toolCard($0, root: root) }
+        // The answer thinking now streams its thought into the line (TranscriptDocument adds it to `thinking`).
+        let thinkingNow = s.thinkingLive != nil
         if let thinking = s.thinking, !thinking.isEmpty {
-            let thought = DisclosureCard(kind: .thinking, title: thought(s.thinkingMs), body: thinking.trimmingCharacters(in: .whitespacesAndNewlines))
+            let thought = DisclosureCard(kind: .thinking, title: thinkingNow ? "Thinking…" : thought(s.thinkingMs), body: thinking.trimmingCharacters(in: .whitespacesAndNewlines))
             thought.glyph = "circle.dashed"
             nested.insert(thought, at: 0)
         }
@@ -508,7 +510,7 @@ nonisolated struct ItemRenderer: Sendable {
                 image.stored.map { CardImage(url: attachments.appending(path: $0), stored: $0, name: image.name) }
             }
         }
-        card.working = running != nil
+        card.working = running != nil || (thinkingNow && !waiting)
         card.waiting = waiting
         card.failed = s.tools.contains { $0.status == .error && !ComputerUseText.isFreshLook(tool: $0.tool, output: $0.output) }
         if waiting {
@@ -518,6 +520,8 @@ nonisolated struct ItemRenderer: Sendable {
         } else if let running {
             let (verb, raw) = toolTitle(running)
             card.title = relative(raw, root: root).isEmpty ? "\(verb)…" : "\(verb) \(relative(raw, root: root))…"
+        } else if thinkingNow {
+            card.title = "Thinking…"
         } else {
             card.parts = activityParts(s, root: root)
             card.title = card.parts.map { [$0.text, $0.chip].compactMap { $0 }.joined(separator: " ") }.joined(separator: ", ")

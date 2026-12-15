@@ -642,6 +642,26 @@ test("build tool cards: the scripted model edits, writes and runs commands; deta
 	expect(details(await b.client.call("sessions.open", { ref }))).toEqual(details(live));
 });
 
+test("build: how long an answer thought survives a reopen, and the folded view shows it in the turn's line", async () => {
+	const a = await start();
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-thought-")));
+	writeFileSync(join(folder, "notes.txt"), "hello\n");
+	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder });
+	const sub = await a.client.call("sessions.subscribe", { ref });
+	await a.client.call("sessions.configure", { ref, approvalMode: "full_auto" });
+	await a.client.call("sessions.submit", { ref, input: { text: "think: Read the notes first.\nread: notes.txt" } });
+	await a.client.waitFor(settled(sub.subscriptionId, 1), 20_000);
+	const thought = (s: Snapshot) => s.items.flatMap((i) => (i.kind === "assistant" && i.parts.some((p) => p.type === "thinking") ? [i.thinkingMs] : []));
+	const live: Snapshot = await a.client.call("sessions.open", { ref });
+	expect(thought(live)).toEqual([expect.any(Number)]);
+	const folded: Snapshot = await a.client.call("sessions.open", { ref, fold: true });
+	expect(folded.items.find((i) => i.kind === "steps")).toMatchObject({ thinking: "Read the notes first.", thinkingMs: thought(live)[0] });
+
+	await stop(a);
+	const b = await start(a.home);
+	expect(thought(await b.client.call("sessions.open", { ref }))).toEqual([Math.round(thought(live)[0]!)]);
+});
+
 describe("approvals and questions (docs/spec/05-build §6)", () => {
 	type State = Snapshot["state"];
 	async function buildSession(a: Ctx, folder: string) {

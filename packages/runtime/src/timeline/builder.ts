@@ -180,6 +180,13 @@ export class TimelineBuilder {
 		if (emit) this.pending.push({ type: "item.updated", item: structuredClone(item) });
 	}
 
+	/** How long an answer thought, as kept with the session (history reloaded from disk shows it too). */
+	setThinkingMs(id: string, ms: number): void {
+		const at = this.index.get(id);
+		const item = at === undefined ? undefined : this.items[at];
+		if (item?.kind === "assistant" && item.parts.some((p) => p.type === "thinking")) item.thinkingMs = ms;
+	}
+
 	user(id: string, text: string, at?: number, attachments?: AttachmentInfo[]): void {
 		if (this.index.has(id)) return;
 		const item: TimelineItem = { kind: "user", id, at: iso(at), text, ...(attachments?.length ? { attachments } : {}) };
@@ -222,9 +229,16 @@ export class TimelineBuilder {
 		if (!part) return;
 		part.text += delta;
 		// Thinking time: from its first delta to the first delta of anything else.
+		let thought = false;
 		if (partType === "thinking") s.thinkingFrom ??= Date.now();
-		else if (s.thinkingFrom !== undefined) s.thinkingTo ??= Date.now();
+		else if (s.thinkingFrom !== undefined && s.thinkingTo === undefined) {
+			s.thinkingTo = Date.now();
+			item.thinkingMs = s.thinkingTo - s.thinkingFrom;
+			thought = true;
+		}
 		if (delta.length > 0) this.pending.push({ type: "item.delta", itemId: s.id, partIndex, partType, textDelta: delta });
+		// Done thinking: the time goes out now, so the line says "Thought for 3s" as the answer starts, not at its end.
+		if (thought) this.pending.push({ type: "item.updated", item: structuredClone(item) });
 	}
 
 	/** Completes the streaming answer with its authoritative message. `finalId` swaps a provisional id. */

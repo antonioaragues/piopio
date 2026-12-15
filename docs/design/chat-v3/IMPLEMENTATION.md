@@ -25,7 +25,10 @@ A capture of a Build session with the faux model is in `screenshots/13a-build.pn
 
 ## Engine
 - **One line per turn** (`groupSteps`): answers that only thought or only called tools fold into the steps line, with their thinking text and time. Checkpoints no longer split a turn. Agents get the same folding.
-- **Thinking time**: `thinkingMs` on answers, measured live. History reloaded from disk shows "Thought".
+- **Thinking time**: `thinkingMs` on answers, measured live (sent as the answer stops thinking). Build keeps it with
+  the session, so reloaded history shows "Thought for 3s"; other runners' history shows "Thought".
+- **Thoughts in the line** (2026-12-15, docs/design/activity): every answer's thought, the final one's too, is in the
+  turn's line from its first word ("Thinking…"), instead of a card of its own that later moved into the line.
 - **`sessions.rewind`** (Build): finds your message in pi's session tree (counting from the end, which compaction leaves alone). With `files`, it restores the first checkpoint after the message, checkpointing the current state first. It then moves the tree to before the message and returns the message's text. `dryRun` lists the files and turns.
 - **Retry in Build**: Rewind (chat only), then the same message again; the files stay as they are.
 - **Fork in Build**: a new pi session file from the root to the end of that turn (pi's `createBranchedSession`), picked up like any CLI session.

@@ -259,7 +259,7 @@ public final class TranscriptDocument {
         renderer.keptHere = Set(kept.map(\.offer))
         renderer.hereReplies = Set(kept.map(\.reply))
         windowStart = max(0, items.count - windowSize)
-        let window = Array(items[windowStart...])
+        let window = Array(items[windowStart...]).map { Self.live($0, in: items) }
         let renderer = self.renderer
         let built = await Task.detached(priority: .userInitiated) { () -> (SendableText, [Int]) in
             var lengths: [Int] = []
@@ -333,7 +333,7 @@ public final class TranscriptDocument {
     private func extendWindow(from index: Int) {
         prefetched = nil
         let page = Array(items[index..<windowStart])
-        let rendered = page.map { renderer.render($0) }
+        let rendered = page.map { renderer.render(Self.live($0, in: items)) }
         let text = NSMutableAttributedString()
         for r in rendered { text.append(r) }
         storage.insert(text, at: 0)
@@ -547,6 +547,8 @@ public final class TranscriptDocument {
             guard let i = items.lastIndex(where: { $0.id == item.id }) else { return }
             items[i] = item
             replace(item)
+            // Its thought shows in a line, drawn with the thought as it was: draw that again.
+            if case .assistant(let a) = item, a.thoughtInLine == true, let line = liveLine(of: a.id) { replace(items[line]) }
         case .itemReplaced(let oldId, let item):
             guard let i = items.lastIndex(where: { $0.id == oldId }) else {
                 items.append(item)
@@ -589,7 +591,7 @@ public final class TranscriptDocument {
     }
 
     private func append(_ item: TimelineItem) {
-        let text = renderer.render(item)
+        let text = renderer.render(Self.live(item, in: items))
         documentIDs.append(item.id)
         lengths[item.id] = text.length
         edit(NSRange(location: storage.length - tailLength, length: 0), with: text)
@@ -598,7 +600,7 @@ public final class TranscriptDocument {
 
     /// Renders an item before the document's `index`-th item.
     private func insert(_ item: TimelineItem, at index: Int) {
-        let text = renderer.render(item)
+        let text = renderer.render(Self.live(item, in: items))
         let location = offset(ofIndex: index)
         documentIDs.insert(item.id, at: index)
         lengths[item.id] = text.length
@@ -608,17 +610,14 @@ public final class TranscriptDocument {
     /// Re-renders an item in place. A finished answer replaces its streamed rendering with the final one.
     private func replace(_ item: TimelineItem) {
         guard let d = documentIDs.firstIndex(of: item.id) else { return } // outside the window: data only
-        if case .assistant(let a) = item, a.status == .streaming, streams[item.id] != nil { return } // deltas drive it
+        // Deltas drive a streaming answer, unless its thought just moved into the line or text came without them.
+        if case .assistant(let a) = item, a.status == .streaming, let s = streams[item.id], s.inLine == (a.thoughtInLine == true), s.text == a.text { return }
         streams[item.id] = nil
         let range = NSRange(location: offset(ofIndex: d), length: lengths[item.id] ?? 0)
-        let text = renderer.render(item)
-        // A running tool updates often: its cards keep whatever the reader opened or closed.
-        let before = cards(in: range)
-        for (old, new) in zip(before, cards(in: text)) where old.toggledByReader || old.showAll {
-            new.expanded = old.expanded
-            new.toggledByReader = old.toggledByReader
-            new.showAll = old.showAll
-        }
+        let text = renderer.render(Self.live(item, in: items))
+        // A running tool updates often: its cards keep whatever the reader opened or closed, the steps inside an
+        // activity line too (they're drawn again with it).
+        Self.keepToggles(from: cards(in: range), to: cards(in: text))
         actionRows[item.id] = nil // the new rendering brings its own row, or none (mid-turn)
         edit(range, with: text)
         lengths[item.id] = text.length
@@ -764,6 +763,10 @@ public final class TranscriptDocument {
         var thinking: DisclosureCard?
         var thinkingLength = 0
         var closedLength = 0
+        /// Its thought streams into the turn's activity line instead (`thoughtInLine`).
+        var inLine = false
+        /// The text rendered so far, to tell an update that brings text the deltas didn't.
+        var text = ""
     }
 
     private func startStream(_ a: AssistantItem) {
@@ -772,7 +775,9 @@ public final class TranscriptDocument {
         streams[a.id] = s
         guard let d = documentIDs.firstIndex(of: a.id) else { return }
         let range = NSRange(location: offset(ofIndex: d), length: lengths[a.id] ?? 0)
-        let thinkingText = a.parts.filter { $0.isThinking }.map(\.text).joined()
+        s.inLine = a.thoughtInLine == true
+        s.text = a.text
+        let thinkingText = s.inLine ? "" : a.parts.filter { $0.isThinking }.map(\.text).joined()
         let out = NSMutableAttributedString()
         if !thinkingText.isEmpty {
             let card = DisclosureCard(kind: .thinking, title: "Thinking…", body: thinkingText)
@@ -796,6 +801,10 @@ public final class TranscriptDocument {
         guard let s = streams[id], let d = documentIDs.firstIndex(of: id) else { return }
         let start = offset(ofIndex: d)
         let length = lengths[id] ?? 0
+        if partType == .thinking, s.inLine {
+            feedLine(thinkingOf: id)
+            return
+        }
         if partType == .thinking {
             if let card = s.thinking {
                 card.body += delta
@@ -817,6 +826,7 @@ public final class TranscriptDocument {
             card.title = "Thought"
         }
         s.markdown.append(delta)
+        s.text += delta
         let tailStart = start + s.thinkingLength + s.closedLength
         let tail = NSMutableAttributedString()
         tail.append(renderer.render(s.markdown.closed[s.renderedClosed...]))
@@ -826,6 +836,54 @@ public final class TranscriptDocument {
         s.closedLength += newlyClosed
         s.renderedClosed = s.markdown.closed.count
         lengths[id] = s.thinkingLength + s.closedLength + (tail.length - newlyClosed)
+    }
+
+    /// A line whose answer is still thinking, with that thought so far after the line's earlier ones: the app has the
+    /// answer's text (streamed into it), the engine sends only which answer it is.
+    static func live(_ item: TimelineItem, in items: [TimelineItem]) -> TimelineItem {
+        guard case .steps(var s) = item, let id = s.thinkingLive else { return item }
+        s.thinking = lineThought(s.thinking, liveThought(id, in: items))
+        return .steps(s)
+    }
+
+    private static func liveThought(_ id: String, in items: [TimelineItem]) -> String {
+        guard let i = items.lastIndex(where: { $0.id == id }), case .assistant(let a) = items[i] else { return "" }
+        return a.parts.filter { $0.isThinking }.map(\.text).joined()
+    }
+
+    private static func lineThought(_ earlier: String?, _ live: String) -> String {
+        [earlier ?? "", live].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    /// Streams an answer's thinking into the activity line that shows it: the line's thought step grows in place.
+    private func feedLine(thinkingOf answerId: String) {
+        guard let i = liveLine(of: answerId), case .steps(let s) = items[i], let d = documentIDs.firstIndex(of: s.id) else { return }
+        let range = NSRange(location: offset(ofIndex: d), length: lengths[s.id] ?? 0)
+        guard let line = cards(in: range).first(where: { $0.kind == .activity }), case .cards(let steps) = line.content,
+              let thought = steps.first(where: { $0.kind == .thinking }) else {
+            replace(items[i]) // drawn before any of the thought had come: draw it with the thought
+            return
+        }
+        thought.content = .text(Self.lineThought(s.thinking, Self.liveThought(answerId, in: items)))
+        if line.expanded { relayout(line) }
+    }
+
+    /// Where the line is that shows this answer's thought as it streams.
+    private func liveLine(of answerId: String) -> Int? {
+        items.lastIndex { if case .steps(let s) = $0 { s.thinkingLive == answerId } else { false } }
+    }
+
+    /// Cards drawn again keep what the reader opened or closed, nested steps of an activity line included (matched by
+    /// place and kind: a line's steps only grow at the end, its thought first).
+    static func keepToggles(from before: [DisclosureCard], to after: [DisclosureCard]) {
+        for (old, new) in zip(before, after) where old.kind == new.kind {
+            if old.toggledByReader || old.showAll {
+                new.expanded = old.expanded
+                new.toggledByReader = old.toggledByReader
+                new.showAll = old.showAll
+            }
+            if case .cards(let a) = old.content, case .cards(let b) = new.content { keepToggles(from: a, to: b) }
+        }
     }
 
     // MARK: Paging older history

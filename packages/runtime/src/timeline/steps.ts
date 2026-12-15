@@ -1,7 +1,8 @@
 /**
- * Compact progress (docs/spec/06-agents §12 UI2): a turn's tool calls, shown as one `steps` item ("Worked 18s ·
- * 2 steps") that expands to the calls. A run of tool items, with nothing but tool-call-only answers between them,
- * becomes one steps item named after its first call.
+ * Compact progress (docs/spec/06-agents §12 UI2, docs/design/activity): a turn's tool calls and thinking, shown as one
+ * `steps` item ("Thought for 3s, edited RESUMEN.md +13") that expands to them. A run of tool items, with nothing but
+ * answers that only thought or called tools between them, becomes one steps item named after what started it. An
+ * answer's thought is in the line from its first word ("Thinking…"), so it never shows on its own and then moves.
  */
 import type { SessionEvent, TimelineItem, ToolItem } from "@piopio/protocol";
 
@@ -9,24 +10,29 @@ type AssistantItem = Extract<TimelineItem, { kind: "assistant" }>;
 
 type Steps = Extract<TimelineItem, { kind: "steps" }>;
 
+/** An item as the view last sent it: `json` where items change in place, `phase` for answers (see `phase`). */
+type Shown = { item: TimelineItem; json?: string; phase?: string };
+
 export function groupSteps(items: readonly TimelineItem[], standalone: (tool: ToolItem) => boolean = () => false): TimelineItem[] {
 	const out: TimelineItem[] = [];
 	let current: Steps | undefined;
-	// A finished answer that only thought (or only called tools): it joins the steps line that follows, if any.
+	// A finished answer that only called tools: it joins the steps line that follows, if any.
 	let pending: AssistantItem | undefined;
 	const flush = () => {
 		if (pending) out.push(pending);
 		pending = undefined;
 	};
+	/** A new line at this point of the turn, named after what started it; an answer waiting to join it does. */
+	const start = (id: string, at: string): Steps => {
+		current = { kind: "steps", id: `steps:${id}`, at, tools: [] };
+		if (pending) absorb(current, pending);
+		pending = undefined;
+		out.push(current);
+		return current;
+	};
 	for (const item of items) {
 		if (item.kind === "tool" && !standalone(item as ToolItem)) {
-			if (!current) {
-				current = { kind: "steps", id: `steps:${item.id}`, at: item.at, tools: [] };
-				if (pending) absorb(current, pending);
-				pending = undefined;
-				out.push(current);
-			}
-			current.tools.push(item as ToolItem);
+			(current ?? start(item.id, item.at)).tools.push(item as ToolItem);
 			continue;
 		}
 		// Checkpoints are saved silently (docs/design chat v3): they don't break a turn's line.
@@ -34,30 +40,55 @@ export function groupSteps(items: readonly TimelineItem[], standalone: (tool: To
 			out.push(item);
 			continue;
 		}
-		const silent = item.kind === "assistant" && !item.parts.some((p) => p.type === "text" && p.text.trim()) && item.status !== "error";
-		if (silent && item.status !== "streaming") {
-			// "Thought for 3s, edited RESUMEN.md": thinking between or before tool calls joins the line.
-			if (current) absorb(current, item);
-			else {
-				flush();
-				pending = item;
+		if (item.kind === "assistant" && item.status !== "error") {
+			const said = item.parts.some((p) => p.type === "text" && p.text.trim());
+			const streaming = item.status === "streaming";
+			// A thought always shows in the turn's line, from its first word: "Thinking…", then "Thought for 3s"
+			// (docs/design/activity). One that starts a turn starts its line.
+			if (thoughtOf(item)) {
+				const line = current ?? start(item.id, item.at);
+				// Still thinking: the line says so, and the app streams the thought into it (it isn't final yet).
+				if (streaming && !said) line.thinkingLive = item.id;
+				else absorb(line, item);
+				if (said) current = undefined;
+				// A finished answer that only thought (and called tools) is all in the line.
+				if (!said && !streaming) continue;
+				out.push({ ...item, thoughtInLine: true });
+				continue;
 			}
+			if (!said && !streaming) {
+				// Only tool calls: the line they're in, or the one they start.
+				if (current) absorb(current, item);
+				else {
+					flush();
+					pending = item;
+				}
+				continue;
+			}
+			flush();
+			// An answer still streaming with no text yet doesn't break the run either.
+			if (said) current = undefined;
+			out.push(item);
 			continue;
 		}
 		flush();
-		// An answer still streaming with no text yet doesn't break the run either.
-		if (!silent) current = undefined;
+		current = undefined;
 		out.push(item);
 	}
 	flush();
 	return out;
 }
 
+/** What an answer thought, as the line shows it. */
+function thoughtOf(answer: AssistantItem): string {
+	return answer.parts.filter((p) => p.type === "thinking").map((p) => p.text).join("").trim();
+}
+
 /** Folds an answer's thinking (and its time) into a steps line. */
 function absorb(steps: Steps, answer: AssistantItem): void {
-	const thinking = answer.parts.filter((p) => p.type === "thinking").map((p) => p.text).join("").trim();
+	const thinking = thoughtOf(answer);
 	if (thinking) steps.thinking = steps.thinking ? `${steps.thinking}\n\n${thinking}` : thinking;
-	if (answer.thinkingMs) steps.thinkingMs = (steps.thinkingMs ?? 0) + answer.thinkingMs;
+	if (answer.thinkingMs !== undefined) steps.thinkingMs = (steps.thinkingMs ?? 0) + answer.thinkingMs;
 }
 
 /**
@@ -72,7 +103,7 @@ function absorb(steps: Steps, answer: AssistantItem): void {
  */
 export class StepsView {
 	/** What was sent last, by id; `json` only where the item could change in place (an `items` source). */
-	private shown = new Map<string, { item: TimelineItem; json?: string }>();
+	private shown = new Map<string, Shown>();
 	private order: string[] = [];
 	/** The conversation's items, when the view follows the events itself. */
 	private mirror: TimelineItem[] = [];
@@ -109,23 +140,39 @@ export class StepsView {
 				touched = true;
 				continue;
 			}
-			if (e.type === "item.delta" && !items) {
+			if (e.type === "item.delta") {
+				const sent = this.shown.get(e.itemId);
+				if (!items) this.applyDelta(e);
+				// An answer that starts to think, or to say something after thinking, moves its thought into the
+				// turn's line: the batch's regrouping sends it, with this text in it. Only those deltas can.
+				const could = e.partType === "thinking" ? sent?.phase?.startsWith("false/") : sent?.phase === "true/false";
+				const now = could ? (items ? items().findLast((i) => i.id === e.itemId) : this.mirror[this.at(e.itemId)]) : undefined;
+				if (sent?.phase !== undefined && now?.kind === "assistant" && thoughtOf(now) && sent.phase !== phase(now)) {
+					this.shown.set(e.itemId, sent); // as sent before this delta, so the regrouping sends it again
+					touched = true;
+					continue;
+				}
 				// An answer not sent yet goes out whole at the end of this batch, with this text in it.
-				const sent = this.shown.has(e.itemId);
-				this.applyDelta(e);
-				if (!sent) continue;
+				if (!items && !sent) continue;
 			}
 			out.push(e);
 		}
 		if (!touched) return out;
 		const next = this.group(items ? items() : this.mirror);
+		const swaps = this.swaps(next);
 		const ids = new Set(next.map((i) => i.id));
-		for (const id of this.order) if (!ids.has(id)) out.push({ type: "item.removed", itemId: id });
+		const swapped = new Set(swaps.values());
+		for (const id of this.order) if (!ids.has(id) && !swapped.has(id)) out.push({ type: "item.removed", itemId: id });
 		next.forEach((item, i) => {
 			const before = this.shown.get(item.id);
-			if (before === undefined) {
-				const following = next.slice(i + 1).find((n) => this.shown.has(n.id));
-				out.push({ type: "item.added", item, ...(following ? { before: following.id } : {}) });
+			const oldId = swaps.get(item.id);
+			if (oldId !== undefined) {
+				out.push({ type: "item.replaced", oldId, item });
+			} else if (before === undefined) {
+				// Placed before the next item the app has: by its old id if that one is swapped later in the batch.
+				const following = next.slice(i + 1).find((n) => this.shown.has(n.id) || swaps.has(n.id));
+				const at = following && (swaps.get(following.id) ?? following.id);
+				out.push({ type: "item.added", item, ...(at ? { before: at } : {}) });
 			} else if (items ? before.json !== JSON.stringify(item) : !same(before.item, item)) {
 				out.push({ type: "item.updated", item });
 			}
@@ -134,8 +181,36 @@ export class StepsView {
 		return out;
 	}
 
+	/**
+	 * Items that took another's place under a new id (an answer pi-durable renamed when it was written, and the
+	 * line named after it), new id → old id: sent as `item.replaced`, so the app keeps what it shows there (what you
+	 * opened, the streamed text) instead of removing it and drawing it again.
+	 */
+	private swaps(next: readonly TimelineItem[]): Map<string, string> {
+		const ids = new Set(next.map((i) => i.id));
+		// The items the app has that are gone, by the item that stays before them.
+		const gone = new Map<string, string[]>();
+		let kept = "";
+		for (const id of this.order) {
+			if (ids.has(id)) kept = id;
+			else gone.set(kept, [...(gone.get(kept) ?? []), id]);
+		}
+		const out = new Map<string, string>();
+		kept = "";
+		for (const item of next) {
+			if (this.shown.has(item.id)) {
+				kept = item.id;
+				continue;
+			}
+			const slot = gone.get(kept);
+			const k = slot?.findIndex((id) => this.shown.get(id)?.item.kind === item.kind) ?? -1;
+			if (slot && k >= 0) out.set(item.id, slot.splice(k, 1)[0]!);
+		}
+		return out;
+	}
+
 	private remember(grouped: readonly TimelineItem[]): void {
-		this.shown = new Map(grouped.map((i) => [i.id, this.items ? { item: i, json: JSON.stringify(i) } : { item: i }]));
+		this.shown = new Map(grouped.map((i) => [i.id, { item: i, ...(this.items ? { json: JSON.stringify(i) } : {}), ...(i.kind === "assistant" ? { phase: phase(i) } : {}) }]));
 		this.order = grouped.map((i) => i.id);
 	}
 
@@ -173,18 +248,26 @@ export class StepsView {
 		else parts[e.partIndex] = { type: e.partType, text: e.textDelta };
 		const item = { ...old, parts };
 		this.mirror[i] = item;
+		// What was sent: this answer, or the copy the grouping made of it (its thought in the line).
 		const sent = this.shown.get(item.id);
-		if (sent?.item === old) this.shown.set(item.id, { item });
+		if (sent?.item === old) this.shown.set(item.id, { ...sent, item });
+		else if (sent && Object.entries(old).every(([k, v]) => (sent.item as Record<string, unknown>)[k] === v)) this.shown.set(item.id, { ...sent, item: { ...sent.item, parts } as TimelineItem });
 	}
 }
 
+/** Where an answer is: whether it has thought, and whether it has said something (which moves its thought). */
+function phase(answer: AssistantItem): string {
+	return `${thoughtOf(answer) !== ""}/${answer.parts.some((p) => p.type === "text" && p.text.trim())}`;
+}
+
 /**
- * Whether a grouped item is what was sent: the same object, or a steps line made again of the same objects (each
- * regrouping makes new steps lines). Anything else that is a new object counts as changed.
+ * Whether a grouped item is what was sent: the same object, or one the grouping made again of the same objects (each
+ * regrouping makes new steps lines, and new copies of answers whose thought is in a line). Anything else that is a
+ * new object counts as changed.
  */
 function same(a: TimelineItem, b: TimelineItem): boolean {
 	if (a === b) return true;
-	if (a.kind !== "steps" || b.kind !== "steps") return false;
+	if (a.kind !== b.kind || (a.kind !== "steps" && a.kind !== "assistant")) return false;
 	const ka = Object.keys(a);
 	if (ka.length !== Object.keys(b).length) return false;
 	return ka.every((k) => {

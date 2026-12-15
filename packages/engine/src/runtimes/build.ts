@@ -78,6 +78,8 @@ export type ChatProfile = {
 const CHECKPOINT_ENTRY = "piopio.checkpoint";
 /** pi session entry type for auto review's reason on a command it let run (shown on the command's card). */
 const REVIEW_ENTRY = "piopio.review";
+/** How long an answer thought (`at`: its message's timestamp), measured live; pi keeps no such time. */
+const THOUGHT_ENTRY = "piopio.thought";
 
 export type BuildOpenOptions = {
 	/** A chat rather than a folder conversation (see ChatProfile). */
@@ -637,7 +639,13 @@ export class BuildRuntime implements Runtime {
 	private rebuild(emit: boolean): void {
 		const messages = this.session.messages as unknown as PiMessage[];
 		this.builder.reset(sdkMessages(messages), (i) => SdkEventMapper.idOf(i), false);
+		const thought = new Map<number, number>();
 		for (const entry of this.session.sessionManager.getBranch()) {
+			if (entry.type === "custom" && entry.customType === THOUGHT_ENTRY) {
+				const { at, ms } = entry.data as { at: number; ms: number };
+				thought.set(at, ms);
+				continue;
+			}
 			if (entry.type === "custom" && entry.customType === REVIEW_ENTRY) {
 				const { callId, reason } = entry.data as { callId: string; reason: string };
 				this.builder.toolReview(callId, reason, false);
@@ -647,6 +655,10 @@ export class BuildRuntime implements Runtime {
 			const { beforeCallId, ...item } = entry.data as CheckpointItem & { beforeCallId?: string };
 			this.builder.checkpoint(item, beforeCallId ? `tool:${beforeCallId}` : this.builder.firstAfter(item.at), false);
 		}
+		messages.forEach((m, i) => {
+			const ms = m.role === "assistant" ? thought.get(m.timestamp as number) : undefined;
+			if (ms !== undefined) this.builder.setThinkingMs(SdkEventMapper.idOf(i), ms);
+		});
 		this.showTyped(false);
 		this.builder.annotateBranches(this.versions(), false);
 		this.builder.setState({ ...this.settings(), prompts: this.broker.list(), ...this.context(), usage: this.usage() });
@@ -655,6 +667,15 @@ export class BuildRuntime implements Runtime {
 			this.builder.flush();
 			this.builder.resnapshot();
 			this.emitter.emit(this.builder.flush());
+		}
+	}
+
+	/** Keeps how long the answer that just ended thought, for when the session is opened again. */
+	private keepThought(message: PiMessage): void {
+		const item = this.builder.currentItems.findLast((i) => i.kind === "assistant");
+		const at = message.timestamp as number | undefined;
+		if (item?.kind === "assistant" && item.thinkingMs !== undefined && at !== undefined) {
+			this.session.sessionManager.appendCustomEntry(THOUGHT_ENTRY, { at, ms: Math.round(item.thinkingMs) });
 		}
 	}
 
@@ -679,6 +700,7 @@ export class BuildRuntime implements Runtime {
 			record?.(event);
 			if (event.type === "message_end" && event.message.role === "assistant") this.logRequest(event.message);
 			this.mapper.apply(event as never);
+			if (event.type === "message_end" && event.message.role === "assistant") this.keepThought(event.message as unknown as PiMessage);
 			if (event.type === "message_end" || event.type === "agent_settled" || (event.type === "message_start" && event.message.role === "assistant")) {
 				this.builder.setState(this.context());
 			}

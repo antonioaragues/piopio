@@ -95,3 +95,83 @@ test("an item the batch didn't change isn't sent again", () => {
 	b.toolOutput("c1", { append: "y" });
 	expect(view.events(b.flush()).map((e) => e.type)).toEqual(["item.delta", "item.updated"]);
 });
+
+/** A view following a builder, and what the app holds after each batch. */
+function follow() {
+	const b = new TimelineBuilder({ kind: "build", id: "s" });
+	const view = new StepsView();
+	let shown = view.snapshot(b.snapshot().items);
+	const step = (f: () => void) => {
+		f();
+		const events = view.events(b.flush());
+		shown = applyAll(shown, events);
+		return events;
+	};
+	return { b, step, shown: () => shown };
+}
+
+test("a thought is in the turn's line from its first word, and stays there when the answer ends", () => {
+	const { b, step, shown } = follow();
+	step(() => b.user("u", "Fix it"));
+	step(() => b.assistantStart("a1"));
+	step(() => b.assistantDelta(0, "thinking", "Let me look."));
+	// Thinking now: the line says so, and the answer's own thought isn't drawn on its own.
+	const line = shown().find((i) => i.kind === "steps");
+	expect(line).toMatchObject({ id: "steps:a1", thinkingLive: "a1" });
+	expect(shown().find((i) => i.id === "a1")).toMatchObject({ thoughtInLine: true });
+	// More thinking streams to the answer (the app draws it in the line); the line isn't sent again.
+	expect(step(() => b.assistantDelta(0, "thinking", " Then fix.")).map((e) => e.type)).toEqual(["item.delta"]);
+	step(() => b.assistantEnd(assistant([{ type: "thinking", thinking: "Let me look. Then fix." }, { type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls" } }], "toolUse")));
+	step(() => b.toolStart("c1", "bash", { command: "ls" }));
+	// Done: the same line, with the thought and the call; no answer left on its own.
+	expect(shown().map((i) => i.id)).toEqual(["u", "steps:a1"]);
+	expect(shown()[1]).toMatchObject({ thinking: "Let me look. Then fix.", tools: [{ callId: "c1" }] });
+	expect(shown()[1]).not.toHaveProperty("thinkingLive");
+	expect(shown()).toEqual(JSON.parse(JSON.stringify(groupSteps(b.snapshot().items))));
+});
+
+test("the final answer's thought joins the line above it, timed as the text starts", () => {
+	const { b, step, shown } = follow();
+	step(() => b.user("u", "Fix it"));
+	step(() => b.toolStart("c1", "bash", { command: "ls" }));
+	step(() => b.toolEnd("c1", "ok", false, 5));
+	step(() => b.assistantStart("a2"));
+	step(() => b.assistantDelta(0, "thinking", "Done, say so."));
+	expect(shown().find((i) => i.kind === "steps")).toMatchObject({ id: "steps:tool:c1", thinkingLive: "a2" });
+	const events = step(() => b.assistantDelta(1, "text", "Fixed."));
+	// The first word moves the thought into the line, with its time, in one batch.
+	expect(events.some((e) => e.type === "item.delta")).toBe(false);
+	const line = shown().find((i) => i.kind === "steps");
+	expect(line).toMatchObject({ thinking: "Done, say so." });
+	expect(line).toHaveProperty("thinkingMs");
+	expect(line).not.toHaveProperty("thinkingLive");
+	expect(shown().at(-1)).toMatchObject({ id: "a2", thoughtInLine: true, parts: [{ type: "thinking" }, { type: "text", text: "Fixed." }] });
+	step(() => b.assistantDelta(1, "text", " All good."));
+	step(() => b.assistantEnd(assistant([{ type: "thinking", thinking: "Done, say so." }, { type: "text", text: "Fixed. All good." }])));
+	expect(shown()).toEqual(JSON.parse(JSON.stringify(groupSteps(b.snapshot().items))));
+});
+
+test("an answer that thought but called no tools gets a line of its own above it", () => {
+	const items = groupSteps([
+		{ kind: "user", id: "u", at: "t", text: "Hi" },
+		{ kind: "assistant", id: "a", at: "t", status: "done", thinkingMs: 2000, parts: [{ type: "thinking", text: "Greet." }, { type: "text", text: "Hello" }] },
+	] as never);
+	expect(items.map((i) => i.id)).toEqual(["u", "steps:a", "a"]);
+	expect(items[1]).toMatchObject({ thinking: "Greet.", thinkingMs: 2000, tools: [] });
+	expect(items[2]).toMatchObject({ thoughtInLine: true });
+});
+
+test("an answer renamed when it's written is replaced in place, its line too", () => {
+	const { b, step, shown } = follow();
+	step(() => b.user("u", "Hi"));
+	step(() => b.assistantStart("gen:1"));
+	step(() => b.assistantDelta(0, "thinking", "Greet."));
+	step(() => b.assistantDelta(1, "text", "Hello"));
+	const events = step(() => b.assistantEnd(assistant([{ type: "thinking", thinking: "Greet." }, { type: "text", text: "Hello" }]), "e5"));
+	expect(events.filter((e) => e.type === "item.removed" || e.type === "item.added")).toEqual([]);
+	expect(events.filter((e) => e.type === "item.replaced").map((e) => e.type === "item.replaced" && [e.oldId, e.item.id])).toEqual([
+		["steps:gen:1", "steps:e5"],
+		["gen:1", "e5"],
+	]);
+	expect(shown().map((i) => i.id)).toEqual(["u", "steps:e5", "e5"]);
+});

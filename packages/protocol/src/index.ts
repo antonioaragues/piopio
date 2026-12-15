@@ -305,8 +305,10 @@ export const AssistantItem = named("AssistantItem", Type.Object({
 	errorDetail: Type.Optional(Type.String()),
 	/** An agent's message sent on its own (send_message), and where from: a run id or a person's conversation. */
 	outbound: Type.Optional(Type.Object({ from: Type.String(), suggestions: Type.Optional(Type.Array(Type.String(), { description: "Quick replies offered with it (a new agent's greeting)" })) })),
-	/** How long it thought before answering or acting (measured live; absent for reloaded history). */
+	/** How long it thought before answering or acting (measured live, and kept with the session where the runner can). */
 	thinkingMs: Type.Optional(Type.Number()),
+	/** Its thinking shows in the activity line above it (a `steps` item), not on its own (docs/design/activity). */
+	thoughtInLine: Type.Optional(Type.Boolean()),
 }));
 export const ToolItem = named("ToolItem", Type.Object({
 	kind: Type.Literal("tool"),
@@ -361,9 +363,11 @@ export const StepsItem = named("StepsItem", Type.Object({
 	id: Type.String(),
 	at: Type.String(),
 	tools: Type.Array(ToolItem),
-	/** What the model thought in the answers that only called these tools, folded into the same line. */
+	/** What the model thought in this turn's answers, folded into the same line (docs/design/activity). */
 	thinking: Type.Optional(Type.String()),
 	thinkingMs: Type.Optional(Type.Number()),
+	/** The answer still thinking, whose thought shows in this line as it streams: the line says "Thinking…". */
+	thinkingLive: Type.Optional(Type.String()),
 }));
 
 /** Where an agent's approval stands. */

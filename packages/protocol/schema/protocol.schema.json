@@ -350,6 +350,9 @@
 						},
 						"thinkingMs": {
 							"type": "number"
+						},
+						"thoughtInLine": {
+							"type": "boolean"
 						}
 					},
 					"title": "AssistantItem"
@@ -1806,6 +1809,9 @@
 						},
 						"thinkingMs": {
 							"type": "number"
+						},
+						"thinkingLive": {
+							"type": "string"
 						}
 					},
 					"title": "StepsItem"
@@ -3021,6 +3027,9 @@
 										},
 										"thinkingMs": {
 											"type": "number"
+										},
+										"thoughtInLine": {
+											"type": "boolean"
 										}
 									},
 									"title": "AssistantItem"
@@ -4477,6 +4486,9 @@
 										},
 										"thinkingMs": {
 											"type": "number"
+										},
+										"thinkingLive": {
+											"type": "string"
 										}
 									},
 									"title": "StepsItem"
@@ -5226,6 +5238,9 @@
 										},
 										"thinkingMs": {
 											"type": "number"
+										},
+										"thoughtInLine": {
+											"type": "boolean"
 										}
 									},
 									"title": "AssistantItem"
@@ -6682,6 +6697,9 @@
 										},
 										"thinkingMs": {
 											"type": "number"
+										},
+										"thinkingLive": {
+											"type": "string"
 										}
 									},
 									"title": "StepsItem"
@@ -7411,6 +7429,9 @@
 										},
 										"thinkingMs": {
 											"type": "number"
+										},
+										"thoughtInLine": {
+											"type": "boolean"
 										}
 									},
 									"title": "AssistantItem"
@@ -8867,6 +8888,9 @@
 										},
 										"thinkingMs": {
 											"type": "number"
+										},
+										"thinkingLive": {
+											"type": "string"
 										}
 									},
 									"title": "StepsItem"
@@ -10138,6 +10162,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thoughtInLine": {
+														"type": "boolean"
 													}
 												},
 												"title": "AssistantItem"
@@ -11594,6 +11621,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thinkingLive": {
+														"type": "string"
 													}
 												},
 												"title": "StepsItem"
@@ -12848,6 +12878,9 @@
 									},
 									"thinkingMs": {
 										"type": "number"
+									},
+									"thoughtInLine": {
+										"type": "boolean"
 									}
 								},
 								"title": "AssistantItem"
@@ -14304,6 +14337,9 @@
 									},
 									"thinkingMs": {
 										"type": "number"
+									},
+									"thinkingLive": {
+										"type": "string"
 									}
 								},
 								"title": "StepsItem"
@@ -16322,6 +16358,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thoughtInLine": {
+														"type": "boolean"
 													}
 												},
 												"title": "AssistantItem"
@@ -17778,6 +17817,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thinkingLive": {
+														"type": "string"
 													}
 												},
 												"title": "StepsItem"
@@ -18527,6 +18569,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thoughtInLine": {
+														"type": "boolean"
 													}
 												},
 												"title": "AssistantItem"
@@ -19983,6 +20028,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thinkingLive": {
+														"type": "string"
 													}
 												},
 												"title": "StepsItem"
@@ -20712,6 +20760,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thoughtInLine": {
+														"type": "boolean"
 													}
 												},
 												"title": "AssistantItem"
@@ -22168,6 +22219,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thinkingLive": {
+														"type": "string"
 													}
 												},
 												"title": "StepsItem"
@@ -23439,6 +23493,9 @@
 																},
 																"thinkingMs": {
 																	"type": "number"
+																},
+																"thoughtInLine": {
+																	"type": "boolean"
 																}
 															},
 															"title": "AssistantItem"
@@ -24895,6 +24952,9 @@
 																},
 																"thinkingMs": {
 																	"type": "number"
+																},
+																"thinkingLive": {
+																	"type": "string"
 																}
 															},
 															"title": "StepsItem"
@@ -29419,6 +29479,9 @@
 									},
 									"thinkingMs": {
 										"type": "number"
+									},
+									"thoughtInLine": {
+										"type": "boolean"
 									}
 								},
 								"title": "AssistantItem"
@@ -30875,6 +30938,9 @@
 									},
 									"thinkingMs": {
 										"type": "number"
+									},
+									"thinkingLive": {
+										"type": "string"
 									}
 								},
 								"title": "StepsItem"
@@ -32178,6 +32244,9 @@
 											},
 											"thinkingMs": {
 												"type": "number"
+											},
+											"thoughtInLine": {
+												"type": "boolean"
 											}
 										},
 										"title": "AssistantItem"
@@ -33634,6 +33703,9 @@
 											},
 											"thinkingMs": {
 												"type": "number"
+											},
+											"thinkingLive": {
+												"type": "string"
 											}
 										},
 										"title": "StepsItem"
@@ -60906,6 +60978,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thoughtInLine": {
+														"type": "boolean"
 													}
 												},
 												"title": "AssistantItem"
@@ -62362,6 +62437,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thinkingLive": {
+														"type": "string"
 													}
 												},
 												"title": "StepsItem"
@@ -63111,6 +63189,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thoughtInLine": {
+														"type": "boolean"
 													}
 												},
 												"title": "AssistantItem"
@@ -64567,6 +64648,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thinkingLive": {
+														"type": "string"
 													}
 												},
 												"title": "StepsItem"
@@ -65296,6 +65380,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thoughtInLine": {
+														"type": "boolean"
 													}
 												},
 												"title": "AssistantItem"
@@ -66752,6 +66839,9 @@
 													},
 													"thinkingMs": {
 														"type": "number"
+													},
+													"thinkingLive": {
+														"type": "string"
 													}
 												},
 												"title": "StepsItem"
@@ -68023,6 +68113,9 @@
 																},
 																"thinkingMs": {
 																	"type": "number"
+																},
+																"thoughtInLine": {
+																	"type": "boolean"
 																}
 															},
 															"title": "AssistantItem"
@@ -69479,6 +69572,9 @@
 																},
 																"thinkingMs": {
 																	"type": "number"
+																},
+																"thinkingLive": {
+																	"type": "string"
 																}
 															},
 															"title": "StepsItem"

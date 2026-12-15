@@ -1082,10 +1082,12 @@ public struct AssistantItem: Codable, Sendable, Hashable, Identifiable {
     public var errorDetail: String?
     /// An agent's message sent on its own (send_message), and where from: a run id or a person's conversation.
     public var outbound: Outbound?
-    /// How long it thought before answering or acting (measured live; absent for reloaded history).
+    /// How long it thought before answering or acting (measured live, and kept with the session where the runner can).
     public var thinkingMs: Double?
-    public init(id: String, at: String, parts: [AssistantPart], model: String? = nil, usage: Usage? = nil, status: Status, error: String? = nil, errorKind: ErrorKind? = nil, errorDetail: String? = nil, outbound: Outbound? = nil, thinkingMs: Double? = nil) { self.id = id; self.at = at; self.parts = parts; self.model = model; self.usage = usage; self.status = status; self.error = error; self.errorKind = errorKind; self.errorDetail = errorDetail; self.outbound = outbound; self.thinkingMs = thinkingMs }
-    private enum CodingKeys: String, CodingKey { case id, at, parts, model, usage, status, error, errorKind, errorDetail, outbound, thinkingMs, kind }
+    /// Its thinking shows in the activity line above it (a `steps` item), not on its own (docs/design/activity).
+    public var thoughtInLine: Bool?
+    public init(id: String, at: String, parts: [AssistantPart], model: String? = nil, usage: Usage? = nil, status: Status, error: String? = nil, errorKind: ErrorKind? = nil, errorDetail: String? = nil, outbound: Outbound? = nil, thinkingMs: Double? = nil, thoughtInLine: Bool? = nil) { self.id = id; self.at = at; self.parts = parts; self.model = model; self.usage = usage; self.status = status; self.error = error; self.errorKind = errorKind; self.errorDetail = errorDetail; self.outbound = outbound; self.thinkingMs = thinkingMs; self.thoughtInLine = thoughtInLine }
+    private enum CodingKeys: String, CodingKey { case id, at, parts, model, usage, status, error, errorKind, errorDetail, outbound, thinkingMs, thoughtInLine, kind }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
@@ -1099,6 +1101,7 @@ public struct AssistantItem: Codable, Sendable, Hashable, Identifiable {
         self.errorDetail = try c.decodeIfPresent(String.self, forKey: .errorDetail)
         self.outbound = try c.decodeIfPresent(Outbound.self, forKey: .outbound)
         self.thinkingMs = try c.decodeIfPresent(Double.self, forKey: .thinkingMs)
+        self.thoughtInLine = try c.decodeIfPresent(Bool.self, forKey: .thoughtInLine)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -1114,6 +1117,7 @@ public struct AssistantItem: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(self.errorDetail, forKey: .errorDetail)
         try c.encodeIfPresent(self.outbound, forKey: .outbound)
         try c.encodeIfPresent(self.thinkingMs, forKey: .thinkingMs)
+        try c.encodeIfPresent(self.thoughtInLine, forKey: .thoughtInLine)
     }
 }
 
@@ -6190,11 +6194,13 @@ public struct StepsItem: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var at: String
     public var tools: [ToolItem]
-    /// What the model thought in the answers that only called these tools, folded into the same line.
+    /// What the model thought in this turn's answers, folded into the same line (docs/design/activity).
     public var thinking: String?
     public var thinkingMs: Double?
-    public init(id: String, at: String, tools: [ToolItem], thinking: String? = nil, thinkingMs: Double? = nil) { self.id = id; self.at = at; self.tools = tools; self.thinking = thinking; self.thinkingMs = thinkingMs }
-    private enum CodingKeys: String, CodingKey { case id, at, tools, thinking, thinkingMs, kind }
+    /// The answer still thinking, whose thought shows in this line as it streams: the line says "Thinking…".
+    public var thinkingLive: String?
+    public init(id: String, at: String, tools: [ToolItem], thinking: String? = nil, thinkingMs: Double? = nil, thinkingLive: String? = nil) { self.id = id; self.at = at; self.tools = tools; self.thinking = thinking; self.thinkingMs = thinkingMs; self.thinkingLive = thinkingLive }
+    private enum CodingKeys: String, CodingKey { case id, at, tools, thinking, thinkingMs, thinkingLive, kind }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
@@ -6202,6 +6208,7 @@ public struct StepsItem: Codable, Sendable, Hashable, Identifiable {
         self.tools = try c.decode([ToolItem].self, forKey: .tools)
         self.thinking = try c.decodeIfPresent(String.self, forKey: .thinking)
         self.thinkingMs = try c.decodeIfPresent(Double.self, forKey: .thinkingMs)
+        self.thinkingLive = try c.decodeIfPresent(String.self, forKey: .thinkingLive)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -6211,6 +6218,7 @@ public struct StepsItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(self.tools, forKey: .tools)
         try c.encodeIfPresent(self.thinking, forKey: .thinking)
         try c.encodeIfPresent(self.thinkingMs, forKey: .thinkingMs)
+        try c.encodeIfPresent(self.thinkingLive, forKey: .thinkingLive)
     }
 }
 

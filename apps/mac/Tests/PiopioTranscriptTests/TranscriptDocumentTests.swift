@@ -67,6 +67,69 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     #expect(doc.text.contains("The answer."))
 }
 
+/// The cards drawn in the document (top level), in order.
+@MainActor
+private func drawnCards(_ doc: TranscriptDocument) -> [DisclosureCard] {
+    var found: [DisclosureCard] = []
+    let storage = doc.textView.textStorage!
+    storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+        if let card = (value as? DisclosureAttachment)?.card { found.append(card) }
+    }
+    return found
+}
+
+private func line(_ answer: String?, thinking: String? = nil, ms: Double? = nil, tools: [ToolItem] = []) -> TimelineItem {
+    .steps(StepsItem(id: "steps:a", at: "", tools: tools, thinking: thinking, thinkingMs: ms, thinkingLive: answer))
+}
+
+private func thinker(_ thought: String, text: String = "", status: AssistantItem.Status = .streaming) -> TimelineItem {
+    var parts: [AssistantPart] = [.thinking(text: thought)]
+    if !text.isEmpty { parts.append(.text(text)) }
+    return .assistant(AssistantItem(id: "a", at: "", parts: parts, status: status, thoughtInLine: true))
+}
+
+/// A thought streams into the turn's activity line, and the line keeps what you opened when the answer ends and the
+/// thought becomes part of it (docs/design/activity: it never shows on its own and then moves).
+@MainActor @Test func aThoughtStreamsIntoItsLineAndStaysOpen() async {
+    let doc = await loaded([user("u", "Fix it")])
+    doc.apply([.itemAdded(item: answer("a", "", status: .streaming))])
+    // The engine's batch for the first word: the line, and the answer marked as shown in it.
+    doc.apply([.itemAdded(item: line("a"), before: "a"), .itemUpdated(thinker("Let me"))])
+    doc.apply([.itemDelta(itemId: "a", partIndex: 0, partType: .thinking, textDelta: " look.")])
+    expectConsistent(doc)
+    var cards = drawnCards(doc)
+    #expect(cards.count == 1, "the thought is in the line, not a card of its own")
+    #expect(cards.first?.title == "Thinking…")
+    #expect(cards.first?.working == true)
+    guard let open = cards.first, case .cards(let steps) = open.content, let thought = steps.first else { Issue.record("no thought step"); return }
+    if case .text(let body) = thought.content { #expect(body == "Let me look.") } else { Issue.record("thought body") }
+    // You open the line and its thought while it thinks.
+    open.expanded = true
+    open.toggledByReader = true
+    thought.expanded = true
+    thought.toggledByReader = true
+    // It ends having only thought and called a tool: the answer goes, the line takes the thought and the call.
+    let call = ToolItem(id: "tool:c1", at: "", callId: "c1", tool: "bash", args: .object(["command": .string("ls")]), status: .done, output: "x")
+    doc.apply([.itemRemoved("a"), .itemUpdated(line(nil, thinking: "Let me look.", ms: 3000, tools: [call]))])
+    expectConsistent(doc)
+    cards = drawnCards(doc)
+    #expect(cards.count == 1)
+    #expect(cards.first?.working == false)
+    #expect(cards.first?.title.hasPrefix("Thought for 3s") == true)
+    #expect(cards.first?.expanded == true, "the line stays open")
+    if case .cards(let after)? = cards.first?.content { #expect(after.first?.expanded == true, "its thought stays open") }
+}
+
+/// The final answer's thought is in the line above it: the answer shows only its text.
+@MainActor @Test func theFinalAnswersThoughtIsInTheLineAbove() async {
+    let doc = await loaded([user("u", "Hi"), line(nil, thinking: "Greet them.", ms: 2000), thinker("Greet them.", text: "Hello!", status: .done)])
+    let cards = drawnCards(doc)
+    #expect(cards.count == 1)
+    #expect(cards.first?.title == "Thought for 2s")
+    #expect(doc.text.contains("Hello!"))
+    expectConsistent(doc)
+}
+
 @MainActor @Test func updatesAndRemovesItemsInPlace() async {
     let doc = await loaded([user("1", "a"), answer("2", "first"), user("3", "b")])
     doc.apply([.itemUpdated(answer("2", "second version"))])
