@@ -49,6 +49,9 @@ What else changed against the old block:
 
 - The green "All N steps done" box and its Show steps / Hide steps link are gone: a finished plan is the same
   timeline with every marker done. Done titles are no longer struck through.
+- **The list folds** (2026-12-15): its head is a fold like the other blocks' ("Plan  5 of 5 · 12 min ›"). A finished
+  list starts folded, one in progress open; your choice is kept per session for that list, and a new list (other
+  steps) starts over. A proposal waiting for you, or one being revised, never folds.
 - **Clicking a step with a detail opens or closes it** (the current one starts open). Steps without a detail don't
   react. A closed step's detail is also its tooltip.
 - **The data:** the agent's `todo` tool keeps `text` as the title ("in a few words", as before) and gains an

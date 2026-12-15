@@ -433,10 +433,19 @@ struct BlockSubheading: View {
 /// older list, with the same steps as the card in the transcript; one sent back reads "Revising…" while the agent
 /// works on it; an approved one shows its steps until the agent writes its todo list, which is the plan from then on.
 /// With none of these there is no Plan block at all (`shown` is nil).
+///
+/// The agent's list folds to its head ("Plan  5 of 5 · 12 min ›"), as other blocks do (2026-12-15: a finished plan
+/// stayed in the column for good). A finished one starts folded; one in progress starts open; what you chose is kept
+/// per session for that list, and a new list (other steps) starts over. A proposal waiting for you never folds.
 struct PlanBlock: View {
     let session: ThreadModel
     /// Steps (by title) whose detail is flipped from its default: open for the current one, closed for the rest.
     @State private var flipped: Set<String> = []
+    /// What you chose for this session's list, if you did.
+    @State private var choice: FoldChoice?
+
+    /// Open or folded, for the list with these steps.
+    struct FoldChoice: Equatable { var list: String; var open: Bool }
 
     enum Shown { case todos([Todo]), proposed([Todo]), approved([Todo]), revising }
 
@@ -470,26 +479,61 @@ struct PlanBlock: View {
     var body: some View {
         if let shown = Self.shown(session) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Plan").font(.system(size: 13, weight: .semibold))
-                    Spacer(minLength: 8)
-                    trailing(shown)
-                }
                 switch shown {
-                case .todos(let todos): timeline(todos)
-                case .proposed(let steps), .approved(let steps): timeline(steps)
-                case .revising:
-                    Text("It's changing the plan as you asked.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                case .todos(let todos):
+                    let open = fold(todos)
+                    BlockFold(title: "Plan", line: counter(todos), open: open, help: open.wrappedValue ? "Fold the plan" : "Show the plan's steps")
+                    if open.wrappedValue { timeline(todos) }
+                default:
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Plan").font(.system(size: 13, weight: .semibold))
+                        Spacer(minLength: 8)
+                        trailing(shown)
+                    }
+                    switch shown {
+                    case .proposed(let steps), .approved(let steps): timeline(steps)
+                    default: Text("It's changing the plan as you asked.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
                 }
             }
             .animation(.easeOut(duration: 0.2), value: session.todos.map(\.status))
+            .onAppear { choice = Self.remembered(session.ref.id) }
+            .onChange(of: session.ref.id) { _, id in choice = Self.remembered(id) }
         }
+    }
+
+    /// Whether the list shows its steps: what you chose for this list, else open until every step is done.
+    private func fold(_ todos: [Todo]) -> Binding<Bool> {
+        let list = Self.signature(todos)
+        let open = choice?.list == list ? choice!.open : !todos.allSatisfy { $0.status == .done }
+        let id = session.ref.id
+        return Binding(get: { open }, set: { now in
+            choice = FoldChoice(list: list, open: now)
+            Self.remember(choice!, for: id)
+        })
+    }
+
+    /// A list is the same plan while its steps are: their statuses change, their titles don't.
+    static func signature(_ todos: [Todo]) -> String { todos.map(\.text).joined(separator: "\n") }
+
+    private static let foldKey = "inspectorPlanFold"
+
+    static func remembered(_ id: String) -> FoldChoice? {
+        guard let saved = (UserDefaults.standard.dictionary(forKey: foldKey) as? [String: [String: Any]])?[id],
+              let list = saved["list"] as? String, let open = saved["open"] as? Bool else { return nil }
+        return FoldChoice(list: list, open: open)
+    }
+
+    static func remember(_ choice: FoldChoice, for id: String) {
+        var all = (UserDefaults.standard.dictionary(forKey: foldKey) as? [String: [String: Any]]) ?? [:]
+        all[id] = ["list": choice.list, "open": choice.open]
+        UserDefaults.standard.set(all, forKey: foldKey)
     }
 
     @ViewBuilder private func trailing(_ shown: Shown) -> some View {
         switch shown {
-        case .todos(let todos):
-            Text(counter(todos)).font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3)
+        case .todos:
+            EmptyView() // its head is a BlockFold, with the counter
         case .proposed(let steps):
             HStack(spacing: 5) {
                 Circle().fill(Color.accentColor).frame(width: 6, height: 6)
