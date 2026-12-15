@@ -4,6 +4,7 @@
  */
 import { browserCaller, type BrowserCall, type BrowserSites } from "./tools/browser-tools.js";
 import { agentComputerCaller, computerCaller, type AgentComputerCall, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
+import { isIosProject, simulatorExtension } from "./tools/simulator-tools.js";
 import type { ConnectorHub } from "./connectors/hub.js";
 import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync, type FSWatcher, statSync, utimesSync } from "node:fs";
@@ -1465,6 +1466,16 @@ export class Sessions {
 	}
 
 	/**
+	 * The iOS Simulator (roadmap PAR9): a Build session, not a review or a chat lens, in a project that builds for iOS,
+	 * on a Mac. isIosProject reads a few small files when the session opens.
+	 */
+	private simulatorFor(entry: CatalogEntry): boolean {
+		if (process.platform !== "darwin" || entry.ref.kind !== "build" || entry.reviewFor || entry.profile === "chat") return false;
+		const place = entry.cwd ?? entry.projectPath;
+		return Boolean(place && isIosProject(place));
+	}
+
+	/**
 	 * An agent's browser (docs/spec/22 W3): its tabs in a profile of its own (or yours, when its Setup says so), the
 	 * sites its Setup allows, and the sites you allow or block everywhere (Settings › Tools › Browser). One caller for the
 	 * agent, so its calls run one at a time on its tab, from every conversation it has (browserCaller); the Setup is
@@ -2059,6 +2070,7 @@ export class Sessions {
 			keepImages: toolImageKeeper(attachmentsDir(this.paths.home, entry.ref.id)),
 			...this.browserFor(entry.ref),
 			...this.computerFor(entry.ref),
+			...(this.simulatorFor(entry) ? { simulator: true } : {}),
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
@@ -2560,6 +2572,8 @@ export class Sessions {
 			codingVisualsExtension(visuals),
 			...(this.appsFor(entry).apps ? [codingAppsExtension(this.apps!, this.appsFor(entry).apps!.where, (callId, signal) => (request) => decision(request, callId, signal, false))] : []),
 			...(this.imagesFor(entry).images ? [imagesExtension(this.imagesFor(entry).images!)] : []),
+			// The simulator without simulator_build: a coding agent builds with its own commands, in its own sandbox.
+			...(this.simulatorFor(entry) && entry.cwd ? [simulatorExtension({ cwd: entry.cwd })] : []),
 			...(history && !history.off() ? [historySdkExtension(history)] : []),
 			...(entry.ref.kind === "thread" && this.aboutMeReadOnly && !entry.temporary ? [this.aboutMeReadOnly] : []),
 			// A review on a coding agent reports its findings the same way (05-build "Review by an agent").

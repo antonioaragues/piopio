@@ -1,0 +1,417 @@
+/**
+ * The iOS Simulator from a Build session (roadmap PAR9, docs/spec/52 SM7): build an iOS app, boot a simulator, install
+ * and launch the app, open a link in it, look at its screen and read its log, over `xcrun simctl` and `xcodebuild`.
+ * Taps and typing go through computer use (docs/spec/23) on the Simulator app, when it's on: there is no tap in simctl.
+ *
+ * Only for a Build session in a project that builds for iOS (`isIosProject`), on a Mac. `xcodebuild` runs the
+ * project's own code (build phases, package plugins), so it runs confined like the session's commands (`wrap`, the
+ * same `projectCommandLine` as the check after edits); the simctl calls run Apple's tools on Apple's simulators and go
+ * straight from the engine (the sandbox would refuse LaunchServices, which `open -a Simulator` needs).
+ */
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { runCheck } from "@piopio/pi-extensions";
+import { Type, type TSchema } from "typebox";
+import { promptSection, type PromptEvent } from "./prompt-sections.js";
+
+export type ExecResult = { code: number; stdout: string; stderr: string };
+/** Runs a program with arguments, no shell. Replaceable in tests. */
+export type Exec = (file: string, args: readonly string[], options?: { signal?: AbortSignal; timeoutMs?: number }) => Promise<ExecResult>;
+/** Runs a command line with a shell in a folder (xcodebuild). Replaceable in tests. */
+export type RunLine = (commandLine: string, cwd: string, signal?: AbortSignal) => Promise<{ code: number | null; output: string; timedOut: boolean }>;
+
+export type SimulatorOptions = {
+	/** The project's folder. Passed here, not read from pi's context: coding agents' tool hosts have none. */
+	cwd: string;
+	/**
+	 * The command line that runs `xcodebuild` confined like the session's commands. Without it there is no
+	 * simulator_build: a coding agent builds with its own commands and hands the .app to simulator_run.
+	 */
+	wrap?: (command: string, cwd: string) => string;
+	shell?: () => string;
+	exec?: Exec;
+	run?: RunLine;
+	/** Pause after a launch or a link before the picture, so the app has drawn. */
+	settleMs?: number;
+};
+
+const BUILD_MS = 20 * 60_000;
+const SIMCTL_MS = 3 * 60_000;
+const LOG_LINES = 150;
+const BUILD_LINES = 60;
+
+const SECTION = `This project builds an iOS app, and you have the iOS Simulator:
+- simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
+  shows its screen. Build, run, then look before you say a change works.
+- simulator_screenshot shows the screen as it is now; simulator_logs reads the app's log (crashes, prints).
+- simulator_open_url opens a link or a deep link in the simulator.
+- Taps, swipes and typing aren't simctl's: with computer use on, act in the "Simulator" app (computer_see with
+  image:true, then computer_press on a ref or computer_click on a point of that picture). Without it, say what to tap.`;
+
+/** A project that builds for iOS: an Xcode project, workspace, XcodeGen spec or package naming iOS, here or one folder down. */
+export function isIosProject(cwd: string): boolean {
+	for (const dir of [cwd, ...subfolders(cwd)]) {
+		for (const name of safeList(dir)) {
+			const path = join(dir, name);
+			if (name.endsWith(".xcodeproj") && readSmall(join(path, "project.pbxproj"), 4_000_000).includes("SDKROOT = iphoneos")) return true;
+			if ((name === "project.yml" || name === "project.yaml") && /\biOS\b/.test(readSmall(path, 200_000))) return true;
+			if (name === "Package.swift" && /\.iOS\s*\(/.test(readSmall(path, 200_000))) return true;
+		}
+	}
+	return false;
+}
+
+/** What xcodebuild builds: a workspace, a project or a package, here or one folder down (workspace first). */
+export function findBuildable(cwd: string): { kind: "workspace" | "project" | "package"; path: string } | undefined {
+	const found: { kind: "workspace" | "project" | "package"; path: string }[] = [];
+	for (const dir of [cwd, ...subfolders(cwd)]) {
+		for (const name of safeList(dir)) {
+			if (name.endsWith(".xcworkspace")) found.push({ kind: "workspace", path: join(dir, name) });
+			else if (name.endsWith(".xcodeproj")) found.push({ kind: "project", path: join(dir, name) });
+			else if (name === "Package.swift") found.push({ kind: "package", path: dir });
+		}
+		if (found.length) break;
+	}
+	const order = { workspace: 0, project: 1, package: 2 } as const;
+	return found.sort((a, b) => order[a.kind] - order[b.kind])[0];
+}
+
+export type Device = { udid: string; name: string; state: string; runtime: string; platform: string; version: number[] };
+
+/** `simctl list -j devices available`, as a flat list, newest runtime first. */
+export function parseDevices(json: string): Device[] {
+	const data = JSON.parse(json) as { devices?: Record<string, { udid: string; name: string; state: string; isAvailable?: boolean }[]> };
+	const out: Device[] = [];
+	for (const [key, list] of Object.entries(data.devices ?? {})) {
+		const m = /SimRuntime\.([A-Za-z]+)-([\d-]+)$/.exec(key);
+		if (!m) continue;
+		const version = m[2]!.split("-").map(Number);
+		const platform = m[1]!;
+		for (const d of list) if (d.isAvailable !== false) out.push({ udid: d.udid, name: d.name, state: d.state, platform, version, runtime: `${platform} ${version.join(".")}` });
+	}
+	return out.sort((a, b) => compareVersions(b.version, a.version));
+}
+
+/** The device asked for (a UDID or a name), or the booted iPhone, or the newest iPhone. */
+export function pickDevice(devices: readonly Device[], wanted?: string): Device | undefined {
+	const booted = (d: Device) => d.state === "Booted";
+	if (wanted?.trim()) {
+		const w = wanted.trim().toLowerCase();
+		const matches = devices.filter((d) => d.udid.toLowerCase() === w || d.name.toLowerCase() === w);
+		const loose = matches.length ? matches : devices.filter((d) => d.name.toLowerCase().includes(w));
+		return loose.find(booted) ?? loose[0];
+	}
+	const ios = devices.filter((d) => d.platform === "iOS");
+	return ios.find(booted) ?? ios.find((d) => d.name.startsWith("iPhone")) ?? ios[0];
+}
+
+/** Single quotes for a shell. */
+const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+function compareVersions(a: readonly number[], b: readonly number[]): number {
+	for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) - (b[i] ?? 0);
+	return 0;
+}
+
+function safeList(dir: string): string[] {
+	try {
+		return readdirSync(dir);
+	} catch {
+		return [];
+	}
+}
+
+function subfolders(cwd: string): string[] {
+	return safeList(cwd)
+		.filter((n) => !n.startsWith(".") && n !== "node_modules" && n !== "build" && n !== "DerivedData" && !n.includes("."))
+		.map((n) => join(cwd, n))
+		.filter((p) => {
+			try {
+				return statSync(p).isDirectory();
+			} catch {
+				return false;
+			}
+		});
+}
+
+function readSmall(path: string, max: number): string {
+	try {
+		if (statSync(path).size > max) return "";
+		return readFileSync(path, "utf8");
+	} catch {
+		return "";
+	}
+}
+
+const defaultExec: Exec = (file, args, options = {}) =>
+	new Promise((done) => {
+		execFile(file, [...args], { maxBuffer: 32 * 1024 * 1024, timeout: options.timeoutMs ?? SIMCTL_MS, ...(options.signal ? { signal: options.signal } : {}) }, (error, stdout, stderr) => {
+			const code = error ? (typeof (error as { code?: unknown }).code === "number" ? ((error as { code: number }).code) : 1) : 0;
+			done({ code, stdout: String(stdout), stderr: String(stderr) || (error && code !== 0 && !stderr ? error.message : "") });
+		});
+	});
+
+const lastLines = (text: string, n: number) => text.split("\n").filter((l) => l.trim()).slice(-n).join("\n");
+
+type Content = ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+type Result = { content: Content; details: Record<string, unknown>; isError?: boolean };
+const text = (t: string, details: Record<string, unknown> = {}): Result => ({ content: [{ type: "text", text: t }], details });
+const fail = (t: string, details: Record<string, unknown> = {}): Result => ({ ...text(t, details), isError: true });
+
+/** The tools, over `exec` and `run`; the extension below registers them. Exported for tests. */
+export function simulatorTools(options: SimulatorOptions) {
+	const exec = options.exec ?? defaultExec;
+	const run: RunLine = options.run ?? ((line, cwd, signal) => runCheck(line, cwd, options.shell?.() ?? process.env.SHELL ?? "/bin/sh", signal, BUILD_MS));
+	const settle = options.settleMs ?? 1_500;
+	const simctl = (args: string[], signal?: AbortSignal, timeoutMs?: number) => exec("xcrun", ["simctl", ...args], { ...(signal ? { signal } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
+
+	const devices = async (signal?: AbortSignal): Promise<Device[] | string> => {
+		const r = await simctl(["list", "-j", "devices", "available"], signal);
+		if (r.code !== 0) return `Couldn't list the simulators (${lastLines(r.stderr || r.stdout, 5) || `exit ${r.code}`}). Is Xcode installed, with an iOS simulator runtime (Xcode › Settings › Components)?`;
+		try {
+			return parseDevices(r.stdout);
+		} catch {
+			return "simctl's list of simulators couldn't be read.";
+		}
+	};
+
+	/** The device for a call, or why there's none. */
+	const device = async (wanted: string | undefined, signal?: AbortSignal): Promise<Device | string> => {
+		const list = await devices(signal);
+		if (typeof list === "string") return list;
+		if (list.length === 0) return "There are no simulators on this Mac. Install an iOS simulator runtime in Xcode › Settings › Components, then try again.";
+		return pickDevice(list, wanted) ?? `No simulator called "${wanted}". simulator_devices lists them.`;
+	};
+
+	const booted = async (wanted: string | undefined, signal?: AbortSignal): Promise<Device | string> => {
+		const d = await device(wanted, signal);
+		if (typeof d === "string") return d;
+		return d.state === "Booted" ? d : `${d.name} isn't running. Start it with simulator_boot first.`;
+	};
+
+	const screenshot = async (d: Device, signal?: AbortSignal): Promise<{ data: string; mimeType: string } | string> => {
+		const dir = mkdtempSync(join(tmpdir(), "piopio-sim-"));
+		const file = join(dir, "screen.png");
+		try {
+			const r = await simctl(["io", d.udid, "screenshot", "--type=png", file], signal);
+			if (r.code !== 0 || !existsSync(file)) return `Couldn't take a picture of ${d.name}: ${lastLines(r.stderr || r.stdout, 5) || `exit ${r.code}`}`;
+			// A phone's screen is about 1200 × 2600: smaller is as readable to a model and costs a third.
+			await exec("sips", ["-Z", "1400", file], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
+			return { data: readFileSync(file).toString("base64"), mimeType: "image/png" };
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
+
+	const withPicture = async (d: Device, message: string, signal?: AbortSignal): Promise<Result> => {
+		await new Promise((r) => setTimeout(r, settle));
+		const shot = await screenshot(d, signal);
+		if (typeof shot === "string") return text(`${message}\n(${shot})`, { device: d.name });
+		return { content: [{ type: "text", text: message }, { type: "image", data: shot.data, mimeType: shot.mimeType }], details: { device: d.name } };
+	};
+
+	const plist = async (path: string, key: string, signal?: AbortSignal): Promise<string | undefined> => {
+		const r = await exec("plutil", ["-extract", key, "raw", "-o", "-", path], { ...(signal ? { signal } : {}), timeoutMs: 10_000 });
+		return r.code === 0 ? r.stdout.trim() || undefined : undefined;
+	};
+
+	const derivedData = (buildable: string) => join(tmpdir(), "piopio-simulator", createHash("sha1").update(buildable).digest("hex").slice(0, 12));
+
+	const tools = {
+		async simulator_devices(_p: Record<string, never>, signal?: AbortSignal): Promise<Result> {
+			const list = await devices(signal);
+			if (typeof list === "string") return fail(list);
+			if (list.length === 0) return fail("There are no simulators on this Mac. Install an iOS simulator runtime in Xcode › Settings › Components.");
+			const lines = list.slice(0, 40).map((d) => `${d.state === "Booted" ? "● " : "  "}${d.name} · ${d.runtime} · ${d.udid}${d.state === "Booted" ? " (running)" : ""}`);
+			return text(`${lines.join("\n")}${list.length > 40 ? `\n… and ${list.length - 40} more` : ""}`, { count: list.length });
+		},
+
+		async simulator_boot(p: { device?: string }, signal?: AbortSignal): Promise<Result> {
+			const d = await device(p.device, signal);
+			if (typeof d === "string") return fail(d);
+			// bootstatus -b boots it if it's off and waits until it can run apps.
+			const r = await simctl(["bootstatus", d.udid, "-b"], signal, SIMCTL_MS);
+			if (r.code !== 0) return fail(`${d.name} didn't start: ${lastLines(r.stderr || r.stdout, 8) || `exit ${r.code}`}`, { device: d.name });
+			// Its window, so you can watch and computer use can act in it.
+			await exec("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", d.udid], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
+			return withPicture(d, `${d.name} (${d.runtime}) is running.`, signal);
+		},
+
+		async simulator_build(p: { scheme?: string; configuration?: string; device?: string }, signal?: AbortSignal): Promise<Result> {
+			if (!options.wrap) return fail("Build with your own commands here, then pass the .app to simulator_run.");
+			const buildable = findBuildable(options.cwd);
+			if (!buildable) return fail("No Xcode project, workspace or Package.swift here or one folder down.");
+			const dir = buildable.kind === "package" ? buildable.path : dirname(buildable.path);
+			const container = buildable.kind === "workspace" ? ["-workspace", buildable.path] : buildable.kind === "project" ? ["-project", buildable.path] : [];
+			let scheme = p.scheme?.trim();
+			if (!scheme) {
+				const listed = await run(projectLine(["xcodebuild", "-list", "-json", ...container]), dir, signal);
+				let schemes: string[] = [];
+				try {
+					const json = JSON.parse(listed.output.slice(listed.output.indexOf("{"))) as { workspace?: { schemes?: string[] }; project?: { schemes?: string[] } };
+					schemes = json.workspace?.schemes ?? json.project?.schemes ?? [];
+				} catch {
+					/* below */
+				}
+				const name = basename(buildable.path).replace(/\.(xcworkspace|xcodeproj)$/, "");
+				scheme = schemes.length === 1 ? schemes[0] : schemes.find((s) => s === name);
+				if (!scheme) return fail(schemes.length ? `Pick a scheme: ${schemes.join(", ")}.` : `xcodebuild couldn't list the schemes: ${lastLines(listed.output, 10)}`);
+			}
+			const configuration = p.configuration?.trim() || "Debug";
+			const target = p.device ? await device(p.device, signal) : undefined;
+			if (typeof target === "string") return fail(target);
+			const destination = target ? `platform=iOS Simulator,id=${target.udid}` : "generic/platform=iOS Simulator";
+			const data = derivedData(buildable.path);
+			const args = ["xcodebuild", ...container, "-scheme", scheme, "-configuration", configuration, "-destination", destination, "-derivedDataPath", data, "build"];
+			const started = Date.now();
+			const built = await run(projectLine(args), dir, signal);
+			const seconds = Math.round((Date.now() - started) / 1000);
+			if (built.timedOut) return fail(`The build ran over ${BUILD_MS / 60_000} minutes and was stopped.\n${lastLines(built.output, BUILD_LINES)}`);
+			if (built.code !== 0) {
+				const errors = built.output.split("\n").filter((l) => /\berror:/.test(l)).slice(0, 30);
+				return fail(`The build failed (${seconds} s, scheme ${scheme}).\n${errors.length ? errors.join("\n") : lastLines(built.output, BUILD_LINES)}`, { scheme });
+			}
+			const products = join(data, "Build", "Products", `${configuration}-iphonesimulator`);
+			const apps = safeList(products)
+				.filter((n) => n.endsWith(".app"))
+				.map((n) => join(products, n))
+				.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+			const app = apps.find((a) => basename(a, ".app") === scheme) ?? apps[0];
+			if (!app) return text(`Built ${scheme} in ${seconds} s, but it made no .app (a library or a test target?).`, { scheme });
+			const bundle = await plist(join(app, "Info.plist"), "CFBundleIdentifier", signal);
+			return text(`Built ${scheme} in ${seconds} s.\nApp: ${app}${bundle ? `\nBundle id: ${bundle}` : ""}\nRun it with simulator_run.`, { scheme, app, ...(bundle ? { bundleId: bundle } : {}) });
+		},
+
+		async simulator_run(p: { app?: string; bundle_id?: string; device?: string }, signal?: AbortSignal): Promise<Result> {
+			if (!p.app && !p.bundle_id) return fail("Give the .app to install (from simulator_build) or the bundle id of an app already installed.");
+			const d = await booted(p.device, signal);
+			if (typeof d === "string") return fail(d);
+			let bundle = p.bundle_id?.trim();
+			if (p.app) {
+				const app = isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app);
+				if (!existsSync(join(app, "Info.plist"))) return fail(`${app} isn't an app (no Info.plist).`);
+				const installed = await simctl(["install", d.udid, app], signal);
+				if (installed.code !== 0) return fail(`Couldn't install it on ${d.name}: ${lastLines(installed.stderr || installed.stdout, 8)}`);
+				bundle ??= await plist(join(app, "Info.plist"), "CFBundleIdentifier", signal);
+				if (!bundle) return fail("Installed, but its bundle id couldn't be read; launch it with bundle_id.");
+			}
+			const launched = await simctl(["launch", "--terminate-running-process", d.udid, bundle!], signal);
+			if (launched.code !== 0) return fail(`${bundle} didn't launch on ${d.name}: ${lastLines(launched.stderr || launched.stdout, 8)}`);
+			return withPicture(d, `${bundle} is running on ${d.name}.`, signal);
+		},
+
+		async simulator_open_url(p: { url: string; device?: string }, signal?: AbortSignal): Promise<Result> {
+			const d = await booted(p.device, signal);
+			if (typeof d === "string") return fail(d);
+			const r = await simctl(["openurl", d.udid, p.url], signal);
+			if (r.code !== 0) return fail(`Couldn't open it on ${d.name}: ${lastLines(r.stderr || r.stdout, 8)}`);
+			return withPicture(d, `Opened ${p.url} on ${d.name}.`, signal);
+		},
+
+		async simulator_screenshot(p: { device?: string }, signal?: AbortSignal): Promise<Result> {
+			const d = await booted(p.device, signal);
+			if (typeof d === "string") return fail(d);
+			const shot = await screenshot(d, signal);
+			if (typeof shot === "string") return fail(shot);
+			return { content: [{ type: "text", text: `${d.name}'s screen.` }, { type: "image", data: shot.data, mimeType: shot.mimeType }], details: { device: d.name } };
+		},
+
+		async simulator_logs(p: { bundle_id?: string; minutes?: number; device?: string }, signal?: AbortSignal): Promise<Result> {
+			const d = await booted(p.device, signal);
+			if (typeof d === "string") return fail(d);
+			const minutes = Math.min(30, Math.max(1, Math.round(p.minutes ?? 2)));
+			let predicate: string | undefined;
+			if (p.bundle_id) {
+				const container = await simctl(["get_app_container", d.udid, p.bundle_id, "app"], signal);
+				if (container.code !== 0) return fail(`${p.bundle_id} isn't installed on ${d.name}.`);
+				const executable = await plist(join(container.stdout.trim(), "Info.plist"), "CFBundleExecutable", signal);
+				if (executable) predicate = `process == "${executable.replace(/"/g, "")}"`;
+			}
+			const r = await simctl(["spawn", d.udid, "log", "show", "--last", `${minutes}m`, "--style", "compact", ...(predicate ? ["--predicate", predicate] : [])], signal);
+			if (r.code !== 0) return fail(`Couldn't read the log: ${lastLines(r.stderr || r.stdout, 5)}`);
+			const lines = r.stdout.split("\n").filter((l) => l.trim() && !l.startsWith("Timestamp") && !l.startsWith("Filtering"));
+			if (lines.length === 0) return text(`Nothing in the last ${minutes} minutes${p.bundle_id ? ` from ${p.bundle_id}` : ""}.`);
+			return text(`${lines.length > LOG_LINES ? `(the last ${LOG_LINES} of ${lines.length} lines)\n` : ""}${lines.slice(-LOG_LINES).join("\n")}`, { lines: lines.length });
+		},
+	};
+
+	const projectLine = (args: string[]) => {
+		const line = args.map(q).join(" ");
+		return options.wrap ? options.wrap(line, options.cwd) : line;
+	};
+
+	return tools;
+}
+
+type Def = { name: keyof ReturnType<typeof simulatorTools>; label: string; description: string; parameters: TSchema };
+
+const device = Type.Optional(Type.String({ description: "A simulator's name or UDID (simulator_devices). Default: the one running, else the newest iPhone." }));
+
+export const SIMULATOR_TOOLS: Def[] = [
+	{ name: "simulator_devices", label: "List simulators", description: "The iOS simulators on this Mac: name, iOS version, UDID, and which one is running.", parameters: Type.Object({}) },
+	{ name: "simulator_boot", label: "Start a simulator", description: "Starts a simulator and opens its window, then shows its screen.", parameters: Type.Object({ device }) },
+	{
+		name: "simulator_build",
+		label: "Build for the simulator",
+		description: "Builds the project's iOS app for the simulator with xcodebuild, confined like your commands, and says where the .app is. Errors come back as xcodebuild's error lines.",
+		parameters: Type.Object({
+			scheme: Type.Optional(Type.String({ description: "The scheme. Default: the only one, or the one named like the project." })),
+			configuration: Type.Optional(Type.String({ description: "Debug (default) or Release." })),
+			device,
+		}),
+	},
+	{
+		name: "simulator_run",
+		label: "Run in the simulator",
+		description: "Installs an .app on the running simulator (when given) and launches it, quitting the copy already running; then shows the screen.",
+		parameters: Type.Object({
+			app: Type.Optional(Type.String({ description: "The .app to install, as simulator_build gave it." })),
+			bundle_id: Type.Optional(Type.String({ description: "The app's bundle id, to launch one already installed." })),
+			device,
+		}),
+	},
+	{ name: "simulator_open_url", label: "Open a link in the simulator", description: "Opens a URL or a deep link (myapp://…) on the running simulator, then shows the screen.", parameters: Type.Object({ url: Type.String(), device }) },
+	{ name: "simulator_screenshot", label: "Look at the simulator", description: "A picture of the running simulator's screen as it is now.", parameters: Type.Object({ device }) },
+	{
+		name: "simulator_logs",
+		label: "Read the simulator's log",
+		description: "The running simulator's log for the last minutes, only the app's when bundle_id is given: crashes, prints and os_log lines.",
+		parameters: Type.Object({
+			bundle_id: Type.Optional(Type.String()),
+			minutes: Type.Optional(Type.Number({ description: "How far back, 1 to 30. Default 2." })),
+			device,
+		}),
+	},
+];
+
+/** The tools as a pi extension (Build sessions and, through claude-code-tools, coding agents). */
+export function simulatorExtension(options: SimulatorOptions): ExtensionFactory {
+	return (pi) => {
+		const tools = simulatorTools(options);
+		pi.on("before_agent_start", (event) => {
+			promptSection(event as unknown as PromptEvent, "simulator", SECTION);
+			return undefined;
+		});
+		for (const def of SIMULATOR_TOOLS) {
+			if (def.name === "simulator_build" && !options.wrap) continue;
+			pi.registerTool(
+				defineTool({
+					name: def.name,
+					label: def.label,
+					description: def.description,
+					promptSnippet: `${def.name}: ${def.label.toLowerCase()}`,
+					parameters: def.parameters as never,
+					// One simulator: a build, a launch and a picture in that order, never side by side.
+					executionMode: "sequential",
+					async execute(_callId, params, signal) {
+						return (await (tools[def.name] as (p: unknown, s?: AbortSignal) => Promise<Result>)(params, signal)) as never;
+					},
+				}),
+			);
+		}
+	};
+}

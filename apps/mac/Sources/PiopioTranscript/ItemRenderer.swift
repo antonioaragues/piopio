@@ -977,6 +977,8 @@ nonisolated struct ItemRenderer: Sendable {
         case "update_goal": "flag.checkered"
         case let name where name.hasPrefix("calendar"): "calendar"
         case let name where name.hasPrefix("mail"): "envelope"
+        case "simulator_build": "hammer"
+        case let name where name.hasPrefix("simulator_"): "iphone"
         default: "wrench.and.screwdriver"
         }
     }
@@ -1067,6 +1069,21 @@ nonisolated struct ItemRenderer: Sendable {
             return (running ? "Listing" : "Listed", path.isEmpty ? "." : path)
         case "todo":
             return (running ? "Updating the checklist" : "Checklist", "")
+        case "simulator_build":
+            return (running ? "Building for the simulator" : failed ? "Build failed" : "Built for the simulator", t.args["scheme"]?.stringValue ?? "")
+        case "simulator_boot":
+            return (running ? "Starting the simulator" : failed ? "Couldn't start the simulator" : "Started the simulator", t.args["device"]?.stringValue ?? "")
+        case "simulator_run":
+            let app = t.args["bundle_id"]?.stringValue ?? t.args["app"]?.stringValue.map { ($0 as NSString).lastPathComponent } ?? ""
+            return (running ? "Running in the simulator" : failed ? "Couldn't run in the simulator" : "Ran in the simulator", app)
+        case "simulator_open_url":
+            return (running ? "Opening in the simulator" : failed ? "Couldn't open in the simulator" : "Opened in the simulator", t.args["url"]?.stringValue ?? "")
+        case "simulator_screenshot":
+            return (running ? "Looking at the simulator" : failed ? "Couldn't see the simulator" : "Looked at the simulator", "")
+        case "simulator_logs":
+            return (running ? "Reading the simulator's log" : "Read the simulator's log", t.args["bundle_id"]?.stringValue ?? "")
+        case "simulator_devices":
+            return (running ? "Listing simulators" : "Listed simulators", "")
         case "task" where t.args["agent"]?.stringValue == "claude" || t.args["agent"]?.stringValue == "codex":
             let who = t.args["agent"]?.stringValue == "claude" ? "Claude Code" : "Codex"
             return (running ? "\(who) working" : who, t.args["description"]?.stringValue ?? "")

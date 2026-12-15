@@ -412,3 +412,16 @@ private func pngFile(width: Int, height: Int) -> String {
     #expect(!ItemRenderer.toolCard(t).failed)
     #expect(!ItemRenderer.stepsCard(StepsItem(id: "s", at: "", tools: [t])).failed)
 }
+
+/// The iOS Simulator (roadmap PAR9): each step says what it did to the simulator, with the phone's glyph.
+@Test func simulatorStepsReadAsSentences() {
+    func step(_ tool: String, _ args: [String: JSONValue], _ status: ToolStatus = .done) -> ToolItem {
+        ToolItem(id: tool, at: "", callId: tool, tool: tool, args: .object(args), status: status)
+    }
+    #expect(ItemRenderer.toolTitle(step("simulator_build", ["scheme": .string("Birds")], .running)) == ("Building for the simulator", "Birds"))
+    #expect(ItemRenderer.toolTitle(step("simulator_build", ["scheme": .string("Birds")], .error)) == ("Build failed", "Birds"))
+    #expect(ItemRenderer.toolTitle(step("simulator_run", ["app": .string("/tmp/dd/Build/Products/Debug-iphonesimulator/Birds.app")])) == ("Ran in the simulator", "Birds.app"))
+    #expect(ItemRenderer.toolTitle(step("simulator_screenshot", [:])) == ("Looked at the simulator", ""))
+    #expect(ItemRenderer.glyph("simulator_screenshot") == "iphone")
+    #expect(ItemRenderer.glyph("simulator_build") == "hammer")
+}

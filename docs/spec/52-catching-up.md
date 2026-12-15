@@ -180,7 +180,7 @@ Each is one decision and one phase, S in size.
 | SM4 | **Merge from the PR block** | T3 Code, Orca | When checks pass and GitHub says it's mergeable, the PR block (G7) has **Merge** with the methods the repository allows, then offers to remove the worktree and branch. It asks once, in the block, every time: it publishes. |
 | SM5 | **Reply to part of an answer** | T3 Code | Selecting text in an answer offers **Reply to this**, which quotes it in the composer. |
 | SM6 | **Multi-repository projects** | T3 Code (most-voted idea), Orca | Checked first, not built: whether a conversation can work across a project's linked folders (18 CF19) with one worktree each. If not, a spec of its own. |
-| SM7 | **iOS Simulator for agents** | T3 Code, Orca | For Swift projects: `simulator_*` tools over `xcrun simctl` (list, boot, install, launch, open a URL, screenshot), acting through 23's computer use on the Simulator app when granted. Moves 05 §10's "iOS Simulator integration" out of Later. |
+| SM7 | **iOS Simulator for agents** | T3 Code, Orca | For Swift projects: `simulator_*` tools over `xcrun simctl` (list, boot, install, launch, open a URL, screenshot), acting through 23's computer use on the Simulator app when granted. Moves 05 §10's "iOS Simulator integration" out of Later. **Built 2026-12-16** (05 §4 `piopio-simulator`): list, boot, build, run, open a URL, screenshot and the app's log; taps through computer use. |
 
 ---
 

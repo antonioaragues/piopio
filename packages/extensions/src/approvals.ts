@@ -89,6 +89,14 @@ export function describe(tool: string, input: Record<string, unknown>): { title:
 			return { title: "Run a script in the preview", detail: String(input.script ?? "").slice(0, 400) };
 		case "web_search":
 			return { title: "Search the web", detail: String(input.query ?? "") };
+		case "simulator_build":
+			return { title: "Build the app for the simulator", detail: [input.scheme, input.configuration].filter((v) => typeof v === "string" && v).join(" · ") || "xcodebuild" };
+		case "simulator_boot":
+			return { title: "Start a simulator", detail: String(input.device ?? "the newest iPhone") };
+		case "simulator_run":
+			return { title: "Run the app in the simulator", detail: String(input.app ?? input.bundle_id ?? "") };
+		case "simulator_open_url":
+			return { title: "Open a link in the simulator", detail: String(input.url ?? "") };
 		case "task": {
 			const agent = input.agent === "claude" ? "Claude Code" : input.agent === "codex" ? "Codex" : undefined;
 			return { title: agent ? `Hand a task to ${agent}` : "Start a subagent", detail: String(input.description ?? input.prompt ?? "").slice(0, 200) };

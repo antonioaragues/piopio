@@ -54,6 +54,7 @@ Default state for new sessions: **approvals, checkpoints, todos, notify and suba
 | `piopio-goal` | `/goal <what done looks like>`: the session gets another turn ("round") each time it finishes until the agent calls `update_goal` with "done" or "blocked", up to 25 rounds. Stop pauses it; `/goal continue` resumes (with more rounds when they ran out); `/goal off` clears it. Each round shows as "Goal · round n of 25". Kept in the session file. Built 2026-11-08. *(Since 32 §8, 2026-11-23: up to 25 rounds or $5.00, and chats have /goal too.)* |
 
 | `piopio-diagnostics` | The project's check after the agent's edits ("Diagnostics" below). Built 2026-11-21. |
+| `piopio-simulator` | The iOS Simulator (roadmap PAR9, 52 SM7), only in a Build session whose project builds for iOS (an Xcode project with `SDKROOT = iphoneos`, an XcodeGen spec or a package naming iOS, here or one folder down), on a Mac. `simulator_devices`, `simulator_boot` (and its window), `simulator_build` (xcodebuild for the simulator, confined like the session's commands, into its own DerivedData in the temp folder; errors come back as xcodebuild's error lines), `simulator_run` (install, launch, quitting the old copy), `simulator_open_url`, `simulator_screenshot`, `simulator_logs`. Launches and links come back with a picture of the screen. Taps and typing go through computer use (23) on the Simulator app; simctl has none. Listing, looking and the log are reads (allowed in Read only); the rest follow the mode. Coding agents get the same tools without `simulator_build` (they build with their own commands). Built 2026-12-16 with a faked `xcrun`; not yet run against a real simulator. |
 
 ### Custom subagents (roadmap PAR12, 2026-11-26)
 
@@ -281,7 +282,7 @@ Three modes, set per session (default per project; global default = **Auto-edit*
 - **Cloud build sessions:** run the coding agent in Cloudflare Sandbox/Containers or over SSH on a devbox. Session kind stays `build` with `location: remote`.
   30 §8 (decided 2026-11-19, cloud Build sessions not built) would name this differently: `location: "cloud"` on the ref, where K1 as built marks a cloud agent's catalog entry with `cloud` (30 §13). Build in the cloud needs a GitHub repo (30 CT3).
 - **Web preview:** an embedded preview with a dev-server launcher (from `package.json` scripts) and console capture sent to the agent.
-- **iOS Simulator** integration for Swift projects.
+- ~~**iOS Simulator** integration for Swift projects.~~ Built 2026-12-16 as `piopio-simulator` (§4, roadmap PAR9, 52 SM7).
 - **Pi-durable for Build:** pi-durable ships `read/write/edit/bash` tools itself. Once it stabilizes, re-evaluate unifying Build onto pi-durable (gains crash recovery and cloud portability, loses CLI session interop).
 
 ## 11. Resolved questions (Build)

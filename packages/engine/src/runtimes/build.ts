@@ -2,6 +2,7 @@
 import { codingConnectorsExtension } from "../connectors/extension.js";
 import { codingBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
 import { codingComputerExtension, DEFAULT_STEPS, type ComputerCall } from "../tools/computer-tools.js";
+import { simulatorExtension } from "../tools/simulator-tools.js";
 import { codingVisualsExtension, type VisualCheck } from "../tools/visuals.js";
 import { codingAppsExtension } from "../tools/apps-tool.js";
 import { imagesExtension, type ImagesBridge } from "../tools/images-tool.js";
@@ -97,6 +98,8 @@ export type BuildOpenOptions = {
 	computerEnabled?: () => boolean;
 	/** The check after the agent's edits (05-build "Diagnostics"): the command for this folder, or undefined for none. */
 	checkCommand?: (cwd: string) => string | undefined;
+	/** A Build session in a project that builds for iOS, on a Mac: the iOS Simulator's tools (roadmap PAR9). */
+	simulator?: boolean;
 	/** A Build session in a project: the browser has the project preview (docs/spec/22 §6). */
 	browserPreview?: boolean;
 	/** Visuals drawn and checked by the Mac app (docs/spec/25 §3.2). */
@@ -302,6 +305,17 @@ export class BuildRuntime implements Runtime {
 								},
 								{ acting: Boolean(o.computerActs), steps: o.computerSteps ?? (() => DEFAULT_STEPS), ...(o.computerEnabled ? { enabled: o.computerEnabled } : {}) },
 							),
+						]
+					: []),
+				// The iOS Simulator (PAR9): xcodebuild confined like the session's commands, as the check after edits is.
+				...(o.simulator
+					? [
+							simulatorExtension({
+								cwd: o.cwd,
+								shell: () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh",
+								wrap: (command, cwd) =>
+									projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" }),
+							}),
 						]
 					: []),
 				guardsExtension(),
