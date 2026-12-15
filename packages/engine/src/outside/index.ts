@@ -20,10 +20,22 @@ export class Outside {
 	constructor(
 		home: string,
 		host: OutsideHost,
-		private readonly options: { port?: number; fetch?: typeof fetch; log?: (line: string) => void; work?: OutsideWorkHost; isChild?: (req: import("node:http").IncomingMessage) => Promise<boolean> } = {},
+		private readonly options: {
+			port?: number;
+			fetch?: typeof fetch;
+			log?: (line: string) => void;
+			work?: OutsideWorkHost;
+			isChild?: (req: import("node:http").IncomingMessage) => Promise<boolean>;
+			/**
+			 * A Piopio Server (41 MS3): nothing listens on loopback; its front door hands over the MCP routes while it's on,
+			 * and `consent` asks you on your Mac through the Mac Bridge (undefined while the Mac isn't connected).
+			 */
+			hosted?: { consent: () => Consent | undefined };
+		} = {},
 	) {
 		this.store = new OutsideStore(join(home, "outside.db"));
-		this.server = new OutsideServer(this.store, host, () => this.consenters.at(-1), {
+		this.server = new OutsideServer(this.store, host, () => this.consenter(), {
+			...(options.hosted ? { hosted: true } : {}),
 			...(options.fetch ? { fetch: options.fetch } : {}),
 			...(options.log ? { log: options.log } : {}),
 			...(options.work ? { work: options.work } : {}),
@@ -44,9 +56,24 @@ export class Outside {
 		return this.consenters.length > 0;
 	}
 
+	/** Who answers a sign-in now: the app connected here (newest first), or on a server your Mac through the bridge. */
+	consenter(): Consent | undefined {
+		return this.consenters.at(-1) ?? this.options.hosted?.consent();
+	}
+
+	/** Whether a server's front door should hand MCP requests here (41 MS3): on, on a server. */
+	get servesPublic(): boolean {
+		return Boolean(this.options.hosted) && this.store.enabled;
+	}
+
+	/** A request at a server's front door; `secure` when it came over the door's TLS. */
+	handlePublic(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, secure: boolean): Promise<void> {
+		return this.server.handlePublic(req, res, secure);
+	}
+
 	/** Starts serving if it was on when the engine stopped. */
 	async start(): Promise<void> {
-		if (this.store.enabled) await this.listen();
+		if (this.store.enabled && !this.options.hosted) await this.listen();
 	}
 
 	private async listen(): Promise<void> {
@@ -61,7 +88,10 @@ export class Outside {
 
 	async enable(enabled: boolean): Promise<OutsideStatus> {
 		this.store.enabled = enabled;
-		if (enabled) await this.listen();
+		if (this.options.hosted) {
+			// The door stops handing requests over at once; open sessions end with it.
+			if (!enabled) await this.server.close();
+		} else if (enabled) await this.listen();
 		else {
 			delete this.problem;
 			await this.server.close();
@@ -69,8 +99,9 @@ export class Outside {
 		return this.status();
 	}
 
+	/** On a server there's no address here: the Mac knows the one it reaches the server by, and adds `/mcp` to it. */
 	status(): OutsideStatus {
-		const listening = this.store.enabled && this.server.port > 0 && !this.problem;
+		const listening = !this.options.hosted && this.store.enabled && this.server.port > 0 && !this.problem;
 		return {
 			enabled: this.store.enabled,
 			...(listening ? { url: this.server.url } : {}),

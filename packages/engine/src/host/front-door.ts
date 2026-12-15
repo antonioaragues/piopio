@@ -17,6 +17,7 @@
  * down and then lock that address out for a while.
  */
 /// <reference path="./ws.d.ts" />
+import { OutsideServer } from "../outside/server.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
@@ -33,6 +34,11 @@ export interface HostedEngine {
 	hostedAgents(): { id: string; name: string; avatar?: string; deployedAt: string }[];
 	/** The owner's Mac's bridge socket (`GET /v1/bridge`). */
 	acceptBridge?(socket: BridgeSocket): void;
+	/**
+	 * Piopio as an MCP server for outside agents (docs/spec/41 MS3): while it's on, `/mcp` and its OAuth routes are
+	 * handed over as they come. They carry their own tokens (a client's grant), never the owner's.
+	 */
+	outside?: { readonly servesPublic: boolean; handlePublic(request: IncomingMessage, response: ServerResponse, secure: boolean): Promise<void> };
 }
 
 /** A server's upkeep, done for the owner's Mac (33 §18); each is followed by `restart` once its answer is sent. */
@@ -234,6 +240,9 @@ export class FrontDoor {
 			return this.json(response, 200, { agents: this.options.engine.hostedAgents() });
 		}
 		if (url.pathname === "/v1/ws") return this.fail(response, 426, "Expected a WebSocket upgrade");
+		// Outside agents (41 MS3): before the owner's checks, since a client signs in with a grant of its own.
+		const outside = this.options.engine.outside;
+		if (outside?.servesPublic && OutsideServer.owns(url.pathname)) return outside.handlePublic(request, response, Boolean(this.options.tls));
 		const upkeep = this.options.maintenance;
 		if (upkeep && ["/v1/update", "/v1/backup", "/v1/restore"].includes(url.pathname)) {
 			const refused = this.refused(request);

@@ -1766,8 +1766,17 @@ export const OutsideStatus = named("OutsideStatus", Type.Object({
 	/** Why it isn't listening although it's on. */
 	problem: Type.Optional(Type.String()),
 	grants: Type.Array(OutsideGrant),
+	/**
+	 * Your cloud's (41 MS3): "pinned" when your server's certificate is its own, trusted only by Piopio, so hosted clients
+	 * (ChatGPT, Claude.ai) can't connect until it has one they trust; "trusted" when a public authority signed it.
+	 */
+	certificate: Type.Optional(literals("trusted", "pinned")),
 }));
 export type OutsideStatus = Static<typeof OutsideStatus>;
+
+/** Whose MCP server a call is about (41 MS3): this Mac's (the default) or your connected cloud's. */
+export const OutsidePlace = named("OutsidePlace", literals("mac", "cloud"));
+export type OutsidePlace = Static<typeof OutsidePlace>;
 
 /** One call a client made (41 §7, Activity): kept 30 days, the last 50 shown. */
 export const OutsideCall = named("OutsideCall", Type.Object({ at: Type.String(), tool: Type.String(), conversation: Type.Optional(Type.String()), error: Type.Optional(Type.Boolean()) }));
@@ -2378,15 +2387,19 @@ export const methods = {
 	/** MCP servers from pi's mcp.json files: global (~/.pi/agent/mcp.json), and the project's (.pi/mcp.json) when `cwd` is given. */
 	/** The browser's sites (docs/spec/22 §4.4): those you always allow the model to act on, and those you blocked. */
 	/** Outside agents (docs/spec/41 §7): whether it's on, its address and the grants. */
-	"outside.status": { params: Type.Object({}), result: OutsideStatus },
+	/**
+	 * `on: "cloud"` (41 MS3) asks your connected cloud's instead of this Mac's: your server's, served at its address with
+	 * you approving here through the Mac Bridge.
+	 */
+	"outside.status": { params: Type.Object({ on: Type.Optional(OutsidePlace) }), result: OutsideStatus },
 	/** Turns the server on or off; off closes it, and grants stay. */
-	"outside.enable": { params: Type.Object({ enabled: Type.Boolean() }), result: OutsideStatus },
+	"outside.enable": { params: Type.Object({ enabled: Type.Boolean(), on: Type.Optional(OutsidePlace) }), result: OutsideStatus },
 	/** Changes a grant's level, projects or memory. */
-	"outside.grants.update": { params: Type.Object({ id: Type.String(), scope: OutsideScope }), result: OutsideGrant },
+	"outside.grants.update": { params: Type.Object({ id: Type.String(), scope: OutsideScope, on: Type.Optional(OutsidePlace) }), result: OutsideGrant },
 	/** Revokes a grant: its tokens stop at once; what it started stays. */
-	"outside.grants.revoke": { params: Type.Object({ id: Type.String() }), result: Type.Object({}) },
+	"outside.grants.revoke": { params: Type.Object({ id: Type.String(), on: Type.Optional(OutsidePlace) }), result: Type.Object({}) },
 	/** A grant's last calls, newest first. */
-	"outside.grants.activity": { params: Type.Object({ id: Type.String() }), result: Type.Object({ calls: Type.Array(OutsideCall) }) },
+	"outside.grants.activity": { params: Type.Object({ id: Type.String(), on: Type.Optional(OutsidePlace) }), result: Type.Object({ calls: Type.Array(OutsideCall) }) },
 	/**
 	 * `piopio mcp` on this Mac (41 §6.1): a token for the command's own grant, named after the client that runs it. The
 	 * first time, you approve it on the same sheet; later it's issued again while the grant lasts.
@@ -3198,10 +3211,18 @@ export const reverseMethods = {
 	/**
 	 * A client wants to use Piopio from outside (docs/spec/41 §6.1): the app asks you on a sheet, never the web page.
 	 * `redirect` is where its sign-in returns (a host, or an app's scheme); `requested`, the level it asks for. Only for
-	 * clients offering `app.consent`.
+	 * clients offering `app.consent`. A sign-in to your server or Worker (41 MS3) comes to this Mac through the Mac Bridge.
 	 */
 	"app.consent": {
-		params: Type.Object({ client: Type.String(), redirect: Type.String(), requested: OutsideAccess, projects: Type.Array(Type.Object({ id: Type.String(), name: Type.String() })), agents: Type.Optional(Type.Array(Type.Object({ id: Type.String(), name: Type.String() }))) }),
+		params: Type.Object({
+			client: Type.String(),
+			redirect: Type.String(),
+			requested: OutsideAccess,
+			projects: Type.Array(Type.Object({ id: Type.String(), name: Type.String() })),
+			agents: Type.Optional(Type.Array(Type.Object({ id: Type.String(), name: Type.String() }))),
+			/** Whose MCP server it signs in to (41 MS3): this Mac (default), your own server, or your Cloudflare Worker. */
+			where: Type.Optional(literals("mac", "server", "worker")),
+		}),
 		result: Type.Object({ decision: literals("allow", "deny"), scope: Type.Optional(OutsideScope) }),
 	},
 	"secrets.get": {

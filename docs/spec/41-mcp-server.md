@@ -1,6 +1,6 @@
 # 41 · Piopio as an MCP server: other agents use Piopio
 
-Status: draft 2026-11-23 from a request by the user; **decided by the user the same day (§11, PM1–PM10, every proposal accepted)**; **MS0–MS2 and MS4 built 2026-12-01 (§14)**, MS3 not. PM11 (one tool catalog with spec 31, §4.4) decided later the same day, as proposed.
+Status: draft 2026-11-23 from a request by the user; **decided by the user the same day (§11, PM1–PM10, every proposal accepted)**; **MS0–MS2 and MS4 built 2026-12-01 (§14)**; **MS3 on your own server built 2026-12-16 (§6.3)**, the Worker's agent-only subset not yet. PM11 (one tool catalog with spec 31, §4.4) decided later the same day, as proposed.
 
 **The request (the user, 2026-11-23):** "write the specs for an MCP server, that is, being able to use Piopio from
 outside, like orca.build or T3."
@@ -194,6 +194,28 @@ other hosted clients, which can't reach your Mac's loopback, use Piopio. The Clo
 agents only (`list_agents`, `ask_agent`, `read_conversation` of agent conversations), since chats and Build don't run
 there until K2 and K7.
 
+### 6.3 As built on your server (MS3, 2026-12-16)
+
+- **The same server, at the front door.** A Piopio Server's engine has the same `Outside` (same tools, grants, OAuth,
+  rate limits), with nothing on loopback: while it's on, the front door (33 §5) hands `/mcp`, `/register`,
+  `/authorize`, `/authorize/wait`, `/token` and `/.well-known/oauth-*` to it before its owner-token checks (a client
+  signs in with a grant of its own, never the owner's token). Off, the door answers 404 there.
+- **Its addresses are the ones the client used:** the Host header, https behind the door's TLS or a proxy's
+  `X-Forwarded-Proto: https`. A browser Origin other than the server's own is refused; the process-tree check (PM8)
+  doesn't apply there.
+- **You approve on the Mac.** The server asks through the Mac Bridge (`app.consent` beside `app.tool`, 5 minutes), and
+  the Mac answers with its app's sheet, which says the client wants to use *your server* (`where: "server"`) and offers
+  the server's agents. With the bridge down, the sign-in page says to open Piopio on your Mac; with the Mac's engine up
+  but its app closed, the sign-in ends with `access_denied` saying the same. No phone yet (K3).
+- **Settings › Permissions › Outside agents › On your server:** the switch, the address (`<server>/mcp`), copy lines
+  for ChatGPT and Claude.ai (the address), Claude Code and Codex, and the server's grants with the same level menu,
+  Activity and Revoke. The Mac's methods take `on: "cloud"` and go to the server's own (`outside.*` over its socket).
+- **The certificate.** A server paired with its own certificate (pinned, 33 §5) is trusted by Piopio only: the status
+  says `certificate: "pinned"` and Settings says to give it one others trust (your own domain, or a proxy that does
+  TLS) before connecting hosted clients. Private only servers are reachable only from your tailnet.
+- **Not yet:** the Cloudflare Worker's agent-only subset (`on: "cloud"` with a Worker says so), depth across Piopios
+  (§8), and a real ChatGPT connection (§13).
+
 ## 7. What you see
 
 - **Settings › Permissions › Outside agents**: the on/off switch (**off by default**, PM1), the address, Copy setup per client, and
@@ -296,7 +318,7 @@ script may run away from the Mac.
 | **MS0** · read | The server on loopback, OAuth with the consent sheet, Read only tools (§4.1), Settings › Permissions › Outside agents with the switch, Copy setup and grants | Claude Code in a terminal, after `claude mcp login piopio`, finds last week's conversation about the cloud and quotes its decision |
 | **MS1** · work | `start`, `send`, `wait`, `stop`, Supervised and Full, the sidebar marking and banner, Needs you naming the client, budgets, the child refusal | Claude Code hands "run the tests in piopio and fix what fails" to Piopio, waits, gets `needs_you` for a push, you approve in Piopio, and its next `wait` returns the answer |
 | **MS2** · agents and stdio | `ask_agent`, `recall_memory`, `list_agents`, the `piopio mcp` command and its install, Claude Desktop setup, the `piopio_handoff` prompt, the activity list | Claude Desktop asks your agent what's on your calendar tomorrow and gets its answer |
-| **MS3** · away from the Mac | `/mcp` on a Piopio Server (33) with consent on the Mac or phone; the Worker's agent-only subset | ChatGPT, as a custom MCP app, asks an agent on your server a question with the Mac off |
+| **MS3** · away from the Mac | `/mcp` on a Piopio Server (33) with consent on the Mac or phone; the Worker's agent-only subset | ChatGPT, as a custom MCP app, asks an agent on your server a question with the Mac off. **Server built 2026-12-16 (§6.3)**, tested with the SDK's client against two real engines; a real ChatGPT try needs a certificate it trusts |
 | **MS4** · CLI | `piopio ask/send/wait/read/list` | A Shortcut runs `piopio ask --wait` and shows the answer |
 
 Later, if asked for: conversations and NOTES.md as MCP resources, direct read tools per connector, and MCP Apps (25 V4)

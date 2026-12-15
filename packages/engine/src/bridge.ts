@@ -17,6 +17,8 @@ export type BridgeState = "off" | "connecting" | "connected";
 type Call = { name: string; args: unknown; agent: { id: string; name: string } };
 
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000];
+/** A consent sheet waits for you as long as a sign-in on this Mac does (outside/server.ts), and a little more. */
+const CONSENT_MS = 5 * 60_000 + 10_000;
 const PING_MS = 30_000;
 const PONG_MS = 10_000;
 
@@ -36,6 +38,11 @@ export class MacBridge {
 			open: (url: string, token: string) => Socket;
 			/** Answers a cloud agent's call (the agent's grants decided here). */
 			answer: (call: Call) => Promise<AppToolResult>;
+			/**
+			 * An outside agent wants to use your cloud's MCP server (docs/spec/41 MS3): the app's sheet answers, on this Mac.
+			 * Throws when the app isn't open to ask.
+			 */
+			consent?: (request: ReverseParams<"app.consent">) => Promise<ReverseResult<"app.consent">>;
 			onChange?: (state: BridgeState) => void;
 			log?: (line: string) => void;
 		},
@@ -143,7 +150,9 @@ export class MacBridge {
 		} catch {
 			return;
 		}
-		if (m.id === undefined || m.method !== "app.tool" || !m.params) return;
+		if (m.id === undefined || !m.params) return;
+		if (m.method === "app.consent") return this.onConsent(ws, m.id, m.params as unknown as ReverseParams<"app.consent">);
+		if (m.method !== "app.tool") return;
 		let result: AppToolResult;
 		try {
 			result = await this.o.answer(m.params);
@@ -154,6 +163,23 @@ export class MacBridge {
 			ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
 		} catch {
 			// The socket went; the Worker's call times out and says so.
+		}
+	}
+
+	/** The sheet's answer, or why it couldn't ask (the cloud's sign-in page says so). Only "allow" carries a scope. */
+	private async onConsent(ws: Socket, id: string, request: ReverseParams<"app.consent">): Promise<void> {
+		let reply: { result: ReverseResult<"app.consent"> } | { error: { code: number; message: string } };
+		try {
+			if (!this.o.consent) throw new Error("This Mac doesn't answer sign-ins for your cloud.");
+			const answer = await this.o.consent({ ...request, where: request.where ?? "server" });
+			reply = { result: answer.decision === "allow" && answer.scope ? { decision: "allow", scope: answer.scope } : { decision: "deny" } };
+		} catch (error) {
+			reply = { error: { code: -32000, message: (error as Error).message } };
+		}
+		try {
+			ws.send(JSON.stringify({ jsonrpc: "2.0", id, ...reply }));
+		} catch {
+			// The socket went; the cloud's sign-in times out and says so.
 		}
 	}
 }
@@ -196,6 +222,19 @@ export class ServerBridge {
 			this.socket = undefined;
 			this.calls.dropAll();
 		});
+	}
+
+	/**
+	 * An outside agent's sign-in to this server's MCP (docs/spec/41 MS3): the owner answers on their Mac's sheet, through
+	 * the bridge. Throws, in words for the sign-in page, when the Mac isn't there or doesn't answer in time.
+	 */
+	async consent(request: ReverseParams<"app.consent">): Promise<ReverseResult<"app.consent">> {
+		const socket = this.socket;
+		const reply = await this.calls.request(socket ? (text) => socket.send(text) : undefined, "app.consent", { ...request, where: "server" }, CONSENT_MS);
+		if (reply.unavailable) throw new Error(socket ? "Your Mac didn't answer in time." : "Open Piopio on your Mac to approve: this server asks you there.");
+		if (reply.error !== undefined) throw new Error(reply.error || "Your Mac couldn't ask you.");
+		const r = reply.result as ReverseResult<"app.consent"> | undefined;
+		return r?.decision === "allow" && r.scope ? { decision: "allow", scope: r.scope } : { decision: "deny" };
 	}
 
 	/** A hosted agent's Apple-app call (`AppServices`' tool server for them). */

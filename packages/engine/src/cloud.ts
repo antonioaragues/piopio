@@ -193,6 +193,16 @@ export class CloudLink {
 		return this.config() !== undefined;
 	}
 
+	/**
+	 * Your server's address as this Mac reaches it, and whether its certificate is its own (pinned): what outside agents
+	 * connect to (docs/spec/41 MS3). Private only: its tailnet address, reachable only from your tailnet.
+	 */
+	serverAddress(): { url: string; pinned: boolean } | undefined {
+		const c = this.config();
+		if (!c || c.kind !== "server") return undefined;
+		return { url: c.url.replace(/\/+$/, ""), pinned: Boolean(c.cert) };
+	}
+
 	/** Cloudflare's Worker or your own server. */
 	get kind(): "worker" | "server" {
 		return this.config()?.kind ?? "worker";

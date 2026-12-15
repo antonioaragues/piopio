@@ -53,11 +53,16 @@ struct OutsideConsentSheet: View {
     @State private var notes = false
     @State private var agents: Set<String> = []
 
+    /// A sign-in to your server's MCP (41 MS3), asked here through the Mac Bridge.
+    private var onServer: Bool { request.params.where == .server || request.params.where == .worker }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(request.params.client) wants to use Piopio").font(.system(size: 17, weight: .semibold))
-                Text("Its sign-in returns to \(request.params.redirect). Allow it only if you just connected it. Anything that changes something still asks you here, never it.")
+                Text(onServer ? "\(request.params.client) wants to use your server" : "\(request.params.client) wants to use Piopio").font(.system(size: 17, weight: .semibold))
+                Text(onServer
+                    ? "It signs in to your Piopio server, not this Mac: it gets the server's agents and conversations. Its sign-in returns to \(request.params.redirect). Allow it only if you just connected it."
+                    : "Its sign-in returns to \(request.params.redirect). Allow it only if you just connected it. Anything that changes something still asks you here, never it.")
                     .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -124,8 +129,10 @@ struct OutsideAgentsPane: View {
     let engine: EngineController
     var back: (() -> Void)?
     @State private var status: OutsideStatus?
+    /// Your server's (41 MS3), while one is connected.
+    @State private var server: OutsideStatus?
     @State private var copied: String?
-    @State private var activity: OutsideGrant?
+    @State private var activity: (grant: OutsideGrant, on: OutsidePlace?)?
     @State private var commandInstalled = CommandLineTool.installed
 
     var body: some View {
@@ -160,23 +167,59 @@ struct OutsideAgentsPane: View {
                 .padding(.bottom, 22)
             }
             CardTitle("Who has access")
-            ListCard {
-                if let grants = status?.grants, !grants.isEmpty {
-                    ForEach(Array(grants.enumerated()), id: \.element.id) { i, grant in
-                        GrantRow(grant: grant, last: i == grants.count - 1, change: { scope in
-                            Task { _ = await engine.updateOutsideGrant(grant.id, scope); await load() }
-                        }, revoke: {
-                            Task { await engine.revokeOutsideGrant(grant.id); await load() }
-                        }, showActivity: { activity = grant })
-                    }
-                } else {
-                    SettingRow(title: "No one yet", subtitle: "A client you approve shows here, with its access", last: true) { EmptyView() }
-                }
-            }
+            grants(status?.grants ?? [], on: nil)
+            if hasServer { serverSection }
         }
         .task(id: engine.status) { await load() }
         .task(id: engine.outsideConsents.count) { await load() }
-        .sheet(item: $activity) { grant in OutsideActivitySheet(engine: engine, grant: grant) { activity = nil } }
+        .sheet(item: Binding(get: { activity.map { ActivityTarget(grant: $0.grant, on: $0.on) } }, set: { if $0 == nil { activity = nil } })) { target in
+            OutsideActivitySheet(engine: engine, grant: target.grant, on: target.on) { activity = nil }
+        }
+    }
+
+    private var hasServer: Bool { engine.cloud?.kind == .server }
+
+    /// Your server (41 MS3): the same MCP at its address, for apps that can't reach this Mac (ChatGPT, Claude.ai) and
+    /// with this Mac off. You approve here; its grants are the server's.
+    @ViewBuilder private var serverSection: some View {
+        CardTitle("On your server").padding(.top, 22)
+        ListCard {
+            ToggleRow(title: "Let other apps use your server", subtitle: serverSubtitle, subtitleColor: server?.certificate == .pinned ? .dsWarn : .dsFg2, last: server?.url == nil, isOn: Binding(get: { server?.enabled ?? false }, set: { on in
+                Task { server = await engine.enableOutside(on, on: .cloud) ?? server }
+            }))
+            if let url = server?.url {
+                setup("ChatGPT, Claude.ai", url)
+                setup("Claude Code", "claude mcp add --transport http piopio-server \(url)")
+                setup("Codex", "codex mcp add piopio-server --url \(url)", last: true)
+            }
+        }
+        if server?.enabled == true {
+            CardTitle("Who has access to your server").padding(.top, 22)
+            grants(server?.grants ?? [], on: .cloud)
+        }
+    }
+
+    private var serverSubtitle: String {
+        guard let server else { return "Your server isn't answering" }
+        if !server.enabled { return "Off. On, apps reach Piopio there even with this Mac off; you approve each one here" }
+        if server.certificate == .pinned { return "Its certificate is its own: Piopio trusts it, other apps don't. Give the server one they trust (your own domain, or a proxy that does TLS) before connecting them" }
+        return "At \(server.url ?? "your server"). You approve each app here, while Piopio is open"
+    }
+
+    @ViewBuilder private func grants(_ grants: [OutsideGrant], on: OutsidePlace?) -> some View {
+        ListCard {
+            if !grants.isEmpty {
+                ForEach(Array(grants.enumerated()), id: \.element.id) { i, grant in
+                    GrantRow(grant: grant, last: i == grants.count - 1, change: { scope in
+                        Task { _ = await engine.updateOutsideGrant(grant.id, scope, on: on); await load() }
+                    }, revoke: {
+                        Task { await engine.revokeOutsideGrant(grant.id, on: on); await load() }
+                    }, showActivity: { activity = (grant, on) })
+                }
+            } else {
+                SettingRow(title: "No one yet", subtitle: "A client you approve shows here, with its access", last: true) { EmptyView() }
+            }
+        }
     }
 
     private var subtitle: String {
@@ -187,6 +230,7 @@ struct OutsideAgentsPane: View {
 
     private func load() async {
         status = await engine.outsideStatus()
+        server = hasServer ? await engine.outsideStatus(on: .cloud) : nil
     }
 
     private func setup(_ client: String, _ line: String, last: Bool = false) -> some View {
@@ -261,9 +305,16 @@ struct OutsideStartedBar: View {
 }
 
 /// A grant's last calls (41 §7): tool, when, which conversation.
+private struct ActivityTarget: Identifiable {
+    let grant: OutsideGrant
+    let on: OutsidePlace?
+    var id: String { grant.id }
+}
+
 private struct OutsideActivitySheet: View {
     let engine: EngineController
     let grant: OutsideGrant
+    var on: OutsidePlace?
     let close: () -> Void
     @State private var calls: [OutsideCall]?
 
@@ -293,6 +344,6 @@ private struct OutsideActivitySheet: View {
         }
         .padding(20)
         .frame(width: 420)
-        .task { calls = await engine.outsideActivity(grant.id) }
+        .task { calls = await engine.outsideActivity(grant.id, on: on) }
     }
 }

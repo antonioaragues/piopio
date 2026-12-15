@@ -43521,7 +43521,21 @@
 		},
 		"outside.status.params": {
 			"type": "object",
-			"properties": {}
+			"properties": {
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "mac"
+						},
+						{
+							"type": "string",
+							"const": "cloud"
+						}
+					],
+					"title": "OutsidePlace"
+				}
+			}
 		},
 		"outside.status.result": {
 			"type": "object",
@@ -43639,6 +43653,18 @@
 						},
 						"title": "OutsideGrant"
 					}
+				},
+				"certificate": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "trusted"
+						},
+						{
+							"type": "string",
+							"const": "pinned"
+						}
+					]
 				}
 			},
 			"title": "OutsideStatus"
@@ -43651,6 +43677,19 @@
 			"properties": {
 				"enabled": {
 					"type": "boolean"
+				},
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "mac"
+						},
+						{
+							"type": "string",
+							"const": "cloud"
+						}
+					],
+					"title": "OutsidePlace"
 				}
 			}
 		},
@@ -43770,6 +43809,18 @@
 						},
 						"title": "OutsideGrant"
 					}
+				},
+				"certificate": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "trusted"
+						},
+						{
+							"type": "string",
+							"const": "pinned"
+						}
+					]
 				}
 			},
 			"title": "OutsideStatus"
@@ -43849,6 +43900,19 @@
 						}
 					},
 					"title": "OutsideScope"
+				},
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "mac"
+						},
+						{
+							"type": "string",
+							"const": "cloud"
+						}
+					],
+					"title": "OutsidePlace"
 				}
 			}
 		},
@@ -43958,6 +44022,19 @@
 			"properties": {
 				"id": {
 					"type": "string"
+				},
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "mac"
+						},
+						{
+							"type": "string",
+							"const": "cloud"
+						}
+					],
+					"title": "OutsidePlace"
 				}
 			}
 		},
@@ -43973,6 +44050,19 @@
 			"properties": {
 				"id": {
 					"type": "string"
+				},
+				"on": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "mac"
+						},
+						{
+							"type": "string",
+							"const": "cloud"
+						}
+					],
+					"title": "OutsidePlace"
 				}
 			}
 		},
@@ -60231,6 +60321,22 @@
 							}
 						}
 					}
+				},
+				"where": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "mac"
+						},
+						{
+							"type": "string",
+							"const": "server"
+						},
+						{
+							"type": "string",
+							"const": "worker"
+						}
+					]
 				}
 			}
 		},

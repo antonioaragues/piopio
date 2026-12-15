@@ -321,6 +321,12 @@ export class Engine {
 			target: () => this.cloud.bridgeTarget(),
 			open: (url, token) => this.cloud.openSocket(url, token),
 			answer: (call) => this.answerBridge(call),
+			// A sign-in to your cloud's MCP server (41 MS3): the app's sheet, as for this Mac's own.
+			consent: (request) => {
+				const ask = this.outside.consenter();
+				if (!ask) throw new Error("Open Piopio on your Mac to approve.");
+				return ask(request);
+			},
 			log: this.log,
 		});
 		this.cloud.bridgeState = () => this.bridge.status;
@@ -544,6 +550,8 @@ export class Engine {
 				...(options.outsidePort !== undefined ? { port: options.outsidePort } : {}),
 				...(options.outsideFetch ? { fetch: options.outsideFetch } : {}),
 				...(options.outsideIsChild ? { isChild: options.outsideIsChild } : {}),
+				// On a server (41 MS3): its front door serves it, and you approve on your Mac through the Mac Bridge.
+				...(options.host ? { hosted: { consent: () => (this.serverBridge?.connected ? (request) => this.serverBridge!.consent(request) : undefined) } } : {}),
 				log: this.log,
 				// start, send, wait and stop (MS1): the same calls the app makes.
 				work: {

@@ -84,7 +84,7 @@ if (browser) {
 else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
 const door: FrontDoor = new FrontDoor({
-	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket) },
+	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket), outside: engine.outside },
 	version,
 	ownerToken: () => state.ownerToken(),
 	// Update, Back up and Restore from the Mac (33 §18): each ends with the supervisor starting this server again.

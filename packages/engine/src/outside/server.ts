@@ -71,8 +71,27 @@ export class OutsideServer {
 			work?: OutsideWorkHost;
 			/** Whether a connection comes from a process Piopio itself started (41 PM8); default: its process tree. */
 			isChild?: (req: IncomingMessage) => Promise<boolean>;
+			/** A Piopio Server (41 MS3): served by its front door at its public address; you approve on your Mac. */
+			hosted?: boolean;
 		} = {},
 	) {}
+
+	/**
+	 * A request at a server's front door (41 MS3, docs/spec/33): the same routes at the address the client used, behind
+	 * the door's TLS. No loopback Host check (the door is public) and no process-tree check (nobody here is the Mac's).
+	 */
+	async handlePublic(req: IncomingMessage, res: ServerResponse, secure: boolean): Promise<void> {
+		const host = req.headers.host ?? "";
+		if (!/^[A-Za-z0-9.\-\[\]:]+$/.test(host)) return void res.writeHead(400).end();
+		const forwarded = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim();
+		const proto = secure ? "https" : forwarded === "https" ? "https" : "http";
+		await this.handle(req, res, `${proto}://${host}`).catch((error) => this.fail(res, error));
+	}
+
+	/** The paths the MCP server answers, for a front door to hand over. */
+	static owns(path: string): boolean {
+		return path === "/mcp" || path === "/register" || path === "/authorize" || path === "/authorize/wait" || path === "/token" || path.startsWith("/.well-known/oauth-") || path.startsWith("/.well-known/openid-configuration");
+	}
 
 	get base(): string {
 		return `http://127.0.0.1:${this.port}`;
@@ -85,7 +104,7 @@ export class OutsideServer {
 	/** Listens on 127.0.0.1:`port`, or the next free ones (PM9); 0 takes any free port (tests). */
 	async listen(port = DEFAULT_OUTSIDE_PORT): Promise<void> {
 		if (this.server) return;
-		const server = createServer((req, res) => void this.handle(req, res).catch((error) => this.fail(res, error)));
+		const server = createServer((req, res) => void this.handle(req, res, this.base).catch((error) => this.fail(res, error)));
 		const bind = (p: number) =>
 			new Promise<void>((resolve, reject) => {
 				server.once("error", reject);
@@ -136,39 +155,39 @@ export class OutsideServer {
 
 	// ── Routing ─────────────────────────────────────────────────────────────
 
-	private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-		// Loopback names only: a page that rebinds its own name to 127.0.0.1 is refused.
+	private async handle(req: IncomingMessage, res: ServerResponse, base: string): Promise<void> {
+		// Loopback names only: a page that rebinds its own name to 127.0.0.1 is refused. A server's door is public.
 		const host = (req.headers.host ?? "").toLowerCase();
-		if (!new RegExp(`^(127\\.0\\.0\\.1|localhost|\\[::1\\]):${this.port}$`).test(host)) {
+		if (!this.options.hosted && !new RegExp(`^(127\\.0\\.0\\.1|localhost|\\[::1\\]):${this.port}$`).test(host)) {
 			res.writeHead(421).end();
 			return;
 		}
-		const url = new URL(req.url ?? "/", this.base);
+		const url = new URL(req.url ?? "/", base);
 		const path = url.pathname;
 		if (req.method === "OPTIONS") return void res.writeHead(204, cors()).end();
-		if (req.method === "GET" && path.startsWith("/.well-known/oauth-protected-resource")) return json(res, 200, this.resourceMetadata(), cors());
-		if (req.method === "GET" && (path.startsWith("/.well-known/oauth-authorization-server") || path.startsWith("/.well-known/openid-configuration"))) return json(res, 200, this.serverMetadata(), cors());
+		if (req.method === "GET" && path.startsWith("/.well-known/oauth-protected-resource")) return json(res, 200, this.resourceMetadata(base), cors());
+		if (req.method === "GET" && (path.startsWith("/.well-known/oauth-authorization-server") || path.startsWith("/.well-known/openid-configuration"))) return json(res, 200, this.serverMetadata(base), cors());
 		if ((path === "/register" && req.method === "POST") || (path === "/authorize" && req.method === "GET")) {
 			// Both store something (a client, a sign-in waiting for you) and the second may fetch a client's document.
 			if (!this.signInAllowed()) return void res.writeHead(429, { "retry-after": "60" }).end();
-			return path === "/register" ? this.register(req, res) : this.authorize(url, res);
+			return path === "/register" ? this.register(req, res) : this.authorize(url, res, base);
 		}
 		if (path === "/authorize/wait" && req.method === "GET") return this.authorizeWait(url, res);
 		if (path === "/token" && req.method === "POST") return this.token(req, res);
-		if (path === "/mcp") return this.mcp(req, res);
+		if (path === "/mcp") return this.mcp(req, res, base);
 		res.writeHead(404).end();
 	}
 
-	private resourceMetadata() {
-		return { resource: this.url, authorization_servers: [this.base], bearer_methods_supported: ["header"], scopes_supported: ["piopio"], resource_name: "Piopio" };
+	private resourceMetadata(base: string) {
+		return { resource: `${base}/mcp`, authorization_servers: [base], bearer_methods_supported: ["header"], scopes_supported: ["piopio"], resource_name: "Piopio" };
 	}
 
-	private serverMetadata() {
+	private serverMetadata(base: string) {
 		return {
-			issuer: this.base,
-			authorization_endpoint: `${this.base}/authorize`,
-			token_endpoint: `${this.base}/token`,
-			registration_endpoint: `${this.base}/register`,
+			issuer: base,
+			authorization_endpoint: `${base}/authorize`,
+			token_endpoint: `${base}/token`,
+			registration_endpoint: `${base}/register`,
 			response_types_supported: ["code"],
 			grant_types_supported: ["authorization_code", "refresh_token"],
 			code_challenge_methods_supported: ["S256"],
@@ -238,24 +257,32 @@ export class OutsideServer {
 
 	// ── Authorization ───────────────────────────────────────────────────────
 
-	private async authorize(url: URL, res: ServerResponse): Promise<void> {
+	private async authorize(url: URL, res: ServerResponse, base: string): Promise<void> {
 		const q = url.searchParams;
 		const client = await this.clientFor(q.get("client_id") ?? "");
 		const redirectUri = q.get("redirect_uri") ?? (client?.redirectUris.length === 1 ? client.redirectUris[0]! : "");
 		// Without a client and a redirect it knows, nothing goes back to the redirect (RFC 6749 §4.1.2.1).
 		if (!client || !client.redirectUris.some((r) => sameRedirect(r, redirectUri))) return page(res, 400, "This sign-in link isn't valid", "The app that opened it isn't registered with Piopio, or its return address doesn't match. Start connecting again from that app.");
 		const state = q.get("state") ?? undefined;
-		const back = (params: Record<string, string>) => withParams(redirectUri, { ...params, ...(state ? { state } : {}), iss: this.base });
+		const back = (params: Record<string, string>) => withParams(redirectUri, { ...params, ...(state ? { state } : {}), iss: base });
 		if (q.get("response_type") !== "code") return redirect(res, back({ error: "unsupported_response_type" }));
 		const challenge = q.get("code_challenge");
 		if (!challenge || q.get("code_challenge_method") !== "S256") return redirect(res, back({ error: "invalid_request", error_description: "PKCE with S256 is required." }));
 		const consent = this.consent();
-		if (!consent) return page(res, 503, "Open Piopio to approve", `${escapeHtml(client.name)} wants to use Piopio. Open the Piopio app on this Mac, then connect again from ${escapeHtml(client.name)}.`);
+		if (!consent)
+			return page(
+				res,
+				503,
+				"Open Piopio to approve",
+				this.options.hosted
+					? `${escapeHtml(client.name)} wants to use your Piopio server. You approve it in the Piopio app on your Mac: open it there, then connect again from ${escapeHtml(client.name)}.`
+					: `${escapeHtml(client.name)} wants to use Piopio. Open the Piopio app on this Mac, then connect again from ${escapeHtml(client.name)}.`,
+			);
 		const id = randomBytes(16).toString("base64url");
 		const pending: Pending = { client, redirectUri, challenge, ...(state ? { state } : {}), expires: Date.now() + CONSENT_MS };
 		this.pending.set(id, pending);
 		void this.ask(consent, pending, back);
-		page(res, 200, "Approve in Piopio", `${escapeHtml(client.name)} wants to use Piopio. Answer in the Piopio app; this page goes on by itself.`, id);
+		page(res, 200, "Approve in Piopio", `${escapeHtml(client.name)} wants to use Piopio${this.options.hosted ? " on your server" : ""}. Answer in the Piopio app${this.options.hosted ? " on your Mac" : ""}; this page goes on by itself.`, id);
 	}
 
 	/** What the sheet offers: your projects and agents. */
@@ -340,9 +367,10 @@ export class OutsideServer {
 
 	// ── MCP ─────────────────────────────────────────────────────────────────
 
-	private async mcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+	private async mcp(req: IncomingMessage, res: ServerResponse, base: string): Promise<void> {
+		// A browser page may only call from where the server is: loopback on the Mac, the server's own address on a server.
 		const origin = req.headers.origin;
-		if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin)) return void res.writeHead(403).end();
+		if (origin && !(this.options.hosted ? origin === new URL(base).origin : /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin))) return void res.writeHead(403).end();
 		const minute = Math.floor(Date.now() / 60_000);
 		if (this.bad.minute !== minute) this.bad = { minute, count: 0 };
 		if (this.bad.count >= BAD_TOKENS_PER_MINUTE) return void res.writeHead(429, { "retry-after": "60" }).end();
@@ -350,7 +378,7 @@ export class OutsideServer {
 		const grant = bearer ? this.store.check(bearer, "access") : undefined;
 		if (!grant) {
 			if (bearer) this.bad.count++;
-			res.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${this.base}/.well-known/oauth-protected-resource"${bearer ? ', error="invalid_token"' : ""}` }).end();
+			res.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"${bearer ? ', error="invalid_token"' : ""}` }).end();
 			return;
 		}
 		this.store.used(grant.id);
@@ -363,7 +391,7 @@ export class OutsideServer {
 		}
 		if (req.method !== "POST" || !isInitializeRequest(body)) return json(res, 400, { jsonrpc: "2.0", error: { code: -32000, message: "Start with initialize." }, id: null });
 		// No loops (PM8): a coding agent Piopio runs already has Piopio's tools in its conversation.
-		if (await (this.options.isChild ?? childOfEngine)(req)) return json(res, 403, { jsonrpc: "2.0", error: { code: -32000, message: "This agent runs inside Piopio and already has Piopio's tools; it can't use Piopio as an outside agent too." }, id: null });
+		if (!this.options.hosted && (await (this.options.isChild ?? childOfEngine)(req))) return json(res, 403, { jsonrpc: "2.0", error: { code: -32000, message: "This agent runs inside Piopio and already has Piopio's tools; it can't use Piopio as an outside agent too." }, id: null });
 		const transport = new StreamableHTTPServerTransport({
 			sessionIdGenerator: () => randomUUID(),
 			onsessioninitialized: (id) => void this.sessions.set(id, { transport, grantId: grant.id }),

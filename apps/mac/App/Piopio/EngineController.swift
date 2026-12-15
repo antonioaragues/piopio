@@ -1675,24 +1675,25 @@ final class EngineController {
         outsideAnswers.removeValue(forKey: id)?.resume(returning: result)
     }
 
-    func outsideStatus() async -> OutsideStatus? {
-        try? await client?.call("outside.status", Empty(), as: OutsideStatus.self)
+    /// `on: .cloud` (docs/spec/41 MS3): your server's outside agents, which this Mac's sheet approves.
+    func outsideStatus(on: OutsidePlace? = nil) async -> OutsideStatus? {
+        try? await client?.call("outside.status", OutsideStatusParams(on: on), as: OutsideStatus.self)
     }
 
-    func enableOutside(_ enabled: Bool) async -> OutsideStatus? {
-        try? await client?.call("outside.enable", OutsideEnableParams(enabled: enabled), as: OutsideStatus.self)
+    func enableOutside(_ enabled: Bool, on: OutsidePlace? = nil) async -> OutsideStatus? {
+        try? await client?.call("outside.enable", OutsideEnableParams(enabled: enabled, on: on), as: OutsideStatus.self)
     }
 
-    func updateOutsideGrant(_ id: String, _ scope: OutsideScope) async -> OutsideGrant? {
-        try? await client?.call("outside.grants.update", OutsideGrantsUpdateParams(id: id, scope: scope), as: OutsideGrant.self)
+    func updateOutsideGrant(_ id: String, _ scope: OutsideScope, on: OutsidePlace? = nil) async -> OutsideGrant? {
+        try? await client?.call("outside.grants.update", OutsideGrantsUpdateParams(id: id, scope: scope, on: on), as: OutsideGrant.self)
     }
 
-    func outsideActivity(_ id: String) async -> [OutsideCall] {
-        (try? await client?.call("outside.grants.activity", OutsideGrantsActivityParams(id: id), as: OutsideGrantsActivityResult.self))?.calls ?? []
+    func outsideActivity(_ id: String, on: OutsidePlace? = nil) async -> [OutsideCall] {
+        (try? await client?.call("outside.grants.activity", OutsideGrantsActivityParams(id: id, on: on), as: OutsideGrantsActivityResult.self))?.calls ?? []
     }
 
-    func revokeOutsideGrant(_ id: String) async {
-        _ = try? await client?.call("outside.grants.revoke", OutsideGrantsRevokeParams(id: id), as: Empty.self)
+    func revokeOutsideGrant(_ id: String, on: OutsidePlace? = nil) async {
+        _ = try? await client?.call("outside.grants.revoke", OutsideGrantsRevokeParams(id: id, on: on), as: Empty.self)
     }
 
     func loadSettings() async {

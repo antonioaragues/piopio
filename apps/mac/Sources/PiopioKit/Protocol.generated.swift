@@ -688,7 +688,7 @@ public struct AnswerSideResult: Codable, Sendable, Hashable {
 /// The params of `app.consent`.
 /// A client wants to use Piopio from outside (docs/spec/41 §6.1): the app asks you on a sheet, never the web page.
 /// `redirect` is where its sign-in returns (a host, or an app's scheme); `requested`, the level it asks for. Only for
-/// clients offering `app.consent`.
+/// clients offering `app.consent`. A sign-in to your server or Worker (41 MS3) comes to this Mac through the Mac Bridge.
 public struct AppConsentParams: Codable, Sendable, Hashable {
     public struct Project: Codable, Sendable, Hashable, Identifiable {
         public var id: String
@@ -700,18 +700,24 @@ public struct AppConsentParams: Codable, Sendable, Hashable {
         public var name: String
         public init(id: String, name: String) { self.id = id; self.name = name }
     }
+    public enum Where: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case mac, server, worker
+        public var description: String { rawValue }
+    }
     public var client: String
     public var redirect: String
     public var requested: OutsideAccess
     public var projects: [Project]
     public var agents: [Agent]?
-    public init(client: String, redirect: String, requested: OutsideAccess, projects: [Project], agents: [Agent]? = nil) { self.client = client; self.redirect = redirect; self.requested = requested; self.projects = projects; self.agents = agents }
+    /// Whose MCP server it signs in to (41 MS3): this Mac (default), your own server, or your Cloudflare Worker.
+    public var `where`: Where?
+    public init(client: String, redirect: String, requested: OutsideAccess, projects: [Project], agents: [Agent]? = nil, where: Where? = nil) { self.client = client; self.redirect = redirect; self.requested = requested; self.projects = projects; self.agents = agents; self.`where` = `where` }
 }
 
 /// The result of `app.consent`.
 /// A client wants to use Piopio from outside (docs/spec/41 §6.1): the app asks you on a sheet, never the web page.
 /// `redirect` is where its sign-in returns (a host, or an app's scheme); `requested`, the level it asks for. Only for
-/// clients offering `app.consent`.
+/// clients offering `app.consent`. A sign-in to your server or Worker (41 MS3) comes to this Mac through the Mac Bridge.
 public struct AppConsentResult: Codable, Sendable, Hashable {
     public enum Decision: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case allow, deny
@@ -4207,7 +4213,8 @@ public struct OutsideCall: Codable, Sendable, Hashable {
 /// Turns the server on or off; off closes it, and grants stay.
 public struct OutsideEnableParams: Codable, Sendable, Hashable {
     public var enabled: Bool
-    public init(enabled: Bool) { self.enabled = enabled }
+    public var on: OutsidePlace?
+    public init(enabled: Bool, on: OutsidePlace? = nil) { self.enabled = enabled; self.on = on }
 }
 
 /// One client's access (41 §5): it stops working 30 days after it was last used, and stays listed until removed.
@@ -4227,7 +4234,8 @@ public struct OutsideGrant: Codable, Sendable, Hashable, Identifiable {
 /// A grant's last calls, newest first.
 public struct OutsideGrantsActivityParams: Codable, Sendable, Hashable, Identifiable {
     public var id: String
-    public init(id: String) { self.id = id }
+    public var on: OutsidePlace?
+    public init(id: String, on: OutsidePlace? = nil) { self.id = id; self.on = on }
 }
 
 /// The result of `outside.grants.activity`.
@@ -4241,7 +4249,8 @@ public struct OutsideGrantsActivityResult: Codable, Sendable, Hashable {
 /// Revokes a grant: its tokens stop at once; what it started stays.
 public struct OutsideGrantsRevokeParams: Codable, Sendable, Hashable, Identifiable {
     public var id: String
-    public init(id: String) { self.id = id }
+    public var on: OutsidePlace?
+    public init(id: String, on: OutsidePlace? = nil) { self.id = id; self.on = on }
 }
 
 /// The params of `outside.grants.update`.
@@ -4249,7 +4258,8 @@ public struct OutsideGrantsRevokeParams: Codable, Sendable, Hashable, Identifiab
 public struct OutsideGrantsUpdateParams: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var scope: OutsideScope
-    public init(id: String, scope: OutsideScope) { self.id = id; self.scope = scope }
+    public var on: OutsidePlace?
+    public init(id: String, scope: OutsideScope, on: OutsidePlace? = nil) { self.id = id; self.scope = scope; self.on = on }
 }
 
 /// The params of `outside.local`.
@@ -4267,6 +4277,12 @@ public struct OutsideLocalResult: Codable, Sendable, Hashable {
     public var url: String
     public var token: String
     public init(url: String, token: String) { self.url = url; self.token = token }
+}
+
+/// Whose MCP server a call is about (41 MS3): this Mac's (the default) or your connected cloud's.
+public enum OutsidePlace: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case mac, cloud
+    public var description: String { rawValue }
 }
 
 /// What a grant allows besides its level: projects (all, or these ids), loose chats, and the memory it may read.
@@ -4292,13 +4308,31 @@ public struct OutsideScope: Codable, Sendable, Hashable {
 
 /// Settings › Outside agents: off by default; the address while it's on; who has access.
 public struct OutsideStatus: Codable, Sendable, Hashable {
+    public enum Certificate: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case trusted, pinned
+        public var description: String { rawValue }
+    }
     public var enabled: Bool
     /// `http://127.0.0.1:47321/mcp`, while it listens.
     public var url: String?
     /// Why it isn't listening although it's on.
     public var problem: String?
     public var grants: [OutsideGrant]
-    public init(enabled: Bool, url: String? = nil, problem: String? = nil, grants: [OutsideGrant]) { self.enabled = enabled; self.url = url; self.problem = problem; self.grants = grants }
+    /// Your cloud's (41 MS3): "pinned" when your server's certificate is its own, trusted only by Piopio, so hosted clients
+    /// (ChatGPT, Claude.ai) can't connect until it has one they trust; "trusted" when a public authority signed it.
+    public var certificate: Certificate?
+    public init(enabled: Bool, url: String? = nil, problem: String? = nil, grants: [OutsideGrant], certificate: Certificate? = nil) { self.enabled = enabled; self.url = url; self.problem = problem; self.grants = grants; self.certificate = certificate }
+}
+
+/// The params of `outside.status`.
+/// MCP servers from pi's mcp.json files: global (~/.pi/agent/mcp.json), and the project's (.pi/mcp.json) when `cwd` is given.
+/// The browser's sites (docs/spec/22 §4.4): those you always allow the model to act on, and those you blocked.
+/// Outside agents (docs/spec/41 §7): whether it's on, its address and the grants.
+/// `on: "cloud"` (41 MS3) asks your connected cloud's instead of this Mac's: your server's, served at its address with
+/// you approving here through the Mac Bridge.
+public struct OutsideStatusParams: Codable, Sendable, Hashable {
+    public var on: OutsidePlace?
+    public init(on: OutsidePlace? = nil) { self.on = on }
 }
 
 /// The params of `packages.setEnabled`.
@@ -7212,7 +7246,7 @@ public enum ProtocolTypes {
         "outside.grants.revoke": OutsideGrantsRevokeParams.self,
         "outside.grants.update": OutsideGrantsUpdateParams.self,
         "outside.local": OutsideLocalParams.self,
-        "outside.status": Empty.self,
+        "outside.status": OutsideStatusParams.self,
         "packages.install": PackageParams.self,
         "packages.list": Empty.self,
         "packages.preview": PackageParams.self,

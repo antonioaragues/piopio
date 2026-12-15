@@ -3,8 +3,8 @@
  * Worker's registry, or your own server's front door), and an agent there reaches the Mac's Apple apps through it, as
  * the Mac's own agents do with `app.tool`. The Mac decides with its own grants; this side only sends the call and waits.
  *
- * The wire: a call is `{ jsonrpc, id, method: "app.tool", params }`, its answer `{ id, result }` (or `error`); the Mac
- * pings with "ping" and the cloud answers "pong". One copy for both clouds: the Worker's registry and the server.
+ * The wire: a call is `{ jsonrpc, id, method, params }` (`app.tool`, or `app.consent` for an outside agent's sign-in,
+ * docs/spec/41 MS3), its answer `{ id, result }` (or `error`); the Mac pings with "ping" and the cloud answers "pong". One copy for both clouds: the Worker's registry and the server.
  */
 import type { AppToolResult } from "./apple.js";
 
@@ -18,24 +18,37 @@ export const BRIDGE_CALL_MS = 120_000;
 export const MAC_AWAY = "The owner's Mac isn't reachable now (it's off or asleep, or Piopio is closed there), so this needs their Mac. Say you'll do it when their Mac is back, set a reminder to try again, or tell them.";
 export const MAC_SLOW = "The owner's Mac didn't answer in time. Say you'll try again later, or tell them.";
 
-/** Calls sent to the Mac, waiting for its answers. */
+/** A request's answer from the Mac: its result, its error, or why there's none (`unavailable`). */
+export type BridgeReply = { result?: unknown; error?: string; unavailable?: string };
+
+/**
+ * Calls sent to the Mac, waiting for its answers. `app.tool` is an agent's Apple-app call; `app.consent` is an outside
+ * agent asking to use the cloud's MCP server (docs/spec/41 MS3), answered on the Mac's sheet.
+ */
 export class BridgeCalls {
-	private readonly waiting = new Map<string, { resolve: (a: BridgeAnswer) => void; timer: ReturnType<typeof setTimeout> }>();
+	private readonly waiting = new Map<string, { resolve: (a: BridgeReply) => void; timer: ReturnType<typeof setTimeout> }>();
 
 	constructor(private readonly timeoutMs = BRIDGE_CALL_MS) {}
 
 	/** Sends a call with `send` (none: the Mac isn't connected) and waits for its answer. */
-	call(send: ((text: string) => void) | undefined, call: BridgeCall): Promise<BridgeAnswer> {
+	async call(send: ((text: string) => void) | undefined, call: BridgeCall): Promise<BridgeAnswer> {
+		const reply = await this.request(send, "app.tool", call);
+		if (reply.unavailable) return { unavailable: reply.unavailable };
+		return reply.error !== undefined ? { result: { ok: false, output: reply.error || "The Mac couldn't do it." } } : { result: reply.result as AppToolResult };
+	}
+
+	/** Any request the Mac answers, with its own time limit (a consent sheet waits minutes for you). */
+	request(send: ((text: string) => void) | undefined, method: string, params: unknown, timeoutMs = this.timeoutMs): Promise<BridgeReply> {
 		if (!send) return Promise.resolve({ unavailable: MAC_AWAY });
 		const id = crypto.randomUUID();
-		return new Promise<BridgeAnswer>((resolve) => {
+		return new Promise<BridgeReply>((resolve) => {
 			const timer = setTimeout(() => {
 				this.waiting.delete(id);
 				resolve({ unavailable: MAC_SLOW });
-			}, this.timeoutMs);
+			}, timeoutMs);
 			this.waiting.set(id, { resolve, timer });
 			try {
-				send(JSON.stringify({ jsonrpc: "2.0", id, method: "app.tool", params: call }));
+				send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
 			} catch {
 				this.settle(id, { unavailable: MAC_AWAY });
 			}
@@ -44,13 +57,13 @@ export class BridgeCalls {
 
 	/** A message from the Mac: the answer to one of the calls, if it is one. */
 	answer(message: string): void {
-		let m: { id?: string; result?: AppToolResult; error?: { message?: string } };
+		let m: { id?: string; result?: unknown; error?: { message?: string } };
 		try {
 			m = JSON.parse(message);
 		} catch {
 			return;
 		}
-		if (m.id) this.settle(m.id, m.error ? { result: { ok: false, output: m.error.message ?? "The Mac couldn't do it." } } : { result: m.result! });
+		if (m.id) this.settle(m.id, m.error ? { error: m.error.message ?? "" } : { result: m.result });
 	}
 
 	/** The socket went: every call waiting on it hears the Mac is away. */
@@ -58,7 +71,7 @@ export class BridgeCalls {
 		for (const id of [...this.waiting.keys()]) this.settle(id, { unavailable: MAC_AWAY });
 	}
 
-	private settle(id: string, answer: BridgeAnswer): void {
+	private settle(id: string, answer: BridgeReply): void {
 		const w = this.waiting.get(id);
 		if (!w) return;
 		this.waiting.delete(id);
