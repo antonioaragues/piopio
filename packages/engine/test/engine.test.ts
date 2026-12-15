@@ -1035,6 +1035,29 @@ describe("composer and extensions (milestone 2.5)", () => {
 		expect(((await b.client.call("sessions.open", { ref: s.ref })) as Snapshot).state.todos).toEqual(items);
 	});
 
+	test("a checklist the model forgets gets hidden reminders: one in a long turn, one before it finishes", async () => {
+		const a = await start();
+		const s = await session(a);
+		const commands = Array.from({ length: 9 }, (_, i) => `$ echo step ${i + 1}`);
+		await run(a, s, ["todo: Look around (in_progress) | Change it | Check it", ...commands].join("\n"));
+		const files = readdirSync(join(a.home, "pi-sessions"), { recursive: true }).map(String).filter((f) => f.endsWith(".jsonl"));
+		const entries = files.flatMap((f) => readFileSync(join(a.home, "pi-sessions", f), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { type: string; customType?: string; content?: string; display?: boolean }));
+		const notes = entries.filter((e) => e.type === "custom_message" && e.customType === "piopio.todo-reminder");
+		expect(notes.map((n) => [n.display, n.content!.split("\n")[0]])).toEqual([
+			[false, "[Piopio] Your checklist hasn't changed in your last 8 steps and still shows 3 of 3 not done:"],
+			[false, "[Piopio] Before you finish: your checklist still shows 3 of 3 not done:"],
+		]);
+		// Hidden: the transcript doesn't show them, live or reopened.
+		const shown = (snap: Snapshot) => snap.items.filter((i) => i.kind === "system" && i.text.includes("[Piopio]"));
+		const live: Snapshot = await a.client.call("sessions.open", { ref: s.ref });
+		expect(shown(live)).toEqual([]);
+		await stop(a);
+		const b = await start(a.home);
+		const reopened: Snapshot = await b.client.call("sessions.open", { ref: s.ref });
+		expect(shown(reopened)).toEqual([]);
+		expect(reopened.items.map((i) => i.id)).toEqual(live.items.map((i) => i.id)); // the notes don't shift the numbering
+	}, 30_000);
+
 	test("plan mode refuses changes, lets read-only commands run, and approving the plan turns it off", async () => {
 		const a = await start();
 		const s = await session(a, "full_auto", true);
