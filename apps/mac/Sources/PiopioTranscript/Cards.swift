@@ -37,7 +37,7 @@ final class CardLayoutFragment: NSTextLayoutFragment {
     static let bubblePadV: CGFloat = 10
     var card: CardStyle = .pills
 
-    private var lines: [NSTextLineFragment] { textLineFragments.filter { $0.characterRange.length > 0 } }
+    var lines: [NSTextLineFragment] { textLineFragments.filter { $0.characterRange.length > 0 } }
 
     /// Union of the text lines in fragment coordinates.
     private var textBounds: CGRect {
@@ -52,7 +52,7 @@ final class CardLayoutFragment: NSTextLayoutFragment {
         return CGRect(x: -originX, y: text.minY - pad, width: width, height: text.height + 2 * pad)
     }
 
-    private var cardRect: CGRect {
+    var cardRect: CGRect {
         let text = textBounds
         guard text != .zero else { return .zero }
         switch card {
@@ -66,6 +66,13 @@ final class CardLayoutFragment: NSTextLayoutFragment {
                let natural = p.attribute(.piopioBubbleWidth, at: 0, effectiveRange: nil) as? NSNumber {
                 let available = columnRect(text, pad: 0).maxX - r.minX - Self.bubblePadH
                 r.size.width = max(r.width, min(CGFloat(natural.doubleValue), available))
+            }
+            // Tall lines put their extra height above the glyphs, which left the text low in the bubble: centre the
+            // bubble on the glyphs (the first line's ascender down to the last line's descender), same height.
+            if let first = lines.first, let p = (textElement as? NSTextParagraph)?.attributedString, p.length > 0,
+               let font = p.attribute(.font, at: 0, effectiveRange: nil) as? NSFont {
+                let glyphTop = first.typographicBounds.minY + first.glyphOrigin.y - font.ascender
+                r.origin.y += max(0, glyphTop - r.minY) / 2
             }
             return r.insetBy(dx: -Self.bubblePadH, dy: -Self.bubblePadV)
         case .note: return text.insetBy(dx: -12, dy: -5)

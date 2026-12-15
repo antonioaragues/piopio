@@ -291,6 +291,27 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     }
 }
 
+/// Your bubble sits evenly around its text: tall lines put their extra height above the glyphs, which left the
+/// words low in the bubble (2026-12-15).
+@MainActor @Test func yourBubbleIsCentredOnItsText() async {
+    for text in ["descartada", "first line\nsecond line"] {
+        let doc = await loaded([user("1", text), answer("2", "And the answer")])
+        let manager = doc.textView.textLayoutManager!
+        manager.ensureLayout(for: manager.documentRange)
+        var bubble: CardLayoutFragment?
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.location) { fragment in
+            if let f = fragment as? CardLayoutFragment, f.card == .user { bubble = f; return false }
+            return true
+        }
+        guard let bubble, let first = bubble.lines.first, let last = bubble.lines.last else { Issue.record("no bubble"); continue }
+        let font = NSFont.systemFont(ofSize: 14)
+        let top = first.typographicBounds.minY + first.glyphOrigin.y - font.ascender
+        let bottom = last.typographicBounds.minY + last.glyphOrigin.y - font.descender
+        let rect = bubble.cardRect
+        #expect(abs((top - rect.minY) - (rect.maxY - bottom)) < 1, "\(text): above \(top - rect.minY), below \(rect.maxY - bottom)")
+    }
+}
+
 @MainActor @Test func theTranscriptPaintsItsOwnSelection() async {
     let doc = await loaded([user("1", "Hello this is my message"), answer("2", "And the answer")])
     let manager = doc.textView.textLayoutManager!

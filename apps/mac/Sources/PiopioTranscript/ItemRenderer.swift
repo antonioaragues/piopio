@@ -697,7 +697,8 @@ nonisolated struct ItemRenderer: Sendable {
         let natural = text.split(separator: "\n", omittingEmptySubsequences: false)
             .map { NSAttributedString(string: String($0), attributes: attrs).size().width }
             .max() ?? 0
-        let p = paragraph(spacing: 2 + CardLayoutFragment.bubblePadV, before: CardLayoutFragment.bubblePadV + 4, indent: 120, tail: -CardLayoutFragment.bubblePadH)
+        // 4 under the bubble: the bubble sits a little below its line box (centred on the glyphs, see CardLayoutFragment).
+        let p = paragraph(spacing: 4 + CardLayoutFragment.bubblePadV, before: CardLayoutFragment.bubblePadV + 4, indent: 120, tail: -CardLayoutFragment.bubblePadH)
         if !compact { p.lineHeightMultiple = 1.5 / 1.2 }
         let m = NSMutableAttributedString(attributedString: line(NSAttributedString(string: lines, attributes: attrs), p))
         let all = NSRange(location: 0, length: m.length)
