@@ -236,9 +236,11 @@ private func thinker(_ thought: String, text: String = "", status: AssistantItem
     FileManager.default.createFile(atPath: root + "/RESUMEN.md", contents: Data())
     let doc = TranscriptDocument(build: true, root: root)
     await doc.load(snapshot([user("1", "summary please"), answer("2", "Created `\(root)/RESUMEN.md` and `RESUMEN.md`; see \(root)/docs/a.md.")]))
-    #expect(!doc.text.contains(root + "/"))
-    #expect(doc.text.contains("RESUMEN.md"))
-    #expect(doc.text.contains("docs/a.md"))
+    // As it reads: chips are glued so they don't break across lines (`ItemRenderer.glued`).
+    let shown = ItemRenderer.unglued(doc.text)
+    #expect(!shown.contains(root + "/"))
+    #expect(shown.contains("RESUMEN.md"))
+    #expect(shown.contains("docs/a.md"))
     let storage = doc.textView.textStorage!
     var reveals: [TranscriptAction] = []
     storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { v, _, _ in if let u = v as? URL, let a = TranscriptAction(url: u) { reveals.append(a) } }

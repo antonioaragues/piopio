@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Piopio · Code in answers: 3 options</title>
+<style>
+  :root {
+    --win: #FCFCFB; --side: #F4F4F2; --card: #fff; --cardField: #F1F1EF; --bubble: #EDEDEC;
+    --chip: rgba(0,0,0,.06); --chip-soft: rgba(0,0,0,.045); --line: rgba(0,0,0,.08); --line-strong: rgba(0,0,0,.12);
+    --fg: #1F1F1E; --fg2: #6B6B67; --fg3: #9B9B96;
+    --kw: #C03A6B; --str: #3A8A55; --num: #B5651D;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+  .dark {
+    --win: #1E1E1D; --side: #191918; --card: #252524; --cardField: #2A2A28; --bubble: #2B2B29;
+    --chip: rgba(255,255,255,.07); --chip-soft: rgba(255,255,255,.055); --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.13);
+    --fg: #ECECEA; --fg2: #A6A6A1; --fg3: #77776F;
+    --kw: #F07BA3; --str: #6CC28A; --num: #E7A15A;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--side); color: var(--fg); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  header { padding: 28px 40px 8px; display: flex; align-items: baseline; gap: 16px; }
+  header h1 { font-size: 17px; font-weight: 600; margin: 0; }
+  header p { margin: 0; color: var(--fg2); }
+  header button { margin-left: auto; font: 12px var(--sans); color: var(--fg2); background: var(--card); border: .5px solid var(--line-strong); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 16px 40px 48px; }
+  @media (max-width: 1300px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--win); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .panel > h2 { margin: 0; padding: 14px 22px 0; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+  .panel > h2 .tag { font-weight: 500; font-size: 11px; color: var(--fg3); }
+  .panel > .why { margin: 2px 22px 0; color: var(--fg2); font-size: 12px; }
+  .panel > .why b { color: var(--fg); font-weight: 600; }
+  .answer { padding: 14px 22px 22px; font-size: 14.5px; line-height: 1.6; max-width: 720px; }
+  .answer p, .answer ul, .answer ol { margin: 0 0 12px; }
+  .answer ul, .answer ol { padding-left: 22px; }
+  .answer li { margin-bottom: 4px; }
+  .answer li::marker { color: var(--fg3); }
+
+  /* syntax */
+  .k { color: var(--kw); } .s { color: var(--str); } .n { color: var(--num); }
+
+  /* ───────── Today ───────── */
+  .today code { font: 12.5px var(--mono); background: var(--chip); border-radius: 5px; padding: 3px 4px; }
+  .today .block { background: var(--bubble); border-radius: 10px; padding: 14px 16px 16px; margin: 0 0 12px; }
+  .today .block .head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--fg3); margin-bottom: 6px; }
+  .today .block .head span.copy { font-size: 11.5px; font-weight: 500; color: var(--fg2); background: var(--card); border: .5px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+  .today pre { margin: 0; font: 12px/1.25 var(--mono); white-space: pre; }
+  .today pre .c { color: var(--fg3); }
+
+  /* ───────── A · Hairline ───────── */
+  .a code { font: .86em var(--mono); background: var(--chip-soft); border-radius: 4px; padding: 1px 4px; white-space: nowrap; }
+  .a .block { border: .5px solid var(--line-strong); border-radius: 10px; margin: 2px 0 14px; overflow: hidden; background: var(--card); }
+  .a .block .head { display: flex; justify-content: space-between; align-items: center; height: 30px; padding: 0 8px 0 14px; border-bottom: .5px solid var(--line); background: var(--cardField); font-size: 11.5px; color: var(--fg3); }
+  .a .block .head .copy { display: inline-flex; gap: 5px; align-items: center; color: var(--fg2); font-weight: 500; padding: 3px 7px; border-radius: 6px; }
+  .a .block .head .copy:hover { background: var(--chip); color: var(--fg); }
+  .a pre { margin: 0; padding: 11px 14px 12px; font: 12.5px/1.6 var(--mono); white-space: pre; overflow-x: auto; }
+  .a pre .c { color: var(--fg3); }
+
+  /* ───────── B · Soft well + outlined chips ───────── */
+  .b code { font: .86em var(--mono); border: .5px solid var(--line-strong); border-radius: 4px; padding: 0 4px; white-space: nowrap; background: var(--card); }
+  .b .block { position: relative; background: var(--cardField); border-radius: 10px; margin: 2px 0 14px; }
+  .b .block .lang { position: absolute; top: 9px; right: 12px; font-size: 10.5px; letter-spacing: .02em; color: var(--fg3); transition: opacity .12s; }
+  .b .block .copy { position: absolute; top: 6px; right: 7px; width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--fg2); opacity: 0; transition: opacity .12s; background: var(--card); border: .5px solid var(--line); }
+  .b .block:hover .lang { opacity: 0; }
+  .b .block:hover .copy { opacity: 1; }
+  .b pre { margin: 0; padding: 12px 56px 12px 14px; font: 12.5px/1.6 var(--mono); white-space: pre; overflow-x: auto; }
+  .b pre .c { color: var(--fg3); font-style: italic; }
+
+  /* ───────── C · Command rows (shell only) + plain mono, links underlined ───────── */
+  .c-opt code { font: 500 .88em var(--mono); color: var(--fg); white-space: nowrap; }
+  .c-opt code.path { text-decoration: underline dotted var(--fg3); text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: pointer; }
+  .c-opt code.path:hover { text-decoration-style: solid; text-decoration-color: var(--fg2); }
+  .c-opt .cmds { display: grid; grid-template-columns: auto 1fr 28px; border: .5px solid var(--line-strong); border-radius: 10px; margin: 2px 0 14px; background: var(--card); overflow: hidden; }
+  .c-opt .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 14px; padding: 7px 8px 7px 14px; }
+  .c-opt .row + .row { border-top: .5px solid var(--line); }
+  .c-opt .row .cmd { font: 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-opt .row .cmd::before { content: "$"; color: var(--fg3); margin-right: 8px; user-select: none; }
+  .c-opt .row .note { font-size: 12.5px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-opt .row .copy { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--fg3); opacity: 0; }
+  .c-opt .row:hover { background: var(--chip-soft); }
+  .c-opt .row:hover .copy { opacity: 1; color: var(--fg2); }
+  .c-opt .row .copy:hover { background: var(--chip); color: var(--fg); }
+
+  svg.ic { width: 13px; height: 13px; }
+
+  .notes { padding: 0 40px 48px; color: var(--fg2); max-width: 980px; }
+  .notes h3 { color: var(--fg); font-size: 13px; margin: 0 0 6px; }
+  .notes li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Code in answers</h1>
+  <p>The code block and the inline code chip: today and three options. Hover a block to see its copy control.</p>
+  <button onclick="document.body.classList.toggle('dark')">Light / Dark</button>
+</header>
+
+<template id="copy-icon"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg></template>
+
+<div class="grid">
+
+<!-- TODAY -->
+<section class="panel today">
+  <h2>Today <span class="tag">reference</span></h2>
+  <p class="why">Grey slab with a label row and a white Copy pill; chips in the same grey family, tall and loose; a chip can break across lines.</p>
+  <div class="answer">
+    <p>That opens <code>dist/Capture.app</code> with <code>open</code>, so macOS asks <b>the app</b> for Screen Recording, not the Terminal. The first time:</p>
+    <ol>
+      <li>Grant it in <i>System Settings › Privacy &amp; Security › Screen Recording</i> (if no prompt shows, add <code>dist/Capture.app</code> with <b>+</b>).</li>
+      <li>macOS asks you to reopen it → <code>./scripts/stop.sh &amp;&amp; ./scripts/start.sh</code>.</li>
+    </ol>
+    <p>Nothing appears: no Dock icon, no window. To check it is alive:</p>
+    <div class="block"><div class="head"><span>bash</span><span class="copy">Copy</span></div><pre>./scripts/status.sh     <span class="c"># running? last log lines</span>
+tail -f ~/.capture/sender.log   <span class="c"># what it is doing</span>
+./scripts/stop.sh       <span class="c"># stop it</span></pre></div>
+    <ul>
+      <li>It points at <code>http://127.0.0.1:8765</code> and the receiver is stopped. Start <code>receiver/run.sh</code> or point it at the other Mac: <code>./scripts/configure.sh http://IP:8765 5</code>.</li>
+      <li>To start it at login: <code>scripts/install-login.sh</code> (remove it with <code style="white-space:normal">--<br>remove</code>).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- A -->
+<section class="panel a">
+  <h2>A · Hairline card <span class="tag">closest to today</span></h2>
+  <p class="why">The block becomes a <b>white card with a hairline</b>, like tables and approvals: a thin header strip (language · Copy as quiet text button), more line height. Chips get <b>lighter, smaller, tighter</b> and never wrap.</p>
+  <div class="answer">
+    <p>That opens <code>dist/Capture.app</code> with <code>open</code>, so macOS asks <b>the app</b> for Screen Recording, not the Terminal. The first time:</p>
+    <ol>
+      <li>Grant it in <i>System Settings › Privacy &amp; Security › Screen Recording</i> (if no prompt shows, add <code>dist/Capture.app</code> with <b>+</b>).</li>
+      <li>macOS asks you to reopen it → <code>./scripts/stop.sh &amp;&amp; ./scripts/start.sh</code>.</li>
+    </ol>
+    <p>Nothing appears: no Dock icon, no window. To check it is alive:</p>
+    <div class="block"><div class="head"><span>bash</span><span class="copy" data-icon>Copy</span></div><pre>./scripts/status.sh            <span class="c"># running? last log lines</span>
+tail -f ~/.capture/sender.log  <span class="c"># what it is doing</span>
+./scripts/stop.sh              <span class="c"># stop it</span></pre></div>
+    <ul>
+      <li>It points at <code>http://127.0.0.1:8765</code> and the receiver is stopped. Start <code>receiver/run.sh</code> or point it at the other Mac: <code>./scripts/configure.sh http://IP:8765 5</code>.</li>
+      <li>To start it at login: <code>scripts/install-login.sh</code> (remove it with <code>--remove</code>).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- B -->
+<section class="panel b">
+  <h2>B · Soft well, outlined chips <span class="tag">quietest</span></h2>
+  <p class="why">The block is a <b>lighter well with no header</b>: the language sits faint in the corner and turns into a copy icon on hover. Inline code is an <b>outlined chip</b> (hairline, no grey fill), so prose and blocks stop sharing the same grey.</p>
+  <div class="answer">
+    <p>That opens <code>dist/Capture.app</code> with <code>open</code>, so macOS asks <b>the app</b> for Screen Recording, not the Terminal. The first time:</p>
+    <ol>
+      <li>Grant it in <i>System Settings › Privacy &amp; Security › Screen Recording</i> (if no prompt shows, add <code>dist/Capture.app</code> with <b>+</b>).</li>
+      <li>macOS asks you to reopen it → <code>./scripts/stop.sh &amp;&amp; ./scripts/start.sh</code>.</li>
+    </ol>
+    <p>Nothing appears: no Dock icon, no window. To check it is alive:</p>
+    <div class="block"><span class="lang">bash</span><span class="copy" data-icon-only></span><pre>./scripts/status.sh            <span class="c"># running? last log lines</span>
+tail -f ~/.capture/sender.log  <span class="c"># what it is doing</span>
+./scripts/stop.sh              <span class="c"># stop it</span></pre></div>
+    <ul>
+      <li>It points at <code>http://127.0.0.1:8765</code> and the receiver is stopped. Start <code>receiver/run.sh</code> or point it at the other Mac: <code>./scripts/configure.sh http://IP:8765 5</code>.</li>
+      <li>To start it at login: <code>scripts/install-login.sh</code> (remove it with <code>--remove</code>).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- C -->
+<section class="panel c-opt">
+  <h2>C · Command rows, plain code <span class="tag">most opinionated</span></h2>
+  <p class="why">Shell blocks become <b>one row per command</b>: the <code style="font-weight:400">#</code> comment moves out as a readable sans note, and each row copies on its own (other languages keep A's card). Inline code loses its box entirely: <b>just mono</b>; paths you can open get a <b>dotted underline</b>, solid on hover.</p>
+  <div class="answer">
+    <p>That opens <code class="path">dist/Capture.app</code> with <code>open</code>, so macOS asks <b>the app</b> for Screen Recording, not the Terminal. The first time:</p>
+    <ol>
+      <li>Grant it in <i>System Settings › Privacy &amp; Security › Screen Recording</i> (if no prompt shows, add <code class="path">dist/Capture.app</code> with <b>+</b>).</li>
+      <li>macOS asks you to reopen it → <code>./scripts/stop.sh &amp;&amp; ./scripts/start.sh</code>.</li>
+    </ol>
+    <p>Nothing appears: no Dock icon, no window. To check it is alive:</p>
+    <div class="cmds">
+      <div class="row"><span class="cmd">./scripts/status.sh</span><span class="note">running? last log lines</span><span class="copy" data-icon-bare></span></div>
+      <div class="row"><span class="cmd">tail -f ~/.capture/sender.log</span><span class="note">what it is doing</span><span class="copy" data-icon-bare></span></div>
+      <div class="row"><span class="cmd">./scripts/stop.sh</span><span class="note">stop it</span><span class="copy" data-icon-bare></span></div>
+    </div>
+    <ul>
+      <li>It points at <code>http://127.0.0.1:8765</code> and the receiver is stopped. Start <code class="path">receiver/run.sh</code> or point it at the other Mac: <code>./scripts/configure.sh http://IP:8765 5</code>.</li>
+      <li>To start it at login: <code class="path">scripts/install-login.sh</code> (remove it with <code>--remove</code>).</li>
+    </ul>
+  </div>
+</section>
+
+</div>
+
+<div class="notes">
+  <h3>Applies to every option</h3>
+  <ul>
+    <li>A chip never breaks across lines (today <code style="font:12px var(--mono)">--remove</code> splits into <i>--</i> / <i>remove</i>): the whole span moves to the next line.</li>
+    <li>Inline code at ~0.86× the prose size, so a line with a chip keeps the paragraph's line height.</li>
+    <li>Comments in a block line up in a column (the model's spacing is ragged; the renderer can align <code style="font:12px var(--mono)">#</code> comments in shell blocks).</li>
+  </ul>
+</div>
+
+<script>
+  const icon = document.getElementById('copy-icon').innerHTML;
+  document.querySelectorAll('[data-icon]').forEach(e => e.innerHTML = icon + e.innerHTML);
+  document.querySelectorAll('[data-icon-only],[data-icon-bare]').forEach(e => { e.innerHTML = icon; e.title = 'Copy'; });
+</script>
+</body>
+</html>

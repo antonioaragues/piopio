@@ -1075,7 +1075,8 @@ extension TranscriptDocument {
     /// for Numbers, Notes, Mail and Pages; only when there's a table).
     func selectionText(_ range: NSRange) -> (ask: String, plain: String, html: String?) {
         var ask = "", plain = "", html = "", tables = 0
-        let clean = { (s: String) in s.replacingOccurrences(of: "\u{FFFC}", with: "").replacingOccurrences(of: lineSeparator, with: "\n") }
+        // Chips' glue (no-break spaces, word joiners, thin-space padding) goes: a pasted command must run.
+        let clean = { (s: String) in ItemRenderer.unglued(s.replacingOccurrences(of: "\u{FFFC}", with: "").replacingOccurrences(of: lineSeparator, with: "\n")) }
         storage.enumerateAttribute(.attachment, in: range) { value, r, _ in
             if let table = (value as? TableAttachment)?.table {
                 tables += 1
@@ -1095,7 +1096,8 @@ extension TranscriptDocument {
         return (trim(ask), trim(plain), tables > 0 ? TableContent.htmlDocument(html) : nil)
     }
 
-    /// ⌘C when the selection runs through a table; false leaves the copy to the text view.
+    /// ⌘C when the selection runs through a table or an inline-code chip (its glue must not reach the pasteboard);
+    /// false leaves the copy to the text view.
     func copySelection() -> Bool {
         let range = textView.selectedRange()
         guard range.length > 0, NSMaxRange(range) <= storage.length else { return false }
@@ -1103,7 +1105,11 @@ extension TranscriptDocument {
         storage.enumerateAttribute(.attachment, in: range) { a, _, stop in
             if a is TableAttachment { hasTable = true; stop.pointee = true }
         }
-        guard hasTable else { return false }
+        var hasChip = false
+        storage.enumerateAttribute(.piopioPill, in: range) { v, _, stop in
+            if v as? String == PillStyle.code.rawValue { hasChip = true; stop.pointee = true }
+        }
+        guard hasTable || hasChip else { return false }
         let text = selectionText(range)
         TableContent.write(plain: text.plain, html: text.html)
         return true

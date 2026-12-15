@@ -16,3 +16,25 @@ import Testing
     let font = out.attribute(.font, at: title.location, effectiveRange: nil) as? NSFont
     #expect(font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
 }
+
+// docs/design/code-blocks: inline code never breaks across lines ("--remove" split into "--" and "remove"), and the
+// glue that holds it together comes off again when it's copied.
+@Test func inlineCodeIsGluedAndCopiesClean() {
+    for text in ["--remove", "dist/Capture.app", "./scripts/stop.sh && ./scripts/start.sh", "a b"] {
+        let glued = ItemRenderer.glued(text)
+        #expect(!glued.contains(" "))
+        #expect(ItemRenderer.unglued("\u{2009}\u{2060}" + glued + "\u{2009}") == text)
+    }
+    #expect(ItemRenderer.glued("remove") == "remove") // letters keep their natural joins
+}
+
+@Test func shellCommentsLineUpInAColumn() {
+    let code = "./status.sh     # running?\ntail -f log   # what it does\n# a whole-line comment\necho \"a # b\"  # quoted hash"
+    let lines = ItemRenderer.alignedComments(code).components(separatedBy: "\n")
+    #expect(lines[0] == "./status.sh   # running?")
+    #expect(lines[1] == "tail -f log   # what it does")
+    #expect(lines[2] == "# a whole-line comment")
+    #expect(lines[3] == "echo \"a # b\"  # quoted hash")
+    // One comment alone, or code too wide to line up: left as written.
+    #expect(ItemRenderer.alignedComments("ls   # list") == "ls   # list")
+}

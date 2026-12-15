@@ -1343,21 +1343,28 @@ nonisolated struct ItemRenderer: Sendable {
             if !compact, language == nil || ["text", "txt", "plaintext", "markdown", "md"].contains(language!.lowercased()), let table = TableContent.spaced(code) {
                 return attachmentParagraph(TableAttachment(table: table))
             }
-            // The header: what it is on the left, a Copy button on the right (a right tab the document fits to the column).
+            // docs/design/code-blocks (A): a white card with a hairline, its header a thin strip (the card draws it):
+            // what it is on the left, a quiet Copy on the right (a right tab the document fits to the column).
             let m = NSMutableAttributedString()
-            let label: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg3]
+            let label: [NSAttributedString.Key: Any] = [.font: Self.codeHeaderFont, .foregroundColor: DS.fg3]
             m.append(NSAttributedString(string: (language ?? "") + "\t", attributes: label))
             m.append(NSAttributedString(string: TranscriptDocument.copyLabel, attributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .medium), .foregroundColor: DS.fg2, .link: TranscriptAction.copyText(code).url, .piopioPill: PillStyle.button.rawValue, .toolTip: "Copy code"]))
             m.append(NSAttributedString(string: lineSeparator, attributes: label))
-            m.append(NSAttributedString(string: lineSeparator, attributes: [.font: NSFont.systemFont(ofSize: 4)]))
+            // The gap under the strip.
+            m.append(NSAttributedString(string: lineSeparator, attributes: [.font: NSFont.systemFont(ofSize: 7)]))
             let start = m.length
             // Tabs show as spaces: the header's right tab stop would catch them.
-            let shown = code.replacingOccurrences(of: "\t", with: "    ")
-            m.append(NSAttributedString(string: shown.replacingOccurrences(of: "\n", with: lineSeparator), attributes: [.font: mono, .foregroundColor: DS.fg]))
+            var shown = code.replacingOccurrences(of: "\t", with: "    ")
+            if let language, Self.shellLanguages.contains(language.lowercased()) { shown = Self.alignedComments(shown) }
+            let codeFont = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+            m.append(NSAttributedString(string: shown.replacingOccurrences(of: "\n", with: lineSeparator), attributes: [.font: codeFont, .foregroundColor: DS.fg]))
             for (range, token) in Highlighter.tokens(shown) where NSMaxRange(range) + start <= m.length {
                 m.addAttribute(.foregroundColor, value: Highlighter.color(token), range: NSRange(location: range.location + start, length: range.length))
             }
-            let coded = NSMutableAttributedString(attributedString: card(m, .code, lineHeight: 1.25))
+            let pad = CardLayoutFragment.padding
+            // Less space above than other cards: the strip sits closer to its own text than the card's padding.
+            let style = paragraph(spacing: 14 + pad, before: 6, indent: pad + 2, tail: -(pad + 2))
+            let coded = NSMutableAttributedString(attributedString: card(m, .code, lineHeight: 1.5, paragraphStyle: style))
             coded.addAttribute(.piopioRightTab, value: NSNumber(value: Double(CardLayoutFragment.padding + 4)), range: NSRange(location: 0, length: coded.length))
             return coded
         case .table(let header, _, let rows):
@@ -1377,11 +1384,71 @@ nonisolated struct ItemRenderer: Sendable {
 
     // MARK: Helpers
 
+    /// A code card's header label; the card sizes its strip from it (`CardLayoutFragment`).
+    nonisolated(unsafe) static let codeHeaderFont = NSFont.systemFont(ofSize: 11.5)
+    /// Inline code: a step under the prose (0.86 of 14), so a line with a chip keeps the paragraph's height.
+    nonisolated(unsafe) static let chipFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    static let shellLanguages: Set<String> = ["bash", "sh", "shell", "zsh", "fish", "console", "terminal", "shellscript"]
+
+    /// A shell block's trailing `# comments` lined up in one column (models space them by eye). Only lines with code
+    /// before the comment move; a comment inside quotes, or a line too long to line up, leaves the block as written.
+    static func alignedComments(_ code: String) -> String {
+        let lines = code.components(separatedBy: "\n")
+        var split: [Int: (code: String, comment: String)] = [:]
+        for (i, line) in lines.enumerated() {
+            // The first " #" outside quotes.
+            var from = line.startIndex
+            while let hash = line.range(of: #"\s+#(\s|$)"#, options: .regularExpression, range: from..<line.endIndex) {
+                let head = String(line[..<hash.lowerBound])
+                if head.filter({ $0 == "\"" }).count.isMultiple(of: 2), head.filter({ $0 == "'" }).count.isMultiple(of: 2) {
+                    if !head.trimmingCharacters(in: .whitespaces).isEmpty {
+                        split[i] = (head, String(line[hash.lowerBound...]).trimmingCharacters(in: .whitespaces))
+                    }
+                    break
+                }
+                from = hash.upperBound
+            }
+        }
+        guard split.count >= 2, let width = split.values.map(\.code.count).max(), width <= 56 else { return code }
+        return lines.enumerated().map { i, line in
+            guard let s = split[i] else { return line }
+            return s.code.padding(toLength: width + 2, withPad: " ", startingAt: 0) + s.comment
+        }.joined(separator: "\n")
+    }
+
+    /// Inline code that never breaks across lines ("--remove" split into "--" and "remove"): a no-break space for each
+    /// space and a word joiner wherever a line could break around punctuation. `unglued` undoes it for copying.
+    static func glued(_ s: String) -> String {
+        var out = ""
+        var previous: Character?
+        for c in s {
+            if let p = previous, !(p.isLetter || p.isNumber) || !(c.isLetter || c.isNumber) { out.append("\u{2060}") }
+            out.append(c == " " ? "\u{00A0}" : c)
+            previous = c
+        }
+        return out
+    }
+
+    static func unglued(_ s: String) -> String {
+        s.replacingOccurrences(of: "\u{2060}", with: "").replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{2009}", with: "")
+    }
+
     /// Code spans become chips (chat v3, 14f), and paths inside the project show relative: "RESUMEN.md" instead of
     /// "/Users/…/smart-paste/RESUMEN.md", the full path in the tooltip; clicking shows the file in the inspector.
     private func chips(_ m: NSMutableAttributedString) -> NSMutableAttributedString {
         if compact { return m }
-        let chipFont = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+        let chipFont = Self.chipFont
+        // A chip: its text glued so it never breaks, a thin space of the prose either side as its padding (the mono
+        // font's thin space is a full cell wide), and a word joiner so the line can't break after the first one.
+        let bodyFont = body
+        func chip(_ shown: String, _ attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
+            var edge = attrs
+            edge[.font] = bodyFont
+            let out = NSMutableAttributedString(string: "\u{2009}\u{2060}", attributes: edge)
+            out.append(NSAttributedString(string: Self.glued(shown), attributes: attrs))
+            out.append(NSAttributedString(string: "\u{2009}", attributes: edge))
+            return out
+        }
         // Code spans: the chip replaces the flat background.
         var spans: [NSRange] = []
         m.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: m.length)) { value, range, _ in
@@ -1398,7 +1465,7 @@ nonisolated struct ItemRenderer: Sendable {
                 attrs[.link] = (line.map { TranscriptAction.openFile(path: full, line: $0) } ?? TranscriptAction.revealFile(path: full)).url
             }
             let shown = full.map { Self.relative($0, root: root) + (line.map { ":\($0)" } ?? "") } ?? text
-            m.replaceCharacters(in: range, with: NSAttributedString(string: "\u{2009}\(shown)\u{2009}", attributes: attrs))
+            m.replaceCharacters(in: range, with: chip(shown, attrs))
         }
         // Bare absolute paths in the prose.
         guard let root, !root.isEmpty else { return m }
@@ -1409,7 +1476,7 @@ nonisolated struct ItemRenderer: Sendable {
             if m.attribute(.piopioPill, at: range.location, effectiveRange: nil) != nil { continue }
             var path = (m.string as NSString).substring(with: range)
             while let last = path.last, ".:!?".contains(last) { path.removeLast(); range.length -= 1 }
-            m.replaceCharacters(in: range, with: NSAttributedString(string: "\u{2009}\(Self.relative(path, root: root))\u{2009}", attributes: [
+            m.replaceCharacters(in: range, with: chip(Self.relative(path, root: root), [
                 .font: chipFont, .foregroundColor: DS.fg, .piopioPill: PillStyle.code.rawValue, .toolTip: path, .link: TranscriptAction.revealFile(path: path).url,
             ]))
         }

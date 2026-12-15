@@ -25,6 +25,9 @@ public enum DS {
     /// Hover and selected rows, hover selectors, quiet fills.
     public static let chip = dynamic(NSColor.black.withAlphaComponent(0.06), NSColor.white.withAlphaComponent(0.07))
     public static let bubble = dynamic(rgb(0xEDEDEC), rgb(0x2B2B29))
+    /// Inline code in an answer (docs/design/code-blocks, A): a step lighter than `chip`, so a paragraph full of
+    /// commands and paths doesn't look spotted.
+    public static let codeChip = dynamic(NSColor.black.withAlphaComponent(0.045), NSColor.white.withAlphaComponent(0.055))
     /// A segmented control's track and its selected segment.
     public static let track = dynamic(NSColor.black.withAlphaComponent(0.05), NSColor.white.withAlphaComponent(0.06))
     public static let seg = dynamic(.white, rgb(0x3A3A38))

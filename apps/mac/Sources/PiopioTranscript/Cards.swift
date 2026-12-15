@@ -56,7 +56,12 @@ final class CardLayoutFragment: NSTextLayoutFragment {
         let text = textBounds
         guard text != .zero else { return .zero }
         switch card {
-        case .code, .table, .errorCard, .link, .approval: return columnRect(text, pad: Self.padding)
+        case .code:
+            // The card starts where its header strip does, a strip's padding above the label.
+            var r = columnRect(text, pad: Self.padding)
+            if let strip = codeStrip { r.size.height = r.maxY - strip.top; r.origin.y = strip.top }
+            return r
+        case .table, .errorCard, .link, .approval: return columnRect(text, pad: Self.padding)
         case .quote: return columnRect(text, pad: 2)
         case .user:
             // The bubble hugs the text. Line metrics can come back narrower than the text (seen as a 28-pt bubble
@@ -81,6 +86,16 @@ final class CardLayoutFragment: NSTextLayoutFragment {
         }
     }
 
+    /// A code card's header strip (docs/design/code-blocks, A): its top and the hairline under it, in fragment
+    /// coordinates, the label's glyphs centred in it.
+    private var codeStrip: (top: CGFloat, divider: CGFloat)? {
+        guard card == .code, let first = lines.first else { return nil }
+        let font = ItemRenderer.codeHeaderFont
+        let baseline = first.typographicBounds.minY + first.glyphOrigin.y
+        let pad: CGFloat = 8.5
+        return (baseline - font.ascender - pad, baseline - font.descender + pad)
+    }
+
     override var renderingSurfaceBounds: CGRect {
         let base = super.renderingSurfaceBounds.union(cardRect)
         return base.insetBy(dx: -8, dy: -6) // pills overhang their glyphs a little
@@ -91,7 +106,20 @@ final class CardLayoutFragment: NSTextLayoutFragment {
         context.saveGState()
         switch card {
         case .code:
-            fill(context, rect, DS.bubble, radius: DS.Radius.code)
+            // A white card with a hairline, like tables; its header a field-grey strip over a hairline.
+            fill(context, rect, DS.card, radius: DS.Radius.code)
+            if let strip = codeStrip {
+                let divider = strip.divider + point.y
+                context.saveGState()
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: DS.Radius.code, cornerHeight: DS.Radius.code, transform: nil))
+                context.clip()
+                context.setFillColor(DS.cardField.cgColor)
+                context.fill(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: divider - rect.minY))
+                context.setFillColor(DS.line.cgColor)
+                context.fill(CGRect(x: rect.minX, y: divider - 0.5, width: rect.width, height: 0.5))
+                context.restoreGState()
+            }
+            stroke(context, rect, DS.line, radius: DS.Radius.code)
         case .table, .link:
             stroke(context, rect, DS.line, radius: DS.Radius.card)
         case .errorCard:
@@ -158,22 +186,17 @@ final class CardLayoutFragment: NSTextLayoutFragment {
                     fill(context, chip, DS.card, radius: DS.Radius.button)
                     stroke(context, chip, DS.line, radius: DS.Radius.button)
                 case .button:
-                    // A small bordered button (a code card's Copy).
-                    let font = paragraph.attribute(.font, at: start, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 12)
-                    let baseline = b.minY + line.glyphOrigin.y + point.y
-                    let pad: CGFloat = 4
-                    let button = CGRect(x: rect.minX - 4, y: baseline - font.ascender - pad, width: rect.width + 8, height: font.ascender - font.descender + pad * 2)
-                    fill(context, button, DS.card, radius: DS.Radius.selector)
-                    stroke(context, button, DS.line, radius: DS.Radius.selector)
+                    // A code card's Copy: a quiet text button on the header strip, no chrome (docs/design/code-blocks).
+                    break
                 case .code:
-                    // Inline code and project paths (chat v3): chip fill, radius 5, a little air around the text. Sized
-                    // from the chip's own font at its baseline: tall lines put their extra space above the text, so the
-                    // line's bounds would leave the text sitting low in the chip.
-                    let font = paragraph.attribute(.font, at: start, effectiveRange: nil) as? NSFont ?? .monospacedSystemFont(ofSize: 12.5, weight: .regular)
+                    // Inline code and project paths (docs/design/code-blocks, A): a light fill, radius 4, tight to the
+                    // text (its thin spaces are the side padding). Sized from the chip's font at its baseline: tall
+                    // lines put their extra space above the text, so the line's bounds would leave it sitting low.
+                    let font = ItemRenderer.chipFont
                     let baseline = b.minY + line.glyphOrigin.y + point.y
-                    let pad: CGFloat = 3
+                    let pad: CGFloat = 2
                     let chip = CGRect(x: rect.minX + 1, y: baseline - font.ascender - pad, width: rect.width - 2, height: font.ascender - font.descender + pad * 2)
-                    fill(context, chip, DS.chip, radius: 5)
+                    fill(context, chip, DS.codeChip, radius: 4)
                 case .tag:
                     // A soft capsule label (an automation's run: "From Daily price check · 08:00"): the bubble grey,
                     // sized from the label's font; its thin spaces are the padding.
