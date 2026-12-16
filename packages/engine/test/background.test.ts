@@ -58,28 +58,31 @@ test("a dev server keeps running: its address and output reach the agent and the
 	const { ref, sub } = await session(a, "full_auto");
 	await a.client.call("sessions.submit", { ref, input: { text: call("bash", { command: SERVER, background: true, description: "Starting the dev server" }) } });
 	const running = await stateWhere(a, sub, (s) => s.status === "idle" && (s.processes?.length ?? 0) > 0);
-	expect(running.processes).toMatchObject([{ id: "p1", command: SERVER, status: "running", urls: ["http://localhost:4321/"], description: "Starting the dev server" }]);
+	const id = running.processes![0]!.id;
+	expect(id).toMatch(/^p1-[a-z0-9]{3}$/);
+	expect(running.processes).toMatchObject([{ id, command: SERVER, status: "running", urls: ["http://localhost:4321/"], description: "Starting the dev server" }]);
 	let snap: Snapshot = await a.client.call("sessions.open", { ref });
 	const card = snap.items.find((i) => i.kind === "tool");
 	expect(card).toMatchObject({ tool: "bash", status: "done" });
-	expect(card?.kind === "tool" && card.output).toContain("Started in the background as p1");
+	expect(card?.kind === "tool" && card.output).toContain(`Started in the background as ${id}`);
 	expect(card?.kind === "tool" && card.output).toContain("It's serving http://localhost:4321/");
 
 	// The app reads it from the start; the agent reads what's new.
 	await new Promise((r) => setTimeout(r, 500));
-	const out = await a.client.call("sessions.processOutput", { ref, id: "p1" });
+	const out = await a.client.call("sessions.processOutput", { ref, id });
 	expect(out.text).toContain("Local: http://localhost:4321/");
 	expect(out.text).toContain("request");
-	await a.client.call("sessions.submit", { ref, input: { text: call("process_output", { id: "p1" }) } });
+	await a.client.call("sessions.submit", { ref, input: { text: call("process_output", { id }) } });
 	await stateWhere(a, sub, (s) => s.status === "idle" && (s.usage.outputTokens ?? 0) >= 0 && states(a, sub).length > 3);
-	await a.client.call("sessions.submit", { ref, input: { text: call("process_stop", { id: "p1" }) } });
+	await a.client.call("sessions.submit", { ref, input: { text: call("process_stop", { id }) } });
 	const stopped = await stateWhere(a, sub, (s) => s.status === "idle" && s.processes?.[0]?.status === "stopped");
-	expect(stopped.processes![0]).toMatchObject({ id: "p1", status: "stopped" });
+	expect(stopped.processes![0]).toMatchObject({ id, status: "stopped" });
 	snap = await a.client.call("sessions.open", { ref });
 	const tools = snap.items.flatMap((i) => (i.kind === "tool" ? [[i.tool, i.status, (i.output ?? "").split("\n")[0]]] : []));
 	expect(tools.slice(1)).toEqual([
-		["process_output", "done", expect.stringMatching(/^p1 · running · /)],
-		["process_stop", "done", expect.stringMatching(/^Stopped: p1 · stopped/)],
+		// One line: its description, the command cut to its start (SERVER is longer than that) and its address.
+		["process_output", "done", expect.stringMatching(new RegExp(`^${id} · running · Starting the dev server · node -e .{40,}… · http://localhost:4321/$`))],
+		["process_stop", "done", expect.stringMatching(new RegExp(`^${id} · stopped · Starting the dev server · node -e .{40,}… · http://localhost:4321/$`))],
 	]);
 });
 
@@ -90,8 +93,8 @@ test("in Auto-edit it asks first, as a background command; the app can stop it",
 	const waiting = await stateWhere(a, sub, (s) => s.status === "waiting_approval");
 	expect(waiting.prompts![0]).toMatchObject({ title: "Start a command in the background", detail: SERVER });
 	await a.client.call("sessions.respond", { ref, promptId: waiting.prompts![0]!.id, response: { decision: "allow" } });
-	await stateWhere(a, sub, (s) => s.status === "idle" && s.processes?.[0]?.status === "running");
-	const { process } = await a.client.call("sessions.processStop", { ref, id: "p1" });
+	const started = await stateWhere(a, sub, (s) => s.status === "idle" && s.processes?.[0]?.status === "running");
+	const { process } = await a.client.call("sessions.processStop", { ref, id: started.processes![0]!.id });
 	expect(process.status).toBe("stopped");
 	await stateWhere(a, sub, (s) => s.processes?.[0]?.status === "stopped");
 });

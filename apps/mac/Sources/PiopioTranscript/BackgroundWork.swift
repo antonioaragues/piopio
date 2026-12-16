@@ -8,7 +8,7 @@ import PiopioKit
 public struct BackgroundRow: Sendable, Hashable, Identifiable {
     public enum Kind: Sendable, Hashable { case command, subagent }
     public var kind: Kind
-    /// The process id ("p1") or the subagent's session id.
+    /// The process id ("p1-k3x") or the subagent's session id.
     public var id: String
     /// "npm run dev", or the subagent's title.
     public var title: String

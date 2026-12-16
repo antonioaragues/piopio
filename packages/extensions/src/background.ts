@@ -47,10 +47,23 @@ function watchExit(): void {
 
 type Entry = { info: BackgroundProcess; child: ChildProcess; buffer: string; dropped: number; read: number; ended: Promise<void> };
 
+/** The longest `wait` process_output takes, in seconds. */
+export const MAX_WAIT_SECONDS = 300;
+/** How long `until` waits when `wait` isn't given, in seconds. */
+const DEFAULT_UNTIL_SECONDS = 30;
+
+/** Why a wait for a background command ended. */
+export type WaitEnd = "matched" | "ended" | "timeout" | "aborted";
+
 /** A session's background processes. */
 export class ProcessManager {
 	private readonly entries = new Map<string, Entry>();
 	private next = 0;
+	/**
+	 * This manager's ids end in it (`p1-k3x`): the session gets a new manager each time it loads, and its count starts
+	 * over, so a bare `p1` from an earlier load would name another command (and process_stop would stop it).
+	 */
+	private readonly tag = Math.random().toString(36).slice(2, 5).padEnd(3, "0");
 	/** Called on every start, end or new address (the session state lists them). */
 	onChange?: (processes: BackgroundProcess[]) => void;
 
@@ -67,7 +80,7 @@ export class ProcessManager {
 	start(command: string, commandLine: string, cwd: string, options: { shell: string; description?: string; env?: NodeJS.ProcessEnv } = { shell: "/bin/sh" }): BackgroundProcess {
 		const running = [...this.entries.values()].filter((e) => e.info.status === "running").length;
 		if (running >= MAX_RUNNING) throw new Error(`${MAX_RUNNING} background commands are already running. Stop one with process_stop first.`);
-		const id = `p${++this.next}`;
+		const id = `p${++this.next}-${this.tag}`;
 		const child = spawn(options.shell, ["-c", commandLine], { cwd, env: { ...(options.env ?? process.env), FORCE_COLOR: "0", NO_COLOR: "1" }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		const info: BackgroundProcess = { id, command, ...(options.description ? { description: options.description } : {}), cwd, status: "running", startedAt: new Date().toISOString(), urls: [] };
 		let resolveEnded!: () => void;
@@ -117,8 +130,7 @@ export class ProcessManager {
 	 * lines. `next` is where the following read starts.
 	 */
 	output(id: string, options: { since?: number; tail?: number; markRead?: boolean } = {}): { text: string; next: number; skipped: number; process: BackgroundProcess } {
-		const e = this.entries.get(id);
-		if (!e) throw new Error(`There's no background command ${id}. process_list shows them.`);
+		const e = this.entry(id);
 		const end = e.dropped + e.buffer.length;
 		let from = options.tail !== undefined ? end : (options.since ?? e.read);
 		let text: string;
@@ -134,8 +146,7 @@ export class ProcessManager {
 
 	/** Stops it and what it started: SIGTERM to its group, SIGKILL after `graceMs`. */
 	async stop(id: string, graceMs = 3000): Promise<BackgroundProcess> {
-		const e = this.entries.get(id);
-		if (!e) throw new Error(`There's no background command ${id}. process_list shows them.`);
+		const e = this.entry(id);
 		if (e.info.status === "running") {
 			e.info.status = "stopped";
 			const kill = (signal: NodeJS.Signals) => {
@@ -158,6 +169,31 @@ export class ProcessManager {
 		const e = this.entries.get(id);
 		const until = Date.now() + ms;
 		while (e && Date.now() < until && e.info.status === "running" && !e.info.urls.length) await new Promise((r) => setTimeout(r, 100));
+	}
+
+	/**
+	 * Waits until what it printed since the agent's last read matches `until`, it ends, `ms` pass or `signal` aborts.
+	 * Without `until` it waits for the end (or `ms`). Doesn't move the agent's read position.
+	 */
+	async wait(id: string, options: { until?: RegExp; ms: number; signal?: AbortSignal }): Promise<WaitEnd> {
+		const e = this.entry(id);
+		const deadline = Date.now() + options.ms;
+		for (;;) {
+			if (options.until && options.until.test(e.buffer.slice(Math.max(0, e.read - e.dropped)))) return "matched";
+			if (e.info.status !== "running") return "ended";
+			if (options.signal?.aborted) return "aborted";
+			const left = deadline - Date.now();
+			if (left <= 0) return "timeout";
+			await Promise.race([e.ended, new Promise((r) => setTimeout(r, Math.min(100, left)))]);
+		}
+	}
+
+	private entry(id: string): Entry {
+		const e = this.entries.get(id);
+		if (e) return e;
+		const known = [...this.entries.keys()];
+		const earlier = /^p\d+(-[a-z0-9]+)?$/.test(id) && !id.endsWith(`-${this.tag}`) ? " It may be from before this session last loaded: those were stopped then." : "";
+		throw new Error(`There's no background command ${id}.${earlier} ${known.length ? `This session's are: ${known.join(", ")}.` : "This session has none now."}`);
 	}
 
 	/**
@@ -190,17 +226,43 @@ export class ProcessManager {
 
 /** How a background command's start reads to the agent. */
 export function startedText(p: BackgroundProcess, output: string): string {
-	const lines = [`Started in the background as ${p.id}: ${p.command}`];
+	const lines = [`Started in the background as ${p.id}: ${shortCommand(p.command)}`];
 	if (p.status !== "running") lines.push(`It already ended (exit ${p.exitCode ?? "?"}).`);
 	if (p.urls.length) lines.push(`It's serving ${p.urls.join(", ")}`);
 	lines.push(output.trim() ? `First output:\n${output.trimEnd()}` : "No output yet.");
-	lines.push(`Read more with process_output {"id":"${p.id}"}; stop it with process_stop when you're done with it.`);
+	lines.push(`Read more with process_output {"id":"${p.id}"} (add "until" to wait for a line, like a server's ready message); stop it with process_stop when you're done with it.`);
 	return lines.join("\n");
 }
 
-function describeProcess(p: BackgroundProcess): string {
+const SHORT_COMMAND = 80;
+
+/** A command's first line, cut to fit one line: the agent wrote the rest and the heredocs in it would fill every read. */
+export function shortCommand(command: string): string {
+	const lines = command.trim().split("\n");
+	const first = lines[0]!.trimEnd();
+	return first.length > SHORT_COMMAND ? `${first.slice(0, SHORT_COMMAND - 1)}…` : lines.length > 1 ? `${first} …` : first;
+}
+
+/** One line per command: `p1-k3x · running · Starting the dev server · npm run dev · http://localhost:5173/`. */
+export function describeProcess(p: BackgroundProcess): string {
 	const state = p.status === "running" ? "running" : p.status === "stopped" ? "stopped" : `ended (exit ${p.exitCode ?? "?"})`;
-	return `${p.id} · ${state} · ${p.command}${p.urls.length ? ` · ${p.urls.join(", ")}` : ""}`;
+	return [p.id, state, ...(p.description ? [p.description] : []), shortCommand(p.command), ...(p.urls.length ? [p.urls.join(", ")] : [])].join(" · ");
+}
+
+/** `until` as the agent wrote it, as a regular expression (case-insensitive, per line), or why it isn't one. */
+function untilPattern(until: string): RegExp | string {
+	try {
+		return new RegExp(until, "im");
+	} catch (error) {
+		return `"until" isn't a valid regular expression: ${(error as Error).message}`;
+	}
+}
+
+function waitNote(end: WaitEnd, until: string | undefined, seconds: number): string | undefined {
+	if (end === "timeout") return until ? `(waited ${seconds} s: nothing matched /${until}/ yet)` : `(waited ${seconds} s: still running)`;
+	if (end === "aborted") return "(stopped waiting: the turn was stopped)";
+	if (end === "ended" && until) return `(it ended before anything matched /${until}/)`;
+	return undefined;
 }
 
 /** process_output, process_stop and process_list, over the session's manager. */
@@ -212,18 +274,30 @@ export function backgroundExtension(processes: () => ProcessManager): ExtensionF
 		pi.registerTool({
 			name: "process_output",
 			label: "Read a background command",
-			description: "What a command started with bash `background: true` printed since your last read (or its last lines with `tail`), and whether it's still running.",
-			promptSnippet: "process_output: read what a background command printed",
+			description:
+				"What a command started with bash `background: true` printed since your last read (or its last lines with `tail`), and whether it's still running. To wait for it instead of sleeping in bash: `until` waits for a line (a server's ready message), `wait` alone waits for it to end.",
+			promptSnippet: "process_output: read what a background command printed, or wait for a line from it",
 			parameters: Type.Object({
-				id: Type.String({ description: "Its id, like p1" }),
+				id: Type.String({ description: "Its id, as bash or process_list gave it (like p1-k3x)" }),
 				tail: Type.Optional(Type.Number({ description: "Only its last N lines" })),
+				until: Type.Optional(Type.String({ description: "First wait until its new output matches this regular expression (case-insensitive), like `ready|listening`, or until it ends" })),
+				wait: Type.Optional(Type.Number({ description: `Seconds to wait at most, up to ${MAX_WAIT_SECONDS}: for \`until\` (default ${DEFAULT_UNTIL_SECONDS}), or alone, for it to end` })),
 			}),
-			async execute(_id: string, params: { id: string; tail?: number }) {
+			async execute(_id: string, params: { id: string; tail?: number; until?: string; wait?: number }, signal?: AbortSignal) {
 				try {
-					const r = processes().output(params.id, params.tail !== undefined ? { tail: params.tail, markRead: true } : {});
+					const manager = processes();
+					let note: string | undefined;
+					if (params.until !== undefined || params.wait !== undefined) {
+						const until = params.until !== undefined ? untilPattern(params.until) : undefined;
+						if (typeof until === "string") return { content: [{ type: "text" as const, text: until }], details: {}, isError: true };
+						const seconds = Math.min(MAX_WAIT_SECONDS, Math.max(0, params.wait ?? DEFAULT_UNTIL_SECONDS));
+						const end = await manager.wait(params.id, { ...(until ? { until } : {}), ms: seconds * 1000, ...(signal ? { signal } : {}) });
+						note = waitNote(end, params.until, seconds);
+					}
+					const r = manager.output(params.id, params.tail !== undefined ? { tail: params.tail, markRead: true } : {});
 					const head = describeProcess(r.process);
 					const body = r.text.trim() ? `${r.skipped ? `(${r.skipped} earlier characters dropped)\n` : ""}${r.text.trimEnd()}` : "(nothing new)";
-					return { content: [{ type: "text" as const, text: `${head}\n${body}` }], details: { process: r.process } };
+					return { content: [{ type: "text" as const, text: [head, body, ...(note ? [note] : [])].join("\n") }], details: { process: r.process } };
 				} catch (error) {
 					return { content: [{ type: "text" as const, text: (error as Error).message }], details: {}, isError: true };
 				}
@@ -234,11 +308,12 @@ export function backgroundExtension(processes: () => ProcessManager): ExtensionF
 			label: "Stop a background command",
 			description: "Stops a command started with bash `background: true`, and whatever it started.",
 			promptSnippet: "process_stop: stop a background command",
-			parameters: Type.Object({ id: Type.String({ description: "Its id, like p1" }) }),
+			parameters: Type.Object({ id: Type.String({ description: "Its id, as bash or process_list gave it (like p1-k3x)" }) }),
 			async execute(_id: string, params: { id: string }) {
 				try {
 					const p = await processes().stop(params.id);
-					return { content: [{ type: "text" as const, text: `Stopped: ${describeProcess(p)}` }], details: { process: p } };
+					// The state says it: "stopped", or "ended (exit 1)" when it had already ended on its own.
+					return { content: [{ type: "text" as const, text: describeProcess(p) }], details: { process: p } };
 				} catch (error) {
 					return { content: [{ type: "text" as const, text: (error as Error).message }], details: {}, isError: true };
 				}

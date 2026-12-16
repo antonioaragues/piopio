@@ -565,7 +565,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 			description: Type.Optional(Type.String({ description: "A short activity label in the user's language, 3–8 words, e.g. 'Checking the project tests'. Describe the task, not the shell syntax." })),
 			[OUTSIDE_PROJECT]: Type.Optional(Type.Boolean({ description: "Run without the sandbox, to write outside the project. The user is asked first. Only when a sandboxed run failed for that reason." })),
 			...(options.processes
-				? { background: Type.Optional(Type.Boolean({ description: "Keep it running and return at once (a dev server, a watcher, a long test run): you get its id and first output; read more with process_output, stop it with process_stop." })) }
+				? { background: Type.Optional(Type.Boolean({ description: "Keep it running and return at once (a dev server, a watcher, a long test run): you get its id and first output; read more or wait for a line with process_output, stop it with process_stop. Use this, not `&`, `nohup` or `sleep` in a plain command: those aren't tracked, and stopping them with `pkill -f` can hit the user's own processes." })) }
 				: {}),
 		});
 		pi.on("session_start", (_event, ctx) => {
