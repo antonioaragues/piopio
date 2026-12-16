@@ -1043,6 +1043,18 @@ final class EngineController {
         } catch { return (error as? EngineError)?.message ?? error.localizedDescription }
     }
 
+    /// A Build session that starts on your server from the project's GitHub repository (roadmap PAR10).
+    func startOnCloud(_ project: ProjectInfo) async -> Result<ContainerRef, EngineError> {
+        guard let client else { return .failure(EngineError(code: "ENGINE_UNAVAILABLE", message: "Piopio's engine isn't running.")) }
+        do {
+            let s = try await client.call("sessions.startOnCloud", SessionsStartOnCloudParams(project: project.path, model: model(for: .build), approvalMode: Areas.shared.contains(.build) ? nil : .readOnly), as: SessionSummary.self)
+            try? await refreshCatalog()
+            return .success(s.ref)
+        } catch {
+            return .failure((error as? EngineError) ?? EngineError(code: "INTERNAL", message: error.localizedDescription))
+        }
+    }
+
     /// Private only (docs/spec/33 §5): your server on your tailnet, or public again.
     func setCloudPrivate(_ on: Bool, authKey: String?) async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }

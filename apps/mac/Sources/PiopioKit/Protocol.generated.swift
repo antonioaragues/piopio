@@ -5795,6 +5795,43 @@ public struct SessionsRetireParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef) { self.ref = ref }
 }
 
+/// The params of `sessions.startFromRepo`.
+/// On a server: a new Build session in its clone of `repo` (cloned the first time), as `sessions.startOnCloud` asks.
+public struct SessionsStartFromRepoParams: Codable, Sendable, Hashable {
+    public var repo: String
+    public var base: String?
+    public var title: String?
+    public var model: ModelRef?
+    public var thinking: String?
+    public var approvalMode: ApprovalMode?
+    public var planMode: Bool?
+    public init(repo: String, base: String? = nil, title: String? = nil, model: ModelRef? = nil, thinking: String? = nil, approvalMode: ApprovalMode? = nil, planMode: Bool? = nil) { self.repo = repo; self.base = base; self.title = title; self.model = model; self.thinking = thinking; self.approvalMode = approvalMode; self.planMode = planMode }
+}
+
+/// The result of `sessions.startFromRepo`.
+/// On a server: a new Build session in its clone of `repo` (cloned the first time), as `sessions.startOnCloud` asks.
+public struct SessionsStartFromRepoResult: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public var branch: String
+    public var base: String
+    public init(ref: ContainerRef, branch: String, base: String) { self.ref = ref; self.branch = branch; self.base = base }
+}
+
+/// The params of `sessions.startOnCloud`.
+/// Starts a Build session on your server from a project's GitHub repository (roadmap PAR10): at its branch on GitHub
+/// (`base`, default the repository's default branch), on a new branch of its own there, with nothing pushed from this
+/// Mac. It stays under the project here (`location: "cloud"`) and comes back with `sessions.moveToMac`.
+public struct SessionsStartOnCloudParams: Codable, Sendable, Hashable {
+    public var project: String
+    public var base: String?
+    public var title: String?
+    public var model: ModelRef?
+    public var thinking: String?
+    public var approvalMode: ApprovalMode?
+    public var planMode: Bool?
+    public init(project: String, base: String? = nil, title: String? = nil, model: ModelRef? = nil, thinking: String? = nil, approvalMode: ApprovalMode? = nil, planMode: Bool? = nil) { self.project = project; self.base = base; self.title = title; self.model = model; self.thinking = thinking; self.approvalMode = approvalMode; self.planMode = planMode }
+}
+
 /// The params of `browser.setSite`.
 /// Sets a site's level; "ask" removes it from both lists (the default: acting asks per conversation).
 public struct SetSiteParams: Codable, Sendable, Hashable {
@@ -7317,6 +7354,8 @@ public enum ProtocolTypes {
         "sessions.rewind": RewindParams.self,
         "sessions.side.answer": AnswerSideParams.self,
         "sessions.side.start": StartSideParams.self,
+        "sessions.startFromRepo": SessionsStartFromRepoParams.self,
+        "sessions.startOnCloud": SessionsStartOnCloudParams.self,
         "sessions.submit": SubmitParams.self,
         "sessions.subscribe": SubscribeParams.self,
         "sessions.switchBranch": SwitchBranchParams.self,
@@ -7597,6 +7636,8 @@ public enum ProtocolTypes {
         "sessions.rewind": RewindResult.self,
         "sessions.side.answer": AnswerSideResult.self,
         "sessions.side.start": CreateSessionResult.self,
+        "sessions.startFromRepo": SessionsStartFromRepoResult.self,
+        "sessions.startOnCloud": SessionSummary.self,
         "sessions.submit": SubmitResult.self,
         "sessions.subscribe": SubscribeResult.self,
         "sessions.switchBranch": Empty.self,

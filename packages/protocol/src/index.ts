@@ -2005,6 +2005,20 @@ export const methods = {
 	 */
 	"sessions.adoptBuild": { params: Type.Object({ pack: SessionPack, repo: Type.String(), branch: Type.String(), base: Type.String() }), result: Type.Object({ ref: ContainerRef }) },
 	/**
+	 * Starts a Build session on your server from a project's GitHub repository (roadmap PAR10): at its branch on GitHub
+	 * (`base`, default the repository's default branch), on a new branch of its own there, with nothing pushed from this
+	 * Mac. It stays under the project here (`location: "cloud"`) and comes back with `sessions.moveToMac`.
+	 */
+	"sessions.startOnCloud": {
+		params: Type.Object({ project: Type.String(), base: Type.Optional(Type.String()), title: Type.Optional(Type.String()), model: Type.Optional(ModelRef), thinking: Type.Optional(Type.String()), approvalMode: Type.Optional(ApprovalMode), planMode: Type.Optional(Type.Boolean()) }),
+		result: SessionSummary,
+	},
+	/** On a server: a new Build session in its clone of `repo` (cloned the first time), as `sessions.startOnCloud` asks. */
+	"sessions.startFromRepo": {
+		params: Type.Object({ repo: Type.String(), base: Type.Optional(Type.String()), title: Type.Optional(Type.String()), model: Type.Optional(ModelRef), thinking: Type.Optional(Type.String()), approvalMode: Type.Optional(ApprovalMode), planMode: Type.Optional(Type.Boolean()) }),
+		result: Type.Object({ ref: ContainerRef, branch: Type.String(), base: Type.String() }),
+	},
+	/**
 	 * On a server: a chat or Build session packed to go back to the Mac (it stays here until `sessions.retire`). A Build
 	 * session's work is pushed to its branch first (`git`).
 	 */
@@ -3161,6 +3175,8 @@ export const SLOW_METHODS = [
 	"server.private",
 	"sessions.adopt",
 	"sessions.adoptBuild",
+	"sessions.startOnCloud",
+	"sessions.startFromRepo",
 	"sessions.pack",
 	"agents.deploy",
 	"agents.export",

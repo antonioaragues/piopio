@@ -3,6 +3,7 @@
  * against the protocol before calling them. A new `sessions.*` method in packages/protocol goes here: handlers/index.ts
  * doesn't compile until it has one.
  */
+import { oneAtATime } from "../sessions/one-at-a-time.js";
 import { keepAttachments } from "../attachment-files.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
@@ -168,6 +169,14 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			const project = await serverProject(engine, p.repo);
 			return { ref: await engine.sessions.adoptBuild(p.pack, project, p.branch, p.base) } satisfies Result<"sessions.adoptBuild">;
 		},
+		"sessions.startFromRepo": async (params, _call) => {
+			const p = params as Params<"sessions.startFromRepo">;
+			serverOnly(engine);
+			if (!(await engine.github.token())) throw new EngineError("AUTH", "Your server isn't signed in to GitHub, so it can't get this project. Sign it in from Settings › Cloud, then start the session again.");
+			const { repo, ...rest } = p;
+			return (await engine.sessions.startFromRepo(await serverProject(engine, repo), rest)) satisfies Result<"sessions.startFromRepo">;
+		},
+		"sessions.startOnCloud": async (params, _call) => (await engine.sessions.startOnCloud(params as Params<"sessions.startOnCloud">)) satisfies Result<"sessions.startOnCloud">,
 		"sessions.pack": async (params, _call) => {
 			const p = params as Params<"sessions.pack">;
 			serverOnly(engine);
@@ -301,8 +310,15 @@ function serverOnly(engine: Engine): void {
 	if (!engine.hosting) throw new EngineError("INVALID", "Only your server answers this: this engine runs on your Mac.");
 }
 
-/** On a server: the project for a GitHub repository, cloned into its projects folder the first time a session needs it. */
-async function serverProject(engine: Engine, repo: string): Promise<string> {
+/**
+ * On a server: the project for a GitHub repository, cloned into its projects folder the first time a session needs it.
+ * One at a time per repository: sessions arriving together share one clone (PAR10).
+ */
+function serverProject(engine: Engine, repo: string): Promise<string> {
+	return oneAtATime(`repo:${repo.toLowerCase()}`, () => findOrClone(engine, repo));
+}
+
+async function findOrClone(engine: Engine, repo: string): Promise<string> {
 	const wanted = repo.toLowerCase();
 	for (const project of engine.projects.list()) {
 		if (project.missing) continue;

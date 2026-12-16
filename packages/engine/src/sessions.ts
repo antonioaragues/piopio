@@ -4,9 +4,10 @@
  */
 import { browserCaller, type BrowserCall, type BrowserSites } from "./tools/browser-tools.js";
 import { agentComputerCaller, computerCaller, type AgentComputerCall, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
+import { gitKey, oneAtATime } from "./sessions/one-at-a-time.js";
 import { isIosProject, simulatorExtension } from "./tools/simulator-tools.js";
 import type { ConnectorHub } from "./connectors/hub.js";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync, type FSWatcher, statSync, utimesSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -1128,7 +1129,8 @@ export class Sessions {
 			} else {
 				const project = this.policy.projectFor(params.cwd!);
 				cwd = join(this.paths.home, "worktrees", project?.id ?? "other", ref.id);
-				await addWorktree(params.cwd!, cwd, params.workOn.branch, params.startAt ?? base);
+				const branch = params.workOn.branch;
+				await oneAtATime(gitKey(params.cwd!), () => addWorktree(params.cwd!, cwd!, branch, params.startAt ?? base));
 				worktree = { branch: params.workOn.branch, base };
 			}
 		}
@@ -2385,12 +2387,15 @@ export class Sessions {
 		const ref = packRef(pack);
 		const github = this.github;
 		if (!github) throw new EngineError("INTERNAL", "GitHub isn't set up in this engine.");
-		await github.git(project, ["fetch", "--quiet", "--", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
 		const cwd = join(this.paths.home, "worktrees", this.policy.projectFor(project)?.id ?? "other", ref.id);
 		if (existsSync(cwd)) throw new EngineError("CONFLICT", `${cwd} is in the way.`);
-		// A branch of that name left from an earlier visit goes: its work is on origin.
-		await runGit(project, ["branch", "-D", "--", branch]).catch(() => undefined);
-		await addWorktree(project, cwd, branch, `origin/${branch}`);
+		// One at a time in a repository: several sessions arriving together share its clone (PAR10).
+		await oneAtATime(gitKey(project), async () => {
+			await github.git(project, ["fetch", "--quiet", "--", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
+			// A branch of that name left from an earlier visit goes: its work is on origin.
+			await runGit(project, ["branch", "-D", "--", branch]).catch(() => undefined);
+			await addWorktree(project, cwd, branch, `origin/${branch}`);
+		});
 		const entry = unpackSession(pack, { sessionsDir: this.piSessionDir(cwd), folder: cwd, home: this.paths.home });
 		entry.projectPath = project;
 		entry.worktree = { branch, base };
@@ -2407,6 +2412,70 @@ export class Sessions {
 		this.save();
 		this.changed(entry);
 		return ref;
+	}
+
+	/**
+	 * Starts a Build session on your server from a project's GitHub repository (roadmap PAR10): it begins at the
+	 * repository's branch on GitHub, not at this Mac's folder, so nothing here is pushed and this Mac can sleep while it
+	 * works. Start several and they run side by side, each on a branch and in a worktree of its own there. It stays under
+	 * its project here and comes back with Bring Back like a session that moved.
+	 */
+	async startOnCloud(params: { project: string; base?: string; title?: string; model?: ModelRef; thinking?: string; approvalMode?: ApprovalMode; planMode?: boolean }): Promise<SessionSummary> {
+		const github = this.github;
+		if (!github) throw new EngineError("INTERNAL", "GitHub isn't set up in this engine.");
+		const repo = await github.repoOf(params.project).catch(() => {
+			throw new EngineError("INVALID", "This project has no GitHub repository, so your server can't get it. Publish it to GitHub first.");
+		});
+		const server = this.server();
+		// A Worker's build machine is made ready first (K7), as a move does.
+		await server.call("sessions.list", { kind: "build" });
+		const { on: _on, project: _p, ...rest } = params as typeof params & { on?: string };
+		const started = await server.call<{ ref: ContainerRef; branch: string; base: string }>("sessions.startFromRepo", { ...rest, repo: `${repo.owner}/${repo.name}` });
+		const now = new Date().toISOString();
+		const entry: CatalogEntry = {
+			ref: started.ref,
+			title: params.title?.trim() || "New session",
+			createdAt: now,
+			updatedAt: now,
+			...(params.model ? { model: params.model } : {}),
+			remote: { movedAt: now, build: { project: params.project, branch: started.branch, base: started.base } },
+		} as CatalogEntry;
+		this.entries.set(entry.ref.id, entry);
+		this.save();
+		this.watchServer();
+		await this.syncRemote([entry.ref.id]).catch(() => this.changed(entry));
+		return summary(this.entries.get(entry.ref.id) ?? entry);
+	}
+
+	/**
+	 * On a server: a new Build session for `project` (a clone of its GitHub repository), on a branch of its own in a
+	 * worktree, starting at `base` as it is on GitHub now (the repository's default branch when none is given).
+	 */
+	async startFromRepo(project: string, params: { base?: string; title?: string; model?: ModelRef; thinking?: string; approvalMode?: ApprovalMode; planMode?: boolean }): Promise<{ ref: ContainerRef; branch: string; base: string }> {
+		const github = this.github;
+		if (!github) throw new EngineError("INTERNAL", "GitHub isn't set up in this engine.");
+		const base = await oneAtATime(gitKey(project), async () => {
+			await github.git(project, ["fetch", "--quiet", "--prune", "origin"]);
+			const wanted = params.base?.trim() || (await runGit(project, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).catch(() => "origin/main")).trim().replace(/^origin\//, "");
+			await runGit(project, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${wanted}`]).catch(() => {
+				throw new EngineError("INVALID", `There's no branch “${wanted}” on GitHub.`);
+			});
+			return wanted;
+		});
+		const slug = (params.title ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+		const branch = `piopio/${slug || "session"}-${randomBytes(3).toString("hex")}`;
+		const ref = await this.create({
+			kind: "build",
+			cwd: project,
+			workOn: { kind: "worktree", branch, base },
+			startAt: `origin/${base}`,
+			...(params.title ? { title: params.title } : {}),
+			...(params.model ? { model: params.model } : {}),
+			...(params.thinking ? { thinking: params.thinking } : {}),
+			...(params.approvalMode ? { approvalMode: params.approvalMode } : {}),
+			...(params.planMode ? { planMode: true } : {}),
+		});
+		return { ref, branch, base };
 	}
 
 	// ── Chats: conversations without a project (one engine for conversations, 2026-11-15) ─────────

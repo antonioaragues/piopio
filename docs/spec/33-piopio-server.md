@@ -433,6 +433,22 @@ ghcr.io by `.github/workflows/server-image.yml` (2026-12-14): a release's `<vers
 `latest`, with the repository's own token, then pulled and checked to answer. First published 2026-12-14 (`latest`,
 both architectures), public: pulled signed out and answered.
 
+
+### 16.2 Starting there, several at once (roadmap PAR10, 2026-12-16)
+
+- **New Conversation on Your Server** (a project's menu; "in Your Cloud" with a Worker, on its build machine): the
+  session starts on the server from the project's repository on GitHub, at its default branch as it is there (or the
+  `base` asked for), on a branch of its own (`piopio/<title>-<6 hex>`) in a worktree. Nothing is pushed from this Mac
+  and its folder isn't read: what's only here (uncommitted work, unpushed commits) isn't there. It stays under its
+  project on the Mac (`location: "cloud"`) and Bring Back works as for a session that moved. `sessions.startOnCloud`
+  on the Mac, `sessions.startFromRepo` on the server.
+- **Several at once:** each session has its own branch and worktree. Sessions for one repository share one clone,
+  made once even when they arrive together, and git's work in it (fetch, `worktree add`, `branch -D`) runs one at a
+  time (`sessions/one-at-a-time.ts`); a server had no lock before, and two moves at once could clone twice or meet
+  git's lock.
+- **Not yet:** a repository with no clone on the Mac (it needs a place in the sidebar; Clone from GitHub first), the
+  phone (K3), and trying one task several ways to pick one (spec 51).
+
 ## 17. The Mac Bridge to your server (2026-12-13)
 
 **What happens:** as with Cloudflare (30 §16), the Mac's engine keeps one outbound WebSocket to its server

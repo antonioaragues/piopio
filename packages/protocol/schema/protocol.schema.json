@@ -50,6 +50,8 @@
 			"sessions.moveToCloud",
 			"sessions.moveToMac",
 			"sessions.pack",
+			"sessions.startFromRepo",
+			"sessions.startOnCloud",
 			"stats.export"
 		]
 	},
@@ -37273,6 +37275,958 @@
 						}
 					},
 					"title": "ContainerRef"
+				}
+			}
+		},
+		"sessions.startOnCloud.params": {
+			"type": "object",
+			"required": [
+				"project"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				},
+				"base": {
+					"type": "string"
+				},
+				"title": {
+					"type": "string"
+				},
+				"model": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
+				},
+				"thinking": {
+					"type": "string"
+				},
+				"approvalMode": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "read_only"
+						},
+						{
+							"type": "string",
+							"const": "ask"
+						},
+						{
+							"type": "string",
+							"const": "auto_edit"
+						},
+						{
+							"type": "string",
+							"const": "full_auto"
+						}
+					],
+					"title": "ApprovalMode"
+				},
+				"planMode": {
+					"type": "boolean"
+				}
+			}
+		},
+		"sessions.startOnCloud.result": {
+			"type": "object",
+			"required": [
+				"ref",
+				"title",
+				"createdAt",
+				"updatedAt"
+			],
+			"properties": {
+				"location": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "cloud"
+						}
+					]
+				},
+				"temporary": {
+					"type": "object",
+					"required": [
+						"expiresAt"
+					],
+					"properties": {
+						"expiresAt": {
+							"type": "string"
+						}
+					}
+				},
+				"startedBy": {
+					"type": "object",
+					"required": [
+						"client",
+						"grantId",
+						"access"
+					],
+					"properties": {
+						"client": {
+							"type": "string"
+						},
+						"grantId": {
+							"type": "string"
+						},
+						"access": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "read_only"
+								},
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "full"
+								}
+							],
+							"title": "OutsideAccess"
+						}
+					}
+				},
+				"learned": {
+					"type": "object",
+					"patternProperties": {
+						"^.*$": {
+							"type": "object",
+							"required": [
+								"status"
+							],
+							"properties": {
+								"status": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "pending"
+										},
+										{
+											"type": "string",
+											"const": "later"
+										},
+										{
+											"type": "string",
+											"const": "saved"
+										},
+										{
+											"type": "string",
+											"const": "dismissed"
+										}
+									]
+								},
+								"file": {
+									"type": "string"
+								},
+								"aboutMe": {
+									"type": "integer"
+								},
+								"skills": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				},
+				"app": {
+					"type": "string"
+				},
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"title": {
+					"type": "string"
+				},
+				"createdAt": {
+					"type": "string"
+				},
+				"updatedAt": {
+					"type": "string"
+				},
+				"cwd": {
+					"type": "string"
+				},
+				"model": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
+				},
+				"projectPath": {
+					"type": "string"
+				},
+				"review": {
+					"type": "object",
+					"required": [
+						"reviewer",
+						"target",
+						"status",
+						"findings",
+						"at"
+					],
+					"properties": {
+						"reviewer": {
+							"type": "object",
+							"required": [
+								"kind",
+								"id"
+							],
+							"properties": {
+								"kind": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "build"
+										},
+										{
+											"type": "string",
+											"const": "thread"
+										},
+										{
+											"type": "string",
+											"const": "agent"
+										}
+									],
+									"title": "ContainerKind"
+								},
+								"id": {
+									"type": "string"
+								},
+								"conversationId": {
+									"type": "string"
+								}
+							},
+							"title": "ContainerRef"
+						},
+						"target": {
+							"type": "string"
+						},
+						"status": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "running"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								}
+							]
+						},
+						"summary": {
+							"type": "string"
+						},
+						"findings": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"severity",
+									"file",
+									"title",
+									"detail",
+									"state"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"severity": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "bug"
+											},
+											{
+												"type": "string",
+												"const": "risk"
+											},
+											{
+												"type": "string",
+												"const": "nit"
+											}
+										]
+									},
+									"file": {
+										"type": "string"
+									},
+									"line": {
+										"type": "integer"
+									},
+									"title": {
+										"type": "string"
+									},
+									"detail": {
+										"type": "string"
+									},
+									"suggestion": {
+										"type": "string"
+									},
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "open"
+											},
+											{
+												"type": "string",
+												"const": "fixing"
+											},
+											{
+												"type": "string",
+												"const": "fixed"
+											},
+											{
+												"type": "string",
+												"const": "dismissed"
+											}
+										]
+									}
+								},
+								"title": "ReviewFinding"
+							}
+						},
+						"at": {
+							"type": "string"
+						}
+					},
+					"title": "ReviewInfo"
+				},
+				"worktree": {
+					"type": "object",
+					"required": [
+						"branch",
+						"base"
+					],
+					"properties": {
+						"branch": {
+							"type": "string"
+						},
+						"base": {
+							"type": "string"
+						},
+						"finished": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "merged"
+								},
+								{
+									"type": "string",
+									"const": "discarded"
+								}
+							]
+						}
+					},
+					"title": "WorktreeInfo"
+				},
+				"profile": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "build"
+						},
+						{
+							"type": "string",
+							"const": "chat"
+						}
+					],
+					"title": "SessionProfile"
+				},
+				"parent": {
+					"type": "object",
+					"required": [
+						"id",
+						"callId"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"callId": {
+							"type": "string"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "queued"
+								},
+								{
+									"type": "string",
+									"const": "working"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "stopped"
+								}
+							]
+						},
+						"line": {
+							"type": "string"
+						},
+						"startedAt": {
+							"type": "string",
+							"description": "When its latest turn started (docs/spec/37)"
+						},
+						"endedAt": {
+							"type": "string",
+							"description": "When its latest turn ended"
+						},
+						"costUsd": {
+							"type": "number",
+							"description": "What the subagent has cost so far"
+						},
+						"brief": {
+							"type": "string",
+							"description": "While queued: what it will be told when it starts"
+						},
+						"alert": {
+							"type": "string",
+							"description": "The Watchdog's note while it looks stuck or repeats itself"
+						},
+						"agent": {
+							"type": "string",
+							"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+						}
+					}
+				},
+				"helper": {
+					"type": "object",
+					"required": [
+						"project",
+						"kind",
+						"taskId"
+					],
+					"properties": {
+						"project": {
+							"type": "string"
+						},
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "review"
+								}
+							]
+						},
+						"taskId": {
+							"type": "string"
+						}
+					}
+				},
+				"side": {
+					"type": "object",
+					"required": [
+						"parent",
+						"how",
+						"state"
+					],
+					"properties": {
+						"parent": {
+							"type": "object",
+							"required": [
+								"id",
+								"title"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								}
+							}
+						},
+						"how": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "asked"
+								},
+								{
+									"type": "string",
+									"const": "manual"
+								},
+								{
+									"type": "string",
+									"const": "offered"
+								},
+								{
+									"type": "string",
+									"const": "proposed"
+								},
+								{
+									"type": "string",
+									"const": "handoff"
+								}
+							]
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "queued"
+								},
+								{
+									"type": "string",
+									"const": "working"
+								},
+								{
+									"type": "string",
+									"const": "needs_you"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "stopped"
+								}
+							]
+						},
+						"line": {
+							"type": "string"
+						},
+						"from": {
+							"type": "string",
+							"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
+						}
+					}
+				},
+				"sideProposals": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"title",
+							"why",
+							"expiresAt"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"why": {
+								"type": "string"
+							},
+							"project": {
+								"type": "string"
+							},
+							"expiresAt": {
+								"type": "string"
+							}
+						}
+					}
+				},
+				"pr": {
+					"type": "object",
+					"required": [
+						"repo",
+						"number",
+						"url",
+						"title",
+						"head",
+						"base",
+						"state"
+					],
+					"properties": {
+						"repo": {
+							"type": "string"
+						},
+						"number": {
+							"type": "integer"
+						},
+						"url": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"head": {
+							"type": "string"
+						},
+						"base": {
+							"type": "string"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "open"
+								},
+								{
+									"type": "string",
+									"const": "closed"
+								},
+								{
+									"type": "string",
+									"const": "merged"
+								}
+							],
+							"title": "PrState"
+						},
+						"checks": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "pending"
+								},
+								{
+									"type": "string",
+									"const": "passing"
+								},
+								{
+									"type": "string",
+									"const": "failing"
+								},
+								{
+									"type": "string",
+									"const": "none"
+								}
+							],
+							"title": "PrChecks"
+						}
+					}
+				},
+				"continuedIn": {
+					"type": "object",
+					"required": [
+						"id",
+						"title"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						}
+					}
+				},
+				"continuedFrom": {
+					"type": "object",
+					"required": [
+						"id",
+						"title"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						}
+					}
+				},
+				"agent": {
+					"type": "object",
+					"required": [
+						"slug",
+						"folder",
+						"location",
+						"model",
+						"contacts"
+					],
+					"properties": {
+						"slug": {
+							"type": "string"
+						},
+						"avatar": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"folder": {
+							"type": "string"
+						},
+						"location": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "local"
+								},
+								{
+									"type": "string",
+									"const": "cloud"
+								}
+							]
+						},
+						"model": {
+							"type": "string"
+						},
+						"contacts": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"name",
+									"role"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"role": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "owner"
+											},
+											{
+												"type": "string",
+												"const": "contact"
+											}
+										]
+									}
+								}
+							}
+						},
+						"invalid": {
+							"type": "boolean"
+						},
+						"asksFirst": {
+							"type": "boolean"
+						},
+						"draft": {
+							"type": "boolean"
+						},
+						"status": {
+							"type": "object",
+							"required": [
+								"paused",
+								"spendUsd",
+								"inbox"
+							],
+							"properties": {
+								"paused": {
+									"type": "boolean"
+								},
+								"spendUsd": {
+									"type": "number"
+								},
+								"budgetUsd": {
+									"type": "number"
+								},
+								"inbox": {
+									"type": "integer"
+								},
+								"nextRun": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"title": "AgentInfo"
+				},
+				"followUps": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"toolsOff": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"title": "SessionSummary"
+		},
+		"sessions.startFromRepo.params": {
+			"type": "object",
+			"required": [
+				"repo"
+			],
+			"properties": {
+				"repo": {
+					"type": "string"
+				},
+				"base": {
+					"type": "string"
+				},
+				"title": {
+					"type": "string"
+				},
+				"model": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
+				},
+				"thinking": {
+					"type": "string"
+				},
+				"approvalMode": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "read_only"
+						},
+						{
+							"type": "string",
+							"const": "ask"
+						},
+						{
+							"type": "string",
+							"const": "auto_edit"
+						},
+						{
+							"type": "string",
+							"const": "full_auto"
+						}
+					],
+					"title": "ApprovalMode"
+				},
+				"planMode": {
+					"type": "boolean"
+				}
+			}
+		},
+		"sessions.startFromRepo.result": {
+			"type": "object",
+			"required": [
+				"ref",
+				"branch",
+				"base"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"branch": {
+					"type": "string"
+				},
+				"base": {
+					"type": "string"
 				}
 			}
 		},

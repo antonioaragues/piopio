@@ -376,6 +376,23 @@ struct MainSidebar: View {
         }
         .contextMenu {
             Button("New Conversation") { NotificationCenter.default.post(name: .newBuildSession, object: project.id) }
+            if engine.cloud?.connected == true {
+                // PAR10: it starts on your server (or your Cloudflare build machine) from the repository on GitHub, so
+                // several can run there side by side with this Mac asleep.
+                Button(engine.cloudIsServer ? "New Conversation on Your Server" : "New Conversation in Your Cloud") {
+                    Task {
+                        switch await engine.startOnCloud(project) {
+                        case .success(let ref): item = .session(ref.id)
+                        case .failure(let problem):
+                            let alert = NSAlert()
+                            alert.messageText = "It didn't start there"
+                            alert.informativeText = problem.message
+                            alert.runModal()
+                        }
+                    }
+                }
+                .help("It starts from the project's branch on GitHub, not from this Mac's folder, on a branch of its own. Bring it back when you want its work here.")
+            }
             Button("Project Settings…") { NotificationCenter.default.post(name: .projectSettings, object: project.id) }
             Button("Board") { item = .board(project.id) }
             pinButton(.project(project.id))

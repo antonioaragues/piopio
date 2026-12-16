@@ -602,6 +602,82 @@ test("a Build session continues on the server on its branch, and comes back to a
 	}
 }, 90_000);
 
+test("sessions started on the server from the project's repository run side by side, on one clone, from GitHub's branch (PAR10)", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "piopio-gh-")));
+	const config = join(root, "gitconfig");
+	writeFileSync(config, `[url "file://${root}/remotes/"]\n\tinsteadOf = https://github.com/\n[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n`);
+	const before = process.env.GIT_CONFIG_GLOBAL;
+	process.env.GIT_CONFIG_GLOBAL = config;
+	try {
+		mkdirSync(join(root, "remotes/acme"), { recursive: true });
+		sh(root, "init", "-q", "--bare", "remotes/acme/gadgets.git");
+		const project = join(root, "gadgets");
+		sh(root, "clone", "-q", "https://github.com/acme/gadgets.git", project);
+		writeFileSync(join(project, "README.md"), "Gadgets\n");
+		sh(project, "add", "-A");
+		sh(project, "commit", "-q", "-m", "First");
+		sh(project, "push", "-q", "origin", "main");
+		await client.call("projects.add", { path: project });
+		// Work on this Mac that isn't on GitHub stays out of it: the server starts from GitHub's main.
+		writeFileSync(join(project, "draft.md"), "Only on the Mac\n");
+		const { code } = state.newCode();
+		await client.call("cloud.pair", { url, code });
+
+		// Three at once, before the server has a clone: one clone, three branches, three worktrees.
+		const started = await Promise.all(["Try the cache", "Try the index", ""].map((title) => client.call<{ ref: { kind: "build"; id: string }; location?: string; projectPath?: string; title: string }>("sessions.startOnCloud", { project, title, model: { provider: "faux", id: "faux-1" } })));
+		expect(started.map((s) => s.location)).toEqual(["cloud", "cloud", "cloud"]);
+		expect(started.map((s) => s.projectPath)).toEqual([project, project, project]);
+		expect(started.map((s) => s.title)).toEqual(["Try the cache", "Try the index", "New session"]);
+		type There = { cwd?: string; projectPath?: string; worktree?: { branch: string; base: string } };
+		const there = started.map((s) => (server.sessions as unknown as { entries: Map<string, There> }).entries.get(s.ref.id)!);
+		expect(new Set(there.map((t) => t.projectPath)).size).toBe(1);
+		expect(server.projects.list().filter((p) => p.path.includes("gadgets"))).toHaveLength(1);
+		const branches = there.map((t) => t.worktree!.branch);
+		expect(new Set(branches).size).toBe(3);
+		expect(branches[0]).toMatch(/^piopio\/try-the-cache-[0-9a-f]{6}$/);
+		expect(branches[2]).toMatch(/^piopio\/session-[0-9a-f]{6}$/);
+		for (const t of there) {
+			expect(t.worktree!.base).toBe("main");
+			expect(readFileSync(join(t.cwd!, "README.md"), "utf8")).toBe("Gadgets\n");
+			expect(existsSync(join(t.cwd!, "draft.md"))).toBe(false);
+		}
+		// Nothing was pushed from the Mac.
+		expect(sh(join(root, "remotes/acme/gadgets.git"), "branch", "--list")).toBe("* main");
+
+		// Two answer at the same time, followed from the Mac.
+		await Promise.all(started.slice(0, 2).map((s) => client.call("sessions.submit", { ref: s.ref, input: { text: `Go: ${s.title}` } })));
+		for (const s of started.slice(0, 2)) {
+			const deadline = Date.now() + 20_000;
+			for (;;) {
+				const snap = await client.call<{ items: { kind: string }[]; state: { status: string } }>("sessions.open", { ref: s.ref });
+				if (snap.items.some((i) => i.kind === "assistant") && snap.state.status === "idle") break;
+				if (Date.now() > deadline) throw new Error("no answer");
+				await new Promise((r) => setTimeout(r, 100));
+			}
+		}
+
+		// One comes back to this Mac, in a worktree of the project here, on its branch.
+		writeFileSync(join(there[0]!.cwd!, "cache.md"), "Tried on the server\n");
+		const back = await client.call<{ location?: string; worktree?: { branch: string } }>("sessions.moveToMac", { ref: started[0]!.ref });
+		expect(back.location).toBeUndefined();
+		expect(back.worktree?.branch).toBe(branches[0]);
+		const home = (mac.sessions as unknown as { entries: Map<string, { cwd?: string }> }).entries.get(started[0]!.ref.id)!;
+		expect(readFileSync(join(home.cwd!, "cache.md"), "utf8")).toBe("Tried on the server\n");
+
+		// A project without GitHub can't start there.
+		const local = realpathSync(mkdtempSync(join(tmpdir(), "piopio-local-")));
+		sh(local, "init", "-q");
+		await client.call("projects.add", { path: local });
+		await expect(client.call("sessions.startOnCloud", { project: local })).rejects.toThrow(/no GitHub repository/);
+		await client.call("cloud.disconnect");
+	} finally {
+		if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+		else process.env.GIT_CONFIG_GLOBAL = before;
+	}
+}, 120_000);
+
 test("MCP servers set up for the server from the Mac land there, not here", async () => {
 	const { code } = state.newCode();
 	await client.call("cloud.pair", { url, code });
