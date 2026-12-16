@@ -288,6 +288,9 @@ export class FrontDoor {
 	}
 
 	private upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
+		// Node hands an upgrade's socket over with no error listener: a peer that resets it (a Mac that disconnects, a
+		// refused upgrade) would otherwise throw in the process and stop the server.
+		socket.on("error", () => undefined);
 		const url = new URL(request.url ?? "/", "http://server");
 		const reject = (status: number, error: string) => {
 			socket.end(`HTTP/1.1 ${status} ${status === 401 ? "Unauthorized" : status === 429 ? "Too Many Requests" : status === 503 ? "Service Unavailable" : "Bad Request"}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ error })}`);
