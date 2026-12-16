@@ -426,16 +426,15 @@ struct BlockSubheading: View {
 
 /// The plan as a timeline (docs/design/plan-timeline, 1a in grey ink): a rail of markers joined by a line, done steps
 /// checked in `fg3`, the current one ringed in ink with its detail open, the rest just their titles. Clicking a step
-/// with a detail opens or closes it; the agent alone moves the plan along. Done shows every step checked, with how
-/// long it took in the header.
+/// with a detail opens or closes it; the agent alone moves the plan along.
 ///
 /// One plan (docs/design/plan-flow): a plan mode proposal waiting for you shows here as "Proposed", in place of any
 /// older list, with the same steps as the card in the transcript; one sent back reads "Revising…" while the agent
 /// works on it; an approved one shows its steps until the agent writes its todo list, which is the plan from then on.
-/// With none of these there is no Plan block at all (`shown` is nil).
+/// With none of these there is no Plan block at all (`shown` is nil), and once every step of the agent's list is
+/// done the block leaves the column (2026-12-16: a finished plan has nothing left to follow).
 ///
-/// The agent's list folds to its head ("Plan  5 of 5 · 12 min ›"), as other blocks do (2026-12-15: a finished plan
-/// stayed in the column for good). A finished one starts folded; one in progress starts open; what you chose is kept
+/// The agent's list folds to its head ("Plan  2 of 5 ›"), as other blocks do. It starts open; what you chose is kept
 /// per session for that list, and a new list (other steps) starts over. A proposal waiting for you never folds.
 struct PlanBlock: View {
     let session: ThreadModel
@@ -459,7 +458,8 @@ struct PlanBlock: View {
             default: break
             }
         }
-        return session.todos.isEmpty ? nil : .todos(session.todos)
+        let todos = session.todos
+        return todos.isEmpty || todos.allSatisfy({ $0.status == .done }) ? nil : .todos(todos)
     }
 
     /// A proposed step as a timeline row: its bold lead ("**PIO-7 Precios:** …") or first clause as the title, the
@@ -502,10 +502,10 @@ struct PlanBlock: View {
         }
     }
 
-    /// Whether the list shows its steps: what you chose for this list, else open until every step is done.
+    /// Whether the list shows its steps: what you chose for this list, else open.
     private func fold(_ todos: [Todo]) -> Binding<Bool> {
         let list = Self.signature(todos)
-        let open = choice?.list == list ? choice!.open : !todos.allSatisfy { $0.status == .done }
+        let open = choice?.list == list ? choice!.open : true
         let id = session.ref.id
         return Binding(get: { open }, set: { now in
             choice = FoldChoice(list: list, open: now)
@@ -547,12 +547,9 @@ struct PlanBlock: View {
         }
     }
 
-    /// "2 of 6"; "6 of 6 · 34 min" once it's done.
+    /// "2 of 6".
     private func counter(_ todos: [Todo]) -> String {
-        let done = todos.filter { $0.status == .done }.count
-        let base = "\(done) of \(todos.count)"
-        guard done == todos.count, let duration = Self.duration(session.document.items) else { return base }
-        return "\(base) · \(duration)"
+        "\(todos.filter { $0.status == .done }.count) of \(todos.count)"
     }
 
     private func timeline(_ todos: [Todo]) -> some View {
@@ -626,22 +623,5 @@ struct PlanBlock: View {
         default:
             Circle().strokeBorder(Color.dsFg3.opacity(0.6), lineWidth: 1.5).frame(width: 14, height: 14)
         }
-    }
-
-    /// From the first checklist update to the last: "34 min", "1 h 5 min"; nil under a minute or without times.
-    static func duration(_ items: [TimelineItem]) -> String? {
-        func date(_ s: String) -> Date? { ISODate.parse(s) }
-        var times: [Date] = []
-        for item in items {
-            switch item {
-            case .tool(let t) where t.tool == "todo": if let d = date(t.at) { times.append(d) }
-            case .steps(let s): times += s.tools.filter { $0.tool == "todo" }.compactMap { date($0.at) }
-            default: break
-            }
-        }
-        guard let first = times.min(), let last = times.max() else { return nil }
-        let minutes = Int(last.timeIntervalSince(first) / 60)
-        guard minutes >= 1 else { return nil }
-        return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
     }
 }
