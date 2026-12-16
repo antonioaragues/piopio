@@ -40,6 +40,14 @@ export function groupSteps(items: readonly TimelineItem[], standalone: (tool: To
 			out.push(item);
 			continue;
 		}
+		// Already grouped (an agent's conversation folds before the engine folds it again): its thought is in the line
+		// before it, so it doesn't start another one under the same id.
+		if (item.kind === "assistant" && item.thoughtInLine) {
+			flush();
+			current = undefined;
+			out.push(item);
+			continue;
+		}
 		if (item.kind === "assistant" && item.status !== "error") {
 			const said = item.parts.some((p) => p.type === "text" && p.text.trim());
 			const streaming = item.status === "streaming";

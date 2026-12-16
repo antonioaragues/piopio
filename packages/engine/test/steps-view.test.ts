@@ -161,6 +161,20 @@ test("an answer that thought but called no tools gets a line of its own above it
 	expect(items[2]).toMatchObject({ thoughtInLine: true });
 });
 
+// An agent's conversation is grouped by its view, then folded again by the engine: a second line with the same id
+// crashed the app as it opened the agent (2026-12-16).
+test("grouping what's already grouped changes nothing", () => {
+	const once = groupSteps([
+		{ kind: "user", id: "u", at: "t", text: "Hi" },
+		{ kind: "assistant", id: "a", at: "t", status: "done", thinkingMs: 2000, parts: [{ type: "thinking", text: "Greet." }, { type: "text", text: "Hello" }] },
+		{ kind: "user", id: "u2", at: "t", text: "Look" },
+		{ kind: "assistant", id: "b", at: "t", status: "done", parts: [{ type: "thinking", text: "Read it." }, { type: "toolCall", text: "" }] },
+		{ kind: "tool", id: "tool:1", at: "t", tool: "read", status: "done" },
+		{ kind: "assistant", id: "c", at: "t", status: "streaming", parts: [{ type: "thinking", text: "Hm" }] },
+	] as never);
+	expect(groupSteps(once)).toEqual(once);
+});
+
 test("an answer renamed when it's written is replaced in place, its line too", () => {
 	const { b, step, shown } = follow();
 	step(() => b.user("u", "Hi"));
