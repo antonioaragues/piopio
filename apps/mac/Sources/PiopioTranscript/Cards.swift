@@ -826,21 +826,24 @@ struct DisclosureCardView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// A tool card's open body: its diff, terminal output or text.
+    /// A tool card's open body: its diff, terminal output or text, in a white card with a hairline like code blocks
+    /// and tables (docs/design/code-blocks, A), not a grey box.
     var expandedBody: some View {
-        Group {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.code, style: .continuous)
+        return Group {
             switch card.content {
             case .diff: diff
-            case .terminal(let text): scrolling(text, terminal: true)
-            case .text(let text): scrolling(text, terminal: false)
+            case .terminal(let text): scrolling(text)
+            case .text(let text): scrolling(text)
             case .cards, .plan: EmptyView()
             }
         }
-        .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: DS.Radius.code))
-        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.code))
+        .background(Color(nsColor: DS.card), in: shape)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color(nsColor: DS.line), lineWidth: 0.5))
     }
 
-    private func scrolling(_ text: String, terminal: Bool) -> some View {
+    private func scrolling(_ text: String) -> some View {
         ScrollView {
             Text(text)
                 .font(card.kind == .tool ? .system(size: 11.5, design: .monospaced) : .system(size: 12.5))
@@ -850,7 +853,6 @@ struct DisclosureCardView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
         }
-        .background(terminal ? Color(nsColor: DS.chip) : .clear)
     }
 
     private var diff: some View {
