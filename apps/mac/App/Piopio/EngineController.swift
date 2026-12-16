@@ -495,7 +495,7 @@ final class EngineController {
                     await self.loadWatchdog()
                 case .cloudAuth(let event):
                     // Signing in to Cloudflare: its page, in your browser.
-                    if case .authUrl(let address, _) = event, let url = URL(string: address), url.scheme == "https" { NSWorkspace.shared.open(url) }
+                    if case .authUrl(let address, _) = event, let url = URL(string: address), url.scheme == "https", ContentLink.allows(url) { NSWorkspace.shared.open(url) }
                 case .cloudOperation(let operation):
                     self.cloudOperation = operation
                     // It ended while Settings may be closed: what it made is read again (the cloud, its agents).
