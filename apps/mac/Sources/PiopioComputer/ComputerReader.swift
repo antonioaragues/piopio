@@ -26,10 +26,13 @@ public struct ComputerWindow: Sendable {
 }
 
 public enum ComputerReaderError: Error, CustomStringConvertible {
-    case notTrusted, notRunning(String), noWindow(String), locked, unreadable(String)
+    case notTrusted, notAllowed(String), notRunning(String), noWindow(String), locked, unreadable(String)
     public var description: String {
         switch self {
         case .notTrusted: "Piopio doesn't have the Accessibility permission, so it can't read other apps. The user can allow it in System Settings › Privacy & Security › Accessibility (Settings › Tools › Computer use has a button)."
+        // macOS 27.3 and later (spec 48 §2.1): the one permission became one per app. ThreadModel's BlockedPermission
+        // keys on "hasn't allowed Piopio to control".
+        case .notAllowed(let name): "macOS hasn't allowed Piopio to control \(name) yet, so it can't read or use it. macOS is asking the user now; if they missed it, it's in System Settings › Privacy & Security › System & App Protection Override › Piopio › Choose Apps. Try again once they say it's allowed."
         case .notRunning(let name): "\(name) isn't running. Ask the user to open it."
         case .noWindow(let name): "\(name) has no window open."
         case .locked: "The Mac is locked, so nothing can be read now. It goes on when the user unlocks it."
@@ -50,11 +53,51 @@ public final class ComputerReader: @unchecked Sendable {
 
     // MARK: Permissions and state
 
+    /// Before macOS 27.3: the Accessibility permission, for every app. From 27.3: allowed to control at least one app
+    /// (Apple's header). Use `trusted(for:)` before reading or acting in an app.
     public static var trusted: Bool { AXIsProcessTrusted() }
     public static var canCapture: Bool { CGPreflightScreenCaptureAccess() }
 
-    /// Asks macOS to show its Accessibility prompt (it opens System Settings on newer systems).
-    public static func requestTrust() { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+    /// macOS 27.3 grants control app by app: System & App Protection Override, each app Always or Ask First (spec 48
+    /// §2.1, U0b). The keys are looked up at runtime: Xcode's 27.2 SDK doesn't declare them, and passing the target key
+    /// to 27.2 crashes (seen 2026-12-12), so where the symbol is missing the old single permission applies.
+    public static let perApp: Bool = targetKey != nil
+
+    private static func constant(_ name: String) -> String? {
+        guard #available(macOS 27.3, *),
+              let p = dlsym(dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_NOW), name)
+        else { return nil }
+        return p.assumingMemoryBound(to: CFString.self).pointee as String
+    }
+    private static let targetKey = constant("kAXTrustedCheckOptionTargetBundleIdentifier")
+    /// "All applications", whose value Apple says not to rely on.
+    private static let allApps = constant("kAXTrustedCheckTargetAllApplications")
+
+    /// Whether Piopio may control this app now. Advisory, as Apple says: an app can still refuse a request
+    /// (kAXErrorAPIDisabled). Not cached: the user can change it at any time.
+    public static func trusted(for bundleID: String) -> Bool {
+        guard let targetKey else { return AXIsProcessTrusted() }
+        return AXIsProcessTrustedWithOptions([targetKey: bundleID] as CFDictionary)
+    }
+
+    /// The user allowed "Control your entire Mac and all apps" (27.3), or Accessibility before it.
+    public static var trustedForAll: Bool {
+        guard let targetKey, let allApps else { return AXIsProcessTrusted() }
+        return AXIsProcessTrustedWithOptions([targetKey: allApps] as CFDictionary)
+    }
+
+    /// Before 27.3, macOS's Accessibility prompt. From 27.3 nothing: Piopio never asks to control every app; it asks
+    /// for each app with `requestTrust(for:)` once the user has allowed that app in Piopio.
+    public static func requestTrust() {
+        guard !perApp else { return }
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
+
+    /// macOS 27.3: asks the user to let Piopio control this one app (macOS's own prompt). Before 27.3, `requestTrust()`.
+    public static func requestTrust(for bundleID: String) {
+        guard let targetKey else { return requestTrust() }
+        _ = AXIsProcessTrustedWithOptions([targetKey: bundleID, "AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
 
     /// The screen is locked, or another user's session is in front (23 §4.2: locked means stop).
     public static var locked: Bool {
@@ -112,7 +155,7 @@ public final class ComputerReader: @unchecked Sendable {
 
     /// The app's windows (front first) with their trees; `title` picks one window.
     public func windows(_ app: ComputerTarget, title: String? = nil) throws -> [ComputerWindow] {
-        guard Self.trusted else { throw ComputerReaderError.notTrusted }
+        guard Self.trusted(for: app.bundleID) else { throw Self.perApp ? ComputerReaderError.notAllowed(app.name) : .notTrusted }
         guard !Self.locked else { throw ComputerReaderError.locked }
         let el = appElement(app)
         guard let all = Self.attr(el, kAXWindowsAttribute) as? [AXUIElement] else { throw ComputerReaderError.unreadable(app.name) }

@@ -825,6 +825,8 @@ struct BlockedPermission: Equatable {
             ("Privacy & Security › Contacts", "Contacts", "Privacy_Contacts"),
             ("Privacy & Security › Automation", "control that app", "Privacy_Automation"),
             ("doesn't have the Accessibility permission", "Accessibility", "Privacy_Accessibility"),
+            // macOS 27.3: the same anchor opens System & App Protection Override (U0b, 2026-12-16).
+            ("hasn't allowed Piopio to control", "control that app", "Privacy_Accessibility"),
         ]
         guard let hit = known.first(where: { text.contains($0.phrase) }) else { return nil }
         return BlockedPermission(name: hit.name, pane: hit.pane, callId: tool.callId)

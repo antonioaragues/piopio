@@ -20,6 +20,8 @@ actor ComputerCenter {
     private let hands = ComputerHands.shared
     /// Conversations whose acting the user stopped (the pill's Stop), and when: their actions refuse for a while.
     private var stopped: [String: Date] = [:]
+    /// macOS 27.3: when Piopio last asked macOS to let it control each app, so a model retrying doesn't stack prompts.
+    private var askedMacOS: [String: Date] = [:]
 
     static let reading: Set<String> = ["computer_see", "computer_find", "computer_wait"]
     static let acting: Set<String> = ["computer_press", "computer_set", "computer_select", "computer_menu", "computer_type", "computer_key", "computer_scroll", "computer_open", "computer_click", "computer_drag"]
@@ -51,6 +53,7 @@ actor ComputerCenter {
             return .object(["ok": .bool(false), "output": .string("Seeing \(app.name) needs the user's permission."), "needsApp": .object(["id": .string(app.bundleID), "name": .string(app.name), "need": .string(need.rawValue)])])
         case .allowed: break
         }
+        if let refused = macOSRefuses(app) { return refused }
         let refs = refs[app.pid] ?? ComputerRefs()
         self.refs[app.pid] = refs
         do {
@@ -77,12 +80,13 @@ actor ComputerCenter {
         }
         // 23 CU1: nobody's there to watch. A conversation says so; an agent waits for its owner (needsApp "away").
         if ComputerReader.locked { return Self.needs(app, .away, detail: "use \(app.name) when you're back") }
-        guard ComputerReader.trusted else { return Self.reply(false, ComputerReaderError.notTrusted.description) }
         // Permission first: an app this conversation may not use is asked about before anything else is looked up.
         let need: ComputerGate.Need = Self.pointer.contains(name) ? .full : .use
         let firstCheck = ComputerGate.check(app.bundleID, name: app.name, need: .use, levels: levels, never: never, approved: approved, ownBundle: Bundle.main.bundleIdentifier)
         if case .refused(let why) = firstCheck { return Self.reply(false, why) }
         if case .needs(.use) = firstCheck { return Self.needs(app, .use, detail: "use \(app.name)") }
+        // Then macOS's own permission for that app (Piopio's grant comes first, spec 48 §2.1).
+        if let refused = macOSRefuses(app) { return refused }
         let refs = refs[app.pid] ?? ComputerRefs()
         self.refs[app.pid] = refs
         let hands = hands, reader = reader
@@ -244,6 +248,19 @@ actor ComputerCenter {
         }
     }
 
+    /// nil when macOS lets Piopio control this app. Otherwise the reason for the model, and on macOS 27.3 macOS's own
+    /// prompt for that one app (at most once a minute per app): reached only once Piopio's grant allowed the app, so
+    /// the user meets the two questions in order, Piopio's card then macOS's (spec 48 §2.1).
+    private func macOSRefuses(_ app: ComputerTarget) -> JSONValue? {
+        if ComputerReader.trusted(for: app.bundleID) { return nil }
+        guard ComputerReader.perApp else { return Self.reply(false, ComputerReaderError.notTrusted.description) }
+        if Date().timeIntervalSince(askedMacOS[app.bundleID] ?? .distantPast) > 60 {
+            askedMacOS[app.bundleID] = Date()
+            ComputerReader.requestTrust(for: app.bundleID)
+        }
+        return Self.reply(false, ComputerReaderError.notAllowed(app.name).description)
+    }
+
     static func needs(_ app: ComputerTarget, _ need: ComputerGate.Need, detail: String) -> JSONValue {
         .object(["ok": .bool(false), "output": .string("\(app.name) needs the user's permission first."), "needsApp": .object(["id": .string(app.bundleID), "name": .string(app.name), "need": .string(need.rawValue), "detail": .string(detail)])])
     }
@@ -271,7 +288,6 @@ actor ComputerCenter {
     /// Running apps by name; window titles only for apps this conversation may see (23 CU4: nothing else of the screen).
     private func apps(levels: [String: String], never: Set<String>) -> JSONValue {
         let apps = ComputerReader.apps().filter { !never.contains($0.bundleID) }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
-        let trusted = ComputerReader.trusted
         var lines: [String] = []
         for a in apps {
             let level = levels[a.bundleID]
@@ -281,14 +297,16 @@ actor ComputerCenter {
             case "blocked": line += ": blocked"
             default:
                 line += ": \(level!)"
-                if trusted {
+                if ComputerReader.trusted(for: a.bundleID) {
                     let titles = reader.windowTitles(a).filter { !$0.isEmpty }.prefix(6)
                     if !titles.isEmpty { line += "; windows: " + titles.map { "“\($0)”" }.joined(separator: ", ") }
+                } else if ComputerReader.perApp {
+                    line += "; macOS hasn't allowed Piopio to control it yet (macOS asks the user the first time it's used)"
                 }
             }
             lines.append(line)
         }
-        if !trusted { lines.append("\nPiopio doesn't have the Accessibility permission yet, so it can't read windows. The user can allow it in Settings › Tools › Computer use.") }
+        if !ComputerReader.perApp, !ComputerReader.trusted { lines.append("\nPiopio doesn't have the Accessibility permission yet, so it can't read windows. The user can allow it in Settings › Tools › Computer use.") }
         return Self.reply(true, lines.isEmpty ? "No apps are open." : lines.joined(separator: "\n"))
     }
 

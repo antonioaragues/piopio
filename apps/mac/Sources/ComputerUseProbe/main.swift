@@ -331,23 +331,26 @@ _ = NSApplication.shared
 
 switch command {
 case "check":
+    // macOS 27.3 (spec 48 §2.1, U0b): control of other apps is System & App Protection Override, app by app, and
+    // AXIsProcessTrusted answers true if *any* app is allowed (Apple's header). With app names, --prompt asks macOS
+    // about those apps only, as Piopio does; without, it asks the old way (27.2) and for Screen Recording.
+    let targets = positional.dropFirst().map { name -> String in
+        if let app = running(name) { return app.bundleIdentifier ?? name }
+        return name
+    }
     if args.contains("--prompt") {
-        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        if ComputerReader.perApp, !targets.isEmpty { targets.forEach { ComputerReader.requestTrust(for: $0) } }
+        else { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
         _ = CGRequestScreenCaptureAccess()
     }
     print("macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)")
+    print("Per-app control (27.3 override): \(ComputerReader.perApp ? "yes" : "no, one Accessibility permission")")
     print("Accessibility (AXIsProcessTrusted): \(AXIsProcessTrusted() ? "granted" : "not granted")")
+    if ComputerReader.perApp { print("Every app (kAXTrustedCheckTargetAllApplications): \(ComputerReader.trustedForAll ? "granted" : "not granted")") }
     print("Posting events (CGPreflightPostEventAccess): \(CGPreflightPostEventAccess() ? "granted" : "not granted")")
     print("Screen Recording: \(CGPreflightScreenCaptureAccess() ? "granted" : "not granted")")
-    // macOS 27.3 (spec 48 §2.1): control of other apps moves to System & App Protection Override, scoped per app, and
-    // AXIsProcessTrusted reportedly answers true if *any* app is allowed. Ask per target too; the key is passed as a
-    // string because its SDK constant may not exist yet. On 27.2 this call with that key crashes (checked 2026-12-12),
-    // so it only runs on 27.3 and later.
-    for target in positional.dropFirst() {
-        guard #available(macOS 27.3, *) else { print("  for \(target): per-app check needs macOS 27.3"); continue }
-        let id = running(target)?.bundleIdentifier ?? target
-        let ok = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionTargetBundleIdentifier": id] as CFDictionary)
-        print("  for \(id): \(ok ? "granted" : "not granted")")
+    for id in targets {
+        print("  for \(id): \(ComputerReader.trusted(for: id) ? "granted" : "not granted")\(id.contains(".") ? "" : " (not running, or no bundle id: macOS can only scope apps that have one)")")
     }
 case "resolve":
     for q in positional.dropFirst() {

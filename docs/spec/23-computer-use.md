@@ -350,4 +350,7 @@ note says an app whose own tools are off can still be used by hand (it kept send
 **Asks**, one question per app ("Use Notas", which covers seeing) whose Allow lasts an hour (`AGENT_GRANT_MS`): an Allow
 for one step had made it ask 86 times for one note. Checked with Pinpin creating a note.
 
-**Next:** a real agent's run; U0b when macOS 27.3 ships.
+**macOS 27.3 (U0b, 2026-12-16):** macOS's permission is per app now. Piopio checks it for the app a call names, after
+its own grant, and asks macOS about that one app; Settings shows it per app (48 §2.1).
+
+**Next:** a real agent's run; U0b's tries at System Settings (spikes/u0).

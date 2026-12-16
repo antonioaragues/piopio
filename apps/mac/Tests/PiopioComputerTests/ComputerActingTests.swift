@@ -73,3 +73,21 @@ import Testing
     let small = CGRect(x: 200, y: 200, width: 400, height: 552)
     #expect(ComputerPointer.screenPoint(x: 196, y: 330, window: small) == CGPoint(x: 396, y: 530))
 }
+
+/// macOS 27.3 (spec 48 §2.1, U0b): the refusal names the app and where it's allowed, and keeps the phrase the app's
+/// composer notice keys on (ThreadModel.swift, BlockedPermission) to offer Open System Settings.
+@Test func macOSRefusingAnAppSaysWhereToAllowIt() {
+    let text = ComputerReaderError.notAllowed("Notas").description
+    #expect(text.contains("hasn't allowed Piopio to control Notas"))
+    #expect(text.contains("System & App Protection Override"))
+    // Before 27.3 the one permission keeps its own phrase.
+    #expect(ComputerReaderError.notTrusted.description.contains("doesn't have the Accessibility permission"))
+}
+
+/// On this Mac's macOS the per-app key is either there (27.3 and later) or not, and asking about one app never
+/// crashes (27.2 crashed with the key, 2026-12-12). Every-app permission implies each app's.
+@Test func perAppTrustAnswersWithoutCrashing() {
+    let one = ComputerReader.trusted(for: "com.apple.Notes")
+    if ComputerReader.trustedForAll { #expect(one) }
+    if !ComputerReader.perApp { #expect(one == ComputerReader.trusted) }
+}

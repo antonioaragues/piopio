@@ -80,36 +80,44 @@ Paste the outputs into `results/` (or just send them to Piopio's conversation).
 
 ## U0b · Again on macOS 27.3 (about 20 minutes, spec 48 §2.1)
 
-Part A ran on 27.2. macOS 27.3 moves control of other apps from **Accessibility** to a new **System & App
-Protection Override**, scoped per app (Ask First or At Any Time), with a menu-bar indicator while one app controls
-another; reports say the old prompts no longer appear. U1's first-run sheet depends on what really happens, so:
+Part A ran on 27.2. On 27.3 control of other apps is **System & App Protection Override**, app by app, each **Always**
+or **Ask First**. What Apple's header and System Settings say is in spec 48 §2.1 (read 2026-12-16); this is what only a
+person at the Mac can find out. The probe runs as Terminal, so Terminal is what you allow, for the fixture only.
 
-1. Install macOS 27.3 (the release, or the beta if you're on it). Note the build:
-   `.build/debug/ComputerUseProbe check` prints it.
-2. Build both targets as in Part A, start the fixture, then:
+1. Build the probe, and open the fixture as an app (the override can only list apps with a bundle id):
+
+```bash
+cd apps/mac && swift build --product ComputerUseProbe
+```
+
+```bash
+../../docs/spikes/u0/wrap-fixture.sh
+```
+
+2. Ask macOS about the fixture only, the way Piopio does:
 
 ```bash
 .build/debug/ComputerUseProbe check --prompt ComputerUseFixture Finder
 ```
 
-   Note **whether anything prompts**, and what System Settings shows: where Terminal (or iTerm) has to be added, the
-   **Choose Apps** list, and Ask First vs At Any Time. Allow the override for **ComputerUseFixture only**, At Any Time,
-   and Screen Recording with the + button if no prompt came.
-3. Run `check ComputerUseFixture Finder` again: the per-app lines should say granted for the fixture and not for
-   Finder. If both say the same, per-app checking doesn't work as reported.
-4. Run the battery and keep the result beside 27.2's:
+   Note **what macOS shows** (its words and buttons). Allow it, or if no prompt came: System Settings › Privacy &
+   Security › System & App Protection Override › + › Terminal, then **Choose Apps** › ComputerUseFixture, **Always**.
+   Allow Screen Recording for Terminal with + if it didn't ask. Quit and reopen Terminal.
+3. `check ComputerUseFixture Finder` again: it should say granted for `app.piopio.fixture`, not for Finder, and "Every
+   app: not granted".
+4. The battery, kept beside 27.2's; while it runs, look at the **menu bar indicator** and what it says:
 
 ```bash
 .build/debug/ComputerUseProbe fixture --json ../../docs/spikes/u0/results/fixture-27.3.json
 ```
 
-   While it runs, look at the menu bar: **does the control indicator appear**, and what does it say?
 5. Set the fixture to **Ask First** in System Settings and run the battery once more. Note what asks, and how often.
-6. Read-only, to see what an unscoped app gives: `map Notes --limit 20`. Does it still read Notes, or refuse?
+6. `map Notes --limit 20`: an app Terminal isn't allowed to control. Does it refuse, or still read it?
+7. Then in Piopio itself (the Debug copy): Settings › Tools › Computer use, and ask a conversation to look at Notes.
+   Piopio's card first, then macOS's question for Notes; the Notes row in Settings should turn allowed.
 
-Send the outputs (or paste them in `results/`). What they decide: whether the sheet sends you to the override's
-Choose Apps, whether Piopio can check each app before it acts, and whether "beside you" still works with the
-override scoped to one app.
+Send the outputs (or paste them in `results/`). What they decide: whether "beside you" still works with the override
+scoped to one app, what Ask First costs, and the words Piopio's sheet should use for macOS's prompt.
 
 ## Part B · Peekaboo on ten real tasks (about an hour)
 

@@ -6,8 +6,13 @@ import SwiftUI
 // switch (off until you turn it on, CU8), the apps you've given a level, the never list (shown, not editable),
 // browsers, the steps per turn and whether pictures are kept. The engine owns all of it (`computer.*`).
 //
-// macOS's permissions as they work up to macOS 27.2 (Accessibility, Screen Recording). macOS 27.3 changes them
-// (spec 48 §2.1): U0b decides what these rows say then.
+// macOS's permissions: up to 27.2 one Accessibility permission for every app; from 27.3 System & App Protection
+// Override, app by app (spec 48 §2.1, U0b 2026-12-16). There, nothing is granted up front: macOS asks for an app the
+// first time Piopio uses it, after Piopio's own card, and each app here says whether macOS allows it yet.
+
+/// macOS 27.3's override, in a line: one app at a time and Always, never the whole Mac (spec 48 §2.1). The words are
+/// System Settings' own ("Control Your Entire Mac and All Apps", "Always", "Ask First").
+private let chooseAppsTip = "In System Settings, choose apps one at a time, not “Control your entire Mac and all apps”, and set each to Always rather than Ask First: Piopio's own levels already decide when to ask you."
 
 struct ComputerUseSettingsPane: View {
     let engine: EngineController
@@ -16,6 +21,8 @@ struct ComputerUseSettingsPane: View {
     @State private var error: String?
     @State private var trusted = ComputerReader.trusted
     @State private var canCapture = ComputerReader.canCapture
+    /// macOS 27.3: whether macOS lets Piopio control each app listed here, by bundle id.
+    @State private var macOS: [String: Bool] = [:]
     /// The first-run sheet (CU8): turning it on says first what it sees, where pictures go and what it won't do.
     @State private var introducing = false
 
@@ -24,6 +31,7 @@ struct ComputerUseSettingsPane: View {
         VStack(alignment: .leading, spacing: 0) { content }
             .task {
                 await load()
+                refresh()
                 // PIOPIO_DEMO_COMPUTER_INTRO=1 (captures): the first-run sheet.
                 if ProcessInfo.processInfo.environment["PIOPIO_DEMO_COMPUTER_INTRO"] == "1" { introducing = true }
             }
@@ -35,10 +43,15 @@ struct ComputerUseSettingsPane: View {
             introducing = false
             Task { await set(ComputerSetParams(enabled: true)) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            trusted = ComputerReader.trusted
-            canCapture = ComputerReader.canCapture
-        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    /// Reads macOS's permissions again (coming back from System Settings, or after the list changed).
+    private func refresh() {
+        trusted = ComputerReader.trusted
+        canCapture = ComputerReader.canCapture
+        guard ComputerReader.perApp else { return }
+        macOS = Dictionary((settings?.apps ?? []).map { ($0.id, ComputerReader.trusted(for: $0.id)) }, uniquingKeysWith: { a, _ in a })
     }
 
     @ViewBuilder private var content: some View {
@@ -66,22 +79,34 @@ struct ComputerUseSettingsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("macOS permissions")
             ListCard {
-                SettingRow(title: "Accessibility", subtitle: "To read an app's windows and controls") {
-                    if trusted { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
-                    else { Button("Allow…") { ComputerReader.requestTrust(); open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true)) }
+                if ComputerReader.perApp {
+                    SettingRow(title: "Control apps", subtitle: "System & App Protection Override. macOS asks about each app the first time Piopio uses it") {
+                        Text(controlSummary).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        Button("Open…") { open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true))
+                    }
+                } else {
+                    SettingRow(title: "Accessibility", subtitle: "To read an app's windows and controls") {
+                        if trusted { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
+                        else { Button("Allow…") { ComputerReader.requestTrust(); open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true)) }
+                    }
                 }
                 SettingRow(title: "Screen Recording", subtitle: "To take a picture of an app's window. Without it, it reads controls only", last: true) {
                     if canCapture { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
                     else { Button("Allow…") { _ = CGRequestScreenCaptureAccess(); open("Privacy_ScreenCapture") }.buttonStyle(PillStyle(compact: true)) }
                 }
             }
-            FinePrint("macOS asks you in System Settings. Pictures of a window go to the model the conversation already uses.").padding(.top, 8)
+            FinePrint(ComputerReader.perApp ? chooseAppsTip + " Pictures of a window go to the model the conversation already uses." : "macOS asks you in System Settings. Pictures of a window go to the model the conversation already uses.").padding(.top, 8)
         }
         .padding(.bottom, 22)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            trusted = ComputerReader.trusted
-            canCapture = ComputerReader.canCapture
-        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    /// "2 of 3 apps", out of the apps Piopio may see or use; "Every app" when macOS's global switch is on.
+    private var controlSummary: String {
+        if ComputerReader.trustedForAll { return "Every app" }
+        let ids = (settings?.apps ?? []).filter { $0.level != .blocked }.map(\.id)
+        guard !ids.isEmpty else { return trusted ? "Some apps" : "No apps yet" }
+        return "\(ids.filter { macOS[$0] == true }.count) of \(ids.count) apps"
     }
 
     private func open(_ pane: String) {
@@ -96,7 +121,13 @@ struct ComputerUseSettingsPane: View {
                     SettingRow(title: "No apps yet", subtitle: "“Always” on a card adds an app here. Until then each conversation asks.", last: true) { EmptyView() }
                 }
                 ForEach(Array(s.apps.enumerated()), id: \.element.id) { i, app in
-                    SettingRow(title: app.name, subtitle: Self.subtitle(app, s), last: i == s.apps.count - 1) {
+                    let refused = ComputerReader.perApp && app.level != .blocked && macOS[app.id] == false
+                    SettingRow(title: app.name, subtitle: Self.subtitle(app, s) + (refused ? " · macOS hasn't allowed it yet" : ""), last: i == s.apps.count - 1) {
+                        if refused {
+                            Button("Allow in macOS…") { ComputerReader.requestTrust(for: app.id) }
+                                .buttonStyle(PillStyle(compact: true))
+                                .help("macOS asks whether Piopio may control \(app.name). Choose Always: Piopio's level here still decides what it does")
+                        }
                         Picker("", selection: Binding(get: { app.level }, set: { level in Task { await setApp(app, ComputerSetAppParams.Level(rawValue: level.rawValue) ?? .none) } })) {
                             ForEach(Self.levels(for: app.id, s), id: \.self) { Text(Self.label($0)).tag($0) }
                         }
@@ -174,7 +205,7 @@ struct ComputerUseSettingsPane: View {
     }
 
     private func load() async {
-        do { settings = try await engine.client?.call("computer.get", Empty(), as: ComputerSettings.self) }
+        do { settings = try await engine.client?.call("computer.get", Empty(), as: ComputerSettings.self); refresh() }
         catch { self.error = "Couldn't read the settings: \(error.localizedDescription)" }
     }
 
@@ -183,7 +214,7 @@ struct ComputerUseSettingsPane: View {
     }
 
     private func setApp(_ app: ComputerSettings.App, _ level: ComputerSetAppParams.Level) async {
-        if let s = try? await engine.client?.call("computer.setApp", ComputerSetAppParams(id: app.id, name: app.name, level: level), as: ComputerSettings.self) { settings = s }
+        if let s = try? await engine.client?.call("computer.setApp", ComputerSetAppParams(id: app.id, name: app.name, level: level), as: ComputerSettings.self) { settings = s; refresh() }
     }
 }
 
@@ -210,16 +241,24 @@ struct ComputerUseIntro: View {
             .padding(.bottom, 18)
             CardTitle("macOS permissions")
             ListCard {
-                SettingRow(title: "Accessibility", subtitle: "Needed: to read and use an app's controls") {
-                    if trusted { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
-                    else { Button("Allow…") { ComputerReader.requestTrust(); open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true)) }
+                if ComputerReader.perApp {
+                    SettingRow(title: "Control apps", subtitle: "Needed. macOS asks about each app the first time Piopio uses it, after you allow it here") {
+                        Text("App by app").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
+                } else {
+                    SettingRow(title: "Accessibility", subtitle: "Needed: to read and use an app's controls") {
+                        if trusted { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
+                        else { Button("Allow…") { ComputerReader.requestTrust(); open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true)) }
+                    }
                 }
                 SettingRow(title: "Screen Recording", subtitle: "Optional: to see a picture of the window, not only its controls", last: true) {
                     if canCapture { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
                     else { Button("Allow…") { _ = CGRequestScreenCaptureAccess(); open("Privacy_ScreenCapture") }.buttonStyle(PillStyle(compact: true)) }
                 }
             }
-            if !trusted {
+            if ComputerReader.perApp {
+                FinePrint(chooseAppsTip).padding(.top, 8)
+            } else if !trusted {
                 FinePrint("It won't be able to read apps until Accessibility is allowed. macOS asks you in System Settings; come back here after.").padding(.top, 8)
             }
             HStack {

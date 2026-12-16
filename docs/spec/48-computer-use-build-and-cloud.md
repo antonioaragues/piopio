@@ -56,6 +56,31 @@ backs up our pill. But:
 - Trust is checked **per target app**, not with `AXIsProcessTrusted()`.
 - **U0's 14 of 15 was on 27.2.** Re-run the probe on 27.3 before U1.
 
+**Read on this Mac's 27.3 (build 26C62), 2026-12-16 (U0b, first half).** From Apple's own SDK header (the Command
+Line Tools' 27.3 SDK; Xcode 27.2's doesn't have it) and System Settings' strings, not reports:
+
+- `kAXTrustedCheckOptionTargetBundleIdentifier` (a bundle id or an array) answers whether this process may control
+  **every listed app**; with `kAXTrustedCheckOptionPrompt` macOS **asks the user about those apps only**.
+  `kAXTrustedCheckTargetAllApplications` asks about every app. `AXIsProcessTrusted()` is true if *any* app is allowed.
+  The result is advisory: an app can still refuse a request with `kAXErrorAPIDisabled`. Asking about one app no longer
+  crashes (it did on 27.2).
+- The pane is **System & App Protection Override** (Spanish: "Anulación de las protecciones del sistema y las apps"),
+  TCC service `kTCCServiceAccessibilityPerTarget`. The old anchor `Privacy_Accessibility` belongs to it; the
+  remaining "Accessibility" list, for designated apps only, is `Privacy_AccessibilityApps`.
+- Per app: **Always** or **Ask First** (not "At Any Time" as reported), plus a global switch, "Control Your Entire Mac
+  and All Apps", behind a risk warning. Apps that asked and were refused show under **Recently Requested** in its +
+  menu. Only apps with a bundle id can be chosen. A Live Activity is optional; the menu-bar indicator always shows.
+
+**Built from it (2026-12-16):** `ComputerReader.trusted(for:)`, `trustedForAll`, `requestTrust(for:)` and `perApp`,
+with the keys looked up at runtime. Reading and acting check macOS for **that app** after Piopio's own grant, and the
+first refusal asks macOS about that one app (at most once a minute). Settings › Computer use and the first-run sheet
+say "Control apps, app by app" on 27.3, and each app Piopio may use shows whether macOS allows it, with **Allow in
+macOS…**. Piopio never asks for every app.
+
+**Still to try (U0b's second half, needs the user at System Settings):** what macOS's prompt for one app looks like;
+whether beside-you actions (presses, keys posted to the process) and pictures work with only that app allowed; what
+Ask First does on each action; the indicator's words. Steps in [spikes/u0](../spikes/u0/README.md#u0b--again-on-macos-273).
+
 ### 2.2 The open-source options moved
 
 | | Then (spike 11, U0) | Now (2026-12-12) |
