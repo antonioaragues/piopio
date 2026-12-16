@@ -1,35 +1,13 @@
 /**
  * How an outside client sees a conversation (docs/spec/41): its transcript, where it stands for an attempt, and its
- * progress line. Kept free of the engine's heavy modules: `piopio list/read/send/wait` (cli.ts) use it too.
+ * progress line. Kept free of the engine's heavy modules: `piopio list/read/send/wait` (cli.ts) use it too, and the
+ * transcript is the runtime's light `outside-agents` subpath.
  */
 import type { Snapshot, TimelineItem } from "@piopio/protocol";
 import { progressLine } from "../progress-line.js";
 
-const MAX_TRANSCRIPT = 40_000;
-
-export const conversationUrl = (id: string) => `piopio://conversation/${id}`;
-
-/** A transcript for a client: who said what, each tool call in one line, the last answer in full. */
-export function transcriptMarkdown(title: string, items: readonly TimelineItem[], options: { since?: string; lastAnswerOnly?: boolean } = {}): string {
-	const answer = (i: TimelineItem) => (i.kind === "assistant" ? i.parts.filter((p) => p.type === "text").map((p) => p.text).join("").trim() : "");
-	if (options.lastAnswerOnly) {
-		const last = [...items].reverse().find((i) => i.kind === "assistant" && answer(i));
-		return last ? answer(last) : "(no answer yet)";
-	}
-	const shown = options.since ? items.filter((i) => i.at > options.since!) : items;
-	const lines: string[] = [];
-	for (const i of shown) {
-		if (i.kind === "user") lines.push(`**User:** ${i.text.trim()}`);
-		else if (i.kind === "assistant" && answer(i)) lines.push(`**Piopio:** ${answer(i)}`);
-		else if (i.kind === "tool") {
-			const what = i.details && "path" in i.details && typeof i.details.path === "string" ? i.details.path : i.details && "command" in i.details && typeof i.details.command === "string" ? i.details.command : "";
-			lines.push(`- \`${i.tool}\`${what ? ` ${what.split("\n")[0]!.slice(0, 160)}` : ""} (${i.status})`);
-		}
-	}
-	let text = lines.join("\n\n");
-	if (text.length > MAX_TRANSCRIPT) text = `${text.slice(0, (MAX_TRANSCRIPT * 2) / 3)}\n\n[… the middle is left out …]\n\n${text.slice(-MAX_TRANSCRIPT / 3)}`;
-	return `# ${title}\n\n${text || "(nothing new)"}`;
-}
+/** One copy for the engine and the Worker (cloud/src/outside/), in the runtime. */
+export { conversationUrl, transcriptMarkdown } from "@piopio/runtime/outside-agents";
 
 const lastAnswer = (items: readonly TimelineItem[], since: string) => [...items].reverse().find((i): i is Extract<TimelineItem, { kind: "assistant" }> => i.kind === "assistant" && i.at >= since);
 const answerText = (i: Extract<TimelineItem, { kind: "assistant" }>) => i.parts.filter((p) => p.type === "text").map((p) => p.text).join("").trim();

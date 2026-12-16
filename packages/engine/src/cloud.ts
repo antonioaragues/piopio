@@ -203,6 +203,13 @@ export class CloudLink {
 		return { url: c.url.replace(/\/+$/, ""), pinned: Boolean(c.cert) };
 	}
 
+	/** Your Cloudflare Worker's address, whose certificate is Cloudflare's (trusted): what outside agents connect to (41 MS3). */
+	workerAddress(): { url: string; pinned: boolean } | undefined {
+		const c = this.config();
+		if (!c || c.kind === "server") return undefined;
+		return { url: c.url.replace(/\/+$/, ""), pinned: false };
+	}
+
 	/** Cloudflare's Worker or your own server. */
 	get kind(): "worker" | "server" {
 		return this.config()?.kind ?? "worker";
@@ -695,6 +702,34 @@ export class CloudLink {
 		if (res.status === 404 && !path) throw new EngineError("ENGINE_UNAVAILABLE", "Your cloud is older than this Piopio: click Update in Settings › Cloud.");
 		if (res.status === 401) throw new EngineError("AUTH", "Your cloud refused the owner token.");
 		return res;
+	}
+
+	/**
+	 * Outside agents on your Cloudflare Worker (docs/spec/41 MS3): its switch and grants, by its owner routes
+	 * (`/v1/outside/…`).
+	 */
+	async workerOutside<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+		const config = this.config();
+		if (!config) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
+		if (config.kind === "server") throw new EngineError("INVALID", "Your server's outside agents are its own methods, not the Worker's routes.");
+		const url = config.url.replace(/\/+$/, "");
+		const res = await this.transport()
+			.fetch(`${url}/v1/outside${path}`, {
+				method,
+				headers: { authorization: `Bearer ${await this.token()}`, ...(body ? { "content-type": "application/json" } : {}) },
+				...(body ? { body: JSON.stringify(body) } : {}),
+				signal: AbortSignal.timeout(30_000),
+			})
+			.catch((error: unknown) => {
+				throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud didn't answer (${(error as Error).message}).`);
+			});
+		if (res.status === 401) throw new EngineError("AUTH", "Your cloud refused the owner token.");
+		const answer = (await res.json().catch(() => undefined)) as { error?: string } | undefined;
+		// A Worker deployed before outside agents knows none of these routes.
+		if (res.status === 404 && !answer) throw new EngineError("ENGINE_UNAVAILABLE", "Your cloud is older than this Piopio: click Update in Settings › Cloud.");
+		if (res.status === 404) throw new EngineError("NOT_FOUND", answer?.error ?? "Not found.");
+		if (!res.ok || !answer) throw new EngineError(res.status === 400 ? "INVALID" : "ENGINE_UNAVAILABLE", answer?.error ?? `Your cloud answered ${res.status}.`);
+		return answer as T;
 	}
 
 	async cloudApps(): Promise<Result<"connectors.cloudApps">> {

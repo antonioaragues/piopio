@@ -1,11 +1,12 @@
 /**
  * Worker `piopio-cloud`: routes `GET /v1/ws?agent=<id>` to that agent's AgentDO, or a chat's ChatDO (`thr_…`, K2).
- * Everything but `/v1/health` needs the owner's token (`Authorization: Bearer …`) before it reaches an object;
- * `engine.hello` checks it again inside the socket.
+ * Everything but `/v1/health`, Telegram's webhook and outside agents' MCP server needs the owner's token
+ * (`Authorization: Bearer …`) before it reaches an object; `engine.hello` checks it again inside the socket.
  */
 import { CLOUD_VERSION } from "./agent-do.js";
 import { ownerOnly } from "./auth.js";
 import { SECRET_HEADER } from "./telegram.js";
+import { outsideOwns } from "@piopio/runtime/outside-agents";
 import type { Env } from "./env.js";
 import type { RemoteConnector } from "@piopio/runtime";
 
@@ -45,12 +46,23 @@ export default {
 			return env.AGENT.getByName(telegram[1]!).fetch(request);
 		}
 
+		// Outside agents (docs/spec/41 MS3): the MCP server and its OAuth sign-in, for clients signing in with grants of
+		// their own (never the owner's token). The registry serves them while they're on, and answers 404 while off.
+		if (outsideOwns(url.pathname)) return env.REGISTRY.getByName(REGISTRY_NAME).fetch(request);
+		// …and their switch and grants, for the Mac's Settings › Outside agents (owner only).
+		if (url.pathname.startsWith("/v1/outside/")) {
+			const refused = await ownerOnly(request, env.OWNER_TOKEN);
+			if (refused) return refused;
+			return env.REGISTRY.getByName(REGISTRY_NAME).fetch(request);
+		}
+
 		// The agents deployed here (docs/spec/30 K1), for the Mac's Settings › Cloud.
 		if (url.pathname === "/v1/agents") {
 			const refused = await ownerOnly(request, env.OWNER_TOKEN);
 			if (refused) return refused;
 			if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
-			return Response.json({ agents: await env.REGISTRY.getByName(REGISTRY_NAME).list() });
+			// As before outside agents: what an agent does is kept for their list_agents (41 MS3), not shown here.
+			return Response.json({ agents: (await env.REGISTRY.getByName(REGISTRY_NAME).list()).map(({ description: _, ...agent }) => agent) });
 		}
 
 		// The build machine (K7): its status and the server bundle the Mac sends it (owner only).

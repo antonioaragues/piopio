@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./outside-agents": {
+      "types": "./dist/outside-agents/index.d.ts",
+      "import": "./dist/outside-agents/index.js"
     }
   },
   "scripts": {

@@ -30,6 +30,8 @@ export interface Env {
 	PIOPIO_FAUX_TPS?: string;
 	/** Tests: Telegram's Bot API base (a fake). Never deployed (the deploy script refuses PIOPIO_TEST_*). */
 	PIOPIO_TEST_TELEGRAM_API?: string;
+	/** Tests: how long outside agents' ask_agent waits for an answer (docs/spec/41 MS3). Never deployed (PIOPIO_TEST_*). */
+	PIOPIO_TEST_ASK_WAIT_MS?: string;
 	/** Any value: enable test-only routes (`/__test/status`). Never set in production. */
 	PIOPIO_TEST_HOOKS?: string;
 }
