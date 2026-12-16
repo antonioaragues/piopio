@@ -21,6 +21,7 @@ import type { OutsideAccess, OutsideScope } from "@piopio/protocol";
 import type { OutsideClient, OutsideStore, StoredGrant } from "./store.js";
 import { EngineError } from "../models.js";
 import { escapeHtml } from "@piopio/runtime";
+import { authorizePage, outsideCors as cors, outsideOwns, redirectAllowed, redirectLabel, resourceMetadata, sameRedirect, serverMetadata, withParams } from "@piopio/runtime/outside-agents";
 import { publicFetch, readWithin } from "../tools/web.js";
 import { agentAndMemoryTools, OutsideRefusal, readTools, type OutsideHost, type OutsideProject } from "./tools.js";
 import { WORK_TOOLS, workTools, type Attempts, type OutsideWorkHost } from "./work.js";
@@ -90,7 +91,7 @@ export class OutsideServer {
 
 	/** The paths the MCP server answers, for a front door to hand over. */
 	static owns(path: string): boolean {
-		return path === "/mcp" || path === "/register" || path === "/authorize" || path === "/authorize/wait" || path === "/token" || path.startsWith("/.well-known/oauth-") || path.startsWith("/.well-known/openid-configuration");
+		return outsideOwns(path);
 	}
 
 	get base(): string {
@@ -165,8 +166,8 @@ export class OutsideServer {
 		const url = new URL(req.url ?? "/", base);
 		const path = url.pathname;
 		if (req.method === "OPTIONS") return void res.writeHead(204, cors()).end();
-		if (req.method === "GET" && path.startsWith("/.well-known/oauth-protected-resource")) return json(res, 200, this.resourceMetadata(base), cors());
-		if (req.method === "GET" && (path.startsWith("/.well-known/oauth-authorization-server") || path.startsWith("/.well-known/openid-configuration"))) return json(res, 200, this.serverMetadata(base), cors());
+		if (req.method === "GET" && path.startsWith("/.well-known/oauth-protected-resource")) return json(res, 200, resourceMetadata(base), cors());
+		if (req.method === "GET" && (path.startsWith("/.well-known/oauth-authorization-server") || path.startsWith("/.well-known/openid-configuration"))) return json(res, 200, serverMetadata(base), cors());
 		if ((path === "/register" && req.method === "POST") || (path === "/authorize" && req.method === "GET")) {
 			// Both store something (a client, a sign-in waiting for you) and the second may fetch a client's document.
 			if (!this.signInAllowed()) return void res.writeHead(429, { "retry-after": "60" }).end();
@@ -176,25 +177,6 @@ export class OutsideServer {
 		if (path === "/token" && req.method === "POST") return this.token(req, res);
 		if (path === "/mcp") return this.mcp(req, res, base);
 		res.writeHead(404).end();
-	}
-
-	private resourceMetadata(base: string) {
-		return { resource: `${base}/mcp`, authorization_servers: [base], bearer_methods_supported: ["header"], scopes_supported: ["piopio"], resource_name: "Piopio" };
-	}
-
-	private serverMetadata(base: string) {
-		return {
-			issuer: base,
-			authorization_endpoint: `${base}/authorize`,
-			token_endpoint: `${base}/token`,
-			registration_endpoint: `${base}/register`,
-			response_types_supported: ["code"],
-			grant_types_supported: ["authorization_code", "refresh_token"],
-			code_challenge_methods_supported: ["S256"],
-			token_endpoint_auth_methods_supported: ["none"],
-			scopes_supported: ["piopio"],
-			client_id_metadata_document_supported: true,
-		};
 	}
 
 	// ── Registration ────────────────────────────────────────────────────────
@@ -489,10 +471,6 @@ export async function childOfEngine(req: IncomingMessage): Promise<boolean> {
 	return false;
 }
 
-function cors(): Record<string, string> {
-	return { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, content-type, mcp-protocol-version" };
-}
-
 function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
 	res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
 }
@@ -518,50 +496,11 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 	}
 }
 
-const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/;
+/** Shared with the Worker's MCP server (cloud/src/outside/): one copy, in the runtime. */
+export { redirectAllowed, sameRedirect };
 
-/** Loopback http (any port at sign-in, RFC 8252 §7.3), https, or an app's own scheme; never script or data. */
-export function redirectAllowed(uri: string): boolean {
-	let u: URL;
-	try {
-		u = new URL(uri);
-	} catch {
-		return false;
-	}
-	if (u.hash) return false;
-	if (u.protocol === "https:") return true;
-	if (u.protocol === "http:") return LOOPBACK.test(uri);
-	return /^[a-z][a-z0-9+.-]*:$/.test(u.protocol) && !["javascript:", "data:", "file:", "vbscript:", "blob:", "about:"].includes(u.protocol);
-}
-
-/** Registered and given redirects match; a loopback one with any port. */
-export function sameRedirect(registered: string, given: string): boolean {
-	if (registered === given) return true;
-	if (!LOOPBACK.test(registered) || !LOOPBACK.test(given)) return false;
-	const a = new URL(registered);
-	const b = new URL(given);
-	return a.hostname === b.hostname && a.pathname === b.pathname && a.search === b.search;
-}
-
-/** Where the sign-in goes back to, for the sheet: a host, or an app's scheme. */
-function redirectLabel(uri: string): string {
-	const u = new URL(uri);
-	return u.protocol === "http:" || u.protocol === "https:" ? u.host : `${u.protocol}//`;
-}
-
-function withParams(uri: string, params: Record<string, string>): string {
-	const u = new URL(uri);
-	for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
-	return u.toString();
-}
-
-
-/** The authorize page: a line, and, while it waits, a script that goes on once you answered in the app. */
+/** The authorize page (the runtime's, shared with the Worker's). */
 function page(res: ServerResponse, status: number, title: string, line: string, waitId?: string): void {
-	const script = waitId
-		? `<script>(async function poll(){try{const r=await fetch("/authorize/wait?id=${waitId}");const s=await r.json();if(s.state==="done"){document.getElementById("line").textContent="Done. You can close this page.";location.href=s.location;return}if(s.state==="gone"){document.getElementById("line").textContent="This sign-in timed out. Connect again from the app.";return}}catch(e){}setTimeout(poll,1000)})()</script>`
-		: "";
-	res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; style-src 'unsafe-inline'" }).end(
-		`<!doctype html><html><head><meta charset="utf-8"><title>${title} · Piopio</title><style>body{font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;color:#222}main{max-width:420px;text-align:center}h1{font-size:20px;font-weight:600}p{color:#666;line-height:1.45}</style></head><body><main><h1>${title}</h1><p id="line">${line}</p></main>${script}</body></html>`,
-	);
+	const { html, headers } = authorizePage(title, line, waitId);
+	res.writeHead(status, headers).end(html);
 }

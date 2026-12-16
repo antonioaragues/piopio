@@ -44,7 +44,7 @@ export class AgentHost {
 		storage: DurableObjectStorage,
 		context: Context,
 		/** What the object follows: a message the agent sent on its own (a channel delivers it), approvals, undos, runs. */
-		hooks: Pick<AgentCoreOptions, "onOutbound" | "onApproval" | "onUndo" | "onRun" | "updateSelf" | "extraSpend" | "appTool" | "place"> = {},
+		hooks: Pick<AgentCoreOptions, "onOutbound" | "onApproval" | "onUndo" | "onRun" | "updateSelf" | "extraSpend" | "appTool" | "place" | "peers"> = {},
 		/** The host's own tools (web search and fetch, K4); the object installs them in pi's registry too. */
 		extensions: () => Extension[] = () => [],
 	) {

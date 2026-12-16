@@ -17,8 +17,6 @@ export type BridgeState = "off" | "connecting" | "connected";
 type Call = { name: string; args: unknown; agent: { id: string; name: string } };
 
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000];
-/** A consent sheet waits for you as long as a sign-in on this Mac does (outside/server.ts), and a little more. */
-const CONSENT_MS = 5 * 60_000 + 10_000;
 const PING_MS = 30_000;
 const PONG_MS = 10_000;
 
@@ -230,11 +228,7 @@ export class ServerBridge {
 	 */
 	async consent(request: ReverseParams<"app.consent">): Promise<ReverseResult<"app.consent">> {
 		const socket = this.socket;
-		const reply = await this.calls.request(socket ? (text) => socket.send(text) : undefined, "app.consent", { ...request, where: "server" }, CONSENT_MS);
-		if (reply.unavailable) throw new Error(socket ? "Your Mac didn't answer in time." : "Open Piopio on your Mac to approve: this server asks you there.");
-		if (reply.error !== undefined) throw new Error(reply.error || "Your Mac couldn't ask you.");
-		const r = reply.result as ReverseResult<"app.consent"> | undefined;
-		return r?.decision === "allow" && r.scope ? { decision: "allow", scope: r.scope } : { decision: "deny" };
+		return this.calls.consent(socket ? (text) => socket.send(text) : undefined, request, "server");
 	}
 
 	/** A hosted agent's Apple-app call (`AppServices`' tool server for them). */

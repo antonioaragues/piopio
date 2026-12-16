@@ -384,7 +384,9 @@ registry's migration `v1 → v2`).
   saved in that folder as they came and the move's lines say so.
 
 **How it's wired**
-- **Worker:** `RegistryDO` (one object, `registry`) lists the agents; `GET /v1/agents` reads it (owner only).
+- **Worker:** `RegistryDO` (one object, `registry`) lists the agents; `GET /v1/agents` reads it (owner only). Since
+  2026-12-16 it also serves outside agents' MCP for the Worker's agents (41 MS3, §6.3 there): `/mcp` and its OAuth
+  sign-in while you have it on, its grants in the registry's SQLite, `/v1/outside/…` for the Mac (owner only).
   `AgentDO` answers `agents.deploy`, `agents.export`, `agents.retire` and `agents.conversations`. A retired object keeps
   only a marker and refuses everything until it's deployed again. A deploy without `schedules` keeps the ones the
   cloud has, so editing the definition on the Mac doesn't drop them.

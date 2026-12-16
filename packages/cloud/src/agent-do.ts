@@ -9,13 +9,13 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createRegistry, Harness, type Extension } from "@earendil-works/pi-durable";
-import { methods, PROTOCOL_VERSION, type ContainerRef, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent } from "@piopio/protocol";
+import { methods, PROTOCOL_VERSION, type TimelineItem, type ContainerRef, type JsonRpcId, type MethodName, type ModelRef, type Params, type Result, type SessionEvent } from "@piopio/protocol";
 import { PiHarness, ROOT_SESSION, type PiSession } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { AppUnavailable, MAC_AWAY, placeExtension, type BridgeAnswer, approvalRules, browserCaller, durableBrowserExtension, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { AppUnavailable, MAC_AWAY, OUTSIDE_PEER, type Envelope, placeExtension, type BridgeAnswer, approvalRules, browserCaller, durableBrowserExtension, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
@@ -99,6 +99,17 @@ export class AgentDO extends DurableObject<Env> {
 				extraSpend: (month) => this.spend(month),
 				// Apple apps through the owner's Mac (the Mac Bridge, K5); "needs your Mac" at once when it's away.
 				place: "cloud",
+				// No other agents in this object; an outside agent's question (41 MS3) is answered here, and its answer
+				// comes back through deliver to the call waiting for it (askOutside).
+				peers: {
+					directory: async () => [],
+					deliver: async (to, envelope) => {
+						if (envelope.mode === "reply" && to.startsWith(OUTSIDE_PEER)) return void this.outsideAsks.get(envelope.requestId ?? "")?.(envelope.text);
+						throw new Error("No other agents here.");
+					},
+					traceCost: async () => 0,
+					sharedBanks: async () => [],
+				},
 				appTool: async (call) => {
 					// Durable Object RPC types refuse the `unknown` args and card: they're JSON, as sent.
 					const answer = (await this.env.REGISTRY.getByName(REGISTRY_NAME).appTool(call as never)) as unknown as BridgeAnswer;
@@ -130,6 +141,8 @@ export class AgentDO extends DurableObject<Env> {
 	});
 
 	private piRegistry?: ReturnType<typeof createRegistry>;
+	/** Outside agents' questions waiting for their answer (askOutside), by request id. */
+	private readonly outsideAsks = new Map<string, (answer: string) => void>();
 	/** Its browser (K6): Browser Run, or none on a Worker deployed without the binding. */
 	private readonly browser = cloudBrowser(this.env, this.ctx.storage);
 
@@ -402,6 +415,64 @@ export class AgentDO extends DurableObject<Env> {
 			}
 			default:
 				return new Response("Not found", { status: 404 });
+		}
+	}
+
+	// ── Outside agents (docs/spec/41 MS3), from the registry's MCP server ──
+
+	/**
+	 * An outside agent's question (`ask_agent`), in the grant's own conversation with this agent (`agent:outside:<grant>`):
+	 * it comes as a message from that client, like another agent's, so the agent knows it isn't the owner's words (41 §8)
+	 * and its memory there is the shared part only. The answer, or none when it takes longer than `waitMs` (it lands in
+	 * that conversation, where read_conversation finds it); `problem` when the agent can't take it (paused, out of budget).
+	 */
+	async askOutside(input: { grantId: string; client: string; message: string; waitMs: number }): Promise<{ answer?: string; costUsd?: number; problem?: string }> {
+		const core = (await this.agent()).core;
+		await this.refreshApps().catch(() => undefined);
+		const id = `amsg_${crypto.randomUUID().slice(0, 12)}`;
+		const envelope: Envelope = {
+			id,
+			mode: "ask",
+			from: { id: `${OUTSIDE_PEER}${input.grantId}`, name: input.client },
+			to: { id: this.agentId, name: this.agentDef!.definition.name },
+			text: `[From ${input.client}, an outside agent working for the user]\n${input.message}`,
+			traceId: `tr_${crypto.randomUUID().slice(0, 12)}`,
+			hop: 1,
+			requestId: id,
+			at: new Date().toISOString(),
+		};
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const answered = new Promise<string | undefined>((resolve) => {
+			this.outsideAsks.set(id, resolve);
+			timer = setTimeout(() => resolve(undefined), input.waitMs);
+		});
+		try {
+			try {
+				await core.peers.receive(envelope);
+			} catch (error) {
+				return { problem: (error as Error).message };
+			}
+			const answer = await answered;
+			if (answer === undefined) return {};
+			const costUsd = (await core.peers.logs()).find((l) => l.id === id && l.side === "in")?.costUsd;
+			return { answer, ...(costUsd ? { costUsd } : {}) };
+		} finally {
+			clearTimeout(timer);
+			this.outsideAsks.delete(id);
+		}
+	}
+
+	/** The grant's conversation with this agent, as its view draws it; undefined when the client never asked anything. */
+	async outsideConversation(input: { grantId: string; client: string }): Promise<{ items: TimelineItem[]; working: boolean } | undefined> {
+		const core = (await this.agent()).core;
+		const peer = `${OUTSIDE_PEER}${input.grantId}`;
+		if (!(await core.peers.logs()).some((l) => l.side === "in" && l.from.id === peer)) return undefined;
+		const conversation = await core.agentConversation(peer);
+		const view = await new AgentConversationView(this.viewHost, { peer: { id: peer, name: input.client } }, conversation, () => this.modelRef()).start();
+		try {
+			return { items: [...view.snapshot().items], working: await this.harness.session(String(conversation.id)).busy() };
+		} finally {
+			await view.stop();
 		}
 	}
 
@@ -718,7 +789,7 @@ export class AgentDO extends DurableObject<Env> {
 		if (reminders) lines.push(`Reminders: ${reminders}.`);
 		if (p.telegram) lines.push(await this.telegram.connect(p.telegram.token));
 		const deployedAt = new Date().toISOString();
-		await this.env.REGISTRY.getByName(REGISTRY_NAME).put({ id: this.agentId, name: definition.name, ...(definition.avatar ? { avatar: definition.avatar } : {}), deployedAt });
+		await this.env.REGISTRY.getByName(REGISTRY_NAME).put({ id: this.agentId, name: definition.name, ...(definition.avatar ? { avatar: definition.avatar } : {}), ...(definition.description ? { description: definition.description } : {}), deployedAt });
 		return { deployedAt, lines, revision: stored.revision! };
 	}
 

@@ -2,14 +2,20 @@
  * RegistryDO (docs/spec/30 §8, K1): one object, named "registry", that knows which agents live in this Worker. An
  * AgentDO adds itself when the Mac deploys it and removes itself when it's retired; `GET /v1/agents` reads the list.
  * Durable Objects can't be enumerated, so without it a reinstalled Mac (or the phone, K3) couldn't find its agents.
- * Later phases keep routing, deploy history and the Mac Bridge's connection here too.
+ * Later phases keep routing, deploy history and the Mac Bridge's connection here too. It also serves outside agents
+ * (docs/spec/41 MS3): the MCP server and its sign-in, its grants and tokens in this object's SQLite.
  */
 import { DurableObject } from "cloudflare:workers";
 import { BridgeCalls, type BridgeAnswer, type BridgeCall, type RemoteConnector } from "@piopio/runtime";
+import { outsideOwns } from "@piopio/runtime/outside-agents";
+import { CLOUD_VERSION } from "./agent-do.js";
 import { sameSecret } from "./auth.js";
 import type { Env } from "./env.js";
+import { WorkerOutside } from "./outside/server.js";
+import { OutsideStore } from "./outside/store.js";
 
-export type RegisteredAgent = { id: string; name: string; avatar?: string; deployedAt: string };
+/** `description`: what it does (its definition's line), for outside agents' list_agents; absent on agents deployed before. */
+export type RegisteredAgent = { id: string; name: string; avatar?: string; description?: string; deployedAt: string };
 
 export type RegisteredChat = { id: string; title: string; movedAt: string };
 
@@ -26,11 +32,32 @@ export class RegistryDO extends DurableObject<Env> {
 	/** Calls sent to the Mac, waiting for its answer (in memory: a call keeps the object awake while it waits). */
 	private readonly calls = new BridgeCalls();
 
+	/** Outside agents' MCP server (docs/spec/41 MS3): off until the owner turns it on from their Mac. */
+	private readonly outside = new WorkerOutside(new OutsideStore(this.ctx.storage.sql), {
+		version: CLOUD_VERSION,
+		agents: () => this.list(),
+		consent: () => {
+			const ws = this.ctx.getWebSockets(BRIDGE_TAG).at(-1);
+			return ws ? (request) => this.calls.consent((text) => ws.send(text), request, "worker") : undefined;
+		},
+		macConnected: () => this.ctx.getWebSockets(BRIDGE_TAG).length > 0,
+		// Durable Object RPC types refuse the timeline's `unknown` details: it's JSON, as sent.
+		ask: (agentId, input) => this.env.AGENT.getByName(agentId).askOutside(input) as never,
+		conversation: async (agentId, input) => (await this.env.AGENT.getByName(agentId).outsideConversation(input)) as never,
+		...(this.env.PIOPIO_TEST_ASK_WAIT_MS ? { askWaitMs: Number(this.env.PIOPIO_TEST_ASK_WAIT_MS) } : {}),
+	});
+
 	/**
 	 * The Mac Bridge (docs/spec/30 §5, K5): the owner's Mac keeps one outbound WebSocket here (no port open on the Mac),
 	 * hibernatable, with pings answered without waking the object. A newer one replaces the older (one Mac).
+	 *
+	 * Also outside agents' routes (41 MS3): the owner's `/v1/outside/…` (the Worker checked the owner's token) and the
+	 * MCP server's public paths (404 while it's off).
 	 */
 	async fetch(request: Request): Promise<Response> {
+		const path = new URL(request.url).pathname;
+		if (path.startsWith("/v1/outside/")) return this.outside.owner(request);
+		if (outsideOwns(path)) return this.outside.handle(request);
 		if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
 		for (const old of this.ctx.getWebSockets(BRIDGE_TAG)) old.close(1000, "Another connection took over.");
 		const pair = new WebSocketPair();
