@@ -22,6 +22,7 @@ struct MainSidebar: View {
     private var naming: ProjectNaming { ProjectNaming.shared }
     @State private var newTitle = ""
     private var areas: AreaSet { Areas.shared.set }
+    @Environment(\.sidebarControl) private var control
 
     /// How many of each section show before "N more ›".
     private static let caps: [SidebarSection: Int] = [.agents: 5, .projects: 4, .chats: 6]
@@ -30,14 +31,15 @@ struct MainSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The traffic lights' row: the Update chip while an update waits (docs/design/updates), then the toggle on
-            // the right (New sits beside Search).
+            // The traffic lights' row: the toggle and Back/Forward right after the lights (docs/design/history-nav A),
+            // then the Update chip on the right while an update waits (docs/design/updates). New sits beside Search.
             HStack(spacing: 6) {
-                Spacer()
+                TopBarControls()
+                Spacer(minLength: 0)
                 UpdateChip()
-                SidebarToggle()
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, Shell.controlsLeading(fullScreen: control.fullScreen))
+            .padding(.trailing, 10)
             .frame(height: Shell.barHeight)
             .contentShape(Rectangle())
             .gesture(WindowDragGesture())

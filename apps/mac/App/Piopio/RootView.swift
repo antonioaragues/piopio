@@ -26,8 +26,6 @@ struct RootView: View {
     @State private var showOnboarding = false
     /// Where onboarding opens: Meet on first run, Connect from Run setup again (docs/spec/54 OB7).
     @State private var onboardingStart: OnboardingView.Step = .meet
-    /// Where you were before a start page, for Esc.
-    @State private var previousRaw = "home"
     /// The conversation that asked for New project (Continue in › New Project…): it continues in the new folder.
     @State private var continuing: ContainerRef?
     /// Shared by the start pages' card and the conversations' composer (the move into place when starting).
@@ -78,7 +76,7 @@ struct RootView: View {
                     else {
                         content.id(engine.dataGeneration)
                             .environment(\.composerSpace, composerSpace)
-                            .environment(\.startBack, { itemRaw = previousRaw })
+                            .environment(\.startBack, { back() })
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,8 +89,8 @@ struct RootView: View {
         }
         .background(Color.dsSide)
         .overlay(alignment: .topLeading) {
-            // In full screen there are no traffic lights to make room for.
-            if sidebarHidden { SidebarToggle().frame(height: Shell.barHeight).padding(.leading, fullScreen ? 14 : 78) }
+            // Where the sidebar has them (docs/design/history-nav A); in full screen there are no traffic lights to make room for.
+            if sidebarHidden { TopBarControls().frame(height: Shell.barHeight).padding(.leading, Shell.controlsLeading(fullScreen: fullScreen)) }
         }
         .background { TrafficLightsPosition() }
         .modifier(ShellEvents(fullScreen: $fullScreen, toggleSidebar: toggleSidebar))
@@ -156,14 +154,14 @@ struct RootView: View {
             paletteQuery = (note.object as? String) ?? ""
             palette = (note.object as? Bool) == true || note.object is String ? .messages : .all
         }
-        .onChange(of: itemRaw) { old, _ in
+        .onChange(of: itemRaw) { old, new in
             engine.selectedThreadId = item.engineId
-            // A project only redirects, so it's never where Back returns to.
-            if case .project = SidebarItem(raw: old) { return }
-            if !SidebarItem(raw: old).isTransient { previousRaw = old }
+            PageNavigator.shared.moved(from: old, to: new)
         }
         .onAppear {
             engine.selectedThreadId = item.engineId
+            PageNavigator.shared.engine = engine
+            PageNavigator.shared.start(at: itemRaw)
             WindowOpener.shared.openMain = { [openWindow] in openWindow(id: "main") }
             WindowOpener.shared.openSettings = { [openSettings] in openSettings() }
             WindowOpener.shared.openAbout = { [openWindow] in openWindow(id: AboutView.windowID) }
@@ -312,7 +310,7 @@ struct RootView: View {
             NewProjectPage(engine: engine, continuing: continuing) { project in
                 let from = continuing
                 continuing = nil
-                guard let project else { itemRaw = previousRaw; return }
+                guard let project else { back(); return }
                 if let from {
                     // Back to that conversation; it moves on to the new folder's once that has started.
                     itemRaw = (engine.item(for: from.id) ?? .chat(from.id)).raw
@@ -326,9 +324,9 @@ struct RootView: View {
         }
     }
 
-    /// Back from a page you pass through (What's New, the update, a start page): where you were before it.
+    /// Back from a page you pass through (What's New, the update, a start page): where you were before it, as ‹ does.
     private func back() {
-        itemRaw = SidebarItem(raw: previousRaw).isTransient ? SidebarItem.home.raw : previousRaw
+        if !PageNavigator.shared.goBack() { itemRaw = SidebarItem.home.raw }
     }
 
     /// The open item's area when it's hidden (opened from a notification, a link or an automation).
@@ -452,7 +450,7 @@ extension Notification.Name {
     static let toggleSidebar = Notification.Name("piopio.toggleSidebar")
 }
 
-/// View › Toggle Sidebar, and whether the window is in full screen (no traffic lights to make room for).
+/// View › Toggle Sidebar, Back and Forward, and whether the window is in full screen (no traffic lights to make room for).
 private struct ShellEvents: ViewModifier {
     @Binding var fullScreen: Bool
     let toggleSidebar: () -> Void
@@ -460,6 +458,10 @@ private struct ShellEvents: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in toggleSidebar() }
+            // Back and forward (docs/design/history-nav): View › Back/Forward, the mouse's side buttons and a swipe.
+            .onReceive(NotificationCenter.default.publisher(for: .goBack)) { _ in PageNavigator.shared.goBack() }
+            .onReceive(NotificationCenter.default.publisher(for: .goForward)) { _ in PageNavigator.shared.goForward() }
+            .background { HistoryEvents() }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in fullScreen = true }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in fullScreen = false }
     }

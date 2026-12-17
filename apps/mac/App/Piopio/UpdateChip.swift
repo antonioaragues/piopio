@@ -13,11 +13,15 @@ struct UpdateChip: View {
     var body: some View {
         if let pending = updater.pending {
             Button { showing.toggle() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.down.circle").font(.system(size: 12, weight: .medium)).foregroundStyle(DataColor.series(3))
-                    Text("Update").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg)
+                // Beside Back/Forward a narrow sidebar has no room for the word: the icon alone, in the same yolk capsule.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        icon
+                        Text("Update").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg)
+                    }
+                    .padding(.leading, 7).padding(.trailing, 9)
+                    icon.padding(.horizontal, 6)
                 }
-                .padding(.leading, 7).padding(.trailing, 9)
                 .frame(height: 24)
                 .background(DataColor.yolkSoft.opacity(hovering ? 0.75 : 1), in: Capsule())
                 .overlay(Capsule().stroke(DataColor.yolk, lineWidth: showing || itemRaw == SidebarItem.update.raw ? 1.5 : 0))
@@ -32,6 +36,10 @@ struct UpdateChip: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .showUpdatePreview)) { _ in showing = true }
         }
+    }
+
+    private var icon: some View {
+        Image(systemName: "arrow.down.circle").font(.system(size: 12, weight: .medium)).foregroundStyle(DataColor.series(3))
     }
 }
 

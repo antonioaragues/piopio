@@ -29,11 +29,13 @@ enum Shell {
     static let barHeight: CGFloat = 60
     /// A page toolbar inside the content card (docs/design/card-layout).
     static let cardBarHeight: CGFloat = barHeight - 2 * CardLayout.margin
-    /// Where content starts when the sidebar is collapsed: past the traffic lights and the toggle.
-    static let collapsedLeading: CGFloat = 112
+    /// Where the top bar's controls start: past the traffic lights, or at the edge in full screen.
+    static func controlsLeading(fullScreen: Bool) -> CGFloat { fullScreen ? 14 : 78 }
+    /// Where content starts when the sidebar is collapsed: past the traffic lights, the toggle and Back/Forward.
+    static func collapsedLeading(fullScreen: Bool) -> CGFloat { controlsLeading(fullScreen: fullScreen) + TopBarControls.width + 6 }
 }
 
-/// The toggle in the top bar (sidebar.left, ⌃⌘S).
+/// The toggle in the top bar (sidebar.left, ⌃⌘S), first of `TopBarControls`.
 struct SidebarToggle: View {
     @Environment(\.sidebarControl) private var control
 
@@ -64,7 +66,7 @@ struct PageHeader<Title: View, Actions: View>: View {
             Spacer(minLength: 12)
             actions
         }
-        .padding(.leading, control.collapsed ? (control.fullScreen ? 48 : Shell.collapsedLeading - CardLayout.margin) : 18)
+        .padding(.leading, control.collapsed ? Shell.collapsedLeading(fullScreen: control.fullScreen) - CardLayout.margin : 18)
         .padding(.trailing, 10)
         .frame(height: Shell.cardBarHeight)
         .contentShape(Rectangle())
