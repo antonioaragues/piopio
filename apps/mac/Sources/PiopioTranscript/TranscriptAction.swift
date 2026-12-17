@@ -68,8 +68,10 @@ public enum TranscriptAction: Equatable, Sendable {
     case copyText(String)
     /// Stopped · continue: asks the model to carry on.
     case continueAnswer
-    /// A file you sent: the engine's copy, relative to the conversation's attachments folder (roadmap D8).
-    case openAttachment(stored: String)
+    /// A file you sent or an image a step read: the engine's copy, relative to the conversation's attachments folder
+    /// (roadmap D8). `among` is the group it was opened from (a message's images, a turn's thumbnails), in order, so
+    /// the viewer can step through them; empty when it stands alone.
+    case openAttachment(stored: String, among: [String] = [])
     /// Answers a card by sending this text (an offer's "Do it here, one by one", docs/spec/21 D7).
     case reply(text: String)
     /// A visual (docs/spec/25) on its own, larger: the item that holds it.
@@ -125,7 +127,7 @@ public enum TranscriptAction: Equatable, Sendable {
         case .remember(let text): c.host = "remember"; c.queryItems = [URLQueryItem(name: "text", value: text)]
         case .copyText(let text): c.host = "copy-text"; c.queryItems = [URLQueryItem(name: "text", value: text)]
         case .continueAnswer: c.host = "continue-answer"
-        case .openAttachment(let stored): c.host = "attachment"; c.queryItems = [URLQueryItem(name: "stored", value: stored)]
+        case .openAttachment(let stored, let among): c.host = "attachment"; c.queryItems = [URLQueryItem(name: "stored", value: stored)] + among.map { URLQueryItem(name: "among", value: $0) }
         case .reply(let text): c.host = "reply"; c.queryItems = [URLQueryItem(name: "text", value: text)]
         case .openVisual(let id): c.host = "visual"; c.queryItems = [URLQueryItem(name: "item", value: id)]
         case .openApp(let path): c.host = "app"; c.queryItems = [URLQueryItem(name: "path", value: path)]
@@ -172,7 +174,7 @@ public enum TranscriptAction: Equatable, Sendable {
         case "remember": guard let text = q("text") else { return nil }; self = .remember(text: text)
         case "copy-text": guard let text = q("text") else { return nil }; self = .copyText(text)
         case "continue-answer": self = .continueAnswer
-        case "attachment": guard let stored = q("stored") else { return nil }; self = .openAttachment(stored: stored)
+        case "attachment": guard let stored = q("stored") else { return nil }; self = .openAttachment(stored: stored, among: c.queryItems?.filter { $0.name == "among" }.compactMap(\.value) ?? [])
         case "reply": guard let text = q("text") else { return nil }; self = .reply(text: text)
         case "visual": guard let id = q("item") else { return nil }; self = .openVisual(itemId: id)
         case "app": guard let path = q("path") else { return nil }; self = .openApp(path: path)

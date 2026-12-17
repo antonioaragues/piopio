@@ -75,7 +75,7 @@ struct UserImagesView: View {
     }
 
     private func open(_ image: CardImage) {
-        MainActor.assumeIsolated { model.onAction?(.openAttachment(stored: image.stored)) }
+        MainActor.assumeIsolated { model.onAction?(.openAttachment(stored: image.stored, among: model.images.map(\.stored))) }
     }
 }
 

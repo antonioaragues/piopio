@@ -1054,7 +1054,7 @@ extension View {
 }
 
 /// Images a turn's steps returned (screenshots it read), at the end of its activity line: small rounded thumbnails,
-/// the last few if there are many. A click opens the image.
+/// the last few if there are many. A click opens the image, with all of them a step away in the viewer.
 struct StepImagesView: View {
     let images: [CardImage]
     let open: @MainActor (TranscriptAction) -> Void
@@ -1067,7 +1067,7 @@ struct StepImagesView: View {
                 Text("+\(hidden)").font(.system(size: 11.5)).foregroundStyle(Color(nsColor: DS.fg3)).monospacedDigit()
             }
             ForEach(images.suffix(Self.shown), id: \.self) { image in
-                Button { open(.openAttachment(stored: image.stored)) } label: { StepThumbnail(url: image.url) }
+                Button { open(.openAttachment(stored: image.stored, among: images.map(\.stored))) } label: { StepThumbnail(url: image.url) }
                     .buttonStyle(.plain)
                     .help("Open \(image.name)")
                     .accessibilityLabel("Image \(image.name)")

@@ -404,10 +404,15 @@ final class ThreadModel {
             NotificationCenter.default.post(name: .viewFile, object: URL(fileURLWithPath: path))
         case .openFile(let path, let line):
             viewing = FileTarget(path: path, line: line)
-        case .openAttachment(let stored):
+        case .openAttachment(let stored, let among):
             guard let engine else { return }
-            let url = engine.home.appending(path: "attachments").appending(path: ref.id).appending(path: stored)
-            NotificationCenter.default.post(name: .viewFile, object: url)
+            let folder = engine.home.appending(path: "attachments").appending(path: ref.id)
+            // Opened from a group (a message's images, a turn's thumbnails): the viewer steps through all of them.
+            if among.count > 1, let index = among.firstIndex(of: stored) {
+                NotificationCenter.default.post(name: .viewFile, object: FileGroup(urls: among.map { folder.appending(path: $0) }, index: index))
+            } else {
+                NotificationCenter.default.post(name: .viewFile, object: folder.appending(path: stored))
+            }
         case .revealFile(let path):
             NotificationCenter.default.post(name: .revealInInspector, object: RevealTarget(sessionId: ref.id, path: path))
         case .decideApproval(let approvalId, let approve):

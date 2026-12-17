@@ -356,6 +356,13 @@ private func thinker(_ thought: String, text: String = "", status: AssistantItem
     }
 }
 
+/// An image opened from a group keeps the group, so the viewer can step to the others (2026-12-16).
+@Test func openAttachmentCarriesItsGroup() {
+    for action in [TranscriptAction.openAttachment(stored: "b.png", among: ["a.png", "b.png", "c d&e.png"]), .openAttachment(stored: "notes.pdf")] {
+        #expect(TranscriptAction(url: action.url) == action)
+    }
+}
+
 /// Your bubble sits evenly around its text: tall lines put their extra height above the glyphs, which left the
 /// words low in the bubble (2026-12-15).
 @MainActor @Test func yourBubbleIsCentredOnItsText() async {

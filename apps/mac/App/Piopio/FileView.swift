@@ -459,7 +459,15 @@ private struct QuickLookView: NSViewRepresentable {
 
 extension Notification.Name {
     /// Show a file (its URL is the object) in the viewer sheet, from anywhere: a file you sent in a conversation.
+    /// A `FileGroup` as the object opens one of several, with the others a step away.
     static let viewFile = Notification.Name("piopio.viewFile")
+}
+
+/// Several files opened together (a message's images, a turn's thumbnails): the viewer starts at `index` and steps
+/// through the rest with ← and →.
+struct FileGroup {
+    let urls: [URL]
+    let index: Int
 }
 
 extension Notification.Name {
@@ -525,10 +533,13 @@ struct VisualSheet: View {
     }
 }
 
-/// A file being viewed, for `.sheet(item:)`.
+/// A file being viewed, for `.sheet(item:)`: one, or one of a group.
 struct ViewedFile: Identifiable {
-    let url: URL
-    var id: String { url.path }
+    let urls: [URL]
+    let index: Int
+    var id: String { urls[index].path }
+    init(url: URL) { urls = [url]; index = 0 }
+    init(_ group: FileGroup) { urls = group.urls; index = min(max(0, group.index), group.urls.count - 1) }
 }
 
 /// Shows files posted with `.viewFile` in the viewer sheet (the main window has one). An app opens as an app.
@@ -538,22 +549,34 @@ struct FileViewerSheet: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .viewFile)) { note in
+                if let group = note.object as? FileGroup, !group.urls.isEmpty { viewed = ViewedFile(group); return }
                 guard let url = note.object as? URL else { return }
                 // An app opens as its page, with its conversation beside it (docs/spec/35 §15).
                 if AppFile.isApp(url) { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.app(url.path).raw) } else { viewed = ViewedFile(url: url) }
             }
-            .sheet(item: $viewed) { FileSheet(url: $0.url) }
+            .sheet(item: $viewed) { FileSheet(urls: $0.urls, start: $0.index) }
     }
 }
 
 /// A file in a sheet (files you sent, files a chat made): its name and size, Reveal in Finder, Save a copy, Open with the default app, Done.
+/// Opened from a group, ‹ › and the arrow keys step to the others, without closing the sheet.
 struct FileSheet: View {
-    let url: URL
+    let urls: [URL]
+    @State private var index: Int
     @Environment(\.dismiss) private var dismiss
+
+    init(url: URL) { self.init(urls: [url], start: 0) }
+    init(urls: [URL], start: Int) {
+        self.urls = urls
+        _index = State(initialValue: start)
+    }
+
+    private var url: URL { urls[index] }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
+                if urls.count > 1 { stepper }
                 Image(systemName: FileKind.of(url).icon).foregroundStyle(Color.dsFg3)
                 Text(url.lastPathComponent).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
@@ -580,5 +603,22 @@ struct FileSheet: View {
         }
         .frame(width: 860, height: 620)
         .background(Color.dsWin)
+    }
+
+    /// ‹ 2 of 3 ›: the previous and next file of the group (← and →), not wrapping at the ends.
+    private var stepper: some View {
+        HStack(spacing: 2) {
+            Button { index -= 1 } label: { Image(systemName: "chevron.left") }
+                .buttonStyle(IconButtonStyle()).disabled(index == 0)
+                .keyboardShortcut(.leftArrow, modifiers: [])
+                .help("Previous").accessibilityLabel("Previous")
+            Text("\(index + 1) of \(urls.count)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).monospacedDigit()
+                .fixedSize()
+            Button { index += 1 } label: { Image(systemName: "chevron.right") }
+                .buttonStyle(IconButtonStyle()).disabled(index == urls.count - 1)
+                .keyboardShortcut(.rightArrow, modifiers: [])
+                .help("Next").accessibilityLabel("Next")
+        }
+        .padding(.trailing, 6)
     }
 }

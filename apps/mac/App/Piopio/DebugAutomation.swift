@@ -269,10 +269,13 @@ enum DebugAutomation {
                     }.first
                     if let pending { thread.handle(.decideApproval(approvalId: pending, approve: true)) }
                 }
-                // PIOPIO_DEMO_OPEN_ATTACHMENT=1: then open the first file sent, in the viewer.
+                // PIOPIO_DEMO_OPEN_ATTACHMENT=1: then open the first file sent, in the viewer, with the others a step away.
                 if env["PIOPIO_DEMO_OPEN_ATTACHMENT"] == "1" {
                     await waitIdle(thread)
-                    if case .user(let u)? = thread.document.lastUser, let stored = u.attachments?.first?.stored { thread.handle(.openAttachment(stored: stored)) }
+                    if case .user(let u)? = thread.document.lastUser {
+                        let stored = (u.attachments ?? []).compactMap(\.stored)
+                        if let first = stored.first { thread.handle(.openAttachment(stored: first, among: stored)) }
+                    }
                 }
                 // PIOPIO_DEMO_SWITCH_MODEL alone: switch after the first answer and stop there (the composer's Undo).
                 if let raw = env["PIOPIO_DEMO_SWITCH_MODEL"], env["PIOPIO_DEMO_FOLLOWUP"] == nil, let slash = raw.firstIndex(of: "/") {
