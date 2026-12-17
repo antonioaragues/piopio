@@ -524,8 +524,11 @@ final class ThreadModel {
         _ = try? await engine?.client?.call("sessions.abort", RefParams(ref: ref), as: Empty.self)
     }
 
+    /// A change that fails says why in the composer (a model no longer in the catalog). A conversation that couldn't
+    /// open on its old model opens on the new one.
     func setModel(_ model: ModelRef) async {
-        _ = try? await engine?.client?.call("sessions.configure", ConfigureParams(ref: ref, model: model), as: Empty.self)
+        await call("sessions.configure", ConfigureParams(ref: ref, model: model))
+        if openFailed, error == nil { await open() }
     }
 
     /// `"default"` returns to the model's default.

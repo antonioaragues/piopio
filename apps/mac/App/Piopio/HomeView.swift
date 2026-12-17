@@ -949,7 +949,12 @@ struct AskBox: View {
         Task {
             defer { sending = false }
             let destination: ContainerRef?
-            if let pendingChat { destination = pendingChat } else { destination = await engine.createThread(model: model, temporary: temporary) }
+            if let pendingChat {
+                destination = pendingChat
+                // A retry goes on in the conversation the failed send started, on the model chosen now: the failure may
+                // have been that model (one that left the catalog, 2026-12-17), so choosing another has to reach it.
+                if let chosen = model ?? engine.preferredModel { await engine.thread(pendingChat).setModel(chosen) }
+            } else { destination = await engine.createThread(model: model, temporary: temporary) }
             guard let ref = destination else {
                 sendError = "Couldn't start a conversation. Your draft is saved; try again when the engine is connected."
                 return

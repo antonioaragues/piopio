@@ -80,6 +80,44 @@ test("a model newer than this pi comes from pi's catalog, is kept for the next s
 	}
 }, 30_000);
 
+test("a model the catalog drops leaves the list after the background check, and clients are told to list again", async () => {
+	const base = await new ModelHub(new SecretBroker({}), { faux: true, home: scratch("retired-base") }).ready();
+	const known = base.getProvider("anthropic")!.getModels()[0]!;
+	const retiring = { ...known, id: "claude-retiring", name: "Retiring" };
+	let served: unknown[] = [retiring];
+	let version = 1;
+	const server = createServer((req, res) => {
+		if (!req.url?.startsWith("/api/models/providers/anthropic")) return void res.writeHead(404).end();
+		res.writeHead(200, { "content-type": "application/json", "last-modified": new Date(Date.now() + version * 86_400_000).toUTCString(), etag: `"v${version}"` }).end(JSON.stringify({ models: served }));
+	});
+	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+	const catalogBaseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const home = scratch("retired-on");
+	writeFileSync(join(home, "credentials.json"), JSON.stringify({ anthropic: "api_key" }));
+	const piAgentDir = scratch("retired-pi");
+	const ids = async (hub: ModelHub) => (await hub.listModels(false)).filter((m) => m.provider === "anthropic").map((m) => m.id);
+	try {
+		expect((await new ModelHub(keys(), { home, piAgentDir, remoteCatalog: true, catalogBaseUrl }).listModels(true)).map((m) => m.id)).toContain(retiring.id);
+		// Retired upstream; the kept catalog was checked long enough ago that pi asks again.
+		served = [];
+		version = 2;
+		const store = join(home, "models-store.json");
+		const kept = JSON.parse(readFileSync(store, "utf8")) as Record<string, { checkedAt?: number }>;
+		for (const provider of Object.values(kept)) provider.checkedAt = Date.now() - 5 * 3_600_000;
+		writeFileSync(store, JSON.stringify(kept));
+
+		// The 2026-12-17 start: the first list is the kept catalog, then the check in the background drops the model.
+		const later = new ModelHub(keys(), { home, piAgentDir, remoteCatalog: true, catalogBaseUrl });
+		const told = new Promise<void>((resolve) => (later.onProvidersChanged = resolve));
+		expect(await ids(later)).toContain(retiring.id);
+		await told;
+		expect(await ids(later)).not.toContain(retiring.id);
+		expect((await later.ready()).getModel("anthropic", retiring.id)).toBeUndefined();
+	} finally {
+		server.close();
+	}
+}, 30_000);
+
 test("Claude through OpenRouter keeps its mid-conversation flag when pi refreshes that provider's catalog", async () => {
 	const hub = new ModelHub(new SecretBroker({}), { home: scratch("flags-home"), piAgentDir: scratch("flags-pi") });
 	const rt = await hub.ready();

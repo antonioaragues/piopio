@@ -183,7 +183,16 @@ export class ModelHub {
 		const providers = this.catalogProviders(rt, connected);
 		if (!providers.length) return;
 		this.catalogChecked = Date.now();
-		this.catalogRefresh = rt.refresh({ providers }).catch(() => undefined).finally(() => (this.catalogRefresh = undefined));
+		const before = catalogIds(rt, providers);
+		this.catalogRefresh = rt
+			.refresh({ providers })
+			.catch(() => undefined)
+			.then(() => {
+				// A newer catalog adds models or drops some (one retired on OpenRouter, 2026-12-17): the app lists them
+				// again, or its picker keeps offering a model that can no longer be opened ("Unknown model").
+				if (catalogIds(rt, providers) !== before) this.onProvidersChanged?.();
+			})
+			.finally(() => (this.catalogRefresh = undefined));
 	}
 
 	/** The shared runtime (pi-ai `Models`). The engine awaits `ready()` before serving, so it's always there. */
@@ -645,6 +654,11 @@ export class ModelHub {
 		if (path) writeFileSync(path, id, { mode: 0o600 });
 		return id;
 	}
+}
+
+/** The catalog's models of `providers`, as one string to compare. */
+function catalogIds(rt: ModelRuntime, providers: readonly string[]): string {
+	return providers.flatMap((p) => rt.getModels(p).map((m) => `${p}/${m.id}`)).sort().join("\n");
 }
 
 function toInfo(m: Model<Api>, providerName: string, billing: string | undefined): ModelInfo {
