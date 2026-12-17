@@ -45,6 +45,7 @@ import { automationsExtension, type PiopioAutomationsBridge } from "../automatio
 import { consultExtension, type ConsultBridge } from "../consult.js";
 import { offersExtension, type OffersBridge } from "../offers.js";
 import { guardsExtension } from "../tools/guards.js";
+import { attachmentReadExtension } from "../tools/attachment-read.js";
 import { CONVERSATION_MIME, formatConversation, historySdkExtension, type HistoryBridge } from "../tools/history.js";
 import { earlierExtension } from "../tools/earlier.js";
 import { runBudgetExtension, type RunBudgetBridge } from "../tools/run-budget.js";
@@ -87,6 +88,8 @@ export type BuildOpenOptions = {
 	chat?: ChatProfile;
 	/** Keeps images that tools return (screenshots it read) for the transcript (attachment-files.ts). */
 	keepImages?: ToolImageKeeper;
+	/** The conversation's attachments folder (attachment-files.ts): `read` finds the files the user sent there by their stored name. */
+	attachments?: string;
 	/** The browser's tools (docs/spec/22), run by the Mac app for this session. */
 	browser?: BrowserCall;
 	/** Computer use (docs/spec/23), run by the Mac app: the reading tools, and the acting ones with `computerActs`. */
@@ -370,6 +373,9 @@ export class BuildRuntime implements Runtime {
 						return { decision: response.decision ?? "deny", ...(response.text ? { note: response.text } : {}) };
 					},
 				}),
+				// After approvals: a file the user sent is read from Piopio's data folder, which approvals would ask about.
+				// Only this conversation's copies, for a read of their stored name that approvals already let through.
+				...(o.attachments ? [attachmentReadExtension(o.cwd, o.attachments)] : []),
 				// web_search's cost goes on this conversation, not on "the app" (as an agent's goes on the agent).
 				chatProfileExtension(o.hub, { ...o.webOptions, scope: o.ref.id }, () => o.approvals.mode() === "read_only", () => true),
 				...(o.connectors
@@ -1473,7 +1479,9 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		...piBuiltins(),
 		chatPromptExtension(o.chat!.web),
 		...(o.toolsOff ? [mcpOffExtension(o.toolsOff)] : []),
-		skillsOnlyRead(o.cwd, () => runtime()?.skillDirs() ?? []),
+		// Before the read limits, so they see where a file the user sent really is (and let it be read).
+		...(o.attachments ? [attachmentReadExtension(o.cwd, o.attachments)] : []),
+		skillsOnlyRead(o.cwd, () => [...(o.attachments ? [o.attachments] : []), ...(runtime()?.skillDirs() ?? [])]),
 		chatFilesOnly(o.cwd),
 		// The files it made, as cards to open or save (as Claude.ai's present_files).
 		presentExtension(),
@@ -1569,7 +1577,7 @@ function chatFilesOnly(cwd: string): ExtensionFactory {
 	};
 }
 
-/** `read` in a chat: a skill's files, and the files it made in its own folder (pi lists the skills for the model to read). */
+/** `read` in a chat: a skill's files, the files it made in its own folder, and the files the user sent (pi lists the skills for the model to read). */
 function skillsOnlyRead(cwd: string, dirs: () => readonly string[]): ExtensionFactory {
 	return (pi) => {
 		pi.on("tool_call", (event) => {
@@ -1577,7 +1585,7 @@ function skillsOnlyRead(cwd: string, dirs: () => readonly string[]): ExtensionFa
 			const raw = String((event.input as { path?: unknown }).path ?? "");
 			const path = resolve(cwd, raw.startsWith("~/") ? join(homedir(), raw.slice(2)) : raw);
 			if (raw && insideDir(chatPath(cwd, raw), chatPath(cwd, "."))) return undefined;
-			return dirs().some((d) => path === d || path.startsWith(`${d}/`)) ? undefined : { block: true, reason: "In a conversation without a project, read opens a skill's files and the files you made here only." };
+			return dirs().some((d) => path === d || path.startsWith(`${d}/`)) ? undefined : { block: true, reason: "In a conversation without a project, read opens a skill's files, the files you made here and the files the user sent only." };
 		});
 	};
 }

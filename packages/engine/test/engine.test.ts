@@ -321,6 +321,52 @@ describe("milestone 1.3", () => {
 		expect(existsSync(join(a.home, "attachments", branch.ref.id))).toBe(true);
 	});
 
+	test("a chat reads a file the user sent by its stored name, plain or under its own folder; not another chat's", async () => {
+		const a = await start();
+		const { ref } = await a.client.call("sessions.create", { kind: "thread" });
+		const other = await a.client.call("sessions.create", { kind: "thread" });
+		await a.client.call("sessions.subscribe", { ref });
+		await a.client.call("sessions.submit", { ref, input: { text: "Keep this", attachments: [{ kind: "text", name: "grades.txt", text: "Final year: 1999" }] } });
+		const sent = await settled(a, ref);
+		const user = sent.items.find((i) => i.kind === "user");
+		const stored = user?.kind === "user" ? user.attachments?.[0]?.stored : undefined;
+		expect(stored).toMatch(/^[0-9a-f]{12}\/grades\.txt$/);
+		// What the 2026-12-17 run tried: the stored name, then the same under the chat's folder. Another chat's copy stays out.
+		const script = [stored!, join(a.home, "scratch", ref.id, stored!), join(a.home, "attachments", other.ref.id, stored!)].map((path) => `call: read | ${JSON.stringify({ path })}`);
+		await a.client.call("sessions.submit", { ref, input: { text: script.join("\n") } });
+		let tools: { tool: string; status: string; output?: string }[] = [];
+		for (let i = 0; i < 200 && tools.filter((t) => t.status === "done" || t.status === "error").length < 3; i++) {
+			await new Promise((r) => setTimeout(r, 50));
+			tools = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((x) => (x.kind === "tool" ? [x as never] : []));
+		}
+		expect(tools.map((t) => [t.tool, t.status])).toEqual([["read", "done"], ["read", "done"], ["read", "error"]]);
+		expect(tools[0]!.output).toContain("Final year: 1999");
+		expect(tools[1]!.output).toContain("Final year: 1999");
+		expect(tools[2]!.output).toContain("files the user sent");
+		await settled(a, ref);
+	}, 20_000);
+
+	test("a conversation in a folder reads a file the user sent by its stored name, without asking", async () => {
+		const a = await start();
+		const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sent-")));
+		await a.client.call("projects.add", { path: folder });
+		const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder });
+		await a.client.call("sessions.subscribe", { ref });
+		await a.client.call("sessions.submit", { ref, input: { text: "Keep this", attachments: [{ kind: "text", name: "notes.txt", text: "Sent, not in the project" }] } });
+		const sent = await settled(a, ref);
+		const user = sent.items.find((i) => i.kind === "user");
+		const stored = user?.kind === "user" ? user.attachments?.[0]?.stored : undefined;
+		await a.client.call("sessions.submit", { ref, input: { text: `call: read | ${JSON.stringify({ path: stored })}` } });
+		let tools: { tool: string; status: string; output?: string }[] = [];
+		for (let i = 0; i < 200 && !tools.some((t) => t.status === "done" || t.status === "error"); i++) {
+			await new Promise((r) => setTimeout(r, 50));
+			tools = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((x) => (x.kind === "tool" ? [x as never] : []));
+		}
+		expect(tools).toMatchObject([{ tool: "read", status: "done", output: expect.stringContaining("Sent, not in the project") }]);
+		expect(existsSync(join(folder, stored!))).toBe(false);
+		await settled(a, ref);
+	}, 20_000);
+
 	test("a chat writes files in its own folder and hands them over; elsewhere is refused; a branch opens its own copy", async () => {
 		const a = await start();
 		const { ref } = await a.client.call("sessions.create", { kind: "thread" });
@@ -1659,7 +1705,7 @@ describe("Extensions and memory providers (milestone 4.1)", () => {
 		expect(snap.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "read", output: expect.stringContaining("Bon dia!") });
 		await a.client.call("sessions.submit", { ref, input: { text: `call: read | ${JSON.stringify({ path: join(pkg, "package.json") })}` } });
 		snap = await idleWith(a, ref, (s) => s.state.status === "idle" && s.items.filter((i) => i.kind === "tool").length === 2 && s.items.some((i) => i.kind === "tool" && i.status === "error"));
-		expect(snap.items.filter((i) => i.kind === "tool")[1]).toMatchObject({ tool: "read", status: "error", output: expect.stringContaining("a skill's files and the files you made here only") });
+		expect(snap.items.filter((i) => i.kind === "tool")[1]).toMatchObject({ tool: "read", status: "error", output: expect.stringContaining("a skill's files, the files you made here and the files the user sent only") });
 		expect(texts(snap).filter(([kind]) => kind === "user").map(([, text]) => text)).toEqual(["/summarize report 50", expect.stringContaining("call: read"), expect.stringContaining("call: read")]);
 
 		const skill = installed!.resources.skills[0]!.path;
