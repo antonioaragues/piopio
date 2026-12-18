@@ -205,6 +205,10 @@ The link that lets cloud work use what only your Mac has.
 
 ## 6. The Piopio app on your phone
 
+*(Since 2026-12-17 the phone app is [57](57-phone-app.md), a draft to confirm, which replaces this section. The main
+change: notifications go through a small relay run by Piopio, because Apple's key can't be given to every user's
+Worker, where §8 and CT6 put it.)*
+
 The second client, not a channel. It shows what the Mac app shows, sized for a phone.
 
 - **What's in it:** Home (what needs you, what's running), your agents, chats, notebooks and projects' sessions, each

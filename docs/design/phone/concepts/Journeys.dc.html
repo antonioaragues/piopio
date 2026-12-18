@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wave 5 journeys</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:11.5px;background:rgba(0,0,0,0.05);padding:1px 4px;border-radius:4px}
+</style>
+</helmet>
+<div style="width: 1180px; height: 1760px; box-sizing: border-box; padding: 8px; background: #F4F4F2">
+<div style="height: 100%; box-sizing: border-box; background: #FCFCFB; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,0.08); padding: 40px 44px; display: flex; flex-direction: column; gap: 22px; color: #1F1F1E">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.3px">Journeys</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #5F5F5B; max-width: 900px">Eight things a person does with the phone, step by step, with where each step happens. They double as the acceptance pass for P6: each one run on a real iPhone, with the Mac awake and asleep.</p>
+<div style="display: flex; gap: 14px; font-size: 12px; color: #5F5F5B; margin-top: 4px">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #1F1F1E"></span>Mac</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #D9A514"></span>Phone</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 3px; background: #2563EB"></span>Lock screen</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 3px; border: 1.5px solid #6B6B67; box-sizing: border-box"></span>Your cloud</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+
+<sc-for list="{{journeys}}" as="j" hint-placeholder-count="8">
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px">
+<span style="font-size: 12px; font-weight: 700; color: #8A6A0E">{{j.id}}</span>
+<span style="font-size: 15px; font-weight: 650; flex-grow: 1">{{j.title}}</span>
+<span style="font-size: 11.5px; color: #6B6B67">{{j.phase}}</span>
+</div>
+<div style="font-size: 12.5px; line-height: 1.45; color: #5F5F5B">{{j.when}}</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{j.steps}}" as="s" hint-placeholder-count="4">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span style="width: 9px; height: 9px; border-radius: 3px; margin-top: 5px; flex-shrink: 0; box-sizing: border-box; {{s.dot}}"></span>
+<span style="font-size: 13px; line-height: 1.45; color: #2F2F2D">{{s.t}}</span>
+</div>
+</sc-for>
+</div>
+<div style="font-size: 12px; color: #6B6B67; border-top: 1px solid rgba(0,0,0,0.06); padding-top: 8px">{{j.see}}</div>
+</div>
+</sc-for>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":1760}}'>
+class Component extends DCLogic {
+renderVals() {
+const M = 'background: #1F1F1E', P = 'background: #D9A514', L = 'background: #2563EB', C = 'border: 1.5px solid #6B6B67';
+const st = (d, t) => ({ dot: d, t });
+return { journeys: [
+{ id: 'J1', title: 'Pair your phone', phase: 'P1', when: 'Once, at the Mac, after a cloud is connected.',
+  steps: [st(M, 'Settings › Cloud › Phones › Add a phone. A QR code, good for five minutes and one scan, and one line: your cloud relays what you see on the phone.'),
+          st(P, 'Install from TestFlight, open, Scan the code. No account, no password.'),
+          st(C, 'The registry keeps a device token, hashed; the owner token never leaves the Mac.'),
+          st(P, 'Home fills with the Mac’s conversations and the cloud’s. The Mac lists "iPhone · added just now · Remove".')],
+  see: 'Screens: A1, A2, then A3' },
+{ id: 'J2', title: 'Approve while away', phase: 'P3', when: 'A Build session on the Mac wants to run a command; you’re out.',
+  steps: [st(M, 'The session waits on "Run npm test?" in its tray, as today.'),
+          st(L, 'A notification: "Wire engine protocol wants to run a command". Hold it: the command in full, Deny and Allow.'),
+          st(L, 'Allow asks for Face ID (iOS’s own rule for acting from the lock screen).'),
+          st(M, 'It runs; the Mac’s tray clears and the transcript says "Allowed from iPhone". Answered on both at once: the first one counts.')],
+  see: 'Screens: A6, A5' },
+{ id: 'J3', title: 'Follow and steer a run', phase: 'P2', when: 'Something you started at your desk is still going.',
+  steps: [st(P, 'Home › Running › the conversation. It streams as on the Mac: process lines, the answer, a diff summary you can open.'),
+          st(P, 'Type "also update the README". Send queues it for after this turn; Steer sends it now.'),
+          st(P, 'Stop ends the turn, as Esc does on the Mac.')],
+  see: 'Screens: A3, A4' },
+{ id: 'J4', title: 'Ask with the Mac off', phase: 'P2 · P5', when: 'On the train; the Mac is closed at home.',
+  steps: [st(P, 'Home says "Your Mac is asleep · last seen 18:42". Cloud items are live.'),
+          st(P, 'Open the Assistant agent (in your cloud) and ask "What’s on my calendar tomorrow?"'),
+          st(C, 'Answered from Google Calendar, connected for the cloud (K4). Nothing touches the Mac.')],
+  see: 'Screens: A3, A4' },
+{ id: 'J5', title: 'Open a Mac chat while it sleeps', phase: 'P4', when: 'You want to continue a chat that lives on the Mac.',
+  steps: [st(P, 'The chat shows its last state, read-only, under "Your Mac is asleep · last seen 18:42".'),
+          st(P, 'Continue in the cloud: a new cloud chat that starts from what the phone shows, answering now. Or move this one when the Mac wakes.'),
+          st(M, 'With Keep this Mac awake while something runs on (power only), a running turn doesn’t stop when the lid closes.')],
+  see: 'Screen: A7' },
+{ id: 'J6', title: 'An agent reaches you', phase: 'P3 · P5', when: 'A cloud agent’s 8:00 reminder, the Mac off.',
+  steps: [st(C, 'The automation runs in your cloud and sends you a message.'),
+          st(L, 'A notification: the agent’s name and its first line. Never the whole conversation.'),
+          st(P, 'Tap: the agent’s conversation, at that message. Reply there.')],
+  see: 'Screens: A6, A4' },
+{ id: 'J7', title: 'Wait on a long run', phase: 'P4', when: 'A /goal run with several rounds.',
+  steps: [st(L, 'A Live Activity: "Round 3 of up to 8 · running tests", and Stop.'),
+          st(L, 'If it needs you, the Activity says so and opens the tray.'),
+          st(L, 'Done: "Finished · 4 files changed · 12 min". It leaves the lock screen after an hour.')],
+  see: 'Screen: A6' },
+{ id: 'J8', title: 'A lost phone', phase: 'P1', when: 'At the Mac.',
+  steps: [st(M, 'Settings › Cloud › Phones › the iPhone › Remove.'),
+          st(C, 'Its token is deleted; its open socket closes; its push token is dropped.'),
+          st(P, 'If it’s found: "This iPhone was removed from Piopio · Pair again". The last state it showed is wiped.')],
+  see: 'Screen: A1 (Phones list)' }
+] };
+}
+}
+</script>
+</body>
+</html>

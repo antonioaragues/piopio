@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A conversation, streaming</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+button{font-family:inherit;cursor:pointer}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;background:rgba(0,0,0,0.05);padding:1px 4px;border-radius:4px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FCFCFB; border-radius: 44px; box-shadow: 0 0 0 1px rgba(0,0,0,0.1); display: flex; flex-direction: column; color: #1F1F1E; overflow: hidden">
+
+<div style="padding: 58px 12px 10px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<a href="A3-Home.dc.html" aria-label="Back to Home" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="#1F1F1E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L2 10l8 8"></path></svg></a>
+<div style="flex-grow: 1; min-width: 0; text-align: center">
+<div style="font-size: 16px; font-weight: 600">Refactor the cloud gateway</div>
+<div style="font-size: 12px; color: #5F5F5B">piopio · This Mac · Build</div>
+</div>
+<button aria-label="More" style="width: 40px; height: 40px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="#1F1F1E"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+</div>
+
+<div style="flex-grow: 1; padding: 18px 20px 12px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+<div style="align-self: flex-end; max-width: 82%; background: #EFEFEC; border-radius: 18px; padding: 10px 14px; font-size: 15.5px; line-height: 1.4">Give each phone one socket to the gateway, and keep the per-agent route working.</div>
+<div style="font-size: 14px; color: #6B6B67">Thought for 6s ›</div>
+<div style="font-size: 14px; color: #6B6B67">Read 4 files, ran 2 commands ›</div>
+<div style="font-size: 16px; line-height: 1.55">I added a <code>DeviceDO</code> beside the registry: each paired phone keeps one socket, and requests for an agent or chat are forwarded to its object over RPC. The old <code>/v1/ws?agent=</code> route is unchanged, so the Mac keeps working as it is.</div>
+<a href="#" style="display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 11px 13px; color: #1F1F1E">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5F5F5B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>
+<span style="flex-grow: 1; font-size: 14.5px">3 files changed</span>
+<span style="font-family: 'SF Mono', ui-monospace, monospace; font-size: 13px; color: #2F7D4A">+142</span>
+<span style="font-family: 'SF Mono', ui-monospace, monospace; font-size: 13px; color: #B3261E">−38</span>
+<svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#9B9B96" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #5F5F5B">
+<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6B6B67" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.56"></path></svg>Running <span style="font-family: 'SF Mono', ui-monospace, monospace; font-size: 12.5px">npm test</span></div>
+<div style="font-family: 'SF Mono', ui-monospace, monospace; font-size: 11.5px; line-height: 1.5; color: #6B6B67; padding-left: 21px">✓ gateway routes a phone to a chat<br>✓ a removed device is refused<br>… 14 of 31</div>
+</div>
+</div>
+
+<div style="padding: 0 12px 34px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 13px; color: #5F5F5B">
+<span style="flex-grow: 1">Queued: also update the README</span><a href="#">Edit</a><a href="#" style="color: #5F5F5B">Remove</a>
+</div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.1); border-radius: 22px; padding: 10px 10px 10px 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05)">
+<div style="font-size: 16px; color: #6B6B67">Add to this run…</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<button aria-label="Attach a photo or file" style="width: 30px; height: 30px; border: 0; border-radius: 15px; background: rgba(0,0,0,0.06); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1F1F1E" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+<span style="font-size: 13.5px; color: #5F5F5B">Auto-edit</span>
+<span style="font-size: 13.5px; color: #5F5F5B; flex-grow: 1">Opus 5.5</span>
+<button aria-label="Stop" style="width: 34px; height: 34px; border: 0; border-radius: 17px; background: #1F1F1E; display: flex; align-items: center; justify-content: center"><span style="width: 11px; height: 11px; border-radius: 2.5px; background: #fff"></span></button>
+</div>
+</div>
+<div style="font-size: 12px; color: #6B6B67; text-align: center">Send queues it for after this turn · hold Send to steer now</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-17T12:00:00Z"},"title":"Piopio on your phone: wave 5 scope, journeys and designs","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":260,"w":1180,"h":1760,"title":"Scope and phases"},
+"Journeys.dc.html":{"x":1260,"y":260,"w":1180,"h":1760,"title":"Journeys"},
+"Decisions.dc.html":{"x":2520,"y":260,"w":760,"h":1760,"title":"Decisions for you"},
+"A1-Pair-Mac.dc.html":{"x":0,"y":2380,"w":680,"h":600,"title":"A1 · Add a phone (on the Mac)"},
+"A2-First-run.dc.html":{"x":760,"y":2380,"w":390,"h":844,"title":"A2 · First run on the phone"},
+"A3-Home.dc.html":{"x":1230,"y":2380,"w":390,"h":844,"title":"A3 · Home: one list"},
+"A4-Conversation.dc.html":{"x":1700,"y":2380,"w":390,"h":844,"title":"A4 · A conversation, streaming"},
+"A5-Approval.dc.html":{"x":2170,"y":2380,"w":390,"h":844,"title":"A5 · An approval in the tray"},
+"A6-Lock-screen.dc.html":{"x":2640,"y":2380,"w":390,"h":844,"title":"A6 · Lock screen: push and Live Activity"},
+"A7-Mac-asleep.dc.html":{"x":3110,"y":2380,"w":390,"h":844,"title":"A7 · Your Mac is asleep"},
+"B-Tabs.dc.html":{"x":0,"y":3580,"w":390,"h":844,"title":"B · Tabs"},
+"C-Inbox.dc.html":{"x":470,"y":3580,"w":390,"h":844,"title":"C · Inbox"}
+},"order":["Main.dc.html","Journeys.dc.html","Decisions.dc.html","A1-Pair-Mac.dc.html","A2-First-run.dc.html","A3-Home.dc.html","A4-Conversation.dc.html","A5-Approval.dc.html","A6-Lock-screen.dc.html","A7-Mac-asleep.dc.html","B-Tabs.dc.html","C-Inbox.dc.html"],
+"notes":{
+"t0":{"x":0,"y":0,"text":"Wave 5 · Piopio on your phone","kind":"title1","maxW":3280},
+"tA":{"x":0,"y":2120,"text":"A · One list (recommended)","kind":"title1","maxW":3500},
+"tBC":{"x":0,"y":3320,"text":"B and C · other ways in","kind":"title1","maxW":860}
+},"designSystems":[]}

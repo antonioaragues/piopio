@@ -138,6 +138,9 @@ registry entry fills the form; nothing installs.
 
 ## E. The phone for this Mac
 
+*(Since 2026-12-17 this part is in [57](57-phone-app.md), a draft to confirm: Mac and cloud items together instead of
+PH1's two steps, and signed requests beside PH5's relay. PH3, Keep this Mac awake, stays as written here.)*
+
 ### E.1 Why
 Every successful tool in the field has a phone client (T3 Code, Orca, Happy, Paseo, Nimbalyst), and two of them were
 built around it. It's what makes "leave it running" work: an approval waits for you wherever you are. Piopio's phone

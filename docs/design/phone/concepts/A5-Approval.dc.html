@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>An approval in the tray</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+button{font-family:inherit;cursor:pointer}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;background:rgba(0,0,0,0.05);padding:1px 4px;border-radius:4px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FCFCFB; border-radius: 44px; box-shadow: 0 0 0 1px rgba(0,0,0,0.1); display: flex; flex-direction: column; color: #1F1F1E; overflow: hidden">
+
+<div style="padding: 58px 12px 10px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<a href="A3-Home.dc.html" aria-label="Back to Home" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="#1F1F1E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L2 10l8 8"></path></svg></a>
+<div style="flex-grow: 1; min-width: 0; text-align: center">
+<div style="font-size: 16px; font-weight: 600">Wire engine protocol</div>
+<div style="font-size: 12px; color: #5F5F5B">piopio · This Mac · Build</div>
+</div>
+<span style="width: 40px"></span>
+</div>
+
+<div style="flex-grow: 1; padding: 18px 20px 12px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; justify-content: flex-end">
+<div style="align-self: flex-end; max-width: 82%; background: #EFEFEC; border-radius: 18px; padding: 10px 14px; font-size: 15.5px; line-height: 1.4">Add the phone's routes and make sure the gateway tests pass.</div>
+<div style="font-size: 14px; color: #6B6B67">Read 6 files, edited 2 ›</div>
+<div style="font-size: 16px; line-height: 1.55">Both routes are in. Before I say it works, I'd like to run the gateway's tests.</div>
+</div>
+
+<div style="padding: 0 12px 34px">
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.1); border-radius: 22px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.05)">
+<div style="background: #FCFCFB; border-bottom: 1px solid rgba(0,0,0,0.08); padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="width: 7px; height: 7px; border-radius: 50%; background: #2563EB; flex-shrink: 0"></span>
+<span style="font-size: 15px; font-weight: 600; flex-grow: 1">Run a command?</span>
+<span style="font-size: 12.5px; color: #5F5F5B">1 of 2 ›</span>
+</div>
+<div style="font-family: 'SF Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.45; background: #F4F4F2; border-radius: 10px; padding: 10px 12px">npm test -- --filter gateway</div>
+<div style="font-size: 12.5px; line-height: 1.4; color: #5F5F5B">In ~/Proyectos/piopio · the network stays closed</div>
+<div style="display: flex; gap: 8px">
+<button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: rgba(0,0,0,0.06); color: #1F1F1E; font-size: 16px">Deny</button>
+<button style="flex: 1.4; height: 44px; border: 0; border-radius: 12px; background: #1F1F1E; color: #fff; font-size: 16px; font-weight: 600">Allow</button>
+</div>
+<div style="font-size: 12px; color: #6B6B67; text-align: center">Always allow is offered on the Mac only</div>
+</div>
+<div style="padding: 12px 14px; display: flex; align-items: center; gap: 10px">
+<span style="font-size: 16px; color: #6B6B67; flex-grow: 1">Or tell it what to do instead…</span>
+<button aria-label="Send" style="width: 34px; height: 34px; border: 0; border-radius: 17px; background: rgba(0,0,0,0.08); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6B67" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

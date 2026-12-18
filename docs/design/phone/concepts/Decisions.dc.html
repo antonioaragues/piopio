@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wave 5 decisions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+</style>
+</helmet>
+<div style="width: 760px; height: 1760px; box-sizing: border-box; padding: 8px; background: #F4F4F2">
+<div style="height: 100%; box-sizing: border-box; background: #FCFCFB; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,0.08); padding: 40px 40px; display: flex; flex-direction: column; gap: 20px; color: #1F1F1E">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.3px">Decisions for you</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #5F5F5B">Eight choices before P0 starts. Each has a recommendation; the screens below draw the recommended ones.</p>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{items}}" as="d" hint-placeholder-count="8">
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 10px; align-items: baseline">
+<span style="font-size: 12px; font-weight: 700; color: #8A6A0E">{{d.id}}</span>
+<span style="font-size: 14.5px; font-weight: 650">{{d.q}}</span>
+</div>
+<div style="display: flex; gap: 8px; align-items: flex-start">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #fff; background: #1F1F1E; border-radius: 5px; padding: 2px 6px; margin-top: 1px; flex-shrink: 0">Recommend</span>
+<span style="font-size: 13px; line-height: 1.45; color: #1F1F1E">{{d.rec}}</span>
+</div>
+<div style="font-size: 12.5px; line-height: 1.45; color: #5F5F5B"><b style="font-weight: 600; color: #3F3F3C">Or: </b>{{d.alt}}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":1760}}'>
+class Component extends DCLogic {
+renderVals() {
+return { items: [
+{ id: 'D1', q: 'How the phone is organised',
+  rec: 'A · One list. Home is the Mac’s sidebar on a phone: Needs you first, then Running, Projects, Agents and Chats. Nothing new to learn, the fewest screens to build, and an iPad gets a split view for free.',
+  alt: 'B · Tabs (Home, Chats, Agents, Projects), the usual iOS shape but four places to look. C · Inbox, every conversation by latest, like Messages; loses projects and agents.' },
+{ id: 'D2', q: 'One order or two (spec 52 PH1)',
+  rec: 'One. PH1 split K3 into Mac items first and cloud chats later because K2 wasn’t built; it is now. Mac and cloud items ship together.',
+  alt: 'Keep K3a then K3b, with a phone that only reaches the Mac first.' },
+{ id: 'D3', q: 'A phone without a cloud',
+  rec: 'Needs one, as 30 §6 says: it’s the relay and the push sender. Before pairing, the app says what it’s for and how to connect a cloud from the Mac.',
+  alt: 'Also a same-Wi-Fi mode straight to the Mac (Bonjour, no push). Useful at home only, and a second path to keep working.' },
+{ id: 'D4', q: 'End-to-end encryption between phone and Mac',
+  rec: 'Not at launch. The relay is your own Worker or server, the same trust as your cloud agents; the pairing screen says it relays the content.',
+  alt: 'Encrypt phone ↔ Mac with keys exchanged in the QR, so the relay only forwards (as Happy and Paseo do). Cloud items can’t be covered this way: they run there.' },
+{ id: 'D5', q: 'iPad',
+  rec: 'iPhone first; the iPad runs the same app with the one list as a sidebar (NavigationSplitView), not designed further.',
+  alt: 'iPhone only (CT6 as written), or a designed iPad layout, more like the Mac.' },
+{ id: 'D6', q: 'What a notification shows',
+  rec: 'Who, and one short line ("wants to run a command", the agent’s first line). An option on the Mac hides even that ("Piopio needs you").',
+  alt: 'The whole message, as chat apps do, or nothing ever.' },
+{ id: 'D7', q: 'Where a chat started on the phone runs',
+  rec: 'In your cloud, as 30 §6 says: it keeps going with the Mac off. The new-chat sheet offers This Mac while the Mac is awake.',
+  alt: 'On the Mac when it’s awake, in the cloud only when it isn’t.' },
+{ id: 'D8', q: 'Live Activity and Keep this Mac awake (PH3)',
+  rec: 'In, as P4: both are small, and they are what make "leave it running" real.',
+  alt: 'After the launch.' }
+] };
+}
+}
+</script>
+</body>
+</html>

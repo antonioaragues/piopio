@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wave 5 scope and phases</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:rgba(0,0,0,0.05);padding:1px 4px;border-radius:4px}
+</style>
+</helmet>
+<div style="width: 1180px; height: 1760px; box-sizing: border-box; padding: 8px; background: #F4F4F2">
+<div style="height: 100%; box-sizing: border-box; background: #FCFCFB; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,0.08); padding: 40px 44px; display: flex; flex-direction: column; gap: 28px; color: #1F1F1E">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: #8A6A0E">Launch plan · wave 5 · the companion app</div>
+<h1 style="margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.4px">Piopio on your phone</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #5F5F5B; max-width: 860px">The second client, not a channel. The phone shows the same conversations as the Mac, sized for a phone: you read them, write in them, approve, and stop a run. What needs you arrives as a notification and can be answered from it. Your cloud (Cloudflare or your own server) is the relay and the push sender; Piopio hosts nothing.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; font-weight: 600">Already built</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #3F3F3C">
+<li>The Worker: agents, chats (K2), web and connectors (K4), the Mac Bridge (K5), the browser (K6), a build machine (K7)</li>
+<li>Your own server with the same routes and the same bridge (PS0–PS3)</li>
+<li>The Apple developer account (notarization set 2026-12-11)</li>
+</ul>
+</div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; font-weight: 600">Missing</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #3F3F3C">
+<li>One socket per device: today it's one per agent or chat (<code>/v1/ws?agent=</code>)</li>
+<li>Pairing, device tokens, revoking</li>
+<li>The phone's requests relayed to the Mac over the bridge</li>
+<li>An APNs key and push from both clouds; the iOS app itself</li>
+</ul>
+</div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; font-weight: 600">What can be shared</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #3F3F3C">
+<li><b>PiopioKit</b>, 20,800 lines (protocol client, models): no AppKit. Should build for iOS as is</li>
+<li><b>PiopioTranscript</b>, 18,000 lines: AppKit in 21 of 23 files. This is what the spike decides: a thin platform layer, or the phone's own transcript</li>
+</ul>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h2 style="margin: 0; font-size: 19px; font-weight: 700">Phases</h2>
+<span style="font-size: 12.5px; color: #6B6B67">Each ends in something you can do on a real phone</span>
+</div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; overflow: hidden">
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 10px 18px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: #6B6B67; border-bottom: 1px solid rgba(0,0,0,0.08)">
+<span>Phase</span><span>What</span><span>Scope</span><span>Done when</span>
+</div>
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 13px 18px; font-size: 13px; line-height: 1.5; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<span style="font-weight: 700">P0</span><span style="font-weight: 600">Spike</span>
+<span style="color: #3F3F3C">PiopioKit in an iOS target; the transcript's path (shared views behind a platform layer, or the phone's own); APNs sent from a Worker and from the server; a QR pairing round trip</span>
+<span style="color: #3F3F3C">The iOS Simulator draws a real transcript from a fixture, and a test push arrives</span>
+</div>
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 13px 18px; font-size: 13px; line-height: 1.5; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<span style="font-weight: 700">P1</span><span style="font-weight: 600">The gateway and pairing</span>
+<span style="color: #3F3F3C">One phone socket per device on the Worker and the server; device tokens kept hashed in the registry; Settings › Cloud › Phones › Add a phone (QR, five minutes, once); the phone's requests for Mac items go over the bridge and are answered under the Mac's own rules</span>
+<span style="color: #3F3F3C">A paired phone lists the Mac's conversations; a removed phone is refused at once</span>
+</div>
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 13px 18px; font-size: 13px; line-height: 1.5; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<span style="font-weight: 700">P2</span><span style="font-weight: 600">Read and write</span>
+<span style="color: #3F3F3C">Home and the list; each transcript (process lines, visuals in a web view, diffs read-only); the composer (send, queue, steer, Stop, photos); a new chat</span>
+<span style="color: #3F3F3C">From the phone you send to a Build conversation on the Mac and read the answer as it streams</span>
+</div>
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 13px 18px; font-size: 13px; line-height: 1.5; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<span style="font-weight: 700">P3</span><span style="font-weight: 600">The tray and push</span>
+<span style="color: #3F3F3C">Approvals, questions and plans in the composer's tray, under the Mac's rules (no Always allow for a shell); push for what needs you, what finished and what an agent sends you; Allow and Deny from the notification, phone unlocked; decided once across devices</span>
+<span style="color: #3F3F3C">An approval answered from the lock screen runs, and the Mac's tray clears</span>
+</div>
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 13px 18px; font-size: 13px; line-height: 1.5; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<span style="font-weight: 700">P4</span><span style="font-weight: 600">Away from the Mac</span>
+<span style="color: #3F3F3C">"Your Mac is asleep · last seen 10:42" with the last state, read-only; Move to cloud; Keep this Mac awake while something runs (on power, off by default); a Live Activity for a run you're waiting on</span>
+<span style="color: #3F3F3C">A /goal run shows its round on the lock screen until it's done</span>
+</div>
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 13px 18px; font-size: 13px; line-height: 1.5; border-bottom: 1px solid rgba(0,0,0,0.06)">
+<span style="font-weight: 700">P5</span><span style="font-weight: 600">What the launch scope hangs on the phone</span>
+<span style="color: #3F3F3C">Apps and the Library on the phone (35 L5); start a Build session on your server from the phone (PAR10); a cloud agent's reminder as a notification with the Mac off</span>
+<span style="color: #3F3F3C">An app pinned on the Mac opens on the phone with its last data</span>
+</div>
+<div style="display: grid; grid-template-columns: 70px 220px minmax(0, 1fr) 300px; gap: 16px; padding: 13px 18px; font-size: 13px; line-height: 1.5">
+<span style="font-weight: 700">P6</span><span style="font-weight: 600">TestFlight and testers</span>
+<span style="color: #3F3F3C">The App Store record, privacy labels, TestFlight; your weekly block runs the journeys on a real iPhone; two weeks of testers (the wave's gate)</span>
+<span style="color: #3F3F3C">No data loss, and no approval that ran differently from what it showed</span>
+</div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; font-weight: 600">On the phone at launch</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: #3F3F3C">
+<li>Home: what needs you, what's running, projects, agents, chats</li>
+<li>Every conversation: Mac and cloud, Build sessions included</li>
+<li>Write, queue, steer, Stop; photos from the camera roll</li>
+<li>Approvals, questions and plans, in the app and from the notification</li>
+<li>A new chat (in the cloud by default)</li>
+<li>Apps and the Library; a Build session started on your server</li>
+<li>Live Activity; the Mac's asleep state</li>
+</ul>
+</div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; font-weight: 600">Not at launch</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: #3F3F3C">
+<li>Settings on the phone (pair, models, keys and connectors stay on the Mac)</li>
+<li>Taking over the browser (Live View) and computer use</li>
+<li>Starting a Build worktree on the Mac from the phone</li>
+<li>Voice, widgets, the Watch, Android</li>
+<li>Its own iPad layout and end-to-end encryption, unless you decide otherwise (see Decisions)</li>
+</ul>
+</div>
+</div>
+
+<p style="margin: 0; font-size: 12.5px; line-height: 1.5; color: #6B6B67">The rest of wave 5 (the web's docs, a video, the Homebrew cask, the README without "personal alpha") isn't on this canvas. Sources: spec 30 §6, §8, §10 (K3); spec 52 §E (PH1–PH5, proposed); launch plan §3–§4.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":1760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
