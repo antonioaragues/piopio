@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidebar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="Sidebar" style="width: 236px; height: 760px; box-sizing: border-box; background: #F4F4F2; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, sans-serif; font-size: 13px; color: #1F1F1E; display: flex; flex-direction: column; padding: 0 8px">
+<div style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 6px">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(0,0,0,0.12)"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(0,0,0,0.12)"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(0,0,0,0.12)"></span>
+</div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px; color: #6B6B67"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>Search<span style="margin-left: auto; font-size: 12px">⌘K</span></div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6B67" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9H4z"/></svg>Home<span style="margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6B6B67"><span style="width: 6px; height: 6px; border-radius: 50%; background: #2563EB"></span>4</span></div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px 5px 33px">Automations</div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px 5px 33px; background: rgba(0,0,0,0.06); border-radius: 7px; font-weight: 500">Factories<span style="margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6B6B67; font-weight: 400"><span style="width: 6px; height: 6px; border-radius: 50%; background: #2563EB"></span>2</span></div>
+<div style="font-size: 12px; color: #74746F; margin: 16px 8px 4px">Pinned</div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px">Weekly release notes</div>
+<div style="font-size: 12px; color: #74746F; margin: 16px 8px 4px">Agents</div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px">Inbox helper</div>
+<div style="font-size: 12px; color: #74746F; margin: 16px 8px 4px">Projects</div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px">piopio<svg aria-label="Has a factory" role="img" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6B6B67" stroke-width="1.8" stroke-linejoin="round" style="margin-left: auto"><path d="M3 20V10l6 4V10l6 4V6h6v14z"/></svg></div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px">website</div>
+<div style="font-size: 12px; color: #74746F; margin: 16px 8px 4px">Conversations</div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px">Trip to Lisbon</div>
+<div style="display: flex; align-items: center; gap: 9px; padding: 5px 8px">Compare two keyboards</div>
+<div style="flex-grow: 1"></div>
+<div style="height: 52px; display: flex; align-items: center; gap: 9px; padding: 0 8px; color: #6B6B67; font-size: 12px"><span style="width: 24px; height: 24px; border-radius: 50%; background: #E8E8E4; display: flex; align-items: center; justify-content: center; font-size: 11px">T</span>Settings</div>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":236,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

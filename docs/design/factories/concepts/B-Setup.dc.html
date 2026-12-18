@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Factory setup, the line drawn</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+button,textarea,select{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1180px; height: 760px; display: flex; background: #F4F4F2; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, sans-serif; color: #1F1F1E; font-size: 13px">
+<dc-import name="Sidebar" hint-size="236px,760px"></dc-import>
+<main style="flex: 1; margin: 8px 8px 8px 0; background: #FCFCFB; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,0.08); display: flex; flex-direction: column; min-width: 0; overflow: hidden">
+<div style="height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; flex-shrink: 0">
+<span style="font-weight: 600">Issue to PR</span><span style="font-size: 12px; color: #74746F">piopio · This Mac, while it's awake · Supervised</span>
+</div>
+<div style="flex: 1; padding: 4px 32px 0; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 14px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 700">Issue to PR</h1>
+<div role="tablist" style="display: inline-flex; background: rgba(0,0,0,0.06); border-radius: 7px; padding: 2px">
+<a href="B-Line.dc.html" role="tab" aria-selected="false" style="height: 22px; line-height: 22px; padding: 0 12px; font-size: 12.5px; color: #6B6B67">Line</a>
+<span role="tab" aria-selected="true" style="height: 22px; line-height: 22px; padding: 0 12px; border-radius: 5px; background: #fff; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.1); font-size: 12.5px">Setup</span>
+</div>
+<span style="margin-left: auto; font-size: 12.5px; color: #6B6B67">Playbook · Issue to PR, built in</span>
+<button style="height: 28px; padding: 0 14px; border: 0; border-radius: 7px; background: #1F1F1E; color: #fff; font-size: 12.5px; font-weight: 600">Save</button>
+</div>
+
+<div style="background: rgba(0,0,0,0.025); border-radius: 14px; padding: 20px 28px 16px; display: flex; align-items: flex-start">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; text-align: center"><div style="width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,0.12); display: flex; align-items: center; justify-content: center; font-weight: 600; border-style: dashed; color: #6B6B67">Q</div><div style="font-size: 12.5px; font-weight: 500">Your queue</div><div style="font-size: 11.5px; color: #6B6B67">typed, sent, or a spec phase</div></div>
+<div style="flex: 1; height: 1px; background: rgba(0,0,0,0.15); margin-top: 20px"></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; text-align: center"><div style="width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,0.12); display: flex; align-items: center; justify-content: center; font-weight: 600">1</div><div style="font-size: 12.5px; font-weight: 500">Specify</div><div style="font-size: 11.5px; color: #1D4ED8">asks you</div></div>
+<div style="flex: 1; height: 1px; background: rgba(0,0,0,0.15); margin-top: 20px"></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; text-align: center"><div style="width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,0.12); display: flex; align-items: center; justify-content: center; font-weight: 600; background: #1F1F1E; color: #fff; border-color: #1F1F1E">2</div><div style="font-size: 12.5px; font-weight: 600">Implement</div><div style="font-size: 11.5px; color: #6B6B67">Claude Code</div></div>
+<div style="flex: 1; height: 1px; background: rgba(0,0,0,0.15); margin-top: 20px"></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; text-align: center"><div style="width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,0.12); display: flex; align-items: center; justify-content: center; font-weight: 600">3</div><div style="font-size: 12.5px; font-weight: 500">Check</div><div style="font-size: 11.5px; color: #6B6B67">no model</div></div>
+<div style="flex: 1; height: 1px; background: rgba(0,0,0,0.15); margin-top: 20px"></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; text-align: center"><div style="width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,0.12); display: flex; align-items: center; justify-content: center; font-weight: 600">4</div><div style="font-size: 12.5px; font-weight: 500">Review</div><div style="font-size: 11.5px; color: #6B6B67">Codex</div></div>
+<div style="flex: 1; height: 1px; background: rgba(0,0,0,0.15); margin-top: 20px"></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; text-align: center"><div style="width: 40px; height: 40px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,0.12); display: flex; align-items: center; justify-content: center; font-weight: 600">5</div><div style="font-size: 12.5px; font-weight: 500">Ship</div><div style="font-size: 11.5px; color: #1D4ED8">asks you</div></div>
+</div>
+
+<section aria-label="Implement station" style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ins" style="font-size: 13px; font-weight: 600">Implement · instructions</label>
+<textarea id="ins" style="height: 126px; resize: none; border: 1px solid rgba(0,0,0,0.12); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.5; color: #1F1F1E; background: #fff">Work only toward the approved brief. Write a test for each requirement first and make sure it fails on the base. Don't touch tests that already exist unless the brief says so. Plan before you change code.</textarea>
+<div style="font-size: 12px; color: #6B6B67">Changes code and tests in the job's worktree · the only station that may</div>
+</div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px">
+<div style="display: flex; align-items: center; padding: 10px 14px"><span style="flex: 1">Runs on</span><span style="color: #6B6B67">Claude Code ▾</span></div>
+<div style="display: flex; align-items: center; padding: 10px 14px; border-top: 1px solid rgba(0,0,0,0.06)"><span style="flex: 1">Rounds</span><span style="color: #6B6B67">up to 8</span></div>
+<div style="display: flex; align-items: center; padding: 10px 14px; border-top: 1px solid rgba(0,0,0,0.06)"><span style="flex: 1">Before it starts</span><span style="color: #6B6B67">the Setup script</span></div>
+<div style="display: flex; align-items: center; padding: 10px 14px; border-top: 1px solid rgba(0,0,0,0.06)"><span style="flex: 1">When it fails twice</span><span style="color: #6B6B67">waits for you</span></div>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px">
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #6B6B67">At once</span><b style="font-size: 16px">1 job</b></div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #6B6B67">Per job</span><b style="font-size: 16px">$3</b></div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #6B6B67">Per day</span><b style="font-size: 16px">$15</b></div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #6B6B67">Work per job</span><b style="font-size: 16px">90 min · 150 turns</b></div>
+<div style="background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #6B6B67">Waiting for you</span><b style="font-size: 16px">3 at most</b></div>
+</div>
+<div style="font-size: 12px; color: #6B6B67">The check on <span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace">main 2f0a1c3</span>: 1,284 pass · 6 can't run in the sandbox (SandboxTests) · nothing broken. <a href="#">Details</a></div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

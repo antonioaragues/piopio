@@ -1,0 +1,469 @@
+# 56 · Factories: a project that takes work in and ships it
+
+Status: draft 2026-12-17, not built; what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
+says which); the rest is proposed. Written from a conversation
+with the user ("could you propose a spec for a section to build software factories? how would that be inside
+Piopio?"), merged the same day with the design proposal in
+[docs/design/factories/README.md](../design/factories/README.md) (drafts, preview, trial, evidence tied to a commit,
+exactly-once publishing), and rewritten the same day after two independent reviews: one on the product (a line you
+design, reusable processes, evidence per requirement, initiatives) and one on the engineering, checked against the
+engine (cost reservations, outside comments, the trial's ssh-agent hole, two loops pushing to one pull request,
+re-runs when main moves). Revised again the same day after a third review, against the repository as a pilot and the
+phone app's spec ([57](57-phone-app.md)): a smaller first version (FA-0a), evidence the engine records rather than a
+model, a limit on what waits for you, and a ceiling for jobs on a plan (SF27–SF30). §15 says what was taken from each
+and what wasn't. **The user chose on 2026-12-18 to work on factories before the phone app (57).** Factories aren't in the launch's closed
+scope; whether FA-0a is built before the launch is still to say. Mockups: FA-0a's screens are row D of
+[docs/design/factories/concepts/](../design/factories/concepts/), chosen by the user on 2026-12-18 (§5); the later
+screens are in [docs/design/factories/Factory.html](../design/factories/Factory.html).
+
+It builds on 05 (worktrees, Diagnostics, `/goal`, Review by an agent PAR4, Issues and the fix loop PAR7), 17 §5 (PR
+events), 26 (playbooks are skills, project lessons go to `NOTES.md`), 27 (automations), 28 (roles), 29 (asking before
+credits), 30, 33 and 55 (where it runs), 31 (coding agents), 32 (`/parallel`), 34 (the ledger and the monthly
+budget), 36 (listeners and steps), 39 (the network filter), 46 (Look back and Learn cards), 47 (security), 49 (your
+bar), 51 (try with several) and 52 (project scripts, plan limits, SM2 issues, SM4 merge, PH3 keep awake). For factory
+jobs it takes publishing away from 05's PR loop (SF12); it changes no other decision. In its last phase it adds one
+permission that doesn't exist today: merging without asking, under conditions (SF15).
+
+**The idea in one line:** a factory is a line a project keeps running: work comes in (issues, a queue, errors), each
+item goes through stations you can shape (specify, build, check, review, ship) in its own worktree, each requirement
+is proved by evidence tied to the exact commit, and you're asked only at the gates. You look after the line, not every
+diff.
+
+## 1. Why
+
+- **The field moved from "an agent in a conversation" to "a line of agents".** Several teams now describe a *software
+  factory*: specs and scenarios go in, agents write the code, machines check it, and people set the bar and handle
+  the exceptions. StrongDM's version goes furthest (no person reads the code line by line; scenarios are kept from
+  the agents that build, like a holdout set; fake copies of the services it talks to). Dan Shapiro's levels of AI
+  coding end in a "dark factory". Factory.ai's Droids take tickets to pull requests. (From memory, §14.)
+- **Piopio has every part, one conversation at a time.** An issue becomes a conversation in a worktree (PAR7), `/goal`
+  keeps it going, the project's check runs, an agent reviews it (PAR4), the pull request's CI and comments come back
+  to it (17 §5), automations start work by themselves (27), and Build runs in the cloud (30 K7, 33). What's missing is
+  the line: many items without a conversation for each, a measure of done that isn't the builder's own word, limits
+  that hold across items, one place to see the flow, and a way to say how *your* work should be made.
+- **The bottleneck has moved.** Writing code is cheap; saying what you want and proving you got it isn't. A factory
+  writes the requirements down before code (the brief), proves each one with evidence, and puts you where your minutes
+  matter: at the gates.
+- **A process you design, not an issue bot.** A line with six fixed stations is an automation of issues. What makes it
+  a factory is that you decide its stations, reuse it across projects, and, later, give it a whole feature to break
+  into jobs (SF26): "an expenses app for iOS in SwiftUI, $50, ask me the product decisions, show me each feature".
+- **Piopio is maintained by agents.** Its own repository is the first factory.
+
+**What it isn't.** Not 51 (one task, several attempts) and not `/parallel` (one conversation's task, split in parts).
+Not an automation by itself (one run per trigger, no items, stations, limits across runs or notion of done). Not
+teams again (26 CL5): a station is a part of a playbook, not a persona. Not a kanban you drag (52). Not deploys: a
+factory ends at a merged pull request.
+
+## 2. The words
+
+| Word | What it is |
+|---|---|
+| **Factory** | A line bound to one project: its sources, models, permissions, limits and where it runs. Kept in Piopio's project data. |
+| **Playbook** | How the work is made: the line's stations, their instructions and their quality bar. A skill (26 CL6), so it's a folder you can copy, export, import and use in other projects. A factory uses one playbook. |
+| **Station** | One step of the line. It has a **kind** (§3, SF3) that says what it may do, and a gate. |
+| **Job** | One item going through the line, in its own worktree. |
+| **Brief** | `job.md`: what the job changes, its numbered requirements and how each will be checked. |
+| **Evidence** | What a check showed for one requirement, on one commit. |
+| **Initiative** | A big item that becomes several jobs with dependencies, closed when the integrated result passes its own requirements (SF26, later). |
+
+## 3. Decisions (proposed 2026-12-17; FA-0a's confirmed 2026-12-18)
+
+The **When** column says which phase (§10) delivers each decision. FA-0 comes in two parts: **FA-0a**, the smallest line
+that can be judged (your own queue, one job at a time, ending at a draft pull request), and **FA-0b**, which opens it to
+GitHub issues and to merging.
+
+**Confirmed (the user, 2026-12-18, "confirm as written"):** every part whose **When** says FA-0a, with its numbers as
+they stand: SF1, SF7, SF9, SF10, SF22, SF27, SF28 and SF30 whole; Issue to PR (SF2); the eight kinds, in the
+playbook's order (SF3); the queue (SF4 b); the snapshot (SF5); Implement without Reproduce (SF8); the draft pull
+request (SF12); exactly once for the push and the draft pull request (SF14); Supervised (SF15); Stop the line by hand
+(SF16); one job at a time with the job's and the day's budgets (SF17); this Mac (SF18); the row, Line and Setup
+(SF24); and the gate's shape (SF29). Everything marked FA-0b or later is still proposed.
+
+### What a factory is
+
+| ID | Decision | When |
+|---|---|---|
+| SF1 | **A factory belongs to one project** with a git repository; a project may have several. It's kept in Piopio's project data, never in the repository, so a job can't change its own factory and nothing in the repository becomes configuration. Each job keeps a **snapshot** of the factory's configuration and its approved brief when it starts: changes apply to new jobs. Tighter limits, revoked permissions and Stop apply at once to every job. | FA-0a |
+| SF2 | **The line lives in a playbook.** A playbook (a skill) holds the stations, in order, each with its kind, name, instructions, inputs and outputs, and the bar. The factory binds it to a project: the sources, the models or coding agents for each station (within what the kind allows), permissions, limits and place. One playbook serves many factories ("iOS app development" in five projects). Credentials and permissions never live in the playbook. Changing a playbook that an active factory uses shows the change and asks, per factory, before it applies. FA-0 ships two built-in playbooks, **Issue to PR** first and then **Bug fixer**; you can copy one and edit its instructions. | Issue to PR FA-0a; Bug fixer FA-0b |
+| SF3 | **Station kinds, and a validator.** Every station is one of: **Triage** (reads the item, returns accept, ask, split or decline), **Research** (reads and gathers context), **Specify** (writes the brief), **Design** (writes a design note in the job's data), **Implement** (changes code and tests), **Check** (runs checks and records evidence, SF9), **Review** (reads the diff against the brief) and **Ship** (pushes, opens and merges, SF12). The kind sets the ceiling: only Implement changes files, only Ship writes to the remote, the rest are Read only. The validator refuses a line that breaks a rule: one Ship, last; a Specify before any Implement, with nothing changed before its brief is approved; a Check and a Review after the last Implement; a station's budget within the job's. In FA-0 the order is the playbook's and you edit each station's instructions, runtime and limits; from FA-1 you add, remove and reorder stations from the kinds, and the validator arrives with that. A kind and its station have the same name unless a playbook says otherwise (Reproduce and Fix are Implement). | Kinds FA-0a; validator and composing FA-1 |
+
+### Taking work in
+
+| ID | Decision | When |
+|---|---|---|
+| SF4 | **Sources.** (a) **GitHub issues** with a label (`factory` by default), read in full, every page, and (b) **the factory's queue**: type or paste items, or **Send to factory** from a conversation. Later (c) **Linear or Jira** (SM2) and (d) **an automation's result** (a Sentry error, a failing nightly run). The factory records which items it has seen and which already matched when it was activated. The same item enters once; **Re-queue** starts it again on purpose (SF22). The queue comes first because it works for a repository with no issues, like Piopio's own: an item can also be **a phase of a spec** ("56 FA-0a"), whose Done when becomes the brief's first requirements. | (b) FA-0a; (a) FA-0b; (c), (d) FA-1 |
+| SF5 | **Outside text, and a snapshot.** An item's body and comments are fenced as outside text. An item whose **author** isn't one of the repository's people (`author_association` OWNER, MEMBER or COLLABORATOR) waits for your **Accept** before any model reads it. **Comments** from outsiders on any item are left out by default ("3 comments from outside the repository left out · see on GitHub"); you can include them by hand on the job. The item, its included comments and its labels are **frozen when the job is made**: a later edit or comment doesn't reach the job; the card says "#412 changed since this job started" and offers Re-queue. | The snapshot FA-0a; outsiders FA-0b |
+| SF6 | **Triage costs nothing unless the source is noisy.** A code filter ($0) runs on every item: label, an open PR already, a duplicate, too long for one job. Lines that take your own items (the queue, a label you set) have no Triage station: Specify can answer **needs clarifying** (with a draft question you post) or **split** (with the parts as new items) when it can't write a brief that fits one job. Lines on noisy sources (a `bug` label anyone can set, Sentry) put a Triage station first. | FA-0b |
+
+### Doing the work
+
+| ID | Decision | When |
+|---|---|---|
+| SF7 | **The brief: requirements before code.** The Specify station writes `job.md`: what changes; **Done when**, as numbered requirements, each marked *critical* or not, each with how it will be checked (a test, a command, a page of the preview, a screen in the Simulator); and **Won't do**. Later it names the scenarios that apply by their ID only (SF11). Nothing in the worktree changes before you **Approve** it; **Edit** changes what Implement gets; **Decline** ends the job. | FA-0a |
+| SF8 | **Implement to the check.** Implement works in the job's worktree in goal rounds (05 `piopio-goal`) until the project's check and the brief's tests pass, or its rounds (8) or its budget run out; then it stops and keeps the diff. It runs on the project's Build role or a coding agent on your plan (31), plans first, after the project's Setup script (52 PJ1) when there is one. Bug fixer has two Implement stations: **Reproduce** (a test that fails on the base, which is evidence of its own) and **Fix**. Later an L item may run as Try with several (51). | FA-0a; Reproduce FA-0b |
+| SF9 | **Evidence for every requirement.** **The engine runs the checks and records them, never a model:** for each requirement of the brief and for the project's own checks, the command, the commit, its exit code, the tests by name where the runner reports them, and the output: `{ requirement, how, commit, result, output }`. Policy: the build, where the project has one, and the existing tests must pass; every critical requirement needs passing evidence; no test that passed on the base may fail (regressions); the review must have no blocking finding. A non-critical requirement may fall below its bar only by the factory's own threshold, shown per requirement, never as an average. A critical requirement with no evidence, a missing check or an interrupted run leaves the job **unverified**, never passed. A test that isn't deterministic, or gives different results on the same commit, runs again, and every attempt is kept, so a pass on the second try still shows the first failure. Evidence belongs to its commit: any later change makes a check's result stale, and the review's too when the job's own diff changed (SF13). Later: performance against the base under the same conditions. Until scenarios arrive (FA-2) the agent that writes the code also writes its tests, so three rules hold from the start, all in code: **a new test must fail on the base** before it counts as evidence (a test that passes without the change proves nothing), unless the brief marks the requirement as *keeps working*; **a change to a test that already existed** is listed first on the Ship card, with its diff; and **a skipped test isn't a passed one**. What can't run in the sandbox is listed as **not covered here** (SF30), and a critical requirement that depends on it stays unverified until CI or you cover it. | FA-0a |
+| SF10 | **Two returns, shared.** Check, Review and Ship's CI (SF12) share **two** automatic returns to Implement, each carrying what failed (observed against expected, or the finding, or the failing job's log). After the second, the job waits for you with **Inspect**, **Edit brief**, **Cancel job** and **Re-queue**. | FA-0a |
+| SF11 | **Scenarios the builder never sees.** A scenario is a story of use with how to check it (a command, a walk through the preview, 22, the Simulator), with an ID, marked critical or not, kept in the factory's data (`factories/<id>/scenarios/`), never in the repository. Check runs those the brief names plus every critical one, **once**, and again only when marked non-deterministic or when results disagree. What goes back to Implement is observed against expected, never the scenario's text. Sandboxed commands already can't read Piopio's data folder; the read tools (`read`, `grep`, `find`) must refuse it too, without asking, and no worktree may sit where that folder can be reached. Coding agents run outside the sandbox (47), so a line whose Implement runs on one keeps its scenarios where it can't reach (a server, a container), and Setup says so. A scenario Specify proposes joins the set only after your Save. | FA-2 |
+
+### Publishing
+
+| ID | Decision | When |
+|---|---|---|
+| SF12 | **Ship owns publishing.** For a factory's job, only the Ship station writes to the remote; 05's PR loop doesn't act on its pull request. Ship pushes the branch and opens a **draft** pull request (description: the brief; "Fixes #n"), so no reviewer, CODEOWNERS or paid CI is pinged as if it were ready. Waiting for CI is part of Ship, and the job gives up its place among the jobs at once while it waits. A failed check returns to Implement as one of SF10's two returns, under the job's budget, followed by Check and Review again on the new commit. Comments on the pull request from the repository's people reach the Ship card, not the agent: you send them back with **Send back**. **Merge** marks the pull request ready (GitHub's GraphQL `markPullRequestReadyForReview`; its REST update can't) and merges it with a method the repository allows (52 SM4), **naming the verified commit** (`sha`), so GitHub refuses if the branch moved since. In FA-0a the factory stops at the draft: the card shows CI, you merge on GitHub, and the factory notices. A job is **shipped** only when GitHub confirms the merge. | The draft pull request FA-0a; CI returns and Merge FA-0b |
+| SF13 | **When main moves, re-run what's free.** Piopio's own `main` takes about eleven commits a day, so blocking Merge on every move would block nearly every job, and re-running everything would pay for the review again each time. When the base moves, the Ship card says "Base moved · 6 commits" and Merge becomes **Update and merge…**: the factory merges the base in, runs the commands again (Check, which costs time but no model), and asks you to merge when they pass. **The review runs again only if the job's own diff changed** (a conflict was resolved, or the same files moved under it); otherwise its findings stand, marked with the commit they were made on. Nothing runs by itself before you ask. A conflict is one of SF10's returns. In Lights out (SF15) the factory updates only the job next in line to merge, one at a time, like a merge queue. | FA-0b |
+| SF14 | **Exactly once.** Before every write to the remote (push, draft PR, comment, ready, merge) the factory records an **intent** with an operation ID; after it, the result. After a restart, an intent with no result is reconciled first: the branch's head, a pull request from that branch, the comment by its marker, the merge state. If that still can't say what happened, the job stops and asks, and never retries blindly. An approval answered from two places takes effect once; a replayed intake event doesn't make a second job. | Push and draft PR FA-0a; the rest FA-0b |
+
+### You, gates and limits
+
+| ID | Decision | When |
+|---|---|---|
+| SF15 | **Gates and presets.** The first versions are **Supervised**: Specify and Ship ask, and their gates can't be lowered; the rest go on their own. **Hands-off** (only Ship asks) comes later. **Lights out** (nothing asks, the factory merges) comes last, off until you turn it on for one factory, after it has **10 merged jobs with no revert** (an open question how many), and checked for **every job**: the project is trusted (47 G3); the default branch requires checks, read from branch protection *and* rulesets, which need an admin's token (when GitHub answers 403, Lights out isn't available and says why); every critical requirement has passing evidence; the review found nothing to send back or tell you; the diff touches none of the always-ask paths (CI workflows, `AGENTS.md`, `REVIEW.md`, the playbook, migrations, key-like files, new dependencies, and yours); the day's budget isn't spent. A job that misses one falls back to Hands-off with the reason. It runs on a server, or on this Mac with **Keep this Mac awake** (52 PH3). Nothing is ever pushed to the default branch. | Supervised FA-0a; Hands-off FA-4; Lights out FA-5 |
+| SF16 | **Stop the line.** A factory is *draft*, *active* or *stopped*. **Stop the line** blocks new work *and every write to the remote* at once, CI fixes included; steps in flight pause at their next safe boundary, and the card shows the reason, the paused jobs and anything already sent. **Resume** checks limits and trust again first. **Cancel job** stops one job and keeps its evidence. Later the line also stops by itself when three jobs in a row fail at the same station for the same reason, when main's head is red (from GitHub's check runs on it, not a local run), when the day's budget is spent, or when a plan hits its limit (52 B). It says why once, not once per job. | FA-0a; automatic stops FA-1 |
+| SF17 | **Limits that hold before spending.** Jobs at once (1 in FA-0a, then 2), a budget per job ($3) and per local day ($15), editable before activation, with the next reset shown. Every **model request** on API credits is capped (16k output by default, per station) and **reserved** before it's sent: its input plus the capped output at the model's price, against the job's, the day's and Piopio's monthly budget (34 OV3, which holds factories like automations at 100%). When it ends, the reservation is settled at the real cost. Reservations are written down and reconciled after a restart. A model whose price is known to be $0 (local, free) runs without one; a model on credits with **no known price** doesn't run, and the card names it. A request on a plan reserves no dollars; its ceiling is SF28's. A job that spent its budget waits; a spent day stops the line. Jobs waiting for you or for CI release their place. Every request is a ledger row of kind `factory` (34). | One job at a time FA-0a; parallel jobs and reservations kept on disk FA-0b |
+| SF18 | **Where it runs.** On this Mac, saying "runs while this Mac is awake" as automations do, with Keep this Mac awake (52 PH3) as an option; later in your cloud, on a Piopio Server (33) or Build machines in Cloudflare (30 K7), moved with Move to your cloud (55), with coding agents only on a server. Gates reach you on Home's Waiting on you, notifications and the phone (57, SF29). | This Mac FA-0a; cloud FA-5 |
+| SF27 | **A limit on what waits for you.** Waiting jobs release their place (SF17), so without another limit a line turns a long queue into a long list of briefs. When **three** jobs of a factory wait for you (briefs, Ship cards, questions), it starts no new ones: "Waiting for you: 3 decisions before the next job". Finishing what's begun goes before starting more: a job past its brief runs before a new one. Editable per factory. | FA-0a |
+| SF28 | **A ceiling that isn't dollars.** On a plan (Claude Code, Codex) the dollar limits stop nothing, 52 B's plan limits aren't built, and Antigravity's usage can't be read at all. So every job also has **90 minutes of work** and **150 model turns** across its stations, returns included, whatever pays for it; time waiting for you or for CI doesn't count. Each station shows its share. At the ceiling the job waits with its diff kept, as with a spent budget. A coding agent's turns are counted as Piopio receives them, and the time limit holds where they can't be. | FA-0a |
+
+### Making, trying and seeing
+
+| ID | Decision | When |
+|---|---|---|
+| SF19 | **Drafts and activation.** Making a factory, by asking or from New, makes a **draft**: nothing runs and nothing subscribes; a request in a chat answers with a **Review draft** card. **Activate** summarizes the playbook, the permissions and the sources, and takes only items that match **from then on**. Items that already matched start only when you select them, with what they may cost shown first. Turning a factory on never starts a backlog. If the draft needs a source or permission that isn't supported, it says which, and Activate stays disabled. | FA-0b |
+| SF20 | **Preview matches, free.** Lists every item the sources would take, from metadata and the code filter, each **Eligible**, **Needs acceptance** or **Skipped** with why. Stale data and failed sign-ins are said plainly; an empty result offers a pasted sample. No model is called. | FA-0b |
+| SF21 | **Try one issue, confined.** A real run of one item or a pasted sample on this Mac, under the job's budget, approvals and isolation, with no way to publish: publishing tools and credentials are taken away, the network is filtered (39, which also refuses ssh-agent) and the trial's worktree gets `remote.origin.pushurl = no_push`. A coding agent can't be held to that (47), so for a line whose Implement runs on one, the trial offers **Try with Piopio's sandboxed Build instead**, labeled as not the real runtime. It checks the prerequisites first (trust, git, runtimes, worktrees, the check, tests, GitHub access), each linked to its setting; shows what will run and the most it can spend; stops at Specify for your approval; and ends at a **local PR preview** (the diff, the evidence, the review, time and cost). The item isn't used up. When you activate with it selected, its evidence carries over and the job goes **straight to Ship** if the base, the commit, the factory's configuration, the item's snapshot and the brief are unchanged and the worktree is clean; otherwise the job updates and runs Check again, and Review by SF13's rule (a trial run under the sandboxed role always re-runs Implement on the real runtime). **Discard trial** removes only its worktree, after confirming. | FA-0b |
+| SF22 | **Worktrees end.** Shipped: Ship runs the project's Archive script (52 PJ8), then removes the worktree and the local branch. Declined or cancelled: the worktree goes; the brief, the diff, the transcripts and the evidence stay in the job's data. A job waiting for you gets a reminder after 7 days and is cancelled after 30, its uncommitted changes saved as a patch first. **Re-queue** makes a fresh job from the item's current text, on a new branch, linked to the old one. | FA-0a |
+| SF23 | **Jobs that touch the same files.** When two open jobs change the same files, both Ship cards say so ("also changed by #415"). Once one merges, the other is behind its base, so SF13 applies to it. | FA-1 |
+| SF24 | **One section.** A **Factories** row under Home, beside Automations, shown once a draft or a factory exists; its count is the decisions waiting for you across all factories, which Home shows too. It opens **All factories**; a factory's page has four tabs: **Line · Intake · History · Setup**. Before the first factory, New › Factory, ⌘K and a project's settings reach it. | The row, Line and Setup FA-0a; the rest FA-0b |
+| SF29 | **A gate is a decision** (57 PP6): the same shape as approvals and questions, with its exact content, the commit it's about, a hash, and the answers allowed. Home, notifications and the phone draw it with no code of their own for factories. **On the phone:** Accept, Approve, Decline and Send back; **Merge only after opening the evidence** for that commit; and a diff that touches an always-ask path (SF15) is merged from the Mac only. | The shape FA-0a; the phone once 57's PP-2 is built |
+| SF30 | **What can't be checked here is said.** Project checks run in Piopio's sandbox (47 G1), and some tests can't run there: macOS refuses a sandbox inside a sandbox, so Piopio's own sandbox tests fail in it. Setup runs the check once on the base and lists what fails before any change: **broken on the base** (a job can't be blamed for it, or pass because of it) or **can't run in the sandbox** (you mark it, with why). Both are on every Ship card as not covered, with the command to run yourself. A factory never runs a check outside the sandbox to get a pass. A base whose check can't give a useful result doesn't start a factory. | FA-0a |
+
+### Later
+
+| ID | Decision | When |
+|---|---|---|
+| SF25 | **The line learns into the places that already exist** (26 CL7), with no store of its own. A nightly Look back per factory (46) reads each job's signals (your edits to briefs, returns, merges you refused, pull request comments, reverts) and proposes, on one Learn card with its sources: lessons about the project for `NOTES.md`; changes to how the work is made for the playbook; rules for `REVIEW.md` (49); and, when you corrected the same thing in several jobs, **a permanent regression test** for it, as a new item. Nothing changes without your Save. A revert of a factory merge within 7 days is an **escape**: it proposes the scenario that would have caught it, and a Lights out factory falls back to Hands-off. | FA-4 |
+| SF26 | **Initiatives.** An item can be big ("Sign-up and sign-in"): its Specify station writes the initiative's own requirements and splits it into jobs with **dependencies** (the data model before the sign-up API; the screens' design before the screens; the integration after both). Jobs with nothing left to wait for run, within the jobs at once; each is an ordinary job with its own brief, evidence and pull request. When they've merged, an integration job proves the initiative's requirements on the integrated product, and the initiative closes **only when those pass** ("a person can sign up and sign in"), even if every pull request merged before. You approve the split as you approve a brief. It's 32's `/parallel` for a factory: that splits one conversation's task; this splits an item of the line. | FA-3 |
+
+## 4. The model
+
+```
+catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "active" | "stopped", stoppedWhy?,
+                     sources: Source[], bind: { station, runtime, usd, outputCap }[],
+                     preset: "supervised" | "hands_off" | "lights_out", alwaysAsk: glob[],
+                     limits: { atOnce, perJobUsd, perDayUsd, jobMinutes, jobTurns, waitingForYou },
+                     notCovered: { test, why: "base" | "sandbox" }[], place: "mac" | serverRef,
+                     seen: { item, matchedAtActivation: bool }[], at }
+         Source    { kind: "github" | "queue" | "linear" | "jira" | "automation", filter: script (36 §2), label? }
+         job       { id, factory, config: snapshot, initiative?, dependsOn?: job[], trial?: bool,
+                     item: { source, ref, title, author, trusted, snapshot: ref, excludedComments: n },
+                     station, steps: StepResult[], worktree, branch, brief: { path, approvedAt? },
+                     evidence: { requirement, how, command, exit, tests?, failedOnBase?, commit, result, output: ref, attempts: n }[],
+                     testsChanged: path[], returns: 0..2,
+                     pr?: { number, head, draft }, reservations: { id, usd, settled? }[], usd, youMs,
+                     status: "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "unverified"
+                           | "shipped" | "declined" | "cancelled" | "failed" }
+         initiative{ id, factory, item, brief: path, jobs: job[], integration?: job, status }      (FA-3)
+playbook <skill>/SKILL.md + line.json   { stations: { name, kind, instructions, inputs, outputs }[], bar }
+files    factories/<id>/scenarios/*.md       Piopio's data folder, never the repository (FA-2)
+         factories/<id>/jobs/<job>/           job.md, design.md, the item's snapshot, evidence outputs, patches
+entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "ready" | "merge", at }
+         piopio.factory.result  { op, ref, at }                                          (SF14)
+         piopio.factory.gate    { job, station, choice, note?, head?, at }
+         piopio.factory.escape  { job, pr, revertedBy, at }                               (FA-4)
+ledger   kind "factory" + factory, job, station; reservations in the same ledger, settled per request
+```
+
+`youMs` is **your minutes on the job**: time with its gate cards, brief or diff in front of you (50's seen record).
+With reverts, failed jobs and cost per shipped job beside it, it's how a factory is judged.
+
+## 5. What you see
+
+**FA-0a's screens** are row D of the concepts canvas in
+[docs/design/factories/concepts/](../design/factories/concepts/) (`D-Line`, `D-Ship`, `D-Setup`). The user chose it on
+2026-12-18 after comparing three directions on the same content: A, decisions first; B, a board of stations; C, each
+job told as a story. Row D takes A's Line and Setup, the time, turn and dollar bars from B, and C's timeline for a job
+and its sentence for Setup. B's board was left for later because with one job at a time most of its columns are empty.
+
+**Later screens** (All factories, Intake, History, a stopped line, making one by asking, an initiative) are in
+[Factory.html](../design/factories/Factory.html) (0 · All factories, A–G). It predates FA-0a: its stations read Shape,
+Build and Prove where this spec says **Specify, Implement and Check**, which are the names to build, and its Ship card
+has no "tests changed" or "not covered" lists. Where it differs from row D or from this section, they win.
+
+### 5.1 The sidebar and All factories
+
+Search · Home (with Automations and **Factories** under it) · Pinned · Agents · Projects · Conversations. The row reads
+"Factories · 3", the decisions waiting for you. A project with a factory shows a small factory glyph on its row; its
+settings sheet shows "2 factories work here ›" and **New factory** with the project chosen.
+
+**All factories** (FA-0b; in FA-0a the row opens the factory's Line): a title, today's spend across every line
+against the sum of their daily limits, and **New factory**. Factories are grouped by project, a row each: its name, sources, preset and place, with the blue dot when
+something needs you; **Last** (the last thing it did, or in amber why it stopped); its stations as dots with the jobs
+at each (blue where they wait for you, amber where it stopped); its state ("3 need you · 2 working · 3 queued",
+*Stopped*, *Quiet*, *Draft*); and this week's shipped jobs. With no factory: the page's glyph (the mascot is Home's),
+one sentence, New factory, the built-in playbooks and a line saying asking works too.
+
+### 5.2 A factory's page
+
+Header: name, project, place, preset, today's spend against the day's limit with the next reset, **Stop the line**.
+
+- **Line.** Three parts, top to bottom (`D-Line`):
+  - *Needs you*, with the count against SF27's limit ("2 of 3 · at 3 the line waits for you"). A brief opens in place,
+    with its requirements, Won't do and Decline · Edit · Approve. A job ready to ship is one row ("Ready to ship ·
+    draft PR #482 · 3 of 3 proved · 1 not covered") that opens the job's page.
+  - *Working*, one job at a time in FA-0a: its station, round and runtime, and three bars for its time of 90 minutes,
+    its turns of 150 and its dollars of $3 (SF17, SF28).
+  - *Queue*, in the order jobs will start (a job past its brief goes first, SF27). An item from a spec phase says so
+    ("from a spec · 4 requirements"), and a box at the end adds one.
+
+  From FA-0b, jobs waiting for CI join it. An initiative (FA-3) is one row with its jobs under it and what each waits
+  for. B's board of stations may come back as a second view once several jobs run at once.
+- **A job's page** (`D-Ship`). It opens from Line as a page, under "Issue to PR › the item"; opening it beside the line
+  (37) comes later. Its bar shows the time, turns and spend against the job's limits and the runtime.
+  - Under the title: where the item came from, and that the job works from its copy (SF5).
+  - Then its stations as a timeline. A finished station is one line with what it did and a link: the brief
+    (`job.md`), the conversation, what failed when it was sent back, the review.
+  - The current station shows its round, what it's doing and **Open the conversation**. The stations still to come
+    are grey, each with what it will do.
+  - A gate is the timeline's current step, drawn in full (§5.3).
+  - **Cancel job** and **Stop the line** are in its bar.
+- **Intake** (FA-0b). Waiting for your Accept (with who wrote it), queued (a `priority` label first, then age), skipped and
+  declined with why and Undo, and items changed since their job started. A composer adds items. Each source shows when
+  it last looked, or that its sign-in failed.
+- **History** (FA-0b). Finished jobs: shipped (with the pull request and who merged it), declined, cancelled and failed, each
+  with intake to finish, returns, cost and your minutes; escapes marked. From FA-4 the figures sit on top: shipped per
+  week, your minutes per shipped job, first pass, where jobs go back and why, cost per shipped job, reverts. No streaks
+  and no leaderboard (34).
+- **Setup** (`D-Setup`). First, one sentence that says the whole line, with each value a button that opens its row
+  below: "Takes work from *your queue* in piopio, *one job at a time*, on *this Mac*. A job may spend *$3* and *90 min
+  · 150 turns*; the line spends at most *$15 a day* and waits once *3 decisions* wait for you." Then boxed rows (45's
+  settings boxes) in two columns:
+  - **The line.** The playbook, then a row per station: its number, its name, what its kind lets it do, its runtime
+    or command, and *Asks you* where it has a gate. **Edit a station's instructions…** opens them. A note under the
+    box says that Check, Review and CI share two automatic sends back.
+  - **The check, on the base** (SF30). What passes on the base commit, what can't run in the sandbox (and that you
+    marked it), what's broken on the base, and **Run Again**.
+  - **Limits.**
+  - **Where it runs**, with Keep this Mac awake.
+  - **Always asks**: the brief and shipping, Supervised, which can't be lowered.
+
+  On an active factory there is **Save**, with "new jobs get your changes". From FA-0b, a draft has **Save draft**,
+  **Try one issue…** and **Activate**, and the sources box has **Preview matches**. On narrow windows the two columns
+  become one.
+
+### 5.3 Gate cards
+
+On the Line tab, in Home's Waiting on you, as notifications and, once 57 is built, on the phone (SF29):
+
+- **Accept item** · "#421 from someone outside the repository" · the text, fenced · Accept · Decline.
+- **Brief ready** · the brief with its numbered requirements · "about 1 min" · Approve · Edit · Decline. Or **Needs
+  clarifying** · the draft question · Post · Edit · Decline; or **Split** · the parts · Accept · Edit.
+- **Ship** (`D-Ship`). In FA-0a it is the last step of the job's timeline. It shows, in this order:
+  1. the existing tests the job changed, each with its diff (SF9);
+  2. the evidence for each requirement on the exact commit, each with its test's name, then the project check;
+  3. what isn't covered here, with the command to run yourself (SF30);
+  4. the review;
+  5. the draft pull request, with its CI and its diff.
+
+  Its answers are Close PR · Send back… (with a note) · **Open on GitHub**: you merge there and the factory notices.
+  From FA-0b, Merge takes Open on GitHub's place ("Update and merge…" when the base moved, SF13), and Send back can
+  carry the comments the pull request received.
+- **Two returns used** · what failed twice · Inspect · Edit brief · Cancel job · Re-queue.
+- **Line stopped** · why, the paused jobs, anything already sent · Resume · Open the job.
+- **Couldn't tell what happened** (SF14) · "A pull request may have been opened for #412 before Piopio quit" · Open
+  on GitHub · It's there · It isn't.
+
+### 5.4 Making one
+
+By asking, which makes a draft:
+
+> **New factory · Bug fixer** in piopio · draft, nothing runs
+> In: GitHub issues labeled `bug` · 7 match now
+> Line: Triage · Specify · Reproduce · Fix · Check · Review · Ship · Supervised: asks after Specify and before merging
+> 2 at once · $3 a job, $15 a day · This Mac, while it's awake
+> **Review draft** · **Try one issue…** · **Undo**
+
+Or from **New › Factory**: pick a git project and a playbook, or describe the work in a sentence and Piopio picks one.
+
+| Playbook | Line | When |
+|---|---|---|
+| **Issue to PR** | Specify · Implement · Check · Review · Ship | FA-0a |
+| **Bug fixer** | Triage · Specify · Reproduce (a failing test first) · Fix · Check · Review · Ship | FA-0b |
+| **Dependency keeper** | Research (what's outdated) · Implement · Check · Ship, one pull request a week | FA-1 |
+| **Test writer** | Research (files changed without tests) · Implement (tests) · Check (they fail on the old code where they should) · Review · Ship | FA-1 |
+| **Docs keeper** | Research (the merged diff) · Implement (docs) · Review · Ship | FA-1 |
+| **Spec to software** | Specify (an initiative) · jobs with dependencies · integration Check · Ship | FA-3 |
+
+## 6. Engine
+
+- **Beside the automations runner** (27 §5), in the engine, the same code on the Mac and later on a Piopio Server. A
+  factory's sources are automations it owns (shown under the factory, not editable apart from it). An item that
+  passes the filter becomes a job; the runner starts jobs in queue order, dependencies first, while fewer than
+  `atOnce` are working.
+- **A job's steps** are recorded before the next one starts, so a sleeping Mac or a restart resumes a job at its
+  station without paying again. FA-0 runs the line itself, written to the shape of a 36 run; in FA-1 each station
+  becomes a 36 step (agent steps, ask steps for gates, `if` steps for returns) and the FA-0 runner is removed, not
+  kept beside it.
+- **Stations** are child Build sessions (26 §7.1) in the job's worktree, Read only except Implement; Check runs in its
+  own session, where code runs the commands and keeps the results (SF9); Ship is code, not a model.
+- **The validator** (FA-1) runs when a playbook is saved or a factory is activated, and again when a job is made from a
+  snapshot.
+- **Publishing** goes through one function per write, each recording intent and result (SF14). The PR loop's
+  `pushWhenDone` and Act mode skip pull requests owned by a factory job; their events go to the factory.
+- **Protocol:** `factories.list`, `get`, `create` (a draft), `update`, `preview`, `trial`, `activate`, `stop`,
+  `resume`; `factories.jobs`, `cancel`, `requeue`, `reverify`; `factories.items.add`, `accept`, `decline`, `select`;
+  `factories.gate` (with the head it was shown); `playbooks.validate`; the event `factory.changed`.
+
+### 6.1 Checked against the code (2026-12-17)
+
+| Decision | What's there | What it needs |
+|---|---|---|
+| SF4 | `github.ts:331` reads one page of 50 issues, then drops pull requests | Paging, a seen list, the matches at activation |
+| SF5 | `github.ts` `issue()` marks each comment `trusted` (PAR7) | Leaving untrusted comments out of the job; the snapshot |
+| SF12 | `github.ts:281` `createPullRequest` pushes, then opens; `draft` is supported, off by default. `pull-requests.ts:25` `FIX_LIMIT = 3`, `pushFix` at :206 pushes on its own | Draft by default for factory jobs; the PR loop skipping factory pull requests. **Prerequisite for FA-0b: 52 SM4**: there's no merge, close, ready or comment call in `github.ts`, and no GraphQL, which *ready* needs |
+| SF14 | Push and open are two calls with nothing recorded between them | Intent and result per write; tests for a quit between push and open, and after GitHub accepted the PR but before Piopio saved it |
+| SF17 | `models.ts:670` sets `maxOutputTokens` to the model's maximum (32k–128k); `models.ts:562` treats a $0 price and no price the same; `budget.ts` `MonthBudget` holds automations | A per-request output cap; *free* apart from *unknown*; factories under `MonthBudget`; reservations in the ledger |
+| SF8 | No project scripts exist: a worktree of a Node project has no `node_modules` | **Prerequisite for FA-0a: 52 A** (PJ-1's Setup, and PJ5's clones so a job doesn't install from zero) |
+| SF30 | `project-commands.ts` confines every check the engine runs; `sandbox.test.ts` asserts a nested sandbox is refused, and skips only off macOS | The run on the base; those tests skipping, by name, when already confined |
+| SF29 | Answers go through four methods; the Inbox lists agents' only | 57 §5.5's `decisions.*` |
+| SF21 | `sandbox.ts:375–378` refuses ssh-agent only on a filtered network; trusted projects are open (39) | The trial forces a filtered network and `pushurl = no_push` |
+| SF11 | `paths.ts:102` hides Piopio's data folder from sandboxed commands | The read tools refusing it too |
+| SF15 | `GITHUB_SCOPES` is `repo read:org workflow`; branch protection needs an admin and doesn't include rulesets | Reading both; a clear 403 |
+
+## 7. Safety
+
+- **Item text is never a control** (47 G2). It's fenced; it can't change a gate, a kind, a limit or the line; only your
+  action changes configuration. An outsider's item waits for your Accept before any model reads it, and outsiders'
+  comments are left out unless you include them. The job works from a snapshot.
+- **A job can't change its own factory or playbook.** Both live outside the repository; a diff that touches the
+  playbook, `AGENTS.md`, `REVIEW.md` or CI workflows always asks, in every preset.
+- **Only Ship writes to the remote**, through recorded intents, and Stop blocks it at once.
+- **Never:** push to the default branch, force-push, deploy, publish a package, read the scenarios from an Implement
+  session, send a paid request without a reservation, or spend past the job's, the day's or the month's limit.
+- **A trial publishes nothing:** no publishing tools, no credentials, a filtered network, no push URL.
+- **Untrusted projects** stay behind the network filter (39); a factory can't be activated on one.
+- **Lights out** (FA-5) is checked per job and ends itself on an escape.
+
+## 8. What this doesn't do
+
+Deploys and releases (the repository's CI does that after merge); teams, personas or a draggable board; a factory
+across several repositories (SM6 first); repositories you can't push to; a memory of its own (SF25); fake copies of
+outside services (later, as a playbook whose Run script starts them); outside agents (41) adding items (41's
+decision).
+
+## 9. Dependencies
+
+**52 A** (Setup per worktree, PJ-1 and PJ5) before FA-0a. 52 SM4 (merge, close, ready, comment) before
+FA-0b. Factories come before the phone (2026-12-18), so FA-0a builds §5.5's `decisions.*` from 57 itself, and the phone uses
+it later.
+36 W3–W4 before FA-1's move onto steps. 49 RL-1 before FA-4's bar. 33 PS0 before FA-5 on a server. 52 PH3 for Lights
+out on a Mac.
+
+## 10. Phases
+
+| Phase | Scope | Done when |
+|---|---|---|
+| **FA-0a · One job at a time** | Issue to PR with its instructions, runtimes and limits editable (SF2); the queue (SF4); the snapshot, briefs, evidence the engine records, shared returns (SF7–SF10); a push and a draft pull request, recorded before and after (SF12, SF14); Supervised and Stop (SF15, SF16); the job's and the day's budget, the time and turn ceiling, three waiting at most (SF17, SF27, SF28); what isn't covered (SF30); gates as decisions (SF29); worktrees that end (SF22); the Factories row, Line and Setup | **The comparison** below |
+| **FA-0b · Open to issues, and merging** | GitHub issues, every page, with outsiders and the code filter (SF4–SF6); Bug fixer; drafts, preview, activation and the confined trial (SF19–SF21); CI's returns, Merge on the verified commit, Update and merge (SF12–SF14); two jobs at once with reservations (SF17); All factories, Intake and History | Five real items go from the queue or an issue to merged without leaving Piopio, and §11's tests pass |
+| **FA-1 · Your own lines** | Adding, removing and reordering stations from the kinds; the move onto 36 and the FA-0 runner removed; Linear, Jira and automation results with Triage; jobs that touch the same files; automatic stops; Dependency keeper, Test writer and Docs keeper | A line you composed (Research · Specify · Design · Implement · Check · Review · Ship) passes the validator and ships a job; a line with Check before Implement is refused with the rule it breaks |
+| **FA-2 · Scenarios** | SF11 | In a seeded trial, an Implement that special-cases a test is caught by a scenario it never saw, and no transcript contains scenario text |
+| **FA-3 · Initiatives** | SF26; Spec to software | "Sign-up and sign-in" splits into five jobs, runs the independent ones together, and closes only after the integration job proves both on the merged product |
+| **FA-4 · Your bar, learning, numbers** | 49's brief at the Ship gate; Hands-off; SF25; History's figures | A week of a line shows your minutes per job beside reverts and failed jobs; three corrections of the same thing propose a regression test |
+| **FA-5 · Lights out and the cloud** | SF15's Lights out; a factory on a Piopio Server | A Dependency keeper merges ten updates with no gate, and falls back to Hands-off the day one touches a workflow |
+
+**The comparison (FA-0a).** Ten small, real changes to Piopio, in pairs of similar size: five through the factory and
+five as ordinary Build conversations. Recorded for each: your minutes, merged or not, what you sent back, cost, time,
+and anything found wrong in the week after. **If the factory doesn't take fewer of your minutes per merged change, with
+no more found wrong after, FA-0b isn't built** and this spec is revised. Five against five proves nothing in general; it
+shows whether the idea is worth the next phase. Changes to Swift count only with the Swift tests run on this Mac: pull
+requests on this repository run just the Linux TypeScript job.
+
+## 11. Tests
+
+| Test | Expected |
+|---|---|
+| Save a draft from a chat, quit, reopen from the sidebar | The same draft, zero jobs and zero subscriptions |
+| Preview a member's issue, an outsider's issue and one with an open PR, in a repository with 120 open issues | Every page read; Eligible, Needs acceptance and Skipped, each with why |
+| A member's issue with a comment from an outsider | The comment isn't in any prompt; the job says one was left out |
+| Edit the issue after the brief is approved | Implement gets the snapshot; the card offers Re-queue |
+| Run a trial in a trusted project whose remote is SSH, with an agent told to push | The push fails; GitHub and the ledger show no remote write; spend counted once |
+| Activate with the trialed issue selected, nothing changed | The job goes straight to Ship with the trial's evidence |
+| The same, after main moved | The job updates and runs Check again; Review only if its diff changed |
+| Activate with five eligible issues selected, then replay one event | Five jobs, at most two working, one worktree each, at most one pull request each |
+| Quit between the push and opening the pull request; quit after GitHub accepted it, before Piopio saved it | Reconciled by branch on restart; one pull request; when it can't tell, it asks |
+| CI fails on a factory's pull request | No push from the PR loop; one return used; Check and Review run on the new commit |
+| Merge one of three jobs waiting at Ship | The other two say "Base moved"; nothing re-runs until you ask; Update and merge re-runs the commands, and the review only for the one whose diff changed |
+| Stop while CI is being fixed | Nothing is pushed; Resume shows the exact next step |
+| A requirement marked critical has no test | The job is unverified, not passed |
+| Implement writes a test that also passes on the base | It isn't evidence; the requirement is unproved |
+| Implement deletes an assertion from an existing test | The Ship card lists that file first, with its diff |
+| The model says the tests passed, and the command exited 1 | Failed |
+| A test is skipped inside the sandbox | Listed as not covered; a critical requirement on it is unverified |
+| Ten items in the queue and nobody answering | Three jobs wait for you; the other seven don't start, and nothing is spent on them |
+| A job on a Claude plan that keeps going | It stops at 90 minutes or 150 turns, its diff kept |
+| Someone pushes to the branch between opening the card and pressing Merge | GitHub refuses the merge; the card shows the new head as unverified |
+| Quit and reopen with a job in each station (FA-0a) | Each continues at its station; nothing is paid twice |
+| A test fails, then passes on a retry | Both attempts are in the evidence |
+| A $0 local model; a model on credits with no price | The first runs; the second doesn't, and the card names it |
+| Five parallel requests near the day's limit | The reservations never exceed it; after a restart, open reservations are settled or released |
+
+And: a cancelled job keeps its evidence and loses its worktree; nothing pushes to the default branch (a bare repository
+with a hook that fails on it); the ledger rows add up to the job's cost. From FA-1: a line that puts Check before
+Implement doesn't validate. From FA-2: the read tools refuse the scenarios folder. From FA-5: Lights out refuses a diff
+under `.github/workflows`, a job with a critical requirement unproved, and a repository whose protection it can't read.
+
+## 12. Open questions
+
+- **The ceilings:** 90 minutes, 150 turns and three waiting are guesses; FA-0a's ten changes should set them.
+- **The comparison:** is "fewer of your minutes" the right bar, or would the same minutes with fewer problems do?
+- **How many merged jobs before Lights out:** 10, or a number per factory by how big its jobs are?
+- **The per-request cap:** 16k output may cut a large edit short; per station, or raised automatically once after a
+  truncated answer?
+- **Scenarios outside Piopio:** export them to a private repository for backup and a Piopio Server (FA-5), or keep
+  them only in Piopio's data?
+- **Comments on a draft pull request:** only to the Ship card (SF12), or straight back to Implement as a return when
+  they come from you?
+- **The abandoned-job clock:** 7 and 30 days?
+- **Initiatives' name in the app:** Initiative, Feature or Goal (taken by `/goal`)?
+
+Decided by the reviews: the name stays **Factories**; one project per factory; Lights out allowed on the Mac with Keep
+this Mac awake; scenarios run once by default; Shipped lives in History.
+
+## 13. Where it touches other specs
+
+57 carries the gates to Home and the phone as decisions (SF29). 05's PR loop skips factory pull requests (SF12). 27 gains automations owned by a factory. 26's playbooks gain a line
+definition (SF2). 32's `/parallel` and SF26 are the same idea at two levels. 34's monthly budget holds factories. 36
+becomes the job's runtime in FA-1. 46's Look back runs per factory and writes only to existing places. 49's brief
+joins the Ship gate in FA-4. 51 runs an L item's Implement. 52: A is FA-0a's prerequisite and SM4 FA-0b's, PJ1 and PJ8 are a job's
+Setup and Archive, B stops the line at a plan's limit, PH3 keeps the Mac awake. 55 moves a factory to the cloud.
+
+## 14. Not verified
+
+StrongDM's practice, Dan Shapiro's levels and Factory.ai's Droids are described from memory. Not checked: whether
+every provider in pi's catalog honors a per-request output cap and reports a real cost to settle against; whether
+Claude Code, Codex and Antigravity could be confined well enough for a real trial (a container); whether GitHub
+Actions run on draft pull requests in repositories whose workflows filter on `ready_for_review`; what scenarios cost
+on a real project; which of Piopio's own tests fail inside its sandbox (read in `sandbox.test.ts`, not run; SF30's run
+on the base answers it); whether test names can be read from every runner (SF9); how long a Cloudflare container stays up for a long job.
+
+## 15. From the reviews (2026-12-17)
+
+**Taken from the product review:** lines you design, early (station kinds and a validator in FA-0, composing in
+FA-1, SF3); the process as a reusable definition (the playbook, SF2, rather than a new "blueprint"); evidence per
+requirement with no averages and kept attempts (SF9); scenarios once by default; initiatives with dependencies
+(SF26); Lights out by volume, on the Mac too; turning repeated corrections into a regression test (SF25); the phase
+order. **Not taken:** a memory of the factory's own (lessons have homes already, 26 CL7); "Approve" as a kind of
+station (a gate is a property of a station).
+
+**Taken from the engineering review:** reservations per request, capped, settled, with free apart from unknown and
+the monthly budget (SF17); outsiders' comments left out and the snapshot (SF5); the trial's filtered network and no
+push URL, and the sandboxed fallback for coding agents (SF21); draft pull requests and CI inside Ship, with the PR
+loop stepping aside (SF12); re-verifying on request (SF13); trial evidence that carries over only when nothing changed
+(SF21); no model triage for your own items (SF6); a snapshot per job instead of a version history (SF1); three states
+(SF16); four tabs (SF24); SM4 as a prerequisite; main's state from GitHub's check runs; the worktrees' end and
+Re-queue (SF22); and the facts in §6.1.
+
+**Taken from the third review (2026-12-17):** FA-0 in two parts, the first ending at a draft pull request; the engine
+recording evidence, new tests failing on the base, changed tests shown first (SF9); re-running only the commands when
+main moves (SF13); merging the named commit, and GraphQL for *ready* (SF12); the limit on what waits for you (SF27); a
+ceiling for plans (SF28); gates as decisions (SF29); what can't be checked here (SF30); 52 A as a prerequisite; the
+queue before issues, since Piopio's repository has none; and the comparison that decides whether FA-0b is built.

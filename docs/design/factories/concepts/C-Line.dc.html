@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Factory line, jobs and their story</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#2563EB;text-decoration:none}a:hover{color:#1D4ED8}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1180px; height: 760px; display: flex; background: #F4F4F2; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, sans-serif; color: #1F1F1E; font-size: 13px">
+<dc-import name="Sidebar" hint-size="236px,760px"></dc-import>
+<main style="flex: 1; margin: 8px 8px 8px 0; background: #FCFCFB; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,0.08); display: flex; min-width: 0; overflow: hidden">
+<nav aria-label="Jobs" style="width: 272px; flex-shrink: 0; border-right: 1px solid rgba(0,0,0,0.07); padding: 0 8px; display: flex; flex-direction: column; overflow: hidden">
+<div style="height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 8px"><span style="font-weight: 600">Issue to PR</span><a href="C-Setup.dc.html" style="margin-left: auto; font-size: 12.5px">Setup</a></div>
+<div style="padding: 0 10px; font-size: 12px; color: #6B6B67">piopio · Today $2.84 of $15</div>
+<div style="font-size: 11.5px; color: #74746F; margin: 12px 10px 4px; display: flex">Needs you<span style="margin-left: auto">2 of 3</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 50%; background: #2563EB"></span><b style="font-weight: 500">Sidebar count leaves out archived chats</b></span><span style="font-size: 11.5px; color: #6B6B67; padding-left: 12px">Brief ready</span></div>
+<a href="C-Ship.dc.html" style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; color: #1F1F1E"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 50%; background: #2563EB"></span><b style="font-weight: 500">Empty conversations export as valid JSON</b></span><span style="font-size: 11.5px; color: #6B6B67; padding-left: 12px">Ready to ship · draft PR #482</span></a>
+<div style="font-size: 11.5px; color: #74746F; margin: 12px 10px 4px; display: flex">Working<span style="margin-left: auto">1 at a time</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; background: rgba(0,0,0,0.06)"><b style="font-weight: 500">Copy button on code blocks in answers</b><span style="font-size: 11.5px; color: #6B6B67">Implement · round 3 of 8</span></div>
+<div style="font-size: 11.5px; color: #74746F; margin: 12px 10px 4px; display: flex">Queue<span style="margin-left: auto">4</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px">Settings search finds Keychain rows</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px">Spec 52 · PJ-1, a Setup script per worktree</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px">⌘K opens on the last search</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px">Paste an image from Finder</div>
+<div style="flex-grow: 1"></div>
+<label style="margin: 8px 2px 10px; display: flex; align-items: center; height: 32px; border: 1px solid rgba(0,0,0,0.1); border-radius: 9px; padding: 0 10px; background: #fff; color: #74746F; font-size: 12.5px">Add to the queue…<input aria-label="Add to the queue" style="width: 0; border: 0; padding: 0"></label>
+</nav>
+
+<section aria-label="Job" style="flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden">
+<div style="height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 20px; flex-shrink: 0; font-size: 12.5px; color: #6B6B67">
+<span>Started 09:20 · Claude Code</span>
+<button style="margin-left: auto; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: #6B6B67; font-size: 12.5px">Cancel Job</button>
+<button style="height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: rgba(0,0,0,0.06); color: #1F1F1E; font-size: 12.5px">Stop the Line</button>
+</div>
+<div style="flex: 1; padding: 0 40px; display: flex; justify-content: center; overflow: hidden">
+<div style="width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 4px 0 14px; font-size: 22px; font-weight: 700">Copy button on code blocks in answers</h1>
+
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px"><div style="display: flex; flex-direction: column; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,0.06); display: flex; align-items: center; justify-content: center; font-size: 11px; color: #6B6B67">✓</span><span style="flex: 1; width: 1px; background: rgba(0,0,0,0.12); min-height: 14px"></span></div>
+<div style="padding-bottom: 14px"><b style="font-weight: 600">You added it</b> <span style="font-size: 12px; color: #6B6B67">09:12 · from a conversation · kept as a copy</span></div></div>
+
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px"><div style="display: flex; flex-direction: column; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; background: rgba(47,122,74,0.12); display: flex; align-items: center; justify-content: center; font-size: 11px; color: #2F7A4A">✓</span><span style="flex: 1; width: 1px; background: rgba(0,0,0,0.12); min-height: 14px"></span></div>
+<div style="padding-bottom: 14px"><b style="font-weight: 600">Specify</b> <span style="font-size: 12px; color: #6B6B67">you approved it at 09:20</span>
+<div style="margin-top: 6px; background: #fff; border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.55; color: #3A3A37">1 · Every code block in an answer has a Copy button. <span style="color: #74746F">critical</span><br>2 · It copies the code without the language label. <span style="color: #74746F">critical</span><br>3 · It reads “Copied” for 2 seconds. <a href="#">job.md</a></div></div></div>
+
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px"><div style="display: flex; flex-direction: column; align-items: center"><span aria-label="Running" role="img" style="width: 22px; height: 22px; border-radius: 50%; border: 2px solid #1F1F1E; border-right-color: transparent; box-sizing: border-box"></span><span style="flex: 1; width: 1px; background: rgba(0,0,0,0.12); min-height: 14px"></span></div>
+<div style="padding-bottom: 14px"><b style="font-weight: 600">Implement</b> <span style="font-size: 12px; color: #6B6B67">round 3 of 8 · 34 min</span>
+<div style="margin-top: 6px; font-size: 12.5px; line-height: 1.55; color: #3A3A37">Wrote <span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px">copyButtonCopiesCode</span>; it fails on the base, as it should. Now adding the button to <span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px">CodeBlockView</span>. <a href="#">Open the conversation</a></div>
+<div style="margin-top: 8px; display: flex; gap: 14px; font-size: 11.5px; color: #6B6B67"><span>34 of 90 min</span><span>58 of 150 turns</span><span>$1.14 of $3</span></div></div></div>
+
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px; opacity: 0.6"><div style="display: flex; flex-direction: column; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.2); box-sizing: border-box"></span><span style="flex: 1; width: 1px; background: rgba(0,0,0,0.12); min-height: 10px"></span></div>
+<div style="padding-bottom: 10px">Check <span style="font-size: 12px; color: #6B6B67">· runs every requirement's test on the commit</span></div></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px; opacity: 0.6"><div style="display: flex; flex-direction: column; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.2); box-sizing: border-box"></span><span style="flex: 1; width: 1px; background: rgba(0,0,0,0.12); min-height: 10px"></span></div>
+<div style="padding-bottom: 10px">Review <span style="font-size: 12px; color: #6B6B67">· Codex reads the diff against the brief</span></div></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px; opacity: 0.6"><div style="display: flex; flex-direction: column; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.2); box-sizing: border-box"></span></div>
+<div>Ship <span style="font-size: 12px; color: #6B6B67">· a draft pull request, after you say so</span></div></div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
