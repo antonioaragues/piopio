@@ -208,8 +208,9 @@ Header: name, project, place, preset, today's spend against the day's limit with
 
 - **Line.** Three parts, top to bottom (`D-Line`):
   - *Needs you*, with the count against SF27's limit ("2 of 3 · at 3 the line waits for you"). A brief opens in place,
-    with its requirements, Won't do and Decline · Edit · Approve. A job ready to ship is one row ("Ready to ship ·
-    draft PR #482 · 3 of 3 proved · 1 not covered") that opens the job's page.
+    with its requirements, Won't do and Decline · Edit · Approve. A job ready to ship is one row that opens the job's page:
+    its name, then the diff summary ("3 files +86 −12") and "Draft PR #482 · CI passed · 3 of 3 proved · 1 not
+    covered".
   - *Working*, one job at a time in FA-0a: its station, round and runtime, and three bars for its time of 90 minutes,
     its turns of 150 and its dollars of $3 (SF17, SF28).
   - *Queue*, in the order jobs will start (a job past its brief goes first, SF27). An item from a spec phase says so
@@ -237,9 +238,11 @@ Header: name, project, place, preset, today's spend against the day's limit with
   below: "Takes work from *your queue* in piopio, *one job at a time*, on *this Mac*. A job may spend *$3* and *90 min
   · 150 turns*; the line spends at most *$15 a day* and waits once *3 decisions* wait for you." Then boxed rows (45's
   settings boxes) in two columns:
-  - **The line.** The playbook, then a row per station: its number, its name, what its kind lets it do, its runtime
-    or command, and *Asks you* where it has a gate. **Edit a station's instructions…** opens them. A note under the
-    box says that Check, Review and CI share two automatic sends back.
+  - **The line.** The playbook, then a row per station: its number, its name, a few words on what it does, its runtime
+    or command, and *Asks you* where it has a gate. After the words, chips show what the station's kind allows (SF3):
+    `read` for Specify and Review, `read` `edit` `bash` for Implement, `bash` for Check (no model) and `push` for Ship.
+    `edit` and `push` are drawn dark, since only one station may do each. **Edit a station's instructions…** opens
+    them. A note under the box explains the chips and says that Check, Review and CI share two automatic sends back.
   - **The check, on the base** (SF30). What passes on the base commit, what can't run in the sandbox (and that you
     marked it), what's broken on the base, and **Run Again**.
   - **Limits.**
@@ -262,7 +265,8 @@ On the Line tab, in Home's Waiting on you, as notifications and, once 57 is buil
   2. the evidence for each requirement on the exact commit, each with its test's name, then the project check;
   3. what isn't covered here, with the command to run yourself (SF30);
   4. the review;
-  5. the draft pull request, with its CI and its diff.
+  5. the draft pull request with its CI, and the diff summary: the number of files with lines added and removed, the
+     files' names and **View Changes**.
 
   Its answers are Close PR · Send back… (with a note) · **Open on GitHub**: you merge there and the factory notices.
   From FA-0b, Merge takes Open on GitHub's place ("Update and merge…" when the base moved, SF13), and Send back can
