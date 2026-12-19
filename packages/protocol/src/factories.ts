@@ -173,6 +173,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	workMs: Type.Number(),
 	youMs: Type.Number(),
 	why: Type.Optional(Type.String()),
+	/** When it was reminded it waits for you (after 7 days at a gate; cancelled after 30). */
+	remindedAt: Type.Optional(Type.String()),
 	createdAt: Type.String(),
 	updatedAt: Type.String(),
 	endedAt: Type.Optional(Type.String()),

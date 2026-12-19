@@ -528,6 +528,7 @@ final class EngineController {
                 case .decisionsChanged(let change):
                     await self.loadDecisions()
                     Notifier.shared.decisions(added: change.added, gone: change.gone)
+                    if let r = change.reminded { Notifier.shared.reminder(r.decisions, days: r.days) }
                 case .libraryChanged:
                     await self.loadLibrary()
                 case .appData(let app):

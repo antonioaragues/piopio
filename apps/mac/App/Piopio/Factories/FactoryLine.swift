@@ -92,6 +92,9 @@ struct FactoryLineView: View {
             } else {
                 ProgressView().controlSize(.small)
             }
+            if let gate = job.gate, let waited = FactoryWords.waited(gate) {
+                Text(waited).font(.system(size: 12.5)).foregroundStyle(gateAge(gate) >= FactoryWords.remindDays ? Color.dsWarn : Color.dsFg3)
+            }
             HStack(spacing: 8) {
                 Spacer()
                 Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle()).help("End the job: nothing changed")
@@ -126,11 +129,15 @@ struct FactoryLineView: View {
     }
 
     private func gateLine(_ job: FactoryJob) -> String {
-        switch job.gate?.kind {
+        let what = switch job.gate?.kind {
         case .ship: [job.pr.map { "Draft PR #\($0.number)" }, FactoryWords.proved(job)].compactMap { $0 }.joined(separator: " · ")
         default: job.gate?.title ?? ""
         }
+        return [what, job.gate.flatMap(FactoryWords.waited)].compactMap { $0 }.joined(separator: " · ")
     }
+
+    /// Whole days a gate has waited.
+    private func gateAge(_ gate: FactoryGate) -> Int { FactoryWords.parse(gate.at).map { Int(Date().timeIntervalSince($0) / 86_400) } ?? 0 }
 
     // MARK: Working
 

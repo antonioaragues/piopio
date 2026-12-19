@@ -63,5 +63,11 @@ export const decisionMethods = {
 
 export const decisionNotifications = {
 	/** What waits for you changed: how many now, the new ones (notify once each), and the ones gone (withdraw theirs). */
-	"decisions.changed": Type.Object({ count: Type.Integer(), added: Type.Array(Decision), gone: Type.Array(Type.String()) }),
+	"decisions.changed": Type.Object({
+		count: Type.Integer(),
+		added: Type.Array(Decision),
+		gone: Type.Array(Type.String()),
+		/** Still waiting after `days` days: notify again (a factory job's reminder, 56 SF22). */
+		reminded: Type.Optional(Type.Object({ decisions: Type.Array(Decision), days: Type.Integer() })),
+	}),
 } satisfies Record<string, TSchema>;

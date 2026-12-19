@@ -113,6 +113,27 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Still waiting for you after `days` days (a factory job's reminder, docs/spec/56 SF22): the decision's notification
+    /// again, replacing the first one, saying how long and when it ends by itself. Clicking opens it.
+    func reminder(_ decisions: [Decision], days: Int) {
+        Task {
+            if authorized == nil {
+                authorized = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+            }
+            guard authorized == true else { return }
+            for d in decisions {
+                let content = UNMutableNotificationContent()
+                content.title = "Still waiting · \(d.title)"
+                content.subtitle = d.source.title
+                content.body = "It has waited \(days) days for you. \(FactoryWords.cancelNote(since: d.at))"
+                content.sound = .default
+                content.threadIdentifier = "decisions"
+                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens?.raw ?? SidebarItem.home.raw]
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: d.id, content: content, trigger: nil))
+            }
+        }
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
         if info["budget"] as? Bool == true {

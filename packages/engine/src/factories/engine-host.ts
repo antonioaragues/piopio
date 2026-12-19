@@ -19,6 +19,7 @@ import type { CommandRun, RunnerHost, Turn } from "./runner.js";
 import { stationMode } from "./unattended.js";
 import { effectiveLimits } from "./model.js";
 import { factoryRequestGuard } from "./request-guard.js";
+import { decisionOf } from "./decisions.js";
 import { Reservations, type Pricing } from "./reservations.js";
 import type { CatalogEntry } from "../sessions/catalog-entry.js";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
@@ -164,8 +165,10 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		async endWorktree(job) {
 			const conversation = implementOf(job);
 			if (!conversation || !job.worktree || !existsSync(job.worktree)) return;
-			// What wasn't committed is kept as a patch in the job's folder before the worktree goes (SF22).
-			const patch = await git(job.worktree, ["diff", "HEAD"]).catch(() => "");
+			// What wasn't committed is kept as a patch in the job's folder before the worktree goes (SF22), new files
+			// included: they're staged first (the worktree is about to go, so its index doesn't matter).
+			await git(job.worktree, ["add", "-A"]).catch(() => "");
+			const patch = await git(job.worktree, ["diff", "--cached", "--binary", "HEAD"]).catch(() => "");
 			if (patch.trim()) writeFileSync(join(engine.factories.store.jobDir(job), "uncommitted.patch"), patch);
 			await engine.sessions.stopSession(conversation).catch(() => undefined);
 			await engine.sessions.finish(build(conversation), "discard");
@@ -182,6 +185,11 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			}
 		},
 		refusal: (job) => engine.factoryReservations.refusal(job),
+		// A reminder is the gate's decision again, as a notification that says how long it has waited (SF22).
+		remind: (job, days) => {
+			if (!job.gate) return;
+			engine.decisions.remind([decisionOf(engine.factories, job, job.gate)], days);
+		},
 		hold: () => engine.hub.budget.holdReason(),
 		log,
 	};

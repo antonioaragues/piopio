@@ -515,3 +515,53 @@ test("a gate is a decision: its content, its answers and a hash; the first answe
 	again.refresh();
 	expect(events.length).toBe(before);
 });
+
+// ── Jobs that wait for you don't wait forever (SF22) ──
+
+test("a job waiting at a gate is reminded once after 7 days, and cancelled after 30 with its evidence kept", async () => {
+	const s = setup();
+	const reminded: [string, number][] = [];
+	s.host.remind = (job, days) => reminded.push([job.id, days]);
+	let job = await s.start();
+	const ago = (days: number) => new Date(Date.now() - days * 24 * 3_600_000).toISOString();
+
+	// Six days: nothing yet.
+	s.factories.saveJob({ ...job, gate: { ...job.gate!, at: ago(6) } });
+	s.runner.sweepWaiting();
+	expect(reminded).toEqual([]);
+
+	// Eight days: one reminder, not two.
+	s.factories.saveJob({ ...s.factories.job(job.id), gate: { ...job.gate!, at: ago(8) } });
+	s.runner.sweepWaiting();
+	s.runner.sweepWaiting();
+	expect(reminded).toEqual([[job.id, 8]]);
+	expect(s.factories.job(job.id).remindedAt).toBeDefined();
+
+	// A new gate starts the clock again: approved, the job goes on to Ship and waits there, freshly.
+	job = await s.answer(s.factories.job(job.id), "approve");
+	expect(job.gate?.kind).toBe("ship");
+	s.runner.sweepWaiting();
+	expect(reminded).toHaveLength(1);
+
+	// Thirty-one days at Ship: cancelled, the evidence and the brief stay.
+	s.factories.saveJob({ ...job, gate: { ...job.gate!, at: ago(31) } });
+	s.runner.sweepWaiting();
+	const ended = s.factories.job(job.id);
+	expect(ended).toMatchObject({ status: "cancelled" });
+	expect(ended.why).toMatch(/after waiting 30 days for you/);
+	expect(ended.evidence.length).toBeGreaterThan(0);
+	expect(existsSync(join(s.factories.store.jobDir(ended), "job.md"))).toBe(true);
+});
+
+test("a reminder is the gate's decision again, said with how long it has waited", async () => {
+	const { Decisions } = await import("../src/decisions.js");
+	const { decisionOf } = await import("../src/factories/decisions.js");
+	const s = setup();
+	const job = await s.start();
+	const events: { reminded?: { decisions: { id: string }[]; days: number } }[] = [];
+	const decisions = new Decisions((e) => events.push(e));
+	decisions.remind([decisionOf(s.factories, job, job.gate!)], 9);
+	expect(events).toEqual([{ count: 0, added: [], gone: [], reminded: { decisions: [expect.objectContaining({ id: `factory:${job.id}:${job.gate!.id}` })], days: 9 } }]);
+	decisions.remind([], 9);
+	expect(events).toHaveLength(1);
+});

@@ -244,6 +244,8 @@ export type Job = {
 	pr?: { number: number; url: string; head: string; draft: boolean };
 	/** The branch the job's worktree was cut from, and its commit then (the base its evidence compares with). */
 	base?: { branch: string; commit: string };
+	/** When it was reminded it waits for you (SF22): once per gate, after `WAITING_REMIND_DAYS`. */
+	remindedAt?: string;
 	/** What Implement's next turn is told: a return's failures (SF10), or your send back. */
 	pending?: string;
 	/** Writes to the remote, each recorded before it's made and after (SF14): an op with no result is reconciled first. */

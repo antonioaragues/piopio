@@ -306,6 +306,16 @@ struct FactoryJobPage: View {
     }
 
     private func answers<Content: View>(_ note: String = "", @ViewBuilder _ buttons: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // How long it has waited, and when it ends by itself (SF22).
+            if let gate = job?.gate, let waited = FactoryWords.waited(gate) {
+                Text(waited).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            }
+            answersRow(note, buttons)
+        }
+    }
+
+    private func answersRow<Content: View>(_ note: String, _ buttons: () -> Content) -> some View {
         HStack(spacing: 8) {
             if !note.isEmpty { Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
             Spacer()

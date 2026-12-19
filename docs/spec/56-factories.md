@@ -584,5 +584,11 @@ screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATI
   it's answered; it carries answer buttons only when its whole content fits (57 PP8), otherwise it opens the job.
   Approvals, questions and plans still use their older methods; they join `decisions.*` when the app moves over.
 
-**Not yet:** reminders and cancelling after 7 and 30 days (SF22); and `youMs`.
+- **Jobs that wait for you don't wait forever** (`runner.ts` `sweepWaiting`, SF22): with the line's tick and at start,
+  a job at a gate for 7 days is reminded once (its decision's notification again, "Still waiting", with the date it
+  ends), and at 30 days it's cancelled; a new gate starts the count again. Its brief and evidence stay, and its
+  uncommitted changes are saved as `uncommitted.patch`, new files included. The Line and the job's page say how long a
+  gate has waited, in amber from the seventh day.
+
+**Not yet:** `youMs`.
 

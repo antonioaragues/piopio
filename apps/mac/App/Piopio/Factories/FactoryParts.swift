@@ -14,6 +14,28 @@ enum FactoryWords {
     /// A pull request's address from the engine, opened only when ContentLink allows it (a web address).
     static func link(_ text: String) -> URL? { URL(string: text).flatMap { ContentLink.allows($0) ? $0 : nil } }
 
+    /// A job waits for you this long at a gate before it's reminded, and then cancelled (SF22; the engine's
+    /// WAITING_REMIND_DAYS and WAITING_CANCEL_DAYS).
+    static let remindDays = 7
+    static let cancelDays = 30
+
+    /// "Cancelled on 18 Jan unless you answer", from when the gate opened.
+    static func cancelNote(since iso: String) -> String {
+        guard let at = parse(iso) else { return "" }
+        let f = DateFormatter()
+        f.dateFormat = "d MMM"
+        return "It's cancelled on \(f.string(from: at.addingTimeInterval(Double(cancelDays) * 86_400))) unless you answer, its changes kept."
+    }
+
+    /// How long a gate has waited, once it's worth saying: "Waiting 9 days · it's cancelled on 18 Jan unless you answer…".
+    static func waited(_ gate: FactoryGate) -> String? {
+        guard let at = parse(gate.at) else { return nil }
+        let days = Int(Date().timeIntervalSince(at) / 86_400)
+        if days >= remindDays { return "Waiting \(days) days · \(cancelNote(since: gate.at))" }
+        if days >= 1 { return days == 1 ? "Waiting since yesterday" : "Waiting \(days) days" }
+        return nil
+    }
+
     /// "This Mac, while it's awake" (SF18).
     static func place(_ f: Factory) -> String { "This Mac, while it's awake" }
 

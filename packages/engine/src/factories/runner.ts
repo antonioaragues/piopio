@@ -23,7 +23,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { parseBrief, type Brief, type Requirement } from "./brief.js";
-import { effectiveLimits, FINISHED, type Evidence, type Gate, type Job, type Station, type StepResult } from "./model.js";
+import { effectiveLimits, FINISHED, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type Evidence, type Gate, type Job, type Station, type StepResult } from "./model.js";
 import type { Factories } from "./service.js";
 
 /** How one turn of a station's conversation went. */
@@ -63,6 +63,8 @@ export type RunnerHost = {
 	 * day or the month has left, or its model has no known price), once; nothing when none was.
 	 */
 	refusal?(job: string): string | undefined;
+	/** A job has waited for you `days` days (SF22): say so again, where you'd see it (a notification). */
+	remind?(job: Job, days: number): void;
 	/** Keeps this Mac from sleeping while `on` (52 PH3, a factory's Keep this Mac awake). */
 	keepAwake?(on: boolean): void;
 	/** Why background work waits now (Piopio's monthly budget, 34 OV3), or nothing. */
@@ -85,6 +87,7 @@ function overLimit(job: Job, limits: ReturnType<typeof effectiveLimits>): string
 	return undefined;
 }
 
+const DAY_MS = 24 * 3_600_000;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 const tail = (text: string, n = FAILED_TAIL) => (text.length > n ? `…${text.slice(-n)}` : text);
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "job";
@@ -126,7 +129,32 @@ export class FactoryRunner {
 
 	/** Starts what the line can start now, in every active factory. Returns the jobs started (tests wait on them). */
 	kickAll(): Promise<void>[] {
+		this.sweepWaiting();
 		return this.factories.list().flatMap((f) => this.kick(f.id) ?? []);
+	}
+
+	/**
+	 * Jobs that wait for you don't wait forever (SF22): after `WAITING_REMIND_DAYS` at a gate, one reminder; after
+	 * `WAITING_CANCEL_DAYS`, the job is cancelled, its uncommitted changes kept as a patch and its evidence kept. A
+	 * new gate starts the clock again. Runs with the line's tick (every two minutes) and at start.
+	 */
+	sweepWaiting(): void {
+		const now = this.now();
+		for (const f of this.factories.list()) {
+			for (const job of this.factories.jobs(f.id)) {
+				if (job.status !== "waiting_you" || !job.gate) continue;
+				const days = (now - Date.parse(job.gate.at)) / DAY_MS;
+				if (days >= WAITING_CANCEL_DAYS) {
+					this.factories.cancel(job.id, `Cancelled after waiting ${WAITING_CANCEL_DAYS} days for you. Its brief, evidence and uncommitted changes are kept.`);
+					continue;
+				}
+				const remindedThisGate = job.remindedAt && Date.parse(job.remindedAt) >= Date.parse(job.gate.at);
+				if (days >= WAITING_REMIND_DAYS && !remindedThisGate) {
+					const reminded = this.factories.saveJob({ ...job, remindedAt: this.iso() });
+					this.host.remind?.(reminded, Math.floor(days));
+				}
+			}
+		}
 	}
 
 	/** Starts the next job of a factory, if the line can (one at a time in FA-0a). */

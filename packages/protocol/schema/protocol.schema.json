@@ -28622,6 +28622,9 @@
 							"why": {
 								"type": "string"
 							},
+							"remindedAt": {
+								"type": "string"
+							},
 							"createdAt": {
 								"type": "string"
 							},
@@ -31099,6 +31102,9 @@
 							"why": {
 								"type": "string"
 							},
+							"remindedAt": {
+								"type": "string"
+							},
 							"createdAt": {
 								"type": "string"
 							},
@@ -31794,6 +31800,9 @@
 							"type": "number"
 						},
 						"why": {
+							"type": "string"
+						},
+						"remindedAt": {
 							"type": "string"
 						},
 						"createdAt": {
@@ -32493,6 +32502,9 @@
 							"type": "number"
 						},
 						"why": {
+							"type": "string"
+						},
+						"remindedAt": {
 							"type": "string"
 						},
 						"createdAt": {
@@ -33203,6 +33215,9 @@
 							"type": "number"
 						},
 						"why": {
+							"type": "string"
+						},
+						"remindedAt": {
 							"type": "string"
 						},
 						"createdAt": {
@@ -70249,6 +70264,230 @@
 					"type": "array",
 					"items": {
 						"type": "string"
+					}
+				},
+				"reminded": {
+					"type": "object",
+					"required": [
+						"decisions",
+						"days"
+					],
+					"properties": {
+						"decisions": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"source",
+									"kind",
+									"title",
+									"line",
+									"content",
+									"hash",
+									"answers",
+									"at"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"source": {
+										"type": "object",
+										"required": [
+											"kind",
+											"ref",
+											"title",
+											"place"
+										],
+										"properties": {
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "conversation"
+													},
+													{
+														"type": "string",
+														"const": "agent"
+													},
+													{
+														"type": "string",
+														"const": "factory"
+													}
+												]
+											},
+											"ref": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"place": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "mac"
+													},
+													{
+														"type": "string",
+														"const": "cloud"
+													}
+												]
+											}
+										}
+									},
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "approval"
+											},
+											{
+												"type": "string",
+												"const": "question"
+											},
+											{
+												"type": "string",
+												"const": "plan"
+											},
+											{
+												"type": "string",
+												"const": "confirm"
+											},
+											{
+												"type": "string",
+												"const": "select"
+											},
+											{
+												"type": "string",
+												"const": "input"
+											},
+											{
+												"type": "string",
+												"const": "gate"
+											}
+										]
+									},
+									"title": {
+										"type": "string"
+									},
+									"line": {
+										"type": "string"
+									},
+									"content": {
+										"type": "object",
+										"required": [
+											"type",
+											"body"
+										],
+										"properties": {
+											"type": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "command"
+													},
+													{
+														"type": "string",
+														"const": "text"
+													},
+													{
+														"type": "string",
+														"const": "steps"
+													},
+													{
+														"type": "string",
+														"const": "choices"
+													},
+													{
+														"type": "string",
+														"const": "evidence"
+													}
+												]
+											},
+											"body": {
+												"type": "string"
+											},
+											"where": {
+												"type": "string"
+											}
+										}
+									},
+									"hash": {
+										"type": "string"
+									},
+									"answers": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"id",
+												"label",
+												"role",
+												"phone"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"label": {
+													"type": "string"
+												},
+												"role": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "allow"
+														},
+														{
+															"type": "string",
+															"const": "deny"
+														},
+														{
+															"type": "string",
+															"const": "other"
+														}
+													]
+												},
+												"note": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "optional"
+														},
+														{
+															"type": "string",
+															"const": "required"
+														}
+													]
+												},
+												"phone": {
+													"type": "boolean"
+												},
+												"needsOpen": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"title": "DecisionAnswer"
+										}
+									},
+									"at": {
+										"type": "string"
+									},
+									"expiresAt": {
+										"type": "string"
+									}
+								},
+								"title": "Decision"
+							}
+						},
+						"days": {
+							"type": "integer"
+						}
 					}
 				}
 			}

@@ -27,7 +27,12 @@ export class Decisions {
 	/** The ids seen last time: what's new is announced once (a notification). */
 	private seen = new Set<string>();
 
-	constructor(private readonly changed: (event: { count: number; added: Decision[]; gone: string[] }) => void) {}
+	constructor(private readonly changed: (event: { count: number; added: Decision[]; gone: string[]; reminded?: { decisions: Decision[]; days: number } }) => void) {}
+
+	/** Says again that these still wait, after `days` days (a factory's reminder, 56 SF22). */
+	remind(decisions: Decision[], days: number): void {
+		if (decisions.length) this.changed({ count: this.list().length, added: [], gone: [], reminded: { decisions, days } });
+	}
 
 	add(source: DecisionSource): void {
 		this.sources.set(source.kind, source);

@@ -2491,10 +2491,16 @@ public struct DecisionsAnswerParams: Codable, Sendable, Hashable {
 
 /// The notification of `decisions.changed`.
 public struct DecisionsChangedNotification: Codable, Sendable, Hashable {
+    public struct Reminded: Codable, Sendable, Hashable {
+        public var decisions: [Decision]
+        public var days: Int
+        public init(decisions: [Decision], days: Int) { self.decisions = decisions; self.days = days }
+    }
     public var count: Int
     public var added: [Decision]
     public var gone: [String]
-    public init(count: Int, added: [Decision], gone: [String]) { self.count = count; self.added = added; self.gone = gone }
+    public var reminded: Reminded?
+    public init(count: Int, added: [Decision], gone: [String], reminded: Reminded? = nil) { self.count = count; self.added = added; self.gone = gone; self.reminded = reminded }
 }
 
 /// The result of `decisions.list`.
@@ -3288,10 +3294,11 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var workMs: Double
     public var youMs: Double
     public var why: String?
+    public var remindedAt: String?
     public var createdAt: String
     public var updatedAt: String
     public var endedAt: String?
-    public init(id: String, factory: String, item: FactoryItem, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, evidence: [FactoryEvidence], testsChanged: [String], diff: [Diff]? = nil, returns: Int, pr: Pr? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.evidence = evidence; self.testsChanged = testsChanged; self.diff = diff; self.returns = returns; self.pr = pr; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
+    public init(id: String, factory: String, item: FactoryItem, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, evidence: [FactoryEvidence], testsChanged: [String], diff: [Diff]? = nil, returns: Int, pr: Pr? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.evidence = evidence; self.testsChanged = testsChanged; self.diff = diff; self.returns = returns; self.pr = pr; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
 }
 
 public enum FactoryJobStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
