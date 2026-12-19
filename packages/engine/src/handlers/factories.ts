@@ -85,6 +85,11 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			const p = params as Params<"factories.notCovered">;
 			return { factory: factoryView(engine, f().markNotCovered(p.id, p.test, p.why, p.note)) } satisfies Result<"factories.notCovered">;
 		},
+		"factories.seen": async (params, _call) => {
+			const p = params as Params<"factories.seen">;
+			for (const [job, ms] of Object.entries(p.ms)) f().addYouMs(job, ms);
+			return {} satisfies Result<"factories.seen">;
+		},
 		"factories.file": async (params, _call) => {
 			const p = params as Params<"factories.file">;
 			const text = f().readFile(f().job(p.job), p.name);

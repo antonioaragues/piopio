@@ -105,6 +105,8 @@ struct FactoryLineView: View {
         }
         .padding(18)
         .settingsRows()
+        // A brief on the Line is a gate in front of you: your minutes on the job (56 §4).
+        .factoryAttention(job.id, while: true)
     }
 
     private func gateRow(_ job: FactoryJob) -> some View {
@@ -233,7 +235,7 @@ struct FactoryLineView: View {
                             .frame(width: 18)
                         Text(job.item.title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
                         Spacer()
-                        Text(job.status == .shipped ? "shipped" : (job.why ?? job.status.rawValue)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        Text([job.status == .shipped ? "shipped" : (job.why ?? job.status.rawValue), FactoryYou.words(job.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
                     }
                     .frame(height: 26)
                     .contentShape(Rectangle())

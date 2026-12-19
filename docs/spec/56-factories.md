@@ -590,5 +590,13 @@ screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATI
   uncommitted changes are saved as `uncommitted.patch`, new files included. The Line and the job's page say how long a
   gate has waited, in amber from the seventh day.
 
-**Not yet:** `youMs`.
+- **Your minutes on a job** (`youMs`, §4): spec 50's seen record isn't built, so the app measures it itself
+  (`Factories/FactoryAttention.swift`): the time a job's gate (its page waiting for you, its brief on the Line, its
+  decision open on Home) or its brief, evidence or diff is on screen, only while Piopio is in front and you've used the
+  keyboard or mouse in the last 90 seconds, shared between the jobs on screen at once. Reported every half minute
+  (`factories.seen`); the engine counts at most two minutes a report and nothing once the job has ended. The job's
+  page and the Line's finished jobs show it ("you 6 min").
+
+FA-0a's scope is built. What's left is §10's comparison: ten real changes, five through a factory and five as Build
+conversations, which decides whether FA-0b is built.
 

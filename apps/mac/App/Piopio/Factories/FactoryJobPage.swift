@@ -60,6 +60,8 @@ struct FactoryJobPage: View {
             }
         }
         .background(Color.dsWin)
+        // Your minutes on the job (56 §4): its gate, or its brief, evidence or diff open in front of you.
+        .factoryAttention(job?.id, while: job?.status == .waitingYou || reading != nil || writing != nil)
         .task(id: engine.factoriesGeneration) { await load() }
         .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced) }
         .sheet(item: $writing) { w in
@@ -99,9 +101,10 @@ struct FactoryJobPage: View {
         }
     }
 
-    /// "48 min · 96 turns · $1.62 of $3".
+    /// "48 min · 96 turns · $1.62 of $3 · you 6 min".
     private func spend(_ job: FactoryJob) -> String {
-        "\(FactoryWords.minutes(job.workMs)) min · \(job.turns) turns · \(FactoryWords.usd(job.usd)) of \(FactoryWords.usd(job.limits.perJobUsd))"
+        let work = "\(FactoryWords.minutes(job.workMs)) min · \(job.turns) turns · \(FactoryWords.usd(job.usd)) of \(FactoryWords.usd(job.limits.perJobUsd))"
+        return FactoryYou.words(job.youMs).map { "\(work) · you \($0)" } ?? work
     }
 
     private func finished(_ job: FactoryJob) -> Bool { [.shipped, .declined, .cancelled, .failed].contains(job.status) }

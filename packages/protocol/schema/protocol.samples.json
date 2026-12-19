@@ -42,6 +42,8 @@
 	"factories.file.result": [{},{"text":"x"}],
 	"factories.diff.params": [{"job":"x"},{"job":"x","path":"x"}],
 	"factories.diff.result": [{"diff":"x"}],
+	"factories.seen.params": [{"ms":{"key":1}}],
+	"factories.seen.result": [{}],
 	"factories.requeue.params": [{"job":"x"}],
 	"factories.requeue.result": [{"item":{"id":"x","title":"x","body":"x","source":"queue","addedAt":"x"}},{"item":{"id":"x","title":"x","body":"x","source":"queue","spec":{"file":"x","phase":"x"},"conversation":"x","addedAt":"x","requeueOf":"x"}},{"item":{"id":"x","title":"x","body":"x","source":"conversation","spec":{"file":"x","phase":"x"},"conversation":"x","addedAt":"x","requeueOf":"x"}},{"item":{"id":"x","title":"x","body":"x","source":"spec","spec":{"file":"x","phase":"x"},"conversation":"x","addedAt":"x","requeueOf":"x"}}],
 	"decisions.list.params": [{}],

@@ -171,6 +171,7 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	usd: Type.Number(),
 	turns: Type.Integer(),
 	workMs: Type.Number(),
+	/** Your time with it in front of you: its gate, brief or diff on screen while you were at the Mac (56 §4). */
 	youMs: Type.Number(),
 	why: Type.Optional(Type.String()),
 	/** When it was reminded it waits for you (after 7 days at a gate; cancelled after 30). */
@@ -248,6 +249,11 @@ export const factoryMethods = {
 	"factories.file": { params: Type.Object({ job: Type.String(), name: Type.String() }), result: Type.Object({ text: Type.Optional(Type.String()) }) },
 	/** The job's diff against its base, or one file's (`path`), while its worktree is there. */
 	"factories.diff": { params: Type.Object({ job: Type.String(), path: Type.Optional(Type.String()) }), result: Type.Object({ diff: Type.String() }) },
+	/**
+	 * Your time with these jobs in front of you since the last report (their gate, brief or diff on screen, while you
+	 * were at the Mac), by job id, in ms: the jobs' `youMs`, your minutes on each.
+	 */
+	"factories.seen": { params: Type.Object({ ms: Type.Record(Type.String(), Type.Number()) }), result: Type.Object({}) },
 	/** Re-queue: a fresh job from the item, first in the queue, linked to the old one. */
 	"factories.requeue": { params: Type.Object({ job: Type.String() }), result: Type.Object({ item: FactoryItem }) },
 } satisfies Record<string, { params: TSchema; result: TSchema }>;

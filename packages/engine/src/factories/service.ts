@@ -50,6 +50,8 @@ export type FactoryChange = {
 export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string };
 
 const MAX_ITEMS = 200;
+/** The most one report of your time on a job counts: the app reports every half minute. */
+export const MAX_YOU_REPORT_MS = 2 * 60_000;
 const MAX_TEXT = 20_000;
 
 export class Factories {
@@ -352,6 +354,20 @@ export class Factories {
 		const file = resolve(dir, name);
 		if (!file.startsWith(`${dir}/`) || !existsSync(file)) return undefined;
 		return readFileSync(file, "utf8");
+	}
+
+	/**
+	 * Your time with a job in front of you (56 §4 `youMs`): its gate, its brief or its diff on screen while you were
+	 * there, as the app measured it. Each report counts at most `MAX_YOU_REPORT_MS`, and a job that ended takes no more.
+	 * Saved without telling the app: the figure is read with the job, and a report every half minute shouldn't redraw
+	 * every open page.
+	 */
+	addYouMs(jobId: string, ms: number): Job | undefined {
+		const job = this.store.job(jobId);
+		if (!job || FINISHED.has(job.status) || !Number.isFinite(ms) || ms <= 0) return job;
+		const next = { ...job, youMs: job.youMs + Math.min(ms, MAX_YOU_REPORT_MS) };
+		this.store.putJob(next);
+		return next;
 	}
 
 	/** Writes a job's change (the runner's), stamped. */

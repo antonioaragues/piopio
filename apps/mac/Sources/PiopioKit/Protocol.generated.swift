@@ -3038,6 +3038,12 @@ public struct FactoriesResumeResult: Codable, Sendable, Hashable {
     public init(factory: Factory) { self.factory = factory }
 }
 
+/// The params of `factories.seen`.
+public struct FactoriesSeenParams: Codable, Sendable, Hashable {
+    public var ms: [String: Double]
+    public init(ms: [String: Double]) { self.ms = ms }
+}
+
 /// The params of `factories.stop`.
 public struct FactoriesStopParams: Codable, Sendable, Hashable, Identifiable {
     public var id: String
@@ -7932,6 +7938,7 @@ public enum ProtocolTypes {
         "factories.notCovered": FactoriesNotCoveredParams.self,
         "factories.requeue": FactoriesRequeueParams.self,
         "factories.resume": FactoriesResumeParams.self,
+        "factories.seen": FactoriesSeenParams.self,
         "factories.stop": FactoriesStopParams.self,
         "factories.update": FactoriesUpdateParams.self,
         "git.branches": CwdParams.self,
@@ -8236,6 +8243,7 @@ public enum ProtocolTypes {
         "factories.notCovered": FactoriesNotCoveredResult.self,
         "factories.requeue": FactoriesRequeueResult.self,
         "factories.resume": FactoriesResumeResult.self,
+        "factories.seen": Empty.self,
         "factories.stop": FactoriesStopResult.self,
         "factories.update": FactoriesUpdateResult.self,
         "git.branches": GitBranchesResult.self,

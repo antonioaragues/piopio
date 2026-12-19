@@ -101,6 +101,8 @@ struct DecisionCard: View {
             }
             .disabled(busy)
         }
+        // A factory's gate open on Home counts as your time on its job (56 §4).
+        .factoryAttention(decision.source.kind == .factory ? decision.source.ref : nil, while: true)
     }
 
     /// The content as text (57 §7: nothing in it becomes a link or a button): a Markdown heading's line in bold, its

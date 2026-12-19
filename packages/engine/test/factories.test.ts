@@ -228,6 +228,10 @@ test("factories.* through the protocol: create on a trusted git project, add to 
 	const got = (await client.call("factories.get", { id: factory.id })) as { factory: { queued: number }; queue: { title: string }[]; jobs: { item: { title: string } }[] };
 	expect(got.queue).toEqual([]);
 	expect(got.jobs.map((j) => j.item.title)).toEqual(["Dark mode for receipts"]);
+	// Your minutes on it, as the app reports them (56 §4 youMs).
+	const jobId = (got.jobs[0] as unknown as { id: string }).id;
+	await client.call("factories.seen", { ms: { [jobId]: 45_000, "j-gone": 1_000 } });
+	expect(engine.factories.job(jobId).youMs).toBe(45_000);
 	const list = (await client.call("factories.list", { project: project.id })) as { factories: unknown[]; playbooks: { ref: string }[] };
 	expect(list.factories).toHaveLength(1);
 	expect(list.playbooks.map((p) => p.ref)).toEqual(["builtin:issue-to-pr"]);
@@ -296,3 +300,18 @@ test("through the real engine: a station is a Build session nobody watches, Impl
 	expect(rows.length).toBeGreaterThan(0);
 	expect(rows.every((r) => r.run === job.id)).toBe(true);
 }, 120_000);
+
+test("your minutes on a job: what the app reports, at most two minutes a report, and nothing once the job ended", () => {
+	const { factories } = setup();
+	const f = factories.create({ project: "p1" });
+	const job = factories.take(f.id, factories.addItem(f.id, { title: "One" }).id);
+	factories.addYouMs(job.id, 30_000);
+	factories.addYouMs(job.id, 10 * 60_000);
+	factories.addYouMs(job.id, -5);
+	factories.addYouMs(job.id, Number.NaN);
+	expect(factories.job(job.id).youMs).toBe(30_000 + 2 * 60_000);
+	factories.cancel(job.id);
+	factories.addYouMs(job.id, 30_000);
+	expect(factories.job(job.id).youMs).toBe(150_000);
+	expect(factories.addYouMs("j-none", 1_000)).toBeUndefined();
+});
