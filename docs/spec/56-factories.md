@@ -1,7 +1,7 @@
 # 56 · Factories: a project that takes work in and ships it
 
 Status: draft 2026-12-17; FA-0a's engine is being built (§16 says what is there); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
-says which); the rest is proposed. Written from a conversation
+says which); the rest is proposed. Trackers and code hosts (SF31–SF36) were added on 2026-12-19, proposed. Written from a conversation
 with the user ("could you propose a spec for a section to build software factories? how would that be inside
 Piopio?"), merged the same day with the design proposal in
 [docs/design/factories/README.md](../design/factories/README.md) (drafts, preview, trial, evidence tied to a commit,
@@ -91,7 +91,7 @@ request (SF12); exactly once for the push and the draft pull request (SF14); Sup
 
 | ID | Decision | When |
 |---|---|---|
-| SF4 | **Sources.** (a) **GitHub issues** with a label (`factory` by default), read in full, every page, and (b) **the factory's queue**: type or paste items, or **Send to factory** from a conversation. Later (c) **Linear or Jira** (SM2) and (d) **an automation's result** (a Sentry error, a failing nightly run). The factory records which items it has seen and which already matched when it was activated. The same item enters once; **Re-queue** starts it again on purpose (SF22). The queue comes first because it works for a repository with no issues, like Piopio's own: an item can also be **a phase of a spec** ("56 FA-0a"), whose Done when becomes the brief's first requirements. | (b) FA-0a; (a) FA-0b; (c), (d) FA-1 |
+| SF4 | **Sources.** (a) **GitHub issues** with a label (`factory` by default), read in full, every page, and (b) **the factory's queue**: type or paste items, or **Send to factory** from a conversation. Later (c) **Linear or Jira** (SM2; how they're read and written, SF31–SF35) and (d) **an automation's result** (a Sentry error, a failing nightly run). The factory records which items it has seen and which already matched when it was activated. The same item enters once; **Re-queue** starts it again on purpose (SF22). The queue comes first because it works for a repository with no issues, like Piopio's own: an item can also be **a phase of a spec** ("56 FA-0a"), whose Done when becomes the brief's first requirements. | (b) FA-0a; (a) FA-0b; (c), (d) FA-1 |
 | SF5 | **Outside text, and a snapshot.** An item's body and comments are fenced as outside text. An item whose **author** isn't one of the repository's people (`author_association` OWNER, MEMBER or COLLABORATOR) waits for your **Accept** before any model reads it. **Comments** from outsiders on any item are left out by default ("3 comments from outside the repository left out · see on GitHub"); you can include them by hand on the job. The item, its included comments and its labels are **frozen when the job is made**: a later edit or comment doesn't reach the job; the card says "#412 changed since this job started" and offers Re-queue. | The snapshot FA-0a; outsiders FA-0b |
 | SF6 | **Triage costs nothing unless the source is noisy.** A code filter ($0) runs on every item: label, an open PR already, a duplicate, too long for one job. Lines that take your own items (the queue, a label you set) have no Triage station: Specify can answer **needs clarifying** (with a draft question you post) or **split** (with the parts as new items) when it can't write a brief that fits one job. Lines on noisy sources (a `bug` label anyone can set, Sentry) put a Triage station first. | FA-0b |
 
@@ -112,6 +112,21 @@ request (SF12); exactly once for the push and the draft pull request (SF14); Sup
 | SF12 | **Ship owns publishing.** For a factory's job, only the Ship station writes to the remote; 05's PR loop doesn't act on its pull request. Ship pushes the branch and opens a **draft** pull request (description: the brief; "Fixes #n"), so no reviewer, CODEOWNERS or paid CI is pinged as if it were ready. Waiting for CI is part of Ship, and the job gives up its place among the jobs at once while it waits. A failed check returns to Implement as one of SF10's two returns, under the job's budget, followed by Check and Review again on the new commit. Comments on the pull request from the repository's people reach the Ship card, not the agent: you send them back with **Send back**. **Merge** marks the pull request ready (GitHub's GraphQL `markPullRequestReadyForReview`; its REST update can't) and merges it with a method the repository allows (52 SM4), **naming the verified commit** (`sha`), so GitHub refuses if the branch moved since. In FA-0a the factory stops at the draft: the card shows CI, you merge on GitHub, and the factory notices. A job is **shipped** only when GitHub confirms the merge. | The draft pull request FA-0a; CI returns and Merge FA-0b |
 | SF13 | **When main moves, re-run what's free.** Piopio's own `main` takes about eleven commits a day, so blocking Merge on every move would block nearly every job, and re-running everything would pay for the review again each time. When the base moves, the Ship card says "Base moved · 6 commits" and Merge becomes **Update and merge…**: the factory merges the base in, runs the commands again (Check, which costs time but no model), and asks you to merge when they pass. **The review runs again only if the job's own diff changed** (a conflict was resolved, or the same files moved under it); otherwise its findings stand, marked with the commit they were made on. Nothing runs by itself before you ask. A conflict is one of SF10's returns. In Lights out (SF15) the factory updates only the job next in line to merge, one at a time, like a merge queue. | FA-0b |
 | SF14 | **Exactly once.** Before every write to the remote (push, draft PR, comment, ready, merge) the factory records an **intent** with an operation ID; after it, the result. After a restart, an intent with no result is reconciled first: the branch's head, a pull request from that branch, the comment by its marker, the merge state. If that still can't say what happened, the job stops and asks, and never retries blindly. An approval answered from two places takes effect once; a replayed intake event doesn't make a second job. | Push and draft PR FA-0a; the rest FA-0b |
+
+### Trackers and code hosts (proposed 2026-12-19)
+
+Added at the user's request ("compatibility with GitHub, Jira, Linear, etc."). Before this, SF4 named Linear and Jira as
+later sources and said nothing about what goes back to them, how an issue and its pull request find each other, or
+code hosts other than GitHub.
+
+| ID | Decision | When |
+|---|---|---|
+| SF31 | **Where work is tracked and where code lives are two things.** A factory has one **code host**, where its repository, pull requests and CI are (GitHub only until SF36). It also has any number of **trackers** it takes items from: GitHub issues, Linear and Jira, with others later. An item from Linear becomes a pull request on GitHub, and each one points to the other (SF34). Each tracker is one **adapter** in the engine, the same adapter 52 SM2's "Work on an issue…" uses, so a tracker added for one is there for the other. An adapter does five things. It **finds** the items that match a source's filter, every page. It **reads** one in full: its body, its comments with their authors, labels, priority, estimate, parent and links. It says whether the **author is one of yours** (SF33). It **writes** a state or a comment (SF34). It gives the item's **key and address** (`#412`, `ENG-123`, `APP-42`). Preview and Activate (SF19, SF20) check each of the five the factory uses, and when the tracker doesn't offer one they name it ("Jira's server offers no transitions here: write-back is off"). The queue isn't a tracker: it has no adapter and nothing to write back to. | GitHub's adapter FA-0b; Linear and Jira FA-1 |
+| SF32 | **Reading Linear and Jira.** The factory reads through the connectors that already exist (12 C3: Linear's and Atlassian's own servers, one sign-in, no API key to paste). Code calls their tools, never a model, as `memory.ts` already calls a store's tools through a mapping. **The filter** is the tracker's own. In Linear it's a team, with a label (`factory` by default), a state or an assignee. In Jira it's a JQL query built from the same three fields, or typed (`project = APP AND labels = factory AND statusCategory = "To Do"`). On this Mac the factory looks every **5 minutes** while the Mac is awake, and again on Line's **Refresh**. Events (Linear's and Jira's webhooks) need somewhere to receive them, so they wait for a server (SF18; 12 says the same for Linear as a trigger). **What maps to what:** the title and description, with Jira's rich text turned into Markdown, and the labels. **Priority** orders the queue: Linear's Urgent to Low, Jira's priority, GitHub's `priority` label. An **estimate** above the factory's threshold, set in Setup, counts as too big for one job and goes to Split (SF6). **Acceptance criteria** become the brief's first requirements, as a spec phase's Done when does (SF4): Jira's acceptance criteria field (picked in Setup, since it's a custom field), or a checklist in a Linear description. A parent and sub-issues are kept as links. From FA-3, a Linear project or a Jira epic can be an initiative (SF26). Attachments and images aren't read in FA-1, and the card says how many were left out. SF5's snapshot holds for every tracker. | FA-1 |
+| SF33 | **Who's one of yours, per tracker.** This is SF5's rule, with each tracker's own idea of membership. **GitHub:** `author_association` OWNER, MEMBER or COLLABORATOR. **Linear:** a member of the workspace who isn't a guest. An issue made by an integration on someone else's behalf (Linear Asks from Slack, a support tool, an email to the team's address) counts as outside, because the text is a customer's. **Jira:** a licensed user of the site. A Jira Service Management customer, an anonymous portal request and an issue made from an email are outside. Comments follow the same rule. **When the adapter can't tell, the item is outside.** Outside items wait for your Accept, and outside comments are left out, as with GitHub. | GitHub FA-0b; Linear and Jira FA-1 |
+| SF34 | **Linking costs nothing; writing back is something you turn on.** Every job **links** to its item without writing to the tracker. Its branch carries the item's key (`piopio/eng-123-short-title`, `piopio/APP-42-short-title`). The pull request's title starts with the key, and its description names the item with its address ("Fixes #412" for a GitHub issue, "Fixes ENG-123" for Linear). Where a team has Linear's or Jira's own GitHub integration, the pull request then shows on the issue and moves it the way the team set up, and Piopio doesn't move what those integrations move. **Writing back** is off by default. You turn it on per factory in Setup, and Activate's summary lists it. It can do three things: (a) **move the state**: started → the team's In Progress, pull request opened → In Review, shipped → Done, each mapped in Setup to a state the tracker has (Linear's workflow states, Jira's transitions, the Status field of a GitHub Projects board for GitHub issues); (b) **keep one comment** per job, edited in place by its marker rather than added to, saying where the job is, with a link to the pull request; (c) **post questions**: Specify's *needs clarifying* (SF6) posts on the item only after your **Post**. Writes are code through the adapter, never a model's tool call. Each is an intent and a result (SF14, `what: "state" \| "tracker_comment"`), Stop blocks it (SF16), and a trial makes none (SF21). A declined or cancelled job writes nothing back except, if you ask for it, its comment. The factory **never** assigns, relabels, closes, deletes or edits an item's text. | Linking GitHub FA-0b; Linear and Jira, and writing back on all three, FA-1 |
+| SF35 | **The item changes while the job runs.** Each look (SF32) notices a change, and as in SF5 the card says "ENG-123 changed since this job started" and offers Re-queue. If, before Ship, the item is **closed, cancelled or moved out of the filter**, or you lose access to it, the job pauses and asks: **Cancel job** or **Keep going**. If someone else is assigned the item, the card says so. Once a job is at Ship, nothing on the tracker changes it. | FA-1 |
+| SF36 | **Other code hosts.** Until FA-6 a factory's repository is on GitHub. Ship talks to the code host through one interface with six operations: push a branch; open a draft change and mark it ready; read the checks on a commit; merge a named commit with the methods the repository allows; read the default branch's protection; say who's a member. So **GitLab** (merge requests, `Draft:`, pipelines, merging with `sha`, approval rules) and then **Bitbucket** are adapters, not a second Ship. GitLab comes after 05's GitLab for Build and reuses it (sign-in, self-managed addresses), and GitLab issues come with it as a tracker. Until then, a repository whose remote isn't on GitHub can't activate a factory, and Setup says why ("this repository is on gitlab.com; factories work with GitHub for now"). Other trackers (Asana, Shortcut, ClickUp, Azure Boards) need an adapter each, once 12 has a connector for them. Sentry stays an automation's result (SF4 d), not a tracker. | GitLab and Bitbucket FA-6; other trackers unplanned |
 
 ### You, gates and limits
 
@@ -153,9 +168,14 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
                      limits: { atOnce, perJobUsd, perDayUsd, jobMinutes, jobTurns, waitingForYou },
                      notCovered: { test, why: "base" | "sandbox" }[], place: "mac" | serverRef,
                      seen: { item, matchedAtActivation: bool }[], at }
-         Source    { kind: "github" | "queue" | "linear" | "jira" | "automation", filter: script (36 §2), label? }
+         Source    { kind: "github" | "queue" | "linear" | "jira" | "automation", filter: script (36 §2), label?,
+                     query?: { team?, project?, jql?, state?, assignee? }, everyMin: 5,                  (SF32)
+                     writeBack?: { states?: { started?, pr?, shipped? }, comment: bool },              (SF34)
+                     criteriaField?, estimateMax? }
+         codeHost  "github"                                       (SF36; "gitlab" | "bitbucket" in FA-6)
          job       { id, factory, config: snapshot, initiative?, dependsOn?: job[], trial?: bool,
-                     item: { source, ref, title, author, trusted, snapshot: ref, excludedComments: n },
+                     item: { source, ref, key, url, title, author, trusted, snapshot: ref, excludedComments: n,
+                             changed?: "edited" | "closed" | "out_of_filter" | "reassigned" | "gone" },  (SF35)
                      station, steps: StepResult[], worktree, branch, brief: { path, approvedAt? },
                      evidence: { requirement, how, command, exit, tests?, failedOnBase?, commit, result, output: ref, attempts: n }[],
                      testsChanged: path[], returns: 0..2,
@@ -166,7 +186,8 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
 playbook <skill>/SKILL.md + line.json   { stations: { name, kind, instructions, inputs, outputs }[], bar }
 files    factories/<id>/scenarios/*.md       Piopio's data folder, never the repository (FA-2)
          factories/<id>/jobs/<job>/           job.md, design.md, the item's snapshot, evidence outputs, patches
-entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "ready" | "merge", at }
+entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "ready" | "merge"
+                                          | "state" | "tracker_comment", target?: itemRef, at }
          piopio.factory.result  { op, ref, at }                                          (SF14)
          piopio.factory.gate    { job, station, choice, note?, head?, at }
          piopio.factory.escape  { job, pr, revertedBy, at }                               (FA-4)
@@ -311,7 +332,13 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
   own session, where code runs the commands and keeps the results (SF9); Ship is code, not a model.
 - **The validator** (FA-1) runs when a playbook is saved or a factory is activated, and again when a job is made from a
   snapshot.
-- **Publishing** goes through one function per write, each recording intent and result (SF14). The PR loop's
+- **Trackers** (SF31) are adapters in `factories/trackers/`, one file each (`github.ts`, `linear.ts`, `jira.ts`), with
+  find, read, trust, write and key. 52 SM2 uses the same files. Linear's and Jira's call the connector's own tools by
+  name from code, through a mapping like `memory.ts`'s, so a renamed tool fails in one place, and Preview says so.
+  Looking for items is an automation the factory owns, like the rest of its sources, on a 5-minute timer.
+- **Code hosts** (SF36): Ship calls one interface, and GitHub's is the only implementation until FA-6.
+- **Publishing** goes through one function per write, each recording intent and result (SF14). Writes to a tracker
+  (SF34) go through the same function, so Stop, the trial and reconciling after a restart treat them the same way. The PR loop's
   `pushWhenDone` and Act mode skip pull requests owned by a factory job; their events go to the factory.
 - **Protocol:** `factories.list`, `get`, `create` (a draft), `update`, `preview`, `trial`, `activate`, `stop`,
   `resume`; `factories.jobs`, `cancel`, `requeue`, `reverify`; `factories.items.add`, `accept`, `decline`, `select`;
@@ -331,6 +358,8 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
 | SF29 | Answers go through four methods; the Inbox lists agents' only | 57 §5.5's `decisions.*` |
 | SF21 | `sandbox.ts:375–378` refuses ssh-agent only on a filtered network; trusted projects are open (39) | The trial forces a filtered network and `pushurl = no_push` |
 | SF11 | `paths.ts:102` hides Piopio's data folder from sandboxed commands | The read tools refusing it too |
+| SF32, SF34 | `connectors/linear.ts` and `connectors/atlassian.ts` give conversations the servers' tools; `memory.ts:229` already calls a server's tool from code through an `op → tool` mapping; Atlassian is tested against a fake server only (12) | An adapter per tracker over those connectors; which of their tools search with paging, give an author's membership, list states and transitions, and edit a comment (§14) |
+| SF31 | 52 SM2 isn't built | One adapter set for SM2 and factories, so that neither has a Linear reader of its own |
 | SF15 | `GITHUB_SCOPES` is `repo read:org workflow`; branch protection needs an admin and doesn't include rulesets | Reading both; a clear 403 |
 
 ## 7. Safety
@@ -345,6 +374,9 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
   session, send a paid request without a reservation, or spend past the job's, the day's or the month's limit.
 - **A trial publishes nothing:** no publishing tools, no credentials, a filtered network, no push URL.
 - **Untrusted projects** stay behind the network filter (39); a factory can't be activated on one.
+- **Every tracker's text is outside text**, and each tracker has its own rule for who's one of yours (SF33); when it
+  can't tell, the item is outside. A tracker is written to only when you turned writing back on, only by code, and
+  never to assign, close, relabel or edit an item (SF34).
 - **Lights out** (FA-5) is checked per job and ends itself on an escape.
 
 ## 8. What this doesn't do
@@ -352,13 +384,16 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
 Deploys and releases (the repository's CI does that after merge); teams, personas or a draggable board; a factory
 across several repositories (SM6 first); repositories you can't push to; a memory of its own (SF25); fake copies of
 outside services (later, as a playbook whose Run script starts them); outside agents (41) adding items (41's
-decision).
+decision); a two-way sync of an item's fields, or making a tracker issue for a queue item (SF34 writes only states and
+one comment); a board of its own over a tracker's (Linear's and Jira's boards stay where the team looks).
 
 ## 9. Dependencies
 
 **52 A** (Setup per worktree, PJ-1 and PJ5) before FA-0a. 52 SM4 (merge, close, ready, comment) before
 FA-0b. Factories come before the phone (2026-12-18), so FA-0a builds §5.5's `decisions.*` from 57 itself, and the phone uses
 it later.
+Linear's and Atlassian's connectors (12 C3), tried with real accounts, before FA-1's trackers; 52 SM2 is built with
+them, from the same adapters. 05's GitLab before FA-6.
 36 W3–W4 before FA-1's move onto steps. 49 RL-1 before FA-4's bar. 33 PS0 before FA-5 on a server. 52 PH3 for Lights
 out on a Mac.
 
@@ -368,11 +403,12 @@ out on a Mac.
 |---|---|---|
 | **FA-0a · One job at a time** | Issue to PR with its instructions, runtimes and limits editable (SF2); the queue (SF4); the snapshot, briefs, evidence the engine records, shared returns (SF7–SF10); a push and a draft pull request, recorded before and after (SF12, SF14); Supervised and Stop (SF15, SF16); the job's and the day's budget, the time and turn ceiling, three waiting at most (SF17, SF27, SF28); what isn't covered (SF30); gates as decisions (SF29); worktrees that end (SF22); the Factories row, Line and Setup | **The comparison** below |
 | **FA-0b · Open to issues, and merging** | GitHub issues, every page, with outsiders and the code filter (SF4–SF6); Bug fixer; drafts, preview, activation and the confined trial (SF19–SF21); CI's returns, Merge on the verified commit, Update and merge (SF12–SF14); two jobs at once with reservations (SF17); All factories, Intake and History | Five real items go from the queue or an issue to merged without leaving Piopio, and §11's tests pass |
-| **FA-1 · Your own lines** | Adding, removing and reordering stations from the kinds; the move onto 36 and the FA-0 runner removed; Linear, Jira and automation results with Triage; jobs that touch the same files; automatic stops; Dependency keeper, Test writer and Docs keeper | A line you composed (Research · Specify · Design · Implement · Check · Review · Ship) passes the validator and ships a job; a line with Check before Implement is refused with the rule it breaks |
+| **FA-1 · Your own lines** | Adding, removing and reordering stations from the kinds; the move onto 36 and the FA-0 runner removed; Linear, Jira and automation results with Triage, through tracker adapters, who's one of yours per tracker, linking and writing back (SF31–SF35); jobs that touch the same files; automatic stops; Dependency keeper, Test writer and Docs keeper | A line you composed (Research · Specify · Design · Implement · Check · Review · Ship) passes the validator and ships a job; a line with Check before Implement is refused with the rule it breaks; one item from Linear and one from Jira go to merged, each pull request showing on its issue, and with writing back on each item moves In Progress → In Review → Done once, across a quit |
 | **FA-2 · Scenarios** | SF11 | In a seeded trial, an Implement that special-cases a test is caught by a scenario it never saw, and no transcript contains scenario text |
 | **FA-3 · Initiatives** | SF26; Spec to software | "Sign-up and sign-in" splits into five jobs, runs the independent ones together, and closes only after the integration job proves both on the merged product |
 | **FA-4 · Your bar, learning, numbers** | 49's brief at the Ship gate; Hands-off; SF25; History's figures | A week of a line shows your minutes per job beside reverts and failed jobs; three corrections of the same thing propose a regression test |
-| **FA-5 · Lights out and the cloud** | SF15's Lights out; a factory on a Piopio Server | A Dependency keeper merges ten updates with no gate, and falls back to Hands-off the day one touches a workflow |
+| **FA-5 · Lights out and the cloud** | SF15's Lights out; a factory on a Piopio Server, which also takes Linear's and Jira's events instead of looking every 5 minutes (SF32) | A Dependency keeper merges ten updates with no gate, and falls back to Hands-off the day one touches a workflow |
+| **FA-6 · Other code hosts** | GitLab (with GitLab issues), then Bitbucket, as code host adapters (SF36) | A GitLab project's factory goes from an issue to a merged merge request, with the same §11 tests as on GitHub |
 
 **The comparison (FA-0a).** Ten small, real changes to Piopio, in pairs of similar size: five through the factory and
 five as ordinary Build conversations. Recorded for each: your minutes, merged or not, what you sent back, cost, time,
@@ -409,6 +445,14 @@ requests on this repository run just the Linux TypeScript job.
 | A test fails, then passes on a retry | Both attempts are in the evidence |
 | A $0 local model; a model on credits with no price | The first runs; the second doesn't, and the card names it |
 | Five parallel requests near the day's limit | The reservations never exceed it; after a restart, open reservations are settled or released |
+| A Linear issue by a guest; one from Linear Asks; a Jira Service Management request; an author the adapter can't place (FA-1) | All four wait for Accept |
+| Writing back off; a Linear item goes to merged | Nothing is written to Linear; the branch and the pull request's title carry `ENG-123` |
+| Writing back on; quit after a state change was sent and before it was recorded | On restart the item's state settles it; it moves once and has one comment |
+| Stop the line while a job reaches In Review | Neither the pull request nor the state change is sent |
+| A Jira item is closed while its job is at Implement | The job pauses and asks: Cancel job · Keep going |
+| Linear's server no longer offers a tool the adapter uses | Preview and Activate name it; a running factory stops reading and says why once |
+| A trial on a Linear item with writing back on | Nothing is written to Linear |
+| A repository whose remote is on gitlab.com | Setup says factories work with GitHub for now; Activate is disabled |
 
 And: a cancelled job keeps its evidence and loses its worktree; nothing pushes to the default branch (a bare repository
 with a hook that fails on it); the ledger rows add up to the job's cost. From FA-1: a line that puts Check before
@@ -428,6 +472,14 @@ under `.github/workflows`, a job with a critical requirement unproved, and a rep
   they come from you?
 - **The abandoned-job clock:** 7 and 30 days?
 - **Initiatives' name in the app:** Initiative, Feature or Goal (taken by `/goal`)?
+- **Trackers through MCP or their APIs:** SF32 reads Linear and Jira through their MCP servers (one sign-in, already
+  built), but Linear doesn't publish its tool list and may rename tools. Is an API key in the Keychain (Linear's
+  personal key, a Jira API token) a fallback worth offering, or is failing clearly in Preview enough?
+- **Done when the team's integration already moves it:** Setup can't see whether Linear's or Jira's GitHub integration
+  is installed. Should Setup ask ("Does Linear move your issues when a pull request merges?") and leave Done unmapped
+  when it does, or map nothing by default?
+- **Every 5 minutes:** enough for a line that runs one job at a time, and well under Linear's and Atlassian's rate
+  limits (not checked), or should the factory look only when it has room for a job?
 
 Decided by the reviews: the name stays **Factories**; one project per factory; Lights out allowed on the Mac with Keep
 this Mac awake; scenarios run once by default; Shipped lives in History.
@@ -438,7 +490,8 @@ this Mac awake; scenarios run once by default; Shipped lives in History.
 definition (SF2). 32's `/parallel` and SF26 are the same idea at two levels. 34's monthly budget holds factories. 36
 becomes the job's runtime in FA-1. 46's Look back runs per factory and writes only to existing places. 49's brief
 joins the Ship gate in FA-4. 51 runs an L item's Implement. 52: A is FA-0a's prerequisite and SM4 FA-0b's, PJ1 and PJ8 are a job's
-Setup and Archive, B stops the line at a plan's limit, PH3 keeps the Mac awake. 55 moves a factory to the cloud.
+Setup and Archive, B stops the line at a plan's limit, PH3 keeps the Mac awake. 55 moves a factory to the cloud. 12's Linear and Atlassian connectors are what trackers read and write through (SF32),
+and 52 SM2 shares their adapters (SF31). 05's GitLab comes before FA-6's.
 
 ## 14. Not verified
 
@@ -447,7 +500,12 @@ every provider in pi's catalog honors a per-request output cap and reports a rea
 Claude Code, Codex and Antigravity could be confined well enough for a real trial (a container); whether GitHub
 Actions run on draft pull requests in repositories whose workflows filter on `ready_for_review`; what scenarios cost
 on a real project; which of Piopio's own tests fail inside its sandbox (read in `sandbox.test.ts`, not run; SF30's run
-on the base answers it); whether test names can be read from every runner (SF9); how long a Cloudflare container stays up for a long job.
+on the base answers it); whether test names can be read from every runner (SF9); how long a Cloudflare container stays up for a long job. For trackers (SF31–SF36), from memory and not checked:
+whether Linear's and Atlassian's MCP servers offer search with paging, an author's membership (guest or not, licensed
+or a customer), the states and transitions, and editing a comment; whether Linear Asks' issues can be told apart
+from a member's; how Jira names its acceptance criteria field; Linear's and Atlassian's rate limits; that "Fixes ENG-123"
+in a pull request closes the Linear issue on merge and that Jira's development panel finds a key in a branch's name;
+and that GitLab's merge API takes a `sha` it must match.
 
 ## 15. From the reviews (2026-12-17)
 
