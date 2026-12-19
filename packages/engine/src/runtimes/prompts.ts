@@ -15,6 +15,11 @@ export class PromptBroker {
 	onChange?: (prompts: PendingPrompt[], changed: PendingPrompt, added: boolean) => void;
 	/** A new prompt (for notifications). */
 	onAdded?: (prompt: PendingPrompt) => void;
+	/**
+	 * A session nobody watches (a factory's station, docs/spec/56): its answer, given at once, so nothing waits for a
+	 * person and no card or notification appears. Unset in every other session.
+	 */
+	answerUnattended?: (request: PromptRequest) => PromptResponse;
 
 	list(): PendingPrompt[] {
 		return [...this.pending.values()].map((p) => p.prompt);
@@ -23,6 +28,7 @@ export class PromptBroker {
 	/** Waits for the user. Resolves undefined when `signal` aborts (the run was stopped). */
 	ask(request: PromptRequest, signal?: AbortSignal): Promise<PromptResponse | undefined> {
 		if (signal?.aborted) return Promise.resolve(undefined);
+		if (this.answerUnattended) return Promise.resolve(this.answerUnattended(request));
 		const prompt: PendingPrompt = { ...request, id: `prm_${randomUUID().replaceAll("-", "").slice(0, 16)}`, at: new Date().toISOString() };
 		return new Promise((resolve) => {
 			const onAbort = () => finish(undefined);

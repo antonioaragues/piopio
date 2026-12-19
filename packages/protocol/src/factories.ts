@@ -128,7 +128,9 @@ export const FactoryEvidence = named("FactoryEvidence", Type.Object({
 export const FactoryGate = named("FactoryGate", Type.Object({
 	id: Type.String(),
 	station: Type.String(),
-	kind: literals("brief", "ship", "returns_used", "unsure"),
+	/** `limit`: its time, turns or dollars ran out; `unsure`: a write to GitHub may or may not have happened. */
+	kind: literals("brief", "ship", "returns_used", "limit", "unsure"),
+	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
 	hash: Type.String(),
 	answers: Type.Array(Type.String()),
@@ -151,6 +153,9 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	testsChanged: Type.Array(Type.String()),
 	returns: Type.Integer(),
 	pr: Type.Optional(Type.Object({ number: Type.Integer(), url: Type.String(), head: Type.String(), draft: Type.Boolean() })),
+	base: Type.Optional(Type.Object({ branch: Type.String(), commit: Type.String() })),
+	/** Writes to GitHub, each recorded before and after it's made (Stop's “anything already sent”). */
+	ops: Type.Array(Type.Object({ id: Type.String(), what: literals("push", "pr", "close"), at: Type.String(), result: Type.Optional(Type.String()), doneAt: Type.Optional(Type.String()) })),
 	gate: Type.Optional(FactoryGate),
 	/** The limits it works under: its snapshot's, or the factory's where they're tighter now (SF1). */
 	limits: FactoryLimits,
@@ -211,6 +216,16 @@ export const factoryMethods = {
 	"factories.job": { params: id, result: Type.Object({ job: FactoryJob }) },
 	/** Cancel job: it stops and keeps its evidence; its worktree goes. */
 	"factories.cancel": { params: Type.Object({ job: Type.String(), why: Type.Optional(Type.String()) }), result: Type.Object({ job: FactoryJob }) },
+	/**
+	 * Your answer to a gate (SF29): for that gate (`gate`, its id) and, where it's about a commit, that commit
+	 * (`head`); refused when the job moved on. Brief: approve, edit (with `text`, the brief as you want it), decline.
+	 * Ship: send_back (with `text`), close_pr. Returns used: edit_brief (with `text`), cancel, requeue. Limit: cancel,
+	 * requeue. Unsure: it_is_there, it_is_not, cancel.
+	 */
+	"factories.gate": {
+		params: Type.Object({ job: Type.String(), gate: Type.String(), answer: Type.String(), text: Type.Optional(Type.String()), head: Type.Optional(Type.String()) }),
+		result: Type.Object({ job: FactoryJob }),
+	},
 	/** Re-queue: a fresh job from the item, first in the queue, linked to the old one. */
 	"factories.requeue": { params: Type.Object({ job: Type.String() }), result: Type.Object({ item: FactoryItem }) },
 } satisfies Record<string, { params: TSchema; result: TSchema }>;

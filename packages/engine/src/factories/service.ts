@@ -12,6 +12,9 @@
  * - Supervised can't be lowered in FA-0a (SF15), and the factory runs on this Mac (SF18).
  */
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
 import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type Binding, type Factory, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
 import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
@@ -123,6 +126,8 @@ export class Factories {
 				const station = this.playbooks.get(f.playbook).stations.find((s) => s.id === b.station);
 				if (!stations.has(b.station) || !station) throw new EngineError("NOT_FOUND", `The line has no station ${b.station}.`);
 				if (station.kind === "check" || station.kind === "ship") throw new EngineError("INVALID", `${station.name} runs no model: it's code.`);
+				// Coding agents run outside Piopio's sandbox (47): a station nobody watches can't be held to it.
+				if (b.runtime && isCodingAgent(b.runtime.split("/")[0])) throw new EngineError("INVALID", `${station.name} runs on Piopio's own agent for now: a coding agent can't be confined to the sandbox.`);
 				if (b.outputCap !== undefined && (b.outputCap < LIMIT_RANGE.outputCap.min || b.outputCap > LIMIT_RANGE.outputCap.max)) throw new EngineError("INVALID", `A request's output cap is between ${LIMIT_RANGE.outputCap.min} and ${LIMIT_RANGE.outputCap.max} tokens.`);
 				bind.set(b.station, { station: b.station, ...(b.runtime ? { runtime: b.runtime } : {}), ...(b.outputCap ? { outputCap: b.outputCap } : {}) });
 			}
@@ -282,6 +287,7 @@ export class Factories {
 			station: playbook.stations[0]!.id,
 			steps: [],
 			evidence: [],
+			ops: [],
 			testsChanged: [],
 			returns: 0,
 			usd: 0,
@@ -295,6 +301,14 @@ export class Factories {
 		this.store.setQueue(id, queue.filter((i) => i.id !== itemId));
 		this.host.changed(id);
 		return job;
+	}
+
+	/** A file in the job's folder (job.md, an evidence output), or nothing. Only names inside the folder. */
+	readFile(job: Pick<Job, "id" | "factory">, name: string): string | undefined {
+		const dir = this.store.jobDir(job);
+		const file = resolve(dir, name);
+		if (!file.startsWith(`${dir}/`) || !existsSync(file)) return undefined;
+		return readFileSync(file, "utf8");
 	}
 
 	/** Writes a job's change (the runner's), stamped. */

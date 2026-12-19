@@ -51,7 +51,7 @@ import { earlierExtension } from "../tools/earlier.js";
 import { runBudgetExtension, type RunBudgetBridge } from "../tools/run-budget.js";
 import { learnSdkExtension, type LearnBridge } from "../tools/learn.js";
 import { withPiopioPrompts } from "./piopio-commands.js";
-import { PromptBroker, uiBridge } from "./prompts.js";
+import { PromptBroker, uiBridge, type PromptRequest } from "./prompts.js";
 import { ContextBreakdown } from "./context-breakdown.js";
 import { recorder } from "./recorder.js";
 import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
@@ -156,6 +156,8 @@ export type BuildOpenOptions = {
 	learn?: LearnBridge;
 	/** Shell commands run in macOS's sandbox (piopio-sandbox); read on every command. Default on. */
 	sandbox?: () => boolean;
+	/** A factory's station (docs/spec/56): what it asks is answered at once, by factories/unattended.ts, never by a person. */
+	unattended?: (request: PromptRequest) => PromptResponse;
 	/** Claude Code / Codex, when installed: a task can go to one, as a task conversation on its runtime (31 CA14). */
 	externalAgents?: readonly string[];
 	/** Custom subagents a task can go to (roadmap PAR12), read when the session loads. */
@@ -235,6 +237,7 @@ export class BuildRuntime implements Runtime {
 		const sessionManager = o.sessionFile ? SessionManager.open(o.sessionFile, dirname(o.sessionFile)) : SessionManager.create(o.cwd, o.piSessionDir);
 		// Piopio's extensions (approvals, notify) join the user's and the project's, discovered as in the CLI.
 		const broker = new PromptBroker();
+		if (o.unattended) broker.answerUnattended = o.unattended;
 		// Commands the agent leaves running (05-build §9 TM4).
 		const processes = new ProcessManager();
 		let runtime: BuildRuntime | undefined;

@@ -1,6 +1,6 @@
 # 56 · Factories: a project that takes work in and ships it
 
-Status: draft 2026-12-17, not built; what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
+Status: draft 2026-12-17; FA-0a's engine is being built (§16 says what is there); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
 says which); the rest is proposed. Written from a conversation
 with the user ("could you propose a spec for a section to build software factories? how would that be inside
 Piopio?"), merged the same day with the design proposal in
@@ -471,3 +471,34 @@ recording evidence, new tests failing on the base, changed tests shown first (SF
 main moves (SF13); merging the named commit, and GraphQL for *ready* (SF12); the limit on what waits for you (SF27); a
 ceiling for plans (SF28); gates as decisions (SF29); what can't be checked here (SF30); 52 A as a prerequisite; the
 queue before issues, since Piopio's repository has none; and the comparison that decides whether FA-0b is built.
+
+## 16. What's built (2026-12-19)
+
+FA-0a's engine, in `packages/engine/src/factories/` (protocol in `packages/protocol/src/factories.ts`). The Mac app has
+no factory screens yet.
+
+- **The factory and its queue** (`service.ts`, `store.ts`): a factory on a git project you trusted yourself, Supervised,
+  on this Mac, with §3's limits; the queue (typed items and spec phases); jobs made with a snapshot of the factory and
+  its playbook, where only tighter limits reach a job that started (SF1); one job at a time, three waiting at most,
+  a job past its brief first (SF17, SF27); Stop and Resume (SF16); Cancel and Re-queue (SF22).
+- **Issue to PR** (`playbooks.ts`): built in; editing a station's instructions copies it to your skills library as
+  `SKILL.md` and `line.json`, which a model never loads as a skill. A line that breaks SF3's rules is refused.
+- **The line** (`runner.ts`): Specify answers with the brief, which the engine saves as `job.md` and puts at a gate
+  (Approve, Edit, Decline). Implement works in its own worktree, made with 52 §A's clones and Setup, in rounds with the
+  project's check after each. Check is code: per requirement, the command from the brief on the exact commit, a failure
+  run again with both attempts kept, a new test run on a worktree at the base where it must fail, a skipped test not
+  counted as passed, and existing tests the job changed listed. Review ends with a verdict. Check and Review share the
+  two returns. Ship pushes and opens a draft pull request, each recorded before and after; after a quit, what GitHub
+  shows settles an unfinished write, and when it can't tell, the job asks. The job is shipped when GitHub says it
+  merged; its worktree ends (Archive, then removal; uncommitted changes kept as a patch).
+- **Stations nobody watches** (`unattended.ts`): what a station asks is answered at once. A plain command runs only when
+  its kind allows `bash` and commands are confined; anything outside the sandbox, outside the worktree, or on the
+  deny-list is refused. Coding agents can't be bound to a station yet, since their commands aren't confined (47).
+- **Limits checked between steps**: the job's dollars, turns and minutes (a limit gate: Cancel or Re-queue), and the
+  day's budget (it stops the line).
+
+**Not yet:** the Mac screens (the Factories row, Line, the job's page, Setup); the run of the check on the base when a
+factory is made (SF30's list of what isn't covered); the per-request output cap and reservations before a request is
+sent (SF17), which need the model hub; Home's Waiting on you and notifications drawing the gates (SF29, through 57's
+`decisions.*`); reminders and cancelling after 7 and 30 days (SF22); and `youMs`.
+

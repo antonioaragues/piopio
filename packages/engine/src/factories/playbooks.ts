@@ -26,9 +26,13 @@ Read the item, the code it's about, AGENTS.md and NOTES.md first. Then write job
 A few sentences: what will be different when this is done, in the user's words.
 
 ## Done when
-Numbered requirements, one line each. Mark each **critical** or not, and say how it will be checked: a test (its file and
-name, new or existing), a command and what it must print, or a screen to look at. A requirement that only has to stay
-true says **keeps working**. Prefer checks the engine can run: a test that fails today and passes after the change.
+Numbered requirements, one line each. Mark each **critical** or not, and end it with how it will be checked: "Check:"
+and the command in backticks (a test by its file and name, new or existing), or "Check:" and a screen to look at when
+no command can. A requirement that only has to stay true says **keeps working**. Prefer checks the engine can run: a
+test that fails today and passes after the change. For example:
+
+1. **critical** Receipts use the dark theme. Check: \`pnpm vitest run test/receipts.test.ts -t "dark"\`
+2. Exporting still works (**keeps working**). Check: \`pnpm vitest run test/export.test.ts\`
 
 ## Won't do
 What's left out on purpose.
@@ -47,7 +51,8 @@ const REVIEW = `Review the job's diff against its brief (job.md). Change nothing
 
 For each requirement, say whether the diff does what it says. Then list findings: anything that would be wrong in
 production, a requirement the tests don't really prove, a change outside the brief, a test that was weakened. Mark a
-finding **blocking** only when the job shouldn't ship with it. If there's nothing to send back, say so in one line.`;
+finding **blocking** only when the job shouldn't ship with it. End with one last line: "Verdict: ship" when nothing
+is blocking, or "Verdict: send back" when something is.`;
 
 /** Issue to PR (SF2): Piopio's first built-in line. Bug fixer joins it in FA-0b. */
 export const ISSUE_TO_PR: Playbook = {

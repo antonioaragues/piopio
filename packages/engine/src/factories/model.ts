@@ -152,6 +152,9 @@ export type QueueItem = {
 	requeueOf?: string;
 };
 
+/** One write to the remote (SF14): its intent, then its result. */
+export type Op = { id: string; what: "push" | "pr" | "close"; at: string; result?: string; doneAt?: string };
+
 /**
  * A job's status (56 §4). `waiting_accept` and `waiting_ci` come with FA-0b's issues and CI returns; FA-0a's draft
  * pull request ends the job at Ship's gate (`waiting_you`) until GitHub says it merged (`shipped`) or it was closed.
@@ -197,7 +200,10 @@ export type Evidence = {
 export type Gate = {
 	id: string;
 	station: string;
-	kind: "brief" | "ship" | "returns_used" | "unsure";
+	/** `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have happened (SF14). */
+	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure";
+	/** What the gate is about, in one line: "The brief is ready · 4 requirements". */
+	title: string;
 	/** The head the gate was shown on: an answer for another head is refused (SF29). */
 	head?: string;
 	/** A hash of what the gate shows, so an answer is for exactly that. */
@@ -225,6 +231,12 @@ export type Job = {
 	testsChanged: string[];
 	returns: number;
 	pr?: { number: number; url: string; head: string; draft: boolean };
+	/** The branch the job's worktree was cut from, and its commit then (the base its evidence compares with). */
+	base?: { branch: string; commit: string };
+	/** What Implement's next turn is told: a return's failures (SF10), or your send back. */
+	pending?: string;
+	/** Writes to the remote, each recorded before it's made and after (SF14): an op with no result is reconciled first. */
+	ops: Op[];
 	gate?: Gate;
 	usd: number;
 	turns: number;

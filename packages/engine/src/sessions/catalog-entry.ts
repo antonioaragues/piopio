@@ -6,6 +6,7 @@
 import type { ApprovalMode, ContainerRef, ModelRef, SessionSummary } from "@piopio/protocol";
 import type { Automation } from "../automations/model.js";
 import type { Segment } from "../runtimes/segments.js";
+import type { StationKind } from "../factories/model.js";
 
 /** What the usage ledger calls a temporary chat. */
 export const TEMPORARY_TITLE = "Temporary chat";
@@ -22,6 +23,11 @@ export type CatalogEntry = SessionSummary & {
 	setupPending?: boolean;
 	/** The current part hasn't sent its first message yet: it carries the summary of the earlier ones. */
 	handoff?: boolean;
+	/**
+	 * A factory job's station (docs/spec/56): nobody watches it, so what it asks is answered by the factory's rules
+	 * (factories/unattended.ts), and its station's kind says what it may do.
+	 */
+	factory?: { factory: string; job: string; station: string; kind: StationKind };
 	/** A review by an agent (05-build "Review by an agent"): the session whose `review` its findings go to. */
 	reviewFor?: ContainerRef;
 	/** Original CLI file for recovered history; avoid importing a duplicate after restore. */

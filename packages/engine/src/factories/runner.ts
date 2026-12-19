@@ -1,0 +1,678 @@
+/**
+ * The line (docs/spec/56 §6, FA-0a): takes a job through its playbook's stations, one job at a time, records each step
+ * before the next begins, and stops at the gates. Stations run as Build conversations nobody watches
+ * (unattended.ts); Check and Ship are code. Everything the runner needs from the rest of the engine comes through
+ * `RunnerHost`, so its rules can be tested without models or GitHub.
+ *
+ * What it keeps, in the order a job meets them:
+ * - Specify writes the brief as its answer; the engine saves it as job.md and asks you (SF7). Nothing in a worktree
+ *   changes before your Approve.
+ * - Implement works in the job's own worktree (its Setup first, 52 §A) for up to `rounds` rounds: after each, the
+ *   engine runs the project's check, and the next round gets what failed (SF8).
+ * - Check records evidence per requirement on the exact commit, by running the commands itself (SF9): a new test must
+ *   fail on the base, a skipped test isn't a passed one, a failure is run again and both attempts are kept, and an
+ *   existing test the job changed is listed.
+ * - Check and Review share `returns` automatic returns to Implement (SF10); after them, the job waits for you.
+ * - Ship pushes and opens a draft pull request, each write recorded before and after (SF14), and waits for you; the
+ *   job is shipped only when GitHub says the pull request merged (SF12).
+ * - Before every step: the line isn't stopped, and the job is within its dollars, turns and minutes (SF17, SF28);
+ *   a spent day stops the line (SF17).
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { EngineError } from "../models.js";
+import { parseBrief, type Brief, type Requirement } from "./brief.js";
+import { effectiveLimits, FINISHED, type Evidence, type Gate, type Job, type Station, type StepResult } from "./model.js";
+import type { Factories } from "./service.js";
+
+/** How one turn of a station's conversation went. */
+export type Turn = { conversation: string; text: string; usd: number; turns: number; ms: number; error?: string };
+export type CommandRun = { exit: number | null; output: string; ms: number; timedOut: boolean };
+
+export type RunnerHost = {
+	/**
+	 * Starts a station's conversation and waits for its first turn to end. `worktree`: Implement's, made from `base`
+	 * with the project's clones and Setup before its first turn (52 §A). `cwd`: where it reads (the project, or the
+	 * job's worktree).
+	 */
+	startStation(o: { job: Job; station: Station; title: string; text: string; cwd: string; worktree?: { branch: string; baseBranch: string; baseCommit: string }; attachment?: { name: string; text: string }; signal: AbortSignal }): Promise<Turn & { cwd: string }>;
+	/** Another message to a station's conversation (a round, a return), and its turn. */
+	continueStation(conversation: string, text: string, signal: AbortSignal): Promise<Turn>;
+	/** Stops a station's turn now (Stop the line, Cancel job). */
+	stopStation(conversation: string): Promise<void>;
+	/** The project: its folder, its check command, and the branch new work starts from. */
+	project(id: string): { path: string; check?: string; branch: string } | undefined;
+	/** Runs `command` in `cwd` as the project's commands run: in its sandbox and network (SF30). */
+	run(command: string, cwd: string, repo: string, o: { timeoutMs: number; signal: AbortSignal }): Promise<CommandRun>;
+	/** git in `cwd`; throws on a non-zero exit. */
+	git(cwd: string, args: string[]): Promise<string>;
+	/** A throwaway worktree at `commit` (with Setup), for running a new test on the base; and its removal. */
+	baseWorktree(repo: string, commit: string, signal: AbortSignal): Promise<{ path: string; remove(): Promise<void> }>;
+	/** Pushes `branch` from `cwd` to origin; the remote's head of `branch`, or nothing when it has none (reconciling SF14). */
+	push(cwd: string, branch: string): Promise<void>;
+	remoteHead(cwd: string, branch: string): Promise<string | undefined>;
+	/** Opens a draft pull request; finds one from `head` (reconciling SF14); reads one's state; closes one. */
+	openDraft(cwd: string, o: { head: string; base: string; title: string; body: string }): Promise<{ number: number; url: string }>;
+	findPr(cwd: string, head: string): Promise<{ number: number; url: string; state: "open" | "closed" | "merged" } | undefined>;
+	closePr(cwd: string, number: number): Promise<void>;
+	/** Ends the job's worktree: Archive, then removal (52 PJ8); its uncommitted changes are saved as a patch first. */
+	endWorktree(job: Job): Promise<void>;
+	/** Why background work waits now (Piopio's monthly budget, 34 OV3), or nothing. */
+	hold?(): string | undefined;
+	log(line: string): void;
+	now?: () => number;
+};
+
+/** How long a command of Check may take, and Implement's own check after a round. */
+const CHECK_TIMEOUT_MS = 20 * 60_000;
+/** The output of a command kept for the next round or a return (the full output is in the job's folder). */
+const FAILED_TAIL = 4_000;
+const TEST_FILE = /(^|\/)(tests?|__tests__|spec|Tests)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|Tests?\.swift$/;
+
+/** Why the job stops here, if its limits say so (SF17, SF28). */
+function overLimit(job: Job, limits: ReturnType<typeof effectiveLimits>): string | undefined {
+	if (job.usd >= limits.perJobUsd) return `It spent its $${limits.perJobUsd.toFixed(2)}.`;
+	if (job.turns >= limits.jobTurns) return `It used its ${limits.jobTurns} turns.`;
+	if (job.workMs >= limits.jobMinutes * 60_000) return `It worked its ${limits.jobMinutes} minutes.`;
+	return undefined;
+}
+
+const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+const tail = (text: string, n = FAILED_TAIL) => (text.length > n ? `…${text.slice(-n)}` : text);
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "job";
+
+export class FactoryRunner {
+	/** Jobs working now, by id: Stop and Cancel abort them. */
+	private readonly working = new Map<string, { controller: AbortController; conversation?: string; factory: string }>();
+	private stopped = false;
+
+	constructor(
+		private readonly factories: Factories,
+		private readonly host: RunnerHost,
+	) {}
+
+	private now(): number {
+		return this.host.now?.() ?? Date.now();
+	}
+
+	private iso(): string {
+		return new Date(this.now()).toISOString();
+	}
+
+	/** After a restart: a job that was working goes back to the queue, first in line, and starts again at its station. */
+	recover(): void {
+		for (const f of this.factories.list()) {
+			for (const job of this.factories.jobs(f.id)) {
+				if (job.status !== "working") continue;
+				const steps = job.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso(), summary: "Piopio quit while it worked" } : s));
+				this.factories.saveJob({ ...job, status: "queued", steps });
+			}
+		}
+	}
+
+	/** Starts what the line can start now, in every active factory. Returns the jobs started (tests wait on them). */
+	kickAll(): Promise<void>[] {
+		return this.factories.list().flatMap((f) => this.kick(f.id) ?? []);
+	}
+
+	/** Starts the next job of a factory, if the line can (one at a time in FA-0a). */
+	kick(factoryId: string): Promise<void> | undefined {
+		if (this.stopped) return undefined;
+		if ([...this.working.values()].some((w) => w.factory === factoryId)) return undefined;
+		const hold = this.host.hold?.();
+		if (hold) return undefined;
+		const next = this.factories.next(factoryId);
+		if (!next) return undefined;
+		const job = "job" in next ? next.job : this.factories.take(factoryId, next.item.id);
+		return this.runJob(job.id);
+	}
+
+	/** Stop the line (SF16): jobs in flight stop now and go back to the queue at their station; nothing is sent. */
+	async stopFactory(factoryId: string): Promise<void> {
+		await Promise.all(
+			[...this.working.entries()]
+				.filter(([, w]) => w.factory === factoryId)
+				.map(async ([, w]) => {
+					w.controller.abort();
+					if (w.conversation) await this.host.stopStation(w.conversation).catch(() => undefined);
+				}),
+		);
+	}
+
+	/** Cancel job: stops it if it's working, then the service ends it. */
+	async cancel(jobId: string, why?: string): Promise<Job> {
+		const w = this.working.get(jobId);
+		if (w) {
+			w.controller.abort();
+			if (w.conversation) await this.host.stopStation(w.conversation).catch(() => undefined);
+		}
+		return this.factories.cancel(jobId, why);
+	}
+
+	/** The engine is quitting: nothing new starts, work in flight stops at once (`recover` picks it up next time). */
+	async close(): Promise<void> {
+		this.stopped = true;
+		for (const w of this.working.values()) w.controller.abort();
+	}
+
+	// ── Gates (SF29) ──
+
+	/**
+	 * Your answer to a gate. It must be for the gate shown (its id) and, where the gate is about a commit, for that
+	 * commit (`head`); one answered already, from another window, isn't answered again.
+	 */
+	async answer(jobId: string, o: { gate: string; answer: string; text?: string; head?: string }): Promise<Job> {
+		let job = this.factories.job(jobId);
+		const gate = job.gate;
+		if (!gate || gate.id !== o.gate) throw new EngineError("CONFLICT", "That was already answered, or the job moved on.");
+		if (!gate.answers.includes(o.answer)) throw new EngineError("INVALID", `“${o.answer}” isn't an answer here: ${gate.answers.join(", ")}.`);
+		if (gate.head && o.head !== gate.head) throw new EngineError("CONFLICT", "The job's commit changed since this was shown: open it again.");
+		const { gate: _g, ...rest } = job;
+		job = rest;
+		const station = job.config.playbook.stations.find((s) => s.id === gate.station)!;
+		switch (`${gate.kind}:${o.answer}`) {
+			case "brief:approve":
+			case "brief:edit": {
+				const text = o.answer === "edit" ? (o.text ?? "").trim() : undefined;
+				if (o.answer === "edit" && !text) throw new EngineError("INVALID", "Edit needs the brief as you want it.");
+				if (text) this.writeBrief(job, text);
+				const brief = text ? parseBrief(text) : undefined;
+				const next = this.after(job, station.id);
+				job = this.factories.saveJob({ ...job, status: "queued", station: next!, brief: { ...job.brief!, ...(brief ? { requirements: brief.requirements.length } : {}), approvedAt: this.iso() } });
+				break;
+			}
+			case "brief:decline":
+				job = this.factories.saveJob({ ...job, status: "declined", why: "You declined the brief.", endedAt: this.iso() });
+				await this.host.endWorktree(job).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
+				break;
+			case "ship:send_back":
+			case "returns_used:edit_brief": {
+				const note = (o.text ?? "").trim();
+				if (!note && o.answer === "send_back") throw new EngineError("INVALID", "Say what should change.");
+				if (o.answer === "edit_brief") {
+					if (!note) throw new EngineError("INVALID", "Edit brief needs the brief as you want it.");
+					this.writeBrief(job, note);
+				}
+				const implement = job.config.playbook.stations.find((s) => s.kind === "implement")!;
+				// Your send back isn't one of the automatic returns (SF10): it carries your words, and it goes on at once.
+				job = this.factories.saveJob({ ...job, status: "queued", station: implement.id, pending: o.answer === "edit_brief" ? "The brief changed: read job.md again and make the code match it." : `Sent back by the person: ${note}` });
+				break;
+			}
+			case "ship:close_pr": {
+				job = this.factories.saveJob(job);
+				if (job.pr) job = await this.write(job, "close", async (j) => (await this.host.closePr(j.worktree ?? this.repoOf(j), j.pr!.number), `#${j.pr!.number} closed`));
+				job = this.factories.saveJob({ ...job, status: "cancelled", why: "You closed the pull request.", endedAt: this.iso() });
+				await this.host.endWorktree(job).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
+				break;
+			}
+			case "returns_used:cancel":
+			case "limit:cancel":
+			case "unsure:cancel":
+				job = this.factories.saveJob(job);
+				job = this.factories.cancel(job.id);
+				break;
+			case "returns_used:requeue":
+			case "limit:requeue":
+				// A fresh job from the item, first in the queue, linked to this one (SF22).
+				job = this.factories.saveJob(job);
+				job = this.factories.cancel(job.id, "Re-queued by you.");
+				this.factories.requeue(job.id);
+				break;
+			case "unsure:it_is_there":
+			case "unsure:it_is_not": {
+				// You checked GitHub (SF14): the write happened, or it didn't and may be made again.
+				const ops = job.ops.map((op) => (op.result ? op : o.answer === "it_is_there" ? { ...op, result: "You saw it on GitHub", doneAt: this.iso() } : { ...op, result: "not made", doneAt: this.iso() }));
+				job = this.factories.saveJob({ ...job, ops, status: "queued" });
+				break;
+			}
+			default:
+				throw new EngineError("INVALID", `“${o.answer}” isn't an answer here.`);
+		}
+		void this.kick(job.factory);
+		return this.factories.job(job.id);
+	}
+
+	// ── Merges (SF12): the job is shipped when GitHub says so ──
+
+	/** Reads the pull requests of jobs waiting at Ship: merged → shipped, closed → cancelled. */
+	async watchPullRequests(): Promise<void> {
+		for (const f of this.factories.list()) {
+			for (const job of this.factories.jobs(f.id)) {
+				if (job.status !== "waiting_you" || job.gate?.kind !== "ship" || !job.pr) continue;
+				const state = (await this.host.findPr(job.worktree ?? this.repoOf(job), job.branch!).catch(() => undefined))?.state;
+				if (state === "open" || !state) continue;
+				const { gate: _g, ...rest } = job;
+				const ended = this.factories.saveJob({ ...rest, status: state === "merged" ? "shipped" : "cancelled", ...(state === "closed" ? { why: "The pull request was closed on GitHub." } : {}), endedAt: this.iso() });
+				await this.host.endWorktree(ended).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
+				void this.kick(f.id);
+			}
+		}
+	}
+
+	// ── A job ──
+
+	private repoOf(job: Job): string {
+		const p = this.host.project(job.config.factory.project);
+		if (!p) throw new EngineError("NOT_FOUND", "The factory's project is gone.");
+		return p.path;
+	}
+
+	/** The station after `id` in the job's line. */
+	private after(job: Job, id: string): string | undefined {
+		const stations = job.config.playbook.stations;
+		return stations[stations.findIndex((s) => s.id === id) + 1]?.id;
+	}
+
+	private dir(job: Job): string {
+		const dir = this.factories.store.jobDir(job);
+		mkdirSync(dir, { recursive: true });
+		return dir;
+	}
+
+	private writeBrief(job: Job, text: string): void {
+		writeFileSync(join(this.dir(job), "job.md"), `${text.trim()}\n`);
+	}
+
+	/** Runs the job from its station until a gate, the end, or a stop. */
+	private runJob(jobId: string): Promise<void> {
+		const controller = new AbortController();
+		const job = this.factories.job(jobId);
+		const w = { controller, factory: job.factory } as { controller: AbortController; conversation?: string; factory: string };
+		this.working.set(jobId, w);
+		this.factories.saveJob({ ...job, status: "working" });
+		return this.drive(jobId, w)
+			.catch((error: unknown) => {
+				const j = this.factories.job(jobId);
+				if (FINISHED.has(j.status)) return;
+				if (controller.signal.aborted) {
+					// Stopped: back in the queue at its station, its diff kept; Resume or the next start goes on from there.
+					this.factories.saveJob({ ...j, status: "queued", steps: j.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso() } : s)) });
+					return;
+				}
+				this.host.log(`Factory job ${jobId}: ${(error as Error).stack ?? error}`);
+				this.factories.saveJob({ ...j, status: "failed", why: (error as Error).message, endedAt: this.iso(), steps: j.steps.map((s) => (s.status === "working" ? { ...s, status: "failed" as const, endedAt: this.iso() } : s)) });
+			})
+			.finally(() => {
+				this.working.delete(jobId);
+				// The next job may start (one at a time), unless the line stopped.
+				if (!this.stopped) void this.kick(job.factory);
+			});
+	}
+
+	private async drive(jobId: string, w: { controller: AbortController; conversation?: string }): Promise<void> {
+		const signal = w.controller.signal;
+		for (;;) {
+			let job = this.factories.job(jobId);
+			const factory = this.factories.get(job.factory);
+			if (factory.state !== "active") {
+				w.controller.abort();
+				throw new Error("The line stopped.");
+			}
+			if (signal.aborted) throw new Error("Stopped.");
+			const limits = effectiveLimits(job, factory);
+			const over = overLimit(job, limits);
+			if (over) return void this.wait(job, { kind: "limit", station: job.station, title: `${over} Its diff is kept.`, answers: ["cancel", "requeue"] });
+			if (this.spentToday(factory.id) >= limits.perDayUsd) {
+				this.factories.stop(factory.id, `The day's budget of $${limits.perDayUsd.toFixed(2)} is spent; it starts again at midnight.`);
+				throw new Error("The day's budget is spent.");
+			}
+			const station = job.config.playbook.stations.find((s) => s.id === job.station);
+			if (!station) throw new Error(`The line has no station ${job.station}.`);
+			const go = await this.station(job, station, w, signal);
+			if (go === "wait") return;
+			job = this.factories.job(jobId);
+			if (go === "again") continue;
+			const next = this.after(job, station.id);
+			if (!next) return;
+			this.factories.saveJob({ ...job, station: next });
+		}
+	}
+
+	/** Runs one station; "next" moves on, "again" runs the job's (new) station, "wait" leaves it at a gate. */
+	private async station(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal): Promise<"next" | "again" | "wait"> {
+		switch (station.kind) {
+			case "specify":
+				return this.specify(job, station, w, signal);
+			case "implement":
+				return this.implement(job, station, w, signal);
+			case "check":
+				return this.check(job, station, signal);
+			case "review":
+				return this.review(job, station, w, signal);
+			case "ship":
+				return this.ship(job, station);
+			default:
+				throw new Error(`${station.name} (${station.kind}) comes in a later phase.`);
+		}
+	}
+
+	/** A step starts: recorded before it runs, so a restart knows where the job was. */
+	private begin(job: Job, station: Station): Job {
+		return this.factories.saveJob({ ...job, steps: [...job.steps, { station: station.id, startedAt: this.iso(), status: "working" }] });
+	}
+
+	/** The step ends: its summary, and what its turns cost the job. */
+	private end(jobId: string, o: { status: StepResult["status"]; summary: string; turn?: Partial<Turn> }): Job {
+		const job = this.factories.job(jobId);
+		const steps = [...job.steps];
+		const last = steps.at(-1)!;
+		const usd = (last.usd ?? 0) + (o.turn?.usd ?? 0);
+		const turns = (last.turns ?? 0) + (o.turn?.turns ?? 0);
+		const ms = (last.ms ?? 0) + (o.turn?.ms ?? 0);
+		steps[steps.length - 1] = { ...last, status: o.status, summary: o.summary, endedAt: this.iso(), usd, turns, ms, ...(o.turn?.conversation ? { conversation: o.turn.conversation } : {}) };
+		return this.factories.saveJob({ ...job, steps });
+	}
+
+	/** Adds a turn's cost to the job and its working step (the limits read these). */
+	private spend(jobId: string, turn: Pick<Turn, "usd" | "turns" | "ms"> & { conversation?: string }): Job {
+		const job = this.factories.job(jobId);
+		const steps = [...job.steps];
+		const last = steps.at(-1);
+		if (last?.status === "working") steps[steps.length - 1] = { ...last, usd: (last.usd ?? 0) + turn.usd, turns: (last.turns ?? 0) + turn.turns, ms: (last.ms ?? 0) + turn.ms, ...(turn.conversation ? { conversation: turn.conversation } : {}) };
+		return this.factories.saveJob({ ...job, steps, usd: job.usd + turn.usd, turns: job.turns + turn.turns, workMs: job.workMs + turn.ms });
+	}
+
+	private spentToday(factory: string): number {
+		const start = new Date(this.now());
+		start.setHours(0, 0, 0, 0);
+		return this.factories.jobs(factory).flatMap((j) => j.steps).filter((s) => Date.parse(s.startedAt) >= start.getTime()).reduce((n, s) => n + (s.usd ?? 0), 0);
+	}
+
+	/** The job waits for you at a gate (it gives up its place, SF17). */
+	private wait(job: Job, g: Omit<Gate, "id" | "hash" | "at"> & { content?: string }): "wait" {
+		const { content, ...rest } = g;
+		const gate: Gate = { ...rest, id: `g-${randomUUID().slice(0, 8)}`, hash: hash(`${g.kind}\n${g.head ?? ""}\n${content ?? g.title}`), at: this.iso() };
+		this.factories.saveJob({ ...this.factories.job(job.id), status: "waiting_you", gate });
+		return "wait";
+	}
+
+	/** The last conversation a station of this job ran in. */
+	private conversationOf(job: Job, station: string): string | undefined {
+		return [...job.steps].reverse().find((s) => s.station === station && s.conversation)?.conversation;
+	}
+
+	/** The item as the station reads it: its title and body, and where it came from. */
+	private itemText(job: Job): string {
+		const i = job.item;
+		const from = i.spec ? `\n\nIt's ${i.spec.phase} of ${i.spec.file}: read that file; its Done when for that phase are the brief's first requirements.` : "";
+		return `# ${i.title}\n\n${i.body || "(no description)"}${from}`;
+	}
+
+	// ── Specify (SF7) ──
+
+	private async specify(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal): Promise<"next" | "wait"> {
+		if (job.brief?.approvedAt) return "next";
+		const repo = this.repoOf(job);
+		job = this.begin(job, station);
+		const text = `${station.instructions}\n\nThe item:\n\n${this.itemText(job)}\n\nAnswer with job.md's text only: Piopio saves it and asks the person to approve it.`;
+		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: repo, signal });
+		w.conversation = turn.conversation;
+		job = this.spend(job.id, turn);
+		if (turn.error || !turn.text.trim()) throw new Error(`${station.name} didn't write a brief${turn.error ? `: ${turn.error}` : "."}`);
+		const brief = parseBrief(turn.text);
+		this.writeBrief(job, brief.text);
+		const summary = brief.needsClarifying ? "Needs clarifying" : brief.split ? `Found ${brief.split.length} jobs in it` : `Wrote the brief · ${brief.requirements.length} requirement${brief.requirements.length === 1 ? "" : "s"}`;
+		job = this.end(job.id, { status: "done", summary });
+		job = this.factories.saveJob({ ...job, brief: { path: "job.md", requirements: brief.requirements.length } });
+		return this.wait(job, { kind: "brief", station: station.id, title: summary, content: brief.text, answers: ["approve", "edit", "decline"] });
+	}
+
+	private brief(job: Job): Brief {
+		return parseBrief(this.factories.readFile(job, "job.md") ?? "");
+	}
+
+	// ── Implement (SF8) ──
+
+	private async implement(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal): Promise<"next" | "wait"> {
+		const project = this.host.project(job.config.factory.project);
+		if (!project) throw new Error("The factory's project is gone.");
+		const limits = effectiveLimits(job, this.factories.get(job.factory));
+		const brief = this.factories.readFile(job, "job.md") ?? "";
+		job = this.begin(job, station);
+		let conversation = this.conversationOf(job, station.id);
+		let turn: Turn;
+		const pending = job.pending;
+		if (!conversation || !job.worktree) {
+			const branch = job.branch ?? `factory/${slug(job.item.title)}-${job.id.slice(2)}`;
+			const baseCommit = (await this.host.git(project.path, ["rev-parse", project.branch])).trim();
+			const text = `${station.instructions}\n\nThe approved brief (job.md):\n\n${brief}${pending ? `\n\n${pending}` : ""}`;
+			const started = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: project.path, worktree: { branch, baseBranch: project.branch, baseCommit }, signal });
+			conversation = started.conversation;
+			turn = started;
+			job = this.factories.saveJob({ ...this.factories.job(job.id), worktree: started.cwd, branch, base: { branch: project.branch, commit: baseCommit } });
+		} else {
+			turn = await this.host.continueStation(conversation, pending ?? "Go on with the brief (job.md) where you left off.", signal);
+		}
+		w.conversation = conversation;
+		job = this.spend(job.id, turn);
+		if (pending) {
+			const { pending: _p, ...rest } = job;
+			job = this.factories.saveJob(rest);
+		}
+		// Rounds: the project's check after each, and what failed goes to the next (SF8).
+		let round = 1;
+		let last: CommandRun | undefined;
+		for (;;) {
+			if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
+			last = project.check ? await this.host.run(project.check, job.worktree!, project.path, { timeoutMs: CHECK_TIMEOUT_MS, signal }) : undefined;
+			if (!last || last.exit === 0) break;
+			const over = overLimit(this.factories.job(job.id), limits);
+			if (round >= limits.rounds || over) break;
+			round++;
+			turn = await this.host.continueStation(conversation, `Round ${round} of ${limits.rounds}. The project's check (\`${project.check}\`) failed with exit ${last.exit}:\n\n${tail(last.output)}\n\nFix it, then commit.`, signal);
+			job = this.spend(job.id, turn);
+		}
+		await this.commitLeftovers(job);
+		const passed = !last || last.exit === 0;
+		this.end(job.id, { status: "done", summary: `${round} round${round === 1 ? "" : "s"} · ${!project.check ? "no project check set" : passed ? "the check passes" : `the check still fails (exit ${last!.exit})`}` });
+		// A check that still fails goes on to Check all the same: there it's evidence, and a return if any are left.
+		return "next";
+	}
+
+	/** What Implement left uncommitted becomes one commit, so evidence is about a commit (SF9). */
+	private async commitLeftovers(job: Job): Promise<void> {
+		const cwd = this.factories.job(job.id).worktree!;
+		const status = await this.host.git(cwd, ["status", "--porcelain"]);
+		if (!status.trim()) return;
+		await this.host.git(cwd, ["add", "-A"]);
+		await this.host.git(cwd, ["-c", "user.name=Piopio factory", "-c", "user.email=factory@piopio.invalid", "commit", "-q", "-m", `${job.item.title}\n\nCommitted by Piopio's factory: what Implement left uncommitted.`]);
+	}
+
+	// ── Check (SF9) ──
+
+	private async runRecorded(job: Job, requirement: string, how: string, command: string, cwd: string, repo: string, commit: string, signal: AbortSignal, name: string): Promise<Evidence> {
+		const first = await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal });
+		const attempts = [first];
+		// A failure runs again once, and both are kept: a pass on the second try still shows the first failure.
+		if (first.exit !== 0 && !first.timedOut) attempts.push(await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal }));
+		const final = attempts.at(-1)!;
+		const output = `evidence/${name}.txt`;
+		mkdirSync(join(this.dir(job), "evidence"), { recursive: true });
+		writeFileSync(join(this.dir(job), output), attempts.map((a, i) => `$ ${command}   # attempt ${i + 1}, exit ${a.exit ?? "none"}${a.timedOut ? ", timed out" : ""}, ${Math.round(a.ms / 1000)} s, commit ${commit}\n${a.output}`).join("\n\n"));
+		const tests = parseTests(final.output);
+		const skipped = tests.some((t) => t.result === "skipped") && !tests.some((t) => t.result === "passed");
+		return {
+			requirement,
+			how,
+			command,
+			commit,
+			exit: final.exit ?? -1,
+			...(tests.length ? { tests } : {}),
+			// A skipped test isn't a passed one (SF9).
+			result: final.exit === 0 ? (skipped ? "not_covered" : "passed") : "failed",
+			output,
+			attempts: attempts.length,
+		};
+	}
+
+	private async check(job: Job, station: Station, signal: AbortSignal): Promise<"next" | "again" | "wait"> {
+		const project = this.host.project(job.config.factory.project);
+		const { worktree, base: from } = job;
+		if (!project || !worktree || !from) throw new Error("Check needs the job's worktree.");
+		job = this.begin(job, station);
+		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
+		const brief = this.brief(job);
+		const evidence: Evidence[] = [];
+		if (project.check) evidence.push(await this.runRecorded(job, "project", "The project's check", project.check, worktree, project.path, head, signal, "project"));
+		const notCovered = new Set(this.factories.get(job.factory).baseCheck?.notCovered.map((n) => n.test) ?? []);
+		// A new test must fail on the base before it counts (SF9): run those on a worktree at the base commit.
+		const needBase = brief.requirements.filter((r) => r.command && !r.keepsWorking);
+		let base: { path: string; remove(): Promise<void> } | undefined;
+		try {
+			if (needBase.length) base = await this.host.baseWorktree(project.path, from.commit, signal);
+			for (const r of brief.requirements) evidence.push(await this.requirementEvidence(job, r, head, project.path, base?.path, signal, notCovered));
+		} finally {
+			await base?.remove().catch(() => undefined);
+		}
+		const changed = await this.host.git(worktree, ["diff", "--name-status", `${from.commit}...HEAD`]);
+		const testsChanged = changed
+			.split("\n")
+			.map((l) => l.split("\t"))
+			.filter(([status, path]) => path && /^[MD]/.test(status ?? "") && TEST_FILE.test(path))
+			.map(([, path]) => path!);
+		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged });
+		const failed = evidence.filter((e) => e.result === "failed");
+		const critical = new Set(brief.requirements.filter((r) => r.critical).map((r) => String(r.n)));
+		const unproved = evidence.filter((e) => critical.has(e.requirement) && e.result !== "passed").length;
+		const proved = evidence.filter((e) => e.requirement !== "project" && e.result === "passed").length;
+		const summary = `${proved} of ${brief.requirements.length} proved on ${head.slice(0, 7)}${failed.length ? ` · ${failed.length} failed` : ""}${unproved ? ` · ${unproved} critical unverified` : ""}`;
+		if (!failed.length) {
+			this.end(job.id, { status: "done", summary });
+			return "next";
+		}
+		this.end(job.id, { status: "sent_back", summary });
+		return this.sendBack(job, station, failed.map((e) => `- ${e.requirement === "project" ? "The project's check" : `Requirement ${e.requirement}`}: \`${e.command}\` exited ${e.exit}.\n${tail(this.factories.readFile(job, e.output) ?? "", 1_500)}`).join("\n\n"));
+	}
+
+	private async requirementEvidence(job: Job, r: Requirement, head: string, repo: string, basePath: string | undefined, signal: AbortSignal, notCovered: Set<string>): Promise<Evidence> {
+		const blank = { requirement: String(r.n), how: r.how, command: r.command ?? "", commit: head, exit: -1, output: "", attempts: 0 };
+		if (!r.command) return { ...blank, result: "unverified" };
+		if ([...notCovered].some((t) => r.command!.includes(t))) return { ...blank, result: "not_covered" };
+		const e = await this.runRecorded(job, String(r.n), r.how, r.command, this.factories.job(job.id).worktree!, repo, head, signal, `requirement-${r.n}`);
+		if (r.keepsWorking || !basePath || e.result !== "passed") return e;
+		const onBase = await this.host.run(r.command, basePath, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal });
+		const failedOnBase = onBase.exit !== 0;
+		writeFileSync(join(this.dir(job), `evidence/requirement-${r.n}-base.txt`), `$ ${r.command}   # on the base, exit ${onBase.exit ?? "none"}\n${onBase.output}`);
+		// A test that passes without the change proves nothing (SF9).
+		return { ...e, failedOnBase, result: failedOnBase ? "passed" : "unverified" };
+	}
+
+	/** One of the shared automatic returns to Implement (SF10), or a wait for you once they're used. */
+	private sendBack(job: Job, station: Station, what: string): "again" | "wait" {
+		job = this.factories.job(job.id);
+		const limits = effectiveLimits(job, this.factories.get(job.factory));
+		if (job.returns >= limits.returns) {
+			return this.wait(job, { kind: "returns_used", station: station.id, title: `${station.name} failed after ${limits.returns} returns`, content: what, answers: ["edit_brief", "cancel", "requeue"] });
+		}
+		const implement = job.config.playbook.stations.find((s) => s.kind === "implement")!;
+		this.factories.saveJob({ ...job, returns: job.returns + 1, station: implement.id, pending: `${station.name} sent it back (return ${job.returns + 1} of ${limits.returns}). What failed:\n\n${what}\n\nFix it, then commit.` });
+		return "again";
+	}
+
+	// ── Review ──
+
+	private async review(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal): Promise<"next" | "again" | "wait"> {
+		const { worktree, base } = job;
+		if (!worktree || !base) throw new Error("Review needs the job's worktree.");
+		job = this.begin(job, station);
+		const diff = await this.host.git(worktree, ["diff", `${base.commit}...HEAD`]);
+		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}\n\nThe diff is attached; read any file in this worktree you need.`;
+		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
+		w.conversation = turn.conversation;
+		job = this.spend(job.id, turn);
+		if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
+		writeFileSync(join(this.dir(job), "review.md"), `${turn.text.trim()}\n`);
+		const verdict = /verdict:\s*(ship|send back)\s*\.?\s*$/i.exec(turn.text.trim())?.[1]?.toLowerCase();
+		if (verdict === "ship") {
+			this.end(job.id, { status: "done", summary: "Nothing blocking" });
+			return "next";
+		}
+		this.end(job.id, { status: "sent_back", summary: verdict ? "Found something blocking" : "Ended without a verdict" });
+		return this.sendBack(job, station, verdict ? turn.text.trim() : "The review ended without a verdict: make sure the diff does what the brief says.");
+	}
+
+	// ── Ship (SF12, SF14) ──
+
+	/**
+	 * One write to the remote, recorded before and after (SF14). An earlier intent with no result is reconciled
+	 * by `reconcile` first, never retried blindly.
+	 */
+	private async write(job: Job, what: "push" | "pr" | "close", act: (job: Job) => Promise<string>): Promise<Job> {
+		// Stop blocks every write to the remote at once (SF16).
+		if (this.factories.get(job.factory).state === "stopped") throw new EngineError("INVALID", "The line is stopped: nothing is sent to GitHub until you resume it.");
+		const op = { id: `op-${randomUUID().slice(0, 8)}`, what, at: this.iso() };
+		job = this.factories.saveJob({ ...this.factories.job(job.id), ops: [...this.factories.job(job.id).ops, op] });
+		const result = await act(job);
+		job = this.factories.job(job.id);
+		return this.factories.saveJob({ ...job, ops: job.ops.map((o) => (o.id === op.id ? { ...o, result, doneAt: this.iso() } : o)) });
+	}
+
+	/** An intent with no result: what GitHub shows now settles it, or the job asks you (SF14). */
+	private async reconcile(job: Job, head: string): Promise<Job | "unsure"> {
+		for (const op of job.ops.filter((o) => !o.result)) {
+			let result: string | undefined;
+			try {
+				if (op.what === "push") result = (await this.host.remoteHead(job.worktree!, job.branch!)) === head ? `pushed ${head.slice(0, 7)}` : "not made";
+				if (op.what === "pr") {
+					const pr = await this.host.findPr(job.worktree!, job.branch!);
+					if (pr) job = this.factories.saveJob({ ...this.factories.job(job.id), pr: { number: pr.number, url: pr.url, head, draft: true } });
+					result = pr ? `#${pr.number}` : "not made";
+				}
+			} catch {
+				return "unsure";
+			}
+			if (!result) return "unsure";
+			const j = this.factories.job(job.id);
+			job = this.factories.saveJob({ ...j, ops: j.ops.map((o) => (o.id === op.id ? { ...o, result, doneAt: this.iso() } : o)) });
+		}
+		return job;
+	}
+
+	private async ship(job: Job, station: Station): Promise<"wait"> {
+		const { worktree } = job;
+		if (!worktree || !job.branch || !job.base) throw new Error("Ship needs the job's worktree.");
+		job = this.begin(job, station);
+		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
+		const reconciled = await this.reconcile(job, head);
+		if (reconciled === "unsure") {
+			this.end(job.id, { status: "stopped", summary: "Couldn't tell what happened on GitHub" });
+			return this.wait(job, { kind: "unsure", station: station.id, title: `A pull request may have been opened for “${job.item.title}” before Piopio quit`, answers: ["it_is_there", "it_is_not", "cancel"] });
+		}
+		job = reconciled;
+		const pushed = job.ops.some((o) => o.what === "push" && o.result === `pushed ${head.slice(0, 7)}`);
+		if (!pushed) job = await this.write(job, "push", async (j) => (await this.host.push(j.worktree!, j.branch!), `pushed ${head.slice(0, 7)}`));
+		if (!job.pr) {
+			const brief = this.factories.readFile(job, "job.md") ?? "";
+			job = await this.write(job, "pr", async (j) => {
+				const pr = await this.host.openDraft(j.worktree!, { head: j.branch!, base: j.base!.branch, title: j.item.title, body: `${brief}\n\n---\nMade by a Piopio factory: ${j.config.factory.name}.` });
+				this.factories.saveJob({ ...this.factories.job(j.id), pr: { number: pr.number, url: pr.url, head, draft: true } });
+				return `#${pr.number}`;
+			});
+		} else if (job.pr.head !== head) job = this.factories.saveJob({ ...job, pr: { ...job.pr, head } });
+		job = this.end(job.id, { status: "done", summary: `Draft PR #${job.pr!.number}` });
+		const evidence = job.evidence.map((e) => `${e.requirement}:${e.result}:${e.commit}`).join(",");
+		return this.wait(job, { kind: "ship", station: station.id, head, title: `Ready to ship · Draft PR #${job.pr!.number}`, content: evidence, answers: ["send_back", "close_pr"] });
+	}
+}
+
+/** Test names and results from a runner's output, where it reports them (vitest, jest, swift test, pytest, go test). */
+export function parseTests(output: string): { name: string; result: "passed" | "failed" | "skipped" }[] {
+	const out: { name: string; result: "passed" | "failed" | "skipped" }[] = [];
+	for (const line of output.split(/\r?\n/)) {
+		const vitest = /^\s*([✓✔×✗↓]|PASS|FAIL|SKIP)\s+(.+?)(?:\s+\d+ms)?\s*$/.exec(line);
+		if (vitest) {
+			const mark = vitest[1]!;
+			out.push({ name: vitest[2]!.trim(), result: /[✓✔]|PASS/.test(mark) ? "passed" : /[↓]|SKIP/.test(mark) ? "skipped" : "failed" });
+			continue;
+		}
+		const swift = /Test Case '-\[([^\]]+)\]' (passed|failed|skipped)/.exec(line);
+		if (swift) {
+			out.push({ name: swift[1]!, result: swift[2] as "passed" | "failed" | "skipped" });
+			continue;
+		}
+		const go = /^--- (PASS|FAIL|SKIP): (\S+)/.exec(line);
+		if (go) out.push({ name: go[2]!, result: go[1] === "PASS" ? "passed" : go[1] === "SKIP" ? "skipped" : "failed" });
+	}
+	return out.slice(0, 500);
+}

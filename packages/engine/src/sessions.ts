@@ -42,7 +42,9 @@ import { sideExtension } from "./tools/side.js";
 import { consultExtension } from "./consult.js";
 import { findAgent, installedAgents, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
-import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, type CodingAgentId } from "@piopio/pi-extensions";
+import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
+import type { PromptRequest } from "./runtimes/prompts.js";
+import { unattendedAnswer } from "./factories/unattended.js";
 import type { Runtime } from "./runtimes/runtime.js";
 import { aboutMeExtension, aboutMeSdkExtension, type AboutMe } from "./about-me.js";
 import type { Settings } from "./settings.js";
@@ -1109,6 +1111,11 @@ export class Sessions {
 		for (const l of this.listeners) l({ upserted: [], removed: [entry.ref] });
 	}
 
+	/** Where a conversation works: its folder, or its worktree (a factory's Implement, docs/spec/56). */
+	cwdOf(ref: ContainerRef): string | undefined {
+		return this.entries.get(ref.id)?.cwd;
+	}
+
 	private entry(ref: ContainerRef): CatalogEntry {
 		const entry = this.entries.get(ref.id);
 		if (!entry || entry.ref.kind !== ref.kind) throw new EngineError("NOT_FOUND", `No ${ref.kind} ${ref.id}`);
@@ -1116,7 +1123,7 @@ export class Sessions {
 	}
 
 	/** `startAt`: a worktree's first commit when it isn't its base's tip (a hand-off starts at the parent's work in progress, docs/spec/24 SD4). */
-	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean; startAt?: string }): Promise<ContainerRef> {
+	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean; startAt?: string; factory?: CatalogEntry["factory"] }): Promise<ContainerRef> {
 		if (params.temporary && (params.kind !== "thread" || params.app)) throw new EngineError("INVALID", "Only a chat with no project can be temporary.");
 		if (params.kind === "build" && !params.cwd) throw new EngineError("INVALID", "Build sessions need a cwd.");
 		if (params.planMode && params.kind !== "build") throw new EngineError("INVALID", "Only folder conversations support Plan mode.");
@@ -1152,6 +1159,7 @@ export class Sessions {
 			...(setupPending ? { setupPending: true } : {}),
 			...(params.thinking ? { thinking: params.thinking } : {}),
 			...(params.planMode ? { planMode: true } : {}),
+			...(params.factory ? { factory: params.factory } : {}),
 			...(params.kind === "build" ? buildMode(params.profile === "chat" ? "read_only" : this.modeAt(params.cwd!, params.approvalMode ?? this.policy.modeFor(params.cwd!))) : {}),
 			// An app's conversation works where the app is (docs/spec/35 §15): its project, or its own folder.
 			...(params.kind === "thread" ? { cwd: params.app && params.cwd ? params.cwd : this.scratch(ref.id) } : {}),
@@ -2091,6 +2099,16 @@ export class Sessions {
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
 			sandbox: () => this.chat?.settings.get().build?.sandbox !== false,
+			// A factory's station (docs/spec/56): nobody watches it, so nothing it asks waits for a person.
+			...(entry.factory
+				? {
+						unattended: (request: PromptRequest) => {
+							const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
+							const confined = this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto" && process.platform === "darwin" && !sandboxUnavailable();
+							return unattendedAnswer(request, { kind: entry.factory!.kind, confined });
+						},
+					}
+				: {}),
 			// Auto review on the session's own model (Settings › Permissions; off by default).
 			review: async (command, request) => {
 				if (this.chat?.settings.get().build?.autoReview !== true) return undefined;
@@ -2791,7 +2809,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

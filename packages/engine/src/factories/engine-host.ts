@@ -1,0 +1,169 @@
+/**
+ * The runner's host in the engine (docs/spec/56 §6): station conversations are Build sessions (unattended, in the
+ * station's mode), commands run as the project's do (its sandbox and network, project-commands.ts), worktrees come
+ * from 52 §A's `setUpWorktree`, and GitHub is github.ts. Nothing here decides anything; runner.ts does.
+ */
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ContainerRef, ModelRef } from "@piopio/protocol";
+import { isCodingAgent } from "../coding-agents.js";
+import { git } from "../git.js";
+import { EngineError } from "../models.js";
+import type { Runtime } from "../runtimes/runtime.js";
+import type { Engine } from "../server.js";
+import { setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
+import type { Job } from "./model.js";
+import type { CommandRun, RunnerHost, Turn } from "./runner.js";
+import { stationMode } from "./unattended.js";
+
+/** Output a command keeps (its tail): enough for evidence, not a log file in memory. */
+const MAX_OUTPUT = 1_000_000;
+
+/** "openrouter/anthropic/claude-x" → { provider: "openrouter", id: "anthropic/claude-x" }. */
+export function modelOf(runtime: string): ModelRef {
+	const at = runtime.indexOf("/");
+	if (at <= 0) throw new EngineError("INVALID", `“${runtime}” isn't a model: say provider/model.`);
+	return { provider: runtime.slice(0, at), id: runtime.slice(at + 1) };
+}
+
+/** Sends `text` and waits for the turn it starts (after any queued Setup) to end. */
+async function turnOf(runtime: Runtime, conversation: string, text: string, signal: AbortSignal, attachment?: { name: string; text: string }): Promise<Turn> {
+	const before = runtime.snapshot();
+	const assistants = before.items.filter((i) => i.kind === "assistant").length;
+	const costBefore = before.state.usage.costUsd;
+	const started = Date.now();
+	await runtime.submit(text, { whenBusy: "followUp", ...(attachment ? { attachments: [{ kind: "text", name: attachment.name, mimeType: "text/x-diff", text: attachment.text }] } : {}) });
+	await new Promise<void>((resolve, reject) => {
+		let off = () => {};
+		const onAbort = () => {
+			off();
+			reject(new Error("Stopped."));
+		};
+		const check = () => {
+			const snap = runtime.snapshot();
+			const answered = snap.items.filter((i) => i.kind === "assistant").length > assistants;
+			const last = snap.items.findLast((i) => i.kind === "assistant");
+			if (snap.state.status !== "running" && snap.state.queue.length === 0 && answered && last?.kind === "assistant" && last.status !== "streaming") {
+				off();
+				signal.removeEventListener("abort", onAbort);
+				resolve();
+			}
+		};
+		if (signal.aborted) return onAbort();
+		signal.addEventListener("abort", onAbort, { once: true });
+		off = runtime.onEvents(check);
+		check();
+	});
+	const snap = runtime.snapshot();
+	const mine = snap.items.filter((i) => i.kind === "assistant").slice(assistants);
+	const last = mine.at(-1);
+	const textOf = last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n") : "";
+	const error = last?.kind === "assistant" && (last.status === "error" || last.status === "aborted") ? (last.error ?? last.status) : undefined;
+	return { conversation, text: textOf, usd: Math.max(0, snap.state.usage.costUsd - costBefore), turns: mine.length, ms: Date.now() - started, ...(error ? { error } : {}) };
+}
+
+export function factoryRunnerHost(engine: Engine, log: (line: string) => void): RunnerHost {
+	const worktrees = () => engine.sessions.worktreeHost();
+	const build = (id: string): ContainerRef => ({ kind: "build", id });
+	const implementOf = (job: Job) => [...job.steps].reverse().find((s) => job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement" && s.conversation)?.conversation;
+	return {
+		async startStation(o) {
+			const project = engine.projects.get(o.job.config.factory.project);
+			const bind = o.job.config.factory.bind.find((b) => b.station === o.station.id);
+			const model = bind?.runtime ? modelOf(bind.runtime) : undefined;
+			// Coding agents run outside Piopio's sandbox (47), so an unattended station can't be held to it.
+			if (model && isCodingAgent(model.provider)) throw new EngineError("INVALID", `${o.station.name} runs on Piopio's own agent for now: a coding agent can't be confined to the sandbox.`);
+			const ref = await engine.sessions.create({
+				kind: "build",
+				cwd: o.worktree ? project.path : o.cwd,
+				title: o.title,
+				approvalMode: stationMode(o.station.kind),
+				...(o.worktree ? { workOn: { kind: "worktree" as const, branch: o.worktree.branch, base: o.worktree.baseBranch }, startAt: o.worktree.baseCommit } : {}),
+				...(model ? { model } : {}),
+				factory: { factory: o.job.factory, job: o.job.id, station: o.station.id, kind: o.station.kind },
+			});
+			const runtime = await engine.sessions.runtime(ref);
+			const turn = await turnOf(runtime, ref.id, o.text, o.signal, o.attachment);
+			return { ...turn, cwd: engine.sessions.cwdOf(ref) ?? o.cwd };
+		},
+		async continueStation(conversation, text, signal) {
+			return turnOf(await engine.sessions.runtime(build(conversation)), conversation, text, signal);
+		},
+		stopStation: (conversation) => engine.sessions.stopSession(conversation),
+		project(id) {
+			try {
+				const p = engine.projects.get(id);
+				const check = engine.projects.checkFor(p.path);
+				return { path: p.path, ...(check ? { check } : {}), branch: p.branch ?? "main" };
+			} catch {
+				return undefined;
+			}
+		},
+		run(command, cwd, repo, o): Promise<CommandRun> {
+			const host = worktrees();
+			const line = host.commandLine(command, cwd, repo);
+			const started = Date.now();
+			return new Promise((resolve) => {
+				const child = spawn(host.shell, ["-c", line], { cwd, env: { ...process.env, CI: "1" } });
+				let output = "";
+				let timedOut = false;
+				const add = (chunk: Buffer) => {
+					output += chunk.toString("utf8");
+					if (output.length > MAX_OUTPUT) output = output.slice(-MAX_OUTPUT);
+				};
+				child.stdout.on("data", add);
+				child.stderr.on("data", add);
+				const kill = () => child.kill("SIGTERM");
+				const timer = setTimeout(() => {
+					timedOut = true;
+					kill();
+				}, o.timeoutMs);
+				o.signal.addEventListener("abort", kill, { once: true });
+				child.on("close", (code) => {
+					clearTimeout(timer);
+					o.signal.removeEventListener("abort", kill);
+					resolve({ exit: code, output, ms: Date.now() - started, timedOut });
+				});
+				child.on("error", (error) => {
+					clearTimeout(timer);
+					resolve({ exit: null, output: `${output}\n${error.message}`, ms: Date.now() - started, timedOut });
+				});
+			});
+		},
+		git: (cwd, args) => git(cwd, args, { timeoutMs: 120_000 }),
+		async baseWorktree(repo, commit, signal) {
+			const id = randomUUID().slice(0, 8);
+			const project = engine.projects.list().find((p) => p.path === repo);
+			const path = join(engine.options.paths.home, "worktrees", project?.id ?? "other", `factory-base-${id}`);
+			const branch = `factory-base/${id}`;
+			mkdirSync(join(path, ".."), { recursive: true });
+			const setup = await setUpWorktree({ repo, branch, base: commit, path }, worktrees(), { signal });
+			if (!setup.ok && setup.skipped !== "none") log(`Factory base worktree: Setup ${setup.timedOut ? "timed out" : `exited ${setup.exit}`}`);
+			return { path, remove: async () => void (await tearDownWorktree({ repo, branch, path, force: true }, worktrees())) };
+		},
+		push: (cwd, branch) => engine.github.pushBranch(cwd, branch),
+		remoteHead: (cwd, branch) => engine.github.remoteHead(cwd, branch),
+		async openDraft(cwd, o) {
+			const pr = await engine.github.openPullRequest(cwd, { ...o, draft: true });
+			return { number: pr.number, url: pr.url };
+		},
+		async findPr(cwd, head) {
+			const pr = await engine.github.pullRequestFrom(cwd, head);
+			return pr ? { number: pr.number, url: pr.url, state: pr.state } : undefined;
+		},
+		closePr: (cwd, number) => engine.github.closePullRequest(cwd, number),
+		async endWorktree(job) {
+			const conversation = implementOf(job);
+			if (!conversation || !job.worktree || !existsSync(job.worktree)) return;
+			// What wasn't committed is kept as a patch in the job's folder before the worktree goes (SF22).
+			const patch = await git(job.worktree, ["diff", "HEAD"]).catch(() => "");
+			if (patch.trim()) writeFileSync(join(engine.factories.store.jobDir(job), "uncommitted.patch"), patch);
+			await engine.sessions.stopSession(conversation).catch(() => undefined);
+			await engine.sessions.finish(build(conversation), "discard");
+		},
+		hold: () => engine.hub.budget.holdReason(),
+		log,
+	};
+}

@@ -279,12 +279,48 @@ export class GitHub {
 
 	/** Pushes `head` to origin, then opens the pull request into `base`. */
 	async createPullRequest(cwd: string, input: { head: string; base: string; title: string; body: string; draft?: boolean }): Promise<PullRequest> {
+		// Both names are checked before anything is pushed: neither may be read as git's options.
+		validBranch(input.head);
+		validBranch(input.base);
+		await this.pushBranch(cwd, input.head);
+		return this.openPullRequest(cwd, input);
+	}
+
+	/** Pushes a branch to origin, never with force. */
+	async pushBranch(cwd: string, branch: string): Promise<void> {
+		validBranch(branch);
+		await this.repoOf(cwd);
+		await this.git(cwd, ["push", "--quiet", "-u", "--", "origin", `${branch}:${branch}`]);
+	}
+
+	/** What origin's `branch` points to, or nothing when origin has no such branch. */
+	async remoteHead(cwd: string, branch: string): Promise<string | undefined> {
+		validBranch(branch);
+		const out = await this.git(cwd, ["ls-remote", "--heads", "--", "origin", `refs/heads/${branch}`]);
+		return out.trim().split(/\s+/)[0] || undefined;
+	}
+
+	/** Opens a pull request from `head`, which must be on origin already. */
+	async openPullRequest(cwd: string, input: { head: string; base: string; title: string; body: string; draft?: boolean }): Promise<PullRequest> {
 		validBranch(input.head);
 		validBranch(input.base);
 		const repo = await this.repoOf(cwd);
-		await this.git(cwd, ["push", "--quiet", "-u", "--", "origin", `${input.head}:${input.head}`]);
 		const pr = await this.request<RawPr>(`/repos/${repo.owner}/${repo.name}/pulls`, { method: "POST", body: { title: input.title, body: input.body, head: input.head, base: input.base, draft: input.draft ?? false } });
 		return toPr(`${repo.owner}/${repo.name}`, pr);
+	}
+
+	/** The newest pull request from `head` (open, closed or merged), or nothing: how a factory tells whether one was opened (56 SF14). */
+	async pullRequestFrom(cwd: string, head: string): Promise<PullRequest | undefined> {
+		validBranch(head);
+		const repo = await this.repoOf(cwd);
+		const prs = await this.request<RawPr[]>(`/repos/${repo.owner}/${repo.name}/pulls?state=all&per_page=10&head=${encodeURIComponent(`${repo.owner}:${head}`)}`);
+		return prs[0] ? toPr(`${repo.owner}/${repo.name}`, prs[0]) : undefined;
+	}
+
+	/** Closes a pull request without merging it. */
+	async closePullRequest(cwd: string, number: number): Promise<void> {
+		const repo = await this.repoOf(cwd);
+		await this.request<RawPr>(`/repos/${repo.owner}/${repo.name}/pulls/${number}`, { method: "PATCH", body: { state: "closed" } });
 	}
 
 	// ── Review (PAR4) ──

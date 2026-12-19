@@ -44,6 +44,8 @@ import { TelegramChannels } from "./channels/manager.js";
 import { AgentWatchers } from "./watchers.js";
 import { Automations } from "./automations/service.js";
 import { Factories } from "./factories/service.js";
+import { FactoryRunner } from "./factories/runner.js";
+import { factoryRunnerHost } from "./factories/engine-host.js";
 import { Library } from "./library.js";
 import { Apps } from "./apps.js";
 import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from "./automations/migrate.js";
@@ -149,6 +151,9 @@ export class Engine {
 	readonly automations: Automations;
 	/** Factories (docs/spec/56): lines a project keeps running, from a queue to a draft pull request. */
 	readonly factories: Factories;
+	/** What takes a factory's jobs through their stations (factories/runner.ts). */
+	readonly factoryRunner: FactoryRunner;
+	private factoryTimer?: ReturnType<typeof setInterval>;
 	/** Apps (docs/spec/35 §14): pages that read their data from files. */
 	readonly apps: Apps;
 	/** The apps each client has open, closed with it. */
@@ -261,7 +266,12 @@ export class Engine {
 			changed: (factory) => {
 				for (const conn of this.authed) conn.notify("factory.changed", { factory });
 			},
+			// Stop reaches the jobs in flight at once; a job that ends gives up its worktree (SF16, SF22).
+			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
+			ended: (job) => void factoryHost.endWorktree(job).catch((error: unknown) => this.log(`Factory job ${job.id}: ${(error as Error).message}`)),
 		});
+		const factoryHost = factoryRunnerHost(this, (line) => this.log(line));
+		this.factoryRunner = new FactoryRunner(this.factories, factoryHost);
 		this.mcp = new McpConfig(agentDir);
 		this.browserSites = new BrowserSites(join(options.paths.home, "browser-sites.json"));
 		this.computerUse = new ComputerUse(join(options.paths.home, "computer-use.json"));
@@ -632,6 +642,17 @@ export class Engine {
 		this.log(`piopio-engine ${ENGINE_VERSION} listening on ${socket}${this.options.faux ? " (faux models)" : ""}`);
 		// From the process's start; the app logs its side (category "startup").
 		this.log(`Startup: listening at ${Math.round(performance.now())} ms (models ${Math.round(modelsMs)} ms)`);
+		// Factories (docs/spec/56): a job that was working when Piopio quit starts again at its station; the line goes on,
+		// and pull requests at Ship are read for their merge every two minutes.
+		if (!this.hosting) {
+			this.factoryRunner.recover();
+			this.factoryRunner.kickAll();
+			this.factoryTimer = setInterval(() => {
+				this.factoryRunner.kickAll();
+				void this.factoryRunner.watchPullRequests().catch((error: unknown) => this.log(`Factories: ${(error as Error).message}`));
+			}, 120_000);
+			this.factoryTimer.unref?.();
+		}
 		// Index older threads for search in the background.
 		this.backfill = this.sessions.backfillSearch().catch(() => 0);
 		// The Mac Bridge, when a Cloudflare cloud is connected (a server has no use for it).
@@ -794,6 +815,8 @@ export class Engine {
 		this.work?.stop();
 		this.watchdog?.stop();
 		clearInterval(this.prTimer);
+		clearInterval(this.factoryTimer);
+		await this.factoryRunner.close();
 		for (const conn of this.authed) conn.close();
 		await this.backfill;
 		for (const off of this.subscriptions.values()) off();

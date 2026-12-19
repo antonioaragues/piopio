@@ -72,7 +72,8 @@ test("limits stay in range: one job at a time in FA-0a, and a job can't spend mo
 	expect(() => factories.update(f.id, { limits: { atOnce: 2 } })).toThrow(/One job at a time/);
 	expect(() => factories.update(f.id, { limits: { perJobUsd: 20 } })).toThrow(/more than the line spends in a day/);
 	expect(() => factories.update(f.id, { bind: [{ station: "check", runtime: "some-model" }] })).toThrow(/runs no model/);
-	expect(factories.update(f.id, { bind: [{ station: "implement", runtime: "claude-code" }] }).bind).toEqual([{ station: "implement", runtime: "claude-code" }]);
+	expect(() => factories.update(f.id, { bind: [{ station: "implement", runtime: "claude-code" }] })).toThrow(/can't be confined to the sandbox/);
+	expect(factories.update(f.id, { bind: [{ station: "implement", runtime: "openrouter/some-model" }] }).bind).toEqual([{ station: "implement", runtime: "openrouter/some-model" }]);
 });
 
 test("the line starts nothing while stopped, while a job works, or once three wait for you (SF16, SF17, SF27)", () => {
@@ -216,10 +217,70 @@ test("factories.* through the protocol: create on a trusted git project, add to 
 	]);
 	await client.call("factories.items.add", { factory: factory.id, title: "Dark mode for receipts" });
 	expect(client.notifications.some((n) => n.method === "factory.changed" && n.params.factory === factory.id)).toBe(true);
-	const got = (await client.call("factories.get", { id: factory.id })) as { factory: { queued: number }; queue: { title: string }[]; jobs: unknown[] };
-	expect(got.factory.queued).toBe(1);
-	expect(got.queue.map((i) => i.title)).toEqual(["Dark mode for receipts"]);
+	// The line takes it at once (one job at a time): it's a job now, with the item as it was added.
+	const got = (await client.call("factories.get", { id: factory.id })) as { factory: { queued: number }; queue: { title: string }[]; jobs: { item: { title: string } }[] };
+	expect(got.queue).toEqual([]);
+	expect(got.jobs.map((j) => j.item.title)).toEqual(["Dark mode for receipts"]);
 	const list = (await client.call("factories.list", { project: project.id })) as { factories: unknown[]; playbooks: { ref: string }[] };
 	expect(list.factories).toHaveLength(1);
 	expect(list.playbooks.map((p) => p.ref)).toEqual(["builtin:issue-to-pr"]);
 });
+
+test("through the real engine: a station is a Build session nobody watches, Implement works in its own worktree, Ship needs an origin", async () => {
+	const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai");
+	const home = mkdtempSync(join(tmpdir(), "piopio-factories-line-"));
+	const paths = enginePaths(home);
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), teamsDir: join(home, "Teams"), hooksPort: 0, log: () => {} });
+	await engine.listen();
+	const client = await TestClient.connect(paths.socket);
+	open.push({ engine, client });
+	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	const repo = join(home, "shop");
+	mkdirSync(repo);
+	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+	writeFileSync(join(repo, "README.md"), "shop\n");
+	execFileSync("git", ["add", "-A"], { cwd: repo });
+	execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first"], { cwd: repo });
+	const { project } = (await client.call("projects.add", { path: repo })) as { project: { id: string } };
+	await client.call("projects.configure", { id: project.id, trust: true, check: "" });
+
+	// One scripted model for every station, answering by what it was asked.
+	const brief = "## Done when\n1. **critical** The feature file exists. Check: `test -f feature.txt`";
+	const answer = (context: unknown) => {
+		const text = JSON.stringify(context);
+		if (text.includes("Write the brief for this item")) return fauxAssistantMessage(brief);
+		if (text.includes("Review the job's diff")) return fauxAssistantMessage("Nothing blocking.\nVerdict: ship");
+		if (text.includes("Make the change the approved brief")) {
+			return text.includes("toolResult") ? fauxAssistantMessage("Done.") : fauxAssistantMessage([fauxToolCall("write", { path: "feature.txt", content: "on\n" })], { stopReason: "toolUse" });
+		}
+		return fauxAssistantMessage("…");
+	};
+	engine.hub.faux!.setResponses(Array.from({ length: 40 }, () => answer));
+
+	const { factory } = (await client.call("factories.create", { project: project.id })) as { factory: { id: string } };
+	await client.call("factories.items.add", { factory: factory.id, title: "Add the feature" });
+	const until = async (ok: (job: Job) => boolean) => {
+		for (let i = 0; i < 300; i++) {
+			const job = engine.factories.jobs(factory.id)[0];
+			if (job && ok(job)) return job;
+			await new Promise((r) => setTimeout(r, 100));
+		}
+		throw new Error(`stuck: ${JSON.stringify(engine.factories.jobs(factory.id)[0], null, 1)}`);
+	};
+	let job = await until((j) => j.status === "waiting_you");
+	expect(job.gate?.kind).toBe("brief");
+	expect(engine.factories.readFile(job, "job.md")).toContain("The feature file exists");
+	// The station's conversation never asked anything: no prompt waited, no notification went out.
+	expect(client.notifications.some((n) => n.method === "session.attention")).toBe(false);
+
+	await client.call("factories.gate", { job: job.id, gate: job.gate!.id, answer: "approve" });
+	job = await until((j) => j.status === "failed" || j.status === "waiting_you");
+	// Implement wrote the file in the job's own worktree, not in the project.
+	expect(job.worktree && existsSync(join(job.worktree, "feature.txt"))).toBe(true);
+	expect(existsSync(join(repo, "feature.txt"))).toBe(false);
+	expect(job.evidence.find((e) => e.requirement === "1")).toMatchObject({ result: "passed", failedOnBase: true });
+	// This repository has no origin, so Ship can't push: the job says so, and nothing was recorded as sent.
+	expect(job).toMatchObject({ status: "failed" });
+	expect(job.why).toMatch(/origin/);
+	expect(job.ops.every((o) => !o.result)).toBe(true);
+}, 120_000);

@@ -33,11 +33,16 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.resume": async (params, _call) => {
 			const p = params as Params<"factories.resume">;
-			return { factory: factoryView(engine, f().resume(p.id)) } satisfies Result<"factories.resume">;
+			const factory = f().resume(p.id);
+			void engine.factoryRunner.kick(factory.id);
+			return { factory: factoryView(engine, factory) } satisfies Result<"factories.resume">;
 		},
 		"factories.items.add": async (params, _call) => {
 			const { factory, ...item } = params as Params<"factories.items.add">;
-			return { item: f().addItem(factory, item) } satisfies Result<"factories.items.add">;
+			const added = f().addItem(factory, item);
+			// The line takes it now if it can (one job at a time, three waiting at most).
+			void engine.factoryRunner.kick(factory);
+			return { item: added } satisfies Result<"factories.items.add">;
 		},
 		"factories.items.remove": async (params, _call) => {
 			const p = params as Params<"factories.items.remove">;
@@ -61,8 +66,13 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.cancel": async (params, _call) => {
 			const p = params as Params<"factories.cancel">;
-			const job = f().cancel(p.job, p.why);
+			const job = await engine.factoryRunner.cancel(p.job, p.why);
 			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.cancel">;
+		},
+		"factories.gate": async (params, _call) => {
+			const { job: id, ...answer } = params as Params<"factories.gate">;
+			const job = await engine.factoryRunner.answer(id, answer);
+			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.gate">;
 		},
 		"factories.requeue": async (params, _call) => {
 			const p = params as Params<"factories.requeue">;
