@@ -7,7 +7,7 @@ import SwiftUI
 /// (`report_problem`, roadmap HL2: an agent's Inbox item or a conversation's note). Aggregated across the engine,
 /// oldest first.
 struct NeedsYouEntry: Identifiable {
-    enum Kind { case approval, message, runFailed, budget, buildPrompt, watchdog, problem, interrupted }
+    enum Kind { case approval, message, runFailed, budget, buildPrompt, watchdog, problem, interrupted, decision }
     let id: String
     let kind: Kind
     let at: String
@@ -19,12 +19,14 @@ struct NeedsYouEntry: Identifiable {
     /// An automation run Piopio's monthly budget holds (docs/spec/34 OV3), with the budget it's past.
     var held: PiopioBudget.Held?
     var budget: PiopioBudget?
+    /// A decision (docs/spec/57 PP6): a factory's gate today; drawn from its title, content and answers alone.
+    var decision: Decision?
 
-    var isApproval: Bool { kind == .approval || kind == .buildPrompt }
+    var isApproval: Bool { kind == .approval || kind == .buildPrompt || kind == .decision }
 
     /// Never hidden (docs/spec/15): an item from a hidden area still shows, marked with its area.
     @MainActor var hiddenArea: Area? {
-        if held != nil { return nil }
+        if held != nil || decision != nil { return nil }
         let area: Area = session.map { $0.profile == .chat ? .chat : .build } ?? .agents
         return Areas.shared.contains(area) ? nil : area
     }
@@ -61,6 +63,9 @@ extension EngineController {
                 out.append(NeedsYouEntry(id: "held:\(h.run)", kind: .budget, at: h.at, held: h, budget: budget))
             }
         }
+        for d in decisions {
+            out.append(NeedsYouEntry(id: "decision:\(d.id)", kind: .decision, at: d.at, decision: d))
+        }
         for n in watchdogNotes {
             out.append(NeedsYouEntry(id: "watchdog:\(n.id)", kind: n.rule == .reported ? .problem : .watchdog, at: n.at, session: (buildSessions + threads).first { $0.ref.id == n.ref.id }, watchdog: n))
         }
@@ -74,6 +79,7 @@ enum NeedsYouText {
     @MainActor static func source(_ entry: NeedsYouEntry, engine: EngineController) -> String {
         let hidden = entry.hiddenArea.map { " (\($0.title) · hidden)" } ?? ""
         if let h = entry.held { return h.name }
+        if let d = entry.decision { return d.source.title }
         // A conversation an outside agent started says so (docs/spec/41 §7): "Claude Code's task · Fix the tests".
         if let s = entry.session { return (s.startedBy.map { "\($0.client)'s task · " } ?? "") + s.title + hidden }
         if let n = entry.watchdog { return n.title + hidden }
@@ -91,6 +97,7 @@ enum NeedsYouText {
         case .watchdog: return entry.watchdog?.text ?? "Looks stuck"
         case .problem: return entry.watchdog?.text ?? entry.inbox.map { firstLine($0.body) } ?? "Reported a problem"
         case .interrupted: return entry.session?.interrupted.map(InterruptionText.title) ?? "Stopped in the middle"
+        case .decision: return entry.decision?.title ?? "Waits for you"
         case .buildPrompt:
             guard let s = entry.session, let prompt = engine.thread(s.ref).prompts.first else { return "Waiting on you" }
             if prompt.kind == .approval, prompt.tool == "bash", let detail = prompt.detail, !detail.isEmpty, !detail.contains("\n") { return "Run \(detail)?" }
@@ -109,6 +116,7 @@ enum NeedsYouText {
         case .watchdog: entry.watchdog?.rule == .looping ? "is repeating itself" : "looks stuck"
         case .problem: "reported a problem"
         case .interrupted: "stopped in the middle"
+        case .decision: "waits for your decision"
         }
     }
 
@@ -190,6 +198,7 @@ struct WaitingItem: View {
         case .runFailed: return title
         case .problem: return "\(source): \(title)"
         case .interrupted: return "\(source) \(NeedsYouText.what(entry))"
+        case .decision: return title
         }
     }
 
@@ -198,6 +207,7 @@ struct WaitingItem: View {
         switch entry.kind {
         case .buildPrompt: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Build"
         case .interrupted: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Chat"
+        case .decision: entry.decision.map { [$0.source.title, $0.line].filter { !$0.isEmpty }.joined(separator: " · ") } ?? "Factory"
         case .watchdog: "Watchdog"
         case .problem: entry.inbox != nil ? "Agent · reported a problem" : "Reported a problem"
         case .budget where entry.held != nil: "Automation · \(NeedsYouText.what(entry))"
@@ -256,6 +266,15 @@ struct WaitingItem: View {
                     Button("Dismiss") { Task { await engine.thread(s.ref).dismissInterruption() } }.buttonStyle(HomePillStyle())
                     Button("Continue") { Task { await engine.thread(s.ref).continueAfterStop() } }.buttonStyle(HomePillStyle(primary: true))
                 }
+            case .decision:
+                // Only what a glance may answer (no words needed); the rest is in the card, or on its page.
+                if let d = entry.decision {
+                    let quick = d.quickAnswers.sorted { ($0.role == .allow ? 1 : 0) < ($1.role == .allow ? 1 : 0) }
+                    ForEach(quick.prefix(2)) { a in
+                        Button(a.label) { answerDecision(d, a) }.buttonStyle(HomePillStyle(primary: a.role == .allow))
+                    }
+                    if quick.isEmpty, let opens = d.opens { Button("Open") { item = opens }.buttonStyle(HomePillStyle(primary: true)) }
+                }
             case .problem:
                 // The run's word about its setup: you look, fix it, and dismiss it.
                 Button("Dismiss") { dismissProblem() }.buttonStyle(HomePillStyle())
@@ -268,7 +287,9 @@ struct WaitingItem: View {
 
     @ViewBuilder private var detail: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let thread {
+            if let d = entry.decision {
+                DecisionCard(engine: engine, decision: d, item: $item)
+            } else if let thread {
                 ForEach(thread.prompts) { prompt in PromptCard(session: thread, prompt: prompt, primary: false) }
                 if thread.prompts.isEmpty { Text("Waiting on you…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
             } else if let body = content, !body.isEmpty {
@@ -280,7 +301,7 @@ struct WaitingItem: View {
                     .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             // The Watchdog's and a reported problem's rows already have Open.
-            if entry.kind != .watchdog && entry.kind != .problem {
+            if entry.kind != .watchdog && entry.kind != .problem && entry.kind != .decision {
                 HStack(spacing: 14) {
                     if entry.kind == .runFailed, engine.needsKey {
                         Button("Run again") { runAgain() }.buttonStyle(HomePillStyle())
@@ -316,7 +337,19 @@ struct WaitingItem: View {
 
     // MARK: Actions
 
+    private func answerDecision(_ d: Decision, _ a: DecisionAnswer) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { error = Decision.explain(try await engine.answerDecision(d, answer: a.id)) } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func open() {
+        if let opens = entry.decision?.opens {
+            item = opens
+            return
+        }
         if entry.held != nil {
             item = .overview(nil)
             return

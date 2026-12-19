@@ -19,7 +19,48 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().delegate = self
         let approve = UNNotificationAction(identifier: "approve", title: "Approve")
         let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive])
-        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: "approval", actions: [approve, deny], intentIdentifiers: [])])
+        categories = [UNNotificationCategory(identifier: "approval", actions: [approve, deny], intentIdentifiers: [])]
+        UNUserNotificationCenter.current().setNotificationCategories(categories)
+    }
+
+    /// The notification categories registered: the approval's, and one per set of a decision's answers.
+    private var categories: Set<UNNotificationCategory> = []
+
+    /// What waits for you (docs/spec/57 PP8): one notification per new decision, withdrawn once it's answered or gone.
+    /// Its answers are buttons only when its whole content fits in the notification and none needs your words;
+    /// otherwise clicking opens it, to be read in full.
+    func decisions(added: [Decision], gone: [String]) {
+        if !gone.isEmpty {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone)
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: gone)
+        }
+        guard !added.isEmpty else { return }
+        Task {
+            if authorized == nil {
+                authorized = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+            }
+            guard authorized == true else { return }
+            for d in added {
+                let content = UNMutableNotificationContent()
+                content.title = d.title
+                content.subtitle = d.source.title
+                content.body = d.fitsNotification ? d.content.body : d.line
+                content.sound = .default
+                content.threadIdentifier = "decisions"
+                let quick = d.fitsNotification ? d.quickAnswers : []
+                if !quick.isEmpty {
+                    let id = "decision:" + quick.map(\.id).joined(separator: ",")
+                    if !categories.contains(where: { $0.identifier == id }) {
+                        let actions = quick.map { UNNotificationAction(identifier: $0.id, title: $0.label, options: $0.role == .deny ? [.destructive] : []) }
+                        categories.insert(UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: []))
+                        UNUserNotificationCenter.current().setNotificationCategories(categories)
+                    }
+                    content.categoryIdentifier = id
+                }
+                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens?.raw ?? SidebarItem.home.raw]
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: d.id, content: content, trigger: nil))
+            }
+        }
     }
 
     /// An agent asks before doing something (06-agents §9 AS1, docs/design 6c): Approve or Deny right here.
@@ -78,6 +119,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             await MainActor.run {
                 WindowOpener.shared.showMain()
                 NotificationCenter.default.post(name: .selectItem, object: SidebarItem.overview(nil).raw)
+            }
+            return
+        }
+        if let decisionId = info["decision"] as? String {
+            let action = response.actionIdentifier
+            let opens = info["opens"] as? String
+            let hash = info["hash"] as? String
+            await MainActor.run {
+                // An answer button: for the decision as it was shown (its hash); if it changed, it opens instead.
+                if action != UNNotificationDefaultActionIdentifier, action != UNNotificationDismissActionIdentifier,
+                   let engine = Notifier.shared.engine, let d = engine.decisions.first(where: { $0.id == decisionId }), d.hash == hash {
+                    Task { _ = try? await engine.answerDecision(d, answer: action) }
+                } else if action != UNNotificationDismissActionIdentifier {
+                    WindowOpener.shared.showMain()
+                    if let opens { NotificationCenter.default.post(name: .selectItem, object: opens) }
+                }
             }
             return
         }

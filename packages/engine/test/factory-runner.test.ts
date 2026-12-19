@@ -458,3 +458,60 @@ test("a request refused before it's sent leaves the job waiting at its limit, it
 	expect(waiting).toMatchObject({ status: "waiting_you", gate: { kind: "limit", answers: ["cancel", "requeue"] } });
 	expect(waiting.gate!.title).toMatch(/could cost up to \$0\.80/);
 });
+
+// ── Gates as decisions (56 SF29, 57 PP6) ──
+
+test("a gate is a decision: its content, its answers and a hash; the first answer for that content is taken", async () => {
+	const { Decisions } = await import("../src/decisions.js");
+	const { factoryDecisions } = await import("../src/factories/decisions.js");
+	const s = setup();
+	const events: { count: number; added: { id: string }[]; gone: string[] }[] = [];
+	const decisions = new Decisions((e) => events.push(e));
+	decisions.add(factoryDecisions(s.factories, s.runner));
+	decisions.prime();
+	let job = await s.start();
+	decisions.refresh();
+	const [brief] = decisions.list();
+	expect(brief).toMatchObject({ kind: "gate", title: "Brief ready · Add the feature", source: { kind: "factory", ref: job.id, title: "Issue to PR in shop", place: "mac" }, content: { type: "text" } });
+	expect(brief!.content.body).toContain("The feature file exists");
+	expect(brief!.answers.map((a) => [a.id, a.role, a.phone, a.note ?? ""])).toEqual([
+		["approve", "allow", true, ""],
+		["edit", "other", false, "required"],
+		["decline", "deny", true, ""],
+	]);
+	// Announced once, as new.
+	expect(events.at(-1)).toMatchObject({ count: 1, added: [{ id: brief!.id }] });
+
+	// An answer for other content is refused with what waits now; a note where one is needed.
+	expect(await decisions.answer({ decision: brief!.id, answer: "approve", hash: "old" })).toMatchObject({ result: "changed", decision: { id: brief!.id } });
+	await expect(decisions.answer({ decision: brief!.id, answer: "edit", hash: brief!.hash })).rejects.toThrow(/Edit needs a note/);
+
+	expect(await decisions.answer({ decision: brief!.id, answer: "approve", hash: brief!.hash })).toEqual({ result: "taken" });
+	// Answered from two places: the first counts.
+	expect(await decisions.answer({ decision: brief!.id, answer: "decline", hash: brief!.hash })).toEqual({ result: "already" });
+
+	job = await (async () => {
+		for (let i = 0; i < 200; i++) {
+			const j = s.factories.job(job.id);
+			if (j.status !== "working" && j.status !== "queued") return j;
+			await new Promise((r) => setTimeout(r, 25));
+		}
+		throw new Error("stuck");
+	})();
+	decisions.refresh();
+	const [ship] = decisions.list();
+	expect(ship).toMatchObject({ title: "Ready to ship · Add the feature", line: "Draft PR #1 · 2 of 2 proved", content: { type: "evidence" } });
+	expect(ship!.content.body).toMatch(/Evidence on [0-9a-f]{7}, run by Piopio:\n✓ The project's check|Evidence on [0-9a-f]{7}, run by Piopio:\n✓ 1 · /);
+	expect(ship!.answers.map((a) => a.id)).toEqual(["send_back", "close_pr"]);
+	// The answered brief went (its notification is withdrawn); the Ship gate came, announced once.
+	expect(events.some((e) => e.gone.includes(brief!.id))).toBe(true);
+	expect(events.at(-1)).toMatchObject({ added: [{ id: ship!.id }] });
+
+	// A restart knows what waits: nothing is announced again.
+	const again = new Decisions((e) => events.push(e));
+	again.add(factoryDecisions(s.factories, s.runner));
+	again.prime();
+	const before = events.length;
+	again.refresh();
+	expect(events.length).toBe(before);
+});

@@ -1,0 +1,133 @@
+import AppKit
+import PiopioKit
+import PiopioTranscript
+import SwiftUI
+
+/// Decisions (docs/spec/57 PP6, §4): everything that waits for you in one shape, drawn the same way whatever asks:
+/// its title, the exact content it's about, and the answers it allows. A factory's gates are the first (56 SF29);
+/// nothing here knows about factories beyond where a decision opens.
+extension EngineController {
+    func loadDecisions() async {
+        guard let list = try? await client?.call("decisions.list", Empty(), as: DecisionsListResult.self) else { return }
+        setDecisions(list.decisions)
+    }
+
+    /// Your answer, for the content you were shown (its hash). "changed": what waits now replaces it.
+    @discardableResult
+    func answerDecision(_ d: Decision, answer: String, note: String? = nil) async throws -> DecisionAnswerResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        let result = try await client.call("decisions.answer", DecisionsAnswerParams(decision: d.id, answer: answer, hash: d.hash, note: note), as: DecisionAnswerResult.self)
+        await loadDecisions()
+        return result
+    }
+}
+
+extension Decision {
+    /// Where the decision opens in full: a factory job's page.
+    var opens: SidebarItem? {
+        switch source.kind {
+        case .factory: .factoryJob(source.ref)
+        case .conversation: .session(source.ref)
+        case .agent: .agent(source.ref)
+        }
+    }
+
+    /// The answers a glance may give (a row, a notification): no words needed, safe without opening it.
+    var quickAnswers: [DecisionAnswer] { answers.filter { $0.phone && $0.note != .required && ($0.needsOpen ?? []).isEmpty } }
+
+    /// Whether its whole content fits in a notification, so it may carry answer buttons (57 PP8).
+    var fitsNotification: Bool { content.body.count <= 180 }
+
+    /// What a result means, when it isn't "taken".
+    static func explain(_ r: DecisionAnswerResult) -> String? {
+        switch r.result {
+        case .taken: nil
+        case .already: "That was already answered."
+        case .changed: "It changed since you saw it: look again."
+        case .expired: "It expired."
+        }
+    }
+}
+
+/// A decision in full, for Home's Waiting on you: its content as text (never links, 57 §7), then every answer; one
+/// that takes your words opens a field for them.
+struct DecisionCard: View {
+    let engine: EngineController
+    let decision: Decision
+    @Binding var item: SidebarItem
+    @State private var writing: DecisionAnswer?
+    @State private var note = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView {
+                Self.plain(decision.content.body.isEmpty ? decision.line : decision.content.body, mono: decision.content.type == .evidence || decision.content.type == .command)
+                    .foregroundStyle(Color.dsFg)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+            }
+            .frame(maxHeight: 260)
+            .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            if let writing {
+                TextField("", text: $note, prompt: Text(writing.id == "edit" || writing.id == "edit_brief" ? "The brief as you want it…" : "What should change…").foregroundStyle(Color.dsFg3), axis: .vertical)
+                    .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(2...8)
+                    .padding(10)
+                    .background(Color.dsWin, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+                    .onAppear { if writing.id == "edit" || writing.id == "edit_brief" { note = decision.content.body } }
+            }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn) }
+            HStack(spacing: 8) {
+                if let opens = decision.opens {
+                    Button("Open →") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                }
+                Spacer()
+                if let writing {
+                    Button("Cancel") { self.writing = nil; note = "" }.buttonStyle(HomePillStyle())
+                    Button(writing.label) { answer(writing, note: note) }.buttonStyle(HomePillStyle(primary: true))
+                        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } else {
+                    ForEach(decision.answers.sorted { order($0) < order($1) }) { a in
+                        Button(a.note == .required ? "\(a.label)…" : a.label) {
+                            if a.note == .required { writing = a } else { answer(a) }
+                        }
+                        .buttonStyle(HomePillStyle(primary: a.role == .allow))
+                    }
+                }
+            }
+            .disabled(busy)
+        }
+    }
+
+    /// The content as text (57 §7: nothing in it becomes a link or a button): a Markdown heading's line in bold, its
+    /// emphasis marks dropped, everything else as written.
+    static func plain(_ body: String, mono: Bool) -> Text {
+        let font: Font = mono ? .system(size: 12, design: .monospaced) : .system(size: 13)
+        var out = Text("")
+        for (i, raw) in body.components(separatedBy: "\n").enumerated() {
+            let heading = raw.hasPrefix("#")
+            let line = (heading ? String(raw.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces) : raw).replacingOccurrences(of: "**", with: "")
+            out = out + Text(i == 0 ? "" : "\n") + Text(line).font(heading ? font.weight(.semibold) : font)
+        }
+        return out
+    }
+
+    /// Refusing first, the rest, then going ahead (black, last).
+    private func order(_ a: DecisionAnswer) -> Int { a.role == .deny ? 0 : a.role == .other ? 1 : 2 }
+
+    private func answer(_ a: DecisionAnswer, note: String? = nil) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let r = try await engine.answerDecision(decision, answer: a.id, note: note)
+                error = Decision.explain(r)
+                if r.result == .taken { writing = nil; self.note = "" }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}

@@ -1,0 +1,102 @@
+/**
+ * A factory's gates as decisions (docs/spec/56 SF29, 57 PP6): Home's Waiting on you and notifications draw them as
+ * they draw any decision. Each carries the gate's exact content (the brief; the Ship card's evidence, tests changed
+ * first), the answers the gate allows with their words, and a hash: an answer is taken only for the gate it was shown
+ * for and, where the gate is about a commit, that commit (the runner checks both).
+ *
+ * `phone` marks what may be answered from a glance (a notification, Home's row, the phone): Approve and Decline a
+ * brief, Send back with your words. Closing a pull request, editing a brief and what follows a limit or an unsure write
+ * are answered with the job in front of you.
+ */
+import { createHash } from "node:crypto";
+import type { Decision, DecisionAnswer } from "@piopio/protocol";
+import type { DecisionSource } from "../decisions.js";
+import { parseBrief } from "./brief.js";
+import type { Gate, Job } from "./model.js";
+import type { FactoryRunner } from "./runner.js";
+import type { Factories } from "./service.js";
+
+/** Each gate answer's words and weight. */
+const ANSWERS: Record<string, Omit<DecisionAnswer, "id">> = {
+	approve: { label: "Approve", role: "allow", phone: true },
+	decline: { label: "Decline", role: "deny", phone: true },
+	edit: { label: "Edit", role: "other", note: "required", phone: false },
+	send_back: { label: "Send Back", role: "other", note: "required", phone: true },
+	close_pr: { label: "Close PR", role: "deny", phone: false },
+	edit_brief: { label: "Edit the Brief", role: "other", note: "required", phone: false },
+	cancel: { label: "Cancel Job", role: "deny", phone: false },
+	requeue: { label: "Re-queue", role: "other", phone: false },
+	it_is_there: { label: "It's There", role: "allow", phone: false },
+	it_is_not: { label: "It Isn't There", role: "other", phone: false },
+};
+
+const TITLE: Record<Gate["kind"], string> = {
+	brief: "Brief ready",
+	ship: "Ready to ship",
+	returns_used: "Sent back twice",
+	limit: "At its limit",
+	unsure: "Check GitHub",
+};
+
+const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" } as const;
+
+/** What the gate shows, as text: the brief, or the Ship card in §5.3's order. */
+function content(factories: Factories, job: Job, gate: Gate): Decision["content"] {
+	const brief = factories.readFile(job, "job.md") ?? "";
+	if (gate.kind === "brief") return { type: "text", body: brief.trim() };
+	if (gate.kind === "ship" || gate.kind === "returns_used") {
+		const requirements = parseBrief(brief).requirements;
+		const lines: string[] = [];
+		if (job.testsChanged.length) lines.push(`Changed ${job.testsChanged.length === 1 ? "1 existing test" : `${job.testsChanged.length} existing tests`}: ${job.testsChanged.join(", ")}`);
+		const commit = job.evidence[0]?.commit;
+		if (commit) lines.push(`Evidence on ${commit.slice(0, 7)}, run by Piopio:`);
+		for (const e of job.evidence) {
+			const text = e.requirement === "project" ? "The project's check" : `${e.requirement} · ${requirements.find((r) => String(r.n) === e.requirement)?.text ?? e.how}`;
+			const why = e.result === "unverified" && e.failedOnBase === false ? " (passes on the base too)" : e.excused?.length ? ` (${e.excused.length} not covered here)` : e.result === "failed" ? ` (exit ${e.exit})` : "";
+			lines.push(`${mark[e.result]} ${text}${why}`);
+		}
+		for (const n of factories.get(job.factory).baseCheck?.notCovered ?? []) lines.push(`! Not covered here · ${n.test} (${n.why === "sandbox" ? "can't run in the sandbox" : "broken on the base"})`);
+		if (job.diff?.length) lines.push(`${job.diff.length} file${job.diff.length === 1 ? "" : "s"} +${job.diff.reduce((n, d) => n + d.added, 0)} −${job.diff.reduce((n, d) => n + d.removed, 0)}`);
+		if (gate.kind === "ship" && job.pr) lines.push(`Draft PR #${job.pr.number}: ${job.pr.url}`);
+		return { type: "evidence", body: lines.join("\n") };
+	}
+	return { type: "text", body: gate.title };
+}
+
+/** The short line a notification may show. */
+function line(job: Job, gate: Gate): string {
+	if (gate.kind === "ship") {
+		const reqs = job.evidence.filter((e) => e.requirement !== "project");
+		return [job.pr ? `Draft PR #${job.pr.number}` : undefined, `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`].filter(Boolean).join(" · ");
+	}
+	return gate.title;
+}
+
+export function decisionOf(factories: Factories, job: Job, gate: Gate): Decision {
+	const factory = factories.get(job.factory);
+	const source: Decision["source"] = { kind: "factory", ref: job.id, title: factory.name, place: "mac" };
+	const body = content(factories, job, gate);
+	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }) }));
+	const hash = createHash("sha256").update(JSON.stringify([gate.kind, source, body, answers.map((a) => a.id), gate.hash, gate.head ?? ""])).digest("hex").slice(0, 24);
+	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${TITLE[gate.kind]} · ${job.item.title}`, line: line(job, gate), content: body, hash, answers, at: gate.at };
+}
+
+/** Every factory's waiting gates, and answers sent back through the runner. */
+export function factoryDecisions(factories: Factories, runner: FactoryRunner): DecisionSource {
+	return {
+		kind: "factory",
+		list: () =>
+			factories.list().flatMap((f) =>
+				factories
+					.jobs(f.id)
+					.filter((j) => j.status === "waiting_you" && j.gate)
+					.map((j) => decisionOf(factories, j, j.gate!)),
+			),
+		answer: async (decision, answer, note) => {
+			const job = factories.job(decision.source.ref);
+			const gate = job.gate;
+			if (!gate || decision.id !== `factory:${job.id}:${gate.id}`) throw new Error("That was already answered.");
+			await runner.answer(job.id, { gate: gate.id, answer, ...(note ? { text: note } : {}), ...(gate.head ? { head: gate.head } : {}) });
+		},
+	};
+}

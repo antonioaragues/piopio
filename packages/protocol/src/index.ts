@@ -7,9 +7,11 @@
 import { Type, type Static, type TSchema } from "typebox";
 import { literals, named } from "./schema-kit.js";
 import { factoryMethods, factoryNotifications } from "./factories.js";
+import { decisionMethods, decisionNotifications } from "./decisions.js";
 
 // Factories (docs/spec/56) keep their types in their own file.
 export * from "./factories.js";
+export * from "./decisions.js";
 
 export const PROTOCOL_VERSION = "1.0";
 
@@ -1815,6 +1817,7 @@ export const LiveInput = named(
 
 export const methods = {
 	...factoryMethods,
+	...decisionMethods,
 	"engine.hello": {
 		params: Type.Object({
 			token: Type.String(),
@@ -3355,6 +3358,7 @@ export type ReverseResult<M extends ReverseMethodName> = Static<(typeof reverseM
 
 export const notifications = {
 	...factoryNotifications,
+	...decisionNotifications,
 	"session.events": SessionEventsNotification,
 	"catalog.changed": CatalogChanged,
 	"projects.changed": ProjectsChanged,

@@ -197,6 +197,10 @@ public actor EngineClient {
                     providersContinuation.yield(.workChanged)
                 } else if method == "automations.changed" {
                     providersContinuation.yield(.automationsChanged)
+                } else if method == "decisions.changed" {
+                    if let n = try? decoder.decode(NotificationEnvelope<DecisionsChangedNotification>.self, from: line) {
+                        providersContinuation.yield(.decisionsChanged(n.params))
+                    }
                 } else if method == "factory.changed" {
                     if let n = try? decoder.decode(NotificationEnvelope<FactoryChangedNotification>.self, from: line) {
                         providersContinuation.yield(.factoryChanged(n.params.factory))

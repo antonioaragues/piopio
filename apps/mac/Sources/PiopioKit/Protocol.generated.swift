@@ -2408,6 +2408,100 @@ public struct CwdParams: Codable, Sendable, Hashable {
     public init(cwd: String) { self.cwd = cwd }
 }
 
+public struct Decision: Codable, Sendable, Hashable, Identifiable {
+    public struct Source: Codable, Sendable, Hashable {
+        public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case conversation, agent, factory
+            public var description: String { rawValue }
+        }
+        public enum Place: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case mac, cloud
+            public var description: String { rawValue }
+        }
+        public var kind: Kind
+        public var ref: String
+        public var title: String
+        public var place: Place
+        public init(kind: Kind, ref: String, title: String, place: Place) { self.kind = kind; self.ref = ref; self.title = title; self.place = place }
+    }
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case approval, question, plan, confirm, select, input, gate
+        public var description: String { rawValue }
+    }
+    public struct Content: Codable, Sendable, Hashable {
+        public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case command, text, steps, choices, evidence
+            public var description: String { rawValue }
+        }
+        public var type: Kind
+        public var body: String
+        public var `where`: String?
+        public init(type: Kind, body: String, where: String? = nil) { self.type = type; self.body = body; self.`where` = `where` }
+    }
+    public var id: String
+    public var source: Source
+    public var kind: Kind
+    public var title: String
+    public var line: String
+    public var content: Content
+    public var hash: String
+    public var answers: [DecisionAnswer]
+    public var at: String
+    public var expiresAt: String?
+    public init(id: String, source: Source, kind: Kind, title: String, line: String, content: Content, hash: String, answers: [DecisionAnswer], at: String, expiresAt: String? = nil) { self.id = id; self.source = source; self.kind = kind; self.title = title; self.line = line; self.content = content; self.hash = hash; self.answers = answers; self.at = at; self.expiresAt = expiresAt }
+}
+
+public struct DecisionAnswer: Codable, Sendable, Hashable, Identifiable {
+    public enum Role: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case allow, deny, other
+        public var description: String { rawValue }
+    }
+    public enum Note: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case optional, required
+        public var description: String { rawValue }
+    }
+    public var id: String
+    public var label: String
+    public var role: Role
+    public var note: Note?
+    public var phone: Bool
+    public var needsOpen: [String]?
+    public init(id: String, label: String, role: Role, note: Note? = nil, phone: Bool, needsOpen: [String]? = nil) { self.id = id; self.label = label; self.role = role; self.note = note; self.phone = phone; self.needsOpen = needsOpen }
+}
+
+public struct DecisionAnswerResult: Codable, Sendable, Hashable {
+    public enum Result: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case taken, already, changed, expired
+        public var description: String { rawValue }
+    }
+    public var result: Result
+    public var decision: Decision?
+    public init(result: Result, decision: Decision? = nil) { self.result = result; self.decision = decision }
+}
+
+/// The params of `decisions.answer`.
+public struct DecisionsAnswerParams: Codable, Sendable, Hashable {
+    public var decision: String
+    public var answer: String
+    public var hash: String
+    public var note: String?
+    public init(decision: String, answer: String, hash: String, note: String? = nil) { self.decision = decision; self.answer = answer; self.hash = hash; self.note = note }
+}
+
+/// The notification of `decisions.changed`.
+public struct DecisionsChangedNotification: Codable, Sendable, Hashable {
+    public var count: Int
+    public var added: [Decision]
+    public var gone: [String]
+    public init(count: Int, added: [Decision], gone: [String]) { self.count = count; self.added = added; self.gone = gone }
+}
+
+/// The result of `decisions.list`.
+public struct DecisionsListResult: Codable, Sendable, Hashable {
+    public var decisions: [Decision]
+    public init(decisions: [Decision]) { self.decisions = decisions }
+}
+
 public struct DefinitionError: Codable, Sendable, Hashable {
     public var path: String
     public var message: String
@@ -7801,6 +7895,8 @@ public enum ProtocolTypes {
         "connectors.disconnect": ConnectorAccountParams.self,
         "connectors.list": Empty.self,
         "connectors.setCalendar": ConnectorSetCalendarParams.self,
+        "decisions.answer": DecisionsAnswerParams.self,
+        "decisions.list": Empty.self,
         "endpoints.check": EndpointCheckParams.self,
         "endpoints.detect": Empty.self,
         "endpoints.remove": EndpointIdParams.self,
@@ -8103,6 +8199,8 @@ public enum ProtocolTypes {
         "connectors.disconnect": Empty.self,
         "connectors.list": ConnectorsListResult.self,
         "connectors.setCalendar": Empty.self,
+        "decisions.answer": DecisionAnswerResult.self,
+        "decisions.list": DecisionsListResult.self,
         "endpoints.check": EndpointCheckResult.self,
         "endpoints.detect": EndpointsDetectResult.self,
         "endpoints.remove": Empty.self,
@@ -8326,6 +8424,7 @@ public enum ProtocolTypes {
         "cloud.operation": CloudOperationNotification.self,
         "connectors.auth": ConnectorAuthNotification.self,
         "connectors.changed": Empty.self,
+        "decisions.changed": DecisionsChangedNotification.self,
         "factory.changed": FactoryChangedNotification.self,
         "github.auth": GitHubAuthNotification.self,
         "inbox.changed": InboxChanged.self,

@@ -47,6 +47,8 @@ import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
 import type { Reservations } from "./factories/reservations.js";
+import { Decisions } from "./decisions.js";
+import { factoryDecisions } from "./factories/decisions.js";
 import { Library } from "./library.js";
 import { Apps } from "./apps.js";
 import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from "./automations/migrate.js";
@@ -157,6 +159,8 @@ export class Engine {
 	private factoryTimer?: ReturnType<typeof setInterval>;
 	/** What a factory's model requests have reserved (docs/spec/56 SF17). */
 	readonly factoryReservations: Reservations;
+	/** Everything that waits for you, in one shape (docs/spec/57 PP6). */
+	readonly decisions: Decisions;
 	/** Apps (docs/spec/35 §14): pages that read their data from files. */
 	readonly apps: Apps;
 	/** The apps each client has open, closed with it. */
@@ -254,6 +258,10 @@ export class Engine {
 		if (options.piAgentDir) process.env.PI_CODING_AGENT_DIR = options.piAgentDir;
 		const agentDir = options.piAgentDir ?? getAgentDir();
 		this.projects = new Projects(options.paths.projectsIndex, agentDir, options.paths.projectsRoot);
+		// Decisions (docs/spec/57 PP6): everything that waits for you, in one shape; a factory's gates first (56 SF29).
+		this.decisions = new Decisions((event) => {
+			for (const conn of this.authed) conn.notify("decisions.changed", event);
+		});
 		this.factories = new Factories({
 			home: options.paths.home,
 			skillsRoot: join(agentDir, "skills"),
@@ -268,6 +276,7 @@ export class Engine {
 			},
 			changed: (factory) => {
 				for (const conn of this.authed) conn.notify("factory.changed", { factory });
+				this.decisions?.refresh();
 			},
 			// Stop reaches the jobs in flight at once; a job that ends gives up its worktree (SF16, SF22).
 			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
@@ -278,6 +287,8 @@ export class Engine {
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
 		this.factoryReservations = factoryReservations(this);
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
+		this.decisions.add(factoryDecisions(this.factories, this.factoryRunner));
+		this.decisions.prime();
 		this.mcp = new McpConfig(agentDir);
 		this.browserSites = new BrowserSites(join(options.paths.home, "browser-sites.json"));
 		this.computerUse = new ComputerUse(join(options.paths.home, "computer-use.json"));

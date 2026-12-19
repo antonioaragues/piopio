@@ -25,6 +25,11 @@ final class EngineController {
     /// them, its queue or its jobs, so an open factory or job page reads itself again.
     private(set) var factories: [Factory] = []
     private(set) var factoriesGeneration = 0
+    /// Decisions (docs/spec/57 PP6): what waits for you in one shape; a factory's gates first (56 SF29).
+    private(set) var decisions: [Decision] = []
+
+    func setDecisions(_ list: [Decision]) { decisions = list }
+
     /// The playbooks a new factory can use (Issue to PR, and your copies).
     private(set) var factoryPlaybooks: [FactoryPlaybook] = []
 
@@ -490,7 +495,7 @@ final class EngineController {
             }
         }
         Task { [weak self] in await self?.loadInbox() }
-        Task { [weak self] in await self?.loadWork(); await self?.loadWatchdog(); await self?.loadAutomations(); await self?.loadFactories(); await self?.loadLibrary(); await self?.loadBudget() }
+        Task { [weak self] in await self?.loadWork(); await self?.loadWatchdog(); await self?.loadAutomations(); await self?.loadFactories(); await self?.loadDecisions(); await self?.loadLibrary(); await self?.loadBudget() }
         Task { [weak self] in
             for await note in client.providerEvents {
                 guard let self else { return }
@@ -520,6 +525,9 @@ final class EngineController {
                     await self.loadAutomations()
                 case .factoryChanged:
                     await self.loadFactories()
+                case .decisionsChanged(let change):
+                    await self.loadDecisions()
+                    Notifier.shared.decisions(added: change.added, gone: change.gone)
                 case .libraryChanged:
                     await self.loadLibrary()
                 case .appData(let app):
@@ -1620,7 +1628,7 @@ final class EngineController {
 
     /// Everything that waits for you (docs/design v2 "Needs you"): agents' Inbox items and Build sessions waiting on an approval.
     var needsYouCount: Int {
-        inboxCount + buildSessions.filter { liveStatus[$0.ref.id] == .waitingApproval }.count + watchdogNotes.count + (piopioBudget?.held.count ?? 0) + interruptedSessions.count
+        inboxCount + buildSessions.filter { liveStatus[$0.ref.id] == .waitingApproval }.count + watchdogNotes.count + (piopioBudget?.held.count ?? 0) + interruptedSessions.count + decisions.count
     }
 
     func markInboxRead(_ items: [InboxItem]) async {

@@ -575,6 +575,14 @@ screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATI
   stations' requests are ledger rows of kind `factory`, with the job as their run (Overview groups them as
   Factories). Reservations are kept in memory: one job works at a time; on disk is FA-0b's, with two at once.
 
-**Not yet:** Home's Waiting on you and notifications drawing the gates (SF29, through 57's
-`decisions.*`); reminders and cancelling after 7 and 30 days (SF22); and `youMs`.
+- **Gates on Home and as notifications** (SF29): `decisions.list`, `decisions.answer` and `decisions.changed` from
+  57 §5.5, with factory gates as their first source (`factories/decisions.ts`). Each gate is a decision with its exact
+  content (the brief; the Ship card's evidence, changed tests first), its answers (which ones a glance may give:
+  Approve, Decline, Send back with your words) and a hash; an answer is taken only for that content, and the first
+  answer counts. Home's Waiting on you draws them with no factory code: the row offers what a glance may answer, the
+  card the content and every answer, and Open goes to the job. Each new decision posts one notification, withdrawn when
+  it's answered; it carries answer buttons only when its whole content fits (57 PP8), otherwise it opens the job.
+  Approvals, questions and plans still use their older methods; they join `decisions.*` when the app moves over.
+
+**Not yet:** reminders and cancelling after 7 and 30 days (SF22); and `youMs`.
 

@@ -1,0 +1,67 @@
+/**
+ * Decisions (docs/spec/57 PP6, §4, §5.5): one shape for everything that waits for you, read by Home's Waiting on you,
+ * notifications and the phone alike. index.ts spreads the methods and the event in; the engine's side is
+ * packages/engine/src/decisions.ts. A factory's gates are the first source (56 SF29).
+ */
+import { Type, type Static, type TSchema } from "typebox";
+import { literals, named } from "./schema-kit.js";
+
+export const DecisionAnswer = named("DecisionAnswer", Type.Object({
+	id: Type.String(),
+	label: Type.String(),
+	/** `allow` goes ahead, `deny` stops or refuses, `other` neither (Edit, Send back). */
+	role: literals("allow", "deny", "other"),
+	/** Whether the answer carries your words: an edited brief, what should change. */
+	note: Type.Optional(literals("optional", "required")),
+	/** Safe to give from a glance (a notification, the phone, Home's row) without opening the decision. */
+	phone: Type.Boolean(),
+	/** What must have been opened before it's offered (a gate's evidence, 56 SF29). */
+	needsOpen: Type.Optional(Type.Array(Type.String())),
+}));
+export type DecisionAnswer = Static<typeof DecisionAnswer>;
+
+export const Decision = named("Decision", Type.Object({
+	/** "<source kind>:…": the source the answer goes back to. */
+	id: Type.String(),
+	source: Type.Object({
+		kind: literals("conversation", "agent", "factory"),
+		/** What it's about: a conversation, an agent, a factory job's id. */
+		ref: Type.String(),
+		/** "Issue to PR in shop". */
+		title: Type.String(),
+		place: literals("mac", "cloud"),
+	}),
+	kind: literals("approval", "question", "plan", "confirm", "select", "input", "gate"),
+	title: Type.String(),
+	/** The short line a notification may show. */
+	line: Type.String(),
+	content: Type.Object({ type: literals("command", "text", "steps", "choices", "evidence"), body: Type.String(), where: Type.Optional(Type.String()) }),
+	/** Over the kind, the source, the content and the answers, as the Mac holds them: an answer is for exactly this. */
+	hash: Type.String(),
+	answers: Type.Array(DecisionAnswer),
+	at: Type.String(),
+	expiresAt: Type.Optional(Type.String()),
+}));
+export type Decision = Static<typeof Decision>;
+
+export const DecisionAnswerResult = named("DecisionAnswerResult", Type.Object({
+	/** `taken`; `already` answered (elsewhere, or it moved on); `changed`, with what waits now; `expired`. */
+	result: literals("taken", "already", "changed", "expired"),
+	decision: Type.Optional(Decision),
+}));
+export type DecisionAnswerResult = Static<typeof DecisionAnswerResult>;
+
+export const decisionMethods = {
+	/** Everything that waits for you, oldest first. */
+	"decisions.list": { params: Type.Object({}), result: Type.Object({ decisions: Type.Array(Decision) }) },
+	/** Your answer: for the content you were shown (`hash`), with a note where the answer takes one. */
+	"decisions.answer": {
+		params: Type.Object({ decision: Type.String(), answer: Type.String(), hash: Type.String(), note: Type.Optional(Type.String()) }),
+		result: DecisionAnswerResult,
+	},
+} satisfies Record<string, { params: TSchema; result: TSchema }>;
+
+export const decisionNotifications = {
+	/** What waits for you changed: how many now, the new ones (notify once each), and the ones gone (withdraw theirs). */
+	"decisions.changed": Type.Object({ count: Type.Integer(), added: Type.Array(Decision), gone: Type.Array(Type.String()) }),
+} satisfies Record<string, TSchema>;
