@@ -235,9 +235,9 @@ push” may already have happened", or "stopped again after going on by itself".
 and helpers go first, because their parents may be waiting for them, and then the rest, 1.5 s apart. That replaces §4's
 "one at a time per project", which could deadlock a parent waiting on its own children.
 
-**Side conversations and subagents (PU8)** still read `stopped` while the catalog loads. They become `working` as they
+**Side conversations and subagents (PU8)** that were working still read `stopped` while the catalog loads. They become `working` as they
 go on: their watcher reattaches when they open, so they report to their parent as usual. One that waits is `needs_you`.
-Children that were still *queued* stay `stopped`: they had never started.
+Children that were still *queued* stayed `stopped` at first; §14 starts them.
 
 **Automation runs (PU8).** `interrupted` is a run status now. While the run's conversation is Interrupted, the run says
 so, with a summary. When the conversation goes on, the run is `running` again, and then `done` or `failed` as usual. Its
@@ -267,7 +267,8 @@ Checked in the Debug app on a throwaway data folder:
 - With that mark changed to a running `git push`, the next start didn't go on, and showed the waiting notice, Home's
   badge and the dot.
 
-**Left:** PU-2 (connections), built in §13. Queued children that never started aren't started after a restart.
+**Left:** PU-2 (connections), built in §13. Queued children that never started aren't started after a restart: done in
+§14.
 
 ## 13. As built: PU-2 (2026-12-19)
 
@@ -318,4 +319,16 @@ connection", the notice showed "since 21:28 · Piopio stopped checking", and Con
 
 **Left.** The upstream proposals to pi: an idle timeout in pi-ai, and a public `AgentSession.continue()` (§4). Measuring
 the stall times on real reasoning models. 29's next route for a provider that's down.
+
+## 14. Queued children after a restart (2026-12-19)
+
+A side conversation or subagent still *queued* when the engine stopped (its parent already had four side conversations,
+or three subagents, working) used to be set to `stopped` when the catalog loaded. Nothing started it afterwards.
+Now it stays `queued`. Once `continueCut` has sent the cut ones on (they count as working again),
+`Children.startQueued` starts each parent's queued children while it has room, oldest first, with the brief they were
+queued with. One whose parent is gone becomes `stopped`. The same `startNext` now also starts the next child when one
+finishes: it replaced two copies of that logic, one for side conversations and one for subagents.
+
+**Test.** `engine/test/picking-up.test.ts`: four side conversations streaming and a fifth queued, then a stop. After the
+restart the four wait (each cut during a push), and the fifth starts with its own brief and finishes.
 

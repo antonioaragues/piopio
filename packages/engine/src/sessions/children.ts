@@ -191,14 +191,7 @@ export class Children {
 			this.taskNotes.set(child.ref.id, note);
 			await this.reportToParent(child, note, `Result from ${child.title} · ${result.status === "error" ? "failed" : result.status}`);
 		}
-		const parentId = child.parent!.id;
-		const next = this.childrenOf(parentId).find((c) => c.parent?.state === "queued");
-		if (next && this.childrenOf(parentId).filter((c) => c.parent?.state === "working").length < MAX_SUBAGENTS) {
-			const prompt = next.sideBrief ?? next.title;
-			delete next.sideBrief;
-			this.setChildState(next, "working");
-			await this.childSubmit(next, prompt);
-		}
+		await this.startNext(child.parent!.id);
 	}
 
 	/**
@@ -431,14 +424,42 @@ export class Children {
 		const branch = child.worktree && !child.worktree.finished ? ` Its work is on ${child.worktree.branch}, not in this checkout until the user merges it.` : "";
 		const cost = snap.state.usage?.costUsd ? ` It cost $${snap.state.usage.costUsd.toFixed(2)}.` : "";
 		await this.reportToParent(child, `[Side] “${child.title}” (${child.ref.id}) ${word}.${branch}${cost}${cut ? `\n\n${cut.split("\n").map((l) => `> ${l}`).join("\n")}` : ""}`, `Message from ${child.title} · ${state}`);
-		const parentId = child.side!.parent.id;
-		const next = this.sidesOf(parentId).find((s) => s.side!.state === "queued");
-		if (next && this.sidesOf(parentId).filter((s) => s.side!.state === "working").length < SIDE_MAX) {
+		await this.startNext(child.side!.parent.id);
+	}
+
+	/**
+	 * Starts `parentId`'s queued side conversations and subagents while it has room (SIDE_MAX and MAX_SUBAGENTS
+	 * working), oldest first, each with the brief it was queued with.
+	 */
+	private async startNext(parentId: string): Promise<void> {
+		const kids = () => this.childrenOf(parentId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+		for (;;) {
+			const sides = kids().filter((c) => c.side);
+			const tasks = kids().filter((c) => c.parent);
+			const next =
+				(sides.filter((c) => c.side!.state === "working").length < SIDE_MAX ? sides.find((c) => c.side!.state === "queued") : undefined) ??
+				(tasks.filter((c) => c.parent!.state === "working").length < MAX_SUBAGENTS ? tasks.find((c) => c.parent!.state === "queued") : undefined);
+			if (!next) return;
 			const brief = next.sideBrief ?? next.title;
 			delete next.sideBrief;
 			this.setChildState(next, "working");
-			await this.childSubmit(next, brief);
+			await this.childSubmit(next, brief).catch(() => undefined);
 		}
+	}
+
+	/**
+	 * After a restart (docs/spec/58 §14): children that were still queued when the engine stopped start as their parents
+	 * have room, once the cut ones went on (they count as working). Those whose parent is gone stay stopped.
+	 */
+	async startQueued(): Promise<void> {
+		const parents = new Set<string>();
+		for (const e of this.host.all()) {
+			if (e.side?.state !== "queued" && e.parent?.state !== "queued") continue;
+			const parentId = this.parentIdOf(e)!;
+			if (this.host.get(parentId)) parents.add(parentId);
+			else this.setChildState(e, "stopped");
+		}
+		for (const id of parents) await this.startNext(id);
 	}
 
 	/**

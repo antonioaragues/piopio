@@ -167,6 +167,29 @@ test("a side conversation that won't go on by itself tells its parent, and needs
 	expect(said).toContainEqual(expect.stringMatching(/^> \[Side\] “Tests” \(ses_\w+\) stopped in the middle when Piopio stopped, and won't go on by itself: `git push` was running and may already have happened/));
 }, 30_000);
 
+test("a side conversation still queued at the stop starts after the restart, once its parent has room", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
+	// Four answers long enough to still be streaming (the scripted model writes 40 tokens a second).
+	const long = () => fauxAssistantMessage("Reading the tests one by one. ".repeat(400));
+	const a = await start(home, [long(), long(), long(), long()]);
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-pickup-project-")));
+	const { ref: parent } = await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: "ask" });
+	const working: ContainerRef[] = [];
+	for (const n of [1, 2, 3, 4]) working.push(((await a.client.call("sessions.side.start", { ref: parent, brief: `Run the tests ${n}`, title: `Tests ${n}` })) as { ref: ContainerRef }).ref);
+	for (const ref of working) await until(() => summaryOf(a, ref.id), (s) => s?.side?.state === "working");
+	// A fifth waits for room (four at once).
+	const { ref: queued } = (await a.client.call("sessions.side.start", { ref: parent, brief: "Write the changelog", title: "Changelog" })) as { ref: ContainerRef };
+	expect((await summaryOf(a, queued.id))!.side!.state).toBe("queued");
+	await stop(a);
+	// The four were cut during a push: they wait for the user, and the fifth has room.
+	for (const ref of working) cutDuringPush(home, ref.id);
+	const b = await start(home, Array.from({ length: 8 }, () => fauxAssistantMessage("Done.")));
+	const kid = await until(() => summaryOf(b, queued.id), (s) => s?.side?.state === "done");
+	expect(kid!.interrupted).toBeUndefined();
+	expect(lines(await snapshot(b, queued))[0]).toMatch(/^> Write the changelog\n/);
+	for (const ref of working) expect((await summaryOf(b, ref.id))!.side!.state).toBe("needs_you");
+}, 40_000);
+
 test("acts outside: pushes, pull requests, publishes, deploys, posts and unknown tools; not reading or editing", () => {
 	const bash = (command: string) => actsOutside("bash", { command });
 	for (const c of ["git push origin main", "npm test && git push", "gh pr create --fill", "gh pr merge 12", "pnpm publish", "wrangler deploy", "curl -X POST https://example.com/hook", "curl -d 'a=1' https://example.com", "osascript -e 'tell app \"Mail\" to send'"]) expect(bash(c), c).toBe(true);

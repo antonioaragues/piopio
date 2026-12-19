@@ -379,9 +379,10 @@ export class Sessions {
 				delete (e as { projectId?: string }).projectId;
 				// Debates are gone (2026-11-15): a debate thread opens as a chat with its author.
 				delete (e as { debate?: unknown }).debate;
-				// A side conversation or subagent the engine stopped in the middle of (a quit, a crash) won't go on by itself.
-				if (e.side && (e.side.state === "working" || e.side.state === "queued")) e.side.state = "stopped";
-				if (e.parent?.state === "working" || e.parent?.state === "queued") e.parent.state = "stopped";
+				// A side conversation or subagent the engine stopped in the middle of (a quit, a crash) is stopped until it goes on
+				// (docs/spec/58 PU8: `continueCut`, then working again); one still queued stays queued, and starts after (§14).
+				if (e.side?.state === "working") e.side.state = "stopped";
+				if (e.parent?.state === "working") e.parent.state = "stopped";
 				// Temporary chats (docs/spec/14 M4) stay out of search and the Library, and their titles out of the ledger and
 				// search's list of conversations, where engines before 2026-11-25 put them (re-audit V6).
 				if (e.temporary) {
@@ -435,6 +436,8 @@ export class Sessions {
 			if (!entry.interrupted) continue; // Continued or dismissed meanwhile.
 			await this.continueAfterStop(entry.ref, { auto: true }).catch((error: unknown) => this.log(`“${entry.title}” didn't go on after the stop: ${(error as Error).message}`));
 		}
+		// Then the children that were still queued, as their parents have room (§14).
+		await this.children.startQueued().catch((error: unknown) => this.log(`Queued side conversations after the stop: ${(error as Error).message}`));
 	}
 
 	/** A cut turn that waits for a person (PU5): who hears depends on whose it is. */
