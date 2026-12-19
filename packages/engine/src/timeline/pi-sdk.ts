@@ -1,6 +1,6 @@
 /** Maps pi-coding-agent `AgentSessionEvent`s onto the timeline builder. */
 import { sdkUser, type ContentBlock } from "../input.js";
-import { contentText, customText, toUsage, type PiContentBlock, type PiMessage, type PiUsage, type TimelineBuilder } from "@piopio/runtime";
+import { contentText, customText, describeModelError, toUsage, type PiContentBlock, type PiMessage, type PiUsage, type TimelineBuilder } from "@piopio/runtime";
 
 /** A session's messages for `TimelineBuilder.reset`: each user message as its words, with its files as chips. */
 export function sdkMessages(messages: readonly PiMessage[]): PiMessage[] {
@@ -99,12 +99,29 @@ export class SdkEventMapper {
 				else if (event.errorMessage) b.system(`sys:${Date.now()}`, "warn", `Compaction failed: ${String(event.errorMessage)}`);
 				break;
 			}
-			case "auto_retry_start":
-				b.system(`sys:${Date.now()}`, "warn", `Retrying (attempt ${String(event.attempt)}): ${String(event.errorMessage)}`);
+			case "auto_retry_start": {
+				// pi drops the failed attempt from the conversation and asks again: it leaves the transcript too (a reload
+				// wouldn't show it, and the next messages' positions would be off by one), and one readable line says why.
+				const failedId = SdkEventMapper.idOf(this.nextIndex - 1);
+				const failed = b.currentItems.find((i) => i.id === failedId);
+				let why = describeModelError(String(event.errorMessage ?? "")).message;
+				if (failed?.kind === "assistant" && failed.status === "error") {
+					b.remove(failedId);
+					this.nextIndex--;
+					if (failed.error) why = failed.error;
+				}
+				const of = typeof event.maxAttempts === "number" ? ` of ${event.maxAttempts}` : "";
+				b.system(`sys:${Date.now()}`, "warn", `Retrying (attempt ${String(event.attempt)}${of}): ${why}`);
 				break;
-			case "auto_retry_end":
-				if (event.success === false) b.system(`sys:${Date.now()}`, "error", String(event.finalError ?? "Request failed"));
+			}
+			case "auto_retry_end": {
+				// The last attempt's failure is its own answer, with its card: a line would say it twice.
+				const last = [...b.currentItems].reverse().find((i) => i.kind === "assistant");
+				if (event.success === false && !(last?.kind === "assistant" && last.status === "error")) {
+					b.system(`sys:${Date.now()}`, "error", describeModelError(String(event.finalError ?? "Request failed")).message);
+				}
 				break;
+			}
 		}
 	}
 }

@@ -430,6 +430,17 @@ export class TimelineBuilder {
 		if (emit) this.pending.push({ type: "item.added", item: structuredClone(item), before: beforeId! });
 	}
 
+	/** Takes an item out: an attempt pi retried, which it drops from the conversation too (docs/spec/58). */
+	remove(id: string): TimelineItem | undefined {
+		const at = this.index.get(id);
+		if (at === undefined) return undefined;
+		const [item] = this.items.splice(at, 1);
+		this.index.clear();
+		this.items.forEach((x, n) => this.index.set(x.id, n));
+		this.pending.push({ type: "item.removed", itemId: id });
+		return item;
+	}
+
 	/** Sends the current items as a fresh snapshot (after rebuilding them outside the event flow). */
 	resnapshot(): void {
 		this.pending.push({ type: "resnapshot", snapshot: this.snapshot() });

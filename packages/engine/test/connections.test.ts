@@ -114,9 +114,8 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<
 	throw new Error("it didn't happen");
 }
 
-/** An engine whose pi retries once, quickly. */
-async function start(): Promise<Ctx> {
-	const home = mkdtempSync(join(tmpdir(), "piopio-offline-"));
+/** An engine whose pi retries once, quickly; on `home` when given (a restart). */
+async function start(home = mkdtempSync(join(tmpdir(), "piopio-offline-"))): Promise<Ctx> {
 	const paths = enginePaths(home);
 	const piAgentDir = join(home, "pi-agent");
 	mkdirSync(piAgentDir, { recursive: true });
@@ -152,8 +151,45 @@ test("a turn whose retries ran out on the network waits for it, and goes on by i
 	a.engine.hub.faux!.setResponses([fauxAssistantMessage("The README says hello.")]);
 	up = true;
 	const s = await until(() => a.client.call("sessions.open", { ref }) as Promise<Snapshot>, (x) => x.state.status === "idle" && lines(x).includes("The README says hello."));
-	expect(lines(s).find((l) => l.startsWith("> [Continue] "))).toMatch(/connection to the model dropped during your last turn, and the retries ran out/);
+	expect(lines(s).find((l) => l.startsWith("> [Continue] "))).toMatch(/model couldn't be reached during your last turn, and the retries ran out/);
 	expect((await summaryOf(a, ref.id))!.interrupted).toBeUndefined();
+}, 30_000);
+
+const rateLimited = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: '429: {"message":"Provider returned error","code":429,"metadata":{"raw":"some-model is temporarily rate-limited upstream. Please retry shortly."}}' });
+
+test("an attempt pi retries leaves the transcript: one readable line, then the answer, with the same items after a restart", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-offline-"));
+	const a = await start(home);
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-offline-project-")));
+	const { ref } = (await a.client.call("sessions.create", { kind: "build", cwd: folder })) as { ref: ContainerRef };
+	a.engine.hub.faux!.setResponses([rateLimited(), fauxAssistantMessage("It's a Mac app.")]);
+	await a.client.call("sessions.submit", { ref, input: { text: "What is this project?" } });
+	const s = await until(() => a.client.call("sessions.open", { ref }) as Promise<Snapshot>, (x) => x.state.status === "idle" && lines(x).includes("It's a Mac app."));
+	expect(s.items.some((i) => i.kind === "assistant" && i.status === "error")).toBe(false);
+	expect(s.items.flatMap((i) => (i.kind === "system" ? [i.text] : []))).toEqual(["Retrying (attempt 1 of 1): The provider is rate limiting requests. Try again in a moment."]);
+	expect((await summaryOf(a, ref.id))!.interrupted).toBeUndefined();
+	// The answer's id is its place among the conversation's messages, as a reload numbers them.
+	const ids = (x: Snapshot) => x.items.filter((i) => i.kind === "user" || i.kind === "assistant").map((i) => i.id);
+	const live = ids(s);
+	a.client.close();
+	await a.engine.stop();
+	open.splice(open.indexOf(a), 1);
+	const b = await start(home);
+	expect(ids((await b.client.call("sessions.open", { ref })) as Snapshot)).toEqual(live);
+}, 30_000);
+
+test("a rate limit that outlasts the retries waits too, like a lost connection", async () => {
+	const a = await start();
+	a.engine.sessions.networkWait.probe = async () => false;
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-offline-project-")));
+	const { ref } = (await a.client.call("sessions.create", { kind: "build", cwd: folder })) as { ref: ContainerRef };
+	a.engine.hub.faux!.setResponses([rateLimited(), rateLimited()]);
+	await a.client.call("sessions.submit", { ref, input: { text: "Hello" } });
+	expect((await until(() => summaryOf(a, ref.id), (x) => Boolean(x?.interrupted)))!.interrupted!.reason).toBe("offline");
+	const s = (await a.client.call("sessions.open", { ref })) as Snapshot;
+	// The last attempt's card says it; no second line for the same failure.
+	expect(s.items.filter((i) => i.kind === "system" && i.level === "error")).toEqual([]);
+	expect(s.items.filter((i) => i.kind === "assistant" && i.status === "error")).toHaveLength(1);
 }, 30_000);
 
 test("a failure the network can't fix (a rejected key) isn't Offline", async () => {

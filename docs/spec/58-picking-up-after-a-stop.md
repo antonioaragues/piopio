@@ -302,7 +302,7 @@ its hour has passed.
 
 **What you see.** "Lost the connection to the model · since 21:28 · Piopio goes on when it's back" (after the hour:
 "Piopio stopped checking"), with **Continue Now** and **Dismiss**. Home lists it as "… lost the connection". The
-transcript's line reads "Continued after the connection came back".
+transcript's line reads "Continued after the connection came back". (Reworded in §15.)
 
 **Tests.** `engine/test/connections.test.ts` (6):
 
@@ -331,4 +331,40 @@ finishes: it replaced two copies of that logic, one for side conversations and o
 
 **Test.** `engine/test/picking-up.test.ts`: four side conversations streaming and a fifth queued, then a stop. After the
 restart the four wait (each cut during a push), and the fifth starts with its own brief and finishes.
+
+
+
+## 15. From the first real trial (2026-12-19)
+
+**What happened.** The user tried a Build session on OpenRouter (`deepseek-v4.1-flash`) and turned the Wi-Fi off. The
+session file showed the request got a 429 from OpenRouter ("temporarily rate-limited upstream", the provider's shared
+pool was out of capacity). That had nothing to do with the Wi-Fi. pi retried two seconds later, and the retry answered.
+But the transcript still showed the failed attempt as a failure card ("The provider is rate limiting requests", with
+Retry and Use another model), then a "Retrying (attempt 1)" line holding the provider's raw JSON. The turn had worked,
+and the screen said it hadn't.
+
+**Why.** When pi retries, it drops the failed attempt from the conversation (`_omitRecoveryAttempt`: a context edit, so a
+reload never shows it). Piopio's live transcript kept it. Its message numbering (`m<index>`) also stayed one ahead of
+the conversation's from there, which rewind, fork and Ask again depend on.
+
+**Changes.**
+
+- **A retried attempt leaves the transcript.** On `auto_retry_start`, the failed answer is removed (`TimelineBuilder.remove`)
+  and the numbering steps back, as on a reload. One line takes its place, in plain words: "Retrying (attempt 1 of 3): The
+  provider is rate limiting requests. Try again in a moment." When the last attempt fails, its card says so. The extra
+  error line with the raw text is gone.
+- **A passing rate limit waits too.** If the retries run out on a 429 that isn't a plan's limit, the conversation goes
+  Offline, as with the network. Plans' limits are "credits", and 52's Continue at reset is for them.
+- **Offline's words are neutral**, since it now covers a busy provider as well as the network: "Piopio couldn't reach the
+  model · since 21:28 · Piopio goes on when it answers". Home says "is waiting for the model". The line reads "Continued
+  once the model answered again", and the model's note says it "couldn't be reached".
+
+**Tests.**
+
+- `connections.test.ts`: a 429 that pi retries leaves one readable line and the answer, with no failure card and the same
+  item ids after a restart.
+- A 429 that outlasts the retries goes Offline, with one card and no second line.
+
+**The Wi-Fi drop itself wasn't tried.** To try it, turn the Wi-Fi off *before* sending a message (or during a long
+answer), wait for the retries to run out, then turn it back on.
 

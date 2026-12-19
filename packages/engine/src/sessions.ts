@@ -3092,14 +3092,15 @@ function localMinute(iso: string): string {
 }
 
 /**
- * The turn's last answer failed on the network or at the provider (a 5xx, overloaded), after pi's own retries: the
- * kinds a wait can fix (docs/spec/58 PU10). Not a sign-in, credits, a limit or a context that's too long.
+ * The turn's last answer failed on the network or at the provider (a 5xx, overloaded, a passing rate limit), after
+ * pi's own retries: the kinds a wait can fix (docs/spec/58 PU10). Not a sign-in, credits or a plan's limit (those are
+ * "credits"), nor a context that's too long.
  */
 function networkFailure(items: readonly TimelineItem[]): boolean {
 	for (let i = items.length - 1; i >= 0; i--) {
 		const item = items[i]!;
 		if (item.kind === "user") return false;
-		if (item.kind === "assistant") return item.status === "error" && (item.errorKind === "network" || item.errorKind === "provider");
+		if (item.kind === "assistant") return item.status === "error" && (item.errorKind === "network" || item.errorKind === "provider" || item.errorKind === "rate_limit");
 	}
 	return false;
 }
