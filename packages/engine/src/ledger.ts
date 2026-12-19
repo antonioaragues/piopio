@@ -69,7 +69,7 @@ export type LedgerRow = {
 
 type Stored = {
 	id: string; at: string; place: string; kind: string; source: string; source_kind: string; project: string | null; agent: string | null; automation: string | null;
-	provider: string | null; route: string | null; model: string | null; role: string | null; input: number; output: number; cache_read: number; cache_write: number; usd: number | null; plan: number;
+	provider: string | null; route: string | null; model: string | null; role: string | null; input: number; output: number; cache_read: number; cache_write: number; usd: number | null; plan: number; run: string | null;
 };
 
 /** Tools that write a file at `path` (pi's and Claude Code's names). */
@@ -601,6 +601,7 @@ function whatGroup(r: LedgerRow, names: LedgerNames): { id: string; label: strin
 	if (r.agent) return { id: `agent:${r.agent}`, label: names.agent?.(r.agent) ?? "Agent", ref: { kind: "agent", id: r.agent } };
 	if (r.sourceKind === "app") return { id: "piopio", label: "Piopio's own work" };
 	if (r.sourceKind === "build") return { id: "build", label: "Build sessions" };
+	if (r.sourceKind === "factory") return { id: "factories", label: "Factories" };
 	return { id: "conversations", label: "Conversations" };
 }
 
@@ -633,6 +634,7 @@ function fromStored(s: Stored): LedgerRow {
 		...(s.project ? { project: s.project } : {}), ...(s.agent ? { agent: s.agent } : {}), ...(s.automation ? { automation: s.automation } : {}),
 		...(s.provider ? { provider: s.provider } : {}), ...(s.route ? { route: s.route } : {}), ...(s.model ? { model: s.model } : {}), ...(s.role ? { role: s.role } : {}),
 		input: s.input, output: s.output, cacheRead: s.cache_read, cacheWrite: s.cache_write, usd: s.usd, plan: s.plan === 1,
+		...(s.run ? { run: s.run } : {}),
 	};
 }
 

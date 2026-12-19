@@ -26997,6 +26997,7 @@
 							"preset",
 							"place",
 							"limits",
+							"checkingBase",
 							"waiting",
 							"working",
 							"queued",
@@ -27275,8 +27276,19 @@
 											{
 												"type": "string",
 												"const": "unavailable"
+											},
+											{
+												"type": "string",
+												"const": "none"
 											}
 										]
+									},
+									"why": {
+										"type": "string",
+										"description": "Why it's unavailable, in a line"
+									},
+									"ms": {
+										"type": "number"
 									},
 									"notCovered": {
 										"type": "array",
@@ -27310,6 +27322,9 @@
 									}
 								},
 								"title": "FactoryBaseCheck"
+							},
+							"checkingBase": {
+								"type": "boolean"
 							},
 							"waiting": {
 								"type": "integer"
@@ -27507,6 +27522,7 @@
 						"preset",
 						"place",
 						"limits",
+						"checkingBase",
 						"waiting",
 						"working",
 						"queued",
@@ -27785,8 +27801,19 @@
 										{
 											"type": "string",
 											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
 										}
 									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
 								},
 								"notCovered": {
 									"type": "array",
@@ -27820,6 +27847,9 @@
 								}
 							},
 							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
 						},
 						"waiting": {
 							"type": "integer"
@@ -28331,6 +28361,12 @@
 												}
 											]
 										},
+										"excused": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
 										"output": {
 											"type": "string"
 										},
@@ -28624,6 +28660,7 @@
 						"preset",
 						"place",
 						"limits",
+						"checkingBase",
 						"waiting",
 						"working",
 						"queued",
@@ -28902,8 +28939,19 @@
 										{
 											"type": "string",
 											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
 										}
 									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
 								},
 								"notCovered": {
 									"type": "array",
@@ -28937,6 +28985,9 @@
 								}
 							},
 							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
 						},
 						"waiting": {
 							"type": "integer"
@@ -29069,6 +29120,7 @@
 						"preset",
 						"place",
 						"limits",
+						"checkingBase",
 						"waiting",
 						"working",
 						"queued",
@@ -29347,8 +29399,19 @@
 										{
 											"type": "string",
 											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
 										}
 									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
 								},
 								"notCovered": {
 									"type": "array",
@@ -29382,6 +29445,9 @@
 								}
 							},
 							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
 						},
 						"waiting": {
 							"type": "integer"
@@ -29444,6 +29510,7 @@
 						"preset",
 						"place",
 						"limits",
+						"checkingBase",
 						"waiting",
 						"working",
 						"queued",
@@ -29722,8 +29789,19 @@
 										{
 											"type": "string",
 											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
 										}
 									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
 								},
 								"notCovered": {
 									"type": "array",
@@ -29757,6 +29835,9 @@
 								}
 							},
 							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
 						},
 						"waiting": {
 							"type": "integer"
@@ -29816,6 +29897,7 @@
 						"preset",
 						"place",
 						"limits",
+						"checkingBase",
 						"waiting",
 						"working",
 						"queued",
@@ -30094,8 +30176,19 @@
 										{
 											"type": "string",
 											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
 										}
 									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
 								},
 								"notCovered": {
 									"type": "array",
@@ -30129,6 +30222,9 @@
 								}
 							},
 							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
 						},
 						"waiting": {
 							"type": "integer"
@@ -30741,6 +30837,12 @@
 													"const": "not_covered"
 												}
 											]
+										},
+										"excused": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
 										},
 										"output": {
 											"type": "string"
@@ -31432,6 +31534,12 @@
 												"const": "not_covered"
 											}
 										]
+									},
+									"excused": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									},
 									"output": {
 										"type": "string"
@@ -32125,6 +32233,12 @@
 												"const": "not_covered"
 											}
 										]
+									},
+									"excused": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									},
 									"output": {
 										"type": "string"
@@ -32830,6 +32944,12 @@
 											}
 										]
 									},
+									"excused": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
 									"output": {
 										"type": "string"
 									},
@@ -33084,6 +33204,807 @@
 						}
 					},
 					"title": "FactoryJob"
+				}
+			}
+		},
+		"factories.checkBase.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.checkBase.result": {
+			"type": "object",
+			"required": [
+				"factory"
+			],
+			"properties": {
+				"factory": {
+					"type": "object",
+					"required": [
+						"id",
+						"project",
+						"projectName",
+						"name",
+						"playbook",
+						"state",
+						"preset",
+						"place",
+						"limits",
+						"checkingBase",
+						"waiting",
+						"working",
+						"queued",
+						"spentTodayUsd",
+						"nextResetAt",
+						"createdAt",
+						"updatedAt"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"project": {
+							"type": "string"
+						},
+						"projectName": {
+							"type": "string"
+						},
+						"name": {
+							"type": "string"
+						},
+						"playbook": {
+							"type": "object",
+							"required": [
+								"ref",
+								"name",
+								"description",
+								"builtIn",
+								"stations"
+							],
+							"properties": {
+								"ref": {
+									"type": "string",
+									"description": "builtin:<name>, or the library skill's name"
+								},
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"builtIn": {
+									"type": "boolean"
+								},
+								"stations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"name",
+											"kind",
+											"does",
+											"instructions",
+											"allows",
+											"code"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "triage"
+													},
+													{
+														"type": "string",
+														"const": "research"
+													},
+													{
+														"type": "string",
+														"const": "specify"
+													},
+													{
+														"type": "string",
+														"const": "design"
+													},
+													{
+														"type": "string",
+														"const": "implement"
+													},
+													{
+														"type": "string",
+														"const": "check"
+													},
+													{
+														"type": "string",
+														"const": "review"
+													},
+													{
+														"type": "string",
+														"const": "ship"
+													}
+												],
+												"title": "FactoryStationKind"
+											},
+											"does": {
+												"type": "string",
+												"description": "A few words for Setup's row: “Writes the brief”"
+											},
+											"instructions": {
+												"type": "string"
+											},
+											"gate": {
+												"type": "boolean",
+												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"allows": {
+												"type": "array",
+												"items": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "read"
+														},
+														{
+															"type": "string",
+															"const": "edit"
+														},
+														{
+															"type": "string",
+															"const": "bash"
+														},
+														{
+															"type": "string",
+															"const": "push"
+														}
+													],
+													"title": "FactoryCapability"
+												}
+											},
+											"code": {
+												"type": "boolean"
+											},
+											"runtime": {
+												"type": "string",
+												"description": "A model id or a coding agent; none: the project's Build role"
+											},
+											"outputCap": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryStation"
+									}
+								}
+							},
+							"title": "FactoryPlaybook"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "draft"
+								},
+								{
+									"type": "string",
+									"const": "active"
+								},
+								{
+									"type": "string",
+									"const": "stopped"
+								}
+							]
+						},
+						"stoppedWhy": {
+							"type": "string"
+						},
+						"stoppedAt": {
+							"type": "string"
+						},
+						"preset": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "hands_off"
+								},
+								{
+									"type": "string",
+									"const": "lights_out"
+								}
+							]
+						},
+						"place": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
+						},
+						"limits": {
+							"type": "object",
+							"required": [
+								"atOnce",
+								"perJobUsd",
+								"perDayUsd",
+								"jobMinutes",
+								"jobTurns",
+								"waitingForYou",
+								"rounds",
+								"returns",
+								"outputCap"
+							],
+							"properties": {
+								"atOnce": {
+									"type": "integer"
+								},
+								"perJobUsd": {
+									"type": "number"
+								},
+								"perDayUsd": {
+									"type": "number"
+								},
+								"jobMinutes": {
+									"type": "integer"
+								},
+								"jobTurns": {
+									"type": "integer"
+								},
+								"waitingForYou": {
+									"type": "integer"
+								},
+								"rounds": {
+									"type": "integer"
+								},
+								"returns": {
+									"type": "integer"
+								},
+								"outputCap": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLimits"
+						},
+						"keepAwake": {
+							"type": "boolean"
+						},
+						"baseCheck": {
+							"type": "object",
+							"required": [
+								"commit",
+								"at",
+								"command",
+								"result",
+								"notCovered"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								},
+								"command": {
+									"type": "string"
+								},
+								"result": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "passed"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
+										}
+									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
+								},
+								"notCovered": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"test",
+											"why"
+										],
+										"properties": {
+											"test": {
+												"type": "string"
+											},
+											"why": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "base"
+													},
+													{
+														"type": "string",
+														"const": "sandbox"
+													}
+												]
+											},
+											"note": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
+						},
+						"waiting": {
+							"type": "integer"
+						},
+						"working": {
+							"type": "integer"
+						},
+						"queued": {
+							"type": "integer"
+						},
+						"whyNotStart": {
+							"type": "string"
+						},
+						"spentTodayUsd": {
+							"type": "number"
+						},
+						"nextResetAt": {
+							"type": "number"
+						},
+						"createdAt": {
+							"type": "string"
+						},
+						"updatedAt": {
+							"type": "string"
+						}
+					},
+					"title": "Factory"
+				}
+			}
+		},
+		"factories.notCovered.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"test",
+				"why"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"test": {
+					"type": "string"
+				},
+				"why": {
+					"anyOf": [
+						{
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "sandbox"
+								},
+								{
+									"type": "string",
+									"const": "base"
+								}
+							]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"note": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.notCovered.result": {
+			"type": "object",
+			"required": [
+				"factory"
+			],
+			"properties": {
+				"factory": {
+					"type": "object",
+					"required": [
+						"id",
+						"project",
+						"projectName",
+						"name",
+						"playbook",
+						"state",
+						"preset",
+						"place",
+						"limits",
+						"checkingBase",
+						"waiting",
+						"working",
+						"queued",
+						"spentTodayUsd",
+						"nextResetAt",
+						"createdAt",
+						"updatedAt"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"project": {
+							"type": "string"
+						},
+						"projectName": {
+							"type": "string"
+						},
+						"name": {
+							"type": "string"
+						},
+						"playbook": {
+							"type": "object",
+							"required": [
+								"ref",
+								"name",
+								"description",
+								"builtIn",
+								"stations"
+							],
+							"properties": {
+								"ref": {
+									"type": "string",
+									"description": "builtin:<name>, or the library skill's name"
+								},
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"builtIn": {
+									"type": "boolean"
+								},
+								"stations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"name",
+											"kind",
+											"does",
+											"instructions",
+											"allows",
+											"code"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "triage"
+													},
+													{
+														"type": "string",
+														"const": "research"
+													},
+													{
+														"type": "string",
+														"const": "specify"
+													},
+													{
+														"type": "string",
+														"const": "design"
+													},
+													{
+														"type": "string",
+														"const": "implement"
+													},
+													{
+														"type": "string",
+														"const": "check"
+													},
+													{
+														"type": "string",
+														"const": "review"
+													},
+													{
+														"type": "string",
+														"const": "ship"
+													}
+												],
+												"title": "FactoryStationKind"
+											},
+											"does": {
+												"type": "string",
+												"description": "A few words for Setup's row: “Writes the brief”"
+											},
+											"instructions": {
+												"type": "string"
+											},
+											"gate": {
+												"type": "boolean",
+												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"allows": {
+												"type": "array",
+												"items": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "read"
+														},
+														{
+															"type": "string",
+															"const": "edit"
+														},
+														{
+															"type": "string",
+															"const": "bash"
+														},
+														{
+															"type": "string",
+															"const": "push"
+														}
+													],
+													"title": "FactoryCapability"
+												}
+											},
+											"code": {
+												"type": "boolean"
+											},
+											"runtime": {
+												"type": "string",
+												"description": "A model id or a coding agent; none: the project's Build role"
+											},
+											"outputCap": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryStation"
+									}
+								}
+							},
+							"title": "FactoryPlaybook"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "draft"
+								},
+								{
+									"type": "string",
+									"const": "active"
+								},
+								{
+									"type": "string",
+									"const": "stopped"
+								}
+							]
+						},
+						"stoppedWhy": {
+							"type": "string"
+						},
+						"stoppedAt": {
+							"type": "string"
+						},
+						"preset": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "hands_off"
+								},
+								{
+									"type": "string",
+									"const": "lights_out"
+								}
+							]
+						},
+						"place": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
+						},
+						"limits": {
+							"type": "object",
+							"required": [
+								"atOnce",
+								"perJobUsd",
+								"perDayUsd",
+								"jobMinutes",
+								"jobTurns",
+								"waitingForYou",
+								"rounds",
+								"returns",
+								"outputCap"
+							],
+							"properties": {
+								"atOnce": {
+									"type": "integer"
+								},
+								"perJobUsd": {
+									"type": "number"
+								},
+								"perDayUsd": {
+									"type": "number"
+								},
+								"jobMinutes": {
+									"type": "integer"
+								},
+								"jobTurns": {
+									"type": "integer"
+								},
+								"waitingForYou": {
+									"type": "integer"
+								},
+								"rounds": {
+									"type": "integer"
+								},
+								"returns": {
+									"type": "integer"
+								},
+								"outputCap": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLimits"
+						},
+						"keepAwake": {
+							"type": "boolean"
+						},
+						"baseCheck": {
+							"type": "object",
+							"required": [
+								"commit",
+								"at",
+								"command",
+								"result",
+								"notCovered"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								},
+								"command": {
+									"type": "string"
+								},
+								"result": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "passed"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
+										}
+									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
+								},
+								"notCovered": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"test",
+											"why"
+										],
+										"properties": {
+											"test": {
+												"type": "string"
+											},
+											"why": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "base"
+													},
+													{
+														"type": "string",
+														"const": "sandbox"
+													}
+												]
+											},
+											"note": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
+						},
+						"waiting": {
+							"type": "integer"
+						},
+						"working": {
+							"type": "integer"
+						},
+						"queued": {
+							"type": "integer"
+						},
+						"whyNotStart": {
+							"type": "string"
+						},
+						"spentTodayUsd": {
+							"type": "number"
+						},
+						"nextResetAt": {
+							"type": "number"
+						},
+						"createdAt": {
+							"type": "string"
+						},
+						"updatedAt": {
+							"type": "string"
+						}
+					},
+					"title": "Factory"
 				}
 			}
 		},

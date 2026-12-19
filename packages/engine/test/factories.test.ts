@@ -79,6 +79,9 @@ test("limits stay in range: one job at a time in FA-0a, and a job can't spend mo
 test("the line starts nothing while stopped, while a job works, or once three wait for you (SF16, SF17, SF27)", () => {
 	const { factories } = setup();
 	const f = factories.create({ project: "p1" });
+	// Before the check on the base, nothing starts (SF30).
+	expect(factories.whyNotStart(f.id)).toBe("Checking the base first.");
+	factories.setBaseCheck(f.id, { commit: "abc", at: new Date().toISOString(), command: "", result: "none", notCovered: [] });
 	const items = [1, 2, 3, 4, 5].map((n) => factories.addItem(f.id, { title: `Item ${n}` }));
 	expect(factories.next(f.id)).toEqual({ item: items[0] });
 
@@ -202,6 +205,7 @@ test("factories.* through the protocol: create on a trusted git project, add to 
 	const repo = join(home, "shop");
 	mkdirSync(repo);
 	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+	execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"], { cwd: repo });
 	const { project } = (await client.call("projects.add", { path: repo })) as { project: { id: string } };
 	await expect(client.call("factories.create", { project: project.id })).rejects.toThrow(/Trust shop first/);
 	await client.call("projects.configure", { id: project.id, trust: true });
@@ -215,6 +219,9 @@ test("factories.* through the protocol: create on a trusted git project, add to 
 		["review", "read", false, false],
 		["ship", "push", true, true],
 	]);
+	// The check on the base runs first (this project has no check: it's quick), then the line takes items.
+	for (let i = 0; i < 100 && !engine.factories.get(factory.id).baseCheck; i++) await new Promise((r) => setTimeout(r, 50));
+	expect(engine.factories.get(factory.id).baseCheck).toMatchObject({ result: "none" });
 	await client.call("factories.items.add", { factory: factory.id, title: "Dark mode for receipts" });
 	expect(client.notifications.some((n) => n.method === "factory.changed" && n.params.factory === factory.id)).toBe(true);
 	// The line takes it at once (one job at a time): it's a job now, with the item as it was added.
@@ -258,6 +265,7 @@ test("through the real engine: a station is a Build session nobody watches, Impl
 	engine.hub.faux!.setResponses(Array.from({ length: 40 }, () => answer));
 
 	const { factory } = (await client.call("factories.create", { project: project.id })) as { factory: { id: string } };
+	for (let i = 0; i < 100 && !engine.factories.get(factory.id).baseCheck; i++) await new Promise((r) => setTimeout(r, 50));
 	await client.call("factories.items.add", { factory: factory.id, title: "Add the feature" });
 	const until = async (ok: (job: Job) => boolean) => {
 		for (let i = 0; i < 300; i++) {
@@ -283,4 +291,8 @@ test("through the real engine: a station is a Build session nobody watches, Impl
 	expect(job).toMatchObject({ status: "failed" });
 	expect(job.why).toMatch(/origin/);
 	expect(job.ops.every((o) => !o.result)).toBe(true);
+	// Its stations' requests are the factory's in the ledger, by job (SF17).
+	const rows = engine.hub.ledger.rows(new Date(Date.now() - 3_600_000), new Date(Date.now() + 60_000)).filter((r) => r.sourceKind === "factory");
+	expect(rows.length).toBeGreaterThan(0);
+	expect(rows.every((r) => r.run === job.id)).toBe(true);
 }, 120_000);

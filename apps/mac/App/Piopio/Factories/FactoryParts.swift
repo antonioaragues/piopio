@@ -1,5 +1,6 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 /// Words and small pieces the factory screens share (docs/spec/56 §5, row D of docs/design/factories/concepts).
@@ -9,6 +10,9 @@ enum FactoryWords {
     static func usd(_ value: Double) -> String {
         value.rounded() == value ? "$\(Int(value))" : String(format: "$%.2f", value)
     }
+
+    /// A pull request's address from the engine, opened only when ContentLink allows it (a web address).
+    static func link(_ text: String) -> URL? { URL(string: text).flatMap { ContentLink.allows($0) ? $0 : nil } }
 
     /// "This Mac, while it's awake" (SF18).
     static func place(_ f: Factory) -> String { "This Mac, while it's awake" }

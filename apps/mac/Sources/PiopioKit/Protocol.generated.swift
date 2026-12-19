@@ -2731,6 +2731,18 @@ public struct FactoriesCancelResult: Codable, Sendable, Hashable {
     public init(job: FactoryJob) { self.job = job }
 }
 
+/// The params of `factories.checkBase`.
+public struct FactoriesCheckBaseParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The result of `factories.checkBase`.
+public struct FactoriesCheckBaseResult: Codable, Sendable, Hashable {
+    public var factory: Factory
+    public init(factory: Factory) { self.factory = factory }
+}
+
 /// The params of `factories.create`.
 public struct FactoriesCreateParams: Codable, Sendable, Hashable {
     public var project: String
@@ -2874,6 +2886,33 @@ public struct FactoriesListResult: Codable, Sendable, Hashable {
     public init(factories: [Factory], playbooks: [FactoryPlaybook]) { self.factories = factories; self.playbooks = playbooks }
 }
 
+/// The params of `factories.notCovered`.
+public struct FactoriesNotCoveredParams: Codable, Sendable, Hashable, Identifiable {
+    public enum Why: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case sandbox, base
+        public var description: String { rawValue }
+    }
+    public var id: String
+    public var test: String
+    public var why: Why?
+    public var note: String?
+    public init(id: String, test: String, why: Why?, note: String? = nil) { self.id = id; self.test = test; self.why = why; self.note = note }
+    private enum CodingKeys: String, CodingKey { case id, test, why, note }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.id, forKey: .id)
+        try c.encode(self.test, forKey: .test)
+        try c.encode(self.why, forKey: .why)
+        try c.encodeIfPresent(self.note, forKey: .note)
+    }
+}
+
+/// The result of `factories.notCovered`.
+public struct FactoriesNotCoveredResult: Codable, Sendable, Hashable {
+    public var factory: Factory
+    public init(factory: Factory) { self.factory = factory }
+}
+
 /// The params of `factories.requeue`.
 public struct FactoriesRequeueParams: Codable, Sendable, Hashable {
     public var job: String
@@ -2977,6 +3016,7 @@ public struct Factory: Codable, Sendable, Hashable, Identifiable {
     public var limits: FactoryLimits
     public var keepAwake: Bool?
     public var baseCheck: FactoryBaseCheck?
+    public var checkingBase: Bool
     public var waiting: Int
     public var working: Int
     public var queued: Int
@@ -2985,12 +3025,12 @@ public struct Factory: Codable, Sendable, Hashable, Identifiable {
     public var nextResetAt: Double
     public var createdAt: String
     public var updatedAt: String
-    public init(id: String, project: String, projectName: String, name: String, playbook: FactoryPlaybook, state: State, stoppedWhy: String? = nil, stoppedAt: String? = nil, preset: Preset, place: Place, limits: FactoryLimits, keepAwake: Bool? = nil, baseCheck: FactoryBaseCheck? = nil, waiting: Int, working: Int, queued: Int, whyNotStart: String? = nil, spentTodayUsd: Double, nextResetAt: Double, createdAt: String, updatedAt: String) { self.id = id; self.project = project; self.projectName = projectName; self.name = name; self.playbook = playbook; self.state = state; self.stoppedWhy = stoppedWhy; self.stoppedAt = stoppedAt; self.preset = preset; self.place = place; self.limits = limits; self.keepAwake = keepAwake; self.baseCheck = baseCheck; self.waiting = waiting; self.working = working; self.queued = queued; self.whyNotStart = whyNotStart; self.spentTodayUsd = spentTodayUsd; self.nextResetAt = nextResetAt; self.createdAt = createdAt; self.updatedAt = updatedAt }
+    public init(id: String, project: String, projectName: String, name: String, playbook: FactoryPlaybook, state: State, stoppedWhy: String? = nil, stoppedAt: String? = nil, preset: Preset, place: Place, limits: FactoryLimits, keepAwake: Bool? = nil, baseCheck: FactoryBaseCheck? = nil, checkingBase: Bool, waiting: Int, working: Int, queued: Int, whyNotStart: String? = nil, spentTodayUsd: Double, nextResetAt: Double, createdAt: String, updatedAt: String) { self.id = id; self.project = project; self.projectName = projectName; self.name = name; self.playbook = playbook; self.state = state; self.stoppedWhy = stoppedWhy; self.stoppedAt = stoppedAt; self.preset = preset; self.place = place; self.limits = limits; self.keepAwake = keepAwake; self.baseCheck = baseCheck; self.checkingBase = checkingBase; self.waiting = waiting; self.working = working; self.queued = queued; self.whyNotStart = whyNotStart; self.spentTodayUsd = spentTodayUsd; self.nextResetAt = nextResetAt; self.createdAt = createdAt; self.updatedAt = updatedAt }
 }
 
 public struct FactoryBaseCheck: Codable, Sendable, Hashable {
     public enum Result: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case passed, failed, unavailable
+        case passed, failed, unavailable, none
         public var description: String { rawValue }
     }
     public struct NotCovered: Codable, Sendable, Hashable {
@@ -3007,8 +3047,11 @@ public struct FactoryBaseCheck: Codable, Sendable, Hashable {
     public var at: String
     public var command: String
     public var result: Result
+    /// Why it's unavailable, in a line
+    public var why: String?
+    public var ms: Double?
     public var notCovered: [NotCovered]
-    public init(commit: String, at: String, command: String, result: Result, notCovered: [NotCovered]) { self.commit = commit; self.at = at; self.command = command; self.result = result; self.notCovered = notCovered }
+    public init(commit: String, at: String, command: String, result: Result, why: String? = nil, ms: Double? = nil, notCovered: [NotCovered]) { self.commit = commit; self.at = at; self.command = command; self.result = result; self.why = why; self.ms = ms; self.notCovered = notCovered }
 }
 
 public enum FactoryCapability: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -3045,9 +3088,10 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
     public var tests: [Test]?
     public var failedOnBase: Bool?
     public var result: Result
+    public var excused: [String]?
     public var output: String
     public var attempts: Int
-    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, failedOnBase: Bool? = nil, result: Result, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.failedOnBase = failedOnBase; self.result = result; self.output = output; self.attempts = attempts }
+    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, failedOnBase: Bool? = nil, result: Result, excused: [String]? = nil, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.failedOnBase = failedOnBase; self.result = result; self.excused = excused; self.output = output; self.attempts = attempts }
 }
 
 public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
@@ -7765,6 +7809,7 @@ public enum ProtocolTypes {
         "engine.shutdown": Empty.self,
         "engine.status": Empty.self,
         "factories.cancel": FactoriesCancelParams.self,
+        "factories.checkBase": FactoriesCheckBaseParams.self,
         "factories.create": FactoriesCreateParams.self,
         "factories.diff": FactoriesDiffParams.self,
         "factories.file": FactoriesFileParams.self,
@@ -7776,6 +7821,7 @@ public enum ProtocolTypes {
         "factories.job": FactoriesJobParams.self,
         "factories.jobs": FactoriesJobsParams.self,
         "factories.list": FactoriesListParams.self,
+        "factories.notCovered": FactoriesNotCoveredParams.self,
         "factories.requeue": FactoriesRequeueParams.self,
         "factories.resume": FactoriesResumeParams.self,
         "factories.stop": FactoriesStopParams.self,
@@ -8065,6 +8111,7 @@ public enum ProtocolTypes {
         "engine.shutdown": Empty.self,
         "engine.status": EngineStatusResult.self,
         "factories.cancel": FactoriesCancelResult.self,
+        "factories.checkBase": FactoriesCheckBaseResult.self,
         "factories.create": FactoriesCreateResult.self,
         "factories.diff": FactoriesDiffResult.self,
         "factories.file": FactoriesFileResult.self,
@@ -8076,6 +8123,7 @@ public enum ProtocolTypes {
         "factories.job": FactoriesJobResult.self,
         "factories.jobs": FactoriesJobsResult.self,
         "factories.list": FactoriesListResult.self,
+        "factories.notCovered": FactoriesNotCoveredResult.self,
         "factories.requeue": FactoriesRequeueResult.self,
         "factories.resume": FactoriesResumeResult.self,
         "factories.stop": FactoriesStopResult.self,

@@ -108,8 +108,15 @@ function setup(script: Script = {}) {
 	};
 	const runner = new FactoryRunner(factories, host);
 	const factory = factories.create({ project: "p1" });
+	const refusals = new Map<string, string>();
+	host.refusal = (job) => {
+		const why = refusals.get(job);
+		refusals.delete(job);
+		return why;
+	};
 	/** Adds an item and runs the line until it waits. */
 	const start = async (title = "Add the feature") => {
+		if (!factories.get(factory.id).baseCheck) await runner.checkBase(factory.id);
 		factories.addItem(factory.id, { title });
 		await runner.kick(factory.id);
 		return factories.jobs(factory.id).at(-1)!;
@@ -130,7 +137,7 @@ function setup(script: Script = {}) {
 		await runner.answer(job.id, { gate: gate.id, answer: a, ...o, ...(gate.head && !o.head ? { head: gate.head } : {}) });
 		return settled(job.id);
 	};
-	return { home, repo, factories, runner, factory, host, calls, prs, remote, fail, start, answer };
+	return { home, repo, factories, runner, factory, host, calls, prs, remote, fail, start, answer, refusals };
 }
 
 test("a job goes from the brief to a draft pull request, and is shipped when GitHub says it merged", async () => {
@@ -385,4 +392,69 @@ test("Keep this Mac awake holds only while a job of that factory works", async (
 	t.host.keepAwake = (on) => off.push(on);
 	await t.start();
 	expect(off.every((on) => !on)).toBe(true);
+});
+
+// ── The check on the base (SF30) ──
+
+test("the check on the base: a pass, failures it names (broken on the base), and no useful result, which stops the line", async () => {
+	const ok = setup({ check: "true" });
+	await ok.runner.checkBase(ok.factory.id);
+	expect(ok.factories.get(ok.factory.id).baseCheck).toMatchObject({ result: "passed", command: "true", notCovered: [] });
+	expect(readFileSync(join(ok.factories.store.dir(ok.factory.id), "base-check.txt"), "utf8")).toMatch(/exit 0/);
+
+	const named = setup({ check: "printf ' ✓ export > keeps\\n × sandbox > nested\\n'; exit 1" });
+	await named.runner.checkBase(named.factory.id);
+	expect(named.factories.get(named.factory.id).baseCheck).toMatchObject({ result: "failed", notCovered: [{ test: "sandbox > nested", why: "base" }] });
+	// Broken on the base doesn't stop the line: jobs are judged against it.
+	expect(named.factories.whyNotStart(named.factory.id)).toBeUndefined();
+
+	const silent = setup({ check: "exit 2" });
+	await silent.runner.checkBase(silent.factory.id);
+	expect(silent.factories.get(silent.factory.id).baseCheck).toMatchObject({ result: "unavailable", why: "it exited 2 without naming a failing test" });
+	expect(silent.factories.whyNotStart(silent.factory.id)).toMatch(/gives no useful result on the base: it exited 2/);
+	silent.factories.addItem(silent.factory.id, { title: "Anything" });
+	expect(silent.runner.kick(silent.factory.id)).toBeUndefined();
+});
+
+test("a test you mark as can't run in the sandbox stays marked when the check runs again", async () => {
+	const s = setup({ check: "printf ' × sandbox > nested\\n'; exit 1" });
+	await s.runner.checkBase(s.factory.id);
+	s.factories.markNotCovered(s.factory.id, "sandbox > nested", "sandbox", "a sandbox inside a sandbox");
+	await s.runner.checkBase(s.factory.id);
+	expect(s.factories.get(s.factory.id).baseCheck?.notCovered).toEqual([{ test: "sandbox > nested", why: "sandbox", note: "a sandbox inside a sandbox" }]);
+	s.factories.markNotCovered(s.factory.id, "sandbox > nested", null);
+	expect(s.factories.get(s.factory.id).baseCheck?.notCovered).toEqual([]);
+});
+
+test("Check excuses only the tests listed as not covered; any other failure is a regression", async () => {
+	// Fails the listed test always; fails another one once the feature file exists (a regression the job made).
+	const check = "if [ -f feature.txt ] && [ -f .regress ]; then printf ' × export > other\\n'; fi; printf ' × sandbox > nested\\n ✓ export > keeps\\n'; exit 1";
+	const s = setup({ check });
+	await s.runner.checkBase(s.factory.id);
+	let job = await s.answer(await s.start(), "approve");
+	const project = job.evidence.find((e) => e.requirement === "project")!;
+	expect(project).toMatchObject({ result: "passed", excused: ["sandbox > nested"] });
+
+	const t = setup({ check, implement: [(cwd) => { writeFileSync(join(cwd, "feature.txt"), "on\n"); writeFileSync(join(cwd, ".regress"), ""); }] });
+	await t.runner.checkBase(t.factory.id);
+	job = await t.answer(await t.start(), "approve");
+	expect(t.factories.job(job.id).evidence.find((e) => e.requirement === "project")?.result).toBe("failed");
+});
+
+// ── Per-request caps and reservations (SF17) ──
+
+test("a request refused before it's sent leaves the job waiting at its limit, its diff kept", async () => {
+	const s = setup();
+	const job = await s.start();
+	const original = s.host.startStation;
+	s.host.startStation = async (o) => {
+		if (o.station.kind === "implement") {
+			s.refusals.set(o.job.id, "Its next request could cost up to $0.80, and the job has $0.40 of its $3.00 left.");
+			throw new Error("Implement stopped: aborted");
+		}
+		return original(o);
+	};
+	const waiting = await s.answer(job, "approve");
+	expect(waiting).toMatchObject({ status: "waiting_you", gate: { kind: "limit", answers: ["cancel", "requeue"] } });
+	expect(waiting.gate!.title).toMatch(/could cost up to \$0\.80/);
 });

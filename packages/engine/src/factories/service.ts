@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type Binding, type Factory, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
 import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -172,6 +172,39 @@ export class Factories {
 		return next;
 	}
 
+	/** Tells the app a factory changed when nothing in its record did (its check on the base started or ended). */
+	announce(id: string): void {
+		this.host.changed(id);
+	}
+
+	/** What the check on the base showed (the runner's), keeping the tests you marked as can't run in the sandbox. */
+	setBaseCheck(id: string, check: BaseCheck): Factory {
+		const f = this.get(id);
+		const marked = (f.baseCheck?.notCovered ?? []).filter((n) => n.why === "sandbox");
+		const notCovered = [...marked, ...check.notCovered.filter((n) => !marked.some((m) => m.test === n.test))];
+		const next: Factory = { ...f, baseCheck: { ...check, notCovered }, updatedAt: this.now() };
+		this.store.put(next);
+		this.host.changed(id);
+		return next;
+	}
+
+	/**
+	 * A test you mark as not covered here (SF30): `sandbox`, it can't run inside Piopio's sandbox, with why; `base`,
+	 * it's broken on the base; null takes the mark away. Every Ship card lists them, with the command to run yourself.
+	 */
+	markNotCovered(id: string, test: string, why: "sandbox" | "base" | null, note?: string): Factory {
+		const f = this.get(id);
+		const name = test.trim();
+		if (!name) throw new EngineError("INVALID", "Name the test.");
+		if (!f.baseCheck) throw new EngineError("INVALID", "The check on the base hasn't run yet.");
+		const rest = f.baseCheck.notCovered.filter((n) => n.test !== name);
+		const notCovered = why ? [...rest, { test: name, why, ...(note?.trim() ? { note: note.trim() } : {}) }] : rest;
+		const next: Factory = { ...f, baseCheck: { ...f.baseCheck, notCovered }, updatedAt: this.now() };
+		this.store.put(next);
+		this.host.changed(id);
+		return next;
+	}
+
 	// ── The queue (SF4 b) ──
 
 	queue(id: string): readonly QueueItem[] {
@@ -234,16 +267,26 @@ export class Factories {
 		return j;
 	}
 
+	/** What a factory's steps spent since local midnight (the day's budget, SF17). */
+	spentToday(id: string): number {
+		const start = new Date(this.host.now?.() ?? Date.now());
+		start.setHours(0, 0, 0, 0);
+		return this.store.jobsOf(id).flatMap((j) => j.steps).filter((s) => Date.parse(s.startedAt) >= start.getTime()).reduce((n, s) => n + (s.usd ?? 0), 0);
+	}
+
 	/** Jobs waiting for your decision: a brief, a Ship card, a question (SF27's count, and the sidebar's). */
 	waiting(id: string): Job[] {
 		return this.store.jobsOf(id).filter((j) => j.status === "waiting_you");
 	}
 
-	/** Why the line can't start another job now, or nothing (SF16, SF17, SF27). */
+	/** Why the line can't start another job now, or nothing (SF16, SF17, SF27, SF30). */
 	whyNotStart(id: string): string | undefined {
 		const f = this.get(id);
 		if (f.state === "stopped") return f.stoppedWhy ?? "The line is stopped.";
 		if (f.state === "draft") return "It's a draft.";
+		// The check on the base first: a base whose check gives no useful result doesn't start a factory (SF30).
+		if (!f.baseCheck) return "Checking the base first.";
+		if (f.baseCheck.result === "unavailable") return `The project's check gives no useful result on the base${f.baseCheck.why ? `: ${f.baseCheck.why}` : ""}. Fix it, then Run Again in Setup.`;
 		const jobs = this.store.jobsOf(id);
 		const waiting = jobs.filter((j) => j.status === "waiting_you").length;
 		if (waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;

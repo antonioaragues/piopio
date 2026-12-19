@@ -53,7 +53,10 @@ export const FactoryBaseCheck = named("FactoryBaseCheck", Type.Object({
 	commit: Type.String(),
 	at: Type.String(),
 	command: Type.String(),
-	result: literals("passed", "failed", "unavailable"),
+	/** `failed`: the tests it names are broken on the base; `unavailable`: no useful result, so the line doesn't start; `none`: no check. */
+	result: literals("passed", "failed", "unavailable", "none"),
+	why: Type.Optional(Type.String({ description: "Why it's unavailable, in a line" })),
+	ms: Type.Optional(Type.Number()),
 	notCovered: Type.Array(Type.Object({ test: Type.String(), why: literals("base", "sandbox"), note: Type.Optional(Type.String()) })),
 }));
 
@@ -71,6 +74,8 @@ export const Factory = named("Factory", Type.Object({
 	limits: FactoryLimits,
 	keepAwake: Type.Optional(Type.Boolean()),
 	baseCheck: Type.Optional(FactoryBaseCheck),
+	/** The check on the base is running now. */
+	checkingBase: Type.Boolean(),
 	/** Jobs waiting for your decision (the sidebar's count, SF24), working, and items in the queue. */
 	waiting: Type.Integer(),
 	working: Type.Integer(),
@@ -120,6 +125,8 @@ export const FactoryEvidence = named("FactoryEvidence", Type.Object({
 	tests: Type.Optional(Type.Array(Type.Object({ name: Type.String(), result: literals("passed", "failed", "skipped") }))),
 	failedOnBase: Type.Optional(Type.Boolean()),
 	result: literals("passed", "failed", "unverified", "not_covered"),
+	/** The project's check: failed tests listed as not covered here, which don't fail the job. */
+	excused: Type.Optional(Type.Array(Type.String())),
 	output: Type.String(),
 	attempts: Type.Integer(),
 }));
@@ -227,6 +234,13 @@ export const factoryMethods = {
 	"factories.gate": {
 		params: Type.Object({ job: Type.String(), gate: Type.String(), answer: Type.String(), text: Type.Optional(Type.String()), head: Type.Optional(Type.String()) }),
 		result: Type.Object({ job: FactoryJob }),
+	},
+	/** Run Again: the project's check once on the base commit, in its own worktree and the sandbox (SF30). */
+	"factories.checkBase": { params: id, result: Type.Object({ factory: Factory }) },
+	/** Marks a test as not covered here: it can't run in the sandbox, or it's broken on the base; null takes the mark away. */
+	"factories.notCovered": {
+		params: Type.Object({ id: Type.String(), test: Type.String(), why: Type.Union([literals("sandbox", "base"), Type.Null()]), note: Type.Optional(Type.String()) }),
+		result: Type.Object({ factory: Factory }),
 	},
 	/** A file of the job's folder: `job.md` (the brief), `review.md`, or an evidence output (`evidence/…`). */
 	"factories.file": { params: Type.Object({ job: Type.String(), name: Type.String() }), result: Type.Object({ text: Type.Optional(Type.String()) }) },

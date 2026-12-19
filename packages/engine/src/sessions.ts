@@ -1183,6 +1183,9 @@ export class Sessions {
 		for (const l of this.listeners) l({ upserted: [], removed: [entry.ref] });
 	}
 
+	/** A factory station's request guard (docs/spec/56 SF17), set by the engine: caps and reserves its model requests. */
+	factoryGuard?: (entry: CatalogEntry) => ExtensionFactory | undefined;
+
 	/** Where a conversation works: its folder, or its worktree (a factory's Implement, docs/spec/56). */
 	cwdOf(ref: ContainerRef): string | undefined {
 		return this.entries.get(ref.id)?.cwd;
@@ -2181,6 +2184,7 @@ export class Sessions {
 			// A factory's station (docs/spec/56): nobody watches it, so nothing it asks waits for a person.
 			...(entry.factory
 				? {
+						...((guard) => (guard ? { requestGuard: guard } : {}))(this.factoryGuard?.(entry)),
 						unattended: (request: PromptRequest) => {
 							const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
 							const confined = this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto" && process.platform === "darwin" && !sandboxUnavailable();

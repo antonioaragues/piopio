@@ -44,6 +44,18 @@ extension EngineController {
         return changed
     }
 
+    /// Run Again: the project's check once on the base commit (SF30).
+    func checkFactoryBase(_ id: String) async throws {
+        _ = try await connected().call("factories.checkBase", FactoriesCheckBaseParams(id: id), as: FactoriesCheckBaseResult.self)
+        await loadFactories()
+    }
+
+    /// Marks a test as not covered here (it can't run in the sandbox, or it's broken on the base); nil takes the mark away.
+    func markFactoryTest(_ id: String, test: String, why: FactoriesNotCoveredParams.Why?, note: String? = nil) async throws {
+        _ = try await connected().call("factories.notCovered", FactoriesNotCoveredParams(id: id, test: test, why: why, note: note), as: FactoriesNotCoveredResult.self)
+        await loadFactories()
+    }
+
     func stopFactory(_ id: String) async throws {
         _ = try await connected().call("factories.stop", FactoriesStopParams(id: id), as: FactoriesStopResult.self)
         await loadFactories()

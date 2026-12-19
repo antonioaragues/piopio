@@ -18,6 +18,8 @@ struct FactorySetupView: View {
     @State private var editing: FactoryStation?
     /// The row a word of the sentence opened, lit for a moment.
     @State private var lit: String?
+    /// A test you're about to mark as can't run in the sandbox.
+    @State private var marking = ""
     /// The page's width: two columns from 900 points.
     @State private var width: CGFloat = 1000
 
@@ -28,6 +30,7 @@ struct FactorySetupView: View {
         var jobMinutes = ""
         var jobTurns = ""
         var waitingForYou = ""
+        var outputCap = ""
 
         init() {}
         init(_ l: FactoryLimits) {
@@ -36,6 +39,7 @@ struct FactorySetupView: View {
             jobMinutes = "\(l.jobMinutes)"
             jobTurns = "\(l.jobTurns)"
             waitingForYou = "\(l.waitingForYou)"
+            outputCap = "\(l.outputCap)"
         }
 
         static func money(_ v: Double) -> String { v.rounded() == v ? "\(Int(v))" : String(format: "%.2f", v) }
@@ -204,19 +208,86 @@ struct FactorySetupView: View {
 
     private var baseCheck: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("The check, on the base").font(.system(size: 13.5, weight: .semibold))
+            HStack {
+                Text("The check, on the base").font(.system(size: 13.5, weight: .semibold))
+                Spacer()
+                if factory.checkingBase {
+                    ProgressView().controlSize(.mini)
+                    Text("Running…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                } else {
+                    Button("Run Again") { act { try await engine.checkFactoryBase(factory.id) } }.buttonStyle(.link).font(.system(size: 13))
+                        .help("Run the project's check once on the base commit, in its own worktree and the sandbox")
+                }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 if let base = factory.baseCheck {
-                    row(mark: base.result == .passed ? "✓" : "!", base.result == .passed ? "It passes on \(String(base.commit.prefix(7)))" : "It fails on \(String(base.commit.prefix(7)))", base.command)
+                    baseResult(base)
                     ForEach(base.notCovered, id: \.test) { n in
                         Divider()
-                        row(mark: "!", n.why == .sandbox ? "\(n.test) can't run in the sandbox" : "\(n.test) is broken on the base", n.note ?? "")
+                        notCoveredRow(n)
+                    }
+                    if base.result == .passed || base.result == .failed {
+                        Divider()
+                        markRow
                     }
                 } else {
-                    row(mark: "—", projectCheck.map { "Check runs `\($0)` on every job" } ?? "No project check is set", "Running it once on the base, to list what can't be checked here, comes next.")
+                    row(mark: "—", factory.checkingBase ? "Running the project's check on the base…" : "Not run yet", "The line starts its first job after it: what fails on the base isn't blamed on a job.")
                 }
             }
             .settingsRows()
+        }
+    }
+
+    @ViewBuilder private func baseResult(_ base: FactoryBaseCheck) -> some View {
+        let at = "\(String(base.commit.prefix(7)))"
+        switch base.result {
+        case .passed: row(mark: "✓", "It passes on \(at)", base.command)
+        case .failed: row(mark: "!", "It fails on \(at): \(base.notCovered.filter { $0.why == .base }.count == 1 ? "1 test is" : "\(base.notCovered.filter { $0.why == .base }.count) tests are") broken on the base", "\(base.command) · a job isn't blamed for them, or passed because of them")
+        case .unavailable: row(mark: "!", "No useful result on \(at.isEmpty ? "the base" : at), so the line doesn't start", "\(base.why ?? "") Fix it on the base, then Run Again.".trimmingCharacters(in: .whitespaces))
+        case .none: row(mark: "—", "The project has no check", "Each requirement's command still runs on every job. Set one in the project's settings to have the project checked too.")
+        }
+    }
+
+    private func notCoveredRow(_ n: FactoryBaseCheck.NotCovered) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn).frame(width: 14)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(n.test).font(.system(size: 13, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                Text([n.why == .sandbox ? "Can't run in the sandbox · you marked it" : "Broken on the base", n.note].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            }
+            Spacer()
+            Menu {
+                if n.why != .sandbox { Button("Can't Run in the Sandbox") { act { try await engine.markFactoryTest(factory.id, test: n.test, why: .sandbox, note: "a sandbox inside a sandbox") } } }
+                if n.why != .base { Button("Broken on the Base") { act { try await engine.markFactoryTest(factory.id, test: n.test, why: .base) } } }
+                Divider()
+                Button("Take the Mark Away") { act { try await engine.markFactoryTest(factory.id, test: n.test, why: nil) } }
+            } label: { Image(systemName: "ellipsis").foregroundStyle(Color.dsFg2) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+    }
+
+    /// Marks a test that can't run inside Piopio's sandbox (Piopio's own sandbox tests: a sandbox inside a sandbox).
+    private var markRow: some View {
+        HStack(spacing: 8) {
+            TextField("", text: $marking, prompt: Text("A test that can't run in the sandbox…").foregroundStyle(Color.dsFg3))
+                .textFieldStyle(.plain).font(.system(size: 13))
+                .onSubmit(mark)
+            Button("Mark") { mark() }.buttonStyle(PillStyle(kind: .toolbar)).disabled(marking.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func mark() {
+        let test = marking.trimmingCharacters(in: .whitespaces)
+        guard !test.isEmpty else { return }
+        marking = ""
+        act { try await engine.markFactoryTest(factory.id, test: test, why: .sandbox) }
+    }
+
+    private func act(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work(); error = nil } catch { self.error = error.localizedDescription }
         }
     }
 
@@ -254,6 +325,13 @@ struct FactorySetupView: View {
                 }
                 Divider()
                 limitRow("Decisions waiting before the line pauses") { field($limits.waitingForYou, width: 36) }
+                Divider()
+                limitRow("Output per model request", note: "capped, and reserved at the model's price before it's sent") {
+                    HStack(spacing: 4) {
+                        field($limits.outputCap, width: 64)
+                        Text("tokens").font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize()
+                    }
+                }
             }
             .settingsRows()
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "limits" ? Color.accentColor : .clear, lineWidth: 1.5))
@@ -313,7 +391,7 @@ struct FactorySetupView: View {
 
     private func save() {
         func number(_ s: String) -> Double? { Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) }
-        guard let perJob = number(limits.perJobUsd), let perDay = number(limits.perDayUsd), let minutes = number(limits.jobMinutes), let turns = number(limits.jobTurns), let waiting = number(limits.waitingForYou) else {
+        guard let perJob = number(limits.perJobUsd), let perDay = number(limits.perDayUsd), let minutes = number(limits.jobMinutes), let turns = number(limits.jobTurns), let waiting = number(limits.waitingForYou), let cap = number(limits.outputCap) else {
             error = "Each limit is a number."
             return
         }
@@ -324,7 +402,7 @@ struct FactorySetupView: View {
             do {
                 try await engine.updateFactory(FactoriesUpdateParams(
                     id: factory.id,
-                    limits: .init(perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting)),
+                    limits: .init(perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting), outputCap: Int(cap)),
                     bind: bind,
                     keepAwake: keepAwake
                 ))

@@ -17,6 +17,11 @@ import { setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
 import type { Job } from "./model.js";
 import type { CommandRun, RunnerHost, Turn } from "./runner.js";
 import { stationMode } from "./unattended.js";
+import { effectiveLimits } from "./model.js";
+import { factoryRequestGuard } from "./request-guard.js";
+import { Reservations, type Pricing } from "./reservations.js";
+import type { CatalogEntry } from "../sessions/catalog-entry.js";
+import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
 /** Output a command keeps (its tail): enough for evidence, not a log file in memory. */
 const MAX_OUTPUT = 1_000_000;
@@ -176,7 +181,51 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				caffeinate = undefined;
 			}
 		},
+		refusal: (job) => engine.factoryReservations.refusal(job),
 		hold: () => engine.hub.budget.holdReason(),
 		log,
+	};
+}
+
+/** The factory's reservations (SF17), over the engine's jobs, the day's spend and Piopio's monthly budget. */
+export function factoryReservations(engine: Engine): Reservations {
+	return new Reservations({
+		job: (id) => engine.factories.job(id),
+		factory: (id) => engine.factories.get(id),
+		spentToday: (id) => engine.factories.spentToday(id),
+		monthLeft: () => {
+			const s = engine.hub.budget.state();
+			if (s.limitUsd === undefined || s.state === "allowed") return undefined;
+			return Math.max(0, s.limitUsd - s.spentUsd);
+		},
+	});
+}
+
+/**
+ * What a model request costs a factory (SF17): a plan, nothing (a model on this Mac, a free route, the scripted
+ * model of tests), a known price per million tokens, or no known price, which doesn't run.
+ */
+export function pricingOf(engine: Engine, model: { provider: string; id: string; cost?: Record<string, number> }): Pricing {
+	if (model.provider === "faux" || engine.hub.isLocalProvider(model.provider) || model.id.endsWith(":free")) return { kind: "free" };
+	if (engine.hub.billedToPlan(model.provider, 0)) return { kind: "plan" };
+	const input = model.cost?.input ?? 0;
+	const output = model.cost?.output ?? 0;
+	if (input > 0 || output > 0) return { kind: "priced", input, output };
+	return { kind: "unknown", model: `${model.provider}/${model.id}` };
+}
+
+/** The request guard for a factory station's session: its station's output cap, and the factory's reservations. */
+export function factoryGuard(engine: Engine, reservations: Reservations): (entry: CatalogEntry) => ExtensionFactory | undefined {
+	return (entry) => {
+		if (!entry.factory) return undefined;
+		let job;
+		try {
+			job = engine.factories.job(entry.factory.job);
+		} catch {
+			return undefined;
+		}
+		const limits = effectiveLimits(job, engine.factories.get(job.factory));
+		const cap = job.config.factory.bind.find((b) => b.station === entry.factory!.station)?.outputCap ?? limits.outputCap;
+		return factoryRequestGuard({ job: job.id, cap, reservations, pricing: (model) => pricingOf(engine, model) });
 	};
 }

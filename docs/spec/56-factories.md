@@ -560,8 +560,21 @@ screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATI
   timeline, each gate drawn in full, the Ship card in §5.3's order); Setup (the sentence, the stations with their kinds'
   chips and runtime, the limits, Keep this Mac awake, which now holds `caffeinate` while a job works); New factory.
 
-**Not yet:** the run of the check on the base when a
-factory is made (SF30's list of what isn't covered); the per-request output cap and reservations before a request is
-sent (SF17), which need the model hub; Home's Waiting on you and notifications drawing the gates (SF29, through 57's
+- **The check on the base** (`runner.ts` `checkBase`, SF30): when a factory is made, at start if it never ran, and on
+  Run Again, the project's check runs once on the base commit in a worktree of its own, with Setup, in the sandbox.
+  A pass; a failure naming tests, which are listed as broken on the base; or no useful result (a failure that names
+  no test, a timeout, an empty repository), which stops the line until it's fixed. Nothing starts before it. In Setup
+  you mark a test as can't run in the sandbox (it stays marked when the check runs again). Check then passes the
+  project's check when every test it failed is listed (`excused`), and fails it on any other: a regression.
+- **Each model request capped and reserved** (`request-guard.ts`, `reservations.ts`, SF17): a factory station's
+  session runs a pi extension on `before_provider_request` that writes the output cap (16k, or the station's) in the
+  provider's own field and reserves the request (its input plus the capped output, at the model's price per million
+  tokens) against what the job, the line's day and Piopio's month have left. A request that doesn't fit isn't sent:
+  the turn is stopped and the job waits at its limit with why. Settled at the real cost when the answer ends. A model
+  on this Mac, a `:free` route or a plan reserves nothing; a model on credits with no known price doesn't run. The
+  stations' requests are ledger rows of kind `factory`, with the job as their run (Overview groups them as
+  Factories). Reservations are kept in memory: one job works at a time; on disk is FA-0b's, with two at once.
+
+**Not yet:** Home's Waiting on you and notifications drawing the gates (SF29, through 57's
 `decisions.*`); reminders and cancelling after 7 and 30 days (SF22); and `youMs`.
 

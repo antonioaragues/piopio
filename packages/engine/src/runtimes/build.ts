@@ -156,6 +156,8 @@ export type BuildOpenOptions = {
 	learn?: LearnBridge;
 	/** Shell commands run in macOS's sandbox (piopio-sandbox); read on every command. Default on. */
 	sandbox?: () => boolean;
+	/** A factory's station (docs/spec/56 SF17): caps and reserves each model request (factories/request-guard.ts). */
+	requestGuard?: ExtensionFactory;
 	/** A factory's station (docs/spec/56): what it asks is answered at once, by factories/unattended.ts, never by a person. */
 	unattended?: (request: PromptRequest) => PromptResponse;
 	/** Claude Code / Codex, when installed: a task can go to one, as a task conversation on its runtime (31 CA14). */
@@ -444,6 +446,8 @@ export class BuildRuntime implements Runtime {
 				subagentsExtension(o.runTask ? { run: o.runTask, ...(o.tasks ?? {}), ...(o.externalAgents?.length ? { agents: o.externalAgents } : {}), ...(o.namedAgents ? { named: o.namedAgents } : {}) } : undefined),
 				notifyExtension(notifyBridge(o, broker, () => runtime)),
 				...(o.runBudget ? [runBudgetExtension(o.runBudget)] : []),
+				// A factory's station (docs/spec/56 SF17): each model request capped and reserved before it's sent.
+				...(o.requestGuard ? [o.requestGuard] : []),
 				// After every extension with a deferred tool: tool_search on, and the list of what waits for it.
 				deferredToolsExtension(),
 				// Last: pi's tools list and rules for Piopio's preamble, from the tools the others turned on.

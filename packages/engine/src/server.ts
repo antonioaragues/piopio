@@ -45,7 +45,8 @@ import { AgentWatchers } from "./watchers.js";
 import { Automations } from "./automations/service.js";
 import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
-import { factoryRunnerHost } from "./factories/engine-host.js";
+import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
+import type { Reservations } from "./factories/reservations.js";
 import { Library } from "./library.js";
 import { Apps } from "./apps.js";
 import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from "./automations/migrate.js";
@@ -154,6 +155,8 @@ export class Engine {
 	/** What takes a factory's jobs through their stations (factories/runner.ts). */
 	readonly factoryRunner: FactoryRunner;
 	private factoryTimer?: ReturnType<typeof setInterval>;
+	/** What a factory's model requests have reserved (docs/spec/56 SF17). */
+	readonly factoryReservations: Reservations;
 	/** Apps (docs/spec/35 §14): pages that read their data from files. */
 	readonly apps: Apps;
 	/** The apps each client has open, closed with it. */
@@ -272,6 +275,9 @@ export class Engine {
 		});
 		const factoryHost = factoryRunnerHost(this, (line) => this.log(line));
 		this.factoryRunner = new FactoryRunner(this.factories, factoryHost);
+		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
+		this.factoryReservations = factoryReservations(this);
+		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
 		this.mcp = new McpConfig(agentDir);
 		this.browserSites = new BrowserSites(join(options.paths.home, "browser-sites.json"));
 		this.computerUse = new ComputerUse(join(options.paths.home, "computer-use.json"));

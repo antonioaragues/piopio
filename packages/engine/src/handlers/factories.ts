@@ -24,7 +24,10 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.create": async (params, _call) => {
 			const p = params as Params<"factories.create">;
-			return { factory: factoryView(engine, f().create(p)) } satisfies Result<"factories.create">;
+			const made = f().create(p);
+			// The check on the base runs once now; the line starts after it (SF30).
+			void engine.factoryRunner.checkBase(made.id);
+			return { factory: factoryView(engine, f().get(made.id)) } satisfies Result<"factories.create">;
 		},
 		"factories.update": async (params, _call) => {
 			const { id, ...change } = params as Params<"factories.update">;
@@ -72,6 +75,16 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			const job = await engine.factoryRunner.cancel(p.job, p.why);
 			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.cancel">;
 		},
+		"factories.checkBase": async (params, _call) => {
+			const p = params as Params<"factories.checkBase">;
+			const factory = f().get(p.id);
+			void engine.factoryRunner.checkBase(factory.id);
+			return { factory: factoryView(engine, f().get(p.id)) } satisfies Result<"factories.checkBase">;
+		},
+		"factories.notCovered": async (params, _call) => {
+			const p = params as Params<"factories.notCovered">;
+			return { factory: factoryView(engine, f().markNotCovered(p.id, p.test, p.why, p.note)) } satisfies Result<"factories.notCovered">;
+		},
 		"factories.file": async (params, _call) => {
 			const p = params as Params<"factories.file">;
 			const text = f().readFile(f().job(p.job), p.name);
@@ -118,9 +131,7 @@ function nextMidnight(now = new Date()): number {
 
 function factoryView(engine: Engine, factory: Factory): FactoryView {
 	const jobs = engine.factories.store.jobsOf(factory.id);
-	const start = nextMidnight() - 24 * 3_600_000;
-	// What its stations spent since local midnight, as each step recorded it.
-	const spentTodayUsd = jobs.flatMap((j) => j.steps).filter((s) => Date.parse(s.startedAt) >= start).reduce((n, s) => n + (s.usd ?? 0), 0);
+	const spentTodayUsd = engine.factories.spentToday(factory.id);
 	const why = engine.factories.whyNotStart(factory.id);
 	let projectName = factory.project;
 	try {
@@ -137,6 +148,7 @@ function factoryView(engine: Engine, factory: Factory): FactoryView {
 		working: jobs.filter((j) => j.status === "working").length,
 		queued: engine.factories.store.queue(factory.id).length + jobs.filter((j) => j.status === "queued").length,
 		...(why ? { whyNotStart: why } : {}),
+		checkingBase: engine.factoryRunner.checkingBase(factory.id),
 		spentTodayUsd: Math.round(spentTodayUsd * 10_000) / 10_000,
 		nextResetAt: nextMidnight(),
 	};

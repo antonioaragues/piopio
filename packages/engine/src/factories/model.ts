@@ -109,8 +109,15 @@ export type BaseCheck = {
 	commit: string;
 	at: string;
 	command: string;
-	/** `passed`: the check exits 0 on the base. `failed`: it doesn't, and these tests are blamed on the base. */
-	result: "passed" | "failed" | "unavailable";
+	/**
+	 * `passed`: it exits 0 on the base. `failed`: it doesn't, and the tests it names are listed as broken on the base
+	 * (a job can't be blamed for them, or pass because of them). `unavailable`: it failed without naming a test, or ran
+	 * out of time, so it can't give a useful result and the line doesn't start (SF30). `none`: the project has no check.
+	 */
+	result: "passed" | "failed" | "unavailable" | "none";
+	/** Why it's unavailable, in a line; its output is factories/<id>/base-check.txt. */
+	why?: string;
+	ms?: number;
 	/** Tests that fail on the base, or that can't run in the sandbox (you mark those, with why). */
 	notCovered: { test: string; why: "base" | "sandbox"; note?: string }[];
 };
@@ -191,6 +198,8 @@ export type Evidence = {
 	/** A new test must fail on the base before it counts (SF9); `keeps_working` requirements are exempt. */
 	failedOnBase?: boolean;
 	result: "passed" | "failed" | "unverified" | "not_covered";
+	/** The project's check: tests that failed and are listed as not covered here (SF30), so they don't fail the job. */
+	excused?: string[];
 	/** The output's file in the job's folder. */
 	output: string;
 	attempts: number;

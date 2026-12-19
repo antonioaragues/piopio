@@ -146,7 +146,7 @@ struct FactoryJobPage: View {
                     Image(systemName: "checkmark.seal.fill").font(.system(size: 18)).foregroundStyle(Color.dsGreen).frame(width: 24)
                     Text("Shipped · \(job.pr.map { "PR #\($0.number) merged" } ?? "merged") on GitHub").font(.system(size: 13.5, weight: .semibold))
                     Spacer()
-                    if let pr = job.pr, let url = URL(string: pr.url) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
+                    if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
                 }
             }
         }
@@ -194,7 +194,7 @@ struct FactoryJobPage: View {
         case .review:
             Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
         case .ship:
-            if let pr = job.pr, let url = URL(string: pr.url) { Button("PR #\(pr.number)") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
+            if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("PR #\(pr.number)") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
         }
     }
 
@@ -363,7 +363,7 @@ struct FactoryJobPage: View {
             answers("You merge on GitHub; Piopio notices.") {
                 Button("Close PR") { confirmClose = true }.buttonStyle(PillStyle())
                 Button("Send Back…") { writing = .sendBack }.buttonStyle(PillStyle(kind: .toolbar))
-                if let pr = job.pr, let url = URL(string: pr.url) {
+                if let pr = job.pr, let url = FactoryWords.link(pr.url) {
                     Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
@@ -412,7 +412,10 @@ struct FactoryJobPage: View {
         let second = e.attempts > 1 && e.result == .passed ? " · passed on the second try" : ""
         switch e.result {
         case .passed:
-            if e.requirement == "project" { return "passes\(second)" }
+            if e.requirement == "project" {
+                if let excused = e.excused, !excused.isEmpty { return "no regressions · \(excused.count == 1 ? "its one failure is a test" : "its \(excused.count) failures are tests") not covered here\(second)" }
+                return "passes · no regressions\(second)"
+            }
             if e.failedOnBase == true { return "\(critical)the new test failed on the base and passes here\(second)" }
             return "\(critical)\(r?.keepsWorking == true ? "keeps working" : "passes here")\(second)"
         case .failed: return "\(critical)failed: exit \(e.exit)\(e.attempts > 1 ? " twice" : "")"
@@ -431,9 +434,13 @@ struct FactoryJobPage: View {
                     Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn).frame(width: 14)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Not covered here · \(n.test)").font(.system(size: 13.5))
-                        Text(n.why == .sandbox ? "can't run inside Piopio's sandbox · run it yourself" : "fails on the base too").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        Text(n.why == .sandbox ? "can't run inside Piopio's sandbox · run it yourself" : "broken on the base · it can't fail or pass this job").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                     Spacer()
+                    if let command = factory?.baseCheck?.command, !command.isEmpty {
+                        Text(command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 240, alignment: .trailing)
+                            .textSelection(.enabled)
+                    }
                 }
                 .padding(.vertical, 6)
             }

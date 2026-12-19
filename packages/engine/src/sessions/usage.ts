@@ -59,11 +59,12 @@ export class SessionUsage {
 			// A temporary chat's title is made from its first message: the ledger, kept for good, has its spend only
 			// (docs/spec/14 M4; re-audit 2026-11-25 V6). Keeping the chat names it on its next record.
 			title: own.temporary || root.temporary ? TEMPORARY_TITLE : entry.title,
-			sourceKind: root.ref.kind === "build" || root.helper ? "build" : own.ref.kind,
+			// A factory's station (docs/spec/56 SF17): its requests are the factory's, by job.
+			sourceKind: root.factory ? "factory" : root.ref.kind === "build" || root.helper ? "build" : own.ref.kind,
 			...(project ? { project } : {}),
 			...(agent ? { agent } : {}),
 			...(automation ? { automation } : {}),
-			...(run ? { run: run.id } : {}),
+			...(run ? { run: run.id } : root.factory ? { run: root.factory.job } : {}),
 			place: own.cloud ? "cloud" : "mac",
 		};
 	}

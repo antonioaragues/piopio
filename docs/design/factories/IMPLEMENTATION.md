@@ -18,7 +18,11 @@ drawings and where it differs on purpose.
 - **No CI on the ship row or card**: CI's returns are FA-0b; the card shows the draft pull request and Open on GitHub.
 - **A "Finished" list** under the Queue (the last five), so shipped and cancelled jobs stay reachable until History
   (FA-0b).
-- **The check on the base** says Check's command and that the run on the base comes next: SF30's run isn't built.
+- **The check on the base** (SF30) is a box under the line: the result on the base commit, Run Again (or Running…),
+  each test not covered here with a ··· menu to mark it, and a field to mark a test that can't run in the sandbox. The
+  Ship card lists the same tests as "Not covered here", with the command to run yourself.
+- **Output per model request** (SF17) is a row of Limits: the cap each request gets, reserved at the model's price
+  before it's sent.
 - **A station's runtime** is a menu of Piopio's models ("Build model" by default). Coding agents aren't offered: their
   commands aren't confined to Piopio's sandbox, so a station nobody watches can't run on one yet.
 - **"Open on GitHub"** is the black action on the Ship card, as drawn; Merge takes its place in FA-0b.

@@ -58,6 +58,11 @@ export type RunnerHost = {
 	closePr(cwd: string, number: number): Promise<void>;
 	/** Ends the job's worktree: Archive, then removal (52 PJ8); its uncommitted changes are saved as a patch first. */
 	endWorktree(job: Job): Promise<void>;
+	/**
+	 * Why a station's last model request was refused before it was sent (SF17: it could cost more than the job, the
+	 * day or the month has left, or its model has no known price), once; nothing when none was.
+	 */
+	refusal?(job: string): string | undefined;
 	/** Keeps this Mac from sleeping while `on` (52 PH3, a factory's Keep this Mac awake). */
 	keepAwake?(on: boolean): void;
 	/** Why background work waits now (Piopio's monthly budget, 34 OV3), or nothing. */
@@ -87,6 +92,8 @@ const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 export class FactoryRunner {
 	/** Jobs working now, by id: Stop and Cancel abort them. */
 	private readonly working = new Map<string, { controller: AbortController; conversation?: string; factory: string }>();
+	/** Factories whose check on the base is running now. */
+	private readonly checking = new Map<string, Promise<void>>();
 	private stopped = false;
 
 	constructor(
@@ -102,8 +109,12 @@ export class FactoryRunner {
 		return new Date(this.now()).toISOString();
 	}
 
-	/** After a restart: a job that was working goes back to the queue, first in line, and starts again at its station. */
+	/**
+	 * After a restart: a job that was working goes back to the queue, first in line, and starts again at its station;
+	 * a factory whose check on the base never finished runs it now (SF30).
+	 */
 	recover(): void {
+		for (const f of this.factories.list()) if (!f.baseCheck) void this.checkBase(f.id);
 		for (const f of this.factories.list()) {
 			for (const job of this.factories.jobs(f.id)) {
 				if (job.status !== "working") continue;
@@ -128,6 +139,67 @@ export class FactoryRunner {
 		if (!next) return undefined;
 		const job = "job" in next ? next.job : this.factories.take(factoryId, next.item.id);
 		return this.runJob(job.id);
+	}
+
+	// ── The check on the base (SF30) ──
+
+	/** Whether the check on the base is running for this factory now. */
+	checkingBase(factoryId: string): boolean {
+		return this.checking.has(factoryId);
+	}
+
+	/**
+	 * Runs the project's check once on the base commit, in a worktree of its own (with Setup) and the project's
+	 * sandbox, and records what it showed: passing, failing with the tests it names (broken on the base), or no useful
+	 * result. The tests you marked as can't run in the sandbox stay marked. Runs once at a time per factory.
+	 */
+	checkBase(factoryId: string): Promise<void> {
+		const running = this.checking.get(factoryId);
+		if (running) return running;
+		const run = this.runBaseCheck(factoryId)
+			.catch((error: unknown) => {
+				this.host.log(`Factory ${factoryId}: the check on the base: ${(error as Error).message}`);
+				this.factories.setBaseCheck(factoryId, { commit: "", at: this.iso(), command: this.host.project(this.factories.get(factoryId).project)?.check ?? "", result: "unavailable", why: (error as Error).message, notCovered: [] });
+			})
+			.finally(() => {
+				this.checking.delete(factoryId);
+				this.factories.announce(factoryId);
+				void this.kick(factoryId);
+			});
+		this.checking.set(factoryId, run);
+		this.factories.announce(factoryId);
+		return run;
+	}
+
+	private async runBaseCheck(factoryId: string): Promise<void> {
+		const factory = this.factories.get(factoryId);
+		const project = this.host.project(factory.project);
+		if (!project) throw new Error("The factory's project is gone.");
+		const commit = (await this.host.git(project.path, ["rev-parse", project.branch])).trim();
+		if (!project.check) {
+			this.factories.setBaseCheck(factoryId, { commit, at: this.iso(), command: "", result: "none", notCovered: [] });
+			return;
+		}
+		const controller = new AbortController();
+		const base = await this.host.baseWorktree(project.path, commit, controller.signal);
+		try {
+			const run = await this.host.run(project.check, base.path, project.path, { timeoutMs: CHECK_TIMEOUT_MS, signal: controller.signal });
+			const dir = this.factories.store.dir(factoryId);
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "base-check.txt"), `$ ${project.check}   # on ${project.branch} ${commit.slice(0, 7)}, exit ${run.exit ?? "none"}${run.timedOut ? ", timed out" : ""}, ${Math.round(run.ms / 1000)} s\n${run.output}`);
+			const failed = [...new Set(parseTests(run.output).filter((t) => t.result === "failed").map((t) => t.name))];
+			const result: Omit<Parameters<Factories["setBaseCheck"]>[1], "notCovered"> =
+				run.exit === 0
+					? { commit, at: this.iso(), command: project.check, result: "passed", ms: run.ms }
+					: run.timedOut
+						? { commit, at: this.iso(), command: project.check, result: "unavailable", why: `it ran past ${CHECK_TIMEOUT_MS / 60_000} minutes`, ms: run.ms }
+						: failed.length
+							? { commit, at: this.iso(), command: project.check, result: "failed", ms: run.ms }
+							: { commit, at: this.iso(), command: project.check, result: "unavailable", why: `it exited ${run.exit ?? "with no code"} without naming a failing test`, ms: run.ms };
+			this.factories.setBaseCheck(factoryId, { ...result, notCovered: result.result === "failed" ? failed.map((test) => ({ test, why: "base" as const })) : [] });
+		} finally {
+			await base.remove().catch(() => undefined);
+		}
 	}
 
 	/** Stop the line (SF16): jobs in flight stop now and go back to the queue at their station; nothing is sent. */
@@ -330,7 +402,18 @@ export class FactoryRunner {
 			}
 			const station = job.config.playbook.stations.find((s) => s.id === job.station);
 			if (!station) throw new Error(`The line has no station ${job.station}.`);
-			const go = await this.station(job, station, w, signal);
+			let go: "next" | "again" | "wait";
+			try {
+				go = await this.station(job, station, w, signal);
+			} catch (error) {
+				// A model request refused before it was sent (SF17): the job waits at its limit, its diff kept.
+				const refused = this.host.refusal?.(jobId);
+				if (!refused) throw error;
+				const j = this.factories.job(jobId);
+				const steps = j.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso(), summary: "Stopped before a request it couldn't afford" } : s));
+				this.factories.saveJob({ ...j, steps });
+				return void this.wait(this.factories.job(jobId), { kind: "limit", station: station.id, title: `${refused} Its diff is kept.`, answers: ["cancel", "requeue"] });
+			}
 			if (go === "wait") return;
 			job = this.factories.job(jobId);
 			if (go === "again") continue;
@@ -385,9 +468,7 @@ export class FactoryRunner {
 	}
 
 	private spentToday(factory: string): number {
-		const start = new Date(this.now());
-		start.setHours(0, 0, 0, 0);
-		return this.factories.jobs(factory).flatMap((j) => j.steps).filter((s) => Date.parse(s.startedAt) >= start.getTime()).reduce((n, s) => n + (s.usd ?? 0), 0);
+		return this.factories.spentToday(factory);
 	}
 
 	/** The job waits for you at a gate (it gives up its place, SF17). */
@@ -525,8 +606,8 @@ export class FactoryRunner {
 		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
 		const brief = this.brief(job);
 		const evidence: Evidence[] = [];
-		if (project.check) evidence.push(await this.runRecorded(job, "project", "The project's check", project.check, worktree, project.path, head, signal, "project"));
 		const notCovered = new Set(this.factories.get(job.factory).baseCheck?.notCovered.map((n) => n.test) ?? []);
+		if (project.check) evidence.push(excuse(await this.runRecorded(job, "project", "The project's check", project.check, worktree, project.path, head, signal, "project"), notCovered));
 		// A new test must fail on the base before it counts (SF9): run those on a worktree at the base commit.
 		const needBase = brief.requirements.filter((r) => r.command && !r.keepsWorking);
 		let base: { path: string; remove(): Promise<void> } | undefined;
@@ -671,6 +752,18 @@ export class FactoryRunner {
 		const evidence = job.evidence.map((e) => `${e.requirement}:${e.result}:${e.commit}`).join(",");
 		return this.wait(job, { kind: "ship", station: station.id, head, title: `Ready to ship · Draft PR #${job.pr!.number}`, content: evidence, answers: ["send_back", "close_pr"] });
 	}
+}
+
+/**
+ * The project's check on a job's commit, judged against what isn't covered here (SF30): when every test it failed is
+ * listed as broken on the base or as can't run in the sandbox, it passes, naming them; any other failure is a
+ * regression and fails the job. A failure that names no test stays a failure.
+ */
+export function excuse(e: Evidence, notCovered: ReadonlySet<string>): Evidence {
+	if (e.result !== "failed" || !notCovered.size) return e;
+	const failed = (e.tests ?? []).filter((t) => t.result === "failed").map((t) => t.name);
+	if (!failed.length || !failed.every((t) => notCovered.has(t))) return e;
+	return { ...e, result: "passed", excused: [...new Set(failed)] };
 }
 
 /** Test names and results from a runner's output, where it reports them (vitest, jest, swift test, pytest, go test). */
