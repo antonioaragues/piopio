@@ -468,9 +468,9 @@ test("a gate is a decision: its content, its answers and a hash; the first answe
 	const events: { count: number; added: { id: string }[]; gone: string[] }[] = [];
 	const decisions = new Decisions((e) => events.push(e));
 	decisions.add(factoryDecisions(s.factories, s.runner));
-	decisions.prime();
+	await decisions.prime();
 	let job = await s.start();
-	decisions.refresh();
+	await decisions.refresh();
 	const [brief] = decisions.list();
 	expect(brief).toMatchObject({ kind: "gate", title: "Brief ready · Add the feature", source: { kind: "factory", ref: job.id, title: "Issue to PR in shop", place: "mac" }, content: { type: "text" } });
 	expect(brief!.content.body).toContain("The feature file exists");
@@ -498,7 +498,7 @@ test("a gate is a decision: its content, its answers and a hash; the first answe
 		}
 		throw new Error("stuck");
 	})();
-	decisions.refresh();
+	await decisions.refresh();
 	const [ship] = decisions.list();
 	expect(ship).toMatchObject({ title: "Ready to ship · Add the feature", line: "Draft PR #1 · 2 of 2 proved", content: { type: "evidence" } });
 	expect(ship!.content.body).toMatch(/Evidence on [0-9a-f]{7}, run by Piopio:\n✓ The project's check|Evidence on [0-9a-f]{7}, run by Piopio:\n✓ 1 · /);
@@ -510,9 +510,9 @@ test("a gate is a decision: its content, its answers and a hash; the first answe
 	// A restart knows what waits: nothing is announced again.
 	const again = new Decisions((e) => events.push(e));
 	again.add(factoryDecisions(s.factories, s.runner));
-	again.prime();
+	await again.prime();
 	const before = events.length;
-	again.refresh();
+	await again.refresh();
 	expect(events.length).toBe(before);
 });
 

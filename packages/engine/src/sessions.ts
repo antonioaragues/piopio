@@ -45,6 +45,7 @@ import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRu
 import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
 import type { PromptRequest } from "./runtimes/prompts.js";
 import { unattendedAnswer } from "./factories/unattended.js";
+import { WaitingOnYou } from "./sessions/waiting.js";
 import type { Runtime } from "./runtimes/runtime.js";
 import { aboutMeExtension, aboutMeSdkExtension, type AboutMe } from "./about-me.js";
 import type { Settings } from "./settings.js";
@@ -137,6 +138,10 @@ export function agentBrowserProfile(id: string, setting: { profile?: string } | 
 
 export class Sessions {
 	private entries = new Map<string, CatalogEntry>();
+	/** What each open conversation waits on you for (docs/spec/57 PP6): decisions read it. */
+	readonly waiting = new WaitingOnYou((id) => this.open.has(id), () => this.onWaitingChanged?.());
+	/** What open conversations wait on you for changed (an engine hook: decisions read it again). */
+	onWaitingChanged?: () => void;
 	/** Agents, here and in your cloud (sessions/agents.ts). */
 	readonly agents = new Agents({
 		get: (id) => this.entries.get(id),
@@ -1264,6 +1269,18 @@ export class Sessions {
 	/** A factory station's request guard (docs/spec/56 SF17), set by the engine: caps and reserves its model requests. */
 	factoryGuard?: (entry: CatalogEntry) => ExtensionFactory | undefined;
 
+	/**
+	 * Side offers not answered yet and proposals not expired, by conversation (docs/spec/24 §1): decisions read them
+	 * (side-decisions.ts).
+	 */
+	sidePending(now = Date.now()) {
+		return [...this.entries.values()].flatMap((e) => {
+			const offers = Object.entries(e.sideOffers ?? {}).filter(([, o]) => !o.answered).map(([id, o]) => ({ id, title: o.title, ...(o.brief ? { brief: o.brief } : {}) }));
+			const proposals = (e.sideProposals ?? []).filter((p) => Date.parse(p.expiresAt) > now);
+			return offers.length || proposals.length ? [{ ref: e.ref, title: e.title, at: e.updatedAt, offers, proposals }] : [];
+		});
+	}
+
 	/** Where a conversation works: its folder, or its worktree (a factory's Implement, docs/spec/56). */
 	cwdOf(ref: ContainerRef): string | undefined {
 		return this.entries.get(ref.id)?.cwd;
@@ -2072,7 +2089,11 @@ export class Sessions {
 		const runtime = this.withSegments(entry, await this.createRuntime(entry));
 		if (!this.search.isIndexed(entry.ref.id)) this.search.replaceSession(entry.ref.id, entry.title, entry.updatedAt, runtime.snapshot().items);
 		this.usage.record(entry, runtime.snapshot().items);
+		// What it waits on you for, from now on (docs/spec/57 PP6); an agent's approvals come from its Inbox instead.
+		const waits = entry.ref.kind !== "agent" && !entry.remote;
+		if (waits) this.waiting.seed(entry, runtime.snapshot());
 		runtime.onEvents((events) => {
+			if (waits) this.waiting.observe(entry, events);
 			this.searchReady.delete(entry.ref.id);
 			this.index(entry, events);
 			// Its turn's mark (docs/spec/58 PU1); a turn that starts on an Interrupted one ends the interruption.

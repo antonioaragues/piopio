@@ -7,6 +7,7 @@ import { type Params, type Result } from "@piopio/protocol";
 import { EngineError } from "../models.js";
 import { TEMPLATES } from "@piopio/runtime";
 import type { Engine } from "../server.js";
+import { decideAgentApproval } from "../agent-decisions.js";
 import type { Handlers } from "./types.js";
 
 /** Only a Piopio Server answers what a cloud answers; the Mac calls these on its cloud. */
@@ -60,14 +61,8 @@ export function agentsHandlers(engine: Engine): Handlers<"agents"> {
 		},
 		"agents.decide": async (params, _call) => {
 			const p = params as Params<"agents.decide">;
-			if (engine.sessions.agents.isCloud(p.ref.id)) return (await engine.sessions.agents.cloudAgentCall(p.ref.id, "agents.decide", { ...p, ref: { kind: "agent", id: p.ref.id } })) satisfies Result<"agents.decide">;
-			const runtime = await engine.sessions.agent(p.ref);
-			try {
-				const a = await runtime.core.safety.decide(p.approvalId, { approve: p.approve, ...(p.args && typeof p.args === "object" ? { args: p.args as never } : {}), ...(p.always ? { always: true } : {}), ...(p.reason ? { reason: p.reason } : {}) });
-				return { status: a.status } satisfies Result<"agents.decide">;
-			} catch (error) {
-				throw new EngineError("CONFLICT", (error as Error).message);
-			}
+			// The same code as an agent's decision answered from Home or a notification (docs/spec/57 PP6).
+			return (await decideAgentApproval(engine, p.ref, p.approvalId, { approve: p.approve, ...(p.args !== undefined ? { args: p.args } : {}), ...(p.always ? { always: true } : {}), ...(p.reason ? { reason: p.reason } : {}) })) satisfies Result<"agents.decide">;
 		},
 		"agents.undo": async (params, _call) => {
 			const p = params as Params<"agents.undo">;

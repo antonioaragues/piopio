@@ -57,26 +57,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                     }
                     content.categoryIdentifier = id
                 }
-                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens?.raw ?? SidebarItem.home.raw]
+                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens(engine)?.raw ?? SidebarItem.home.raw]
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: d.id, content: content, trigger: nil))
             }
-        }
-    }
-
-    /// An agent asks before doing something (06-agents §9 AS1, docs/design 6c): Approve or Deny right here.
-    func approval(agent: ContainerRef, agentName: String, approvalId: String, title: String) {
-        Task {
-            if authorized == nil {
-                authorized = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
-            }
-            guard authorized == true else { return }
-            let content = UNMutableNotificationContent()
-            content.title = "\(agentName) asks"
-            content.body = title
-            content.sound = .default
-            content.categoryIdentifier = "approval"
-            content.userInfo = ["agentId": agent.id, "approvalId": approvalId]
-            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: approvalId, content: content, trigger: nil))
         }
     }
 
@@ -128,7 +111,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 content.body = "It has waited \(days) days for you. \(FactoryWords.cancelNote(since: d.at))"
                 content.sound = .default
                 content.threadIdentifier = "decisions"
-                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens?.raw ?? SidebarItem.home.raw]
+                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens(engine)?.raw ?? SidebarItem.home.raw]
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: d.id, content: content, trigger: nil))
             }
         }

@@ -49,6 +49,9 @@ import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factorie
 import type { Reservations } from "./factories/reservations.js";
 import { Decisions } from "./decisions.js";
 import { factoryDecisions } from "./factories/decisions.js";
+import { conversationDecisions } from "./conversation-decisions.js";
+import { agentDecisions, decideAgentApproval } from "./agent-decisions.js";
+import { sideDecisions } from "./side-decisions.js";
 import { Library } from "./library.js";
 import { Apps } from "./apps.js";
 import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from "./automations/migrate.js";
@@ -235,10 +238,14 @@ export class Engine {
 		});
 		this.sessions.onChange((change) => {
 			for (const conn of this.authed) conn.notify("catalog.changed", change);
+			// A side offer or proposal may have come or gone (docs/spec/57 PP6).
+			void this.decisions?.refresh("side");
 		});
 		this.sessions.onInbox = (change) => {
 			for (const conn of this.authed) conn.notify("inbox.changed", change);
+			void this.decisions?.refresh("agent");
 		};
+		this.sessions.onWaitingChanged = () => void this.decisions?.refresh("conversation");
 		this.sessions.onWork = (project) => {
 			for (const conn of this.authed) conn.notify("work.changed", { project });
 		};
@@ -276,7 +283,7 @@ export class Engine {
 			},
 			changed: (factory) => {
 				for (const conn of this.authed) conn.notify("factory.changed", { factory });
-				this.decisions?.refresh();
+				void this.decisions?.refresh("factory");
 			},
 			// Stop reaches the jobs in flight at once; a job that ends gives up its worktree (SF16, SF22).
 			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
@@ -288,7 +295,16 @@ export class Engine {
 		this.factoryReservations = factoryReservations(this);
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
 		this.decisions.add(factoryDecisions(this.factories, this.factoryRunner));
-		this.decisions.prime();
+		// What conversations, agents and side offers wait on you for, in the same list (docs/spec/57 PP6).
+		this.decisions.add(conversationDecisions({ waiting: () => this.sessions.waiting.list(), respond: (ref, id, response) => this.sessions.respond(ref, id, response), decide: (ref, id, decision) => this.sessions.decide(ref, id, decision) }));
+		this.decisions.add(
+			agentDecisions({
+				approvals: async () => (await this.sessions.agents.inbox()).items.flatMap((i) => (i.approval ? [{ agent: i.agent, agentName: i.agentName, approval: i.approval }] : [])),
+				decide: (ref, id, decision) => decideAgentApproval(this, ref, id, decision),
+			}),
+		);
+		this.decisions.add(sideDecisions({ pending: () => this.sessions.sidePending(), answer: (ref, id, choice) => this.sessions.children.answerSide(ref, id, choice) }));
+		void this.decisions.prime();
 		this.mcp = new McpConfig(agentDir);
 		this.browserSites = new BrowserSites(join(options.paths.home, "browser-sites.json"));
 		this.computerUse = new ComputerUse(join(options.paths.home, "computer-use.json"));

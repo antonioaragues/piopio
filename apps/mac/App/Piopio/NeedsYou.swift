@@ -42,7 +42,8 @@ extension EngineController {
     /// Everything waiting for you, oldest first.
     var needsYou: [NeedsYouEntry] {
         var out: [NeedsYouEntry] = []
-        for i in inbox where i.needsYou {
+        // An agent's approval, and what a Build session or a chat waits on you for, are decisions (docs/spec/57 PP6).
+        for i in inbox where i.needsYou && i.approval == nil {
             let kind: NeedsYouEntry.Kind = switch i.kind {
             case .approval: .approval
             case .runFailed: .runFailed
@@ -51,9 +52,6 @@ extension EngineController {
             default: .message
             }
             out.append(NeedsYouEntry(id: "inbox:\(i.id)", kind: kind, at: i.at, inbox: i, agent: agents.first { $0.ref.id == i.agent.id }))
-        }
-        for s in buildSessions where liveStatus[s.ref.id] == .waitingApproval {
-            out.append(NeedsYouEntry(id: "session:\(s.ref.id)", kind: .buildPrompt, at: s.updatedAt, session: s))
         }
         for s in interruptedSessions {
             out.append(NeedsYouEntry(id: "interrupted:\(s.ref.id)", kind: .interrupted, at: s.interrupted!.at, session: s))
@@ -198,7 +196,7 @@ struct WaitingItem: View {
         case .runFailed: return title
         case .problem: return "\(source): \(title)"
         case .interrupted: return "\(source) \(NeedsYouText.what(entry))"
-        case .decision: return title
+        case .decision: return entry.decision?.row ?? title
         }
     }
 
@@ -207,7 +205,8 @@ struct WaitingItem: View {
         switch entry.kind {
         case .buildPrompt: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Build"
         case .interrupted: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Chat"
-        case .decision: entry.decision.map { [$0.source.title, $0.line].filter { !$0.isEmpty }.joined(separator: " · ") } ?? "Factory"
+        // A factory's gate names its factory; a conversation's or an agent's names what it's about (the command, the options).
+        case .decision: entry.decision.map { d in (d.source.kind == .factory ? [d.source.title, d.line] : [d.source.kind == .agent ? "Agent" : "Conversation", d.line]).filter { !$0.isEmpty }.joined(separator: " · ") } ?? "Waits for you"
         case .watchdog: "Watchdog"
         case .problem: entry.inbox != nil ? "Agent · reported a problem" : "Reported a problem"
         case .budget where entry.held != nil: "Automation · \(NeedsYouText.what(entry))"
@@ -273,7 +272,7 @@ struct WaitingItem: View {
                     ForEach(quick.prefix(2)) { a in
                         Button(a.label) { answerDecision(d, a) }.buttonStyle(HomePillStyle(primary: a.role == .allow))
                     }
-                    if quick.isEmpty, let opens = d.opens { Button("Open") { item = opens }.buttonStyle(HomePillStyle(primary: true)) }
+                    if quick.isEmpty, let opens = d.opens(engine) { Button("Open") { item = opens }.buttonStyle(HomePillStyle(primary: true)) }
                 }
             case .problem:
                 // The run's word about its setup: you look, fix it, and dismiss it.
@@ -346,7 +345,7 @@ struct WaitingItem: View {
     }
 
     private func open() {
-        if let opens = entry.decision?.opens {
+        if let opens = entry.decision?.opens(engine) {
             item = opens
             return
         }

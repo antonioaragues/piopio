@@ -23,12 +23,21 @@ extension EngineController {
 }
 
 extension Decision {
-    /// Where the decision opens in full: a factory job's page.
-    var opens: SidebarItem? {
+    /// Where the decision opens in full: a factory job's page, the conversation, or the agent.
+    @MainActor func opens(_ engine: EngineController?) -> SidebarItem? {
         switch source.kind {
         case .factory: .factoryJob(source.ref)
-        case .conversation: .session(source.ref)
+        case .conversation: engine?.item(for: source.ref) ?? .session(source.ref)
         case .agent: .agent(source.ref)
+        }
+    }
+
+    /// Home's row: "Fix the login asks: Run a command", "Family helper: “Which supermarket?”", a factory's gate as is.
+    var row: String {
+        switch (source.kind, kind) {
+        case (.factory, _): title
+        case (_, .approval), (_, .plan), (_, .confirm): "\(source.title) asks: \(title)"
+        default: "\(source.title): “\(title)”"
         }
     }
 
@@ -82,7 +91,7 @@ struct DecisionCard: View {
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn) }
             HStack(spacing: 8) {
-                if let opens = decision.opens {
+                if let opens = decision.opens(engine) {
                     Button("Open →") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
                 Spacer()

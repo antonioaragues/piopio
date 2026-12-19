@@ -259,3 +259,21 @@ remote desktop clients include the local network, and whether a reviewer would a
 **Not checked:** how long a Live Activity runs and whether its updates can be encrypted (PP17 assumes not); whether App
 Attest fits the relay; how much content an expanded notification shows; how PiopioKit builds for iOS (three of its files
 use processes or the home folder); what the relay costs.
+
+## What's built (2026-12-19)
+
+PP6's one list, on the Mac, without the phone: `decisions.list`, `decisions.answer` and `decisions.changed`
+(packages/engine/src/decisions.ts), with four sources. A factory's gates (56 SF29); what an open Build session or chat
+waits on you for, its prompts and its connector cards, kept from its own events (`sessions/waiting.ts`,
+`conversation-decisions.ts`); your agents' approvals, from their Inbox (`agent-decisions.ts`); and side offers and
+proposals (`side-decisions.ts`). Each carries its exact content as text, its answers (which a glance may give: Always
+allow and approving a plan are Mac-only, side offers aren't answered from a glance) and a hash; an answer is taken only
+for that content, and the first one counts (PP7). Home's Waiting on you, the sidebar's count and notifications read
+only this list; a notification has answer buttons when the whole content fits (PP8), and a conversation you're looking
+at doesn't notify.
+
+The user chose on 2026-12-19 to keep the four older methods for now, as thin wrappers over the same code: the cards
+inside a conversation still answer through them, since an edited plan, an agent approval with edited arguments and a
+side offer's new conversation carry more than a decision's note. They go once those cards move over. The phone, the
+relay and signed answers (PP1–PP5, PP7's signatures) aren't built.
+

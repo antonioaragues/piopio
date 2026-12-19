@@ -490,7 +490,7 @@ final class EngineController {
             for await change in client.inboxChanges {
                 guard let self else { return }
                 self.inboxCount = change.count
-                if let a = change.approval { Notifier.shared.approval(agent: a.agent, agentName: a.agentName, approvalId: a.approvalId, title: a.title) }
+                // An agent's approval is a decision now (docs/spec/57 PP6): decisions.changed notifies it.
                 await self.loadInbox()
             }
         }
@@ -527,7 +527,9 @@ final class EngineController {
                     await self.loadFactories()
                 case .decisionsChanged(let change):
                     await self.loadDecisions()
-                    Notifier.shared.decisions(added: change.added, gone: change.gone)
+                    // Not for a conversation you're looking at: its own card is in front of you.
+                    let looking = NSApp.isActive ? self.selectedThreadId : nil
+                    Notifier.shared.decisions(added: change.added.filter { !($0.source.kind == .conversation && $0.source.ref == looking) }, gone: change.gone)
                     if let r = change.reminded { Notifier.shared.reminder(r.decisions, days: r.days) }
                 case .libraryChanged:
                     await self.loadLibrary()
@@ -1629,7 +1631,9 @@ final class EngineController {
 
     /// Everything that waits for you (docs/design v2 "Needs you"): agents' Inbox items and Build sessions waiting on an approval.
     var needsYouCount: Int {
-        inboxCount + buildSessions.filter { liveStatus[$0.ref.id] == .waitingApproval }.count + watchdogNotes.count + (piopioBudget?.held.count ?? 0) + interruptedSessions.count + decisions.count
+        // Approvals and questions are decisions (docs/spec/57 PP6): an agent's pending approval isn't counted twice.
+        let agentApprovals = inbox.filter { $0.needsYou && $0.approval?.status == .pending }.count
+        return max(0, inboxCount - agentApprovals) + watchdogNotes.count + (piopioBudget?.held.count ?? 0) + interruptedSessions.count + decisions.count
     }
 
     func markInboxRead(_ items: [InboxItem]) async {
@@ -1821,8 +1825,10 @@ final class EngineController {
         Notifier.shared.answer(ref: thread.ref, title: title, body: body, failed: failed)
     }
 
-    /// A session waits for you (approval, question) or told you something: notify unless you're looking at it.
+    /// A session told you something: notify unless you're looking at it. What it waits on you for (an approval, a
+    /// question) is a decision, notified by decisions.changed (docs/spec/57 PP6).
     private func attention(_ change: SessionAttention) {
+        guard change.kind != .waiting else { return }
         guard !(NSApp.isActive && selectedThreadId == change.ref.id) else { return }
         let body = change.kind == .waiting ? "Waiting for you · \(change.message)" : change.message
         Notifier.shared.answer(ref: change.ref, title: change.title, body: String(body.prefix(200)), failed: false, sound: change.kind == .waiting)
