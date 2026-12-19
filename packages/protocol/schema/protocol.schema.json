@@ -47542,6 +47542,20 @@
 									}
 								}
 							},
+							"scripts": {
+								"type": "object",
+								"properties": {
+									"setup": {
+										"type": "string"
+									},
+									"archive": {
+										"type": "string"
+									}
+								}
+							},
+							"scriptsWaitForTrust": {
+								"type": "boolean"
+							},
 							"trust": {
 								"anyOf": [
 									{
@@ -47790,6 +47804,20 @@
 									]
 								}
 							}
+						},
+						"scripts": {
+							"type": "object",
+							"properties": {
+								"setup": {
+									"type": "string"
+								},
+								"archive": {
+									"type": "string"
+								}
+							}
+						},
+						"scriptsWaitForTrust": {
+							"type": "boolean"
 						},
 						"trust": {
 							"anyOf": [
@@ -48115,6 +48143,20 @@
 								}
 							}
 						},
+						"scripts": {
+							"type": "object",
+							"properties": {
+								"setup": {
+									"type": "string"
+								},
+								"archive": {
+									"type": "string"
+								}
+							}
+						},
+						"scriptsWaitForTrust": {
+							"type": "boolean"
+						},
 						"trust": {
 							"anyOf": [
 								{
@@ -48275,6 +48317,26 @@
 					"title": "PrEvents"
 				},
 				"check": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"setup": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"archive": {
 					"anyOf": [
 						{
 							"type": "string"
@@ -48454,6 +48516,20 @@
 									]
 								}
 							}
+						},
+						"scripts": {
+							"type": "object",
+							"properties": {
+								"setup": {
+									"type": "string"
+								},
+								"archive": {
+									"type": "string"
+								}
+							}
+						},
+						"scriptsWaitForTrust": {
+							"type": "boolean"
 						},
 						"trust": {
 							"anyOf": [
@@ -55213,6 +55289,20 @@
 									]
 								}
 							}
+						},
+						"scripts": {
+							"type": "object",
+							"properties": {
+								"setup": {
+									"type": "string"
+								},
+								"archive": {
+									"type": "string"
+								}
+							}
+						},
+						"scriptsWaitForTrust": {
+							"type": "boolean"
 						},
 						"trust": {
 							"anyOf": [
@@ -77871,6 +77961,20 @@
 										]
 									}
 								}
+							},
+							"scripts": {
+								"type": "object",
+								"properties": {
+									"setup": {
+										"type": "string"
+									},
+									"archive": {
+										"type": "string"
+									}
+								}
+							},
+							"scriptsWaitForTrust": {
+								"type": "boolean"
 							},
 							"trust": {
 								"anyOf": [

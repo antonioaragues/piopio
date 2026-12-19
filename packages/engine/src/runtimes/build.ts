@@ -58,6 +58,7 @@ import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
 import { promptSection, promptToolsExtension, type PromptEvent } from "../tools/prompt-sections.js";
 import { deferredToolsExtension } from "../tools/deferred.js";
 import { projectCommandLine } from "../project-commands.js";
+import { SETUP_TIMEOUT_MS, setupNote as noteForSetup, type SetupOutcome } from "../worktree-setup.js";
 import { piTrust } from "../project-trust.js";
 
 type Input = SdkInput;
@@ -469,6 +470,9 @@ export class BuildRuntime implements Runtime {
 		runtime = new BuildRuntime(o.ref, o.hub, session, o.model, broker, o.approvals.mode, o.cwd, o.checkpoints, plan, o.chat);
 		runtime.closeNetwork = () => filter?.close();
 		if (!o.chat) runtime.useProcesses(processes);
+		// The project's own scripts (docs/spec/52 PJ1) run as its check does: confined, behind the session's network.
+		runtime.projectCommand = (command, cwd) => projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
+		runtime.shellPath = () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh";
 		if (o.keepImages) runtime.builder.keepImages = o.keepImages;
 		runtime.connectors = o.connectors;
 		runtime.toolsOff = o.toolsOff;
@@ -829,7 +833,23 @@ export class BuildRuntime implements Runtime {
 		// A chat's tools follow what's connected and turned off here (they can change between messages).
 		if (this.chat) this.applyMode();
 		const { text, attachments } = this.chat ? await this.chatReferences(raw) : { text: await this.expandReferences(raw), attachments: [] };
-		const input = await this.inputOf(text, [...(options.attachments ?? []), ...attachments]);
+		let input = await this.inputOf(text, [...(options.attachments ?? []), ...attachments]);
+		// A worktree's Setup still running (docs/spec/52 PJ7): the message waits for it, in the queue.
+		if (this.setupGate) {
+			if (options.whenBusy === "reject") throw new EngineError("BUSY", "The worktree's Setup is still running.");
+			this.waiting.push(input);
+			this.showWaiting();
+			if (this.waiting.length === 1) {
+				this.builder.system(`sys:${Date.now()}`, "info", `Waiting for Setup to finish before sending (${Math.round(SETUP_TIMEOUT_MS / 60_000)} minutes at most). It's in the terminal.`);
+				this.emitter.emit(this.builder.flush());
+				void this.setupGate.then(() => {
+					if (this.waiting.length) this.waiting[0] = this.withSetupNote(this.waiting[0]!);
+					this.sendWaiting();
+				});
+			}
+			return { disposition: "queued" as const };
+		}
+		input = this.withSetupNote(input);
 		if (this.session.isStreaming) {
 			if (options.whenBusy === "reject") throw new EngineError("BUSY", "The session is busy.");
 			await this.queue(input, options.whenBusy === "steer" ? "steer" : "followUp");
@@ -911,6 +931,48 @@ export class BuildRuntime implements Runtime {
 		} finally {
 			rmSync(cut, { force: true });
 		}
+	}
+
+	/** The command line a project's own command runs with in this session (project-commands.ts), once it's open. */
+	projectCommand?: (command: string, cwd: string) => string;
+	shellPath?: () => string;
+
+	/** The session's background commands (05 TM4), where a worktree's Setup shows as a terminal tab. */
+	get backgroundCommands(): ProcessManager | undefined {
+		return this.processes;
+	}
+
+	/** A worktree's Setup until it ends (docs/spec/52 PJ7); then undefined. */
+	private setupGate?: Promise<void>;
+	/** The line the agent hears with its next message when Setup didn't go well. */
+	private setupNote?: string;
+
+	/**
+	 * Setup in the worktree this session just made (docs/spec/52 PJ7): messages wait for it (it ends itself after 10
+	 * minutes), then the first goes, with one line for the agent if it failed.
+	 */
+	holdForSetup(setup: Promise<SetupOutcome>, command?: string): void {
+		const gate: Promise<void> = setup
+			.catch((error: unknown): SetupOutcome => ({ ok: false, exit: null, lastLines: error instanceof Error ? error.message : String(error), timedOut: false, ms: 0, cloned: [] }))
+			.then((outcome) => {
+				this.setupNote = noteForSetup(outcome, command);
+				if (this.waiting.length && outcome.skipped !== "none") {
+					// Said here only while a message waits: before the first message the conversation stays empty.
+					const s = Math.round(outcome.ms / 1000);
+					this.builder.system(`sys:${Date.now()}`, outcome.ok ? "info" : "error", outcome.ok ? `Setup finished in ${s < 60 ? `${s} s` : `${Math.round(s / 60)} min`}.` : this.setupNote!.replace(/^\[Setup\] /, ""));
+					this.emitter.emit(this.builder.flush());
+				}
+				if (this.setupGate === gate) this.setupGate = undefined;
+			});
+		this.setupGate = gate;
+	}
+
+	/** `input` with Setup's line for the agent after the words, once. */
+	private withSetupNote(input: Input): Input {
+		const note = this.setupNote;
+		if (!note) return input;
+		this.setupNote = undefined;
+		return typeof input === "string" ? `${input}\n\n${note}` : { ...input, text: `${input.text}\n\n${note}` };
 	}
 
 	/** Messages sent during a compaction, in order; shown in the queue until it ends. */

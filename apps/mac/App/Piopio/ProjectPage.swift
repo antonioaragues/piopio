@@ -360,7 +360,10 @@ struct ProjectSettingsSheet: View {
                     }
                     .labelsHidden().fixedSize()
                 }
-                CheckAfterEditsRow(engine: engine, project: project)
+                // Project scripts (docs/spec/52 PJ1): Setup in each new worktree, the check, Archive before one goes.
+                ProjectScriptRow(engine: engine, project: project, kind: .setup)
+                CheckAfterEditsRow(engine: engine, project: project, last: false)
+                ProjectScriptRow(engine: engine, project: project, kind: .archive)
             }
         }
     }
@@ -462,13 +465,14 @@ struct ProjectSettingsSheet: View {
 struct CheckAfterEditsRow: View {
     let engine: EngineController
     let project: ProjectInfo
+    var last = true
     @State private var editing = false
     @State private var draft = ""
 
     private var check: ProjectInfo.Check { project.check ?? .init(command: nil, source: .auto) }
 
     var body: some View {
-        SettingRow(title: "Check after edits", subtitle: line, last: true) {
+        SettingRow(title: "Check after edits", subtitle: line, last: last) {
             Menu {
                 Button { Task { await engine.setCheck(nil, for: project) } } label: {
                     if check.source == .auto { Label("Automatic", systemImage: "checkmark") } else { Text("Automatic") }
@@ -514,6 +518,61 @@ struct CheckAfterEditsRow: View {
         case .auto, .set: return check.command.map { "Runs \($0)" } ?? "Nothing to run: set a command"
         case .off: return "The agent sees errors only when it runs a build"
         }
+    }
+}
+
+/// A project script (docs/spec/52 PJ1): Setup runs once in each new worktree, after its heavy folders came over as
+/// clones (`node_modules` and the like); Archive runs in one before it's removed, with 2 minutes to finish. One command
+/// line each; neither runs before the project is trusted, and both run in its sandbox and network (PJ3).
+struct ProjectScriptRow: View {
+    enum Kind { case setup, archive }
+
+    let engine: EngineController
+    let project: ProjectInfo
+    let kind: Kind
+    @State private var editing = false
+    @State private var draft = ""
+
+    private var command: String? { kind == .setup ? project.scripts?.setup : project.scripts?.archive }
+    private var name: String { kind == .setup ? "Setup" : "Archive" }
+
+    var body: some View {
+        SettingRow(title: name, subtitle: line, last: kind == .archive) {
+            Menu {
+                Button {
+                    draft = command ?? ""
+                    editing = true
+                } label: {
+                    if command != nil { Label("Command…", systemImage: "checkmark") } else { Text("Command…") }
+                    Text(kind == .setup ? "Runs once in each new worktree" : "Runs in a worktree before it's removed")
+                }
+                Button { Task { await engine.setScript(kind == .setup ? "setup" : "archive", nil, for: project) } } label: {
+                    if command == nil { Label("None", systemImage: "checkmark") } else { Text("None") }
+                }
+            } label: { Text(command == nil ? "None" : "Command").font(.system(size: 13)) }
+                .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
+        }
+        .alert(name, isPresented: $editing) {
+            TextField(kind == .setup ? "pnpm install --offline" : "docker compose down", text: $draft)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let line = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                Task { await engine.setScript(kind == .setup ? "setup" : "archive", line.isEmpty ? nil : line, for: project) }
+            }
+        } message: {
+            Text(kind == .setup
+                ? "One command line, run in each new worktree after node_modules, .build, Pods, .venv and target are copied from the project as clones. The conversation's first message waits for it, 10 minutes at most. It runs in the sandbox, like the agent's commands."
+                : "One command line, run in a worktree before it's removed (Discard, Merge into base), with 2 minutes to finish: stop its containers, drop its database. It runs in the sandbox, like the agent's commands.")
+        }
+    }
+
+    private var line: String {
+        guard let command else {
+            return kind == .setup ? "Nothing runs in a new worktree; the heavy folders still come over as clones" : "Nothing runs before a worktree is removed"
+        }
+        // Scripts are the project's own code: the engine waits for trust (docs/spec/52 PJ3, projects.ts scriptsFor).
+        if project.scriptsWaitForTrust == true { return "Runs \(command) once you trust this project" }
+        return "Runs \(command)"
     }
 }
 

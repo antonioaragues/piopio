@@ -1168,6 +1168,13 @@ export const ProjectInfo = named("ProjectInfo", Type.Object({
 	 */
 	/** The check after the agent's edits (05-build "Diagnostics"): the command, and whether you set it, it was detected, or it's off. */
 	check: Type.Optional(Type.Object({ command: Type.Optional(Type.String()), source: literals("auto", "set", "off") })),
+	/**
+	 * The project's scripts (docs/spec/52 PJ1), one command line each: Setup runs once when a worktree is made, Archive
+	 * before one is removed. Neither runs before the project is trusted; both run in its sandbox and network.
+	 */
+	scripts: Type.Optional(Type.Object({ setup: Type.Optional(Type.String()), archive: Type.Optional(Type.String()) })),
+	/** It has scripts that don't run yet: it isn't trusted, in pi's trust store or Claude Code's (52 PJ3). */
+	scriptsWaitForTrust: Type.Optional(Type.Boolean()),
 	trust: literals("trusted", "untrusted", "undecided"),
 	needsTrust: Type.Boolean(),
 	/**
@@ -2306,6 +2313,10 @@ export const methods = {
 			prEvents: Type.Optional(PrEvents),
 			/** The check after the agent's edits (05-build "Diagnostics"): a command, "" for off, null for automatic. */
 			check: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+			/** Setup, run once in each new worktree (docs/spec/52 PJ1): one command line; "" or null takes it away. */
+			setup: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+			/** Archive, run in a worktree before it's removed (52 PJ1): one command line; "" or null takes it away. */
+			archive: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 			/** Its commands' network (docs/spec/39). Trusting the project also opens a filtered one, not one that's off. */
 			network: Type.Optional(ProjectNetwork),
 		}),

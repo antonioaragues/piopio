@@ -18,6 +18,8 @@ export type CatalogEntry = SessionSummary & {
 	agentFile?: string;
 	/** Earlier parts of a conversation that changed who runs it (docs/spec/31 CA7), oldest first. */
 	segments?: Segment[];
+	/** A worktree just made whose clones and Setup script haven't run yet (docs/spec/52 PJ1): they run once, when it opens. */
+	setupPending?: boolean;
 	/** The current part hasn't sent its first message yet: it carries the summary of the earlier ones. */
 	handoff?: boolean;
 	/** A review by an agent (05-build "Review by an agent"): the session whose `review` its findings go to. */

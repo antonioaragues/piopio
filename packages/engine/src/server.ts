@@ -603,6 +603,7 @@ export class Engine {
 			addRule: (cwd, rule) => this.projects.addRule(cwd, rule),
 			prEventsFor: (cwd) => this.projects.prEventsFor(cwd),
 			checkFor: (cwd) => this.projects.checkFor(cwd),
+			scriptsFor: (cwd) => this.projects.scriptsFor(cwd),
 		};
 		this.projects.onChange((projects) => {
 			for (const conn of this.authed) conn.notify("projects.changed", { projects });

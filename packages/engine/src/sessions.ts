@@ -64,6 +64,7 @@ import type { HistoryBridge, HistoryHit } from "./tools/history.js";
 import type { TelegramChannels } from "./channels/manager.js";
 import type { AgentWatchers } from "./watchers.js";
 import { projectCommandLine } from "./project-commands.js";
+import { mergeAndTearDown, needsSetup, runSetup, tearDownWorktree, type ProjectScripts, type WorktreeHost } from "./worktree-setup.js";
 import { runCommand, type WorkHost, type WorkRunner } from "./work/runner.js";
 import type { BoardBridge } from "./work/extension.js";
 import type { Watchdog } from "./watchdog.js";
@@ -117,6 +118,8 @@ export type ApprovalPolicy = {
 	prEventsFor?(cwd: string): "off" | "tell" | "act";
 	/** The check after the agent's edits (05-build "Diagnostics"). */
 	checkFor?(cwd: string): string | undefined;
+	/** Its Setup and Archive scripts, and whether it's trusted enough to run them (docs/spec/52 PJ1, PJ3). */
+	scriptsFor?(cwd: string): ProjectScripts & { trusted: boolean };
 };
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 20)}`;
@@ -1122,6 +1125,7 @@ export class Sessions {
 		// Build: a new branch in the project, or a worktree of its own (BP5) under <data>/worktrees/<project>/<session>.
 		let cwd = params.cwd;
 		let worktree: CatalogEntry["worktree"];
+		let setupPending = false;
 		if (params.kind === "build" && params.workOn && params.workOn.kind !== "current") {
 			const base = params.workOn.base ?? (await gitStatus(params.cwd!)).branch ?? "HEAD";
 			if (params.workOn.kind === "branch") {
@@ -1132,6 +1136,8 @@ export class Sessions {
 				const branch = params.workOn.branch;
 				await oneAtATime(gitKey(params.cwd!), () => addWorktree(params.cwd!, cwd!, branch, params.startAt ?? base));
 				worktree = { branch: params.workOn.branch, base };
+				// Its clones and Setup script run once, when it opens: in its background commands (docs/spec/52 PJ7).
+				setupPending = true;
 			}
 		}
 		const now = new Date().toISOString();
@@ -1143,6 +1149,7 @@ export class Sessions {
 			model: params.model ?? this.hub.defaultModel,
 			...(cwd ? { cwd } : {}),
 			...(worktree ? { projectPath: params.cwd!, worktree } : {}),
+			...(setupPending ? { setupPending: true } : {}),
 			...(params.thinking ? { thinking: params.thinking } : {}),
 			...(params.planMode ? { planMode: true } : {}),
 			...(params.kind === "build" ? buildMode(params.profile === "chat" ? "read_only" : this.modeAt(params.cwd!, params.approvalMode ?? this.policy.modeFor(params.cwd!))) : {}),
@@ -1208,8 +1215,14 @@ export class Sessions {
 			const r = await runtime.catch(() => undefined);
 			if (r?.snapshot().state.status === "running") throw new EngineError("BUSY", "Stop the agent first.");
 		}
-		if (action === "merge") await mergeWorktree(entry.projectPath, entry.cwd!, entry.worktree.branch, entry.worktree.base);
-		else await removeWorktree(entry.projectPath, entry.cwd!, entry.worktree.branch, true);
+		// The project's Archive runs first, with 2 minutes to finish (docs/spec/52 PJ1, PJ8): after the merge, before the removal.
+		const r = runtime && (await runtime.catch(() => undefined));
+		const inner = r && innerOf(r);
+		const run = inner instanceof BuildRuntime && inner.backgroundCommands ? { processes: inner.backgroundCommands } : {};
+		const host = this.worktreeHost(inner instanceof BuildRuntime ? inner.projectCommand : undefined);
+		const params = { repo: entry.projectPath, path: entry.cwd!, branch: entry.worktree.branch, base: entry.worktree.base };
+		const archive = action === "merge" ? await mergeAndTearDown(params, host, run) : await tearDownWorktree({ ...params, force: true }, host, run);
+		if (!archive.ok && archive.skipped !== "untrusted") this.log(`Archive in ${entry.cwd}: ${archive.timedOut ? "stopped after 2 minutes" : `exited ${archive.exit}`}`);
 		this.open.delete(ref.id);
 		if (runtime) await (await runtime.catch(() => undefined))?.close();
 		entry.worktree = { ...entry.worktree, finished: action === "merge" ? "merged" : "discarded" };
@@ -2123,7 +2136,33 @@ export class Sessions {
 			entry.sessionFile = runtime.sessionFile;
 			this.save();
 		}
+		// A worktree just made (docs/spec/52 PJ5, PJ7): its clones and Setup, once, as a terminal tab the first turn waits for.
+		if (entry.setupPending && entry.projectPath && entry.cwd && !entry.worktree?.finished) {
+			delete entry.setupPending;
+			this.save();
+			const host = this.worktreeHost(runtime.projectCommand);
+			const processes = runtime.backgroundCommands;
+			// Nothing to clone and no Setup: the first turn doesn't wait at all.
+			if (needsSetup(entry.projectPath, entry.cwd, host)) runtime.holdForSetup(runSetup(entry.projectPath, entry.cwd, host, processes ? { processes } : {}), host.scripts(entry.projectPath).setup);
+		}
 		return runtime;
+	}
+
+	/**
+	 * What a project's Setup and Archive need (docs/spec/52 §A): its scripts and trust from projects.json, and the
+	 * command line they run with, confined as the project's commands are. `commandLine`: a Build session's own (its
+	 * network filter's proxy); without it, the project's mode and network, and a filtered network reaches only this Mac.
+	 * A factory job (spec 56) passes this to `setUpWorktree` and `tearDownWorktree`.
+	 */
+	worktreeHost(commandLine?: (command: string, cwd: string) => string): WorktreeHost {
+		const shell = process.env.SHELL || "/bin/zsh";
+		return {
+			scripts: (repo) => this.policy.scriptsFor?.(repo) ?? { trusted: false },
+			commandLine: commandLine
+				? (command, cwd) => commandLine(command, cwd)
+				: (command, cwd, repo) => projectCommandLine(command, cwd, { sandbox: this.chat?.settings.get().build?.sandbox !== false, mode: this.modeAt(repo, this.policy.modeFor(repo)), network: this.policy.networkFor?.(repo) ?? "open", shell }),
+			shell,
+		};
 	}
 
 	// ── On your server (docs/spec/33 PS3): chats that moved there, relayed from here ────────────────
@@ -2752,7 +2791,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

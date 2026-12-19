@@ -320,6 +320,16 @@ test("home caches are writable, the program folders beside them aren't", () => {
 	for (const no of ["Library/pnpm/tsc", "Library/pnpm/.tools/pnpm/10/bin/pnpm", ".bun/bin/x", ".deno/bin/x", ".yarn/bin/x", ".cache/claude/x", ".cache/pre-commit/x", ".swiftpm/configuration/mirrors.json", "Library/org.swift.swiftpm/configuration/x", ".npm/bin/x", ".local/share/pnpm/x", ".cargo/bin/x", "go/bin/x"]) expect(writable(no), no).toBe(false);
 });
 
+// pnpm can't make its check folder in ~/Library/pnpm (read only here), so it's told where its store is (docs/spec/52 PJ5).
+test("confined commands are told pnpm's store when there is one, and it's writable", () => {
+	const home = realpathSync(mkdtempSync(join(tmpdir(), "piopio-pnpm-home-")));
+	expect(sandboxCacheEnv(home).pnpm_config_store_dir).toBeUndefined();
+	mkdirSync(join(home, "Library", "pnpm", "store"), { recursive: true });
+	const store = sandboxCacheEnv(home).pnpm_config_store_dir!;
+	expect(store).toBe(join(home, "Library", "pnpm", "store"));
+	expect(sandboxRoots(join(home, "project"), { home, tmp: "/private/tmp" }).some((r) => under(join(store, "v11", "x"), r))).toBe(true);
+});
+
 // edit and write under the sandbox's confinement (roadmap PAR12).
 test("edit and write go through the profile where commands may write, and not where an approval decides", () => {
 	const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-files-")));

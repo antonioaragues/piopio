@@ -116,7 +116,20 @@ const HOME_CACHES = [
  */
 export function sandboxCacheEnv(home = homedir()): Record<string, string> {
 	const base = join(home, "Library", "Caches", "Piopio", "sandbox");
-	return { npm_config_cache: join(base, "npm"), COREPACK_HOME: join(base, "corepack"), COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" };
+	const store = pnpmStore(home);
+	return { npm_config_cache: join(base, "npm"), COREPACK_HOME: join(base, "corepack"), COREPACK_ENABLE_DOWNLOAD_PROMPT: "0", ...(store ? { pnpm_config_store_dir: store } : {}) };
+}
+
+/**
+ * pnpm's own store, told to confined commands. Without it, pnpm checks it can hard-link from its home store by making a
+ * folder in its home (~/Library/pnpm, which holds its global commands, so it stays read-only here); that fails, so it
+ * makes a new store at the top of the volume and won't replace a `node_modules` linked from the old one without a
+ * terminal (`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`, found 2026-12-19 with a worktree's Setup, docs/spec/52 PJ5).
+ * Only where it exists, and never over a store the user set in the environment.
+ */
+function pnpmStore(home: string): string | undefined {
+	if (process.env.pnpm_config_store_dir || process.env.PNPM_CONFIG_STORE_DIR || process.env.npm_config_store_dir || process.env.NPM_CONFIG_STORE_DIR) return undefined;
+	return ["Library/pnpm/store", ".local/share/pnpm/store"].map((p) => join(home, p)).find((p) => existsSync(p));
 }
 
 /**

@@ -159,7 +159,8 @@ struct TerminalDrawer: View {
                 ForEach(session.processes) { p in
                     HStack(spacing: 6) {
                         Circle().fill(p.status == .running ? Color(white: 0.85) : Color(white: 0.45)).frame(width: 6, height: 6)
-                        Text("\(BackgroundWork.label(p)) · agent").font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                        // A worktree's Setup or Archive, which the engine started (docs/spec/52 PJ7), or the agent's.
+                        Text(p.script == .setup ? "Setup · worktree" : p.script == .archive ? "Archive · worktree" : "\(BackgroundWork.label(p)) · agent").font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                     }
                     .foregroundStyle(Color(red: 0xE5 / 255, green: 0xE5 / 255, blue: 0xEA / 255).opacity(p.id == process?.id ? 1 : 0.6))
                     .padding(.horizontal, 10)

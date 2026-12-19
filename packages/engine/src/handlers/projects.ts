@@ -22,7 +22,7 @@ export function projectsHandlers(engine: Engine): Handlers<"projects"> {
 		},
 		"projects.configure": async (params, _call) => {
 			const p = params as Params<"projects.configure">;
-			const change = { ...(p.approvalMode ? { approvalMode: p.approvalMode } : {}), ...(p.removeRule ? { removeRule: p.removeRule } : {}), ...(p.trust !== undefined ? { trust: p.trust } : {}), ...(p.linkFolder ? { linkFolder: p.linkFolder } : {}), ...(p.unlinkFolder ? { unlinkFolder: p.unlinkFolder } : {}), ...(p.prEvents ? { prEvents: p.prEvents } : {}), ...(p.check !== undefined ? { check: p.check } : {}), ...(p.network ? { network: p.network } : {}) };
+			const change = { ...(p.approvalMode ? { approvalMode: p.approvalMode } : {}), ...(p.removeRule ? { removeRule: p.removeRule } : {}), ...(p.trust !== undefined ? { trust: p.trust } : {}), ...(p.linkFolder ? { linkFolder: p.linkFolder } : {}), ...(p.unlinkFolder ? { unlinkFolder: p.unlinkFolder } : {}), ...(p.prEvents ? { prEvents: p.prEvents } : {}), ...(p.check !== undefined ? { check: p.check } : {}), ...(p.network ? { network: p.network } : {}), ...(p.setup !== undefined ? { setup: p.setup } : {}), ...(p.archive !== undefined ? { archive: p.archive } : {}) };
 			return { project: engine.projects.configure(p.id, change) } satisfies Result<"projects.configure">;
 		},
 		"projects.create": async (params, _call) => {

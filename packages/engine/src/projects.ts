@@ -13,6 +13,7 @@ import { EngineError } from "./models.js";
 import { NOTES_FILE } from "./runtimes/build.js";
 import { newId } from "./sessions.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
+import type { ProjectScripts } from "./worktree-setup.js";
 
 const CODING_AGENTS = Object.keys(CODING_AGENT_SETUP) as CodingAgentId[];
 
@@ -21,7 +22,7 @@ type Lens = "build" | "chat";
  * `network`: "filtered", its commands reach only the hosts allowed, until it's trusted; "off", only this Mac, until you
  * turn it on (docs/spec/39); absent, open.
  */
-type StoredProject = { id: string; path: string; name: string; addedAt: string; approvalMode?: ApprovalMode; rules?: ApprovalRule[]; folders?: LinkedFolder[]; prEvents?: PrEvents; check?: string; network?: "filtered" | "off" };
+type StoredProject = { id: string; path: string; name: string; addedAt: string; approvalMode?: ApprovalMode; rules?: ApprovalRule[]; folders?: LinkedFolder[]; prEvents?: PrEvents; check?: string; network?: "filtered" | "off"; scripts?: ProjectScripts };
 /** A project's commands' network (docs/spec/39). */
 export type NetworkMode = "open" | "filtered" | "off";
 /** What a conversation hears about its pull request (docs/spec/17 §5): nothing, a notification, or a follow-up it works on. */
@@ -84,7 +85,8 @@ export class Projects {
 		const decision = exists ? this.trust.get(p.path) : null;
 		// Its own pi setup, or a coding agent's hooks and MCP servers that the agent itself wasn't told to trust.
 		const needsTrust = exists && (hasTrustRequiringProjectResources(p.path) || CODING_AGENTS.some((agent) => agentSetupIn(p.path, agent).length > 0 && !agentTrusted(agent, p.path)));
-		return { ...describe(p), trust: decision === true ? "trusted" : decision === false ? "untrusted" : "undecided", needsTrust, network: p.network ?? "open" };
+		const scriptsWait = Boolean(p.scripts) && !(exists && this.trustedElsewhere(p.path));
+		return { ...describe(p), trust: decision === true ? "trusted" : decision === false ? "untrusted" : "undecided", needsTrust, network: p.network ?? "open", ...(scriptsWait ? { scriptsWaitForTrust: true } : {}) };
 	}
 
 	/**
@@ -108,6 +110,16 @@ export class Projects {
 	 */
 	piTrusted(path: string): boolean {
 		return piTrust(path, this.agentDir) === true;
+	}
+
+	/**
+	 * The project's Setup and Archive scripts (docs/spec/52 PJ1) for `path` (its folder or one inside it), and whether
+	 * they may run: only once the project is trusted, in pi's trust store or Claude Code's (PJ3, 47 G3), whatever its
+	 * network. A worktree's own path isn't in the project: callers pass the project's folder.
+	 */
+	scriptsFor(path: string): ProjectScripts & { trusted: boolean } {
+		const entry = this.entryFor(path);
+		return { ...(entry?.scripts ?? {}), trusted: entry ? this.trustedElsewhere(entry.path) : false };
 	}
 
 	/** Trusted already, in pi (the folder or one above it) or in Claude Code. */
@@ -176,7 +188,7 @@ export class Projects {
 	}
 
 	/** Default approval mode, or rule removal (Settings / project menu). */
-	configure(id: string, change: { approvalMode?: ApprovalMode; removeRule?: string; trust?: boolean | null; linkFolder?: LinkedFolder; unlinkFolder?: string; prEvents?: PrEvents; check?: string | null; network?: NetworkMode }): ProjectInfo {
+	configure(id: string, change: { approvalMode?: ApprovalMode; removeRule?: string; trust?: boolean | null; linkFolder?: LinkedFolder; unlinkFolder?: string; prEvents?: PrEvents; check?: string | null; network?: NetworkMode; setup?: string | null; archive?: string | null }): ProjectInfo {
 		const entry = this.entries.find((p) => p.id === id);
 		if (!entry) throw new EngineError("NOT_FOUND", `No project ${id}`);
 		if (change.linkFolder) this.link(entry, change.linkFolder);
@@ -194,6 +206,17 @@ export class Projects {
 		if (change.prEvents) entry.prEvents = change.prEvents;
 		if (change.check === null) delete entry.check;
 		else if (change.check !== undefined) entry.check = change.check.trim();
+		// Setup and Archive (52 PJ1): one command line each; empty or null takes it away.
+		for (const key of ["setup", "archive"] as const) {
+			const value = change[key];
+			if (value === undefined) continue;
+			const line = value?.trim() ?? "";
+			if (/[\r\n]/.test(line)) throw new EngineError("INVALID", `${key === "setup" ? "Setup" : "Archive"} is one command line. Put longer steps in a script in the repository and run that.`);
+			entry.scripts ??= {};
+			if (line) entry.scripts[key] = line;
+			else delete entry.scripts[key];
+			if (!Object.keys(entry.scripts).length) delete entry.scripts;
+		}
 		if (change.removeRule) entry.rules = (entry.rules ?? []).filter((r) => r.id !== change.removeRule);
 		// Saved where the pi CLI reads it too. Sessions opened afterwards load (or skip) the project's resources.
 		if (change.trust !== undefined) this.trust.set(entry.path, change.trust);

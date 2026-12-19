@@ -26,7 +26,7 @@ Session status icons: running ⏳, waiting for you ⚠ (approval/question), done
 - **BP2** Sessions are listed per project, newest first, with status, title (auto), branch/worktree badge, and cost.
 - **BP3** **Pi CLI interop:** sessions live in pi's session directory for that cwd. Sessions started with the `pi` CLI in that folder show up in Piopio (read on FS change) and can be resumed. Piopio-started sessions can be resumed in the CLI. Piopio-specific metadata (title, pin, status cache) lives in `catalog.db`, keyed by session file path.
 - **BP4** Concurrency: any number of sessions can run in parallel. Two sessions writing to the same working tree without worktrees trigger a warning.
-- **BP5** **Worktrees (optional per session):** "New session in worktree" creates `worktrees/<projectId>/<sessionId>` on a new branch `piopio/<slug>` from the chosen base. Worktree sessions show their branch. On finishing: **Merge into base**, **Create PR**, **Keep**, or **Discard** (removes the worktree and branch after confirmation).
+- **BP5** **Worktrees (optional per session):** "New session in worktree" creates `worktrees/<projectId>/<sessionId>` on a new branch `piopio/<slug>` from the chosen base. Worktree sessions show their branch. On finishing: **Merge into base**, **Create PR**, **Keep**, or **Discard** (removes the worktree and branch after confirmation). A new worktree gets the main checkout's heavy folders as APFS clones and runs the project's Setup script; Discard and Merge into base run its Archive script first (52 §A, built 2026-12-19).
 
 ## 3. Runtime
 

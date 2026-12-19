@@ -20,6 +20,8 @@ export type BackgroundProcess = {
 	endedAt?: string;
 	/** Local addresses it printed (a dev server's), first seen first. */
 	urls: string[];
+	/** A project script the engine started, not the agent: Setup or Archive in a worktree (docs/spec/52 PJ1, PJ7). */
+	script?: "setup" | "archive";
 };
 
 export const MAX_RUNNING = 8;
@@ -77,12 +79,12 @@ export class ProcessManager {
 	}
 
 	/** Starts `commandLine` with `shell -c` in `cwd`; `command` is what the agent asked for (shown and listed). */
-	start(command: string, commandLine: string, cwd: string, options: { shell: string; description?: string; env?: NodeJS.ProcessEnv } = { shell: "/bin/sh" }): BackgroundProcess {
+	start(command: string, commandLine: string, cwd: string, options: { shell: string; description?: string; env?: NodeJS.ProcessEnv; script?: BackgroundProcess["script"] } = { shell: "/bin/sh" }): BackgroundProcess {
 		const running = [...this.entries.values()].filter((e) => e.info.status === "running").length;
 		if (running >= MAX_RUNNING) throw new Error(`${MAX_RUNNING} background commands are already running. Stop one with process_stop first.`);
 		const id = `p${++this.next}-${this.tag}`;
 		const child = spawn(options.shell, ["-c", commandLine], { cwd, env: { ...(options.env ?? process.env), FORCE_COLOR: "0", NO_COLOR: "1" }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-		const info: BackgroundProcess = { id, command, ...(options.description ? { description: options.description } : {}), cwd, status: "running", startedAt: new Date().toISOString(), urls: [] };
+		const info: BackgroundProcess = { id, command, ...(options.description ? { description: options.description } : {}), cwd, status: "running", startedAt: new Date().toISOString(), urls: [], ...(options.script ? { script: options.script } : {}) };
 		let resolveEnded!: () => void;
 		const entry: Entry = { info, child, buffer: "", dropped: 0, read: 0, ended: new Promise((r) => (resolveEnded = r)) };
 		this.entries.set(id, entry);

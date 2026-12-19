@@ -5097,6 +5097,11 @@ public struct ProjectInfo: Codable, Sendable, Hashable, Identifiable {
         public var source: Source
         public init(command: String? = nil, source: Source) { self.command = command; self.source = source }
     }
+    public struct Scripts: Codable, Sendable, Hashable {
+        public var setup: String?
+        public var archive: String?
+        public init(setup: String? = nil, archive: String? = nil) { self.setup = setup; self.archive = archive }
+    }
     public enum Trust: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case trusted, untrusted, undecided
         public var description: String { rawValue }
@@ -5126,6 +5131,11 @@ public struct ProjectInfo: Codable, Sendable, Hashable, Identifiable {
     /// extensions, MCP servers, settings, prompts and skills load. `needsTrust`: the project has such resources.
     /// The check after the agent's edits (05-build "Diagnostics"): the command, and whether you set it, it was detected, or it's off.
     public var check: Check?
+    /// The project's scripts (docs/spec/52 PJ1), one command line each: Setup runs once when a worktree is made, Archive
+    /// before one is removed. Neither runs before the project is trusted; both run in its sandbox and network.
+    public var scripts: Scripts?
+    /// It has scripts that don't run yet: it isn't trusted, in pi's trust store or Claude Code's (52 PJ3).
+    public var scriptsWaitForTrust: Bool?
     public var trust: Trust
     public var needsTrust: Bool
     /// Its commands' network (docs/spec/39): open, filtered (only package registries, GitHub and the sites allowed;
@@ -5139,7 +5149,7 @@ public struct ProjectInfo: Codable, Sendable, Hashable, Identifiable {
     /// Other folders on the Mac linked to the project (docs/spec/18 §18): every conversation here is told about them and
     /// @ finds their files. `edit`: they follow the project's permissions like its own folder; otherwise read only.
     public var folders: [LinkedFolder]?
-    public init(id: String, path: String, name: String, addedAt: String, branch: String? = nil, contextFile: String? = nil, piConfig: Bool, approvalMode: ApprovalMode, prEvents: PrEvents? = nil, rules: [ApprovalRule], check: Check? = nil, trust: Trust, needsTrust: Bool, network: ProjectNetwork? = nil, lenses: [ProjectLens], missing: Bool? = nil, folders: [LinkedFolder]? = nil) { self.id = id; self.path = path; self.name = name; self.addedAt = addedAt; self.branch = branch; self.contextFile = contextFile; self.piConfig = piConfig; self.approvalMode = approvalMode; self.prEvents = prEvents; self.rules = rules; self.check = check; self.trust = trust; self.needsTrust = needsTrust; self.network = network; self.lenses = lenses; self.missing = missing; self.folders = folders }
+    public init(id: String, path: String, name: String, addedAt: String, branch: String? = nil, contextFile: String? = nil, piConfig: Bool, approvalMode: ApprovalMode, prEvents: PrEvents? = nil, rules: [ApprovalRule], check: Check? = nil, scripts: Scripts? = nil, scriptsWaitForTrust: Bool? = nil, trust: Trust, needsTrust: Bool, network: ProjectNetwork? = nil, lenses: [ProjectLens], missing: Bool? = nil, folders: [LinkedFolder]? = nil) { self.id = id; self.path = path; self.name = name; self.addedAt = addedAt; self.branch = branch; self.contextFile = contextFile; self.piConfig = piConfig; self.approvalMode = approvalMode; self.prEvents = prEvents; self.rules = rules; self.check = check; self.scripts = scripts; self.scriptsWaitForTrust = scriptsWaitForTrust; self.trust = trust; self.needsTrust = needsTrust; self.network = network; self.lenses = lenses; self.missing = missing; self.folders = folders }
 }
 
 /// Where a project shows (04-chat P1): Build, Chat, or both.
@@ -5197,9 +5207,13 @@ public struct ProjectsConfigureParams: Codable, Sendable, Hashable, Identifiable
     public var prEvents: PrEvents?
     /// The check after the agent's edits (05-build "Diagnostics"): a command, "" for off, null for automatic.
     public var check: Nullable<String>?
+    /// Setup, run once in each new worktree (docs/spec/52 PJ1): one command line; "" or null takes it away.
+    public var setup: Nullable<String>?
+    /// Archive, run in a worktree before it's removed (52 PJ1): one command line; "" or null takes it away.
+    public var archive: Nullable<String>?
     /// Its commands' network (docs/spec/39). Trusting the project also opens a filtered one, not one that's off.
     public var network: ProjectNetwork?
-    public init(id: String, approvalMode: ApprovalMode? = nil, removeRule: String? = nil, trust: Nullable<Bool>? = nil, linkFolder: LinkFolder? = nil, unlinkFolder: String? = nil, prEvents: PrEvents? = nil, check: Nullable<String>? = nil, network: ProjectNetwork? = nil) { self.id = id; self.approvalMode = approvalMode; self.removeRule = removeRule; self.trust = trust; self.linkFolder = linkFolder; self.unlinkFolder = unlinkFolder; self.prEvents = prEvents; self.check = check; self.network = network }
+    public init(id: String, approvalMode: ApprovalMode? = nil, removeRule: String? = nil, trust: Nullable<Bool>? = nil, linkFolder: LinkFolder? = nil, unlinkFolder: String? = nil, prEvents: PrEvents? = nil, check: Nullable<String>? = nil, setup: Nullable<String>? = nil, archive: Nullable<String>? = nil, network: ProjectNetwork? = nil) { self.id = id; self.approvalMode = approvalMode; self.removeRule = removeRule; self.trust = trust; self.linkFolder = linkFolder; self.unlinkFolder = unlinkFolder; self.prEvents = prEvents; self.check = check; self.setup = setup; self.archive = archive; self.network = network }
 }
 
 /// The params of `projects.create`.

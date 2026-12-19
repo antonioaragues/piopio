@@ -321,9 +321,10 @@ export async function addWorktree(repo: string, path: string, branch: string, ba
 
 /**
  * Merges a worktree's branch into `base` in the main checkout, then removes the worktree and the branch.
- * The worktree must have no uncommitted changes, and the main checkout must be on `base`.
+ * The worktree must have no uncommitted changes, and the main checkout must be on `base`. `beforeRemove` runs between
+ * the merge and the removal (the project's Archive script, docs/spec/52 PJ8).
  */
-export async function mergeWorktree(repo: string, path: string, branch: string, base: string): Promise<void> {
+export async function mergeWorktree(repo: string, path: string, branch: string, base: string, beforeRemove?: () => Promise<void>): Promise<void> {
 	validBranch(branch);
 	const tree = await status(path);
 	if (tree.files.length) throw new EngineError("CONFLICT", `Commit or discard the ${tree.files.length === 1 ? "change" : `${tree.files.length} changes`} in the worktree first.`);
@@ -333,6 +334,7 @@ export async function mergeWorktree(repo: string, path: string, branch: string, 
 		await git(repo, ["merge", "--abort"]).catch(() => undefined);
 		throw new EngineError("CONFLICT", `The merge has conflicts; nothing was changed. ${String((error as Error).message).split("\n")[0]}`);
 	});
+	await beforeRemove?.();
 	await removeWorktree(repo, path, branch, false);
 }
 

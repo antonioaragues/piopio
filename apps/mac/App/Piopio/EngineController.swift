@@ -1199,6 +1199,13 @@ final class EngineController {
         await loadProjects()
     }
 
+    /// A project's Setup or Archive script (docs/spec/52 PJ1); nil takes it away.
+    func setScript(_ kind: String, _ command: String?, for project: ProjectInfo) async {
+        let params = kind == "setup" ? ProjectsConfigureParams(id: project.id, setup: Nullable(command)) : ProjectsConfigureParams(id: project.id, archive: Nullable(command))
+        _ = try? await client?.call("projects.configure", params, as: ProjectsAddResult.self)
+        await loadProjects()
+    }
+
     // MARK: Piopio's monthly budget (docs/spec/34 OV3)
 
     func loadBudget() async {

@@ -1,7 +1,8 @@
 # 52 · Catching up: what's left to take from the field
 
 Status: draft 2026-12-12, from the user ("write a spec for what was left to copy"), after
-research/competitors-2026-12.md §3 (kept local); the decisions are proposed, none confirmed; not built. §3.6 of that
+research/competitors-2026-12.md §3 (kept local); the decisions are proposed, except A's PJ1, PJ3 and PJ5, confirmed
+and built 2026-12-19 (A.4), and F's SM7, built 2026-12-16. §3.6 of that
 research is spec 51, and §3.7 is 36 (W1), so neither is here. Each part below is independent, with its own decisions,
 phases and tests, and can be confirmed or dropped on its own.
 
@@ -30,15 +31,15 @@ A worktree without `node_modules`, `.env` or a running dev server is a worktree 
 has a file for it (T3 Code's `t3.json`, Orca's `orca.yaml` and `.worktreeinclude`, Paradev's setup scripts, Conductor's
 before them). Piopio has worktrees (05 BP5) and the project's check (05 Diagnostics), and nothing in between.
 
-### A.2 Decisions (proposed)
+### A.2 Decisions (PJ1, PJ3 and PJ5 confirmed 2026-12-19; the rest proposed)
 
 | ID | Decision |
 |---|---|
-| PJ1 | **Four scripts, in the project's settings sheet** (How it works, 18 CF22, beside Check after edits): **Setup** runs once when a worktree is made; **Run** starts the project (a dev server, a watcher) as a background process (05 TM4) with Preview; **Check** is Diagnostics' (DG2), unchanged; **Archive** runs before a worktree is removed. Each is one shell command line (it can call a script in the repository). Kept with the project in `projects.json`, like its rules (AP2). |
+| PJ1 | **Four scripts, in the project's settings sheet** (How it works, 18 CF22, beside Check after edits): **Setup** runs once when a worktree is made; **Run** starts the project (a dev server, a watcher) as a background process (05 TM4) with Preview; **Check** is Diagnostics' (DG2), unchanged; **Archive** runs before a worktree is removed. Each is one shell command line (it can call a script in the repository). Kept with the project in `projects.json`, like its rules (AP2). **Confirmed 2026-12-19; Setup and Archive built 2026-12-19** (Run waits for PJ6's ports; Check was already built): see A.4. |
 | PJ2 | **Read what's there, run nothing unasked.** When a project is added, Piopio looks for other tools' files (`t3.json`, `orca.yaml`, `conductor.json`, `.worktreeinclude`) and for the obvious (`package.json`'s package manager, `Package.swift`, `Gemfile`, `pyproject.toml`), and *proposes* Setup and Run in the sheet ("Found in orca.yaml"). They're used once you save them. |
-| PJ3 | **Trust first, sandbox always.** Scripts are project code: none runs before the project is trusted (47 G3). They run like the agent's `bash` in the project's mode: in the sandbox (AP5), with the project's network filter until trusted and open (39), so Setup reaches package registries and nothing else you haven't allowed. A script from another tool's file is shown in full before you save it. |
+| PJ3 | **Trust first, sandbox always.** Scripts are project code: none runs before the project is trusted (47 G3). They run like the agent's `bash` in the project's mode: in the sandbox (AP5), with the project's network filter until trusted and open (39), so Setup reaches package registries and nothing else you haven't allowed. A script from another tool's file is shown in full before you save it. **Confirmed and built 2026-12-19** (A.4). |
 | PJ4 | **Files a worktree needs.** A new worktree gets the files the repository lists in `.worktreeinclude` (gitignore syntax, the convention Orca and others use), within 200 MB. `.env` files and anything that looks like a key (`*.pem`, `*.key`, `credentials*`) are copied only after you tick them once in the sheet; they stay out of the sandbox's hidden paths rule (39 §1) only for that worktree. |
-| PJ5 | **Heavy folders as clones.** `node_modules`, `.build`, `Pods`, `.venv`, `target` and the folders Setup names are copied from the main checkout with APFS clones (`cp -c`, copy-on-write) before Setup runs, so Setup only has to reconcile. Not APFS: left to Setup. (Spec 51 TW3 is this.) |
+| PJ5 | **Heavy folders as clones.** `node_modules`, `.build`, `Pods`, `.venv`, `target` and the folders Setup names are copied from the main checkout with APFS clones (`cp -c`, copy-on-write) before Setup runs, so Setup only has to reconcile. Not APFS: left to Setup. (Spec 51 TW3 is this.) **Confirmed and built 2026-12-19** for the five named folders (A.4); "the folders Setup names" waits for PJ2's detection. |
 | PJ6 | **A port per worktree.** Each worktree gets a block of 10 ports from 3100–3999, kept with the worktree. Scripts and the agent's commands see `PIOPIO_PORT` (the first), `PORT` (unless the project sets it), `PIOPIO_ROOT` (the main checkout) and `PIOPIO_WORKTREE`. The preview (22 §6) opens on the worktree's port. |
 | PJ7 | **The conversation waits for Setup, briefly.** Setup shows as a terminal tab ("Setup · worktree"). The conversation's first turn starts when Setup ends, or after 10 minutes. If it fails, the turn starts anyway, and the agent is told in one line ("Setup failed: pnpm install exited 1; its last lines: …"). |
 | PJ8 | **Archive before removal.** Discard and Merge into base (BP5) run Archive first (to stop containers, drop a database), with 2 minutes to finish. |
@@ -52,6 +53,53 @@ before them). Piopio has worktrees (05 BP5) and the project's check (05 Diagnost
 
 Tests: nothing runs before trust; a script from `orca.yaml` is proposed, not run; `.env` isn't copied until ticked;
 ports don't collide across 12 worktrees; clones fall back on a non-APFS volume; Setup's timeout starts the turn.
+
+### A.4 What was built (2026-12-19)
+
+PJ1 (Setup and Archive), PJ3 and PJ5, with PJ7's part for Build conversations and PJ8's Archive on Discard and Merge
+into base, which came with PJ1's Archive. Run, PJ2, PJ4 and PJ6 aren't built.
+
+- **Where they're kept and set.** `projects.json` keeps `scripts: { setup, archive }` (`projects.configure` with
+  `setup` / `archive`: one command line, `""` or `null` takes it away; a line break is refused). The project's sheet,
+  How it works, has **Setup**, **Check after edits** and **Archive** rows (`ProjectScriptRow`), each saying "Runs … once
+  you trust this project" while it waits for trust (`ProjectInfo.scriptsWaitForTrust`).
+- **Trust and confinement (PJ3).** `Projects.scriptsFor` says whether they may run: only when pi's trust store or
+  Claude Code's trusts the project (47 G3), whatever its network; turning the network off isn't trust. They run
+  through `projectCommandLine`, as the check after edits does: in a Build conversation with the session's own mode,
+  sandbox and network filter's proxy; elsewhere with the project's mode and network (a filtered one reaches only this
+  Mac). Copying clones runs nothing, so it happens in an untrusted project too.
+- **Clones (PJ5).** `cloneHeavyFolders` copies `node_modules`, `.build`, `Pods`, `.venv` and `target` from the main
+  checkout with `cp -cR`, at the root and in the folders git checked out up to three levels down (a workspace
+  package's `node_modules`), when the worktree doesn't have them. Only on the same APFS volume (`df` and `mount`):
+  elsewhere `cp -c` quietly makes full copies, so nothing is copied. A clone that fails is removed. Either way Setup
+  does the rest. This repository's `node_modules` (1.2 GB, 61,000 files) takes about 8 s.
+- **Setup in Build (PJ7's part).** A conversation in a new worktree (`workOn: worktree`) is marked `setupPending`; when
+  it opens, the clones and then Setup run once, as one of the session's background commands (05 TM4) marked
+  `script: "setup"`, which the terminal drawer shows as **Setup · worktree**. When there's something to set up (a
+Setup script, or a heavy folder to clone), messages sent meanwhile wait in the queue
+  with a line saying so; the first goes when Setup ends, which it does after 10 minutes at most (it's stopped then). If
+  Setup failed, didn't finish or didn't run because the project isn't trusted, the agent's first message ends with one
+  line: `[Setup] Setup failed: \`pnpm install --offline\` exited 1; its last lines: …`.
+- **Archive (PJ1, PJ8).** Discard runs Archive, then removes the worktree and its branch; Merge into base runs it after
+  the merge and before the removal, so a merge with conflicts archives nothing. Archive has 2 minutes and runs in the
+  session's background commands too; failing doesn't keep the worktree. The work board's task worktrees and Settings ›
+  Storage's cleanup don't run it yet.
+- **For a factory job (spec 56).** `packages/engine/src/worktree-setup.ts`:
+  `setUpWorktree({ repo, branch, base, path }, host, run?)` makes the worktree, clones and runs Setup, and returns
+  `{ ok, exit, lastLines, timedOut, ms, skipped?, cloned }`; `tearDownWorktree({ repo, branch, path, force? }, host, run?)`
+  runs Archive and removes it; `mergeAndTearDown` is Merge into base's. `host` is `Sessions.worktreeHost()`; `run`
+  can pass a `ProcessManager` (to show it) and a timeout or signal.
+- **pnpm in the sandbox.** pnpm checks it can hard-link from its home store by making a folder in `~/Library/pnpm`,
+  which the sandbox keeps read only (its global commands are there); it then made a new store at the top of the volume
+  and refused to replace the cloned `node_modules` without a terminal. Confined commands are now told the store
+  (`sandboxCacheEnv`: `pnpm_config_store_dir`, when `~/Library/pnpm/store` exists and the environment doesn't set one),
+  which helps the agent's own `pnpm install` too.
+- **Checked on this repository.** A Build conversation in a new worktree with Setup `pnpm install --offline`: the
+  clones took about 10 s, Setup 2.4 s in the sandbox (exit 0, "Already up to date"), and the first message went after
+  it, 13.5 s from creating the conversation.
+- **Tests.** `packages/engine/test/worktree-setup.test.ts`: nothing runs before trust; Setup runs once per worktree and
+  the first turn waits for it, in the sandbox; its timeout; clones fall back when `cp -c` fails or the volume isn't
+  APFS; Archive before removal, and not after a merge with conflicts.
 
 ---
 
