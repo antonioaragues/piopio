@@ -503,6 +503,35 @@ test("a Piopio run stops at its budget when what it paid for in all reaches it, 
 	service.stop();
 });
 
+// docs/spec/58 PU8: a run whose conversation a stop cut read as done (not running, no error). It's interrupted, and
+// running again once it goes on; then done when it ends.
+test("a Piopio run cut by a stop is interrupted, not done, and runs again when it goes on", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-auto-cut-"));
+	let state: { running: boolean; interrupted?: boolean } = { running: true };
+	const service = new Automations({
+		file: join(home, "automations.json"),
+		runsFile: join(home, "automation-runs.json"),
+		log: () => {},
+		agent: () => undefined,
+		project: () => undefined,
+		runAgent: async () => ({ runId: "r", conversationId: "c", status: "done" }),
+		runPiopio: async () => "ses_run",
+		changed: () => {},
+		watchesChanged: () => {},
+		session: async () => ({ ...state, waiting: false, costUsd: 0.05 }),
+	});
+	const a = service.add({ runsAs: "piopio", when: "0 9 * * 1", prompt: "Weekly brief" }, "you");
+	await service.fire(a.id, "now");
+	state = { running: false, interrupted: true };
+	expect((await service.runsOf(a.id))[0]).toMatchObject({ status: "interrupted", summary: expect.stringMatching(/stopped in the middle/) });
+	state = { running: true };
+	expect((await service.runsOf(a.id))[0]).toMatchObject({ status: "running" });
+	expect((await service.runsOf(a.id))[0]!.summary).toBeUndefined();
+	state = { running: false };
+	expect((await service.runsOf(a.id))[0]).toMatchObject({ status: "done" });
+	service.stop();
+});
+
 // docs/spec/35 §3.3 (L4): an app reads its sources on a timer too, as an automation with no model.
 test("an app's timed refresh is an automation with no model: listed, run at $0, set and removed from the app", async () => {
 	const { home, client, engine } = await start();

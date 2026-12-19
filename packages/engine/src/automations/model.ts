@@ -10,7 +10,7 @@ import { nextFire, parseLocal, passedText } from "@piopio/runtime";
 export type Trigger = "time" | "folder" | "email" | "webhook";
 /** Where a run's result goes (AU7). An agent: its chat with you, Telegram, or only if it needs you. Piopio: a conversation, or only if it needs you. */
 export type ResultTo = "chat" | "telegram" | "conversation" | "quiet";
-export type RunStatus = "running" | "done" | "quiet" | "waiting" | "skipped" | "failed";
+export type RunStatus = "running" | "done" | "quiet" | "waiting" | "skipped" | "failed" | "interrupted";
 
 export type Automation = {
 	id: string;

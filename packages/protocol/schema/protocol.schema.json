@@ -15375,7 +15375,13 @@
 						"tool": {
 							"type": "string"
 						},
+						"outside": {
+							"type": "boolean"
+						},
 						"queued": {
+							"type": "integer"
+						},
+						"continued": {
 							"type": "integer"
 						}
 					},
@@ -26148,7 +26154,13 @@
 									"tool": {
 										"type": "string"
 									},
+									"outside": {
+										"type": "boolean"
+									},
 									"queued": {
+										"type": "integer"
+									},
+									"continued": {
 										"type": "integer"
 									}
 								},
@@ -34857,7 +34869,13 @@
 									"tool": {
 										"type": "string"
 									},
+									"outside": {
+										"type": "boolean"
+									},
 									"queued": {
+										"type": "integer"
+									},
+									"continued": {
 										"type": "integer"
 									}
 								},
@@ -43453,7 +43471,13 @@
 						"tool": {
 							"type": "string"
 						},
+						"outside": {
+							"type": "boolean"
+						},
 						"queued": {
+							"type": "integer"
+						},
+						"continued": {
 							"type": "integer"
 						}
 					},
@@ -44316,7 +44340,13 @@
 						"tool": {
 							"type": "string"
 						},
+						"outside": {
+							"type": "boolean"
+						},
 						"queued": {
+							"type": "integer"
+						},
+						"continued": {
 							"type": "integer"
 						}
 					},
@@ -45424,7 +45454,13 @@
 						"tool": {
 							"type": "string"
 						},
+						"outside": {
+							"type": "boolean"
+						},
 						"queued": {
+							"type": "integer"
+						},
+						"continued": {
 							"type": "integer"
 						}
 					},
@@ -60824,6 +60860,10 @@
 									{
 										"type": "string",
 										"const": "failed"
+									},
+									{
+										"type": "string",
+										"const": "interrupted"
 									}
 								],
 								"title": "AutomationRunStatus"
@@ -61047,6 +61087,10 @@
 								{
 									"type": "string",
 									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "interrupted"
 								}
 							],
 							"title": "AutomationRunStatus"
@@ -61119,6 +61163,10 @@
 									{
 										"type": "string",
 										"const": "failed"
+									},
+									{
+										"type": "string",
+										"const": "interrupted"
 									}
 								],
 								"title": "AutomationRunStatus"
@@ -61510,6 +61558,10 @@
 								{
 									"type": "string",
 									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "interrupted"
 								}
 							],
 							"title": "AutomationRunStatus"
@@ -61840,6 +61892,10 @@
 								{
 									"type": "string",
 									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "interrupted"
 								}
 							],
 							"title": "AutomationRunStatus"
@@ -62075,6 +62131,10 @@
 								{
 									"type": "string",
 									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "interrupted"
 								}
 							],
 							"title": "AutomationRunStatus"
@@ -62164,6 +62224,10 @@
 								{
 									"type": "string",
 									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "interrupted"
 								}
 							],
 							"title": "AutomationRunStatus"
@@ -62267,6 +62331,10 @@
 									{
 										"type": "string",
 										"const": "failed"
+									},
+									{
+										"type": "string",
+										"const": "interrupted"
 									}
 								],
 								"title": "AutomationRunStatus"
@@ -80101,7 +80169,13 @@
 									"tool": {
 										"type": "string"
 									},
+									"outside": {
+										"type": "boolean"
+									},
 									"queued": {
+										"type": "integer"
+									},
+									"continued": {
 										"type": "integer"
 									}
 								},

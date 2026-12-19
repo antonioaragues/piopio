@@ -944,8 +944,10 @@ export type OutsideAccess = Static<typeof OutsideAccess>;
 
 /**
  * A turn that a stop cut (docs/spec/58 PU2): when, how the engine stopped (`quit`: cleanly; `crash`: a crash or a
- * power loss), whether a turn was running or only messages waited, the tool running then, and how many queued messages
- * were kept. Until you Continue or Dismiss it, or send something.
+ * power loss), whether a turn was running or only messages waited, the tool running then (`outside`: it acts outside
+ * the Mac and was running, so it may have happened), how many queued messages were kept, and how many times in a row it
+ * already went on by itself (`continued`). Until you Continue or Dismiss it, or send something. Most go on by themselves
+ * at the next start (PU4); those that don't wait for you (PU5).
  */
 export const Interruption = named("Interruption", Type.Object({
 	at: Type.String(),
@@ -953,7 +955,9 @@ export const Interruption = named("Interruption", Type.Object({
 	startedAt: Type.String(),
 	running: Type.Boolean(),
 	tool: Type.Optional(Type.String()),
+	outside: Type.Optional(Type.Boolean()),
 	queued: Type.Optional(Type.Integer()),
+	continued: Type.Optional(Type.Integer()),
 }));
 export type Interruption = Static<typeof Interruption>;
 
@@ -1341,7 +1345,8 @@ export type AutomationDelivery = Static<typeof AutomationDelivery>;
 export const AutomationApproval = named("AutomationApproval", literals("wait", "skip"));
 export type AutomationApproval = Static<typeof AutomationApproval>;
 /** How an automation's run went. */
-export const AutomationRunStatus = named("AutomationRunStatus", literals("running", "done", "quiet", "waiting", "skipped", "failed"));
+/** `interrupted`: a stop cut the run's conversation (docs/spec/58 PU8); it goes on by itself, or waits for Continue. */
+export const AutomationRunStatus = named("AutomationRunStatus", literals("running", "done", "quiet", "waiting", "skipped", "failed", "interrupted"));
 export type AutomationRunStatus = Static<typeof AutomationRunStatus>;
 /**
  * An automation (docs/spec/27): work that starts when nobody started it. A trigger (a time, an email, a file in a

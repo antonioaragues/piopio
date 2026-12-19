@@ -15,7 +15,7 @@ export type AgendaInput = {
 	/** Your last visit (epoch ms): "While you were away" starts there. */
 	since?: number;
 	automations: { id: string; name: string; source: Source; on: "time" | "folder" | "email" | "webhook"; label: string; next?: number; enabled: boolean }[];
-	runs: { automation: string; firedAt: string; status: "running" | "done" | "quiet" | "waiting" | "skipped" | "failed"; summary?: string; costUsd?: number }[];
+	runs: { automation: string; firedAt: string; status: "running" | "done" | "quiet" | "waiting" | "skipped" | "failed" | "interrupted"; summary?: string; costUsd?: number }[];
 	/** Projects' boards (docs/spec/26): their tasks show under the project's name. */
 	boards: { project: { id: string; name: string }; tasks: { id: string; title: string; state: string; attempts: number; updatedAt: string }[] }[];
 	/** Messages held by quiet hours or limits, across agents. */
@@ -48,7 +48,8 @@ export function buildAgenda(input: AgendaInput): Agenda {
 	for (const r of input.runs) {
 		const a = byId.get(r.automation);
 		if (!a || !isToday(r.firedAt)) continue;
-		const state = r.status === "quiet" ? "done" : r.status === "waiting" ? "running" : r.status;
+		// Cut by a stop and not gone on (docs/spec/58 PU8): it didn't finish, so the day shows it as failed.
+		const state = r.status === "quiet" ? "done" : r.status === "waiting" ? "running" : r.status === "interrupted" ? "failed" : r.status;
 		items.push({ at: r.firedAt, label: a.name, source: a.source, automation: a.id, state });
 	}
 	for (const a of input.automations) {
@@ -63,7 +64,7 @@ export function buildAgenda(input: AgendaInput): Agenda {
 		const last = [...recent].sort((x, y) => y.firedAt.localeCompare(x.firedAt))[0];
 		if (!last) continue;
 		const quiet = last.status === "quiet";
-		const failed = last.status === "failed";
+		const failed = last.status === "failed" || last.status === "interrupted";
 		const cost = recent.reduce((n, r) => n + (r.costUsd ?? 0), 0);
 		const what = failed ? `A run failed: ${short(last.summary ?? "no reason given")}` : quiet ? "had nothing new" : last.status === "waiting" ? "waits for your OK" : last.status === "skipped" ? `skipped: ${short(last.summary ?? "it needed your OK")}` : short(last.summary ?? "ran", 90);
 		const text = `${a.name}: ${what}${recent.length > 1 ? ` (${recent.length} runs)` : ""}`;

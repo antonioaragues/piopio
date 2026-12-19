@@ -703,6 +703,8 @@ export class Engine {
 		this.cloudTick.unref?.();
 		void this.sessions.agents.refreshCloudAgents();
 		void this.work.resume().catch((error: unknown) => this.log(`Work: ${(error as Error).message}`));
+		// What the last stop cut goes on by itself, or waits for you (docs/spec/58 PU4, PU5).
+		void this.sessions.continueCut().catch((error: unknown) => this.log(`Picking up after the stop: ${(error as Error).message}`));
 		// Open pull requests: what happens on them goes to the conversation that owns them (docs/spec/17 §5).
 		this.prTimer = setInterval(() => void this.sessions.prs.poll().catch((error: unknown) => this.log(`Pull requests: ${(error as Error).message}`)), this.options.github?.pollMs ?? 120_000);
 		this.prTimer.unref?.();

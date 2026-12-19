@@ -22,7 +22,11 @@ export type TurnMark = {
 	running: boolean;
 	/** The tool call running now, in a few words (`npm test`, "edit src/app.ts"). */
 	tool?: string;
+	/** That call was running (not waiting for approval) and acts outside the Mac: it may have happened (PU5). */
+	outside?: boolean;
 	queued: QueuedMessage[];
+	/** How many times in a row this turn was continued by itself after a stop (PU5: at most once). */
+	continued?: number;
 };
 
 /** What a cut left: the conversation's `interrupted`, and the messages that were waiting. */
@@ -35,6 +39,8 @@ export class TurnMarks {
 	private readonly marks = new Map<string, TurnMark>();
 	private written = "{}";
 	private frozen = false;
+	/** The next turn of these conversations is a continuation by itself: its mark carries the count (PU5). */
+	private readonly nextContinued = new Map<string, number>();
 
 	constructor(
 		private readonly home: string,
@@ -63,7 +69,9 @@ export class TurnMarks {
 					startedAt: mark.startedAt,
 					running: mark.running,
 					...(mark.tool ? { tool: mark.tool } : {}),
+					...(mark.tool && mark.outside ? { outside: true } : {}),
 					...(queued.length ? { queued: queued.length } : {}),
+					...(mark.continued ? { continued: mark.continued } : {}),
 				},
 				queued,
 			});
@@ -87,20 +95,37 @@ export class TurnMarks {
 				}
 				const at = this.now().toISOString();
 				const tool = running ? mark?.tool : undefined;
-				mark = { startedAt: mark?.startedAt ?? at, at, running, queued, ...(tool ? { tool } : {}) };
+				const outside = running && mark?.outside;
+				let continued = mark?.continued;
+				if (!mark && this.nextContinued.has(id)) {
+					continued = this.nextContinued.get(id);
+					this.nextContinued.delete(id);
+				}
+				mark = { startedAt: mark?.startedAt ?? at, at, running, queued, ...(tool ? { tool } : {}), ...(outside ? { outside } : {}), ...(continued ? { continued } : {}) };
 			} else if ((e.type === "item.added" || e.type === "item.updated") && e.item.kind === "tool" && mark?.running) {
 				const tool = describeTool(e.item);
 				const at = this.now().toISOString();
-				if (e.item.status === "running" || e.item.status === "pending_approval") mark = { ...mark, at, tool };
-				else if (mark.tool === tool) {
+				if (e.item.status === "running" || e.item.status === "pending_approval") {
+					// Only a call that ran may have happened: one still waiting for approval asks again.
+					mark = { ...mark, at, tool };
+					if (e.item.status === "running" && actsOutside(e.item.tool, e.item.args)) mark.outside = true;
+					else delete mark.outside;
+				} else if (mark.tool === tool) {
 					mark = { ...mark, at };
 					delete mark.tool;
+					delete mark.outside;
 				}
 			}
 		}
 		if (mark) this.marks.set(id, mark);
 		else this.marks.delete(id);
 		if ((mark ? JSON.stringify(mark) : undefined) !== before) this.write();
+	}
+
+	/** The turn about to start goes on by itself after a stop (`count` in a row), or by your Continue (0). */
+	continuing(id: string, count: number): void {
+		if (count > 0) this.nextContinued.set(id, count);
+		else this.nextContinued.delete(id);
 	}
 
 	/** A conversation that's gone (deleted, moved to your server) has no mark. */
@@ -136,6 +161,59 @@ export function describeTool(item: Extract<TimelineItem, { kind: "tool" }>): str
 	}
 	const path = [args.path, args.file_path, args.file].find((p): p is string => typeof p === "string" && p.length > 0);
 	return path ? `${item.tool} ${path}` : item.tool;
+}
+
+/**
+ * Tools that only read, or only change this Mac's files and Piopio's own state: one cut while it ran can run again
+ * (after a look). Anything else acts outside (sends, posts, publishes, pays, drives other apps) or is unknown, and a
+ * turn cut during it waits for a person (docs/spec/58 PU5).
+ */
+const INSIDE_TOOLS = new Set([
+	// Files and the project.
+	"read", "write", "edit", "grep", "find", "ls", "delete_file", "list_files", "read_file", "note_file", "present_files", "image", "show_visual",
+	// Reading the web, mail, the calendar and Apple's apps.
+	"web_search", "web_fetch", "mail_read", "mail_search", "mail_draft", "calendar_events", "calendar_free_time",
+	"apple_calendar_calendars", "apple_calendar_events", "apple_contacts_find", "apple_notes_read", "apple_notes_search", "apple_reminders_list", "apple_reminders_lists", "apple_music_now",
+	"browser_read", "browser_find", "browser_map", "browser_screenshot", "browser_console", "browser_requests", "browser_tabs", "browser_scroll", "browser_wait",
+	"computer_apps", "computer_find", "computer_see", "computer_wait",
+	// Piopio's own: plans, memory, conversations, helpers, processes, the simulator.
+	"todo", "update_goal", "propose_plan", "propose_learnings", "learn", "remember", "recall", "recall_memory", "forget", "read_skill",
+	"ask_user", "notify_user", "report_problem", "report_findings", "offer_parallel", "verdict",
+	"read_conversation", "read_this_conversation", "search_conversations", "search_this_conversation", "list_conversations", "list_projects", "list_agents", "list_tasks", "list_automations",
+	"task", "task_wait", "task_stop", "side_start", "side_read", "side_send", "side_stop", "side_offer", "side_propose", "side_dismiss", "side_handoff",
+	"process_list", "process_output", "process_stop",
+	"simulator_devices", "simulator_boot", "simulator_build", "simulator_run", "simulator_logs", "simulator_screenshot", "simulator_open_url",
+]);
+
+/** Commands that act outside the Mac: pushes, pull requests and issues, publishes, deploys, requests that write, mail. */
+const OUTSIDE_COMMANDS: RegExp[] = [
+	/\bgit\s+push\b/,
+	/\bgh\s+(pr|issue|release|repo|gist|workflow|run)\s+(create|merge|close|reopen|comment|review|edit|delete|ready|run|cancel|rerun|fork)\b/,
+	/\bgh\s+api\b[^\n]*(-X|--method)\s*(POST|PUT|PATCH|DELETE)\b/i,
+	/\b(npm|pnpm|yarn|bun)\s+publish\b/, /\bcargo\s+publish\b/, /\btwine\s+upload\b/, /\bgem\s+push\b/, /\bpod\s+trunk\s+push\b/,
+	/\b(wrangler|vercel|netlify|fly|flyctl|firebase|railway|heroku)\b[^\n]*\b(deploy|publish|release)\b/, /\bterraform\s+(apply|destroy)\b/, /\bkubectl\s+(apply|delete|create|rollout)\b/,
+	/\b(curl|wget|http|xh)\b[^\n]*(-X\s*(POST|PUT|PATCH|DELETE)|--request\s*(POST|PUT|PATCH|DELETE)|\s(-d|--data[a-z-]*|-F|--form|--post-data)\b)/i,
+	/\b(sendmail|mail|mutt|osascript)\b/,
+];
+
+/** Whether a tool call acts outside the Mac (docs/spec/58 PU5): a cut one may have happened, so a person decides. */
+export function actsOutside(tool: string, args: unknown): boolean {
+	if (tool === "bash") {
+		const command = args && typeof args === "object" ? (args as { command?: unknown }).command : undefined;
+		return typeof command !== "string" || OUTSIDE_COMMANDS.some((re) => re.test(command));
+	}
+	return !INSIDE_TOOLS.has(tool);
+}
+
+/**
+ * Why a cut turn waits for a person instead of going on by itself at the next start (docs/spec/58 PU5), or undefined
+ * when it may go on: it already went on once and was cut again (a turn that crashes the engine mustn't loop), or the
+ * call it was running acts outside the Mac and may have happened.
+ */
+export function staysAfterStop(cut: Interruption): string | undefined {
+	if ((cut.continued ?? 0) >= 1) return "it was cut again after going on by itself once";
+	if (cut.outside) return `${cut.tool ?? "a call that acts outside the Mac"} was running and may already have happened`;
+	return undefined;
 }
 
 /** What Continue tells the model (docs/spec/58 PU3), after the `[Continue] ` the app draws as a line. */

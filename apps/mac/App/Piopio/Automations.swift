@@ -635,6 +635,7 @@ struct EnabledSwitch: View {
         case .skipped: "skipped"
         case .waiting: "waiting for your OK"
         case .running: "running"
+        case .interrupted: "stopped in the middle"
         }
     }
 }

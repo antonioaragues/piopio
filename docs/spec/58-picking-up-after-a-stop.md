@@ -1,6 +1,6 @@
 # 58 · Picking up after a stop
 
-Status: draft 2026-12-19. Every decision in §3 is proposed, to confirm. **PU-0 built the same day (§11).** Written after the user asked whether
+Status: draft 2026-12-19. Every decision in §3 is proposed, to confirm. **PU-0 and PU-1 built the same day (§11, §12).** Written after the user asked whether
 work started on the Mac goes on after the Mac turns off or the connection drops. The answer (§1) was: background work
 does, conversations don't. This spec closes that gap.
 
@@ -205,5 +205,67 @@ data folder made the same way: Home's row, the sidebar dot, the notice, and Cont
 after the continuation.
 
 **Left for PU-1:** continuing by itself (PU4, PU5), `by` on the mark, side conversations as Interrupted rather than
-`stopped` (PU8), the quit alert (PU7), and `interrupted` as an automation run's status.
+`stopped` (PU8), the quit alert (PU7), and `interrupted` as an automation run's status. All built in §12, except `by`.
+
+## 12. As built: PU-1 (2026-12-19)
+
+**Who goes on by itself (PU4).** Everything with a mark at startup, yours included. It turned out that "who started the
+turn" (`by`) isn't needed. With the new quit alert, a turn that still has a mark is one nobody chose to stop: Stop Them
+and Quit ends the turns before the engine stops, so they leave no mark. Quit means "go on later", and a crash, a power
+loss or a shutdown wasn't a choice. So §9's first question is answered as proposed: your own conversations go on after a
+crash or a power cut.
+
+**What stays (PU5)** is decided by `staysAfterStop`:
+
+- **Cut again after going on once.** The mark counts it (`continued`, set by `TurnMarks.continuing` before the turn
+  starts and carried into the next cut). Your own Continue resets the count.
+- **Cut while a call that acts outside was running.** `actsOutside` in `turn-marks.ts` answers §9's second question
+  with a list of its own: a few commands (`git push`, `gh pr|issue|release … create|merge|comment…`, `gh api` with a
+  write method, publishes, deploys, `curl`/`wget` that send data, `mail`, `osascript`), and every tool that isn't on a
+  list of tools that only read or only change this Mac's files and Piopio's own state (`mail_send`, `browser_click`,
+  `computer_type`, any MCP or connector tool not on the list). A call still *waiting* for its OK never ran: a turn cut
+  there goes on, and asks again.
+
+**Where a waiting one is told.** A side conversation becomes `needs_you`, and its parent gets a `[Side]` report. A
+subagent's parent gets a `[Task]` report. A board helper's task gets a note (`Children.stoppedInMiddle`). Your own gets a
+Mac notification (`onAttention`), besides PU-0's notice, Home row and sidebar dot. The notice says why it waits: "“git
+push” may already have happened", or "stopped again after going on by itself".
+
+**Order.** `Sessions.continueCut` runs once the engine is ready, beside `work.resume()`. Side conversations, subagents
+and helpers go first, because their parents may be waiting for them, and then the rest, 1.5 s apart. That replaces §4's
+"one at a time per project", which could deadlock a parent waiting on its own children.
+
+**Side conversations and subagents (PU8)** still read `stopped` while the catalog loads. They become `working` as they
+go on: their watcher reattaches when they open, so they report to their parent as usual. One that waits is `needs_you`.
+Children that were still *queued* stay `stopped`: they had never started.
+
+**Automation runs (PU8).** `interrupted` is a run status now. While the run's conversation is Interrupted, the run says
+so, with a summary. When the conversation goes on, the run is `running` again, and then `done` or `failed` as usual. Its
+budget keeps counting across both parts. The day's agenda shows an interrupted run as failed.
+
+**The quit alert (PU7).** "“X” is still working" (or "waiting for you"), with "It will continue from where it stopped
+when Piopio opens again" (and "ask again what it was waiting for"), and **Quit**, **Stop It/Them and Quit**, **Cancel**.
+Stop aborts each conversation before the engine stops. There's no alert with background mode on, during Restart to
+Update, or when the Mac is shutting down, restarting or logging out (`NSWorkspace.willPowerOffNotification`).
+
+**Tests.** `engine/test/picking-up.test.ts` (7):
+
+- A cut turn goes on at the next start, with the queued message after it.
+- Cut again after going on once, it waits with `continued: 1`, and your Continue then goes on.
+- Cut during a `git push` in a crash, it waits, and Dismiss gives the queued message back.
+- Your own message ends an interruption.
+- A side conversation that waits tells its parent and becomes `needs_you`.
+- `actsOutside`'s cases.
+- The marks, including `outside` and `continued`.
+
+`automations.test.ts` has an interrupted run going back to running and then done.
+
+Checked in the Debug app on a throwaway data folder:
+
+- A crash-cut `npm test` went on by itself at startup, with the queued message after it, and Home stayed "All quiet".
+- `$ sleep 60` waiting for its OK, then Quit, showed the new alert. Quit left the mark and a clean exit.
+- With that mark changed to a running `git push`, the next start didn't go on, and showed the waiting notice, Home's
+  badge and the dot.
+
+**Left:** PU-2 (connections). Queued children that never started aren't started after a restart.
 

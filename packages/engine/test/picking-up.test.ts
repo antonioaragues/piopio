@@ -1,25 +1,29 @@
 /**
- * Picking up after a stop (docs/spec/58 PU-0): a turn the engine's stop cut is Interrupted at the next start, with the
- * tool that got no result and the messages that were queued; Continue goes on from the cut, then sends them; Dismiss
- * gives them back.
+ * Picking up after a stop (docs/spec/58): a turn the engine's stop cut goes on by itself at the next start, once, with
+ * a note on the tool that got no result and then the messages that were queued (PU-1). One that stays (cut again after
+ * going on, or while a call that acts outside ran) is Interrupted: Continue goes on, Dismiss gives the queued messages
+ * back (PU-0).
  */
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import type { SessionEvent, SessionSummary, Snapshot } from "@piopio/protocol";
+import type { ContainerRef, SessionEvent, SessionSummary, Snapshot } from "@piopio/protocol";
 import { afterEach, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
-import { TurnMarks } from "../src/sessions/turn-marks.js";
+import { actsOutside, staysAfterStop, TurnMarks } from "../src/sessions/turn-marks.js";
 import { TestClient } from "./client.js";
 
 type Ctx = { engine: Engine; client: TestClient };
 const open: Ctx[] = [];
+type Answer = ReturnType<typeof fauxAssistantMessage>;
 
-async function start(home: string): Promise<Ctx> {
+/** An engine on `home`; `answers` are the scripted model's, set before it starts (a cut turn goes on as it starts). */
+async function start(home: string, answers: Answer[] = []): Promise<Ctx> {
 	const paths = enginePaths(home);
 	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, allowPrivateFetch: true, log: () => {} });
+	engine.hub.faux!.setResponses(answers);
 	await engine.listen();
 	const client = await TestClient.connect(paths.socket);
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0" });
@@ -51,71 +55,129 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<
 }
 
 const summaryOf = async (ctx: Ctx, id: string) => ((await ctx.client.call("sessions.list", {})) as { sessions: SessionSummary[] }).sessions.find((s) => s.ref.id === id);
+const snapshot = (ctx: Ctx, ref: ContainerRef) => ctx.client.call("sessions.open", { ref }) as Promise<Snapshot>;
 const lines = (s: Snapshot) => s.items.flatMap((i) => (i.kind === "user" ? [`> ${i.text}`] : i.kind === "assistant" ? [i.parts.map((p) => p.text).join("")] : []));
+const settledWith = (ctx: Ctx, ref: ContainerRef, line: string) => until(() => snapshot(ctx, ref), (s) => s.state.status === "idle" && lines(s).includes(line));
+/** A turn waiting for its OK on `npm test`: in Ask, a command asks first. */
+const askNpmTest = () => fauxAssistantMessage([fauxToolCall("bash", { command: "npm test\necho done" })], { stopReason: "toolUse" });
 
 /** A Build session whose turn waits on a command, with a message queued behind it; then the engine stops. */
 async function cutTurn(home: string) {
-	const a = await start(home);
+	const a = await start(home, [askNpmTest()]);
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-pickup-project-")));
 	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: "ask" });
-	a.engine.hub.faux!.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "npm test\necho done" })], { stopReason: "toolUse" })]);
 	await a.client.call("sessions.submit", { ref, input: { text: "Run the tests" } });
-	await until(() => a.client.call("sessions.open", { ref }) as Promise<Snapshot>, (s) => s.state.status === "waiting_approval");
+	await until(() => snapshot(a, ref), (s) => s.state.status === "waiting_approval");
 	await a.client.call("sessions.submit", { ref, input: { text: "Then update the changelog" }, whenBusy: "followUp" });
-	await until(() => a.client.call("sessions.open", { ref }) as Promise<Snapshot>, (s) => s.state.queue.length === 1);
+	await until(() => snapshot(a, ref), (s) => s.state.queue.length === 1);
 	await stop(a);
-	return ref;
+	return ref as ContainerRef;
 }
 
-test("a turn cut by a clean stop is Interrupted at the next start, and Continue goes on from it", async () => {
+/** The cut turn was running `git push` (its call ran, it didn't wait for an OK): it may have happened. */
+function cutDuringPush(home: string, id: string): void {
+	const file = join(home, "turns.json");
+	const marks = JSON.parse(readFileSync(file, "utf8")) as Record<string, Record<string, unknown>>;
+	marks[id] = { ...marks[id], tool: "`git push`", outside: true };
+	writeFileSync(file, JSON.stringify(marks));
+}
+
+const noteOf = (s: Snapshot) => lines(s).find((l) => l.startsWith("> [Continue] "));
+
+test("a turn cut by a stop goes on by itself at the next start, with what was queued after it", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
 	const ref = await cutTurn(home);
-	const b = await start(home);
-	const cut = (await summaryOf(b, ref.id))!.interrupted!;
-	expect(cut).toMatchObject({ reason: "quit", running: true, tool: "`npm test`", queued: 1 });
-	expect(existsSync(join(home, "turns.json"))).toBe(false);
-
-	b.engine.hub.faux!.setResponses([fauxAssistantMessage("Checked: the tests hadn't run, so I ran them."), fauxAssistantMessage("Changelog updated.")]);
-	await b.client.call("sessions.continue", { ref });
-	const s = await until(() => b.client.call("sessions.open", { ref }) as Promise<Snapshot>, (s) => s.state.status === "idle" && lines(s).includes("Changelog updated."));
+	const b = await start(home, [fauxAssistantMessage("Checked: the tests hadn't run, so I ran them."), fauxAssistantMessage("Changelog updated.")]);
+	const s = await settledWith(b, ref, "Changelog updated.");
 	const said = lines(s);
-	const note = said.find((l) => l.startsWith("> [Continue] "))!;
+	const note = noteOf(s)!;
 	expect(note).toContain("Piopio quit in the middle of your last turn");
 	expect(note).toContain("`npm test` was running and got no result");
 	// The continuation, then what was queued, in that order.
 	expect(said.slice(said.indexOf(note))).toEqual([note, "Checked: the tests hadn't run, so I ran them.", "> Then update the changelog", "Changelog updated."]);
 	expect((await summaryOf(b, ref.id))!.interrupted).toBeUndefined();
-	// Settled: nothing is marked, so a stop now cuts nothing.
+	// Settled: nothing is marked, so the next stop cuts nothing.
 	await stop(b);
 	const c = await start(home);
 	expect((await summaryOf(c, ref.id))!.interrupted).toBeUndefined();
 }, 30_000);
 
-test("without the exit file the stop was a crash; Dismiss gives the queued message back unsent", async () => {
+test("cut again after going on by itself, it waits for Continue (PU5's once)", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
 	const ref = await cutTurn(home);
+	// It goes on, and asks for the same command again: then the engine stops a second time.
+	const b = await start(home, [askNpmTest()]);
+	await until(() => snapshot(b, ref), (s) => s.state.status === "waiting_approval" && Boolean(noteOf(s)));
+	await stop(b);
+	const c = await start(home, [fauxAssistantMessage("Should not run by itself.")]);
+	await new Promise((r) => setTimeout(r, 500));
+	const cut = (await summaryOf(c, ref.id))!.interrupted!;
+	expect(cut).toMatchObject({ reason: "quit", continued: 1, tool: "`npm test`", queued: 1 });
+	expect(staysAfterStop(cut)).toMatch(/cut again/);
+	expect(lines(await snapshot(c, ref))).not.toContain("Should not run by itself.");
+	// Your Continue goes on; then what was queued.
+	c.engine.hub.faux!.setResponses([fauxAssistantMessage("Ran them this time."), fauxAssistantMessage("Changelog updated.")]);
+	await c.client.call("sessions.continue", { ref });
+	await settledWith(c, ref, "Changelog updated.");
+	expect((await summaryOf(c, ref.id))!.interrupted).toBeUndefined();
+}, 40_000);
+
+test("cut while a push ran (a crash), it waits; Dismiss gives the queued message back unsent", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
+	const ref = await cutTurn(home);
+	cutDuringPush(home, ref.id);
 	rmSync(join(home, "engine-exit.json"));
-	const b = await start(home);
-	expect((await summaryOf(b, ref.id))!.interrupted).toMatchObject({ reason: "crash", tool: "`npm test`" });
+	const b = await start(home, [fauxAssistantMessage("Should not run by itself.")]);
+	await new Promise((r) => setTimeout(r, 500));
+	const cut = (await summaryOf(b, ref.id))!.interrupted!;
+	expect(cut).toMatchObject({ reason: "crash", tool: "`git push`", outside: true });
+	expect(staysAfterStop(cut)).toMatch(/may already have happened/);
 	expect(await b.client.call("sessions.dismissInterruption", { ref })).toEqual({ queued: ["Then update the changelog"] });
 	expect((await summaryOf(b, ref.id))!.interrupted).toBeUndefined();
-	const s = (await b.client.call("sessions.open", { ref })) as Snapshot;
-	expect(lines(s)).not.toContain("> Then update the changelog");
+	expect(lines(await snapshot(b, ref))).not.toContain("> Then update the changelog");
 	await expect(b.client.call("sessions.continue", { ref })).rejects.toThrow(/wasn't interrupted/);
 }, 30_000);
 
 test("a message of yours on an Interrupted conversation ends the interruption, and what was queued follows it", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
 	const ref = await cutTurn(home);
+	cutDuringPush(home, ref.id);
 	const b = await start(home);
-	b.engine.hub.faux!.setResponses([fauxAssistantMessage("Skipping the tests."), fauxAssistantMessage("Changelog updated.")]);
-	await b.client.call("sessions.submit", { ref, input: { text: "Never mind the tests" } });
-	const s = await until(() => b.client.call("sessions.open", { ref }) as Promise<Snapshot>, (s) => s.state.status === "idle" && lines(s).includes("Changelog updated."));
-	expect(lines(s).slice(-4)).toEqual(["> Never mind the tests", "Skipping the tests.", "> Then update the changelog", "Changelog updated."]);
+	await until(() => summaryOf(b, ref.id), (s) => Boolean(s?.interrupted));
+	b.engine.hub.faux!.setResponses([fauxAssistantMessage("Checked: the push went through."), fauxAssistantMessage("Changelog updated.")]);
+	await b.client.call("sessions.submit", { ref, input: { text: "Did the push go through?" } });
+	const s = await settledWith(b, ref, "Changelog updated.");
+	expect(lines(s).slice(-4)).toEqual(["> Did the push go through?", "Checked: the push went through.", "> Then update the changelog", "Changelog updated."]);
 	expect((await summaryOf(b, ref.id))!.interrupted).toBeUndefined();
 }, 30_000);
 
-test("marks: a turn is marked from its start to its end, with the tool running and the queue", () => {
+test("a side conversation that won't go on by itself tells its parent, and needs you", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
+	const a = await start(home, [askNpmTest()]);
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-pickup-project-")));
+	const { ref: parent } = await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: "ask" });
+	const { ref: side } = (await a.client.call("sessions.side.start", { ref: parent, brief: "Run the tests", title: "Tests" })) as { ref: ContainerRef };
+	await until(() => snapshot(a, side), (s) => s.state.status === "waiting_approval");
+	await stop(a);
+	cutDuringPush(home, side.id);
+	const b = await start(home, [fauxAssistantMessage("I'll tell the user the push may have gone out.")]);
+	const kid = await until(() => summaryOf(b, side.id), (s) => s?.side?.state === "needs_you");
+	expect(kid!.interrupted).toMatchObject({ tool: "`git push`", outside: true });
+	const said = lines(await settledWith(b, parent, "I'll tell the user the push may have gone out."));
+	expect(said).toContainEqual(expect.stringMatching(/^> \[Side\] “Tests” \(ses_\w+\) stopped in the middle when Piopio stopped, and won't go on by itself: `git push` was running and may already have happened/));
+}, 30_000);
+
+test("acts outside: pushes, pull requests, publishes, deploys, posts and unknown tools; not reading or editing", () => {
+	const bash = (command: string) => actsOutside("bash", { command });
+	for (const c of ["git push origin main", "npm test && git push", "gh pr create --fill", "gh pr merge 12", "pnpm publish", "wrangler deploy", "curl -X POST https://example.com/hook", "curl -d 'a=1' https://example.com", "osascript -e 'tell app \"Mail\" to send'"]) expect(bash(c), c).toBe(true);
+	for (const c of ["npm test", "git status", "git commit -m 'x'", "gh pr view 12", "curl https://example.com", "ls -la"]) expect(bash(c), c).toBe(false);
+	expect(actsOutside("mail_send", {})).toBe(true);
+	expect(actsOutside("browser_click", {})).toBe(true);
+	expect(actsOutside("linear_create_issue", {})).toBe(true);
+	for (const t of ["read", "edit", "write", "grep", "web_fetch", "task", "side_start", "mail_draft"]) expect(actsOutside(t, {}), t).toBe(false);
+});
+
+test("marks: a turn is marked from its start to its end, with the tool running, whether it acts outside, and the queue", () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-marks-"));
 	let now = Date.parse("2026-12-19T10:00:00Z");
 	const marks = new TurnMarks(home, () => new Date(now));
@@ -131,10 +193,20 @@ test("marks: a turn is marked from its start to its end, with the tool running a
 	marks.observe("c", [state("idle", [{ id: "w", mode: "followUp", text: "after Setup" }])]);
 	marks.observe("d", [state("running")]);
 	marks.forget("d");
+	// A push waiting for its OK hasn't happened; one that ran may have.
+	marks.observe("p", [state("waiting_approval"), tool("pending_approval", "git push")]);
+	marks.observe("q", [state("running"), tool("running", "git push")]);
+	// The next turn of "r" goes on by itself: its mark counts it.
+	marks.continuing("r", 1);
+	marks.observe("r", [state("running")]);
 	const cuts = new TurnMarks(home).recover();
-	expect([...cuts.keys()].sort()).toEqual(["a", "c"]);
+	expect([...cuts.keys()].sort()).toEqual(["a", "c", "p", "q", "r"]);
 	expect(cuts.get("a")!.interrupted).toEqual({ at: "2026-12-19T10:01:00.000Z", reason: "crash", startedAt: "2026-12-19T10:00:00.000Z", running: true, tool: "`sleep 1`" });
 	expect(cuts.get("c")).toEqual({ interrupted: expect.objectContaining({ running: false, queued: 1 }), queued: [{ text: "after Setup", mode: "followUp" }] });
+	expect(cuts.get("p")!.interrupted.outside).toBeUndefined();
+	expect(cuts.get("q")!.interrupted.outside).toBe(true);
+	expect(cuts.get("r")!.interrupted.continued).toBe(1);
+	expect(staysAfterStop(cuts.get("a")!.interrupted)).toBeUndefined();
 	// Read once.
 	expect(new TurnMarks(home).recover().size).toBe(0);
 

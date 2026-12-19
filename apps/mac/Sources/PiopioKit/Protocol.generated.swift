@@ -1322,8 +1322,9 @@ public struct AutomationRunResult: Codable, Sendable, Hashable {
 }
 
 /// How an automation's run went.
+/// `interrupted`: a stop cut the run's conversation (docs/spec/58 PU8); it goes on by itself, or waits for Continue.
 public enum AutomationRunStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-    case running, done, quiet, waiting, skipped, failed
+    case running, done, quiet, waiting, skipped, failed, interrupted
     public var description: String { rawValue }
 }
 
@@ -3919,8 +3920,10 @@ public struct InboxReadParams: Codable, Sendable, Hashable {
 }
 
 /// A turn that a stop cut (docs/spec/58 PU2): when, how the engine stopped (`quit`: cleanly; `crash`: a crash or a
-/// power loss), whether a turn was running or only messages waited, the tool running then, and how many queued messages
-/// were kept. Until you Continue or Dismiss it, or send something.
+/// power loss), whether a turn was running or only messages waited, the tool running then (`outside`: it acts outside
+/// the Mac and was running, so it may have happened), how many queued messages were kept, and how many times in a row it
+/// already went on by itself (`continued`). Until you Continue or Dismiss it, or send something. Most go on by themselves
+/// at the next start (PU4); those that don't wait for you (PU5).
 public struct Interruption: Codable, Sendable, Hashable {
     public enum Reason: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case quit, crash
@@ -3931,8 +3934,10 @@ public struct Interruption: Codable, Sendable, Hashable {
     public var startedAt: String
     public var running: Bool
     public var tool: String?
+    public var outside: Bool?
     public var queued: Int?
-    public init(at: String, reason: Reason, startedAt: String, running: Bool, tool: String? = nil, queued: Int? = nil) { self.at = at; self.reason = reason; self.startedAt = startedAt; self.running = running; self.tool = tool; self.queued = queued }
+    public var continued: Int?
+    public init(at: String, reason: Reason, startedAt: String, running: Bool, tool: String? = nil, outside: Bool? = nil, queued: Int? = nil, continued: Int? = nil) { self.at = at; self.reason = reason; self.startedAt = startedAt; self.running = running; self.tool = tool; self.outside = outside; self.queued = queued; self.continued = continued }
 }
 
 /// The params of `sessions.regenerate` and `sessions.fork`.

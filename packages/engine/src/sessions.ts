@@ -88,7 +88,7 @@ import { SessionUsage } from "./sessions/usage.js";
 import { LearnCards } from "./sessions/learn.js";
 import { Children } from "./sessions/children.js";
 import { Agents } from "./sessions/agents.js";
-import { CONTINUE_PREFIX, continuationNote, TurnMarks } from "./sessions/turn-marks.js";
+import { CONTINUE_PREFIX, continuationNote, staysAfterStop, TurnMarks } from "./sessions/turn-marks.js";
 
 /** A temporary chat lasts this long after its last message (docs/spec/14 M4). */
 export const TEMPORARY_MS = 24 * 60 * 60_000;
@@ -387,13 +387,46 @@ export class Sessions {
 		if (changed) this.save();
 	}
 
-	/** Continue (docs/spec/58 PU3): the turn goes on from the cut, with a note on what got no result; then what was queued. */
-	async continueAfterStop(ref: ContainerRef): Promise<void> {
+	/**
+	 * At startup, once the engine is ready (docs/spec/58 PU4, PU5): what the last stop cut goes on by itself, side
+	 * conversations, subagents and the board's helpers first (their parents may wait for them), `gapMs` apart so they
+	 * don't all start at once. One that stays (cut again after going on once, or during a call that acts outside) waits
+	 * for a person: a child's parent hears, a helper's task, and you get a notification for your own.
+	 */
+	async continueCut(gapMs = 1500): Promise<void> {
+		const child = (e: CatalogEntry) => Boolean(e.side || e.parent || e.helper);
+		const cut = [...this.entries.values()].filter((e) => e.interrupted).sort((a, b) => Number(child(b)) - Number(child(a)));
+		let started = 0;
+		for (const entry of cut) {
+			const why = staysAfterStop(entry.interrupted!);
+			if (why) {
+				this.waitsAfterStop(entry, why);
+				continue;
+			}
+			if (started++ > 0) await new Promise((resolve) => setTimeout(resolve, gapMs));
+			if (!entry.interrupted) continue; // Continued or dismissed meanwhile.
+			await this.continueAfterStop(entry.ref, { auto: true }).catch((error: unknown) => this.log(`“${entry.title}” didn't go on after the stop: ${(error as Error).message}`));
+		}
+	}
+
+	/** A cut turn that waits for a person (PU5): who hears depends on whose it is. */
+	private waitsAfterStop(entry: CatalogEntry, why: string): void {
+		const text = `stopped in the middle when Piopio stopped, and won't go on by itself: ${why}. It goes on with Continue in its conversation.`;
+		if (this.children.stoppedInMiddle(entry, text) === "elsewhere") return;
+		this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "notify", message: `Stopped in the middle: ${why}. Continue it from the conversation.` });
+	}
+
+	/**
+	 * Continue (docs/spec/58 PU3): the turn goes on from the cut, with a note on what got no result; then what was
+	 * queued. `auto`: it goes on by itself at startup, and counts toward PU5's once.
+	 */
+	async continueAfterStop(ref: ContainerRef, options: { auto?: boolean } = {}): Promise<void> {
 		const entry = this.entry(ref);
 		const cut = entry.interrupted;
 		if (!cut) throw new EngineError("INVALID", "This conversation wasn't interrupted.");
 		const runtime = await this.runtime(ref);
 		if (runtime.snapshot().state.status === "running") throw new EngineError("BUSY", "It's already working.");
+		this.marks.continuing(ref.id, options.auto ? (cut.continued ?? 0) + 1 : 0);
 		if (cut.running) {
 			await runtime.submit(`${CONTINUE_PREFIX}${continuationNote(cut)}`, { whenBusy: "reject" });
 		} else {

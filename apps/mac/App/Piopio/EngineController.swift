@@ -1865,6 +1865,11 @@ final class EngineController {
         (threads + buildSessions).filter { [.running, .waitingApproval].contains(liveStatus[$0.ref.id]) }
     }
 
+    /// Stops a conversation's turn: the quit alert's Stop Them and Quit (docs/spec/58 PU7).
+    func abort(_ ref: ContainerRef) async {
+        _ = try? await client?.call("sessions.abort", RefParams(ref: ref), as: Empty.self)
+    }
+
     // MARK: Models and providers
 
     func loadModels() async throws {

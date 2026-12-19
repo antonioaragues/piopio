@@ -494,6 +494,24 @@ export class Children {
 	}
 
 	/**
+	 * A child cut by a stop that won't go on by itself (docs/spec/58 PU5, PU8): its parent hears, as a report; a board
+	 * helper's task hears. "you" for your own conversations.
+	 */
+	stoppedInMiddle(e: CatalogEntry, text: string): "elsewhere" | "you" {
+		if (e.side || e.parent) {
+			if (e.side) this.setChildState(e, "needs_you");
+			const kind = e.side ? "Side" : "Task";
+			void this.reportToParent(e, `[${kind}] “${e.title}” (${e.ref.id}) ${text}`, `${e.side ? "Message" : "Result"} from ${e.title} · stopped in the middle`).catch(() => undefined);
+			return "elsewhere";
+		}
+		if (e.helper && this.host.noteHelper) {
+			void this.host.noteHelper(e.helper.project, e.helper.taskId, text).catch(() => undefined);
+			return "elsewhere";
+		}
+		return "you";
+	}
+
+	/**
 	 * A message to a subagent still queued adds to its brief and doesn't start it: it starts in its turn, with the
 	 * brief and what you added (docs/spec/37). False when it isn't queued.
 	 */

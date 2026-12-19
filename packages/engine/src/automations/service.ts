@@ -400,7 +400,7 @@ export class Automations {
 	/** Runs, newest first: one automation's, or everyone's. Their state is read again from the agent or the conversation. */
 	async runsOf(id?: string, limit = 50): Promise<AutomationRun[]> {
 		const list = this.runs.filter((r) => !id || r.automation === id).slice(-limit).reverse();
-		for (const r of list) if (r.status === "running" || r.status === "waiting") await this.refresh(r).catch(() => undefined);
+		for (const r of list) if (r.status === "running" || r.status === "waiting" || r.status === "interrupted") await this.refresh(r).catch(() => undefined);
 		return list;
 	}
 
@@ -410,15 +410,17 @@ export class Automations {
 		const s = await this.host.session(r.conversation);
 		if (!s) return;
 		// A turn that ended in an error (the model failed, the run threw) is a failed run, not a done one.
-		// Cut by a stop (docs/spec/58 PU8): failed, not done. (PU-1 continues it by itself.)
-		const status: RunStatus = s.running ? "running" : s.waiting ? "waiting" : s.interrupted || s.error ? "failed" : "done";
+		// Cut by a stop (docs/spec/58 PU8): interrupted, not done, until it goes on (by itself, or your Continue).
+		const status: RunStatus = s.running ? "running" : s.waiting ? "waiting" : s.interrupted ? "interrupted" : s.error ? "failed" : "done";
 		// The conversation's own total, or the ledger's for the run if more: that one has its subagents, side
 		// conversations and web searches too.
 		const costUsd = Math.max(s.costUsd, this.host.runCostUsd?.(r.id) ?? 0);
 		if (status !== r.status || costUsd !== r.costUsd) {
 			r.status = status;
 			r.costUsd = costUsd;
-			if (status === "failed") r.summary = s.interrupted ? "Piopio stopped in the middle of this run. Continue it from its conversation." : s.error;
+			if (status === "failed") r.summary = s.error;
+			else if (status === "interrupted") r.summary = "Piopio stopped in the middle of this run. Continue it from its conversation.";
+			else if (r.summary?.startsWith("Piopio stopped in the middle")) delete r.summary;
 			this.saveRuns();
 			if (status !== "running") this.host.changed();
 		}
@@ -477,7 +479,7 @@ export class Automations {
 	 */
 	async runBudget(conversation: string): Promise<{ limitUsd: number; spentUsd: number } | undefined> {
 		const r = this.runs.findLast((x) => x.conversation === conversation && !x.agent);
-		if (!r || (r.status !== "running" && r.status !== "waiting")) return undefined;
+		if (!r || (r.status !== "running" && r.status !== "waiting" && r.status !== "interrupted")) return undefined;
 		const limitUsd = this.find(r.automation)?.budgetPerRunUsd;
 		if (!limitUsd) return undefined;
 		const s = await this.host.session?.(conversation);
@@ -735,7 +737,7 @@ export class Automations {
 	}
 
 	private async checkBudgets(): Promise<void> {
-		const live = this.runs.filter((r) => !r.agent && r.conversation && (r.status === "running" || r.status === "waiting"));
+		const live = this.runs.filter((r) => !r.agent && r.conversation && (r.status === "running" || r.status === "waiting" || r.status === "interrupted"));
 		if (!live.length) {
 			this.budgetWatch?.();
 			this.budgetWatch = undefined;
@@ -744,7 +746,7 @@ export class Automations {
 		for (const r of live) {
 			await this.refresh(r);
 			const budget = this.find(r.automation)?.budgetPerRunUsd;
-			if (budget === undefined || (r.costUsd ?? 0) < budget || (r.status !== "running" && r.status !== "waiting")) continue;
+			if (budget === undefined || (r.costUsd ?? 0) < budget || (r.status !== "running" && r.status !== "waiting" && r.status !== "interrupted")) continue;
 			await this.host.stopSession?.(r.conversation!).catch(() => undefined);
 			r.status = "failed";
 			r.summary = `Stopped at its budget of $${budget.toFixed(2)}`;

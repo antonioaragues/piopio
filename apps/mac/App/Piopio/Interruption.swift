@@ -8,10 +8,14 @@ enum InterruptionText {
         cut.running ? "Piopio stopped in the middle of this" : "Piopio stopped before sending your queued messages"
     }
 
-    /// "it quit at 14:32 · “npm test” got no result · 1 queued message kept"
+    /// "it quit at 14:32 · “npm test” got no result · 1 queued message kept". One that didn't go on by itself (PU5) says
+    /// why: "“git push” may already have happened", "stopped again after going on by itself".
     static func detail(_ cut: Interruption) -> String {
         var parts = [when(cut)]
-        if let tool = cut.tool { parts.append("“\(tool.replacingOccurrences(of: "`", with: ""))” got no result") }
+        if (cut.continued ?? 0) > 0 { parts.append("stopped again after going on by itself") }
+        if let tool = cut.tool.map({ $0.replacingOccurrences(of: "`", with: "") }) {
+            parts.append(cut.outside == true ? "“\(tool)” may already have happened" : "“\(tool)” got no result")
+        }
         if let n = cut.queued, n > 0 { parts.append(n == 1 ? "1 queued message kept" : "\(n) queued messages kept") }
         return parts.joined(separator: " · ")
     }

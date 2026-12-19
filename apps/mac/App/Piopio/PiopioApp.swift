@@ -1,4 +1,5 @@
 import AppKit
+import PiopioKit
 import SwiftUI
 
 @main
@@ -118,11 +119,17 @@ extension PiopioApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor var engine: EngineController?
 
+    /// The Mac is shutting down, restarting or logging out: macOS waits on a quit alert, so none shows (docs/spec/58 PU7).
+    @MainActor private static var poweringOff = false
+
     /// The saved appearance, before the first window draws.
     func applicationWillFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             AppAppearance.current.apply()
             CursorKeeper.install()
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { AppDelegate.poweringOff = true }
+            }
         }
     }
 
@@ -139,7 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// Quitting stops sessions that are working or waiting on you, unless the engine runs in the background.
+    /// Quitting with conversations at work (docs/spec/58 PU7): they go on when Piopio opens again, or you stop them
+    /// first. Not asked with the engine in the background (it keeps running), nor when the Mac is shutting down.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             guard let engine else { return .terminateNow }
@@ -149,18 +157,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return .terminateCancel
             }
             // Restart to Update already waited for running work, or you chose Restart Now Anyway.
-            if !engine.runsInBackground, !AppUpdater.shared.restarting, ProcessInfo.processInfo.environment["PIOPIO_QUIT_AFTER_SNAPSHOT"] == nil {
+            var stopFirst: [SessionSummary] = []
+            if !engine.runsInBackground, !AppUpdater.shared.restarting, !Self.poweringOff, ProcessInfo.processInfo.environment["PIOPIO_QUIT_AFTER_SNAPSHOT"] == nil {
                 let busy = engine.busySessions
                 if !busy.isEmpty {
                     let alert = NSAlert()
                     let waiting = busy.contains { engine.liveStatus[$0.ref.id] == .waitingApproval }
-                    alert.messageText = busy.count == 1 ? "“\(busy[0].title)” is still \(waiting ? "waiting for you" : "working")" : "\(busy.count) sessions are still working"
-                    alert.informativeText = "Quitting stops them\(waiting ? " and cancels what they're waiting for" : ""). Your sessions are saved. To continue after quit, turn on background mode in Settings › This Mac."
-                    alert.addButton(withTitle: "Quit Anyway"); alert.addButton(withTitle: "Cancel")
-                    if alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
+                    alert.messageText = busy.count == 1 ? "“\(busy[0].title)” is still \(waiting ? "waiting for you" : "working")" : "\(busy.count) conversations are still working"
+                    alert.informativeText = "\(busy.count == 1 ? "It" : "They") will continue from where \(busy.count == 1 ? "it" : "they") stopped when Piopio opens again\(waiting ? ", and ask again what \(busy.count == 1 ? "it was" : "they were") waiting for" : "")."
+                    alert.addButton(withTitle: "Quit")
+                    alert.addButton(withTitle: busy.count == 1 ? "Stop It and Quit" : "Stop Them and Quit")
+                    alert.addButton(withTitle: "Cancel")
+                    switch alert.runModal() {
+                    case .alertFirstButtonReturn: break
+                    case .alertSecondButtonReturn: stopFirst = busy
+                    default: return .terminateCancel
+                    }
                 }
             }
             Task {
+                // Stopped, their turns end before the engine does: nothing is left to go on at the next start.
+                for s in stopFirst { await engine.abort(s.ref) }
                 do { try await engine.flushDrafts(); sender.reply(toApplicationShouldTerminate: true) }
                 catch {
                     let alert = NSAlert(); alert.messageText = "Your latest draft couldn't be saved"
