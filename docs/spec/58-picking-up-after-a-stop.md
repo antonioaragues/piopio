@@ -1,6 +1,6 @@
 # 58 · Picking up after a stop
 
-Status: draft 2026-12-19. Every decision in §3 is proposed, to confirm. **PU-0 and PU-1 built the same day (§11, §12).** Written after the user asked whether
+Status: draft 2026-12-19. Every decision in §3 is proposed, to confirm. **PU-0, PU-1 and PU-2 built the same day (§11–§13).** Written after the user asked whether
 work started on the Mac goes on after the Mac turns off or the connection drops. The answer (§1) was: background work
 does, conversations don't. This spec closes that gap.
 
@@ -267,5 +267,55 @@ Checked in the Debug app on a throwaway data folder:
 - With that mark changed to a running `git push`, the next start didn't go on, and showed the waiting notice, Home's
   badge and the dot.
 
-**Left:** PU-2 (connections). Queued children that never started aren't started after a restart.
+**Left:** PU-2 (connections), built in §13. Queued children that never started aren't started after a restart.
+
+## 13. As built: PU-2 (2026-12-19)
+
+**A stalled stream (PU9).** `stall.ts` guards each model request through pi-ai's own `fetch` option (`StreamOptions.fetch`),
+added in one place: the shared `ModelRuntime`'s `streamSimple` (`guardStreams`, in `ModelHub.ready`). So Build, chats,
+agents and background work all get it. It applies only to adapters that send through `options.fetch`. Amazon Bedrock
+refuses a custom fetch, so it has none. A request with no answer before **5 minutes**, or with nothing new for **3
+minutes** after its first byte, fails with "No data from the model for … s …: the request timed out." That matches
+pi-ai's retryable words ("timed out"), so pi's own retries take over. Node's timers don't count time asleep: a socket
+left dead by a sleep fails a few minutes after the wake.
+
+The times are longer than §3's 90 s, which answers §9's third question for now. Nothing was measured, and a false stall
+costs a whole new request. 5 and 3 minutes still catch a dead socket, and they're constants to lower once the slowest
+reasoning models have been timed. pi has no idle timeout and no host `fetch` in pi-coding-agent's SDK, so this sits on
+the runtime. The upstream proposal is an idle timeout in pi-ai's streaming, beside `timeoutMs`.
+
+**The words.** `describeModelError` (runtime `timeline/errors.ts`) now calls "timed out", "timeout", "connection
+error/closed/lost/reset/refused", "other side closed", "terminated", ECONNRESET and EAI_AGAIN a network error. They were
+"other" before, though pi already retried them.
+
+**After the retries (PU10).** When a turn ends and its last answer failed with a network or provider error (a 5xx,
+overloaded; not a key, credits, a limit or the context), the conversation is Interrupted with reason `offline`
+(`Sessions.turnEnded`). Its `at` is the first drop, kept across tries. `NetworkWait` (`sessions/network-wait.ts`) then
+checks the model's `baseUrl` with a HEAD request: any HTTP answer means the network is back. It waits 30 s, 1, 2 and 4
+minutes, then every 5, and checks at once when the Mac wakes. Once the host answers, it Continues the conversation, with
+a note that the connection dropped and the retries ran out. That's for your own conversations too: you didn't choose
+the drop, and tool results are saved. An hour after the first drop it stops checking. A provider that answers but keeps
+failing is tried at each step, since each try is pi's whole retry run. The 5-minute cap keeps that to about a dozen an
+hour. Waiting is in memory only. After a restart an `offline` conversation goes on at startup like any cut one, unless
+its hour has passed.
+
+**What you see.** "Lost the connection to the model · since 21:28 · Piopio goes on when it's back" (after the hour:
+"Piopio stopped checking"), with **Continue Now** and **Dismiss**. Home lists it as "… lost the connection". The
+transcript's line reads "Continued after the connection came back".
+
+**Tests.** `engine/test/connections.test.ts` (6):
+
+- A stream cut in the middle fails with pi's retryable words, and Piopio calls it a network error.
+- No answer at all fails, while a stream that keeps going or ends doesn't.
+- The caller's stop still stops the request.
+- `NetworkWait`: it checks, goes on once the host answers, gives up after the hour, and checks again on a wake.
+- In an engine whose pi retries once, a `fetch failed` turn becomes Offline, keeps checking, and goes on with the note
+  when the network is back.
+- A rejected key isn't Offline.
+
+Checked in the Debug app: an Offline conversation from two hours earlier didn't go on at startup. Home showed "lost the
+connection", the notice showed "since 21:28 · Piopio stopped checking", and Continue Now went on.
+
+**Left.** The upstream proposals to pi: an idle timeout in pi-ai, and a public `AgentSession.continue()` (§4). Measuring
+the stall times on real reasoning models. 29's next route for a provider that's down.
 

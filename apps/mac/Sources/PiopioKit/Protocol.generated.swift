@@ -3939,10 +3939,11 @@ public struct InboxReadParams: Codable, Sendable, Hashable {
 /// at the next start (PU4); those that don't wait for you (PU5).
 public struct Interruption: Codable, Sendable, Hashable {
     public enum Reason: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case quit, crash
+        case quit, crash, offline
         public var description: String { rawValue }
     }
     public var at: String
+    /// `offline`: pi's retries ran out on the network or the provider (PU10); it goes on when the network is back.
     public var reason: Reason
     public var startedAt: String
     public var running: Bool

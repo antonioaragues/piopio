@@ -115,7 +115,7 @@ enum NeedsYouText {
         case .buildPrompt: "is waiting on you"
         case .watchdog: entry.watchdog?.rule == .looping ? "is repeating itself" : "looks stuck"
         case .problem: "reported a problem"
-        case .interrupted: "stopped in the middle"
+        case .interrupted: InterruptionText.what(entry.session?.interrupted)
         case .decision: "waits for your decision"
         }
     }
@@ -264,7 +264,7 @@ struct WaitingItem: View {
                 // Cut by a stop (docs/spec/58 PU2): leave it, or go on from where it was.
                 if let s = entry.session {
                     Button("Dismiss") { Task { await engine.thread(s.ref).dismissInterruption() } }.buttonStyle(HomePillStyle())
-                    Button("Continue") { Task { await engine.thread(s.ref).continueAfterStop() } }.buttonStyle(HomePillStyle(primary: true))
+                    Button(s.interrupted.map(InterruptionText.continueTitle) ?? "Continue") { Task { await engine.thread(s.ref).continueAfterStop() } }.buttonStyle(HomePillStyle(primary: true))
                 }
             case .decision:
                 // Only what a glance may answer (no words needed); the rest is in the card, or on its page.

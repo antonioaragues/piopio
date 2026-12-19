@@ -145,7 +145,7 @@ struct Composer: View {
             return ComposerNotice(
                 id: "interrupted", tone: .info, symbol: "pause.circle",
                 title: InterruptionText.title(cut), detail: InterruptionText.detail(cut),
-                primary: .init(title: "Continue") { Task { await thread.continueAfterStop() } },
+                primary: .init(title: InterruptionText.continueTitle(cut)) { Task { await thread.continueAfterStop() } },
                 secondary: .init(title: "Dismiss") { Task { await thread.dismissInterruption() } })
         }
         // A message with no answer (the engine stopped while answering): ask again, without sending it twice.

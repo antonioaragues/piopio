@@ -78,8 +78,10 @@ nonisolated struct ItemRenderer: Sendable {
                 out.append(n.body.isEmpty ? note(n.title) : thinkingCard(DisclosureCard(kind: .thinking, title: n.title, body: n.body)))
             }
         case .user(let u) where u.text.hasPrefix("[Continue] "):
-            // Continue after a stop (docs/spec/58 PU3): Piopio's note to the model, not your words.
-            return compact ? NSAttributedString() : note("Continued after the stop")
+            // Continue after a stop (docs/spec/58 PU3), or after the network came back (PU10): Piopio's note to the model,
+            // not your words.
+            if compact { return NSAttributedString() }
+            return note(u.text.contains("connection to the model dropped") ? "Continued after the connection came back" : "Continued after the stop")
         case .user(let u) where u.text.hasPrefix("[Automation] "):
             // An automation started this conversation (docs/spec/27 §5): "Automation · Weekly brief", what it was told
             // opens under it.

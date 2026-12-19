@@ -15363,6 +15363,10 @@
 								{
 									"type": "string",
 									"const": "crash"
+								},
+								{
+									"type": "string",
+									"const": "offline"
 								}
 							]
 						},
@@ -26142,6 +26146,10 @@
 											{
 												"type": "string",
 												"const": "crash"
+											},
+											{
+												"type": "string",
+												"const": "offline"
 											}
 										]
 									},
@@ -34892,6 +34900,10 @@
 											{
 												"type": "string",
 												"const": "crash"
+											},
+											{
+												"type": "string",
+												"const": "offline"
 											}
 										]
 									},
@@ -43494,6 +43506,10 @@
 								{
 									"type": "string",
 									"const": "crash"
+								},
+								{
+									"type": "string",
+									"const": "offline"
 								}
 							]
 						},
@@ -44363,6 +44379,10 @@
 								{
 									"type": "string",
 									"const": "crash"
+								},
+								{
+									"type": "string",
+									"const": "offline"
 								}
 							]
 						},
@@ -45477,6 +45497,10 @@
 								{
 									"type": "string",
 									"const": "crash"
+								},
+								{
+									"type": "string",
+									"const": "offline"
 								}
 							]
 						},
@@ -80416,6 +80440,10 @@
 											{
 												"type": "string",
 												"const": "crash"
+											},
+											{
+												"type": "string",
+												"const": "offline"
 											}
 										]
 									},

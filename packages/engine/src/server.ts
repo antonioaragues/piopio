@@ -691,6 +691,8 @@ export class Engine {
 			this.automations?.woke();
 			void this.sessions.agents.woke();
 			this.watchdog.slept(sleptMs);
+			// Offline conversations check the network now (docs/spec/58 PU10).
+			this.sessions.networkWait.woke();
 			void this.telegram?.woke().catch(() => undefined);
 			this.cloud?.woke();
 		});

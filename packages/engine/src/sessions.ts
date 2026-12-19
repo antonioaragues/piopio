@@ -89,6 +89,7 @@ import { LearnCards } from "./sessions/learn.js";
 import { Children } from "./sessions/children.js";
 import { Agents } from "./sessions/agents.js";
 import { CONTINUE_PREFIX, continuationNote, staysAfterStop, TurnMarks } from "./sessions/turn-marks.js";
+import { GIVE_UP_MS, NetworkWait } from "./sessions/network-wait.js";
 
 /** A temporary chat lasts this long after its last message (docs/spec/14 M4). */
 export const TEMPORARY_MS = 24 * 60 * 60_000;
@@ -252,6 +253,10 @@ export class Sessions {
 	readonly checkpoints: CheckpointStore;
 	/** Turns running now, so the next start knows which a stop cut (docs/spec/58 PU1). */
 	readonly marks: TurnMarks;
+	/** Conversations whose turn the network cut after pi's retries, waiting for it to come back (docs/spec/58 PU10). */
+	readonly networkWait: NetworkWait;
+	/** When each Offline conversation first lost the network, kept across its tries until one answers. */
+	private readonly offlineSince = new Map<string, string>();
 	policy: ApprovalPolicy = { projectFor: () => undefined, modeFor: () => "auto_edit", rulesFor: () => [], addRule: () => {} };
 	/** Settings, About me and MCP for conversations (set by the engine). */
 	chat?: { settings: Settings; aboutMe: AboutMe; mcpOff: () => string[]; resources: ChatResources };
@@ -339,6 +344,22 @@ export class Sessions {
 		});
 		this.checkpoints = new CheckpointStore(join(paths.home, "checkpoints"));
 		this.marks = new TurnMarks(paths.home);
+		this.networkWait = new NetworkWait({
+			offlineSince: (id) => {
+				const cut = this.entries.get(id)?.interrupted;
+				return cut?.reason === "offline" ? Date.parse(cut.at) : undefined;
+			},
+			address: async (id) => {
+				const entry = this.entries.get(id);
+				const model = (this.open.has(id) ? (await this.open.get(id))?.snapshot().state.model : undefined) ?? entry?.model;
+				return model ? (await this.hub.buildRuntime()).getModel(model.provider, model.id)?.baseUrl : undefined;
+			},
+			continue: async (id) => {
+				const entry = this.entries.get(id);
+				if (entry?.interrupted?.reason === "offline") await this.continueAfterStop(entry.ref);
+			},
+			log: (line) => this.log(line),
+		});
 		// Temporary chats past their 24 hours go, checked now and every ten minutes (docs/spec/14 M4).
 		this.expiry = setInterval(() => void this.expireTemporary(), 10 * 60_000);
 		this.expiry.unref();
@@ -398,6 +419,8 @@ export class Sessions {
 		const cut = [...this.entries.values()].filter((e) => e.interrupted).sort((a, b) => Number(child(b)) - Number(child(a)));
 		let started = 0;
 		for (const entry of cut) {
+			// Offline for over an hour (PU10): it stopped checking, and waits for your Continue.
+			if (entry.interrupted!.reason === "offline" && Date.now() - Date.parse(entry.interrupted!.at) > GIVE_UP_MS) continue;
 			const why = staysAfterStop(entry.interrupted!);
 			if (why) {
 				this.waitsAfterStop(entry, why);
@@ -446,9 +469,31 @@ export class Sessions {
 		if (!entry.interrupted && queued.length === 0) return [];
 		delete entry.interrupted;
 		delete entry.interruptedQueue;
+		this.offlineSince.delete(ref.id);
+		this.networkWait.done(ref.id);
 		this.save();
 		this.changed(entry);
 		return queued;
+	}
+
+	/**
+	 * A turn ended (PU10): after pi's retries ran out on the network or the provider, it's Interrupted · Offline and
+	 * waits for the network; one that answered ends any waiting.
+	 */
+	private turnEnded(entry: CatalogEntry, runtime: Runtime): void {
+		const failed = networkFailure(runtime.snapshot().items);
+		if (!failed) {
+			this.offlineSince.delete(entry.ref.id);
+			this.networkWait.done(entry.ref.id);
+			return;
+		}
+		const now = new Date().toISOString();
+		const since = this.offlineSince.get(entry.ref.id) ?? now;
+		this.offlineSince.set(entry.ref.id, since);
+		entry.interrupted = { at: since, reason: "offline", startedAt: now, running: true };
+		this.save();
+		this.changed(entry);
+		this.networkWait.wait(entry.ref.id);
 	}
 
 	/**
@@ -2012,6 +2057,7 @@ export class Sessions {
 
 	async closeAll(): Promise<void> {
 		clearInterval(this.expiry);
+		this.networkWait.stop();
 		this.saveTimes.flush();
 		this.watcher?.close();
 		const runtimes = await Promise.allSettled(this.open.values());
@@ -2033,6 +2079,7 @@ export class Sessions {
 			if (entry.ref.kind !== "agent" && !entry.remote) {
 				this.marks.observe(entry.ref.id, events);
 				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
+				if (events.some((e) => e.type === "state" && e.state.status === "idle") && !entry.interrupted) this.turnEnded(entry, runtime);
 			}
 			// A rejected sign-in or key marks its provider "Needs attention" in Settings › Models (docs/spec/10 FR1).
 			for (const e of events) {
@@ -3018,4 +3065,17 @@ function localMinute(iso: string): string {
 	const d = new Date(iso);
 	const two = (n: number) => String(n).padStart(2, "0");
 	return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/**
+ * The turn's last answer failed on the network or at the provider (a 5xx, overloaded), after pi's own retries: the
+ * kinds a wait can fix (docs/spec/58 PU10). Not a sign-in, credits, a limit or a context that's too long.
+ */
+function networkFailure(items: readonly TimelineItem[]): boolean {
+	for (let i = items.length - 1; i >= 0; i--) {
+		const item = items[i]!;
+		if (item.kind === "user") return false;
+		if (item.kind === "assistant") return item.status === "error" && (item.errorKind === "network" || item.errorKind === "provider");
+	}
+	return false;
 }

@@ -30,7 +30,8 @@ export function describeModelError(raw: string | undefined, provider = "openrout
 	if (status >= 500 || /overloaded|bad gateway|service unavailable|upstream/.test(lower)) {
 		return { kind: "provider", message: `The model provider had a problem${Number.isFinite(status) ? ` (${status})` : ""}. Try again.` };
 	}
-	if (/fetch failed|econnrefused|enotfound|etimedout|network|socket hang up|getaddrinfo/.test(lower)) {
+	// A dropped or stalled connection too (docs/spec/58 PU9, PU10): pi-ai retries these words, and Piopio then waits for the network.
+	if (/fetch failed|econnrefused|econnreset|enotfound|etimedout|eai_again|network|socket hang up|getaddrinfo|timed? out|connection (error|closed|lost|reset|refused)|other side closed|terminated/.test(lower)) {
 		return { kind: "network", message: `Can't reach ${provider === "openrouter" ? "OpenRouter" : name}. Check your internet connection.` };
 	}
 	const firstLine = text.split("\n")[0]?.trim() ?? "";

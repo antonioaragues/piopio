@@ -951,7 +951,8 @@ export type OutsideAccess = Static<typeof OutsideAccess>;
  */
 export const Interruption = named("Interruption", Type.Object({
 	at: Type.String(),
-	reason: literals("quit", "crash"),
+	/** `offline`: pi's retries ran out on the network or the provider (PU10); it goes on when the network is back. */
+	reason: literals("quit", "crash", "offline"),
 	startedAt: Type.String(),
 	running: Type.Boolean(),
 	tool: Type.Optional(Type.String()),

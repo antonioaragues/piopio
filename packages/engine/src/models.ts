@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall, type Model, type Api, type Provider } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { guardStreams } from "./stall.js";
 import type { ModelInfo, ModelRef, ProviderInfo } from "@piopio/protocol";
 import { credentialSecret, KeychainCredentialStore } from "./credentials.js";
 import { checkEndpoint, type Endpoint, endpointBilling, type KnownModel, type EndpointFormat, Endpoints, isEmbedding, isLocal, ModelsFileError, piProvider } from "./endpoints.js";
@@ -122,6 +123,8 @@ export class ModelHub {
 			const openrouter = rt.getProvider("openrouter");
 			if (openrouter && !this.faux) rt.registerNativeProvider(withClaudeFlags(openrouter, this.anthropicCatalog(rt)));
 			if (this.faux) rt.registerNativeProvider(this.faux.provider);
+			// A stream that stalls fails, so pi retries it (docs/spec/58 PU9).
+			guardStreams(rt);
 			this.runtime = rt;
 			return rt;
 		});
