@@ -1,0 +1,343 @@
+/**
+ * Factories (docs/spec/56): what the protocol's `factories.*` methods call. It keeps the rules about a factory and its
+ * queue (who may make one, what may change and when it applies, when the line may start a job); running a job's
+ * stations is the runner's.
+ *
+ * Rules kept here, so no caller has to remember them:
+ * - A factory needs a git project you trust (56 §7): its jobs run that project's scripts and checks.
+ * - Changes apply to new jobs; a job keeps the snapshot it was made with (SF1). Tighter limits and Stop reach every
+ *   job at once (`effectiveLimits`, `stop`).
+ * - The line starts a job only while it's active, under its jobs at once, and while fewer than `waitingForYou` jobs
+ *   wait for you (SF27); a job past its brief goes before a new one (`canStart`, `nextItem`).
+ * - Supervised can't be lowered in FA-0a (SF15), and the factory runs on this Mac (SF18).
+ */
+import { randomUUID } from "node:crypto";
+import { EngineError } from "../models.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type Binding, type Factory, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
+import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
+import { FactoryStore } from "./store.js";
+
+export type FactoryProject = { id: string; name: string; path: string; git: boolean; trusted: boolean };
+
+export type FactoriesHost = {
+	/** Piopio's data folder: factories.json and factories/ go in it. */
+	home: string;
+	/** Your skills folder (`~/.pi/agent/skills`): copies of playbooks go there (SF2). */
+	skillsRoot: string;
+	project(id: string): FactoryProject | undefined;
+	/** A factory, its queue or one of its jobs changed (the app reads it again). */
+	changed(factory: string): void;
+	/** Stop reached this factory: its jobs in flight pause at their next safe boundary (SF16). */
+	stopped?(factory: string): void;
+	/** A job ended (cancelled, declined): its worktree goes, its evidence stays (SF22). */
+	ended?(job: Job): void;
+	now?: () => number;
+};
+
+export type FactoryChange = {
+	name?: string;
+	limits?: Partial<Limits>;
+	/** Per station: its runtime and output cap. A station left out keeps its binding. */
+	bind?: Binding[];
+	keepAwake?: boolean;
+	/** One station's instructions. A built-in playbook is copied to your library first (SF2). */
+	instructions?: { station: string; text: string };
+};
+
+export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string };
+
+const MAX_ITEMS = 200;
+const MAX_TEXT = 20_000;
+
+export class Factories {
+	readonly store: FactoryStore;
+	readonly playbooks: Playbooks;
+
+	constructor(private readonly host: FactoriesHost) {
+		this.store = new FactoryStore(host.home);
+		this.playbooks = new Playbooks(host.skillsRoot);
+	}
+
+	private now(): string {
+		return new Date(this.host.now?.() ?? Date.now()).toISOString();
+	}
+
+	// ── Factories ──
+
+	list(project?: string): readonly Factory[] {
+		return this.store.list().filter((f) => !project || f.project === project);
+	}
+
+	get(id: string): Factory {
+		const f = this.store.find(id);
+		if (!f) throw new EngineError("NOT_FOUND", `No factory ${id}.`);
+		return f;
+	}
+
+	private projectFor(id: string): FactoryProject {
+		const p = this.host.project(id);
+		if (!p) throw new EngineError("NOT_FOUND", `No project ${id}.`);
+		if (!p.git) throw new EngineError("INVALID", `${p.name} isn't a git repository: a factory's jobs each work in their own worktree and branch.`);
+		if (!p.trusted) throw new EngineError("INVALID", `Trust ${p.name} first: a factory runs its scripts and checks.`);
+		return p;
+	}
+
+	/** A new factory on `project`, with Issue to PR unless you pick another playbook (SF2), Supervised, on this Mac. */
+	create(input: { project: string; playbook?: string; name?: string }): Factory {
+		const project = this.projectFor(input.project);
+		const playbook = this.playbooks.get(input.playbook ?? ISSUE_TO_PR.ref);
+		const at = this.now();
+		const factory: Factory = {
+			id: `f-${randomUUID().slice(0, 8)}`,
+			project: project.id,
+			name: input.name?.trim() || factoryName(playbook.name, project.name),
+			playbook: playbook.ref,
+			// FA-0a has no drafts (they come with FA-0b, SF19): its only source is your queue, which starts nothing by itself.
+			state: "active",
+			preset: "supervised",
+			place: "mac",
+			limits: { ...DEFAULT_LIMITS },
+			bind: [],
+			createdAt: at,
+			updatedAt: at,
+		};
+		this.store.put(factory);
+		this.host.changed(factory.id);
+		return factory;
+	}
+
+	/** Changes for new jobs ("new jobs get your changes"); tighter limits reach every job (SF1). */
+	update(id: string, change: FactoryChange): Factory {
+		let f = this.get(id);
+		const next: Factory = { ...f };
+		if (change.name !== undefined) {
+			if (!change.name.trim()) throw new EngineError("INVALID", "A factory needs a name.");
+			next.name = change.name.trim();
+		}
+		if (change.limits) next.limits = withLimits(f.limits, change.limits);
+		if (change.keepAwake !== undefined) next.keepAwake = change.keepAwake;
+		if (change.bind) {
+			const stations = new Set(this.playbooks.get(f.playbook).stations.map((s) => s.id));
+			const bind = new Map(f.bind.map((b) => [b.station, b]));
+			for (const b of change.bind) {
+				const station = this.playbooks.get(f.playbook).stations.find((s) => s.id === b.station);
+				if (!stations.has(b.station) || !station) throw new EngineError("NOT_FOUND", `The line has no station ${b.station}.`);
+				if (station.kind === "check" || station.kind === "ship") throw new EngineError("INVALID", `${station.name} runs no model: it's code.`);
+				if (b.outputCap !== undefined && (b.outputCap < LIMIT_RANGE.outputCap.min || b.outputCap > LIMIT_RANGE.outputCap.max)) throw new EngineError("INVALID", `A request's output cap is between ${LIMIT_RANGE.outputCap.min} and ${LIMIT_RANGE.outputCap.max} tokens.`);
+				bind.set(b.station, { station: b.station, ...(b.runtime ? { runtime: b.runtime } : {}), ...(b.outputCap ? { outputCap: b.outputCap } : {}) });
+			}
+			next.bind = [...bind.values()].filter((b) => b.runtime || b.outputCap);
+		}
+		if (change.instructions) {
+			let playbook = this.playbooks.get(f.playbook);
+			if (playbook.builtIn) {
+				const project = this.host.project(f.project)?.name ?? f.project;
+				playbook = this.playbooks.copy(playbook.ref, `${playbook.name} (${project})`);
+				next.playbook = playbook.ref;
+			}
+			this.playbooks.setInstructions(playbook.ref, change.instructions.station, change.instructions.text);
+		}
+		next.updatedAt = this.now();
+		this.store.put(next);
+		f = next;
+		this.host.changed(f.id);
+		return f;
+	}
+
+	/** Stop the line (SF16): no new job, no write to the remote; steps in flight pause at their next safe boundary. */
+	stop(id: string, why = "Stopped by you."): Factory {
+		const f = this.get(id);
+		if (f.state === "stopped") return f;
+		const next: Factory = { ...f, state: "stopped", stoppedWhy: why, stoppedAt: this.now(), updatedAt: this.now() };
+		this.store.put(next);
+		this.host.stopped?.(id);
+		this.host.changed(id);
+		return next;
+	}
+
+	/** Resume checks trust again first (SF16). */
+	resume(id: string): Factory {
+		const f = this.get(id);
+		if (f.state !== "stopped") return f;
+		this.projectFor(f.project);
+		const { stoppedWhy: _w, stoppedAt: _a, ...rest } = f;
+		const next: Factory = { ...rest, state: "active", updatedAt: this.now() };
+		this.store.put(next);
+		this.host.changed(id);
+		return next;
+	}
+
+	// ── The queue (SF4 b) ──
+
+	queue(id: string): readonly QueueItem[] {
+		this.get(id);
+		return this.store.queue(id);
+	}
+
+	addItem(id: string, input: NewItem): QueueItem {
+		this.get(id);
+		const title = input.title.replace(/\s+/g, " ").trim();
+		if (!title) throw new EngineError("INVALID", "An item needs a title: what should be different when it's done.");
+		const body = (input.body ?? "").trim();
+		if (title.length > 300 || body.length > MAX_TEXT) throw new EngineError("INVALID", "That's too long for one item: split it, or put the details in a file the item names.");
+		const queue = this.store.queue(id);
+		if (queue.length >= MAX_ITEMS) throw new EngineError("INVALID", `The queue holds ${MAX_ITEMS} items.`);
+		const source = input.source ?? (input.spec ? "spec" : input.conversation ? "conversation" : "queue");
+		if (source === "spec" && !input.spec) throw new EngineError("INVALID", "An item from a spec names the file and the phase.");
+		const item: QueueItem = {
+			id: `i-${randomUUID().slice(0, 8)}`,
+			title,
+			body,
+			source,
+			...(input.spec ? { spec: input.spec } : {}),
+			...(input.conversation ? { conversation: input.conversation } : {}),
+			addedAt: this.now(),
+		};
+		this.store.setQueue(id, [...queue, item]);
+		this.host.changed(id);
+		return item;
+	}
+
+	removeItem(id: string, item: string): void {
+		const queue = this.queue(id);
+		if (!queue.some((i) => i.id === item)) throw new EngineError("NOT_FOUND", "That item isn't in the queue any more.");
+		this.store.setQueue(id, queue.filter((i) => i.id !== item));
+		this.host.changed(id);
+	}
+
+	/** Moves an item to `index` in the queue (the order jobs will start in). */
+	moveItem(id: string, item: string, index: number): void {
+		const queue = [...this.queue(id)];
+		const at = queue.findIndex((i) => i.id === item);
+		if (at < 0) throw new EngineError("NOT_FOUND", "That item isn't in the queue any more.");
+		const [moved] = queue.splice(at, 1);
+		queue.splice(Math.max(0, Math.min(index, queue.length)), 0, moved!);
+		this.store.setQueue(id, queue);
+		this.host.changed(id);
+	}
+
+	// ── Jobs ──
+
+	jobs(id: string): Job[] {
+		this.get(id);
+		return this.store.jobsOf(id);
+	}
+
+	job(id: string): Job {
+		const j = this.store.job(id);
+		if (!j) throw new EngineError("NOT_FOUND", `No job ${id}.`);
+		return j;
+	}
+
+	/** Jobs waiting for your decision: a brief, a Ship card, a question (SF27's count, and the sidebar's). */
+	waiting(id: string): Job[] {
+		return this.store.jobsOf(id).filter((j) => j.status === "waiting_you");
+	}
+
+	/** Why the line can't start another job now, or nothing (SF16, SF17, SF27). */
+	whyNotStart(id: string): string | undefined {
+		const f = this.get(id);
+		if (f.state === "stopped") return f.stoppedWhy ?? "The line is stopped.";
+		if (f.state === "draft") return "It's a draft.";
+		const jobs = this.store.jobsOf(id);
+		const waiting = jobs.filter((j) => j.status === "waiting_you").length;
+		if (waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;
+		const working = jobs.filter((j) => HOLDS_A_PLACE.has(j.status)).length;
+		if (working >= f.limits.atOnce) return f.limits.atOnce === 1 ? "One job at a time: one is working." : `${working} jobs are working.`;
+		return undefined;
+	}
+
+	/**
+	 * What the line starts next, or nothing: a job past its brief that's queued again goes first (SF27, finishing
+	 * what's begun), then the first item of the queue.
+	 */
+	next(id: string): { job: Job } | { item: QueueItem } | undefined {
+		if (this.whyNotStart(id)) return undefined;
+		const resumable = this.store.jobsOf(id).find((j) => j.status === "queued" && j.brief?.approvedAt);
+		if (resumable) return { job: resumable };
+		const fresh = this.store.jobsOf(id).find((j) => j.status === "queued");
+		if (fresh) return { job: fresh };
+		const item = this.store.queue(id)[0];
+		return item ? { item } : undefined;
+	}
+
+	/**
+	 * Makes a job from the first item of the queue, with the factory's configuration and playbook as they are now
+	 * (SF1), and takes the item out of the queue. Its status is `queued` until the runner starts its first station.
+	 */
+	take(id: string, itemId: string): Job {
+		const f = this.get(id);
+		const queue = this.store.queue(id);
+		const item = queue.find((i) => i.id === itemId);
+		if (!item) throw new EngineError("NOT_FOUND", "That item isn't in the queue any more.");
+		const playbook = this.playbooks.get(f.playbook);
+		const { baseCheck: _b, ...factory } = f;
+		const at = this.now();
+		const job: Job = {
+			id: `j-${randomUUID().slice(0, 8)}`,
+			factory: id,
+			config: { factory: structuredClone(factory), playbook: structuredClone(playbook) },
+			item: structuredClone(item),
+			status: "queued",
+			station: playbook.stations[0]!.id,
+			steps: [],
+			evidence: [],
+			testsChanged: [],
+			returns: 0,
+			usd: 0,
+			turns: 0,
+			workMs: 0,
+			youMs: 0,
+			createdAt: at,
+			updatedAt: at,
+		};
+		this.store.putJob(job);
+		this.store.setQueue(id, queue.filter((i) => i.id !== itemId));
+		this.host.changed(id);
+		return job;
+	}
+
+	/** Writes a job's change (the runner's), stamped. */
+	saveJob(job: Job): Job {
+		const next = { ...job, updatedAt: this.now() };
+		this.store.putJob(next);
+		this.host.changed(job.factory);
+		return next;
+	}
+
+	/** Cancel job (SF16): it stops and keeps its evidence; its worktree goes (SF22). */
+	cancel(jobId: string, why = "Cancelled by you."): Job {
+		const job = this.job(jobId);
+		if (FINISHED.has(job.status)) throw new EngineError("INVALID", "That job has already finished.");
+		const { gate: _g, ...rest } = job;
+		const ended = this.saveJob({ ...rest, status: "cancelled", why, endedAt: this.now() });
+		this.host.ended?.(ended);
+		return ended;
+	}
+
+	/** Re-queue (SF22): a fresh job from the item, on a new branch, linked to the old one. It goes first in the queue. */
+	requeue(jobId: string): QueueItem {
+		const job = this.job(jobId);
+		if (!FINISHED.has(job.status) && job.status !== "unverified") throw new EngineError("INVALID", "Cancel the job first, or wait until it ends.");
+		const item: QueueItem = { ...job.item, id: `i-${randomUUID().slice(0, 8)}`, addedAt: this.now(), requeueOf: job.id };
+		this.store.setQueue(job.factory, [item, ...this.store.queue(job.factory)]);
+		this.host.changed(job.factory);
+		return item;
+	}
+}
+
+/** Limits with a change, each within its range (FA-0a: one job at a time). */
+export function withLimits(limits: Limits, change: Partial<Limits>): Limits {
+	const out = { ...limits };
+	for (const [k, v] of Object.entries(change) as [keyof Limits, number | undefined][]) {
+		if (v === undefined) continue;
+		const range = LIMIT_RANGE[k];
+		if (!range) throw new EngineError("INVALID", `No limit ${k}.`);
+		if (!Number.isFinite(v) || v < range.min || v > range.max) {
+			throw new EngineError("INVALID", k === "atOnce" ? "One job at a time for now: two at once come with reservations kept on disk (FA-0b)." : `${k} is between ${range.min} and ${range.max}.`);
+		}
+		out[k] = ["perJobUsd", "perDayUsd"].includes(k) ? Math.round(v * 100) / 100 : Math.round(v);
+	}
+	if (out.perJobUsd > out.perDayUsd) throw new EngineError("INVALID", "A job can't spend more than the line spends in a day.");
+	return out;
+}

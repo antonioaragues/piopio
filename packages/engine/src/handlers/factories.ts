@@ -1,0 +1,123 @@
+/**
+ * The engine's `factories.*` methods (docs/spec/56, protocol in packages/protocol/src/factories.ts), one handler each.
+ * The rules are in factories/service.ts; this file only turns the engine's records into what the app reads.
+ */
+import type { Factory as FactoryView, FactoryJob, FactoryPlaybook, Params, Result } from "@piopio/protocol";
+import { effectiveLimits, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
+import type { Engine } from "../server.js";
+import type { Handlers } from "./types.js";
+
+export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
+	const f = () => engine.factories;
+	return {
+		"factories.list": async (params, _call) => {
+			const p = params as Params<"factories.list">;
+			return { factories: f().list(p.project).map((x) => factoryView(engine, x)), playbooks: f().playbooks.list().map((pb) => playbookView(pb, [])) } satisfies Result<"factories.list">;
+		},
+		"factories.get": async (params, _call) => {
+			const p = params as Params<"factories.get">;
+			const factory = f().get(p.id);
+			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j)) } satisfies Result<"factories.get">;
+		},
+		"factories.create": async (params, _call) => {
+			const p = params as Params<"factories.create">;
+			return { factory: factoryView(engine, f().create(p)) } satisfies Result<"factories.create">;
+		},
+		"factories.update": async (params, _call) => {
+			const { id, ...change } = params as Params<"factories.update">;
+			return { factory: factoryView(engine, f().update(id, change)) } satisfies Result<"factories.update">;
+		},
+		"factories.stop": async (params, _call) => {
+			const p = params as Params<"factories.stop">;
+			return { factory: factoryView(engine, f().stop(p.id, p.why)) } satisfies Result<"factories.stop">;
+		},
+		"factories.resume": async (params, _call) => {
+			const p = params as Params<"factories.resume">;
+			return { factory: factoryView(engine, f().resume(p.id)) } satisfies Result<"factories.resume">;
+		},
+		"factories.items.add": async (params, _call) => {
+			const { factory, ...item } = params as Params<"factories.items.add">;
+			return { item: f().addItem(factory, item) } satisfies Result<"factories.items.add">;
+		},
+		"factories.items.remove": async (params, _call) => {
+			const p = params as Params<"factories.items.remove">;
+			f().removeItem(p.factory, p.item);
+			return {} satisfies Result<"factories.items.remove">;
+		},
+		"factories.items.move": async (params, _call) => {
+			const p = params as Params<"factories.items.move">;
+			f().moveItem(p.factory, p.item, p.index);
+			return {} satisfies Result<"factories.items.move">;
+		},
+		"factories.jobs": async (params, _call) => {
+			const p = params as Params<"factories.jobs">;
+			const factory = f().get(p.factory);
+			return { jobs: f().jobs(p.factory).map((j) => jobView(factory, j)) } satisfies Result<"factories.jobs">;
+		},
+		"factories.job": async (params, _call) => {
+			const p = params as Params<"factories.job">;
+			const job = f().job(p.id);
+			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.job">;
+		},
+		"factories.cancel": async (params, _call) => {
+			const p = params as Params<"factories.cancel">;
+			const job = f().cancel(p.job, p.why);
+			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.cancel">;
+		},
+		"factories.requeue": async (params, _call) => {
+			const p = params as Params<"factories.requeue">;
+			return { item: f().requeue(p.job) } satisfies Result<"factories.requeue">;
+		},
+	};
+}
+
+function playbookView(p: Playbook, bind: readonly Binding[]): FactoryPlaybook {
+	return {
+		ref: p.ref,
+		name: p.name,
+		description: p.description,
+		builtIn: p.builtIn,
+		stations: p.stations.map((s) => {
+			const b = bind.find((x) => x.station === s.id);
+			return { ...s, allows: [...KIND_ALLOWS[s.kind]], code: KIND_IS_CODE[s.kind], ...(b?.runtime ? { runtime: b.runtime } : {}), ...(b?.outputCap ? { outputCap: b.outputCap } : {}) };
+		}),
+	};
+}
+
+/** The next local midnight: when the day's budget starts again (SF17). */
+function nextMidnight(now = new Date()): number {
+	const d = new Date(now);
+	d.setHours(24, 0, 0, 0);
+	return d.getTime();
+}
+
+function factoryView(engine: Engine, factory: Factory): FactoryView {
+	const jobs = engine.factories.store.jobsOf(factory.id);
+	const start = nextMidnight() - 24 * 3_600_000;
+	// What its stations spent since local midnight, as each step recorded it.
+	const spentTodayUsd = jobs.flatMap((j) => j.steps).filter((s) => Date.parse(s.startedAt) >= start).reduce((n, s) => n + (s.usd ?? 0), 0);
+	const why = engine.factories.whyNotStart(factory.id);
+	let projectName = factory.project;
+	try {
+		projectName = engine.projects.get(factory.project).name;
+	} catch {
+		// removed since: its id
+	}
+	const { bind, playbook: _p, ...rest } = factory;
+	return {
+		...rest,
+		projectName,
+		playbook: playbookView(engine.factories.playbooks.get(factory.playbook), bind),
+		waiting: jobs.filter((j) => j.status === "waiting_you").length,
+		working: jobs.filter((j) => j.status === "working").length,
+		queued: engine.factories.store.queue(factory.id).length + jobs.filter((j) => j.status === "queued").length,
+		...(why ? { whyNotStart: why } : {}),
+		spentTodayUsd: Math.round(spentTodayUsd * 10_000) / 10_000,
+		nextResetAt: nextMidnight(),
+	};
+}
+
+function jobView(factory: Factory, job: Job): FactoryJob {
+	const { config, ...rest } = job;
+	return { ...rest, stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
+}

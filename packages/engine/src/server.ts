@@ -43,6 +43,7 @@ import { ComputerUse } from "./tools/computer-tools.js";
 import { TelegramChannels } from "./channels/manager.js";
 import { AgentWatchers } from "./watchers.js";
 import { Automations } from "./automations/service.js";
+import { Factories } from "./factories/service.js";
 import { Library } from "./library.js";
 import { Apps } from "./apps.js";
 import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from "./automations/migrate.js";
@@ -146,6 +147,8 @@ export class Engine {
 	readonly watchers: AgentWatchers;
 	readonly work: WorkRunner;
 	readonly automations: Automations;
+	/** Factories (docs/spec/56): lines a project keeps running, from a queue to a draft pull request. */
+	readonly factories: Factories;
 	/** Apps (docs/spec/35 §14): pages that read their data from files. */
 	readonly apps: Apps;
 	/** The apps each client has open, closed with it. */
@@ -243,6 +246,22 @@ export class Engine {
 		if (options.piAgentDir) process.env.PI_CODING_AGENT_DIR = options.piAgentDir;
 		const agentDir = options.piAgentDir ?? getAgentDir();
 		this.projects = new Projects(options.paths.projectsIndex, agentDir, options.paths.projectsRoot);
+		this.factories = new Factories({
+			home: options.paths.home,
+			skillsRoot: join(agentDir, "skills"),
+			project: (id) => {
+				try {
+					const p = this.projects.get(id);
+					// Trusted means you said so (47 G3): a factory runs the project's scripts and checks with nobody asked.
+					return { id: p.id, name: p.name, path: p.path, git: Boolean(p.branch) || existsSync(join(p.path, ".git")), trusted: p.trust === "trusted" };
+				} catch {
+					return undefined;
+				}
+			},
+			changed: (factory) => {
+				for (const conn of this.authed) conn.notify("factory.changed", { factory });
+			},
+		});
 		this.mcp = new McpConfig(agentDir);
 		this.browserSites = new BrowserSites(join(options.paths.home, "browser-sites.json"));
 		this.computerUse = new ComputerUse(join(options.paths.home, "computer-use.json"));

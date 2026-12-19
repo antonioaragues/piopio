@@ -1,0 +1,221 @@
+/**
+ * Factories (docs/spec/56): the `factories.*` methods and the `factory.changed` event. index.ts spreads them into
+ * `methods` and `notifications`; their handlers are packages/engine/src/handlers/factories.ts. The engine's own types
+ * are packages/engine/src/factories/model.ts: a view here is what the app reads of them.
+ */
+import { Type, type Static, type TSchema } from "typebox";
+import { literals, named } from "./schema-kit.js";
+
+export const FactoryStationKind = named("FactoryStationKind", literals("triage", "research", "specify", "design", "implement", "check", "review", "ship"));
+export type FactoryStationKind = Static<typeof FactoryStationKind>;
+
+/** What a station's kind allows (SF3), Setup's chips: only Implement edits, only Ship pushes. */
+export const FactoryCapability = named("FactoryCapability", literals("read", "edit", "bash", "push"));
+
+export const FactoryStation = named("FactoryStation", Type.Object({
+	id: Type.String(),
+	name: Type.String(),
+	kind: FactoryStationKind,
+	does: Type.String({ description: "A few words for Setup's row: “Writes the brief”" }),
+	instructions: Type.String(),
+	gate: Type.Optional(Type.Boolean({ description: "It asks you before the job goes on (Setup's “Asks you”)" })),
+	allows: Type.Array(FactoryCapability),
+	/** It runs no model (Check, Ship): no runtime to pick. */
+	code: Type.Boolean(),
+	runtime: Type.Optional(Type.String({ description: "A model id or a coding agent; none: the project's Build role" })),
+	outputCap: Type.Optional(Type.Integer()),
+}));
+export type FactoryStation = Static<typeof FactoryStation>;
+
+export const FactoryPlaybook = named("FactoryPlaybook", Type.Object({
+	ref: Type.String({ description: "builtin:<name>, or the library skill's name" }),
+	name: Type.String(),
+	description: Type.String(),
+	builtIn: Type.Boolean(),
+	stations: Type.Array(FactoryStation),
+}));
+export type FactoryPlaybook = Static<typeof FactoryPlaybook>;
+
+export const FactoryLimits = named("FactoryLimits", Type.Object({
+	atOnce: Type.Integer(),
+	perJobUsd: Type.Number(),
+	perDayUsd: Type.Number(),
+	jobMinutes: Type.Integer(),
+	jobTurns: Type.Integer(),
+	waitingForYou: Type.Integer(),
+	rounds: Type.Integer(),
+	returns: Type.Integer(),
+	outputCap: Type.Integer(),
+}));
+export type FactoryLimits = Static<typeof FactoryLimits>;
+
+export const FactoryBaseCheck = named("FactoryBaseCheck", Type.Object({
+	commit: Type.String(),
+	at: Type.String(),
+	command: Type.String(),
+	result: literals("passed", "failed", "unavailable"),
+	notCovered: Type.Array(Type.Object({ test: Type.String(), why: literals("base", "sandbox"), note: Type.Optional(Type.String()) })),
+}));
+
+export const Factory = named("Factory", Type.Object({
+	id: Type.String(),
+	project: Type.String(),
+	projectName: Type.String(),
+	name: Type.String(),
+	playbook: FactoryPlaybook,
+	state: literals("draft", "active", "stopped"),
+	stoppedWhy: Type.Optional(Type.String()),
+	stoppedAt: Type.Optional(Type.String()),
+	preset: literals("supervised", "hands_off", "lights_out"),
+	place: literals("mac"),
+	limits: FactoryLimits,
+	keepAwake: Type.Optional(Type.Boolean()),
+	baseCheck: Type.Optional(FactoryBaseCheck),
+	/** Jobs waiting for your decision (the sidebar's count, SF24), working, and items in the queue. */
+	waiting: Type.Integer(),
+	working: Type.Integer(),
+	queued: Type.Integer(),
+	/** Why it can't start a job now (“Waiting for you: 3 decisions before the next job”), or nothing. */
+	whyNotStart: Type.Optional(Type.String()),
+	spentTodayUsd: Type.Number(),
+	/** When the day's budget starts again: the next local midnight, epoch ms. */
+	nextResetAt: Type.Number(),
+	createdAt: Type.String(),
+	updatedAt: Type.String(),
+}));
+export type Factory = Static<typeof Factory>;
+
+export const FactoryItem = named("FactoryItem", Type.Object({
+	id: Type.String(),
+	title: Type.String(),
+	body: Type.String(),
+	source: literals("queue", "conversation", "spec"),
+	spec: Type.Optional(Type.Object({ file: Type.String(), phase: Type.String() })),
+	conversation: Type.Optional(Type.String()),
+	addedAt: Type.String(),
+	requeueOf: Type.Optional(Type.String()),
+}));
+export type FactoryItem = Static<typeof FactoryItem>;
+
+export const FactoryJobStatus = named("FactoryJobStatus", literals("waiting_accept", "queued", "working", "waiting_you", "waiting_ci", "unverified", "shipped", "declined", "cancelled", "failed"));
+
+export const FactoryStep = named("FactoryStep", Type.Object({
+	station: Type.String(),
+	startedAt: Type.String(),
+	endedAt: Type.Optional(Type.String()),
+	status: literals("working", "done", "sent_back", "failed", "stopped"),
+	summary: Type.Optional(Type.String()),
+	conversation: Type.Optional(Type.String()),
+	usd: Type.Optional(Type.Number()),
+	turns: Type.Optional(Type.Integer()),
+	ms: Type.Optional(Type.Number()),
+}));
+
+export const FactoryEvidence = named("FactoryEvidence", Type.Object({
+	requirement: Type.String({ description: "The brief's number, or “project” for the project's check" }),
+	how: Type.String(),
+	command: Type.String(),
+	commit: Type.String(),
+	exit: Type.Integer(),
+	tests: Type.Optional(Type.Array(Type.Object({ name: Type.String(), result: literals("passed", "failed", "skipped") }))),
+	failedOnBase: Type.Optional(Type.Boolean()),
+	result: literals("passed", "failed", "unverified", "not_covered"),
+	output: Type.String(),
+	attempts: Type.Integer(),
+}));
+
+/** A gate waiting for your answer (SF29): what it's about, the head it was shown on, and the answers allowed. */
+export const FactoryGate = named("FactoryGate", Type.Object({
+	id: Type.String(),
+	station: Type.String(),
+	kind: literals("brief", "ship", "returns_used", "unsure"),
+	head: Type.Optional(Type.String()),
+	hash: Type.String(),
+	answers: Type.Array(Type.String()),
+	at: Type.String(),
+}));
+
+export const FactoryJob = named("FactoryJob", Type.Object({
+	id: Type.String(),
+	factory: Type.String(),
+	item: FactoryItem,
+	status: FactoryJobStatus,
+	station: Type.String(),
+	/** The line the job runs, from its snapshot (SF1). */
+	stations: Type.Array(FactoryStation),
+	steps: Type.Array(FactoryStep),
+	branch: Type.Optional(Type.String()),
+	worktree: Type.Optional(Type.String()),
+	brief: Type.Optional(Type.Object({ path: Type.String(), approvedAt: Type.Optional(Type.String()), requirements: Type.Integer() })),
+	evidence: Type.Array(FactoryEvidence),
+	testsChanged: Type.Array(Type.String()),
+	returns: Type.Integer(),
+	pr: Type.Optional(Type.Object({ number: Type.Integer(), url: Type.String(), head: Type.String(), draft: Type.Boolean() })),
+	gate: Type.Optional(FactoryGate),
+	/** The limits it works under: its snapshot's, or the factory's where they're tighter now (SF1). */
+	limits: FactoryLimits,
+	usd: Type.Number(),
+	turns: Type.Integer(),
+	workMs: Type.Number(),
+	youMs: Type.Number(),
+	why: Type.Optional(Type.String()),
+	createdAt: Type.String(),
+	updatedAt: Type.String(),
+	endedAt: Type.Optional(Type.String()),
+}));
+export type FactoryJob = Static<typeof FactoryJob>;
+
+const id = Type.Object({ id: Type.String() });
+
+export const factoryMethods = {
+	/** Every factory (or one project's), and the playbooks a new one can use. */
+	"factories.list": { params: Type.Object({ project: Type.Optional(Type.String()) }), result: Type.Object({ factories: Type.Array(Factory), playbooks: Type.Array(FactoryPlaybook) }) },
+	/** One factory with its queue, in the order jobs will start, and its jobs. */
+	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob) }) },
+	/** A new factory on a git project you trust: Issue to PR unless another playbook, Supervised, on this Mac. */
+	"factories.create": {
+		params: Type.Object({ project: Type.String(), playbook: Type.Optional(Type.String()), name: Type.Optional(Type.String()) }),
+		result: Type.Object({ factory: Factory }),
+	},
+	/** Changes for new jobs; tighter limits reach every job. Editing a built-in playbook's instructions copies it to your library. */
+	"factories.update": {
+		params: Type.Object({
+			id: Type.String(),
+			name: Type.Optional(Type.String()),
+			limits: Type.Optional(Type.Partial(FactoryLimits)),
+			bind: Type.Optional(Type.Array(Type.Object({ station: Type.String(), runtime: Type.Optional(Type.String()), outputCap: Type.Optional(Type.Integer()) }))),
+			keepAwake: Type.Optional(Type.Boolean()),
+			instructions: Type.Optional(Type.Object({ station: Type.String(), text: Type.String() })),
+		}),
+		result: Type.Object({ factory: Factory }),
+	},
+	/** Stop the line (SF16): no new job and no write to the remote; work in flight pauses at its next safe boundary. */
+	"factories.stop": { params: Type.Object({ id: Type.String(), why: Type.Optional(Type.String()) }), result: Type.Object({ factory: Factory }) },
+	/** Resume, after checking the project's trust again. */
+	"factories.resume": { params: id, result: Type.Object({ factory: Factory }) },
+	/** An item for the queue (SF4 b): typed or pasted, sent from a conversation, or a phase of a spec. */
+	"factories.items.add": {
+		params: Type.Object({
+			factory: Type.String(),
+			title: Type.String(),
+			body: Type.Optional(Type.String()),
+			spec: Type.Optional(Type.Object({ file: Type.String(), phase: Type.String() })),
+			conversation: Type.Optional(Type.String()),
+		}),
+		result: Type.Object({ item: FactoryItem }),
+	},
+	"factories.items.remove": { params: Type.Object({ factory: Type.String(), item: Type.String() }), result: Type.Object({}) },
+	/** Moves an item to `index` in the queue. */
+	"factories.items.move": { params: Type.Object({ factory: Type.String(), item: Type.String(), index: Type.Integer() }), result: Type.Object({}) },
+	"factories.jobs": { params: Type.Object({ factory: Type.String() }), result: Type.Object({ jobs: Type.Array(FactoryJob) }) },
+	"factories.job": { params: id, result: Type.Object({ job: FactoryJob }) },
+	/** Cancel job: it stops and keeps its evidence; its worktree goes. */
+	"factories.cancel": { params: Type.Object({ job: Type.String(), why: Type.Optional(Type.String()) }), result: Type.Object({ job: FactoryJob }) },
+	/** Re-queue: a fresh job from the item, first in the queue, linked to the old one. */
+	"factories.requeue": { params: Type.Object({ job: Type.String() }), result: Type.Object({ item: FactoryItem }) },
+} satisfies Record<string, { params: TSchema; result: TSchema }>;
+
+export const factoryNotifications = {
+	/** A factory, its queue or one of its jobs changed: read it again. */
+	"factory.changed": Type.Object({ factory: Type.String() }),
+} satisfies Record<string, TSchema>;

@@ -4,21 +4,12 @@
  * Schemas are TypeBox, so they double as JSON Schema for the Swift side.
  * Phase 0 covers the S1 subset: handshake, sessions (thread + build), timeline events and secrets.
  */
-import { Type, type Static, type TLiteral, type TSchema, type TUnion } from "typebox";
+import { Type, type Static, type TSchema } from "typebox";
+import { literals, named } from "./schema-kit.js";
+import { factoryMethods, factoryNotifications } from "./factories.js";
 
-/** Union of string literals that keeps its literal types. */
-function literals<const T extends readonly string[]>(...values: T): TUnion<{ -readonly [K in keyof T]: TLiteral<T[K]> }> {
-	return Type.Union(values.map((v) => Type.Literal(v))) as never;
-}
-
-/**
- * Names an exported schema: its JSON Schema `title`, which TypeBox keeps wherever the schema is used, so the Swift
- * generator (src/swift.ts) makes it one Swift type instead of a copy per place. `export const X = named("X", …)`;
- * test/swift.test.ts checks every exported schema is named after itself.
- */
-function named<T extends TSchema>(title: string, schema: T): T {
-	return Object.assign(schema, { title });
-}
+// Factories (docs/spec/56) keep their types in their own file.
+export * from "./factories.js";
 
 export const PROTOCOL_VERSION = "1.0";
 
@@ -497,6 +488,8 @@ export const BackgroundProcess = named("BackgroundProcess", Type.Object({
 	endedAt: Type.Optional(Type.String()),
 	/** Local addresses it printed (a dev server's). */
 	urls: Type.Array(Type.String()),
+	/** A project script the engine started in a worktree (docs/spec/52 PJ7): the terminal shows "Setup · worktree". */
+	script: Type.Optional(literals("setup", "archive")),
 }));
 export type BackgroundProcess = Static<typeof BackgroundProcess>;
 
@@ -1797,6 +1790,7 @@ export const LiveInput = named(
 );
 
 export const methods = {
+	...factoryMethods,
 	"engine.hello": {
 		params: Type.Object({
 			token: Type.String(),
@@ -3322,6 +3316,7 @@ export type ReverseResult<M extends ReverseMethodName> = Static<(typeof reverseM
 // ── Notifications (engine → client) ─────────────────────────────────────────
 
 export const notifications = {
+	...factoryNotifications,
 	"session.events": SessionEventsNotification,
 	"catalog.changed": CatalogChanged,
 	"projects.changed": ProjectsChanged,

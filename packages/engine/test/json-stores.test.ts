@@ -16,6 +16,7 @@ const DIRECT_READS: Record<string, { count: number; why: string }> = {
 	"agent-file-store.ts": { count: 2, why: "a deleted file's entry.json, written once at delete and read to restore or expire it" },
 	"agent-files.ts": { count: 1, why: "agent.json: a broken one throws and is reported, nothing resets it" },
 	"cloud.ts": { count: 1, why: "the Worker build's wrangler.json" },
+	"factories/playbooks.ts": { count: 1, why: "a playbook's line.json, yours to edit: a broken one is skipped, never moved aside or written over" },
 	"mcp-probe.ts": { count: 1, why: "other apps' MCP configs, only read" },
 	"packages.ts": { count: 1, why: "an installed package's package.json" },
 	"project-trust.ts": { count: 1, why: "Claude Code's ~/.claude.json, only read" },

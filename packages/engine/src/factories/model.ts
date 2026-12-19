@@ -1,0 +1,253 @@
+/**
+ * Factories (docs/spec/56): a line a project keeps running. Work comes in (the factory's queue in FA-0a), each item
+ * becomes a job that goes through the playbook's stations in its own worktree, each requirement is proved by evidence
+ * the engine records on the exact commit, and you're asked only at the gates.
+ *
+ * These are the plain types, the confirmed numbers (56 §3, confirmed 2026-12-18) and the rules that follow from a
+ * station's kind. `store.ts` keeps them, `playbooks.ts` holds the lines, `service.ts` is what the protocol calls.
+ *
+ * Invariants an edit here must keep:
+ * - A factory lives in Piopio's data folder, never in the repository (SF1): nothing a job writes can change it.
+ * - A job works from `config`, a snapshot taken when it was made (SF1). Only tighter limits, revoked permissions and
+ *   Stop reach a job that has started; everything else applies to new jobs.
+ * - Only Implement edits files and only Ship writes to the remote (SF3): `KIND_ALLOWS` is the one place that says so.
+ */
+
+/** The eight kinds a station can be (SF3). The kind sets what the station may do; its name may differ (Reproduce, Fix). */
+export type StationKind = "triage" | "research" | "specify" | "design" | "implement" | "check" | "review" | "ship";
+
+/** What a kind may do, and nothing more (SF3, 56 §5.2's chips). `edit` and `push` belong to one kind each. */
+export type Capability = "read" | "edit" | "bash" | "push";
+export const KIND_ALLOWS: Record<StationKind, readonly Capability[]> = {
+	triage: ["read"],
+	research: ["read"],
+	specify: ["read"],
+	design: ["read"],
+	implement: ["read", "edit", "bash"],
+	// Check is code: it runs commands and records what they showed, with no model (SF9).
+	check: ["bash"],
+	review: ["read"],
+	// Ship is code too: it pushes and opens the draft pull request through recorded intents (SF12, SF14).
+	ship: ["push"],
+};
+
+/** Kinds that run no model: their station has a command or code, not a runtime. */
+export const KIND_IS_CODE: Record<StationKind, boolean> = { triage: false, research: false, specify: false, design: false, implement: false, check: true, review: false, ship: true };
+
+/** A station of a playbook's line (SF2). `gate`: it asks you before the job goes on (Supervised: Specify and Ship, SF15). */
+export type Station = {
+	/** Unique within the line: "specify", "implement", "check"… */
+	id: string;
+	name: string;
+	kind: StationKind;
+	/** A few words for Setup's row: "Writes the brief". */
+	does: string;
+	/** What the station's session is told (its part of the playbook). Empty for code stations. */
+	instructions: string;
+	gate?: boolean;
+};
+
+/** A playbook: how the work is made (SF2). A built-in one, or a copy kept as a skill in your library. */
+export type Playbook = {
+	/** `builtin:<name>` or the library skill's name. */
+	ref: string;
+	name: string;
+	description: string;
+	stations: Station[];
+	builtIn: boolean;
+};
+
+/** The ceilings (SF10, SF17, SF22, SF27, SF28), as confirmed on 2026-12-18. */
+export type Limits = {
+	/** Jobs working at once (1 in FA-0a). */
+	atOnce: number;
+	perJobUsd: number;
+	perDayUsd: number;
+	/** Minutes of work per job across its stations, returns included; waiting for you or CI doesn't count. */
+	jobMinutes: number;
+	/** Model turns per job across its stations. */
+	jobTurns: number;
+	/** Jobs waiting for you before the line starts no new one. */
+	waitingForYou: number;
+	/** Goal rounds Implement gets before it stops and keeps the diff. */
+	rounds: number;
+	/** Automatic returns to Implement, shared by Check, Review and CI. */
+	returns: number;
+	/** Output tokens a single model request may ask for (SF17), per station unless the binding says otherwise. */
+	outputCap: number;
+};
+
+export const DEFAULT_LIMITS: Limits = { atOnce: 1, perJobUsd: 3, perDayUsd: 15, jobMinutes: 90, jobTurns: 150, waitingForYou: 3, rounds: 8, returns: 2, outputCap: 16_000 };
+/** A job waiting for you gets a reminder after this many days, and is cancelled after the second (SF22). */
+export const WAITING_REMIND_DAYS = 7;
+export const WAITING_CANCEL_DAYS = 30;
+/** Limits you may not go past in FA-0a: one job at a time (SF17), and the returns and rounds stay small. */
+export const LIMIT_RANGE: Record<keyof Limits, { min: number; max: number }> = {
+	atOnce: { min: 1, max: 1 },
+	perJobUsd: { min: 0.1, max: 100 },
+	perDayUsd: { min: 0.1, max: 500 },
+	jobMinutes: { min: 5, max: 600 },
+	jobTurns: { min: 10, max: 1000 },
+	waitingForYou: { min: 1, max: 20 },
+	rounds: { min: 1, max: 20 },
+	returns: { min: 0, max: 5 },
+	outputCap: { min: 1_000, max: 128_000 },
+};
+
+/** Per station, what runs it (within what its kind allows): a model id or a coding agent ("claude-code"); none = the project's Build role. */
+export type Binding = { station: string; runtime?: string; outputCap?: number };
+
+/** `draft`, `active` or `stopped` (SF16). FA-0a makes factories active; drafts and activation come with FA-0b (SF19). */
+export type FactoryState = "draft" | "active" | "stopped";
+/** Supervised in FA-0a: Specify and Ship ask, and their gates can't be lowered (SF15). */
+export type Preset = "supervised" | "hands_off" | "lights_out";
+/** Where its jobs run (SF18): this Mac in FA-0a. */
+export type Place = "mac";
+
+/** What the project's check showed on the base, before any change (SF30). */
+export type BaseCheck = {
+	commit: string;
+	at: string;
+	command: string;
+	/** `passed`: the check exits 0 on the base. `failed`: it doesn't, and these tests are blamed on the base. */
+	result: "passed" | "failed" | "unavailable";
+	/** Tests that fail on the base, or that can't run in the sandbox (you mark those, with why). */
+	notCovered: { test: string; why: "base" | "sandbox"; note?: string }[];
+};
+
+export type Factory = {
+	id: string;
+	project: string;
+	name: string;
+	playbook: string;
+	state: FactoryState;
+	stoppedWhy?: string;
+	stoppedAt?: string;
+	preset: Preset;
+	place: Place;
+	limits: Limits;
+	bind: Binding[];
+	/** Keep this Mac awake while a job works (52 PH3). */
+	keepAwake?: boolean;
+	baseCheck?: BaseCheck;
+	createdAt: string;
+	updatedAt: string;
+};
+
+/** Where an item came from (SF4 b): typed or pasted, sent from a conversation, or a phase of a spec ("56 FA-0a"). */
+export type ItemSource = "queue" | "conversation" | "spec";
+
+/** An item in the factory's queue (SF4 b), until it becomes a job. */
+export type QueueItem = {
+	id: string;
+	title: string;
+	body: string;
+	source: ItemSource;
+	/** source "spec": the file and phase whose Done when becomes the brief's first requirements. */
+	spec?: { file: string; phase: string };
+	/** source "conversation": the conversation it was sent from. */
+	conversation?: string;
+	addedAt: string;
+	/** A Re-queue of an earlier job (SF22): the new job links to the old one. */
+	requeueOf?: string;
+};
+
+/**
+ * A job's status (56 §4). `waiting_accept` and `waiting_ci` come with FA-0b's issues and CI returns; FA-0a's draft
+ * pull request ends the job at Ship's gate (`waiting_you`) until GitHub says it merged (`shipped`) or it was closed.
+ */
+export type JobStatus = "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "unverified" | "shipped" | "declined" | "cancelled" | "failed";
+export const FINISHED: ReadonlySet<JobStatus> = new Set(["shipped", "declined", "cancelled", "failed"]);
+/** Statuses that hold one of the line's places (SF17): waiting for you or for CI releases it. */
+export const HOLDS_A_PLACE: ReadonlySet<JobStatus> = new Set(["working"]);
+
+/** What one station did for one job. */
+export type StepResult = {
+	station: string;
+	startedAt: string;
+	endedAt?: string;
+	status: "working" | "done" | "sent_back" | "failed" | "stopped";
+	/** One line for the timeline: "Wrote the brief · 4 requirements", "Sent back: test 2 failed". */
+	summary?: string;
+	/** The station's conversation, when it ran a model. */
+	conversation?: string;
+	usd?: number;
+	turns?: number;
+	ms?: number;
+};
+
+/** What a check showed for one requirement, on one commit (SF9). Recorded by the engine, never by a model. */
+export type Evidence = {
+	/** The requirement's number in the brief, or "project" for the project's own check. */
+	requirement: string;
+	how: string;
+	command: string;
+	commit: string;
+	exit: number;
+	tests?: { name: string; result: "passed" | "failed" | "skipped" }[];
+	/** A new test must fail on the base before it counts (SF9); `keeps_working` requirements are exempt. */
+	failedOnBase?: boolean;
+	result: "passed" | "failed" | "unverified" | "not_covered";
+	/** The output's file in the job's folder. */
+	output: string;
+	attempts: number;
+};
+
+/** A gate waiting for your answer (SF29): the shape 57's `decisions.*` will draw, with the commit it's about. */
+export type Gate = {
+	id: string;
+	station: string;
+	kind: "brief" | "ship" | "returns_used" | "unsure";
+	/** The head the gate was shown on: an answer for another head is refused (SF29). */
+	head?: string;
+	/** A hash of what the gate shows, so an answer is for exactly that. */
+	hash: string;
+	answers: string[];
+	at: string;
+};
+
+export type Job = {
+	id: string;
+	factory: string;
+	/** The factory's configuration and playbook when the job was made (SF1). */
+	config: { factory: Omit<Factory, "baseCheck">; playbook: Playbook };
+	item: QueueItem;
+	status: JobStatus;
+	/** The station it's at (or ended at). */
+	station: string;
+	steps: StepResult[];
+	worktree?: string;
+	branch?: string;
+	/** `job.md` in the job's folder, and when you approved it (SF7). */
+	brief?: { path: string; approvedAt?: string; requirements: number };
+	evidence: Evidence[];
+	/** Tests that existed on the base and the job changed: first on the Ship card (SF9). */
+	testsChanged: string[];
+	returns: number;
+	pr?: { number: number; url: string; head: string; draft: boolean };
+	gate?: Gate;
+	usd: number;
+	turns: number;
+	/** Minutes of work so far (SF28), in ms; waiting for you or CI doesn't count. */
+	workMs: number;
+	/** Your minutes on the job (56 §4): time with its gate, brief or diff in front of you. */
+	youMs: number;
+	/** Why it stopped, was cancelled or failed. */
+	why?: string;
+	createdAt: string;
+	updatedAt: string;
+	endedAt?: string;
+};
+
+/**
+ * The limits a job works under: its snapshot's, unless the factory's are tighter now (SF1: tighter limits apply at once
+ * to every job; looser ones only to new jobs).
+ */
+export function effectiveLimits(job: Pick<Job, "config">, factory: Pick<Factory, "limits">): Limits {
+	const out = { ...job.config.factory.limits };
+	for (const k of Object.keys(out) as (keyof Limits)[]) out[k] = Math.min(out[k], factory.limits[k]);
+	return out;
+}
+
+/** A factory's name from its playbook and project: "Issue to PR in piopio". */
+export const factoryName = (playbook: string, project: string) => `${playbook} in ${project}`;
