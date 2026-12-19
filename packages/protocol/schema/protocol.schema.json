@@ -15342,6 +15342,45 @@
 				"updatedAt"
 			],
 			"properties": {
+				"interrupted": {
+					"type": "object",
+					"required": [
+						"at",
+						"reason",
+						"startedAt",
+						"running"
+					],
+					"properties": {
+						"at": {
+							"type": "string"
+						},
+						"reason": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "quit"
+								},
+								{
+									"type": "string",
+									"const": "crash"
+								}
+							]
+						},
+						"startedAt": {
+							"type": "string"
+						},
+						"running": {
+							"type": "boolean"
+						},
+						"tool": {
+							"type": "string"
+						},
+						"queued": {
+							"type": "integer"
+						}
+					},
+					"title": "Interruption"
+				},
 				"location": {
 					"anyOf": [
 						{
@@ -26076,6 +26115,45 @@
 							"updatedAt"
 						],
 						"properties": {
+							"interrupted": {
+								"type": "object",
+								"required": [
+									"at",
+									"reason",
+									"startedAt",
+									"running"
+								],
+								"properties": {
+									"at": {
+										"type": "string"
+									},
+									"reason": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "quit"
+											},
+											{
+												"type": "string",
+												"const": "crash"
+											}
+										]
+									},
+									"startedAt": {
+										"type": "string"
+									},
+									"running": {
+										"type": "boolean"
+									},
+									"tool": {
+										"type": "string"
+									},
+									"queued": {
+										"type": "integer"
+									}
+								},
+								"title": "Interruption"
+							},
 							"location": {
 								"anyOf": [
 									{
@@ -33341,6 +33419,45 @@
 							"updatedAt"
 						],
 						"properties": {
+							"interrupted": {
+								"type": "object",
+								"required": [
+									"at",
+									"reason",
+									"startedAt",
+									"running"
+								],
+								"properties": {
+									"at": {
+										"type": "string"
+									},
+									"reason": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "quit"
+											},
+											{
+												"type": "string",
+												"const": "crash"
+											}
+										]
+									},
+									"startedAt": {
+										"type": "string"
+									},
+									"running": {
+										"type": "boolean"
+									},
+									"tool": {
+										"type": "string"
+									},
+									"queued": {
+										"type": "integer"
+									}
+								},
+								"title": "Interruption"
+							},
 							"location": {
 								"anyOf": [
 									{
@@ -41368,6 +41485,106 @@
 			"type": "object",
 			"properties": {}
 		},
+		"sessions.continue.params": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"sessions.continue.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"sessions.dismissInterruption.params": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"sessions.dismissInterruption.result": {
+			"type": "object",
+			"required": [
+				"queued"
+			],
+			"properties": {
+				"queued": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
 		"sessions.fork.params": {
 			"type": "object",
 			"required": [
@@ -41798,6 +42015,45 @@
 				"updatedAt"
 			],
 			"properties": {
+				"interrupted": {
+					"type": "object",
+					"required": [
+						"at",
+						"reason",
+						"startedAt",
+						"running"
+					],
+					"properties": {
+						"at": {
+							"type": "string"
+						},
+						"reason": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "quit"
+								},
+								{
+									"type": "string",
+									"const": "crash"
+								}
+							]
+						},
+						"startedAt": {
+							"type": "string"
+						},
+						"running": {
+							"type": "boolean"
+						},
+						"tool": {
+							"type": "string"
+						},
+						"queued": {
+							"type": "integer"
+						}
+					},
+					"title": "Interruption"
+				},
 				"location": {
 					"anyOf": [
 						{
@@ -42622,6 +42878,45 @@
 				"updatedAt"
 			],
 			"properties": {
+				"interrupted": {
+					"type": "object",
+					"required": [
+						"at",
+						"reason",
+						"startedAt",
+						"running"
+					],
+					"properties": {
+						"at": {
+							"type": "string"
+						},
+						"reason": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "quit"
+								},
+								{
+									"type": "string",
+									"const": "crash"
+								}
+							]
+						},
+						"startedAt": {
+							"type": "string"
+						},
+						"running": {
+							"type": "boolean"
+						},
+						"tool": {
+							"type": "string"
+						},
+						"queued": {
+							"type": "integer"
+						}
+					},
+					"title": "Interruption"
+				},
 				"location": {
 					"anyOf": [
 						{
@@ -43691,6 +43986,45 @@
 				"updatedAt"
 			],
 			"properties": {
+				"interrupted": {
+					"type": "object",
+					"required": [
+						"at",
+						"reason",
+						"startedAt",
+						"running"
+					],
+					"properties": {
+						"at": {
+							"type": "string"
+						},
+						"reason": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "quit"
+								},
+								{
+									"type": "string",
+									"const": "crash"
+								}
+							]
+						},
+						"startedAt": {
+							"type": "string"
+						},
+						"running": {
+							"type": "boolean"
+						},
+						"tool": {
+							"type": "string"
+						},
+						"queued": {
+							"type": "integer"
+						}
+					},
+					"title": "Interruption"
+				},
 				"location": {
 					"anyOf": [
 						{
@@ -78098,6 +78432,45 @@
 							"updatedAt"
 						],
 						"properties": {
+							"interrupted": {
+								"type": "object",
+								"required": [
+									"at",
+									"reason",
+									"startedAt",
+									"running"
+								],
+								"properties": {
+									"at": {
+										"type": "string"
+									},
+									"reason": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "quit"
+											},
+											{
+												"type": "string",
+												"const": "crash"
+											}
+										]
+									},
+									"startedAt": {
+										"type": "string"
+									},
+									"running": {
+										"type": "boolean"
+									},
+									"tool": {
+										"type": "string"
+									},
+									"queued": {
+										"type": "integer"
+									}
+								},
+								"title": "Interruption"
+							},
 							"location": {
 								"anyOf": [
 									{

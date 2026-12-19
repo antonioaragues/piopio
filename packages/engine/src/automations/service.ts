@@ -36,7 +36,7 @@ export type AutomationsHost = {
 	/** Piopio: a new conversation (in the project's folder, or loose) with this first message. Its session id. */
 	runPiopio(automation: Automation, text: string, budgetUsd?: number): Promise<string>;
 	/** A Piopio run's conversation now: running, waiting on you, and its cost. */
-	session?(id: string): Promise<{ running: boolean; waiting: boolean; costUsd: number; error?: string } | undefined>;
+	session?(id: string): Promise<{ running: boolean; waiting: boolean; costUsd: number; error?: string; interrupted?: boolean } | undefined>;
 	/** Stops a Piopio run's conversation (its budget, or a skip). */
 	stopSession?(id: string): Promise<void>;
 	/** What a run paid for in all, from the usage ledger: its subagents, side conversations and web searches too. */
@@ -410,14 +410,15 @@ export class Automations {
 		const s = await this.host.session(r.conversation);
 		if (!s) return;
 		// A turn that ended in an error (the model failed, the run threw) is a failed run, not a done one.
-		const status: RunStatus = s.running ? "running" : s.waiting ? "waiting" : s.error ? "failed" : "done";
+		// Cut by a stop (docs/spec/58 PU8): failed, not done. (PU-1 continues it by itself.)
+		const status: RunStatus = s.running ? "running" : s.waiting ? "waiting" : s.interrupted || s.error ? "failed" : "done";
 		// The conversation's own total, or the ledger's for the run if more: that one has its subagents, side
 		// conversations and web searches too.
 		const costUsd = Math.max(s.costUsd, this.host.runCostUsd?.(r.id) ?? 0);
 		if (status !== r.status || costUsd !== r.costUsd) {
 			r.status = status;
 			r.costUsd = costUsd;
-			if (status === "failed") r.summary = s.error;
+			if (status === "failed") r.summary = s.interrupted ? "Piopio stopped in the middle of this run. Continue it from its conversation." : s.error;
 			this.saveRuns();
 			if (status !== "running") this.host.changed();
 		}

@@ -1620,7 +1620,7 @@ final class EngineController {
 
     /// Everything that waits for you (docs/design v2 "Needs you"): agents' Inbox items and Build sessions waiting on an approval.
     var needsYouCount: Int {
-        inboxCount + buildSessions.filter { liveStatus[$0.ref.id] == .waitingApproval }.count + watchdogNotes.count + (piopioBudget?.held.count ?? 0)
+        inboxCount + buildSessions.filter { liveStatus[$0.ref.id] == .waitingApproval }.count + watchdogNotes.count + (piopioBudget?.held.count ?? 0) + interruptedSessions.count
     }
 
     func markInboxRead(_ items: [InboxItem]) async {

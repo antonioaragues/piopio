@@ -140,6 +140,14 @@ struct Composer: View {
                 },
                 dismiss: { dismissedPermission = blocked.callId })
         }
+        // A turn the last stop cut (docs/spec/58 PU2): go on from there, or leave it. Before "no answer", which it covers.
+        if let cut = thread.interruption, !thread.isRunning, !thread.isSubmitting {
+            return ComposerNotice(
+                id: "interrupted", tone: .info, symbol: "pause.circle",
+                title: InterruptionText.title(cut), detail: InterruptionText.detail(cut),
+                primary: .init(title: "Continue") { Task { await thread.continueAfterStop() } },
+                secondary: .init(title: "Dismiss") { Task { await thread.dismissInterruption() } })
+        }
         // A message with no answer (the engine stopped while answering): ask again, without sending it twice.
         if let unanswered = thread.unanswered, !thread.isSubmitting {
             return ComposerNotice(

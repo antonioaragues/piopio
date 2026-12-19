@@ -7,6 +7,7 @@ import type { ApprovalMode, ContainerRef, ModelRef, SessionSummary } from "@piop
 import type { Automation } from "../automations/model.js";
 import type { Segment } from "../runtimes/segments.js";
 import type { StationKind } from "../factories/model.js";
+import type { QueuedMessage } from "./turn-marks.js";
 
 /** What the usage ledger calls a temporary chat. */
 export const TEMPORARY_TITLE = "Temporary chat";
@@ -32,6 +33,8 @@ export type CatalogEntry = SessionSummary & {
 	reviewFor?: ContainerRef;
 	/** Original CLI file for recovered history; avoid importing a duplicate after restore. */
 	restoredFromSessionFile?: string;
+	/** Interrupted (docs/spec/58 PU6): the messages that were queued when the stop cut its turn, sent after it goes on. */
+	interruptedQueue?: QueuedMessage[];
 	/** The pi session file was seen on disk, so its disappearance means it was deleted. */
 	onDisk?: boolean;
 	/** Chats before 2026-11-15: the branch a pi-durable chat showed (read once, by the migration). */

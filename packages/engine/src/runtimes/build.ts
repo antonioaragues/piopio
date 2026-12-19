@@ -899,6 +899,11 @@ export class BuildRuntime implements Runtime {
 		return sdkContent(text, attachments);
 	}
 
+	/** After a stop (docs/spec/58 PU6): what was queued joins the turn just started, as `sendWaiting`'s rest does. */
+	async queueAfter(messages: readonly { text: string; mode: "steer" | "followUp" }[]): Promise<void> {
+		for (const m of messages) await this.queue(m.text, m.mode);
+	}
+
 	private async queue(input: Input, mode: "steer" | "followUp"): Promise<void> {
 		const [text, images] = typeof input === "string" ? [input, undefined] : [input.text, input.images];
 		await (mode === "steer" ? this.session.steer(text, images) : this.session.followUp(text, images));

@@ -803,6 +803,8 @@ export class Engine {
 	}
 
 	async stop(): Promise<void> {
+		// First: what's running now stays marked as cut (closing conversations below stops their turns), and the stop was clean (docs/spec/58 PU1).
+		this.sessions.marks.stopping();
 		this.wake.stop();
 		this.bridge.stop();
 		this.serverBridge?.close();

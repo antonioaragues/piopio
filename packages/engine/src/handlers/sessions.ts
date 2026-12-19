@@ -124,6 +124,15 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			engine.sessions.touch(p.ref);
 			return {};
 		},
+		"sessions.continue": async (params, _call) => {
+			const p = params as Params<"sessions.continue">;
+			await engine.sessions.continueAfterStop(p.ref);
+			return {};
+		},
+		"sessions.dismissInterruption": async (params, _call) => {
+			const p = params as Params<"sessions.dismissInterruption">;
+			return { queued: engine.sessions.dismissInterruption(p.ref) } satisfies Result<"sessions.dismissInterruption">;
+		},
 		"sessions.switchBranch": async (params, _call) => {
 			const p = params as Params<"sessions.switchBranch">;
 			await capability(engine, p.ref, "switchBranch").then((r) => r.switchBranch!(p.branch));

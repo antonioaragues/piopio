@@ -77,6 +77,9 @@ nonisolated struct ItemRenderer: Sendable {
             return Self.sideNotes(u.text).filter { !Self.endsOnly($0.title) }.reduce(into: NSMutableAttributedString()) { out, n in
                 out.append(n.body.isEmpty ? note(n.title) : thinkingCard(DisclosureCard(kind: .thinking, title: n.title, body: n.body)))
             }
+        case .user(let u) where u.text.hasPrefix("[Continue] "):
+            // Continue after a stop (docs/spec/58 PU3): Piopio's note to the model, not your words.
+            return compact ? NSAttributedString() : note("Continued after the stop")
         case .user(let u) where u.text.hasPrefix("[Automation] "):
             // An automation started this conversation (docs/spec/27 §5): "Automation · Weekly brief", what it was told
             // opens under it.

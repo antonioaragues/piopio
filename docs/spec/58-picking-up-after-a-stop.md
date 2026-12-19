@@ -1,0 +1,209 @@
+# 58 · Picking up after a stop
+
+Status: draft 2026-12-19. Every decision in §3 is proposed, to confirm. **PU-0 built the same day (§11).** Written after the user asked whether
+work started on the Mac goes on after the Mac turns off or the connection drops. The answer (§1) was: background work
+does, conversations don't. This spec closes that gap.
+
+It builds on 02 §3.3 (background mode), 06 PR6 (agents' durable runs), 17 §4 (the Watchdog), 24 (side conversations),
+27 AU9 (automations' missed fires), 38 (turn context), 52 (Continue at reset) and 56 (factories' resume). It changes the
+quit alert (`PiopioApp.applicationShouldTerminate`) and what a conversation's status can be.
+
+**The idea in one line:** a conversation that was cut off says so, and picks up where it was. On its own when nobody is
+watching it, or when the cut wasn't your choice. With a Continue button when it was.
+
+## 1. What happens today
+
+Checked in the code on 2026-12-19.
+
+| What was running | After a quit, crash, update or power loss | After a sleep |
+|---|---|---|
+| **Agents** (pi-durable) | Go on. A cut run ends with its real outcome, approvals and `ask_agent` stay parked, and schedules due meanwhile run once (06 PR6, AS2, AA2). | `WakeWatch` (`wake.ts`) runs what came due now. |
+| **Automations** | A missed fire runs once. A fire cut by a crash runs again, and its key keeps it to once (27 AU9). | The same, on wake. |
+| **Board tasks** | `work.resume()` watches them again, merges again a merge that was cut, and closes those whose turn ended (`work/runner.ts`). | Nothing needed. |
+| **Factory jobs** | Back to the queue, first in line; the station's conversation is told to go on where it left off (`factories/runner.ts`). | Nothing needed. |
+| **Your Chat and Build conversations** (pi SDK sessions) | **Stop.** What was saved stays. Nothing on disk says a turn was going, so the conversation shows as idle, with no note. | The engine is frozen, not killed, so the turn goes on, unless its model request died meanwhile (§1.1). |
+| **Side conversations and subagents** | Marked `stopped` when the catalog loads (`sessions.ts`). They don't go on. | As above. |
+| **Automation runs that are Piopio conversations** | **Reported as done.** `AutomationService.refresh` reads "not running, no error" and records `done`, though the run was cut. A bug. | As above. |
+| **Queued messages** (follow-ups and steering waiting in a turn) | **Lost.** They live in pi's memory (`session.followUp`, `session.steer`), and Piopio's own waiting list (Setup, compaction) lives in `BuildRuntime.waiting`. | Kept. |
+
+Quitting the app already asks: "Quitting stops them… To continue after quit, turn on background mode". With background
+mode on, the engine keeps running after the app quits, so a quit stops nothing. Restart to Update waits for running
+work. A Mac shutdown, a crash and a power loss stop the engine either way.
+
+### 1.1 Connections
+
+- **pi retries by itself.** pi's auto-retry is on by default: 3 retries with a growing wait, from 2 s. It retries
+  network errors, 5xx, 429 and "overloaded". A conversation too long for the model is compacted, not retried. Piopio
+  keeps pi's defaults. Each retry is a "Retrying (attempt n)" line in the transcript (`timeline/pi-sdk.ts`).
+- **After the last retry the turn ends with an error.** Nothing tries again later, even once the network is back.
+- **A stalled stream isn't an error.** If a model request stays open and nothing arrives, no retry starts. pi passes
+  an optional `timeoutMs` to the providers' SDKs, and Piopio sets none. After 10 minutes the Watchdog's W1 puts a note
+  in Needs you, and it never restarts anything. A request open across a sleep is the common case: its socket may be
+  dead when the Mac wakes.
+
+## 2. What a cut leaves on disk
+
+pi saves each message whole when it ends (`message_end` → `SessionManager.appendMessage`). So the saved history always
+ends at a whole message, and the cut leaves one of three things:
+
+| Cut during | The last message saved | What's lost |
+|---|---|---|
+| The model's answer, streaming | Your message, or the last tool result | The half-written answer (it was paid for) |
+| A tool call, running | The model's answer with the tool call, and no result | The result. **The tool may or may not have done its work** (a command half run, a file written, a message sent). |
+| Between steps | A tool result | Nothing |
+
+pi-ai already copes with the second case. When it builds the next request, it adds a "No result provided" error
+result for every tool call that has none (`transform-messages.js`), and it skips aborted or failed answers. So a
+conversation that was cut can take a new turn as it is, and no repair is needed. pi-agent-core's `agent.continue()`
+continues without a new message when the last message is a user message or a tool result. `AgentSession` doesn't
+expose it.
+
+## 3. Decisions (proposed 2026-12-19, to confirm)
+
+### Stops
+
+| ID | Decision |
+|---|---|
+| PU1 | **A turn leaves a mark while it runs.** When a turn starts, the engine writes `turn` in the conversation's catalog entry: when it started, who started it (you, a parent, an automation run, the board), the tool running now, and the queued messages (PU6). When the turn ends it clears the mark. On a clean stop the engine also writes `cleanExit` with a reason (quit, update, shutdown). A mark found at startup means the turn was cut. Without `cleanExit` the cut was a crash or a power loss. |
+| PU2 | **Interrupted is a status of its own,** beside working, waiting on you and idle. It's never shown as idle or as an error. At startup every conversation with a mark becomes Interrupted. Its transcript ends with one line: *"Stopped at 14:32 when the Mac turned off, while running `npm test`."* with **Continue** and **Dismiss**. The sidebar row shows it, and Home's Waiting on you lists it. |
+| PU3 | **Continue goes on. It doesn't ask again.** Continue keeps everything up to the cut and starts a turn with a note in its turn context (38), not in your words: *"Piopio stopped in the middle of your last turn. `npm test` got no result and may or may not have run: check before running it again."* (or *"Your answer was cut off: go on from where it stopped."*). The transcript shows a small "Continued after the stop" line. It isn't Retry. Retry sends your message again as a new version and leaves behind what the turn did. |
+| PU4 | **Who continues by itself.** Work nobody watches continues on its own when the engine starts: side conversations, subagents, the board's helpers, automation runs that are Piopio conversations, and `/goal` runs (factories already do). Your own conversations continue on their own when the cut wasn't your choice (a crash, a power loss, an update). They wait for Continue when it was: you quit Piopio or shut down the Mac while they worked, and PU7 asked you. |
+| PU5 | **Once, and never after an action outside.** A turn continues by itself at most once. Cut a second time, it stays Interrupted, with a note where the Watchdog's notes go (its parent, or Needs you). This keeps a crash that a turn causes from looping, as pi-durable parks a task that crash-loops. A turn also stays Interrupted when the cut tool call acts outside the Mac: sending a message or email, `git push`, opening or merging a pull request, a connector's write, a purchase. It may have happened already, so a person decides. Which list of calls this is stays open (§9). A budget still applies, and the second part of a run counts against the same budget. |
+| PU6 | **Queued messages survive.** The follow-ups and steering waiting in a turn, and Piopio's own waiting list, are written with the mark. Continue sends them after the continuation, in their order. Dismiss puts them back in the composer, unsent, so nothing you typed is lost and nothing goes without you. |
+| PU7 | **Quitting says what will happen.** The quit alert becomes: *"2 conversations are working. They'll continue when Piopio opens again."* with **Quit**, **Stop Them and Quit** and **Cancel**. Quit leaves their marks with the reason `quit`, and they continue at the next start (PU4's "your choice" is decided here, so it continues without asking again). Stop Them and Quit stops them as today. With background mode on, nothing changes: the engine keeps running. On a Mac shutdown or logout there's no alert (macOS waits for it): they continue at the next start. |
+| PU8 | **Automation runs and side conversations tell the truth.** A run whose conversation was cut is `interrupted`, not `done`. It continues under PU4 and PU5, and after a second cut it fails: *"Piopio stopped twice during this run."* A side conversation or subagent is `interrupted`, not `stopped`, and continues under PU4. Its parent hears only if it stays Interrupted. |
+
+### Connections
+
+| ID | Decision |
+|---|---|
+| PU9 | **A stalled stream is an error that pi retries.** A model request that receives nothing for 90 s after its first byte, or for 5 minutes before it (reasoning models can think a long time before they send anything), is aborted with a retryable "stalled" error, and pi's retries take over. Node's timers don't count sleep, so a request open across a sleep fails about 90 s after the wake and is retried, with no wake handling of its own. **Upstream first** (stay close to pi): an idle timeout in pi-ai's streaming, beside `timeoutMs`. Piopio's fallback is a wrapper around the engine's `fetch`. |
+| PU10 | **After the retries, wait for the network.** When pi's last retry fails with a network error (no connection, DNS, a reset, a stall, a 5xx), the conversation becomes Interrupted · Offline, not failed. The engine checks the provider's host every 30 s, then less often, up to every 5 minutes, and again on wake. When the host answers, the turn continues by itself (PU3), for your conversations too: you didn't choose the drop, and nothing was cut in the middle of a tool. After an hour offline it stops checking and waits for Continue. A sign-in failure, a 4xx or an exhausted budget is a real error, as today. A plan limit goes to 52's Continue at reset. A provider that is down while others work is 29's next route, where that's built. |
+| PU11 | **The engine does it, not the app.** PU1–PU10 live in the engine, so they work with the app closed (background mode) and on a Piopio Server (33) alike. The app only draws the status, the line and the buttons. |
+
+## 4. Under the hood
+
+As drafted; §11 says where PU-0 built it differently.
+
+- **The mark.** `CatalogEntry.turn?: { startedAt; by: "you" | "parent" | "automation" | "board" | "goal"; tool?: { name; summary }; queued: { text; mode: "steer" | "followUp" }[]; continued?: number }`, written through `Sessions`' save, as the rest of the entry. `BuildRuntime` sets it at `start` and on `tool_execution_start`/`_end` (the tool only, not every token), and clears it when the session goes idle. Coding-agent conversations (31) get the same mark. Whether they can continue is their runtime's to say (not checked, §10), and one that can't stays Interrupted.
+- **The clean exit.** `<home>/engine-exit.json`, written by `Server.stop` with the reason the app passes (`quit`, `update`, `shutdown`), and removed at startup after it has been read.
+- **The startup sweep.** Where the catalog loads (`sessions.ts`, where side conversations are already reset), entries with a mark become Interrupted. Once the engine is ready (beside `work.resume()`), those PU4 lets go on continue, one at a time per project, so a dozen helpers don't start at once.
+- **The continuation.** A runtime method, `continueAfterStop()`. It submits an empty-looking turn whose text is only the turn-context note (38). Upstream: a public `AgentSession.continue()` over pi-agent-core's `agent.continue()` would make that note the only addition. Proposed to pi; the note-as-message is the fallback.
+- **The protocol.** `SessionSummary.status` gains `"interrupted"` with `interruption: { at; reason: "quit" | "update" | "shutdown" | "crash" | "offline"; tool?: string }`. New methods: `sessions.continue` and `sessions.dismissInterruption` (which returns the queued messages for the composer). The app's `liveStatus` gains `.interrupted`.
+- **Automations.** `refresh` reads `interrupted` from `sessionState` and records it. `turnError` doesn't change.
+- **Offline.** `BuildRuntime` sees `auto_retry_end` with `success: false`, classifies the error (pi-ai's retryable classes, plus "stalled"), and either ends the turn as today or sets the mark with `offline`. A small `NetworkWait` in the engine runs the checks of PU10 and is told by `WakeWatch` when the Mac wakes.
+
+## 5. What you see
+
+- **Sidebar:** an Interrupted conversation has the Waiting on you dot with a pause glyph, not the working spinner.
+- **Transcript:** the last line is the stop, in the system line's style, with Continue and Dismiss. Continued, it
+  becomes "Stopped at 14:32 · continued at 09:05".
+- **Offline:** *"No connection to OpenRouter since 14:32. Piopio will go on when it's back."* with **Continue now** and
+  **Stop**.
+- **At startup:** no sheet and no list. Conversations that continue by themselves show as working; those that wait are
+  in Waiting on you. A notification only when one of yours waits: *"2 conversations stopped when the Mac turned off."*
+
+## 6. What this doesn't do
+
+- **Resume a half-written answer.** The model's text is only saved when it ends (§2); a continuation writes it again.
+- **Make tools safe to run twice.** It tells the model a call may have happened, and stops short of the calls that
+  act outside (PU5). It doesn't undo or check them itself.
+- **Keep a turn going while the Mac is off.** That's the cloud (30, 33, 55): Move to your cloud.
+
+## 7. Phases
+
+| Phase | Scope | Done when |
+|---|---|---|
+| **PU-0 · Say it** | The mark (PU1) and the clean exit; the Interrupted status, line and Continue/Dismiss (PU2, PU3); queued messages kept (PU6); automation runs reported `interrupted` (PU8's bug) | A Build session killed with `kill -9` in the middle of `npm test` opens as Interrupted, and Continue checks the tests before running them again |
+| **PU-1 · Go on** | Continues by itself (PU4, PU5); side conversations and runs (PU8); the new quit alert (PU7) | A side conversation cut by a power loss finishes after the restart, and its parent gets its note |
+| **PU-2 · Connections** | The stall timeout, upstream in pi-ai (PU9); waiting for the network (PU10) | A turn with Wi-Fi off for 3 minutes in the middle of an answer goes on by itself when Wi-Fi is back |
+
+## 8. Tests
+
+| Test | Expected |
+|---|---|
+| `kill -9` the engine while the model is answering | At start: Interrupted, "your answer was cut off"; Continue answers again from your message |
+| `kill -9` during `npm test` | Continue's note names `npm test`; the model checks before it runs it again |
+| `kill -9` during `git push` in a side conversation | It stays Interrupted; its parent gets a note; nothing runs by itself |
+| A turn cut twice in a row (a tool that crashes the engine) | Continued once; the second time Interrupted, with a note |
+| Two follow-ups queued, then a cut; Dismiss | Both back in the composer, unsent |
+| Quit with two conversations working, background mode off, Quit | At the next start both continue without asking |
+| Quit, Stop Them and Quit | At the next start both are idle, as today |
+| An automation run cut by a crash | `interrupted`, then continued; its cost is the sum of both parts |
+| A model stream that sends nothing for 2 minutes after its first byte | Aborted at 90 s; pi retries; one "Retrying" line |
+| Wi-Fi off for 3 minutes in the middle of a turn | 3 retries fail; Interrupted · Offline; continues within 30 s of Wi-Fi coming back |
+| Offline for over an hour | Stops checking; waits for Continue |
+| A 401 after the retries | An error, as today; not Offline |
+| The Mac sleeps for an hour while a turn streams | About 90 s after the wake: stalled, retried, the turn goes on |
+| Ten interrupted helpers in one project at startup | They continue one at a time |
+
+## 9. Open questions
+
+- **Your own conversations after a crash or a power loss:** continue by themselves (as proposed in PU4), or always wait
+  for Continue? Continuing is what you'd expect after a power cut, but it spends money while you're not there.
+- **PU5's list of calls that act outside:** 47's Ask list, or a smaller one (messages, pushes, pull requests,
+  purchases)?
+- **The stall times (PU9):** are 90 s and 5 minutes right for the slowest reasoning models through OpenRouter? To
+  measure before choosing.
+- **How long to wait offline (PU10):** an hour, or until you come back to the Mac?
+
+## 10. Checked and not checked
+
+**Checked in the code (2026-12-19):** `Sessions`' constructor resets working side conversations and subagents to
+`stopped`; a conversation's status is read only from the open runtime (`state.status`), and nothing about a running
+turn is in `catalog.json`; `BuildRuntime.queue` hands follow-ups and steering to pi's memory, and `waiting` is
+Piopio's own, in memory; `AutomationService.refresh` records `done` when the conversation is neither running nor in
+error; `server.ts`'s wake handler covers automations, agents, the Watchdog, Telegram and the cloud, not conversations;
+the quit alert and Restart to Update's wait are in `PiopioApp.swift`. In pi 1.10.0: auto-retry's defaults
+(`settings-defaults.js`: on, 3 retries, 2 s base), `message_end` persistence, pi-ai's "No result provided" for tool
+calls without a result, and `agent.continue()`'s conditions.
+
+**Not checked:** whether a parent conversation is told today when its side conversation is set to `stopped`; the exact
+shape of pi's retry backoff (`retryDelayMs`); whether the provider SDKs' `timeout` covers a stream after its headers;
+how Claude Code and ACP runtimes behave when resumed after a cut; how long macOS waits for an app at shutdown.
+
+## 11. As built: PU-0 (2026-12-19)
+
+**Engine.**
+
+- **The mark** is `<home>/turns.json`, one entry per conversation, kept by `TurnMarks` (`sessions/turn-marks.ts`), not
+  a field of the catalog entry. It changes at every tool call, and `sessions.json` is written whole. `Sessions` feeds
+  it every runtime's events (`openRuntime`), so one place covers Build, chats and coding agents. A mark lives while the
+  status is running or waiting on you, or while messages wait in the queue. Agents and conversations on your server
+  have none. It has no `by` yet (PU4 needs it, in PU-1).
+- **The clean exit** is `<home>/engine-exit.json`, with the time only. `Server.stop` writes it first, and the marks
+  stop changing from then on: closing conversations stops their turns, and that isn't a turn ending. The reasons are
+  `quit` and `crash`. `update` and `shutdown` wait for PU7's new quit alert.
+- **The sweep** runs where the catalog loads (`Sessions.recoverCut`). It sets `interrupted` on the entry, keeps the
+  queued messages in `interruptedQueue` (left out of the summary), and removes both files, so each cut is reported once.
+- **The continuation** is a message `[Continue] <note>` (`continuationNote`), like `[Board]` and `[Side]`. The app
+  draws it as one grey line, "Continued after the stop". It doesn't go through turn context (38) and has no upstream
+  `continue()`: a message is enough, since pi-ai already gives a tool call without a result an error result.
+- **The queued messages** go into the new turn's own queue through `Runtime.queueAfter` (Build), as `sendWaiting`
+  does. A `submit` right after the turn starts can find pi not yet streaming and start a second turn beside it: the
+  first test lost the message that way. Other runtimes submit them as follow-ups.
+- **Any new turn ends the interruption:** Continue, a message of yours, or Ask again. The queued messages then follow
+  it, because you sent them before the stop. Only Dismiss returns them, unsent.
+- **The protocol:** `SessionSummary.interrupted: Interruption { at, reason, startedAt, running, tool?, queued? }`, not
+  a new `SessionStatus`. That status is the runtime's live state, and this is the catalog's. The methods are
+  `sessions.continue` and `sessions.dismissInterruption` (it returns `{ queued: string[] }`).
+- **Automations:** a run whose conversation is Interrupted is `failed`, with "Piopio stopped in the middle of this
+  run. Continue it from its conversation.", not `done`. `interrupted` as a run status comes with PU-1.
+
+**App.** The notice is a composer notice, not a transcript line (the design system's place for "what happened, what's
+safe, two actions"). It reads "Piopio stopped in the middle of this · it stopped unexpectedly around 22:21 · “npm test”
+got no result · 1 queued message kept", with Continue and Dismiss, and comes before "Your last message has no answer".
+The sidebar shows the Waiting on you dot. Home lists it in Waiting on you, with the same two buttons
+(`NeedsYouEntry.Kind.interrupted`), and it counts in Home's badge. Dismiss puts the queued messages in the composer,
+after what you had typed. Wording is in `Interruption.swift`.
+
+**Tests.** `engine/test/picking-up.test.ts`: a clean stop with `npm test` waiting and a message queued, then Continue
+(the note names the command; the continuation, then the queued message, in that order; nothing marked afterwards);
+the same without the exit file (`crash`), then Dismiss; a message of yours on an Interrupted conversation; and the
+marks on their own (tool, queue, forget, read once, frozen after `stopping`). Checked in the Debug app on a throwaway
+data folder made the same way: Home's row, the sidebar dot, the notice, and Continue, which sent the queued message
+after the continuation.
+
+**Left for PU-1:** continuing by itself (PU4, PU5), `by` on the mark, side conversations as Interrupted rather than
+`stopped` (PU8), the quit alert (PU7), and `interrupted` as an automation run's status.
+

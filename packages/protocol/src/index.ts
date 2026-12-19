@@ -940,7 +940,24 @@ export type SessionProfile = Static<typeof SessionProfile>;
 export const OutsideAccess = named("OutsideAccess", literals("read_only", "supervised", "full"));
 export type OutsideAccess = Static<typeof OutsideAccess>;
 
+/**
+ * A turn that a stop cut (docs/spec/58 PU2): when, how the engine stopped (`quit`: cleanly; `crash`: a crash or a
+ * power loss), whether a turn was running or only messages waited, the tool running then, and how many queued messages
+ * were kept. Until you Continue or Dismiss it, or send something.
+ */
+export const Interruption = named("Interruption", Type.Object({
+	at: Type.String(),
+	reason: literals("quit", "crash"),
+	startedAt: Type.String(),
+	running: Type.Boolean(),
+	tool: Type.Optional(Type.String()),
+	queued: Type.Optional(Type.Integer()),
+}));
+export type Interruption = Static<typeof Interruption>;
+
 export const SessionSummary = named("SessionSummary", Type.Object({
+	/** A turn the last stop cut (docs/spec/58): the conversation is Interrupted. */
+	interrupted: Type.Optional(Interruption),
 	/** Where it runs when it isn't this Mac: on your server (docs/spec/33 PS3), which the Mac's engine relays to. */
 	location: Type.Optional(literals("cloud")),
 	/** A temporary chat (docs/spec/14 M4): when it's deleted, 24 hours after its last message, unless kept. */
@@ -1965,6 +1982,16 @@ export const methods = {
 	"sessions.switchBranch": {
 		params: Type.Object({ ref: ContainerRef, branch: Type.String() }),
 		result: Type.Object({}),
+	},
+	/** An Interrupted conversation goes on from where the stop cut it, then sends what was queued (docs/spec/58 PU3). */
+	"sessions.continue": {
+		params: Type.Object({ ref: ContainerRef }),
+		result: Type.Object({}),
+	},
+	/** An Interrupted conversation stays as it is: the messages that were queued come back, unsent, for the composer (PU6). */
+	"sessions.dismissInterruption": {
+		params: Type.Object({ ref: ContainerRef }),
+		result: Type.Object({ queued: Type.Array(Type.String()) }),
 	},
 	/** Copies the conversation up to and including `itemId` into a new session of the same kind. */
 	"sessions.fork": {

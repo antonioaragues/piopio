@@ -124,6 +124,26 @@ final class ThreadModel {
     }
 
     func askAgain(_ item: UserItem) async { await call("sessions.regenerate", ItemParams(ref: ref, itemId: item.id)) }
+
+    /// The last stop cut this conversation's turn (docs/spec/58 PU2), until you Continue, Dismiss or send something.
+    var interruption: Interruption? {
+        guard let engine else { return nil }
+        return (ref.kind == .build ? engine.buildSessions : engine.threads).first { $0.ref.id == ref.id }?.interrupted
+    }
+
+    /// Goes on from where the stop cut it, then sends what was queued (PU3).
+    func continueAfterStop() async { await call("sessions.continue", RefParams(ref: ref)) }
+
+    /// Leaves it as it is; what was queued comes back to the box, unsent, after what you'd typed (PU6).
+    func dismissInterruption() async {
+        guard let client = engine?.client else { return }
+        do {
+            let queued = try await client.call("sessions.dismissInterruption", RefParams(ref: ref), as: DismissInterruptionResult.self).queued
+            if !queued.isEmpty { composerText = ([composerText] + queued).filter { !$0.isEmpty }.joined(separator: "\n\n") }
+        } catch {
+            report(error)
+        }
+    }
     /// Nothing needs it now, so EngineController may let it go (it keeps the most recent few): loaded (one that isn't
     /// costs little, and lists make them for every row), off screen, not running or waiting on you, nothing being sent
     /// or edited. Its draft is saved; opened again, it loads from the engine.

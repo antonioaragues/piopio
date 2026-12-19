@@ -88,6 +88,7 @@ import { SessionUsage } from "./sessions/usage.js";
 import { LearnCards } from "./sessions/learn.js";
 import { Children } from "./sessions/children.js";
 import { Agents } from "./sessions/agents.js";
+import { CONTINUE_PREFIX, continuationNote, TurnMarks } from "./sessions/turn-marks.js";
 
 /** A temporary chat lasts this long after its last message (docs/spec/14 M4). */
 export const TEMPORARY_MS = 24 * 60 * 60_000;
@@ -249,6 +250,8 @@ export class Sessions {
 	private searchLoads = new Map<string, Promise<void>>();
 	private indexedViews = new WeakSet<Runtime>();
 	readonly checkpoints: CheckpointStore;
+	/** Turns running now, so the next start knows which a stop cut (docs/spec/58 PU1). */
+	readonly marks: TurnMarks;
 	policy: ApprovalPolicy = { projectFor: () => undefined, modeFor: () => "auto_edit", rulesFor: () => [], addRule: () => {} };
 	/** Settings, About me and MCP for conversations (set by the engine). */
 	chat?: { settings: Settings; aboutMe: AboutMe; mcpOff: () => string[]; resources: ChatResources };
@@ -335,6 +338,7 @@ export class Sessions {
 			deleted: (id) => this.library?.forget(id),
 		});
 		this.checkpoints = new CheckpointStore(join(paths.home, "checkpoints"));
+		this.marks = new TurnMarks(paths.home);
 		// Temporary chats past their 24 hours go, checked now and every ten minutes (docs/spec/14 M4).
 		this.expiry = setInterval(() => void this.expireTemporary(), 10 * 60_000);
 		this.expiry.unref();
@@ -362,6 +366,73 @@ export class Sessions {
 				this.entries.set(e.ref.id, e);
 			}
 		}
+		this.recoverCut();
+	}
+
+	/**
+	 * Turns the last stop cut (docs/spec/58 PU2): each such conversation is Interrupted, with what was queued kept,
+	 * until you Continue or Dismiss it, or send something. Read once, before any conversation opens.
+	 */
+	private recoverCut(): void {
+		const cuts = this.marks.recover();
+		let changed = false;
+		for (const [id, cut] of cuts) {
+			const entry = this.entries.get(id);
+			if (!entry || entry.ref.kind === "agent" || entry.remote) continue;
+			entry.interrupted = cut.interrupted;
+			if (cut.queued.length) entry.interruptedQueue = cut.queued;
+			else delete entry.interruptedQueue;
+			changed = true;
+		}
+		if (changed) this.save();
+	}
+
+	/** Continue (docs/spec/58 PU3): the turn goes on from the cut, with a note on what got no result; then what was queued. */
+	async continueAfterStop(ref: ContainerRef): Promise<void> {
+		const entry = this.entry(ref);
+		const cut = entry.interrupted;
+		if (!cut) throw new EngineError("INVALID", "This conversation wasn't interrupted.");
+		const runtime = await this.runtime(ref);
+		if (runtime.snapshot().state.status === "running") throw new EngineError("BUSY", "It's already working.");
+		if (cut.running) {
+			await runtime.submit(`${CONTINUE_PREFIX}${continuationNote(cut)}`, { whenBusy: "reject" });
+		} else {
+			// Only messages waited (for Setup or a compaction): the first starts the turn.
+			const [first, ...rest] = entry.interruptedQueue ?? [];
+			entry.interruptedQueue = rest;
+			if (first) await runtime.submit(first.text, { whenBusy: "reject" });
+		}
+		await this.resumeQueued(entry, runtime);
+		this.touch(ref);
+	}
+
+	/** Dismiss (PU6): Interrupted no more, and what was queued comes back unsent, for the composer. */
+	dismissInterruption(ref: ContainerRef): string[] {
+		const entry = this.entry(ref);
+		const queued = (entry.interruptedQueue ?? []).map((q) => q.text);
+		if (!entry.interrupted && queued.length === 0) return [];
+		delete entry.interrupted;
+		delete entry.interruptedQueue;
+		this.save();
+		this.changed(entry);
+		return queued;
+	}
+
+	/**
+	 * A turn started on an Interrupted conversation (Continue, a message of yours, Ask again): it isn't Interrupted any
+	 * more, and the messages that were queued go after it, in their order, as you sent them before the stop.
+	 */
+	private async resumeQueued(entry: CatalogEntry, runtime: Runtime): Promise<void> {
+		if (!entry.interrupted && !entry.interruptedQueue?.length) return;
+		const queued = entry.interruptedQueue ?? [];
+		delete entry.interrupted;
+		delete entry.interruptedQueue;
+		this.save();
+		this.changed(entry);
+		if (queued.length === 0) return;
+		// In the turn's own queue: a submit now could find pi not yet streaming and start a second turn beside it.
+		if (runtime.queueAfter) await runtime.queueAfter(queued).catch((error: unknown) => this.log(`Queued messages after a stop: ${(error as Error).message}`));
+		else for (const q of queued) await runtime.submit(q.text, { whenBusy: q.mode === "steer" ? "steer" : "followUp" }).catch(() => undefined);
 	}
 
 	get openCount(): number {
@@ -1106,6 +1177,7 @@ export class Sessions {
 		deleteAttachments(this.paths.home, ref.id);
 		this.search.deleteContainer(ref.id);
 		this.search.deleteSession(ref.id);
+		this.marks.forget(ref.id);
 		this.entries.delete(ref.id);
 		this.save();
 		for (const l of this.listeners) l({ upserted: [], removed: [entry.ref] });
@@ -1377,13 +1449,15 @@ export class Sessions {
 	}
 
 	/** A conversation now, for an automation's run: running, waiting on you, and what it has cost. */
-	async sessionState(id: string): Promise<{ running: boolean; waiting: boolean; costUsd: number; error?: string } | undefined> {
+	async sessionState(id: string): Promise<{ running: boolean; waiting: boolean; costUsd: number; error?: string; interrupted?: boolean } | undefined> {
 		const entry = this.entries.get(id);
 		if (!entry) return undefined;
 		const { state, items } = (await this.runtime(entry.ref)).snapshot();
 		const running = state.status === "running";
 		const error = running ? undefined : turnError(items);
-		return { running, waiting: (state.prompts?.length ?? 0) > 0, costUsd: state.usage?.costUsd ?? 0, ...(error ? { error } : {}) };
+		// Cut by a stop (docs/spec/58 PU8): not done, whatever its last item says.
+		const interrupted = !running && Boolean(entry.interrupted);
+		return { running, waiting: (state.prompts?.length ?? 0) > 0, costUsd: state.usage?.costUsd ?? 0, ...(error ? { error } : {}), ...(interrupted ? { interrupted } : {}) };
 	}
 
 	/** Stops a conversation's turn (an automation's budget or skip). */
@@ -1919,6 +1993,11 @@ export class Sessions {
 		runtime.onEvents((events) => {
 			this.searchReady.delete(entry.ref.id);
 			this.index(entry, events);
+			// Its turn's mark (docs/spec/58 PU1); a turn that starts on an Interrupted one ends the interruption.
+			if (entry.ref.kind !== "agent" && !entry.remote) {
+				this.marks.observe(entry.ref.id, events);
+				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
+			}
 			// A rejected sign-in or key marks its provider "Needs attention" in Settings › Models (docs/spec/10 FR1).
 			for (const e of events) {
 				if ((e.type === "item.added" || e.type === "item.updated") && e.item.kind === "assistant" && e.item.errorKind === "auth" && e.item.model) {
@@ -2809,7 +2888,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

@@ -2436,6 +2436,13 @@ public struct DirEntry: Codable, Sendable, Hashable {
     public init(name: String, path: String, kind: PathKind) { self.name = name; self.path = path; self.kind = kind }
 }
 
+/// The result of `sessions.dismissInterruption`.
+/// An Interrupted conversation stays as it is: the messages that were queued come back, unsent, for the composer (PU6).
+public struct DismissInterruptionResult: Codable, Sendable, Hashable {
+    public var queued: [String]
+    public init(queued: [String]) { self.queued = queued }
+}
+
 /// The params of `sessions.edit`.
 /// Re-asks from a user message with new text, as a new branch (threads).
 public struct EditParams: Codable, Sendable, Hashable {
@@ -3771,6 +3778,23 @@ public struct InboxReadParams: Codable, Sendable, Hashable {
     }
     public var items: [Item]
     public init(items: [Item]) { self.items = items }
+}
+
+/// A turn that a stop cut (docs/spec/58 PU2): when, how the engine stopped (`quit`: cleanly; `crash`: a crash or a
+/// power loss), whether a turn was running or only messages waited, the tool running then, and how many queued messages
+/// were kept. Until you Continue or Dismiss it, or send something.
+public struct Interruption: Codable, Sendable, Hashable {
+    public enum Reason: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case quit, crash
+        public var description: String { rawValue }
+    }
+    public var at: String
+    public var reason: Reason
+    public var startedAt: String
+    public var running: Bool
+    public var tool: String?
+    public var queued: Int?
+    public init(at: String, reason: Reason, startedAt: String, running: Bool, tool: String? = nil, queued: Int? = nil) { self.at = at; self.reason = reason; self.startedAt = startedAt; self.running = running; self.tool = tool; self.queued = queued }
 }
 
 /// The params of `sessions.regenerate` and `sessions.fork`.
@@ -5578,7 +5602,7 @@ public struct ReadFileResult: Codable, Sendable, Hashable {
     public init(content: String, size: Int, truncated: Bool, binary: Bool) { self.content = content; self.size = size; self.truncated = truncated; self.binary = binary }
 }
 
-/// The params of `sessions.keep`, `sessions.open`, `sessions.abort`, `sessions.delete`, `sessions.agentDraft`, `sessions.commands`, `sessions.tree`, `sessions.compact`, `agents.get`, `agents.conversations`, `sessions.pr.draft`, `sessions.pr.get`, `agents.runs`, `agents.memory` and `agents.files`.
+/// The params of `sessions.keep`, `sessions.open`, `sessions.abort`, `sessions.continue`, `sessions.dismissInterruption`, `sessions.delete`, `sessions.agentDraft`, `sessions.commands`, `sessions.tree`, `sessions.compact`, `agents.get`, `agents.conversations`, `sessions.pr.draft`, `sessions.pr.get`, `agents.runs`, `agents.memory` and `agents.files`.
 public struct RefParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public init(ref: ContainerRef) { self.ref = ref }
@@ -6161,6 +6185,8 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var checks: PrChecks?
         public init(repo: String, number: Int, url: String, title: String, head: String, base: String, state: PrState, checks: PrChecks? = nil) { self.repo = repo; self.number = number; self.url = url; self.title = title; self.head = head; self.base = base; self.state = state; self.checks = checks }
     }
+    /// A turn the last stop cut (docs/spec/58): the conversation is Interrupted.
+    public var interrupted: Interruption?
     /// Where it runs when it isn't this Mac: on your server (docs/spec/33 PS3), which the Mac's engine relays to.
     public var location: Location?
     /// A temporary chat (docs/spec/14 M4): when it's deleted, 24 hours after its last message, unless kept.
@@ -6207,7 +6233,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// Tools turned off in this conversation only (docs/design/session-panel, step 3): "connector:<id>" for a connected
     /// app, "mcp:<server>" for an MCP server. Settings decides what's on; this can only take things away.
     public var toolsOff: [String]?
-    public init(location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
+    public init(interrupted: Interruption? = nil, location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.interrupted = interrupted; self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
 }
 
 /// The params of `sessions.adoptBuild`.
@@ -7860,11 +7886,13 @@ public enum ProtocolTypes {
         "sessions.commands": RefParams.self,
         "sessions.compact": RefParams.self,
         "sessions.configure": ConfigureParams.self,
+        "sessions.continue": RefParams.self,
         "sessions.continueIn": ContinueInParams.self,
         "sessions.create": CreateSessionParams.self,
         "sessions.decide": SessionDecideParams.self,
         "sessions.delete": RefParams.self,
         "sessions.diff": DiffParams.self,
+        "sessions.dismissInterruption": RefParams.self,
         "sessions.edit": EditParams.self,
         "sessions.export": ExportParams.self,
         "sessions.finish": FinishParams.self,
@@ -8158,11 +8186,13 @@ public enum ProtocolTypes {
         "sessions.commands": CommandsResult.self,
         "sessions.compact": Empty.self,
         "sessions.configure": Empty.self,
+        "sessions.continue": Empty.self,
         "sessions.continueIn": CreateSessionResult.self,
         "sessions.create": CreateSessionResult.self,
         "sessions.decide": SessionsDecideResult.self,
         "sessions.delete": Empty.self,
         "sessions.diff": DiffResult.self,
+        "sessions.dismissInterruption": DismissInterruptionResult.self,
         "sessions.edit": Empty.self,
         "sessions.export": ExportResult.self,
         "sessions.finish": Empty.self,
