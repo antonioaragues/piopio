@@ -151,6 +151,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	brief: Type.Optional(Type.Object({ path: Type.String(), approvedAt: Type.Optional(Type.String()), requirements: Type.Integer() })),
 	evidence: Type.Array(FactoryEvidence),
 	testsChanged: Type.Array(Type.String()),
+	/** What the job changed against its base, per file (binary files count 0). */
+	diff: Type.Optional(Type.Array(Type.Object({ path: Type.String(), added: Type.Integer(), removed: Type.Integer() }))),
 	returns: Type.Integer(),
 	pr: Type.Optional(Type.Object({ number: Type.Integer(), url: Type.String(), head: Type.String(), draft: Type.Boolean() })),
 	base: Type.Optional(Type.Object({ branch: Type.String(), commit: Type.String() })),
@@ -226,6 +228,10 @@ export const factoryMethods = {
 		params: Type.Object({ job: Type.String(), gate: Type.String(), answer: Type.String(), text: Type.Optional(Type.String()), head: Type.Optional(Type.String()) }),
 		result: Type.Object({ job: FactoryJob }),
 	},
+	/** A file of the job's folder: `job.md` (the brief), `review.md`, or an evidence output (`evidence/…`). */
+	"factories.file": { params: Type.Object({ job: Type.String(), name: Type.String() }), result: Type.Object({ text: Type.Optional(Type.String()) }) },
+	/** The job's diff against its base, or one file's (`path`), while its worktree is there. */
+	"factories.diff": { params: Type.Object({ job: Type.String(), path: Type.Optional(Type.String()) }), result: Type.Object({ diff: Type.String() }) },
 	/** Re-queue: a fresh job from the item, first in the queue, linked to the old one. */
 	"factories.requeue": { params: Type.Object({ job: Type.String() }), result: Type.Object({ item: FactoryItem }) },
 } satisfies Record<string, { params: TSchema; result: TSchema }>;

@@ -53,6 +53,8 @@ struct MainSidebar: View {
                     if let version = WhatsNew.shared.rowVersion { WhatsNewRow(version: version, item: $item) }
                     // Automations (docs/spec/27 AU10): what starts on its own, for Piopio and every agent.
                     automationsRow
+                    // Factories (docs/spec/56 SF24): once one exists; its count is the decisions waiting for you.
+                    if !engine.factories.isEmpty { factoriesRow }
                     // The Library (docs/spec/35 §4.4): what Piopio made, with your pins under it.
                     libraryRows
                     pinnedSection
@@ -526,6 +528,33 @@ struct MainSidebar: View {
         .buttonStyle(.plain)
     }
 
+    /// Factories (docs/spec/56 SF24): one row, the decisions waiting across every factory as its count. With one
+    /// factory it opens it (All factories comes with FA-0b); with several, the list.
+    private var factoriesRow: some View {
+        let selected: Bool = switch item {
+        case .factories, .factory, .factoryJob: true
+        default: false
+        }
+        let waiting = engine.factoriesWaiting
+        let working = engine.factories.contains { $0.working > 0 }
+        return Button { item = engine.factories.count == 1 ? .factory(engine.factories[0].id) : .factories } label: {
+            HStack(spacing: 10) {
+                RowGlyph(symbol: "shippingbox")
+                Text("Factories").font(.system(size: 13)).foregroundStyle(Color.dsFg)
+                Spacer()
+                if waiting > 0 {
+                    HStack(spacing: 5) {
+                        StatusDot(status: .waiting)
+                        Text("\(waiting)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    }
+                    .help(waiting == 1 ? "A decision waits for you" : "\(waiting) decisions wait for you")
+                } else if working { SidebarDot(status: .running).help("A job is working") }
+            }
+            .rowChrome(selected: selected)
+        }
+        .buttonStyle(.plain)
+    }
+
     /// The Library pin a dragged pin is over (it lights up where the dragged one lands).
     @State private var pinDropTarget: String?
 
@@ -816,6 +845,10 @@ struct ComposeButton: View {
                         Label("New Project…", systemImage: "folder.badge.plus")
                     }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
+                }
+                // Factories (docs/spec/56 SF24): reachable before the first one exists.
+                Button { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.factories.raw) } label: {
+                    Label("New Factory…", systemImage: "shippingbox")
                 }
             } label: {
                 Image(systemName: "plus")

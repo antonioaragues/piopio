@@ -3,7 +3,7 @@
  * station's mode), commands run as the project's do (its sandbox and network, project-commands.ts), worktrees come
  * from 52 §A's `setUpWorktree`, and GitHub is github.ts. Nothing here decides anything; runner.ts does.
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -65,6 +65,8 @@ async function turnOf(runtime: Runtime, conversation: string, text: string, sign
 }
 
 export function factoryRunnerHost(engine: Engine, log: (line: string) => void): RunnerHost {
+	/** `caffeinate -i` while a factory that asks for it works; tied to the engine's process, so it never outlives it. */
+	let caffeinate: ChildProcess | undefined;
 	const worktrees = () => engine.sessions.worktreeHost();
 	const build = (id: string): ContainerRef => ({ kind: "build", id });
 	const implementOf = (job: Job) => [...job.steps].reverse().find((s) => job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement" && s.conversation)?.conversation;
@@ -162,6 +164,17 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			if (patch.trim()) writeFileSync(join(engine.factories.store.jobDir(job), "uncommitted.patch"), patch);
 			await engine.sessions.stopSession(conversation).catch(() => undefined);
 			await engine.sessions.finish(build(conversation), "discard");
+		},
+		keepAwake(on) {
+			if (process.platform !== "darwin") return;
+			if (on && !caffeinate) {
+				caffeinate = spawn("/usr/bin/caffeinate", ["-i", "-w", String(process.pid)], { stdio: "ignore" });
+				caffeinate.on("exit", () => (caffeinate = undefined));
+				caffeinate.on("error", () => (caffeinate = undefined));
+			} else if (!on && caffeinate) {
+				caffeinate.kill();
+				caffeinate = undefined;
+			}
 		},
 		hold: () => engine.hub.budget.holdReason(),
 		log,

@@ -78,6 +78,7 @@ import SwiftUI
         case .agent(let id): return engine.agents.contains { $0.ref.id == id }
         case .board(let id): return engine.projects.contains { $0.id == id }
         case .automation(let id): return engine.automations.contains { $0.id == id }
+        case .factory(let id): return engine.factories.contains { $0.id == id }
         case .app(let path): return FileManager.default.fileExists(atPath: path)
         default: return true
         }
@@ -95,6 +96,9 @@ import SwiftUI
         case .agent(let id): return (engine?.agents.first { $0.ref.id == id }?.title ?? "Agent", "person.crop.circle")
         case .automations: return ("Automations", "clock.arrow.circlepath")
         case .automation(let id): return (engine?.automations.first { $0.id == id }?.name ?? "Automation", "clock.arrow.circlepath")
+        case .factories: return ("Factories", "shippingbox")
+        case .factory(let id): return (engine?.factories.first { $0.id == id }?.name ?? "Factory", "shippingbox")
+        case .factoryJob: return ("Factory job", "shippingbox")
         case .library: return ("Library", "books.vertical")
         case .app(let path): return (URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, "square.grid.2x2")
         case .overview: return ("Overview", "chart.bar")

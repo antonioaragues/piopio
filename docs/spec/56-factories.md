@@ -532,8 +532,8 @@ queue before issues, since Piopio's repository has none; and the comparison that
 
 ## 16. What's built (2026-12-19)
 
-FA-0a's engine, in `packages/engine/src/factories/` (protocol in `packages/protocol/src/factories.ts`). The Mac app has
-no factory screens yet.
+FA-0a's engine, in `packages/engine/src/factories/` (protocol in `packages/protocol/src/factories.ts`), and its Mac
+screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATION.md says how they follow row D).
 
 - **The factory and its queue** (`service.ts`, `store.ts`): a factory on a git project you trusted yourself, Supervised,
   on this Mac, with §3's limits; the queue (typed items and spec phases); jobs made with a snapshot of the factory and
@@ -555,7 +555,12 @@ no factory screens yet.
 - **Limits checked between steps**: the job's dollars, turns and minutes (a limit gate: Cancel or Re-queue), and the
   day's budget (it stops the line).
 
-**Not yet:** the Mac screens (the Factories row, Line, the job's page, Setup); the run of the check on the base when a
+- **The Mac screens** (2026-12-19): the Factories row with the decisions waiting; Line (Needs you with briefs in place,
+  Working with its three meters, the Queue with its add box, which takes a spec phase like "56 FA-0b"); a job's page (the
+  timeline, each gate drawn in full, the Ship card in §5.3's order); Setup (the sentence, the stations with their kinds'
+  chips and runtime, the limits, Keep this Mac awake, which now holds `caffeinate` while a job works); New factory.
+
+**Not yet:** the run of the check on the base when a
 factory is made (SF30's list of what isn't covered); the per-request output cap and reservations before a request is
 sent (SF17), which need the model hub; Home's Waiting on you and notifications drawing the gates (SF29, through 57's
 `decisions.*`); reminders and cancelling after 7 and 30 days (SF22); and `youMs`.

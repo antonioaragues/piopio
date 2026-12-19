@@ -1,0 +1,534 @@
+import AppKit
+import PiopioKit
+import SwiftUI
+
+/// A job's page (docs/spec/56 §5.2 and §5.3, `D-Ship`): where the item came from, then its stations as a timeline. A
+/// finished station is one line with what it did and a link; the current one is drawn in full (its gate, or what it's
+/// doing); the ones to come are grey. The Ship gate shows, in order, the existing tests the job changed, the evidence
+/// for each requirement on the exact commit, what isn't covered here, the review, and the draft pull request.
+struct FactoryJobPage: View {
+    let engine: EngineController
+    let id: String
+    @Binding var item: SidebarItem
+    @State private var job: FactoryJob?
+    @State private var missing = false
+    @State private var brief: FactoryBrief?
+    @State private var reading: FactoryReading?
+    @State private var writing: Writing?
+    @State private var busy = false
+    @State private var error: String?
+    @State private var confirmClose = false
+    @State private var confirmCancel = false
+
+    /// A text you write for the gate: what should change, or the brief as you want it.
+    enum Writing: String, Identifiable { case sendBack, editBrief; var id: String { rawValue } }
+
+    private var factory: Factory? { job.flatMap { j in engine.factories.first { $0.id == j.factory } } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let job {
+                PageHeader { breadcrumb(job) } actions: {
+                    Text(spend(job)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).monospacedDigit()
+                    if !finished(job) {
+                        Button("Cancel Job") { confirmCancel = true }.buttonStyle(PillStyle(kind: .toolbar))
+                    } else if job.status != .shipped {
+                        Button("Re-queue") { act { try await engine.requeueFactoryJob(job.id) } }.buttonStyle(PillStyle(kind: .toolbar))
+                            .help("A fresh job from the item, first in the queue")
+                    }
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(job.item.title).font(.system(size: 26, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                            Text("\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                        }
+                        if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+                        timeline(job)
+                    }
+                    .padding(.horizontal, 40).padding(.top, 18).padding(.bottom, 40)
+                    .frame(maxWidth: 860).frame(maxWidth: .infinity)
+                }
+            } else if missing {
+                VStack(spacing: 10) {
+                    Text("This job is gone.").font(.system(size: 14, weight: .medium))
+                    Button("Factories") { item = .factories }.buttonStyle(PillStyle())
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Color.dsWin)
+        .task(id: engine.factoriesGeneration) { await load() }
+        .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced) }
+        .sheet(item: $writing) { w in
+            switch w {
+            case .sendBack:
+                FactoryTextSheet(title: "Send back", note: "Implement gets your words and works on the same branch; then Check and Review run again on the new commit. It isn't one of the automatic returns.", action: "Send Back") { text in
+                    writing = nil
+                    if let text { answer("send_back", text: text) }
+                }
+            case .editBrief:
+                FactoryTextSheet(title: "Edit the brief", note: "Implement reads the brief again and makes the code match it; Check and Review run again after.", action: "Send Back", text: brief?.text ?? "", monospaced: true) { text in
+                    writing = nil
+                    if let text { answer("edit_brief", text: text) }
+                }
+            }
+        }
+        .confirmationDialog("Close the pull request?", isPresented: $confirmClose) {
+            Button("Close PR", role: .destructive) { answer("close_pr") }
+        } message: {
+            Text("It's closed on GitHub without merging, and the job ends. Its brief, evidence and changes stay in the job.")
+        }
+        .confirmationDialog("Cancel this job?", isPresented: $confirmCancel) {
+            Button("Cancel Job", role: .destructive) { act { try await engine.cancelFactoryJob(id) } }
+        } message: {
+            Text("It stops now and its worktree goes; uncommitted changes are kept as a patch, and its evidence stays.")
+        }
+    }
+
+    // MARK: Bar
+
+    private func breadcrumb(_ job: FactoryJob) -> some View {
+        HStack(spacing: 6) {
+            Button(factory?.playbook.name ?? "Factory") { item = .factory(job.factory) }
+                .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+            Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            Text(job.item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+        }
+    }
+
+    /// "48 min · 96 turns · $1.62 of $3".
+    private func spend(_ job: FactoryJob) -> String {
+        "\(FactoryWords.minutes(job.workMs)) min · \(job.turns) turns · \(FactoryWords.usd(job.usd)) of \(FactoryWords.usd(job.limits.perJobUsd))"
+    }
+
+    private func finished(_ job: FactoryJob) -> Bool { [.shipped, .declined, .cancelled, .failed].contains(job.status) }
+
+    // MARK: Timeline
+
+    private enum Place { case done, current, ahead }
+
+    private func place(_ job: FactoryJob, _ index: Int) -> Place {
+        let current = job.stations.firstIndex { $0.id == job.station } ?? 0
+        if job.status == .shipped { return .done }
+        if index < current { return .done }
+        if index == current { return .current }
+        return .ahead
+    }
+
+    private func timeline(_ job: FactoryJob) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(job.stations.enumerated()), id: \.element.id) { i, station in
+                let where_ = place(job, i)
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(spacing: 0) {
+                        marker(where_, i + 1, job)
+                        if i < job.stations.count - 1 || job.status == .shipped {
+                            Rectangle().fill(Color.dsLine).frame(width: 1).frame(maxHeight: .infinity)
+                        }
+                    }
+                    .frame(width: 24)
+                    Group {
+                        switch where_ {
+                        case .done: doneLine(job, station)
+                        case .current: current(job, station)
+                        case .ahead: aheadLine(station)
+                        }
+                    }
+                    .padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            if job.status == .shipped {
+                HStack(spacing: 14) {
+                    Image(systemName: "checkmark.seal.fill").font(.system(size: 18)).foregroundStyle(Color.dsGreen).frame(width: 24)
+                    Text("Shipped · \(job.pr.map { "PR #\($0.number) merged" } ?? "merged") on GitHub").font(.system(size: 13.5, weight: .semibold))
+                    Spacer()
+                    if let pr = job.pr, let url = URL(string: pr.url) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func marker(_ p: Place, _ n: Int, _ job: FactoryJob) -> some View {
+        switch p {
+        case .done:
+            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.dsGreen)
+                .frame(width: 24, height: 24).background(Color.dsChip, in: Circle())
+        case .current:
+            Text("\(n)").font(.system(size: 11.5, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 24, height: 24).background(job.status == .failed ? Color.dsRed : (finished(job) ? Color.dsFg3 : Color.accentColor), in: Circle())
+        case .ahead:
+            Text("\(n)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                .frame(width: 24, height: 24).overlay(Circle().strokeBorder(Color.dsLine, lineWidth: 1))
+        }
+    }
+
+    private func steps(_ job: FactoryJob, _ station: FactoryStation) -> [FactoryStep] { job.steps.filter { $0.station == station.id } }
+
+    private func doneLine(_ job: FactoryJob, _ station: FactoryStation) -> some View {
+        let mine = steps(job, station)
+        let sentBack = mine.filter { $0.status == .sentBack }.count
+        let summary = [sentBack == 1 ? "sent back once" : sentBack > 1 ? "sent back \(sentBack) times" : nil, mine.last?.summary].compactMap { $0 }.joined(separator: " · ")
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(station.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+            Text(summary).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
+            Spacer()
+            link(job, station)
+        }
+        .frame(minHeight: 24)
+    }
+
+    @ViewBuilder private func link(_ job: FactoryJob, _ station: FactoryStation) -> some View {
+        switch station.kind {
+        case .specify:
+            Button("job.md") { open("The brief", file: "job.md", job) }.buttonStyle(.link).font(.system(size: 13))
+        case .implement, .research, .design, .triage:
+            if let conversation = steps(job, station).last(where: { $0.conversation != nil })?.conversation {
+                Button("Conversation") { item = .session(conversation) }.buttonStyle(.link).font(.system(size: 13))
+            }
+        case .check:
+            if !job.evidence.isEmpty { Button("Evidence") { openEvidence(job) }.buttonStyle(.link).font(.system(size: 13)) }
+        case .review:
+            Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
+        case .ship:
+            if let pr = job.pr, let url = URL(string: pr.url) { Button("PR #\(pr.number)") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
+        }
+    }
+
+    private func aheadLine(_ station: FactoryStation) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(station.name).font(.system(size: 13.5)).foregroundStyle(Color.dsFg3)
+            Text(station.does).font(.system(size: 13)).foregroundStyle(Color.dsFg3).lineLimit(1)
+        }
+        .frame(minHeight: 24)
+    }
+
+    // MARK: The current station
+
+    @ViewBuilder private func current(_ job: FactoryJob, _ station: FactoryStation) -> some View {
+        switch job.status {
+        case .waitingYou:
+            if let gate = job.gate { gateCard(job, station, gate) }
+        case .working:
+            card {
+                HStack(spacing: 8) {
+                    StatusDot(status: .running)
+                    Text("\(station.name) · working").font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    if let conversation = steps(job, station).last(where: { $0.conversation != nil })?.conversation {
+                        Button("Open the Conversation") { item = .session(conversation) }.buttonStyle(.link).font(.system(size: 13))
+                    }
+                }
+                Text(station.does).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                FactoryMeters(job: job)
+            }
+        case .queued:
+            card {
+                Text("\(station.name) · waits for its turn").font(.system(size: 14, weight: .semibold))
+                Text(factory?.whyNotStart ?? "The line starts it next.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+            }
+        case .failed:
+            card {
+                Text("\(station.name) · failed").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsRed)
+                Text(job.why ?? "It stopped with an error.").font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text("Re-queue makes a fresh job from the item; the evidence and the patch stay with this one.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            }
+        default:
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(station.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg2)
+                Text(job.why ?? job.status.rawValue).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+            }
+            .frame(minHeight: 24)
+        }
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) { content() }
+            .padding(18)
+            .settingsRows()
+    }
+
+    @ViewBuilder private func gateCard(_ job: FactoryJob, _ station: FactoryStation, _ gate: FactoryGate) -> some View {
+        switch gate.kind {
+        case .brief:
+            card {
+                HStack {
+                    Text("\(station.name) · waits for you").font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    if let brief { Text(brief.reading).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                }
+                if let brief { FactoryBriefBody(brief: brief) } else { ProgressView().controlSize(.small) }
+                answers {
+                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Edit") { writing = .editBrief }.buttonStyle(PillStyle(kind: .toolbar))
+                    Button("Approve") { answer("approve") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .ship:
+            shipCard(job, station)
+        case .returnsUsed:
+            card {
+                Text("\(gate.title) · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("Check and Review share \(job.limits.returns) automatic sends back to Implement, and both are used. What failed last:")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                evidenceRows(job, only: { $0.result == .failed })
+                answers {
+                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
+                    Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle()).help("Cancel it, and put a fresh job from the item first in the queue")
+                    Button("Edit the Brief…") { writing = .editBrief }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .limit:
+            card {
+                Text("At its limit · waits for you").font(.system(size: 14, weight: .semibold))
+                Text(gate.title).font(.system(size: 13)).foregroundStyle(Color.dsFg)
+                FactoryMeters(job: job)
+                answers {
+                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
+                    Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .unsure:
+            card {
+                Text("Couldn't tell what happened").font(.system(size: 14, weight: .semibold))
+                Text("\(gate.title). Look at the repository's pull requests on GitHub, then say what you saw: Piopio won't open a second one blindly.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                answers {
+                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
+                    Button("It Isn't There") { answer("it_is_not") }.buttonStyle(PillStyle(kind: .toolbar))
+                    Button("It's There") { answer("it_is_there") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        }
+    }
+
+    private func answers<Content: View>(_ note: String = "", @ViewBuilder _ buttons: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            if !note.isEmpty { Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+            Spacer()
+            buttons()
+        }
+        .disabled(busy)
+        .padding(.top, 2)
+    }
+
+    // MARK: Ship (SF12, §5.3)
+
+    private func shipCard(_ job: FactoryJob, _ station: FactoryStation) -> some View {
+        card {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(station.name) · waits for you").font(.system(size: 14, weight: .semibold))
+                Spacer()
+                if let pr = job.pr { Text("Draft PR #\(pr.number)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+            }
+            if let diff = job.diff, !diff.isEmpty {
+                HStack(spacing: 10) {
+                    DiffSummaryChip(diff: diff)
+                    Text(diff.map { ($0.path as NSString).lastPathComponent }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
+                    Spacer()
+                    Button("View Changes") { openDiff(job, title: "The job's changes") }.buttonStyle(.link).font(.system(size: 13))
+                }
+            }
+            // 1. The existing tests the job changed, first (SF9).
+            if !job.testsChanged.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(job.testsChanged.count == 1 ? "Changed 1 existing test" : "Changed \(job.testsChanged.count) existing tests").font(.system(size: 13, weight: .semibold))
+                    Text(job.testsChanged.joined(separator: " · ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(2)
+                    Spacer()
+                    Button("Show the Diff") { openDiff(job, title: "Changes to existing tests", paths: job.testsChanged) }.buttonStyle(.link).font(.system(size: 13))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            // 2. The evidence, on the exact commit; 3. what isn't covered here.
+            if let commit = job.evidence.first?.commit {
+                (Text("Evidence on ") + Text(String(commit.prefix(7))).font(.system(size: 12, design: .monospaced)) + Text(", run by Piopio"))
+                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            }
+            evidenceRows(job, only: { _ in true })
+            notCoveredRows
+            // 4. The review.
+            if let review = steps(job, job.stations.first { $0.kind == .review } ?? station).last {
+                HStack(spacing: 8) {
+                    Text("Review").font(.system(size: 13, weight: .semibold))
+                    Text(review.summary ?? "").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                    Spacer()
+                    Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
+                }
+            }
+            // 5. The answers.
+            answers("You merge on GitHub; Piopio notices.") {
+                Button("Close PR") { confirmClose = true }.buttonStyle(PillStyle())
+                Button("Send Back…") { writing = .sendBack }.buttonStyle(PillStyle(kind: .toolbar))
+                if let pr = job.pr, let url = URL(string: pr.url) {
+                    Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        }
+    }
+
+    private func evidenceRows(_ job: FactoryJob, only: (FactoryEvidence) -> Bool) -> some View {
+        let rows = job.evidence.filter(only).sorted { ($0.requirement == "project" ? 1 : 0, Int($0.requirement) ?? 0) < ($1.requirement == "project" ? 1 : 0, Int($1.requirement) ?? 0) }
+        return VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, e in
+                evidenceRow(e)
+                if i < rows.count - 1 { Divider() }
+            }
+        }
+    }
+
+    private func evidenceRow(_ e: FactoryEvidence) -> some View {
+        let r = brief?.requirement(e.requirement)
+        let title = e.requirement == "project" ? "Project check" : "\(e.requirement) · \(r?.text ?? e.how)"
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            evidenceMark(e.result).frame(width: 14)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                Text(evidenceNote(e, r)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            }
+            Spacer(minLength: 12)
+            Text(e.tests?.first?.name ?? e.command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 240, alignment: .trailing)
+                .help(e.command)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture { if let job, !e.output.isEmpty { open("Evidence · \(title)", file: e.output, job, monospaced: true) } }
+    }
+
+    @ViewBuilder private func evidenceMark(_ result: FactoryEvidence.Result) -> some View {
+        switch result {
+        case .passed: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsGreen)
+        case .failed: Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsRed)
+        case .unverified, .notCovered: Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn)
+        }
+    }
+
+    /// Why a requirement's evidence counts or doesn't (SF9), in the Ship card's words.
+    private func evidenceNote(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?) -> String {
+        let critical = r?.critical == true ? "critical · " : ""
+        let second = e.attempts > 1 && e.result == .passed ? " · passed on the second try" : ""
+        switch e.result {
+        case .passed:
+            if e.requirement == "project" { return "passes\(second)" }
+            if e.failedOnBase == true { return "\(critical)the new test failed on the base and passes here\(second)" }
+            return "\(critical)\(r?.keepsWorking == true ? "keeps working" : "passes here")\(second)"
+        case .failed: return "\(critical)failed: exit \(e.exit)\(e.attempts > 1 ? " twice" : "")"
+        case .unverified:
+            if e.command.isEmpty { return "\(critical)no command checks it · look yourself" }
+            if e.failedOnBase == false { return "\(critical)its test passes on the base too, so it proves nothing" }
+            return "\(critical)unverified"
+        case .notCovered: return "\(critical)can't run here · run it yourself"
+        }
+    }
+
+    @ViewBuilder private var notCoveredRows: some View {
+        if let items = factory?.baseCheck?.notCovered, !items.isEmpty {
+            ForEach(items, id: \.test) { n in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn).frame(width: 14)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Not covered here · \(n.test)").font(.system(size: 13.5))
+                        Text(n.why == .sandbox ? "can't run inside Piopio's sandbox · run it yourself" : "fails on the base too").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    // MARK: Reading and answering
+
+    private func load() async {
+        guard let got = await engine.factoryJob(id) else { missing = true; return }
+        job = got
+        if let text = await engine.factoryFile(job: id, name: "job.md") { brief = FactoryBrief(text) }
+    }
+
+    private func open(_ title: String, file: String, _ job: FactoryJob, monospaced: Bool = false) {
+        Task {
+            let text = await engine.factoryFile(job: job.id, name: file) ?? ""
+            reading = FactoryReading(title: title, text: text, monospaced: monospaced)
+        }
+    }
+
+    private func openEvidence(_ job: FactoryJob) {
+        Task {
+            var parts: [String] = []
+            for e in job.evidence where !e.output.isEmpty {
+                parts.append(await engine.factoryFile(job: job.id, name: e.output) ?? "")
+            }
+            reading = FactoryReading(title: "Evidence", text: parts.joined(separator: "\n\n"), monospaced: true)
+        }
+    }
+
+    private func openDiff(_ job: FactoryJob, title: String, paths: [String] = []) {
+        Task {
+            do {
+                var text = ""
+                if paths.isEmpty { text = try await engine.factoryDiff(job: job.id) }
+                else { for p in paths { text += try await engine.factoryDiff(job: job.id, path: p) } }
+                reading = FactoryReading(title: title, text: text, monospaced: true)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func answer(_ a: String, text: String? = nil) {
+        guard let job else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                self.job = try await engine.answerFactoryGate(job: job, answer: a, text: text)
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func act(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work(); error = nil } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// The brief drawn for a decision: what changes, Done when with each requirement's marks, and Won't do.
+struct FactoryBriefBody: View {
+    let brief: FactoryBrief
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !brief.clarify.isEmpty {
+                Text("It needs clarifying: \(brief.clarify)").font(.system(size: 13.5)).foregroundStyle(Color.dsFg)
+            }
+            if !brief.changes.isEmpty {
+                Text(brief.changes).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+            }
+            if !brief.requirements.isEmpty {
+                Text("Done when").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(brief.requirements) { r in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(r.n).").foregroundStyle(Color.dsFg2).monospacedDigit()
+                            (Text(r.text).foregroundStyle(Color.dsFg) + Text("  " + marks(r)).foregroundStyle(Color.dsFg3))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.system(size: 13.5))
+                        .help(r.command.map { "Check: \($0)" } ?? "No command checks it")
+                    }
+                }
+            }
+            if !brief.wontDo.isEmpty {
+                Text("Won't do · \(brief.wontDo)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// "critical · a test", "keeps working · a test", "no command: it stays unverified".
+    private func marks(_ r: FactoryBrief.Requirement) -> String {
+        [r.critical ? "critical" : nil, r.keepsWorking ? "keeps working" : nil, r.command == nil ? "no command: it stays unverified" : "a test"].compactMap { $0 }.joined(separator: " · ")
+    }
+}

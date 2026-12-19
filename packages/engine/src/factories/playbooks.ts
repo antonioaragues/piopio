@@ -61,11 +61,11 @@ export const ISSUE_TO_PR: Playbook = {
 	description: "Takes an item to a draft pull request: a brief you approve, the change and its tests, evidence for every requirement, a review, and the pull request.",
 	builtIn: true,
 	stations: [
-		{ id: "specify", name: "Specify", kind: "specify", does: "Writes the brief: what changes, how each part is checked", instructions: SPECIFY, gate: true },
-		{ id: "implement", name: "Implement", kind: "implement", does: "Changes the code and its tests until the check passes", instructions: IMPLEMENT },
-		{ id: "check", name: "Check", kind: "check", does: "Runs the project's check and each requirement's test on the commit", instructions: "" },
-		{ id: "review", name: "Review", kind: "review", does: "Reads the diff against the brief", instructions: REVIEW },
-		{ id: "ship", name: "Ship", kind: "ship", does: "Pushes the branch and opens a draft pull request", instructions: "", gate: true },
+		{ id: "specify", name: "Specify", kind: "specify", does: "Writes the brief", instructions: SPECIFY, gate: true },
+		{ id: "implement", name: "Implement", kind: "implement", does: "Code and tests", instructions: IMPLEMENT },
+		{ id: "check", name: "Check", kind: "check", does: "Records evidence, no model", instructions: "" },
+		{ id: "review", name: "Review", kind: "review", does: "Diff against the brief", instructions: REVIEW },
+		{ id: "ship", name: "Ship", kind: "ship", does: "A draft pull request", instructions: "", gate: true },
 	],
 };
 

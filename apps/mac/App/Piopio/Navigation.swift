@@ -24,6 +24,12 @@ enum SidebarItem: Hashable {
     case automations(String?)
     /// One automation (its id): the sentence, what it's told, while you're away, its runs.
     case automation(String)
+    /// Factories (docs/spec/56): with one factory the row opens it; with none or several, this page.
+    case factories
+    /// A factory (its id): Line or Setup.
+    case factory(String)
+    /// A factory's job (its id): its stations as a timeline, ending in its gate.
+    case factoryJob(String)
     /// The Library (docs/spec/35 §4): what Piopio and your agents made.
     case library
     /// An app (its file, docs/spec/35 §15): the page, and the conversation about it beside it.
@@ -41,6 +47,9 @@ enum SidebarItem: Hashable {
         case .home: "home"
         case .automations(let filter): filter.map { "automations:\($0)" } ?? "automations"
         case .automation(let id): "automation:\(id)"
+        case .factories: "factories"
+        case .factory(let id): "factory:\(id)"
+        case .factoryJob(let id): "factoryjob:\(id)"
         case .library: "library"
         case .app(let path): "app:\(path)"
         case .overview(let agent): agent.map { "overview:\($0)" } ?? "overview"
@@ -73,6 +82,9 @@ enum SidebarItem: Hashable {
         case "newsession": self = .newSession(value)
         case "automations": self = .automations(value.isEmpty ? nil : value)
         case "automation": self = .automation(value)
+        case "factories": self = .factories
+        case "factory": self = value.isEmpty ? .factories : .factory(value)
+        case "factoryjob": self = value.isEmpty ? .factories : .factoryJob(value)
         case "library": self = .library
         case "app": self = value.isEmpty ? .library : .app(value)
         case "overview": self = .overview(value.isEmpty ? nil : value)

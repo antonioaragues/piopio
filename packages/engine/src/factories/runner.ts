@@ -58,6 +58,8 @@ export type RunnerHost = {
 	closePr(cwd: string, number: number): Promise<void>;
 	/** Ends the job's worktree: Archive, then removal (52 PJ8); its uncommitted changes are saved as a patch first. */
 	endWorktree(job: Job): Promise<void>;
+	/** Keeps this Mac from sleeping while `on` (52 PH3, a factory's Keep this Mac awake). */
+	keepAwake?(on: boolean): void;
 	/** Why background work waits now (Piopio's monthly budget, 34 OV3), or nothing. */
 	hold?(): string | undefined;
 	log(line: string): void;
@@ -154,6 +156,13 @@ export class FactoryRunner {
 	async close(): Promise<void> {
 		this.stopped = true;
 		for (const w of this.working.values()) w.controller.abort();
+		this.host.keepAwake?.(false);
+	}
+
+	/** The Mac stays awake while a job works in a factory that asks for it, and only then. */
+	private awake(): void {
+		const on = [...this.working.values()].some((w) => this.factories.list().find((f) => f.id === w.factory)?.keepAwake);
+		this.host.keepAwake?.(on);
 	}
 
 	// ── Gates (SF29) ──
@@ -281,6 +290,7 @@ export class FactoryRunner {
 		const w = { controller, factory: job.factory } as { controller: AbortController; conversation?: string; factory: string };
 		this.working.set(jobId, w);
 		this.factories.saveJob({ ...job, status: "working" });
+		this.awake();
 		return this.drive(jobId, w)
 			.catch((error: unknown) => {
 				const j = this.factories.job(jobId);
@@ -295,6 +305,7 @@ export class FactoryRunner {
 			})
 			.finally(() => {
 				this.working.delete(jobId);
+				this.awake();
 				// The next job may start (one at a time), unless the line stopped.
 				if (!this.stopped) void this.kick(job.factory);
 			});
@@ -531,7 +542,13 @@ export class FactoryRunner {
 			.map((l) => l.split("\t"))
 			.filter(([status, path]) => path && /^[MD]/.test(status ?? "") && TEST_FILE.test(path))
 			.map(([, path]) => path!);
-		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged });
+		const numstat = await this.host.git(worktree, ["diff", "--numstat", `${from.commit}...HEAD`]);
+		const diff = numstat
+			.split("\n")
+			.map((l) => l.split("\t"))
+			.filter((p) => p.length >= 3 && p[2])
+			.map(([a, r, path]) => ({ path: path!, added: Number(a) || 0, removed: Number(r) || 0 }));
+		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged, diff });
 		const failed = evidence.filter((e) => e.result === "failed");
 		const critical = new Set(brief.requirements.filter((r) => r.critical).map((r) => String(r.n)));
 		const unproved = evidence.filter((e) => critical.has(e.requirement) && e.result !== "passed").length;

@@ -28269,6 +28269,28 @@
 									"type": "string"
 								}
 							},
+							"diff": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"path",
+										"added",
+										"removed"
+									],
+									"properties": {
+										"path": {
+											"type": "string"
+										},
+										"added": {
+											"type": "integer"
+										},
+										"removed": {
+											"type": "integer"
+										}
+									}
+								}
+							},
 							"returns": {
 								"type": "integer"
 							},
@@ -30658,6 +30680,28 @@
 									"type": "string"
 								}
 							},
+							"diff": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"path",
+										"added",
+										"removed"
+									],
+									"properties": {
+										"path": {
+											"type": "string"
+										},
+										"added": {
+											"type": "integer"
+										},
+										"removed": {
+											"type": "integer"
+										}
+									}
+								}
+							},
 							"returns": {
 								"type": "integer"
 							},
@@ -31325,6 +31369,28 @@
 							"type": "array",
 							"items": {
 								"type": "string"
+							}
+						},
+						"diff": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"path",
+									"added",
+									"removed"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"added": {
+										"type": "integer"
+									},
+									"removed": {
+										"type": "integer"
+									}
+								}
 							}
 						},
 						"returns": {
@@ -31996,6 +32062,28 @@
 							"type": "array",
 							"items": {
 								"type": "string"
+							}
+						},
+						"diff": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"path",
+									"added",
+									"removed"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"added": {
+										"type": "integer"
+									},
+									"removed": {
+										"type": "integer"
+									}
+								}
 							}
 						},
 						"returns": {
@@ -32680,6 +32768,28 @@
 								"type": "string"
 							}
 						},
+						"diff": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"path",
+									"added",
+									"removed"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"added": {
+										"type": "integer"
+									},
+									"removed": {
+										"type": "integer"
+									}
+								}
+							}
+						},
 						"returns": {
 							"type": "integer"
 						},
@@ -32896,6 +33006,54 @@
 						}
 					},
 					"title": "FactoryJob"
+				}
+			}
+		},
+		"factories.file.params": {
+			"type": "object",
+			"required": [
+				"job",
+				"name"
+			],
+			"properties": {
+				"job": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.file.result": {
+			"type": "object",
+			"properties": {
+				"text": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.diff.params": {
+			"type": "object",
+			"required": [
+				"job"
+			],
+			"properties": {
+				"job": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.diff.result": {
+			"type": "object",
+			"required": [
+				"diff"
+			],
+			"properties": {
+				"diff": {
+					"type": "string"
 				}
 			}
 		},

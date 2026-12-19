@@ -1,0 +1,292 @@
+import PiopioKit
+import PiopioTranscript
+import SwiftUI
+
+/// Line (docs/spec/56 §5.2, `D-Line`): Needs you, with the count against SF27's limit (a brief opens in place; any
+/// other gate is a row that opens the job), then Working with its time, turns and dollars, then the Queue in the order
+/// jobs will start, and a box that adds to it.
+struct FactoryLineView: View {
+    let engine: EngineController
+    let detail: FactoriesGetResult
+    @Binding var tab: FactoryTab
+    @Binding var item: SidebarItem
+    /// The briefs waiting for you, read from each job's job.md.
+    @State private var briefs: [String: FactoryBrief] = [:]
+    @State private var newItem = ""
+    @State private var editing: FactoryJob?
+    @State private var busy: Set<String> = []
+    @State private var error: String?
+    @FocusState private var adding: Bool
+
+    private var factory: Factory { detail.factory }
+    /// Briefs first (they're answered in place), then the other gates, oldest first.
+    private var waiting: [FactoryJob] {
+        detail.jobs.filter { $0.status == .waitingYou }.sorted { ($0.gate?.kind == .brief ? 0 : 1, $0.gate?.at ?? "") < ($1.gate?.kind == .brief ? 0 : 1, $1.gate?.at ?? "") }
+    }
+    private var working: [FactoryJob] { detail.jobs.filter { $0.status == .working } }
+    /// Jobs back in the queue go first, a job past its brief before the others (SF27), then the queue's items.
+    private var queuedJobs: [FactoryJob] { detail.jobs.filter { $0.status == .queued }.sorted { ($0.brief?.approvedAt != nil ? 0 : 1) < ($1.brief?.approvedAt != nil ? 0 : 1) } }
+    private var finished: [FactoryJob] { detail.jobs.filter { [.shipped, .declined, .cancelled, .failed].contains($0.status) }.sorted { ($0.endedAt ?? "") > ($1.endedAt ?? "") } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            FactoryTitleRow(factory: factory, tab: $tab) {
+                Text(FactoryWords.today(factory)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+            }
+            if factory.state == .stopped { stopped }
+            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+            if !waiting.isEmpty { needsYou }
+            workingSection
+            queueSection
+            if !finished.isEmpty { finishedSection }
+        }
+        .task(id: waiting.map { $0.id + ($0.gate?.id ?? "") }) { await loadBriefs() }
+        .sheet(item: $editing) { job in
+            FactoryTextSheet(title: "Edit the brief", note: "Implement gets the brief as you leave it here. Keep the numbered requirements under “Done when”, each with “Check:” and its command.", action: "Approve", text: briefs[job.id]?.text ?? "", monospaced: true) { text in
+                editing = nil
+                if let text { answer(job, "edit", text: text) }
+            }
+        }
+    }
+
+    // MARK: Stopped
+
+    private var stopped: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "pause.circle").font(.system(size: 16)).foregroundStyle(Color.dsWarn)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("The line is stopped").font(.system(size: 13.5, weight: .semibold))
+                Text(factory.stoppedWhy ?? "Stopped by you.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("No job starts and nothing is sent to GitHub until you resume it.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            }
+            Spacer()
+            Button("Resume") { Task { do { try await engine.resumeFactory(factory.id) } catch { self.error = error.localizedDescription } } }
+                .buttonStyle(PillStyle(kind: .primary))
+        }
+        .padding(16)
+        .settingsRows()
+    }
+
+    // MARK: Needs you
+
+    private var needsYou: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FactorySectionHead(title: "Needs you", note: "\(waiting.count) of \(factory.limits.waitingForYou) · at \(factory.limits.waitingForYou) the line waits for you")
+            ForEach(waiting) { job in
+                if job.gate?.kind == .brief { briefCard(job) } else { gateRow(job) }
+            }
+        }
+    }
+
+    private func briefCard(_ job: FactoryJob) -> some View {
+        let brief = briefs[job.id]
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                StatusDot(status: .waiting)
+                Text("Brief ready · \(job.item.title)").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(2)
+                Spacer()
+                if let brief { Text(brief.reading).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+            }
+            if let brief {
+                FactoryBriefBody(brief: brief)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle()).help("End the job: nothing changed")
+                Button("Edit") { editing = job }.buttonStyle(PillStyle(kind: .toolbar)).disabled(brief == nil)
+                Button("Approve") { answer(job, "approve") }.buttonStyle(PillStyle(kind: .primary)).help("Implement starts from this brief, in its own worktree")
+            }
+            .disabled(busy.contains(job.id))
+        }
+        .padding(18)
+        .settingsRows()
+    }
+
+    private func gateRow(_ job: FactoryJob) -> some View {
+        Button { item = .factoryJob(job.id) } label: {
+            HStack(spacing: 10) {
+                StatusDot(status: .waiting)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(FactoryWords.gate(job.gate?.kind ?? .ship)) · \(job.item.title)").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    HStack(spacing: 10) {
+                        if job.gate?.kind == .ship, let diff = job.diff, !diff.isEmpty { DiffSummaryChip(diff: diff) }
+                        Text(gateLine(job)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .settingsRows()
+    }
+
+    private func gateLine(_ job: FactoryJob) -> String {
+        switch job.gate?.kind {
+        case .ship: [job.pr.map { "Draft PR #\($0.number)" }, FactoryWords.proved(job)].compactMap { $0 }.joined(separator: " · ")
+        default: job.gate?.title ?? ""
+        }
+    }
+
+    // MARK: Working
+
+    private var workingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FactorySectionHead(title: "Working", note: factory.limits.atOnce == 1 ? "1 at a time" : "\(factory.limits.atOnce) at a time")
+            if working.isEmpty {
+                Text(factory.state == .stopped ? "Nothing: the line is stopped." : "Nothing right now.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+            }
+            ForEach(working) { job in
+                Button { item = .factoryJob(job.id) } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            StatusDot(status: .running)
+                            (Text(job.item.title).foregroundStyle(Color.dsFg).fontWeight(.medium) + Text(" · \(FactoryWords.doing(job))").foregroundStyle(Color.dsFg2))
+                                .font(.system(size: 13.5)).lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                        }
+                        FactoryMeters(job: job).padding(.leading, 20)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 2)
+        .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 0.5).offset(y: -12) }
+    }
+
+    // MARK: Queue
+
+    private var queueSection: some View {
+        let count = queuedJobs.count + detail.queue.count
+        return VStack(alignment: .leading, spacing: 8) {
+            FactorySectionHead(title: "Queue", note: count == 0 ? "" : "\(count) · finishing what's begun goes first")
+            if let why = factory.whyNotStart, count > 0, factory.state != .stopped, working.isEmpty {
+                Text(why).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn)
+            }
+            ForEach(Array(queuedJobs.enumerated()), id: \.element.id) { i, job in
+                queueRow(i + 1, title: job.item.title, note: job.brief?.approvedAt != nil ? "back at \(job.stations.first { $0.id == job.station }?.name ?? job.station)" : "started") { item = .factoryJob(job.id) }
+            }
+            ForEach(Array(detail.queue.enumerated()), id: \.element.id) { i, entry in
+                queueRow(queuedJobs.count + i + 1, title: entry.title, note: entry.spec.map { "from a spec · \($0.phase)" } ?? (entry.requeueOf != nil ? "re-queued" : ""))
+                    .contextMenu {
+                        if i > 0 { Button("Move to the Top") { move(entry, to: 0) } }
+                        if i < detail.queue.count - 1 { Button("Move to the Bottom") { move(entry, to: detail.queue.count - 1) } }
+                        Divider()
+                        Button("Remove from the Queue", role: .destructive) { remove(entry) }
+                    }
+            }
+            if count == 0 {
+                Text("Empty. Add a change below: the line takes it at once, writes a brief and asks you before anything changes.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+            }
+            TextField("", text: $newItem, prompt: Text("Add to the queue: describe a change, or name a spec phase (“56 FA-0b”)…").foregroundStyle(Color.dsFg3))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5))
+                .focused($adding)
+                .padding(.horizontal, 14).frame(height: 40)
+                .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(adding ? Color.dsFg3 : Color.dsLine, lineWidth: adding ? 1 : 0.5))
+                .onSubmit(add)
+                .padding(.top, 4)
+        }
+        .padding(.top, 2)
+        .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 0.5).offset(y: -12) }
+    }
+
+    private func queueRow(_ n: Int, title: String, note: String, open: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 12) {
+            Text("\(n)").font(.system(size: 13)).foregroundStyle(Color.dsFg3).monospacedDigit().frame(width: 18, alignment: .leading)
+            Text(title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+            Spacer()
+            if !note.isEmpty { Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+            if open != nil { Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
+        }
+        .frame(height: 26)
+        .contentShape(Rectangle())
+        .onTapGesture { open?() }
+    }
+
+    // MARK: Finished
+
+    private var finishedSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FactorySectionHead(title: "Finished", note: "History comes later")
+            ForEach(finished.prefix(5)) { job in
+                Button { item = .factoryJob(job.id) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: job.status == .shipped ? "checkmark" : job.status == .failed ? "exclamationmark.triangle" : "minus")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(job.status == .shipped ? Color.dsGreen : job.status == .failed ? Color.dsRed : Color.dsFg3)
+                            .frame(width: 18)
+                        Text(job.item.title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+                        Spacer()
+                        Text(job.status == .shipped ? "shipped" : (job.why ?? job.status.rawValue)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    }
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 2)
+        .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 0.5).offset(y: -12) }
+    }
+
+    // MARK: Actions
+
+    private func loadBriefs() async {
+        for job in waiting where job.gate?.kind == .brief {
+            if let text = await engine.factoryFile(job: job.id, name: "job.md") { briefs[job.id] = FactoryBrief(text) }
+        }
+    }
+
+    private func answer(_ job: FactoryJob, _ answer: String, text: String? = nil) {
+        busy.insert(job.id)
+        Task {
+            defer { busy.remove(job.id) }
+            do {
+                try await engine.answerFactoryGate(job: job, answer: answer, text: text)
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// "56 FA-0b" names a phase of docs/spec/56-*.md, when the project has that file (SF4's spec items).
+    private func specItem(_ text: String) -> FactoriesItemsAddParams.Spec? {
+        guard let m = text.firstMatch(of: /^\s*(\d{2})\s+([A-Z]{2,}-\w+)\s*$/),
+              let project = engine.projects.first(where: { $0.id == factory.project }) else { return nil }
+        let dir = URL(fileURLWithPath: project.path).appendingPathComponent("docs/spec")
+        guard let file = (try? FileManager.default.contentsOfDirectory(atPath: dir.path))?.first(where: { $0.hasPrefix("\(m.1)-") && $0.hasSuffix(".md") && !$0.contains("review") }) else { return nil }
+        return .init(file: "docs/spec/\(file)", phase: String(m.2))
+    }
+
+    private func add() {
+        let text = newItem.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let spec = specItem(text)
+        newItem = ""
+        Task {
+            do {
+                try await engine.addFactoryItem(factory: factory.id, title: spec == nil ? text : "Spec \(text.trimmingCharacters(in: .whitespaces))", spec: spec)
+                error = nil
+            } catch {
+                self.error = error.localizedDescription
+                newItem = text
+            }
+        }
+    }
+
+    private func move(_ entry: FactoryItem, to index: Int) {
+        Task { do { try await engine.moveFactoryItem(factory: factory.id, item: entry.id, to: index) } catch { self.error = error.localizedDescription } }
+    }
+
+    private func remove(_ entry: FactoryItem) {
+        Task { do { try await engine.removeFactoryItem(factory: factory.id, item: entry.id) } catch { self.error = error.localizedDescription } }
+    }
+}

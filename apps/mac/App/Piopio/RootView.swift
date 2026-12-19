@@ -251,6 +251,12 @@ struct RootView: View {
         case .automation(let id):
             AutomationPage(engine: engine, id: id, item: itemBinding)
                 .id(id)
+        case .factories:
+            FactoriesPage(engine: engine, item: itemBinding)
+        case .factory(let id):
+            FactoryPage(engine: engine, id: id, item: itemBinding).id(id)
+        case .factoryJob(let id):
+            FactoryJobPage(engine: engine, id: id, item: itemBinding).id(id)
         case .library:
             LibraryPage(engine: engine, item: itemBinding)
         case .app(let path):

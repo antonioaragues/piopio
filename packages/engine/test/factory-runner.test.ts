@@ -153,6 +153,8 @@ test("a job goes from the brief to a draft pull request, and is shipped when Git
 		["1", "passed", head],
 		["2", "passed", head],
 	]);
+	// What the Ship card counts: the files changed against the base.
+	expect(job.diff).toEqual([{ path: "feature.txt", added: 1, removed: 0 }]);
 	// The new requirement's check failed on the base first: that's what makes it evidence (SF9).
 	expect(job.evidence.find((e) => e.requirement === "1")?.failedOnBase).toBe(true);
 	expect(job.steps.map((st) => [st.station, st.status])).toEqual([
@@ -370,3 +372,17 @@ test("the brief's requirements, their checks and the tests a runner reports", ()
 
 // Keep the station type in use for readers: a line's station is what a host gets.
 export type _Station = Station;
+
+test("Keep this Mac awake holds only while a job of that factory works", async () => {
+	const s = setup();
+	const calls: boolean[] = [];
+	s.host.keepAwake = (on) => calls.push(on);
+	s.factories.update(s.factory.id, { keepAwake: true });
+	await s.start();
+	expect(calls).toEqual([true, false]);
+	const t = setup();
+	const off: boolean[] = [];
+	t.host.keepAwake = (on) => off.push(on);
+	await t.start();
+	expect(off.every((on) => !on)).toBe(true);
+});

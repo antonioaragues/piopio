@@ -1,0 +1,89 @@
+import Foundation
+import PiopioKit
+
+/// Factories (docs/spec/56): the engine's `factories.*` methods for the app. The list is kept on the controller
+/// (`factories`, read again on `factory.changed`); a factory's queue and jobs, and a job, are read by the page that
+/// shows them, again whenever `factoriesGeneration` moves.
+extension EngineController {
+    func loadFactories() async {
+        guard let list = try? await client?.call("factories.list", FactoriesListParams(), as: FactoriesListResult.self) else { return }
+        setFactories(list.factories, playbooks: list.playbooks)
+    }
+
+    /// Decisions waiting for you across every factory: the sidebar's count (SF24).
+    var factoriesWaiting: Int { factories.reduce(0) { $0 + $1.waiting } }
+
+    func factory(_ id: String) async -> FactoriesGetResult? {
+        try? await client?.call("factories.get", FactoriesGetParams(id: id), as: FactoriesGetResult.self)
+    }
+
+    func factoryJob(_ id: String) async -> FactoryJob? {
+        try? await client?.call("factories.job", FactoriesJobParams(id: id), as: FactoriesJobResult.self).job
+    }
+
+    /// A file of the job's folder: `job.md`, `review.md`, an evidence output.
+    func factoryFile(job: String, name: String) async -> String? {
+        try? await client?.call("factories.file", FactoriesFileParams(job: job, name: name), as: FactoriesFileResult.self).text
+    }
+
+    func factoryDiff(job: String, path: String? = nil) async throws -> String {
+        try await connected().call("factories.diff", FactoriesDiffParams(job: job, path: path), as: FactoriesDiffResult.self).diff
+    }
+
+    @discardableResult
+    func createFactory(project: String) async throws -> Factory {
+        let made = try await connected().call("factories.create", FactoriesCreateParams(project: project), as: FactoriesCreateResult.self).factory
+        await loadFactories()
+        return made
+    }
+
+    @discardableResult
+    func updateFactory(_ params: FactoriesUpdateParams) async throws -> Factory {
+        let changed = try await connected().call("factories.update", params, as: FactoriesUpdateResult.self).factory
+        await loadFactories()
+        return changed
+    }
+
+    func stopFactory(_ id: String) async throws {
+        _ = try await connected().call("factories.stop", FactoriesStopParams(id: id), as: FactoriesStopResult.self)
+        await loadFactories()
+    }
+
+    func resumeFactory(_ id: String) async throws {
+        _ = try await connected().call("factories.resume", FactoriesResumeParams(id: id), as: FactoriesResumeResult.self)
+        await loadFactories()
+    }
+
+    /// An item for the queue (SF4 b); `spec`: a phase of a spec, whose Done when become the brief's first requirements.
+    func addFactoryItem(factory: String, title: String, body: String? = nil, spec: FactoriesItemsAddParams.Spec? = nil) async throws {
+        _ = try await connected().call("factories.items.add", FactoriesItemsAddParams(factory: factory, title: title, body: body, spec: spec), as: FactoriesItemsAddResult.self)
+    }
+
+    func removeFactoryItem(factory: String, item: String) async throws {
+        _ = try await connected().call("factories.items.remove", FactoriesItemsRemoveParams(factory: factory, item: item), as: Empty.self)
+    }
+
+    func moveFactoryItem(factory: String, item: String, to index: Int) async throws {
+        _ = try await connected().call("factories.items.move", FactoriesItemsMoveParams(factory: factory, item: item, index: index), as: Empty.self)
+    }
+
+    /// Your answer to a gate (SF29): for the gate shown, and the commit it was about.
+    @discardableResult
+    func answerFactoryGate(job: FactoryJob, answer: String, text: String? = nil) async throws -> FactoryJob {
+        guard let gate = job.gate else { throw EngineError(code: "CONFLICT", message: "That was already answered.") }
+        return try await connected().call("factories.gate", FactoriesGateParams(job: job.id, gate: gate.id, answer: answer, text: text, head: gate.head), as: FactoriesGateResult.self).job
+    }
+
+    func cancelFactoryJob(_ id: String) async throws {
+        _ = try await connected().call("factories.cancel", FactoriesCancelParams(job: id), as: FactoriesCancelResult.self)
+    }
+
+    func requeueFactoryJob(_ id: String) async throws {
+        _ = try await connected().call("factories.requeue", FactoriesRequeueParams(job: id), as: FactoriesRequeueResult.self)
+    }
+
+    private func connected() throws -> EngineClient {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return client
+    }
+}

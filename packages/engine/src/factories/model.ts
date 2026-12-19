@@ -227,6 +227,8 @@ export type Job = {
 	/** `job.md` in the job's folder, and when you approved it (SF7). */
 	brief?: { path: string; approvedAt?: string; requirements: number };
 	evidence: Evidence[];
+	/** What the job changed against its base, per file, as Check last saw it (the Ship card's "3 files +86 −12"). */
+	diff?: { path: string; added: number; removed: number }[];
 	/** Tests that existed on the base and the job changed: first on the Ship card (SF9). */
 	testsChanged: string[];
 	returns: number;

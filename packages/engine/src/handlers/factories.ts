@@ -4,6 +4,9 @@
  */
 import type { Factory as FactoryView, FactoryJob, FactoryPlaybook, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
+import { existsSync } from "node:fs";
+import { git } from "../git.js";
+import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
 
@@ -68,6 +71,18 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			const p = params as Params<"factories.cancel">;
 			const job = await engine.factoryRunner.cancel(p.job, p.why);
 			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.cancel">;
+		},
+		"factories.file": async (params, _call) => {
+			const p = params as Params<"factories.file">;
+			const text = f().readFile(f().job(p.job), p.name);
+			return (text === undefined ? {} : { text }) satisfies Result<"factories.file">;
+		},
+		"factories.diff": async (params, _call) => {
+			const p = params as Params<"factories.diff">;
+			const job = f().job(p.job);
+			if (!job.worktree || !job.base || !existsSync(job.worktree)) throw new EngineError("INVALID", "The job's worktree is gone: its diff is on its pull request.");
+			const diff = await git(job.worktree, ["diff", `${job.base.commit}...HEAD`, ...(p.path ? ["--", p.path] : [])], { timeoutMs: 30_000 });
+			return { diff: diff.slice(0, 2_000_000) } satisfies Result<"factories.diff">;
 		},
 		"factories.gate": async (params, _call) => {
 			const { job: id, ...answer } = params as Params<"factories.gate">;

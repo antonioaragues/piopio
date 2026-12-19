@@ -1,0 +1,303 @@
+import AppKit
+import PiopioKit
+import SwiftUI
+
+/// Words and small pieces the factory screens share (docs/spec/56 §5, row D of docs/design/factories/concepts).
+
+enum FactoryWords {
+    /// "$3", "$2.84", "$0.40".
+    static func usd(_ value: Double) -> String {
+        value.rounded() == value ? "$\(Int(value))" : String(format: "$%.2f", value)
+    }
+
+    /// "This Mac, while it's awake" (SF18).
+    static func place(_ f: Factory) -> String { "This Mac, while it's awake" }
+
+    /// "piopio · This Mac, while it's awake · Supervised".
+    static func subtitle(_ f: Factory) -> String {
+        "\(f.projectName) · \(place(f)) · \(preset(f.preset))"
+    }
+
+    static func preset(_ p: Factory.Preset) -> String {
+        switch p {
+        case .supervised: "Supervised"
+        case .handsOff: "Hands-off"
+        case .lightsOut: "Lights out"
+        }
+    }
+
+    /// "Today $2.84 of $15 · resets at midnight".
+    static func today(_ f: Factory) -> String {
+        "Today \(usd(f.spentTodayUsd)) of \(usd(f.limits.perDayUsd)) · resets at midnight"
+    }
+
+    /// 10:31, or "Mon 10:31" before today.
+    static func time(_ iso: String) -> String {
+        guard let date = parse(iso) else { return "" }
+        let f = DateFormatter()
+        f.dateFormat = Calendar.current.isDateInToday(date) ? "HH:mm" : "EEE d MMM, HH:mm"
+        return f.string(from: date)
+    }
+
+    static func parse(_ iso: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+    }
+
+    static func minutes(_ ms: Double) -> Int { Int((ms / 60_000).rounded()) }
+
+    /// Where the item came from (SF4): "You added it at 10:31".
+    static func origin(_ item: FactoryItem) -> String {
+        switch item.source {
+        case .spec: item.spec.map { "From \($0.file) · \($0.phase), at \(time(item.addedAt))" } ?? "From a spec"
+        case .conversation: "Sent from a conversation at \(time(item.addedAt))"
+        case .queue: "You added it at \(time(item.addedAt))"
+        }
+    }
+
+    /// "3 files", "1 file".
+    static func files(_ n: Int) -> String { n == 1 ? "1 file" : "\(n) files" }
+
+    /// What the job is doing now, for the Line's Working row: "Implement · working".
+    static func doing(_ job: FactoryJob) -> String {
+        let station = job.stations.first { $0.id == job.station }?.name ?? job.station
+        return "\(station) · working"
+    }
+
+    /// "3 of 3 proved · 1 not covered", from the evidence (the project's check apart).
+    static func proved(_ job: FactoryJob) -> String {
+        let reqs = job.evidence.filter { $0.requirement != "project" }
+        let passed = reqs.filter { $0.result == .passed }.count
+        let notCovered = reqs.filter { $0.result == .notCovered }.count
+        var parts = ["\(passed) of \(reqs.count) proved"]
+        let unverified = reqs.filter { $0.result == .unverified }.count
+        if unverified > 0 { parts.append("\(unverified) unverified") }
+        if notCovered > 0 { parts.append("\(notCovered) not covered") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// A gate's row on the Line: "Ready to ship", "Sent back twice"…
+    static func gate(_ kind: FactoryGate.Kind) -> String {
+        switch kind {
+        case .brief: "Brief ready"
+        case .ship: "Ready to ship"
+        case .returnsUsed: "Sent back twice"
+        case .limit: "At its limit"
+        case .unsure: "Check GitHub"
+        }
+    }
+}
+
+/// The brief as `job.md` holds it (the engine's factories/brief.ts reads it the same way): what changes, the numbered
+/// requirements with their checks, and what's left out. Here only to draw it.
+struct FactoryBrief {
+    struct Requirement: Identifiable {
+        let n: Int
+        let text: String
+        let critical: Bool
+        let keepsWorking: Bool
+        let command: String?
+        var id: Int { n }
+    }
+
+    var changes = ""
+    var requirements: [Requirement] = []
+    var wontDo = ""
+    var clarify = ""
+    var text = ""
+
+    init(_ raw: String) {
+        text = raw
+        var current = ""
+        var parts: [String: [String]] = [:]
+        for line in raw.components(separatedBy: .newlines) {
+            if line.hasPrefix("#") {
+                current = line.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased()
+                continue
+            }
+            parts[current, default: []].append(line)
+        }
+        func part(_ prefix: String) -> String {
+            parts.first { $0.key.hasPrefix(prefix) }?.value.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        changes = part("what changes")
+        wontDo = part("won't do").isEmpty ? part("won’t do") : part("won't do")
+        clarify = part("needs clarifying")
+        for line in part("done when").components(separatedBy: .newlines) {
+            guard let match = line.firstMatch(of: /^\s*(\d+)[.)]\s+(.*)$/) else { continue }
+            let body = String(match.2)
+            let command = body.firstMatch(of: /[Cc]heck:\s*`([^`]+)`/).map { String($0.1) }
+            var plain = body.replacing(/\*\*critical\*\*\s*/, with: "").replacing(/\(\*\*keeps working\*\*\)/, with: "")
+            if let at = plain.range(of: "Check:", options: .caseInsensitive) { plain = String(plain[..<at.lowerBound]) }
+            plain = plain.replacing("**", with: "").replacing(/\s+([.,;:])/, with: { "\($0.1)" }).replacing(/\s{2,}/, with: " ").trimmingCharacters(in: .whitespaces)
+            requirements.append(Requirement(n: Int(match.1) ?? requirements.count + 1, text: plain, critical: body.localizedCaseInsensitiveContains("critical"), keepsWorking: body.localizedCaseInsensitiveContains("keeps working"), command: command))
+        }
+        if changes.isEmpty, requirements.isEmpty, clarify.isEmpty { changes = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    /// "about 1 min to read".
+    var reading: String {
+        let words = text.split(whereSeparator: \.isWhitespace).count
+        return "about \(max(1, Int((Double(words) / 200).rounded()))) min to read"
+    }
+
+    func requirement(_ id: String) -> Requirement? { Int(id).flatMap { n in requirements.first { $0.n == n } } }
+}
+
+/// One of a job's three ceilings (SF17, SF28): "34 of 90 min" over a thin bar.
+struct FactoryMeter: View {
+    let label: String
+    let fraction: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg2).monospacedDigit()
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.dsTrack)
+                    Capsule().fill(fraction >= 1 ? Color.dsWarn : Color.dsFg2).frame(width: geo.size.width * min(1, max(0, fraction)))
+                }
+            }
+            .frame(height: 3)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The three meters of a job: time, turns and dollars against its limits.
+struct FactoryMeters: View {
+    let job: FactoryJob
+
+    var body: some View {
+        HStack(spacing: 20) {
+            FactoryMeter(label: "\(FactoryWords.minutes(job.workMs)) of \(job.limits.jobMinutes) min", fraction: job.workMs / Double(job.limits.jobMinutes * 60_000))
+            FactoryMeter(label: "\(job.turns) of \(job.limits.jobTurns) turns", fraction: Double(job.turns) / Double(job.limits.jobTurns))
+            FactoryMeter(label: "\(FactoryWords.usd(job.usd)) of \(FactoryWords.usd(job.limits.perJobUsd))", fraction: job.usd / job.limits.perJobUsd)
+        }
+    }
+}
+
+/// What a station's kind allows (SF3, Setup's chips): `edit` and `push` dark, since only one station may do each.
+struct CapabilityChip: View {
+    let capability: FactoryCapability
+
+    var body: some View {
+        let strong = capability == .edit || capability == .push
+        Text(capability.rawValue)
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(strong ? Color.dsInvFg : Color.dsFg2)
+            .padding(.horizontal, 5).frame(height: 17)
+            .background(strong ? Color.dsInv : Color.dsChip, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
+/// "3 files +86 −12", the diff summary in a small box.
+struct DiffSummaryChip: View {
+    let diff: [FactoryJob.Diff]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+            Text(FactoryWords.files(diff.count)).foregroundStyle(Color.dsFg)
+            Text("+\(diff.reduce(0) { $0 + $1.added })").foregroundStyle(Color.dsGreen)
+            Text("−\(diff.reduce(0) { $0 + $1.removed })").foregroundStyle(Color.dsRed)
+        }
+        .font(.system(size: 12.5)).monospacedDigit()
+        .padding(.horizontal, 8).frame(height: 24)
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+    }
+}
+
+/// A section's label with a note on its right: "Needs you · 2 of 3 · at 3 the line waits for you".
+struct FactorySectionHead: View {
+    let title: String
+    var note = ""
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
+            Spacer()
+            if !note.isEmpty { Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+        }
+    }
+}
+
+/// Text you write for a gate: the brief as you want it, or what should change. Cancel and the answer.
+struct FactoryTextSheet: View {
+    let title: String
+    let note: String
+    let action: String
+    @State var text: String
+    let monospaced: Bool
+    let done: (String?) -> Void
+
+    init(title: String, note: String, action: String, text: String = "", monospaced: Bool = false, done: @escaping (String?) -> Void) {
+        self.title = title
+        self.note = note
+        self.action = action
+        self._text = State(initialValue: text)
+        self.monospaced = monospaced
+        self.done = done
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.system(size: 15, weight: .semibold))
+            Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $text)
+                .font(monospaced ? .system(size: 12.5, design: .monospaced) : .system(size: 13))
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(minHeight: 220)
+            HStack {
+                Spacer()
+                Button("Cancel") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
+                Button(action) { done(text) }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.return, modifiers: .command)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 560)
+    }
+}
+
+/// A text to read (the brief, the review, a diff), in a sheet.
+struct FactoryReadSheet: View {
+    let title: String
+    let text: String
+    var monospaced = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                Spacer()
+                Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+            }
+            ScrollView {
+                Text(text.isEmpty ? "Nothing here." : text)
+                    .font(monospaced ? .system(size: 12, design: .monospaced) : .system(size: 13))
+                    .foregroundStyle(Color.dsFg)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .padding(20)
+        .frame(width: 720, height: 560)
+    }
+}
+
+/// What a sheet on a factory page shows.
+struct FactoryReading: Identifiable {
+    let title: String
+    let text: String
+    var monospaced = false
+    var id: String { title }
+}

@@ -21,6 +21,19 @@ final class EngineController {
     /// `automationsGeneration` on every change, so open pages read their runs again.
     private(set) var automations: [Automation] = []
     private(set) var automationsGeneration = 0
+    /// Factories (docs/spec/56): lines a project keeps running. Bumps `factoriesGeneration` on every change to one of
+    /// them, its queue or its jobs, so an open factory or job page reads itself again.
+    private(set) var factories: [Factory] = []
+    private(set) var factoriesGeneration = 0
+    /// The playbooks a new factory can use (Issue to PR, and your copies).
+    private(set) var factoryPlaybooks: [FactoryPlaybook] = []
+
+    /// factories.list's answer (Factories/FactoriesEngine.swift reads it).
+    func setFactories(_ list: [Factory], playbooks: [FactoryPlaybook]) {
+        factories = list
+        factoryPlaybooks = playbooks
+        factoriesGeneration += 1
+    }
     /// The Library (docs/spec/35 §4): what Piopio and your agents made, newest first, and the pins in their order.
     private(set) var library: [LibraryEntry] = []
     private(set) var libraryPins: [String] = []
@@ -477,7 +490,7 @@ final class EngineController {
             }
         }
         Task { [weak self] in await self?.loadInbox() }
-        Task { [weak self] in await self?.loadWork(); await self?.loadWatchdog(); await self?.loadAutomations(); await self?.loadLibrary(); await self?.loadBudget() }
+        Task { [weak self] in await self?.loadWork(); await self?.loadWatchdog(); await self?.loadAutomations(); await self?.loadFactories(); await self?.loadLibrary(); await self?.loadBudget() }
         Task { [weak self] in
             for await note in client.providerEvents {
                 guard let self else { return }
@@ -505,6 +518,8 @@ final class EngineController {
                     await self.loadBudget()
                 case .automationsChanged:
                     await self.loadAutomations()
+                case .factoryChanged:
+                    await self.loadFactories()
                 case .libraryChanged:
                     await self.loadLibrary()
                 case .appData(let app):
