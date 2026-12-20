@@ -25,6 +25,7 @@ struct FactorySetupView: View {
 
     /// The limits as you type them; compared with the factory's to know whether Save does anything.
     struct LimitsDraft: Equatable {
+        var atOnce = 2
         var perJobUsd = ""
         var perDayUsd = ""
         var jobMinutes = ""
@@ -34,6 +35,7 @@ struct FactorySetupView: View {
 
         init() {}
         init(_ l: FactoryLimits) {
+            atOnce = l.atOnce
             perJobUsd = Self.money(l.perJobUsd)
             perDayUsd = Self.money(l.perDayUsd)
             jobMinutes = "\(l.jobMinutes)"
@@ -102,7 +104,7 @@ struct FactorySetupView: View {
     private func sentence(open: @escaping (String) -> Void) -> some View {
         let l = factory.limits
         let words: [(String, String?)] = [
-            ("Takes work from", nil), ("your queue", "line"), ("in \(factory.projectName),", nil), ("one job at a time,", "limits"), ("on", nil), ("this Mac.", "place"),
+            ("Takes work from", nil), ("your queue", "line"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), ("this Mac.", "place"),
             ("A job may spend", nil), (FactoryWords.usd(l.perJobUsd), "limits"), ("and", nil), ("\(l.jobMinutes) min · \(l.jobTurns) turns;", "limits"),
             ("the line spends at most", nil), ("\(FactoryWords.usd(l.perDayUsd)) a day", "limits"), ("and waits once", nil), ("\(l.waitingForYou) decisions", "limits"), ("wait for you.", nil),
         ]
@@ -309,7 +311,13 @@ struct FactorySetupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Limits").font(.system(size: 13.5, weight: .semibold))
             VStack(spacing: 0) {
-                limitRow("Jobs at once", note: "Two at once come later") { Text("1").font(.system(size: 13)).foregroundStyle(Color.dsFg2) }
+                limitRow("Jobs at once", note: "a job waiting for you doesn't hold a place") {
+                    Picker("", selection: $limits.atOnce) {
+                        Text("1").tag(1)
+                        Text("2").tag(2)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
                 Divider()
                 limitRow("Budget per job") { field($limits.perJobUsd, prefix: "$") }
                 Divider()
@@ -402,7 +410,7 @@ struct FactorySetupView: View {
             do {
                 try await engine.updateFactory(FactoriesUpdateParams(
                     id: factory.id,
-                    limits: .init(perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting), outputCap: Int(cap)),
+                    limits: .init(atOnce: limits.atOnce, perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting), outputCap: Int(cap)),
                     bind: bind,
                     keepAwake: keepAwake
                 ))

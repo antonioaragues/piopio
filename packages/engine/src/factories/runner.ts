@@ -1,7 +1,7 @@
 /**
- * The line (docs/spec/56 §6, FA-0a): takes a job through its playbook's stations, one job at a time, records each step
- * before the next begins, and stops at the gates. Stations run as Build conversations nobody watches
- * (unattended.ts); Check and Ship are code. Everything the runner needs from the rest of the engine comes through
+ * The line (docs/spec/56 §6): takes jobs through their playbook's stations, as many at once as the factory allows (1 or
+ * 2, SF17), records each step before the next begins, and stops at the gates. Stations run as Build conversations
+ * nobody watches (unattended.ts); Check and Ship are code. Everything the runner needs from the rest of the engine comes through
  * `RunnerHost`, so its rules can be tested without models or GitHub.
  *
  * What it keeps, in the order a job meets them:
@@ -69,6 +69,12 @@ export type RunnerHost = {
 	keepAwake?(on: boolean): void;
 	/** Why background work waits now (Piopio's monthly budget, 34 OV3), or nothing. */
 	hold?(): string | undefined;
+	/**
+	 * What jobs spent in a run of Piopio that ended and their records don't show (reservations.ts): the jobs that have
+	 * some, and each one's, once.
+	 */
+	leftoverJobs?(): string[];
+	takeLeftover?(job: string): { settledUsd: number; openUsd: number; open: number } | undefined;
 	log(line: string): void;
 	now?: () => number;
 };
@@ -117,14 +123,40 @@ export class FactoryRunner {
 	 * a factory whose check on the base never finished runs it now (SF30).
 	 */
 	recover(): void {
+		for (const id of this.host.leftoverJobs?.() ?? []) this.countLeftover(id);
 		for (const f of this.factories.list()) if (!f.baseCheck) void this.checkBase(f.id);
 		for (const f of this.factories.list()) {
 			for (const job of this.factories.jobs(f.id)) {
 				if (job.status !== "working") continue;
-				const steps = job.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso(), summary: "Piopio quit while it worked" } : s));
+				const steps = job.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso(), summary: s.summary ? `Piopio quit while it worked; ${s.summary}` : "Piopio quit while it worked" } : s));
 				this.factories.saveJob({ ...job, status: "queued", steps });
 			}
 		}
+	}
+
+	/**
+	 * What a job spent before Piopio quit that its record doesn't show (SF17): what its requests settled during a turn
+	 * that never ended, and its requests still open then at what they reserved. It goes on the step it happened in, so
+	 * the job's and the day's budgets count it.
+	 */
+	private countLeftover(jobId: string): void {
+		let job: Job;
+		try {
+			job = this.factories.job(jobId);
+		} catch {
+			this.host.takeLeftover?.(jobId);
+			return;
+		}
+		const l = this.host.takeLeftover?.(jobId);
+		const usd = (l?.settledUsd ?? 0) + (l?.openUsd ?? 0);
+		if (!l || usd <= 0 || !job.steps.length) return;
+		const steps = [...job.steps];
+		const at = steps.findLastIndex((s) => s.status === "working");
+		const i = at < 0 ? steps.length - 1 : at;
+		const note = l.open ? `${l.open === 1 ? "a request" : `${l.open} requests`} unanswered when Piopio quit, counted at the most ${l.open === 1 ? "it" : "they"} could cost` : "";
+		steps[i] = { ...steps[i]!, usd: (steps[i]!.usd ?? 0) + usd, ...(note ? { summary: steps[i]!.summary ? `${steps[i]!.summary}; ${note}` : note } : {}) };
+		this.factories.saveJob({ ...job, steps, usd: job.usd + usd });
+		this.host.log(`Factory job ${jobId}: $${usd.toFixed(4)} spent before Piopio quit, counted now${note ? ` (${note})` : ""}.`);
 	}
 
 	/** Starts what the line can start now, in every active factory. Returns the jobs started (tests wait on them). */
@@ -157,16 +189,23 @@ export class FactoryRunner {
 		}
 	}
 
-	/** Starts the next job of a factory, if the line can (one at a time in FA-0a). */
+	/**
+	 * Starts the factory's next jobs, as many as its jobs at once leave room for (SF17), unless the line can't start
+	 * one (SF27, SF30, a hold). The jobs started, together; nothing when none was.
+	 */
 	kick(factoryId: string): Promise<void> | undefined {
 		if (this.stopped) return undefined;
-		if ([...this.working.values()].some((w) => w.factory === factoryId)) return undefined;
-		const hold = this.host.hold?.();
-		if (hold) return undefined;
-		const next = this.factories.next(factoryId);
-		if (!next) return undefined;
-		const job = "job" in next ? next.job : this.factories.take(factoryId, next.item.id);
-		return this.runJob(job.id);
+		const started: Promise<void>[] = [];
+		for (;;) {
+			const atOnce = this.factories.get(factoryId).limits.atOnce;
+			if ([...this.working.values()].filter((w) => w.factory === factoryId).length >= atOnce) break;
+			if (this.host.hold?.()) break;
+			const next = this.factories.next(factoryId);
+			if (!next) break;
+			const job = "job" in next ? next.job : this.factories.take(factoryId, next.item.id);
+			started.push(this.runJob(job.id));
+		}
+		return started.length ? Promise.all(started).then(() => undefined) : undefined;
 	}
 
 	// ── The check on the base (SF30) ──
@@ -406,7 +445,7 @@ export class FactoryRunner {
 			.finally(() => {
 				this.working.delete(jobId);
 				this.awake();
-				// The next job may start (one at a time), unless the line stopped.
+				// Its place is free: the next job may start, unless the line stopped.
 				if (!this.stopped) void this.kick(job.factory);
 			});
 	}

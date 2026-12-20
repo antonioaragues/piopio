@@ -145,7 +145,7 @@ struct FactoryLineView: View {
 
     private var workingSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            FactorySectionHead(title: "Working", note: factory.limits.atOnce == 1 ? "1 at a time" : "\(factory.limits.atOnce) at a time")
+            FactorySectionHead(title: "Working", note: factory.limits.atOnce == 1 ? "1 at a time" : "\(factory.limits.atOnce) at once")
             if working.isEmpty {
                 Text(factory.state == .stopped ? "Nothing: the line is stopped." : "Nothing right now.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
             }

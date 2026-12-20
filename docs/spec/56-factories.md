@@ -77,7 +77,15 @@ they stand: SF1, SF7, SF9, SF10, SF22, SF27, SF28 and SF30 whole; Issue to PR (S
 playbook's order (SF3); the queue (SF4 b); the snapshot (SF5); Implement without Reproduce (SF8); the draft pull
 request (SF12); exactly once for the push and the draft pull request (SF14); Supervised (SF15); Stop the line by hand
 (SF16); one job at a time with the job's and the day's budgets (SF17); this Mac (SF18); the row, Line and Setup
-(SF24); and the gate's shape (SF29). Everything marked FA-0b or later is still proposed.
+(SF24); and the gate's shape (SF29).
+
+**Confirmed (the user, 2026-12-20):** every part whose **When** says FA-0b, as written: GitHub issues with outsiders
+and the code filter (SF4 a, SF5, SF6); Bug fixer with Reproduce (SF2, SF8); CI's returns, Merge on the verified commit
+and Update and merge (SF12, SF13); the rest of exactly once (SF14); two jobs at once with reservations kept on disk
+(SF17); drafts, Preview matches and Try one issue (SF19–SF21); All factories, Intake and History (SF24); and GitHub's
+adapter, who's one of yours on GitHub and linking on GitHub (SF31, SF33, SF34). One change of order: **Try one issue
+(SF21) is built last in FA-0b**, after the rest. A pull request comment, yours included, goes to the Ship card, not
+back to Implement (§12). Everything marked FA-1 or later is still proposed.
 
 ### What a factory is
 
@@ -413,7 +421,8 @@ out on a Mac.
 **The comparison (FA-0a).** Ten small, real changes to Piopio, in pairs of similar size: five through the factory and
 five as ordinary Build conversations. Recorded for each: your minutes, merged or not, what you sent back, cost, time,
 and anything found wrong in the week after. **If the factory doesn't take fewer of your minutes per merged change, with
-no more found wrong after, FA-0b isn't built** and this spec is revised. Five against five proves nothing in general; it
+no more found wrong after, FA-0b isn't built** and this spec is revised. *Postponed (2026-12-20, the user): the comparison isn't run
+after FA-0a; it's run later, once more of factories is built, and doesn't gate FA-0b.* Five against five proves nothing in general; it
 shows whether the idea is worth the next phase. Changes to Swift count only with the Swift tests run on this Mac: pull
 requests on this repository run just the Linux TypeScript job.
 
@@ -468,8 +477,6 @@ under `.github/workflows`, a job with a critical requirement unproved, and a rep
   truncated answer?
 - **Scenarios outside Piopio:** export them to a private repository for backup and a Piopio Server (FA-5), or keep
   them only in Piopio's data?
-- **Comments on a draft pull request:** only to the Ship card (SF12), or straight back to Implement as a return when
-  they come from you?
 - **The abandoned-job clock:** 7 and 30 days?
 - **Initiatives' name in the app:** Initiative, Feature or Goal (taken by `/goal`)?
 - **Trackers through MCP or their APIs:** SF32 reads Linear and Jira through their MCP servers (one sign-in, already
@@ -480,6 +487,8 @@ under `.github/workflows`, a job with a critical requirement unproved, and a rep
   when it does, or map nothing by default?
 - **Every 5 minutes:** enough for a line that runs one job at a time, and well under Linear's and Atlassian's rate
   limits (not checked), or should the factory look only when it has room for a job?
+
+Decided 2026-12-20: comments on a draft pull request, yours included, go only to the Ship card (SF12).
 
 Decided by the reviews: the name stays **Factories**; one project per factory; Lights out allowed on the Mac with Keep
 this Mac awake; scenarios run once by default; Shipped lives in History.
@@ -597,6 +606,17 @@ screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATI
   (`factories.seen`); the engine counts at most two minutes a report and nothing once the job has ended. The job's
   page and the Line's finished jobs show it ("you 6 min").
 
-FA-0a's scope is built. What's left is §10's comparison: ten real changes, five through a factory and five as Build
-conversations, which decides whether FA-0b is built.
+FA-0a's scope is built. §10's comparison is postponed (2026-12-20): it's run once more of factories is built, and
+FA-0b doesn't wait for it.
+
+### FA-0b, as it's built (from 2026-12-20)
+
+- **Two jobs at once** (SF17): a factory works on one or two jobs at once (two for a new factory; Setup's Jobs at
+  once). The runner starts as many as there's room for; a job waiting for you doesn't hold a place. The day's room
+  counts what every job of the line settled and reserved, not only the job asking.
+- **Reservations kept on disk** (`reservations.ts`, `factories/reservations.json`): what's open, and what each job
+  settled during a turn that hasn't ended (a step records its cost only when its turn ends). After a quit, both become
+  the job's leftover, which the runner adds to the step it happened in when it starts again: what was settled at its
+  real cost, and a request still open at what it reserved, the most it could have cost, since nobody can tell whether
+  the provider charged for it. The step says so.
 

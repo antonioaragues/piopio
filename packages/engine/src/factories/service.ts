@@ -293,7 +293,7 @@ export class Factories {
 		const waiting = jobs.filter((j) => j.status === "waiting_you").length;
 		if (waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;
 		const working = jobs.filter((j) => HOLDS_A_PLACE.has(j.status)).length;
-		if (working >= f.limits.atOnce) return f.limits.atOnce === 1 ? "One job at a time: one is working." : `${working} jobs are working.`;
+		if (working >= f.limits.atOnce) return f.limits.atOnce === 1 ? "One job at a time: one is working." : `${working} jobs at once: both are working.`;
 		return undefined;
 	}
 
@@ -399,7 +399,7 @@ export class Factories {
 	}
 }
 
-/** Limits with a change, each within its range (FA-0a: one job at a time). */
+/** Limits with a change, each within its range (two jobs at once at most). */
 export function withLimits(limits: Limits, change: Partial<Limits>): Limits {
 	const out = { ...limits };
 	for (const [k, v] of Object.entries(change) as [keyof Limits, number | undefined][]) {
@@ -407,7 +407,7 @@ export function withLimits(limits: Limits, change: Partial<Limits>): Limits {
 		const range = LIMIT_RANGE[k];
 		if (!range) throw new EngineError("INVALID", `No limit ${k}.`);
 		if (!Number.isFinite(v) || v < range.min || v > range.max) {
-			throw new EngineError("INVALID", k === "atOnce" ? "One job at a time for now: two at once come with reservations kept on disk (FA-0b)." : `${k} is between ${range.min} and ${range.max}.`);
+			throw new EngineError("INVALID", k === "atOnce" ? "A factory works on one or two jobs at once." : `${k} is between ${range.min} and ${range.max}.`);
 		}
 		out[k] = ["perJobUsd", "perDayUsd"].includes(k) ? Math.round(v * 100) / 100 : Math.round(v);
 	}

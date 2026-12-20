@@ -349,6 +349,66 @@ test("after a restart, a job that was working starts again at its station", () =
 	expect(s.factories.job(job.id)).toMatchObject({ status: "queued", station: "implement", steps: [{ status: "stopped" }] });
 });
 
+test("two jobs work at once (SF17); with one at a time, the second waits for the first's place", async () => {
+	const s = setup();
+	await s.runner.checkBase(s.factory.id);
+	// Specify answers only when let go, so both jobs are seen working together.
+	let release = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	const start = s.host.startStation.bind(s.host);
+	s.host.startStation = async (o) => (o.station.kind === "specify" ? (await held, start(o)) : start(o));
+	for (const title of ["One", "Two", "Three"]) s.factories.addItem(s.factory.id, { title });
+	const running = s.runner.kick(s.factory.id);
+	await new Promise((r) => setTimeout(r, 20));
+	expect(s.factories.jobs(s.factory.id).map((j) => [j.item.title, j.status])).toEqual([
+		["One", "working"],
+		["Two", "working"],
+	]);
+	expect(s.factories.queue(s.factory.id).map((i) => i.title)).toEqual(["Three"]);
+	release();
+	await running;
+	// Both wait for you at their briefs, which frees their places: the third starts too.
+	await new Promise((r) => setTimeout(r, 50));
+	expect(s.factories.jobs(s.factory.id).map((j) => j.status)).toEqual(["waiting_you", "waiting_you", "waiting_you"]);
+
+	const one = setup();
+	await one.runner.checkBase(one.factory.id);
+	one.factories.update(one.factory.id, { limits: { atOnce: 1 } });
+	let let1 = () => {};
+	const held1 = new Promise<void>((r) => (let1 = r));
+	const start1 = one.host.startStation.bind(one.host);
+	one.host.startStation = async (o) => (await held1, start1(o));
+	for (const title of ["One", "Two"]) one.factories.addItem(one.factory.id, { title });
+	const first = one.runner.kick(one.factory.id);
+	expect(one.factories.jobs(one.factory.id).map((j) => j.status)).toEqual(["working"]);
+	expect(one.runner.kick(one.factory.id)).toBeUndefined();
+	let1();
+	await first;
+	await new Promise((r) => setTimeout(r, 50));
+	expect(one.factories.jobs(one.factory.id).map((j) => j.status)).toEqual(["waiting_you", "waiting_you"]);
+});
+
+test("after a restart, what a job spent before Piopio quit is counted on the step it happened in", () => {
+	const s = setup();
+	s.factories.addItem(s.factory.id, { title: "One" });
+	const job = s.factories.take(s.factory.id, s.factories.queue(s.factory.id)[0]!.id);
+	s.factories.saveJob({ ...job, status: "working", station: "implement", usd: 0.2, steps: [{ station: "specify", startedAt: new Date().toISOString(), status: "done", usd: 0.2 }, { station: "implement", startedAt: new Date().toISOString(), status: "working" }] });
+	const leftovers = new Map([[job.id, { settledUsd: 0.3, openUsd: 0.5, open: 1 }]]);
+	s.host.leftoverJobs = () => [...leftovers.keys()];
+	s.host.takeLeftover = (id) => {
+		const l = leftovers.get(id);
+		leftovers.delete(id);
+		return l;
+	};
+	s.runner.recover();
+	const after = s.factories.job(job.id);
+	expect(after.usd).toBeCloseTo(1);
+	expect(after.steps[1]).toMatchObject({ status: "stopped", usd: 0.8 });
+	expect(after.steps[1]!.summary).toMatch(/a request unanswered when Piopio quit, counted at the most it could cost/);
+	expect(s.factories.spentToday(s.factory.id)).toBeCloseTo(1);
+	expect(leftovers.size).toBe(0);
+});
+
 test("a station nobody watches is answered at once: confined commands run, everything else is refused", () => {
 	const approval = (o: Partial<{ tool: string; reason: string }>) => ({ kind: "approval" as const, title: "Run a command", tool: o.tool ?? "bash", ...(o.reason ? { reason: o.reason } : {}) });
 	expect(unattendedAnswer(approval({}), { kind: "implement", confined: true })).toEqual({ decision: "allow" });

@@ -59,7 +59,7 @@ export type Playbook = {
 
 /** The ceilings (SF10, SF17, SF22, SF27, SF28), as confirmed on 2026-12-18. */
 export type Limits = {
-	/** Jobs working at once (1 in FA-0a). */
+	/** Jobs working at once: 1 or 2 (SF17). A job waiting for you or for CI doesn't hold a place. */
 	atOnce: number;
 	perJobUsd: number;
 	perDayUsd: number;
@@ -77,13 +77,13 @@ export type Limits = {
 	outputCap: number;
 };
 
-export const DEFAULT_LIMITS: Limits = { atOnce: 1, perJobUsd: 3, perDayUsd: 15, jobMinutes: 90, jobTurns: 150, waitingForYou: 3, rounds: 8, returns: 2, outputCap: 16_000 };
+export const DEFAULT_LIMITS: Limits = { atOnce: 2, perJobUsd: 3, perDayUsd: 15, jobMinutes: 90, jobTurns: 150, waitingForYou: 3, rounds: 8, returns: 2, outputCap: 16_000 };
 /** A job waiting for you gets a reminder after this many days, and is cancelled after the second (SF22). */
 export const WAITING_REMIND_DAYS = 7;
 export const WAITING_CANCEL_DAYS = 30;
-/** Limits you may not go past in FA-0a: one job at a time (SF17), and the returns and rounds stay small. */
+/** Limits you may not go past: two jobs at once (SF17), and the returns and rounds stay small. */
 export const LIMIT_RANGE: Record<keyof Limits, { min: number; max: number }> = {
-	atOnce: { min: 1, max: 1 },
+	atOnce: { min: 1, max: 2 },
 	perJobUsd: { min: 0.1, max: 100 },
 	perDayUsd: { min: 0.1, max: 500 },
 	jobMinutes: { min: 5, max: 600 },

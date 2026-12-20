@@ -46,7 +46,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.items.add": async (params, _call) => {
 			const { factory, ...item } = params as Params<"factories.items.add">;
 			const added = f().addItem(factory, item);
-			// The line takes it now if it can (one job at a time, three waiting at most).
+			// The line takes it now if it can (one or two at once, three waiting at most).
 			void engine.factoryRunner.kick(factory);
 			return { item: added } satisfies Result<"factories.items.add">;
 		},

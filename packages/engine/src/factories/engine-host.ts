@@ -191,22 +191,30 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			engine.decisions.remind([decisionOf(engine.factories, job, job.gate)], days);
 		},
 		hold: () => engine.hub.budget.holdReason(),
+		leftoverJobs: () => engine.factoryReservations.leftoverJobs(),
+		takeLeftover: (job) => engine.factoryReservations.takeLeftover(job),
 		log,
 	};
 }
 
-/** The factory's reservations (SF17), over the engine's jobs, the day's spend and Piopio's monthly budget. */
+/**
+ * The factory's reservations (SF17), over the engine's jobs, the day's spend and Piopio's monthly budget, kept in
+ * factories/reservations.json so a quit loses none of what was spent.
+ */
 export function factoryReservations(engine: Engine): Reservations {
-	return new Reservations({
-		job: (id) => engine.factories.job(id),
-		factory: (id) => engine.factories.get(id),
-		spentToday: (id) => engine.factories.spentToday(id),
-		monthLeft: () => {
-			const s = engine.hub.budget.state();
-			if (s.limitUsd === undefined || s.state === "allowed") return undefined;
-			return Math.max(0, s.limitUsd - s.spentUsd);
+	return new Reservations(
+		{
+			job: (id) => engine.factories.job(id),
+			factory: (id) => engine.factories.get(id),
+			spentToday: (id) => engine.factories.spentToday(id),
+			monthLeft: () => {
+				const s = engine.hub.budget.state();
+				if (s.limitUsd === undefined || s.state === "allowed") return undefined;
+				return Math.max(0, s.limitUsd - s.spentUsd);
+			},
 		},
-	});
+		join(engine.options.paths.home, "factories", "reservations.json"),
+	);
 }
 
 /**

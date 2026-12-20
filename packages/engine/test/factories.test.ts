@@ -29,7 +29,7 @@ test("a factory needs a git project you trust, and starts Supervised, on this Ma
 	const { factories, changed } = setup();
 	const f = factories.create({ project: "p1" });
 	expect(f).toMatchObject({ name: "Issue to PR in shop", playbook: "builtin:issue-to-pr", state: "active", preset: "supervised", place: "mac" });
-	expect(f.limits).toEqual({ atOnce: 1, perJobUsd: 3, perDayUsd: 15, jobMinutes: 90, jobTurns: 150, waitingForYou: 3, rounds: 8, returns: 2, outputCap: 16_000 });
+	expect(f.limits).toEqual({ atOnce: 2, perJobUsd: 3, perDayUsd: 15, jobMinutes: 90, jobTurns: 150, waitingForYou: 3, rounds: 8, returns: 2, outputCap: 16_000 });
 	expect(changed).toEqual([f.id]);
 });
 
@@ -66,10 +66,11 @@ test("a job keeps the configuration it was made with; only tighter limits reach 
 	expect(limits.jobMinutes).toBe(30);
 });
 
-test("limits stay in range: one job at a time in FA-0a, and a job can't spend more than the day", () => {
+test("limits stay in range: two jobs at once at most, and a job can't spend more than the day", () => {
 	const { factories } = setup();
 	const f = factories.create({ project: "p1" });
-	expect(() => factories.update(f.id, { limits: { atOnce: 2 } })).toThrow(/One job at a time/);
+	expect(() => factories.update(f.id, { limits: { atOnce: 3 } })).toThrow(/one or two jobs at once/);
+	expect(factories.update(f.id, { limits: { atOnce: 1 } }).limits.atOnce).toBe(1);
 	expect(() => factories.update(f.id, { limits: { perJobUsd: 20 } })).toThrow(/more than the line spends in a day/);
 	expect(() => factories.update(f.id, { bind: [{ station: "check", runtime: "some-model" }] })).toThrow(/runs no model/);
 	expect(() => factories.update(f.id, { bind: [{ station: "implement", runtime: "claude-code" }] })).toThrow(/can't be confined to the sandbox/);
@@ -87,8 +88,16 @@ test("the line starts nothing while stopped, while a job works, or once three wa
 
 	const first = factories.take(f.id, items[0]!.id);
 	factories.saveJob({ ...first, status: "working" });
-	expect(factories.whyNotStart(f.id)).toMatch(/One job at a time/);
+	// Two at once (SF17): one working leaves room for another; two fill the line.
+	expect(factories.whyNotStart(f.id)).toBeUndefined();
+	const second = factories.take(f.id, items[4]!.id);
+	factories.saveJob({ ...second, status: "working" });
+	expect(factories.whyNotStart(f.id)).toBe("2 jobs at once: both are working.");
 	expect(factories.next(f.id)).toBeUndefined();
+	factories.saveJob({ ...factories.job(second.id), status: "cancelled" });
+	factories.update(f.id, { limits: { atOnce: 1 } });
+	expect(factories.whyNotStart(f.id)).toMatch(/One job at a time/);
+	factories.update(f.id, { limits: { atOnce: 2 } });
 
 	// Waiting for you releases the place, until three wait.
 	factories.saveJob({ ...factories.job(first.id), status: "waiting_you" });
