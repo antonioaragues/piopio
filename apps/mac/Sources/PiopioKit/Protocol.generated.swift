@@ -99,6 +99,13 @@ public struct AddressPrParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, what: What) { self.ref = ref; self.what = what }
 }
 
+/// After a restart (docs/spec/58 §16): what your own conversations that a stop cut do. "ask" (the default) asks in the
+/// conversation, on Home and in a notification; "continue" goes on by itself. Work nobody watches always goes on.
+public enum AfterRestart: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case ask, `continue`
+    public var description: String { rawValue }
+}
+
 /// The params of `agents.decide`.
 /// Answers an approval: approve (as asked, or with `args`), or deny; `always` stops asking for this kind of call.
 public struct AgentDecideParams: Codable, Sendable, Hashable {
@@ -2745,6 +2752,8 @@ public struct EngineSettings: Codable, Sendable, Hashable {
         public var embeddings: Embeddings?
         public init(providers: [McpMemoryProvider], semantic: Bool? = nil, localOnly: Bool? = nil, pastChats: Bool? = nil, embeddings: Embeddings? = nil) { self.providers = providers; self.semantic = semantic; self.localOnly = localOnly; self.pastChats = pastChats; self.embeddings = embeddings }
     }
+    /// Your conversations a stop cut: ask first, or go on by themselves (docs/spec/58 §16). Unset: ask.
+    public var afterRestart: AfterRestart?
     /// Background model work (07-shared §1.3). Unset: automatic.
     public var models: Models?
     public var chat: Chat
@@ -2752,7 +2761,7 @@ public struct EngineSettings: Codable, Sendable, Hashable {
     public var build: Build?
     public var aboutMe: AboutMe
     public var memory: Memory
-    public init(models: Models? = nil, chat: Chat, build: Build? = nil, aboutMe: AboutMe, memory: Memory) { self.models = models; self.chat = chat; self.build = build; self.aboutMe = aboutMe; self.memory = memory }
+    public init(afterRestart: AfterRestart? = nil, models: Models? = nil, chat: Chat, build: Build? = nil, aboutMe: AboutMe, memory: Memory) { self.afterRestart = afterRestart; self.models = models; self.chat = chat; self.build = build; self.aboutMe = aboutMe; self.memory = memory }
 }
 
 /// The result of `engine.status`.
@@ -6601,12 +6610,13 @@ public struct SettingsPatch: Codable, Sendable, Hashable {
         public var embeddings: Embeddings?
         public init(providers: [McpMemoryProvider]? = nil, semantic: Bool? = nil, localOnly: Bool? = nil, pastChats: Bool? = nil, embeddings: Embeddings? = nil) { self.providers = providers; self.semantic = semantic; self.localOnly = localOnly; self.pastChats = pastChats; self.embeddings = embeddings }
     }
+    public var afterRestart: AfterRestart?
     public var models: Models?
     public var build: Build?
     public var chat: Chat?
     public var aboutMe: AboutMe?
     public var memory: Memory?
-    public init(models: Models? = nil, build: Build? = nil, chat: Chat? = nil, aboutMe: AboutMe? = nil, memory: Memory? = nil) { self.models = models; self.build = build; self.chat = chat; self.aboutMe = aboutMe; self.memory = memory }
+    public init(afterRestart: AfterRestart? = nil, models: Models? = nil, build: Build? = nil, chat: Chat? = nil, aboutMe: AboutMe? = nil, memory: Memory? = nil) { self.afterRestart = afterRestart; self.models = models; self.build = build; self.chat = chat; self.aboutMe = aboutMe; self.memory = memory }
 }
 
 /// Overview › Setup (34 §6): a node of the map.

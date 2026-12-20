@@ -52,6 +52,7 @@ import { factoryDecisions } from "./factories/decisions.js";
 import { conversationDecisions } from "./conversation-decisions.js";
 import { agentDecisions, decideAgentApproval } from "./agent-decisions.js";
 import { sideDecisions } from "./side-decisions.js";
+import { interruptedDecisions } from "./interrupted-decisions.js";
 import { Library } from "./library.js";
 import { Apps } from "./apps.js";
 import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from "./automations/migrate.js";
@@ -238,8 +239,9 @@ export class Engine {
 		});
 		this.sessions.onChange((change) => {
 			for (const conn of this.authed) conn.notify("catalog.changed", change);
-			// A side offer or proposal may have come or gone (docs/spec/57 PP6).
+			// A side offer or proposal may have come or gone (docs/spec/57 PP6), or a conversation's interruption (58 §16).
 			void this.decisions?.refresh("side");
+			void this.decisions?.refresh("interrupted");
 		});
 		this.sessions.onInbox = (change) => {
 			for (const conn of this.authed) conn.notify("inbox.changed", change);
@@ -304,6 +306,16 @@ export class Engine {
 			}),
 		);
 		this.decisions.add(sideDecisions({ pending: () => this.sessions.sidePending(), answer: (ref, id, choice) => this.sessions.children.answerSide(ref, id, choice) }));
+		// "Continue where it left off?" (docs/spec/58 §16).
+		this.decisions.add(
+			interruptedDecisions({
+				pending: () => this.sessions.interruptedPending(),
+				continue: (ref) => this.sessions.continueAfterStop(ref),
+				always: (ref) => this.sessions.alwaysContinue(ref),
+				notNow: (ref) => void this.sessions.dismissInterruption(ref),
+			}),
+		);
+		this.sessions.onAsking = () => void this.decisions?.refresh("interrupted");
 		void this.decisions.prime();
 		this.mcp = new McpConfig(agentDir);
 		this.browserSites = new BrowserSites(join(options.paths.home, "browser-sites.json"));

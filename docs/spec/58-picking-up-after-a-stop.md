@@ -67,7 +67,7 @@ expose it.
 | PU1 | **A turn leaves a mark while it runs.** When a turn starts, the engine writes `turn` in the conversation's catalog entry: when it started, who started it (you, a parent, an automation run, the board), the tool running now, and the queued messages (PU6). When the turn ends it clears the mark. On a clean stop the engine also writes `cleanExit` with a reason (quit, update, shutdown). A mark found at startup means the turn was cut. Without `cleanExit` the cut was a crash or a power loss. |
 | PU2 | **Interrupted is a status of its own,** beside working, waiting on you and idle. It's never shown as idle or as an error. At startup every conversation with a mark becomes Interrupted. Its transcript ends with one line: *"Stopped at 14:32 when the Mac turned off, while running `npm test`."* with **Continue** and **Dismiss**. The sidebar row shows it, and Home's Waiting on you lists it. |
 | PU3 | **Continue goes on. It doesn't ask again.** Continue keeps everything up to the cut and starts a turn with a note in its turn context (38), not in your words: *"Piopio stopped in the middle of your last turn. `npm test` got no result and may or may not have run: check before running it again."* (or *"Your answer was cut off: go on from where it stopped."*). The transcript shows a small "Continued after the stop" line. It isn't Retry. Retry sends your message again as a new version and leaves behind what the turn did. |
-| PU4 | **Who continues by itself.** Work nobody watches continues on its own when the engine starts: side conversations, subagents, the board's helpers, automation runs that are Piopio conversations, and `/goal` runs (factories already do). Your own conversations continue on their own when the cut wasn't your choice (a crash, a power loss, an update). They wait for Continue when it was: you quit Piopio or shut down the Mac while they worked, and PU7 asked you. |
+| PU4 | *(Changed 2026-12-20, §16: your own conversations ask first by default; a setting makes them go on.)* **Who continues by itself.** Work nobody watches continues on its own when the engine starts: side conversations, subagents, the board's helpers, automation runs that are Piopio conversations, and `/goal` runs (factories already do). Your own conversations continue on their own when the cut wasn't your choice (a crash, a power loss, an update). They wait for Continue when it was: you quit Piopio or shut down the Mac while they worked, and PU7 asked you. |
 | PU5 | **Once, and never after an action outside.** A turn continues by itself at most once. Cut a second time, it stays Interrupted, with a note where the Watchdog's notes go (its parent, or Needs you). This keeps a crash that a turn causes from looping, as pi-durable parks a task that crash-loops. A turn also stays Interrupted when the cut tool call acts outside the Mac: sending a message or email, `git push`, opening or merging a pull request, a connector's write, a purchase. It may have happened already, so a person decides. Which list of calls this is stays open (§9). A budget still applies, and the second part of a run counts against the same budget. |
 | PU6 | **Queued messages survive.** The follow-ups and steering waiting in a turn, and Piopio's own waiting list, are written with the mark. Continue sends them after the continuation, in their order. Dismiss puts them back in the composer, unsent, so nothing you typed is lost and nothing goes without you. |
 | PU7 | **Quitting says what will happen.** The quit alert becomes: *"2 conversations are working. They'll continue when Piopio opens again."* with **Quit**, **Stop Them and Quit** and **Cancel**. Quit leaves their marks with the reason `quit`, and they continue at the next start (PU4's "your choice" is decided here, so it continues without asking again). Stop Them and Quit stops them as today. With background mode on, nothing changes: the engine keeps running. On a Mac shutdown or logout there's no alert (macOS waits for it): they continue at the next start. |
@@ -367,4 +367,47 @@ the conversation's from there, which rewind, fork and Ask again depend on.
 
 **The Wi-Fi drop itself wasn't tried.** To try it, turn the Wi-Fi off *before* sending a message (or during a long
 answer), wait for the retries to run out, then turn it back on.
+
+## 16. Ask before picking up (2026-12-20)
+
+**The change, from the user.** After a restart, Piopio *asks* in the conversation whether to continue where it left
+off, and a button makes that automatic from then on. This replaces PU4's answer for your own conversations. Going on by
+itself spends money while you may be away, and after a restart you may not want that conversation any more.
+
+**The setting.** *After a restart* in Settings › This Mac: **Ask to continue** (the default) or **Continue on their own**.
+In the engine it's `EngineSettings.afterRestart: "ask" | "continue"`.
+
+**Who asks.** The startup sweep (`continueCut`) still sends on what nobody watches, whatever the setting: side
+conversations, subagents, the board's helpers, factory stations, and automation runs (`Sessions.yours` tells them
+apart). Your own conversations go on only with *Continue on their own*. PU5 still holds either way: a second cut, or a
+call that acts outside the Mac, always asks. So does an Offline conversation past its hour. A drop while Piopio runs
+(PU10) still goes on by itself: that isn't a restart.
+
+**The question is a decision** (57 PP6, `interrupted-decisions.ts`), so Home, notifications and later the phone show it
+with no code of their own. It reads "Continue where it left off?", with a line such as "It stopped while running “npm
+test”, when Piopio quit. 1 queued message waits." The answers are:
+
+- **Continue**, allowed from a glance.
+- **Always Continue**, offered only where the setting is what held it. It sets *Continue on their own*, then goes on.
+- **Not Now**, which dismisses it and puts any queued messages back in the composer. So it's offered from a glance only
+  when nothing is queued.
+
+Only conversations the sweep held, and Offline ones, are listed. The decisions are listed after the sweep, so the
+restart announces them with a notification.
+
+**In the conversation.** The composer notice is the same question: **Continue**, **Always Continue** (or **Not Now**
+where Always doesn't apply), and ✕ for Not now. That keeps to the notice's two actions plus close. It replaces PU-0's
+own Home row (`NeedsYouEntry.Kind.interrupted`), so Home doesn't show the same thing twice.
+
+**The quit alert** follows the setting. With *Ask*: "When Piopio opens again, you can continue it from where it
+stopped." With *Continue*: as PU7.
+
+**Tests.** `picking-up.test.ts`: by default a cut conversation asks, as a decision with those answers. Always Continue
+sets the setting and goes on, and then the decision is gone. The PU-1 tests set *Continue on their own*.
+
+Checked in the Debug app:
+
+- Home's row "“Continue where it left off?”" with Not Now and Continue.
+- The notice with Continue, Always Continue and ✕.
+- Always Continue went on, and Settings › This Mac then read *Continue on their own*.
 

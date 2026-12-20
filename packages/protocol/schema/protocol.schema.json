@@ -55299,6 +55299,19 @@
 				"memory"
 			],
 			"properties": {
+				"afterRestart": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "ask"
+						},
+						{
+							"type": "string",
+							"const": "continue"
+						}
+					],
+					"title": "AfterRestart"
+				},
 				"models": {
 					"type": "object",
 					"properties": {
@@ -55615,6 +55628,19 @@
 		"settings.set.params": {
 			"type": "object",
 			"properties": {
+				"afterRestart": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "ask"
+						},
+						{
+							"type": "string",
+							"const": "continue"
+						}
+					],
+					"title": "AfterRestart"
+				},
 				"models": {
 					"type": "object",
 					"properties": {
@@ -55923,6 +55949,19 @@
 				"memory"
 			],
 			"properties": {
+				"afterRestart": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "ask"
+						},
+						{
+							"type": "string",
+							"const": "continue"
+						}
+					],
+					"title": "AfterRestart"
+				},
 				"models": {
 					"type": "object",
 					"properties": {

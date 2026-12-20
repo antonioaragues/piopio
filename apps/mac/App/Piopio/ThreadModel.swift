@@ -134,6 +134,11 @@ final class ThreadModel {
     /// Goes on from where the stop cut it, then sends what was queued (PU3).
     func continueAfterStop() async { await call("sessions.continue", RefParams(ref: ref)) }
 
+    /// Always Continue (docs/spec/58 §16): After a restart becomes Continue, and this one goes on, through its decision.
+    func alwaysContinue() async {
+        do { try await engine?.answerDecision(id: "interrupted:\(ref.id)", answer: "always") } catch { report(error) }
+    }
+
     /// Leaves it as it is; what was queued comes back to the box, unsent, after what you'd typed (PU6).
     func dismissInterruption() async {
         guard let client = engine?.client else { return }

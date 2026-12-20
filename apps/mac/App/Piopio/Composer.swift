@@ -140,13 +140,17 @@ struct Composer: View {
                 },
                 dismiss: { dismissedPermission = blocked.callId })
         }
-        // A turn the last stop cut (docs/spec/58 PU2): go on from there, or leave it. Before "no answer", which it covers.
+        // A turn the last stop cut (docs/spec/58 PU2, §16): continue where it left off, always do so after a restart
+        // (where the setting is what held it: its decision offers it), or not now (✕). Before "no answer", which it covers.
         if let cut = thread.interruption, !thread.isRunning, !thread.isSubmitting {
+            let always = engine.decisions.first { $0.id == "interrupted:\(thread.ref.id)" }?.answers.contains { $0.id == "always" } == true
             return ComposerNotice(
                 id: "interrupted", tone: .info, symbol: "pause.circle",
                 title: InterruptionText.title(cut), detail: InterruptionText.detail(cut),
                 primary: .init(title: InterruptionText.continueTitle(cut)) { Task { await thread.continueAfterStop() } },
-                secondary: .init(title: "Dismiss") { Task { await thread.dismissInterruption() } })
+                secondary: always ? .init(title: "Always Continue") { Task { await thread.alwaysContinue() } }
+                    : .init(title: "Not Now") { Task { await thread.dismissInterruption() } },
+                dismiss: { Task { await thread.dismissInterruption() } })
         }
         // A message with no answer (the engine stopped while answering): ask again, without sending it twice.
         if let unanswered = thread.unanswered, !thread.isSubmitting {

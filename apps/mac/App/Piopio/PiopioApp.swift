@@ -164,7 +164,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let alert = NSAlert()
                     let waiting = busy.contains { engine.liveStatus[$0.ref.id] == .waitingApproval }
                     alert.messageText = busy.count == 1 ? "“\(busy[0].title)” is still \(waiting ? "waiting for you" : "working")" : "\(busy.count) conversations are still working"
-                    alert.informativeText = "\(busy.count == 1 ? "It" : "They") will continue from where \(busy.count == 1 ? "it" : "they") stopped when Piopio opens again\(waiting ? ", and ask again what \(busy.count == 1 ? "it was" : "they were") waiting for" : "")."
+                    // After a restart (docs/spec/58 §16): they go on by themselves, or Piopio asks first.
+                    let one = busy.count == 1
+                    alert.informativeText = engine.settings?.afterRestart == .`continue`
+                        ? "\(one ? "It" : "They") will continue from where \(one ? "it" : "they") stopped when Piopio opens again\(waiting ? ", and ask again what \(one ? "it was" : "they were") waiting for" : "")."
+                        : "When Piopio opens again, you can continue \(one ? "it" : "them") from where \(one ? "it" : "they") stopped."
                     alert.addButton(withTitle: "Quit")
                     alert.addButton(withTitle: busy.count == 1 ? "Stop It and Quit" : "Stop Them and Quit")
                     alert.addButton(withTitle: "Cancel")

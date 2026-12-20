@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS: EngineSettings = {
 	memory: { providers: [] },
 };
 
-export type SettingsPatch = { models?: NonNullable<EngineSettings["models"]>; build?: NonNullable<EngineSettings["build"]>; chat?: Partial<EngineSettings["chat"]>; aboutMe?: Partial<EngineSettings["aboutMe"]>; memory?: Partial<EngineSettings["memory"]> };
+export type SettingsPatch = { afterRestart?: EngineSettings["afterRestart"]; models?: NonNullable<EngineSettings["models"]>; build?: NonNullable<EngineSettings["build"]>; chat?: Partial<EngineSettings["chat"]>; aboutMe?: Partial<EngineSettings["aboutMe"]>; memory?: Partial<EngineSettings["memory"]> };
 
 export class Settings {
 	private value: EngineSettings;
@@ -25,7 +25,7 @@ export class Settings {
 		delete (saved.aboutMe as Record<string, unknown> | undefined)?.inSpaces;
 		// Only `utility` and `images` (a `learning` choice existed for a day, 2026-11-06).
 		const models = saved.models?.utility || saved.models?.images ? { ...(saved.models.utility ? { utility: saved.models.utility } : {}), ...(saved.models.images ? { images: saved.models.images } : {}) } : undefined;
-		this.value = { ...(models ? { models } : {}), ...(saved.build ? { build: saved.build } : {}), chat: { ...DEFAULT_SETTINGS.chat, ...saved.chat }, aboutMe: { ...DEFAULT_SETTINGS.aboutMe, ...saved.aboutMe }, memory: { ...DEFAULT_SETTINGS.memory, ...saved.memory } };
+		this.value = { ...(saved.afterRestart ? { afterRestart: saved.afterRestart } : {}), ...(models ? { models } : {}), ...(saved.build ? { build: saved.build } : {}), chat: { ...DEFAULT_SETTINGS.chat, ...saved.chat }, aboutMe: { ...DEFAULT_SETTINGS.aboutMe, ...saved.aboutMe }, memory: { ...DEFAULT_SETTINGS.memory, ...saved.memory } };
 	}
 
 	get(): EngineSettings {
@@ -36,7 +36,8 @@ export class Settings {
 		const previous = this.value;
 		const models = { ...previous.models, ...patch.models };
 		const build = { ...previous.build, ...patch.build };
-		this.value = { ...(Object.keys(models).length ? { models } : {}), ...(Object.keys(build).length ? { build } : {}), chat: { ...previous.chat, ...patch.chat }, aboutMe: { ...previous.aboutMe, ...patch.aboutMe }, memory: { ...previous.memory, ...patch.memory } };
+		const afterRestart = patch.afterRestart ?? previous.afterRestart;
+		this.value = { ...(afterRestart ? { afterRestart } : {}), ...(Object.keys(models).length ? { models } : {}), ...(Object.keys(build).length ? { build } : {}), chat: { ...previous.chat, ...patch.chat }, aboutMe: { ...previous.aboutMe, ...patch.aboutMe }, memory: { ...previous.memory, ...patch.memory } };
 		writeFileAtomic(this.file, JSON.stringify(this.value, null, "\t"));
 		for (const l of this.listeners) l(this.get(), previous);
 		return this.get();

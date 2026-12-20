@@ -383,6 +383,17 @@ private struct MacPane: View {
                     Task { await engine.setRunsInBackground(on) }
                 }))
                 .disabled(!engine.canRunInBackground)
+                // Your conversations a stop cut (docs/spec/58 §16): ask first, or go on by themselves. Work nobody watches
+                // (side conversations, automations, factories) always goes on.
+                SettingRow(title: "After a restart", subtitle: "Conversations that were working when Piopio or the Mac stopped") {
+                    Picker("", selection: Binding(get: { engine.settings?.afterRestart ?? .ask }, set: { v in
+                        Task { await engine.updateSettings(SettingsPatch(afterRestart: v)) }
+                    })) {
+                        Text("Ask to continue").tag(AfterRestart.ask)
+                        Text("Continue on their own").tag(AfterRestart.`continue`)
+                    }
+                    .labelsHidden().fixedSize()
+                }
                 // `piopio ask` from Terminal, scripts and CI (roadmap PAR11): a link to the command the app carries.
                 SettingRow(title: "Command line", subtitle: cliLine, subtitleColor: cliProblem == nil ? .dsFg2 : .dsWarn) {
                     if CommandLineTool.source != nil {

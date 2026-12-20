@@ -23,6 +23,7 @@ extension EngineController {
         }
         let result = try await client.call("decisions.answer", DecisionsAnswerParams(decision: d.id, answer: answer, hash: d.hash, note: note, plan: plan, args: args), as: DecisionAnswerResult.self)
         await loadDecisions()
+        await settingsAfter(d, answer: answer)
         if let why = Decision.explain(result) { throw EngineError(code: "CONFLICT", message: why) }
         return result
     }
@@ -33,7 +34,13 @@ extension EngineController {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         let result = try await client.call("decisions.answer", DecisionsAnswerParams(decision: d.id, answer: answer, hash: d.hash, note: note), as: DecisionAnswerResult.self)
         await loadDecisions()
+        await settingsAfter(d, answer: answer)
         return result
+    }
+
+    /// Always Continue changed After a restart in the engine (docs/spec/58 §16): Settings shows it at once.
+    private func settingsAfter(_ d: Decision, answer: String) async {
+        if answer == "always", d.id.hasPrefix("interrupted:") { await loadSettings() }
     }
 }
 

@@ -61,9 +61,13 @@ const settledWith = (ctx: Ctx, ref: ContainerRef, line: string) => until(() => s
 /** A turn waiting for its OK on `npm test`: in Ask, a command asks first. */
 const askNpmTest = () => fauxAssistantMessage([fauxToolCall("bash", { command: "npm test\necho done" })], { stopReason: "toolUse" });
 
-/** A Build session whose turn waits on a command, with a message queued behind it; then the engine stops. */
-async function cutTurn(home: string) {
+/**
+ * A Build session whose turn waits on a command, with a message queued behind it; then the engine stops. `continue`:
+ * After a restart is set to Continue (§16), so it goes on by itself; otherwise it asks.
+ */
+async function cutTurn(home: string, afterRestart: "ask" | "continue" = "continue") {
 	const a = await start(home, [askNpmTest()]);
+	if (afterRestart === "continue") await a.client.call("settings.set", { afterRestart: "continue" });
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-pickup-project-")));
 	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: "ask" });
 	await a.client.call("sessions.submit", { ref, input: { text: "Run the tests" } });
@@ -83,6 +87,24 @@ function cutDuringPush(home: string, id: string): void {
 }
 
 const noteOf = (s: Snapshot) => lines(s).find((l) => l.startsWith("> [Continue] "));
+
+test("by default your conversation asks after a restart; Always Continue sets it to go on by itself from then on", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
+	const ref = await cutTurn(home, "ask");
+	const b = await start(home, [fauxAssistantMessage("Should not run by itself.")]);
+	type D = { id: string; hash: string; title: string; line: string; answers: { id: string; phone: boolean }[] };
+	const asked = await until(async () => ((await b.client.call("decisions.list", {})) as { decisions: D[] }).decisions.find((d) => d.id === `interrupted:${ref.id}`), (d) => Boolean(d));
+	expect(asked!.title).toBe("Continue where it left off?");
+	expect(asked!.line).toBe("It stopped while running “npm test”, when Piopio quit. 1 queued message waits.");
+	// Not Now gives the queued message back to the composer: not from a glance.
+	expect(asked!.answers).toEqual([{ id: "not_now", label: "Not Now", role: "deny", phone: false }, { id: "always", label: "Always Continue", role: "other", phone: false }, { id: "continue", label: "Continue", role: "allow", phone: true }]);
+	expect(lines(await snapshot(b, ref))).not.toContain("Should not run by itself.");
+	b.engine.hub.faux!.setResponses([fauxAssistantMessage("Ran them."), fauxAssistantMessage("Changelog updated.")]);
+	expect(await b.client.call("decisions.answer", { decision: asked!.id, answer: "always", hash: asked!.hash })).toMatchObject({ result: "taken" });
+	await settledWith(b, ref, "Changelog updated.");
+	expect(((await b.client.call("settings.get", {})) as { afterRestart?: string }).afterRestart).toBe("continue");
+	await until(async () => ((await b.client.call("decisions.list", {})) as { decisions: D[] }).decisions.some((d) => d.id === asked!.id), (there) => !there);
+}, 30_000);
 
 test("a turn cut by a stop goes on by itself at the next start, with what was queued after it", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));

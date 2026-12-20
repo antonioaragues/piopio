@@ -262,6 +262,10 @@ export class Sessions {
 	readonly networkWait: NetworkWait;
 	/** When each Offline conversation first lost the network, kept across its tries until one answers. */
 	private readonly offlineSince = new Map<string, string>();
+	/** Your conversations the startup sweep didn't send on: they ask "Continue where it left off?" (docs/spec/58 §16). */
+	private readonly asking = new Set<string>();
+	/** The asking list changed (the engine reads its decisions again). */
+	onAsking?: () => void;
 	policy: ApprovalPolicy = { projectFor: () => undefined, modeFor: () => "auto_edit", rulesFor: () => [], addRule: () => {} };
 	/** Settings, About me and MCP for conversations (set by the engine). */
 	chat?: { settings: Settings; aboutMe: AboutMe; mcpOff: () => string[]; resources: ChatResources };
@@ -423,13 +427,22 @@ export class Sessions {
 	async continueCut(gapMs = 1500): Promise<void> {
 		const child = (e: CatalogEntry) => Boolean(e.side || e.parent || e.helper);
 		const cut = [...this.entries.values()].filter((e) => e.interrupted).sort((a, b) => Number(child(b)) - Number(child(a)));
+		// Your own conversations ask first unless After a restart says Continue (§16); work nobody watches goes on.
+		const ask = this.afterRestart() === "ask";
 		let started = 0;
 		for (const entry of cut) {
 			// Offline for over an hour (PU10): it stopped checking, and waits for your Continue.
-			if (entry.interrupted!.reason === "offline" && Date.now() - Date.parse(entry.interrupted!.at) > GIVE_UP_MS) continue;
+			if (entry.interrupted!.reason === "offline" && Date.now() - Date.parse(entry.interrupted!.at) > GIVE_UP_MS) {
+				this.ask(entry);
+				continue;
+			}
 			const why = staysAfterStop(entry.interrupted!);
 			if (why) {
 				this.waitsAfterStop(entry, why);
+				continue;
+			}
+			if (ask && this.yours(entry)) {
+				this.ask(entry);
 				continue;
 			}
 			if (started++ > 0) await new Promise((resolve) => setTimeout(resolve, gapMs));
@@ -440,11 +453,43 @@ export class Sessions {
 		await this.children.startQueued().catch((error: unknown) => this.log(`Queued side conversations after the stop: ${(error as Error).message}`));
 	}
 
-	/** A cut turn that waits for a person (PU5): who hears depends on whose it is. */
+	/** A cut turn that waits for a person (PU5): a child's parent hears, a helper's task; your own asks (§16). */
 	private waitsAfterStop(entry: CatalogEntry, why: string): void {
 		const text = `stopped in the middle when Piopio stopped, and won't go on by itself: ${why}. It goes on with Continue in its conversation.`;
 		if (this.children.stoppedInMiddle(entry, text) === "elsewhere") return;
-		this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "notify", message: `Stopped in the middle: ${why}. Continue it from the conversation.` });
+		this.ask(entry);
+	}
+
+	/** After a restart (§16): ask, or go on by itself. Unset: ask. */
+	private afterRestart(): "ask" | "continue" {
+		return this.chat?.settings.get().afterRestart ?? "ask";
+	}
+
+	/** One you started and watch: not a side conversation, subagent, helper, factory station or automation run. */
+	private yours(entry: CatalogEntry): boolean {
+		if (entry.side || entry.parent || entry.helper || entry.factory) return false;
+		return !this.automations?.allRuns().some((r) => !r.agent && r.conversation === entry.ref.id);
+	}
+
+	/** It waits for your answer: Home, a notification and its own notice ask (the "interrupted" decisions). */
+	private ask(entry: CatalogEntry): void {
+		this.asking.add(entry.ref.id);
+		this.onAsking?.();
+	}
+
+	/** What waits for "Continue where it left off?" now: asked after the stop, or waiting for the model. */
+	interruptedPending(): { ref: ContainerRef; title: string; cut: NonNullable<CatalogEntry["interrupted"]> }[] {
+		return [...this.entries.values()].flatMap((e) => {
+			const cut = e.interrupted;
+			if (!cut || (!this.asking.has(e.ref.id) && cut.reason !== "offline")) return [];
+			return [{ ref: e.ref, title: e.title, cut }];
+		});
+	}
+
+	/** Always Continue (§16): After a restart becomes Continue, and this one goes on. */
+	async alwaysContinue(ref: ContainerRef): Promise<void> {
+		this.chat?.settings.set({ afterRestart: "continue" });
+		await this.continueAfterStop(ref);
 	}
 
 	/**
@@ -477,6 +522,7 @@ export class Sessions {
 		if (!entry.interrupted && queued.length === 0) return [];
 		delete entry.interrupted;
 		delete entry.interruptedQueue;
+		this.asking.delete(ref.id);
 		this.offlineSince.delete(ref.id);
 		this.networkWait.done(ref.id);
 		this.save();
@@ -513,6 +559,7 @@ export class Sessions {
 		const queued = entry.interruptedQueue ?? [];
 		delete entry.interrupted;
 		delete entry.interruptedQueue;
+		this.asking.delete(entry.ref.id);
 		this.save();
 		this.changed(entry);
 		if (queued.length === 0) return;

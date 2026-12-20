@@ -1633,7 +1633,7 @@ final class EngineController {
     var needsYouCount: Int {
         // Approvals and questions are decisions (docs/spec/57 PP6): an agent's pending approval isn't counted twice.
         let agentApprovals = inbox.filter { $0.needsYou && $0.approval?.status == .pending }.count
-        return max(0, inboxCount - agentApprovals) + watchdogNotes.count + (piopioBudget?.held.count ?? 0) + interruptedSessions.count + decisions.count
+        return max(0, inboxCount - agentApprovals) + watchdogNotes.count + (piopioBudget?.held.count ?? 0) + decisions.count
     }
 
     func markInboxRead(_ items: [InboxItem]) async {

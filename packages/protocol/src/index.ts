@@ -656,8 +656,17 @@ export type UtilityChoice = Static<typeof UtilityChoice>;
 export const SideOnUnrelated = named("SideOnUnrelated", literals("ask", "start", "off"));
 export type SideOnUnrelated = Static<typeof SideOnUnrelated>;
 
+/**
+ * After a restart (docs/spec/58 §16): what your own conversations that a stop cut do. "ask" (the default) asks in the
+ * conversation, on Home and in a notification; "continue" goes on by itself. Work nobody watches always goes on.
+ */
+export const AfterRestart = named("AfterRestart", literals("ask", "continue"));
+export type AfterRestart = Static<typeof AfterRestart>;
+
 /** Engine-wide settings (07-shared §5, §7). */
 export const EngineSettings = named("EngineSettings", Type.Object({
+	/** Your conversations a stop cut: ask first, or go on by themselves (docs/spec/58 §16). Unset: ask. */
+	afterRestart: Type.Optional(AfterRestart),
 	/** Background model work (07-shared §1.3). Unset: automatic. */
 	models: Type.Optional(
 		Type.Object({
@@ -2564,7 +2573,7 @@ export const methods = {
 	},
 	"settings.get": { params: Type.Object({}), result: EngineSettings },
 	"settings.set": {
-		params: Type.Object({ models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice), images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
+		params: Type.Object({ afterRestart: Type.Optional(AfterRestart), models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice), images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
 		result: EngineSettings,
 	},
 	/** The "About me" memory and its history, newest first. */

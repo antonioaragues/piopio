@@ -8,16 +8,13 @@ enum InterruptionText {
     /// How long Offline keeps checking (the engine's GIVE_UP_MS).
     static let offlineChecksFor: TimeInterval = 60 * 60
 
+    /// The question (docs/spec/58 §16): "Continue where it left off?", or the model Piopio couldn't reach.
     static func title(_ cut: Interruption) -> String {
-        if cut.reason == .offline { return "Piopio couldn't reach the model" }
-        return cut.running ? "Piopio stopped in the middle of this" : "Piopio stopped before sending your queued messages"
+        cut.reason == .offline ? "Piopio couldn't reach the model" : "Continue where it left off?"
     }
 
     /// The notice's button: Offline goes on by itself, so its button is for now.
     static func continueTitle(_ cut: Interruption) -> String { cut.reason == .offline ? "Continue Now" : "Continue" }
-
-    /// Home's verb: "stopped in the middle", "is waiting for the model".
-    static func what(_ cut: Interruption?) -> String { cut?.reason == .offline ? "is waiting for the model" : "stopped in the middle" }
 
     /// "it quit at 14:32 · “npm test” got no result · 1 queued message kept". One that didn't go on by itself (PU5) says
     /// why: "“git push” may already have happened", "stopped again after going on by itself".

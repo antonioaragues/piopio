@@ -7,7 +7,7 @@ import SwiftUI
 /// (`report_problem`, roadmap HL2: an agent's Inbox item or a conversation's note). Aggregated across the engine,
 /// oldest first.
 struct NeedsYouEntry: Identifiable {
-    enum Kind { case approval, message, runFailed, budget, buildPrompt, watchdog, problem, interrupted, decision }
+    enum Kind { case approval, message, runFailed, budget, buildPrompt, watchdog, problem, decision }
     let id: String
     let kind: Kind
     let at: String
@@ -35,9 +35,6 @@ struct NeedsYouEntry: Identifiable {
 
 extension EngineController {
     /// Conversations a stop cut (docs/spec/58 PU2), not yet continued or dismissed.
-    var interruptedSessions: [SessionSummary] {
-        (buildSessions + threads).filter { $0.interrupted != nil && liveStatus[$0.ref.id] != .running }
-    }
 
     /// Everything waiting for you, oldest first.
     var needsYou: [NeedsYouEntry] {
@@ -52,9 +49,6 @@ extension EngineController {
             default: .message
             }
             out.append(NeedsYouEntry(id: "inbox:\(i.id)", kind: kind, at: i.at, inbox: i, agent: agents.first { $0.ref.id == i.agent.id }))
-        }
-        for s in interruptedSessions {
-            out.append(NeedsYouEntry(id: "interrupted:\(s.ref.id)", kind: .interrupted, at: s.interrupted!.at, session: s))
         }
         if let budget = piopioBudget {
             for h in budget.held {
@@ -94,7 +88,6 @@ enum NeedsYouText {
             return entry.inbox?.title ?? "Budget"
         case .watchdog: return entry.watchdog?.text ?? "Looks stuck"
         case .problem: return entry.watchdog?.text ?? entry.inbox.map { firstLine($0.body) } ?? "Reported a problem"
-        case .interrupted: return entry.session?.interrupted.map(InterruptionText.title) ?? "Stopped in the middle"
         case .decision: return entry.decision?.title ?? "Waits for you"
         case .buildPrompt:
             guard let s = entry.session, let prompt = engine.thread(s.ref).prompts.first else { return "Waiting on you" }
@@ -113,7 +106,6 @@ enum NeedsYouText {
         case .buildPrompt: "is waiting on you"
         case .watchdog: entry.watchdog?.rule == .looping ? "is repeating itself" : "looks stuck"
         case .problem: "reported a problem"
-        case .interrupted: InterruptionText.what(entry.session?.interrupted)
         case .decision: "waits for your decision"
         }
     }
@@ -195,7 +187,6 @@ struct WaitingItem: View {
         case .watchdog: return "\(source) \(NeedsYouText.what(entry))"
         case .runFailed: return title
         case .problem: return "\(source): \(title)"
-        case .interrupted: return "\(source) \(NeedsYouText.what(entry))"
         case .decision: return entry.decision?.row ?? title
         }
     }
@@ -204,7 +195,6 @@ struct WaitingItem: View {
     private var origin: String {
         switch entry.kind {
         case .buildPrompt: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Build"
-        case .interrupted: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Chat"
         // A factory's gate names its factory; a conversation's or an agent's names what it's about (the command, the options).
         case .decision: entry.decision.map { d in (d.source.kind == .factory ? [d.source.title, d.line] : [d.source.kind == .agent ? "Agent" : "Conversation", d.line]).filter { !$0.isEmpty }.joined(separator: " · ") } ?? "Waits for you"
         case .watchdog: "Watchdog"
@@ -259,12 +249,6 @@ struct WaitingItem: View {
                     Button("Dismiss") { Task { await engine.dismissWatchdog(note) } }.buttonStyle(HomePillStyle())
                 }
                 Button("Open") { open() }.buttonStyle(HomePillStyle(primary: true))
-            case .interrupted:
-                // Cut by a stop (docs/spec/58 PU2): leave it, or go on from where it was.
-                if let s = entry.session {
-                    Button("Dismiss") { Task { await engine.thread(s.ref).dismissInterruption() } }.buttonStyle(HomePillStyle())
-                    Button(s.interrupted.map(InterruptionText.continueTitle) ?? "Continue") { Task { await engine.thread(s.ref).continueAfterStop() } }.buttonStyle(HomePillStyle(primary: true))
-                }
             case .decision:
                 // Only what a glance may answer (no words needed); the rest is in the card, or on its page.
                 if let d = entry.decision {
@@ -314,9 +298,6 @@ struct WaitingItem: View {
 
     private var content: String? {
         if let note = entry.watchdog { return note.text }
-        if entry.kind == .interrupted, let cut = entry.session?.interrupted {
-            return "\(InterruptionText.detail(cut).prefix(1).uppercased())\(InterruptionText.detail(cut).dropFirst()). Continue goes on from where it stopped; Dismiss leaves it as it is."
-        }
         if entry.held != nil, let b = entry.budget {
             return "Piopio has spent \(MainSidebar.money(b.spentUsd)) of its \(MainSidebar.money(b.limitUsd ?? b.spentUsd)) budget for \(NeedsYouText.monthName(b.month)), so this automation waits. Run it now, or let background work continue until the budget resets."
         }
