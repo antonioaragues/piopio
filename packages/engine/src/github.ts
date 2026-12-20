@@ -70,6 +70,7 @@ export type Issue = IssueInfo & { body: string; trusted: boolean; thread: { auth
 
 /** The repository's own people: what GitHub's `author_association` calls them. */
 const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+export type MergeMethod = "squash" | "merge" | "rebase";
 export type PrStatus = PullRequest & { checks: Check[]; summary: "pending" | "passing" | "failing" | "none"; comments: PrComment[] };
 
 type Secrets = { get(name: string, purpose: string): Promise<string | null>; set(name: string, value: string): Promise<void>; delete(name: string): Promise<void> };
@@ -321,6 +322,36 @@ export class GitHub {
 	async closePullRequest(cwd: string, number: number): Promise<void> {
 		const repo = await this.repoOf(cwd);
 		await this.request<RawPr>(`/repos/${repo.owner}/${repo.name}/pulls/${number}`, { method: "PATCH", body: { state: "closed" } });
+	}
+
+	/**
+	 * Marks a draft pull request ready for review: GitHub's GraphQL `markPullRequestReadyForReview`, since its REST
+	 * update can't (56 SF12).
+	 */
+	async markReady(repo: string, number: number): Promise<void> {
+		const pr = await this.request<{ node_id: string; draft?: boolean }>(`/repos/${repo}/pulls/${number}`);
+		if (!pr.draft) return;
+		const answer = await this.request<{ errors?: { message?: string }[] }>("/graphql", {
+			method: "POST",
+			body: { query: "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }", variables: { id: pr.node_id } },
+		});
+		if (answer.errors?.length) throw new EngineError("INVALID", `GitHub didn't mark #${number} ready: ${answer.errors.map((e) => e.message).filter(Boolean).join("; ")}`);
+	}
+
+	/** The merge methods a repository allows, in the order a factory picks from: squash, then a merge commit, then rebase. */
+	async mergeMethods(repo: string): Promise<MergeMethod[]> {
+		const r = await this.request<{ allow_squash_merge?: boolean; allow_merge_commit?: boolean; allow_rebase_merge?: boolean }>(`/repos/${repo}`);
+		return [r.allow_squash_merge !== false ? "squash" : undefined, r.allow_merge_commit !== false ? "merge" : undefined, r.allow_rebase_merge !== false ? "rebase" : undefined].filter((m): m is MergeMethod => !!m);
+	}
+
+	/**
+	 * Merges a pull request **at `sha`**: GitHub refuses (409) if its head moved since, so what merges is the commit
+	 * that was verified (56 SF12). Returns the merge commit.
+	 */
+	async mergePullRequest(repo: string, number: number, o: { sha: string; method: MergeMethod; title?: string }): Promise<{ sha: string }> {
+		const r = await this.request<{ merged?: boolean; sha?: string; message?: string }>(`/repos/${repo}/pulls/${number}/merge`, { method: "PUT", body: { sha: o.sha, merge_method: o.method, ...(o.title ? { commit_title: o.title } : {}) } });
+		if (!r.merged || !r.sha) throw new EngineError("INVALID", `GitHub didn't merge #${number}${r.message ? `: ${r.message}` : "."}`);
+		return { sha: r.sha };
 	}
 
 	// ── Review (PAR4) ──

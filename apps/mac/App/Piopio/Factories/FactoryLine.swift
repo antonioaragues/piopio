@@ -24,6 +24,8 @@ struct FactoryLineView: View {
         detail.jobs.filter { $0.status == .waitingYou }.sorted { ($0.gate?.kind == .brief ? 0 : 1, $0.gate?.at ?? "") < ($1.gate?.kind == .brief ? 0 : 1, $1.gate?.at ?? "") }
     }
     private var working: [FactoryJob] { detail.jobs.filter { $0.status == .working } }
+    /// Jobs waiting for CI on their pull request: on the Line, though they hold no place (SF12).
+    private var waitingCi: [FactoryJob] { detail.jobs.filter { $0.status == .waitingCi } }
     /// Jobs back in the queue go first, a job past its brief before the others (SF27), then the queue's items.
     private var queuedJobs: [FactoryJob] { detail.jobs.filter { $0.status == .queued }.sorted { ($0.brief?.approvedAt != nil ? 0 : 1) < ($1.brief?.approvedAt != nil ? 0 : 1) } }
     private var finished: [FactoryJob] { detail.jobs.filter { [.shipped, .declined, .cancelled, .failed].contains($0.status) }.sorted { ($0.endedAt ?? "") > ($1.endedAt ?? "") } }
@@ -132,7 +134,7 @@ struct FactoryLineView: View {
 
     private func gateLine(_ job: FactoryJob) -> String {
         let what = switch job.gate?.kind {
-        case .ship: [job.pr.map { "Draft PR #\($0.number)" }, FactoryWords.proved(job)].compactMap { $0 }.joined(separator: " · ")
+        case .ship: [FactoryWords.pr(job), FactoryWords.ci(job), FactoryWords.proved(job), job.baseMoved.map { "base moved \($0.commits)" }].compactMap { $0 }.joined(separator: " · ")
         default: job.gate?.title ?? ""
         }
         return [what, job.gate.flatMap(FactoryWords.waited)].compactMap { $0 }.joined(separator: " · ")
@@ -146,7 +148,7 @@ struct FactoryLineView: View {
     private var workingSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             FactorySectionHead(title: "Working", note: factory.limits.atOnce == 1 ? "1 at a time" : "\(factory.limits.atOnce) at once")
-            if working.isEmpty {
+            if working.isEmpty && waitingCi.isEmpty {
                 Text(factory.state == .stopped ? "Nothing: the line is stopped." : "Nothing right now.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
             }
             ForEach(working) { job in
@@ -160,6 +162,20 @@ struct FactoryLineView: View {
                             Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                         }
                         FactoryMeters(job: job).padding(.leading, 20)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            ForEach(waitingCi) { job in
+                Button { item = .factoryJob(job.id) } label: {
+                    HStack(spacing: 10) {
+                        StatusDot(status: .idle)
+                        (Text(job.item.title).foregroundStyle(Color.dsFg).fontWeight(.medium) + Text(" · \([FactoryWords.pr(job), FactoryWords.ci(job) ?? "waiting for CI"].compactMap { $0 }.joined(separator: " · "))").foregroundStyle(Color.dsFg2))
+                            .font(.system(size: 13.5)).lineLimit(1)
+                        Spacer()
+                        Text("holds no place").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                     }
                     .contentShape(Rectangle())
                 }

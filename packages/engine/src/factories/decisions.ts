@@ -5,8 +5,8 @@
  * for and, where the gate is about a commit, that commit (the runner checks both).
  *
  * `phone` marks what may be answered from a glance (a notification, Home's row, the phone): Approve and Decline a
- * brief, Send back with your words. Closing a pull request, editing a brief and what follows a limit or an unsure write
- * are answered with the job in front of you.
+ * brief, Send back with your words. Merging (only after opening the evidence for that commit, SF29), closing a pull
+ * request, editing a brief and what follows a limit or an unsure write are answered with the job in front of you.
  */
 import { createHash } from "node:crypto";
 import type { Decision, DecisionAnswer } from "@piopio/protocol";
@@ -22,6 +22,8 @@ const ANSWERS: Record<string, Omit<DecisionAnswer, "id">> = {
 	decline: { label: "Decline", role: "deny", phone: true },
 	edit: { label: "Edit", role: "other", note: "required", phone: false },
 	send_back: { label: "Send Back", role: "other", note: "required", phone: true },
+	merge: { label: "Merge", role: "allow", phone: false },
+	update_merge: { label: "Update and Merge…", role: "allow", phone: false },
 	close_pr: { label: "Close PR", role: "deny", phone: false },
 	edit_brief: { label: "Edit the Brief", role: "other", note: "required", phone: false },
 	cancel: { label: "Cancel Job", role: "deny", phone: false },
@@ -57,7 +59,12 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 		}
 		for (const n of factories.get(job.factory).baseCheck?.notCovered ?? []) lines.push(`! Not covered here · ${n.test} (${n.why === "sandbox" ? "can't run in the sandbox" : "broken on the base"})`);
 		if (job.diff?.length) lines.push(`${job.diff.length} file${job.diff.length === 1 ? "" : "s"} +${job.diff.reduce((n, d) => n + d.added, 0)} −${job.diff.reduce((n, d) => n + d.removed, 0)}`);
-		if (gate.kind === "ship" && job.pr) lines.push(`Draft PR #${job.pr.number}: ${job.pr.url}`);
+		if (gate.kind === "ship" && job.pr) {
+			const ci = job.ci?.summary === "passing" ? "CI passed" : job.ci?.summary === "none" ? "no CI ran" : job.ci?.summary === "failing" ? "CI failed" : "";
+			lines.push(`${job.pr.draft ? "Draft PR" : "PR"} #${job.pr.number}${ci ? ` · ${ci}` : ""}: ${job.pr.url}`);
+			if (job.baseMoved?.commits) lines.push(`! Base moved · ${job.baseMoved.commits} commit${job.baseMoved.commits === 1 ? "" : "s"}: Update and merge merges it in and runs Check again`);
+			if (job.prComments?.length) lines.push(`${job.prComments.length} comment${job.prComments.length === 1 ? "" : "s"} on the pull request: ${job.prComments.map((c) => c.author).filter((a, i, all) => all.indexOf(a) === i).join(", ")}`);
+		}
 		return { type: "evidence", body: lines.join("\n") };
 	}
 	return { type: "text", body: gate.title };
@@ -67,7 +74,9 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 function line(job: Job, gate: Gate): string {
 	if (gate.kind === "ship") {
 		const reqs = job.evidence.filter((e) => e.requirement !== "project");
-		return [job.pr ? `Draft PR #${job.pr.number}` : undefined, `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`].filter(Boolean).join(" · ");
+		const ci = job.ci?.summary === "passing" ? "CI passed" : job.ci?.summary === "none" ? "no CI" : undefined;
+		const moved = job.baseMoved?.commits ? `base moved ${job.baseMoved.commits}` : undefined;
+		return [job.pr ? `PR #${job.pr.number}` : undefined, ci, `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`, moved].filter(Boolean).join(" · ");
 	}
 	return gate.title;
 }

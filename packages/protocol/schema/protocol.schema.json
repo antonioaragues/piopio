@@ -28451,6 +28451,128 @@
 									}
 								}
 							},
+							"ci": {
+								"type": "object",
+								"required": [
+									"head",
+									"summary",
+									"checks",
+									"since",
+									"at"
+								],
+								"properties": {
+									"head": {
+										"type": "string"
+									},
+									"summary": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "pending"
+											},
+											{
+												"type": "string",
+												"const": "passing"
+											},
+											{
+												"type": "string",
+												"const": "failing"
+											},
+											{
+												"type": "string",
+												"const": "none"
+											}
+										]
+									},
+									"checks": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"name"
+											],
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"conclusion": {
+													"type": "string"
+												},
+												"url": {
+													"type": "string"
+												}
+											}
+										}
+									},
+									"since": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
+							},
+							"prComments": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"author",
+										"body",
+										"at"
+									],
+									"properties": {
+										"author": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										},
+										"at": {
+											"type": "string"
+										},
+										"url": {
+											"type": "string"
+										},
+										"path": {
+											"type": "string"
+										}
+									}
+								}
+							},
+							"baseMoved": {
+								"type": "object",
+								"required": [
+									"head",
+									"commits"
+								],
+								"properties": {
+									"head": {
+										"type": "string"
+									},
+									"commits": {
+										"type": "integer"
+									}
+								}
+							},
+							"reviewStands": {
+								"type": "string"
+							},
+							"merged": {
+								"type": "object",
+								"required": [
+									"sha",
+									"method"
+								],
+								"properties": {
+									"sha": {
+										"type": "string"
+									},
+									"method": {
+										"type": "string"
+									}
+								}
+							},
 							"base": {
 								"type": "object",
 								"required": [
@@ -28492,6 +28614,14 @@
 												{
 													"type": "string",
 													"const": "close"
+												},
+												{
+													"type": "string",
+													"const": "ready"
+												},
+												{
+													"type": "string",
+													"const": "merge"
 												}
 											]
 										},
@@ -30931,6 +31061,128 @@
 									}
 								}
 							},
+							"ci": {
+								"type": "object",
+								"required": [
+									"head",
+									"summary",
+									"checks",
+									"since",
+									"at"
+								],
+								"properties": {
+									"head": {
+										"type": "string"
+									},
+									"summary": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "pending"
+											},
+											{
+												"type": "string",
+												"const": "passing"
+											},
+											{
+												"type": "string",
+												"const": "failing"
+											},
+											{
+												"type": "string",
+												"const": "none"
+											}
+										]
+									},
+									"checks": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"name"
+											],
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"conclusion": {
+													"type": "string"
+												},
+												"url": {
+													"type": "string"
+												}
+											}
+										}
+									},
+									"since": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
+							},
+							"prComments": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"author",
+										"body",
+										"at"
+									],
+									"properties": {
+										"author": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										},
+										"at": {
+											"type": "string"
+										},
+										"url": {
+											"type": "string"
+										},
+										"path": {
+											"type": "string"
+										}
+									}
+								}
+							},
+							"baseMoved": {
+								"type": "object",
+								"required": [
+									"head",
+									"commits"
+								],
+								"properties": {
+									"head": {
+										"type": "string"
+									},
+									"commits": {
+										"type": "integer"
+									}
+								}
+							},
+							"reviewStands": {
+								"type": "string"
+							},
+							"merged": {
+								"type": "object",
+								"required": [
+									"sha",
+									"method"
+								],
+								"properties": {
+									"sha": {
+										"type": "string"
+									},
+									"method": {
+										"type": "string"
+									}
+								}
+							},
 							"base": {
 								"type": "object",
 								"required": [
@@ -30972,6 +31224,14 @@
 												{
 													"type": "string",
 													"const": "close"
+												},
+												{
+													"type": "string",
+													"const": "ready"
+												},
+												{
+													"type": "string",
+													"const": "merge"
 												}
 											]
 										},
@@ -31631,6 +31891,128 @@
 								}
 							}
 						},
+						"ci": {
+							"type": "object",
+							"required": [
+								"head",
+								"summary",
+								"checks",
+								"since",
+								"at"
+							],
+							"properties": {
+								"head": {
+									"type": "string"
+								},
+								"summary": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "pending"
+										},
+										{
+											"type": "string",
+											"const": "passing"
+										},
+										{
+											"type": "string",
+											"const": "failing"
+										},
+										{
+											"type": "string",
+											"const": "none"
+										}
+									]
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"conclusion": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"since": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"prComments": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"author",
+									"body",
+									"at"
+								],
+								"properties": {
+									"author": {
+										"type": "string"
+									},
+									"body": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									},
+									"url": {
+										"type": "string"
+									},
+									"path": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"baseMoved": {
+							"type": "object",
+							"required": [
+								"head",
+								"commits"
+							],
+							"properties": {
+								"head": {
+									"type": "string"
+								},
+								"commits": {
+									"type": "integer"
+								}
+							}
+						},
+						"reviewStands": {
+							"type": "string"
+						},
+						"merged": {
+							"type": "object",
+							"required": [
+								"sha",
+								"method"
+							],
+							"properties": {
+								"sha": {
+									"type": "string"
+								},
+								"method": {
+									"type": "string"
+								}
+							}
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -31672,6 +32054,14 @@
 											{
 												"type": "string",
 												"const": "close"
+											},
+											{
+												"type": "string",
+												"const": "ready"
+											},
+											{
+												"type": "string",
+												"const": "merge"
 											}
 										]
 									},
@@ -32333,6 +32723,128 @@
 								}
 							}
 						},
+						"ci": {
+							"type": "object",
+							"required": [
+								"head",
+								"summary",
+								"checks",
+								"since",
+								"at"
+							],
+							"properties": {
+								"head": {
+									"type": "string"
+								},
+								"summary": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "pending"
+										},
+										{
+											"type": "string",
+											"const": "passing"
+										},
+										{
+											"type": "string",
+											"const": "failing"
+										},
+										{
+											"type": "string",
+											"const": "none"
+										}
+									]
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"conclusion": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"since": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"prComments": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"author",
+									"body",
+									"at"
+								],
+								"properties": {
+									"author": {
+										"type": "string"
+									},
+									"body": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									},
+									"url": {
+										"type": "string"
+									},
+									"path": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"baseMoved": {
+							"type": "object",
+							"required": [
+								"head",
+								"commits"
+							],
+							"properties": {
+								"head": {
+									"type": "string"
+								},
+								"commits": {
+									"type": "integer"
+								}
+							}
+						},
+						"reviewStands": {
+							"type": "string"
+						},
+						"merged": {
+							"type": "object",
+							"required": [
+								"sha",
+								"method"
+							],
+							"properties": {
+								"sha": {
+									"type": "string"
+								},
+								"method": {
+									"type": "string"
+								}
+							}
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -32374,6 +32886,14 @@
 											{
 												"type": "string",
 												"const": "close"
+											},
+											{
+												"type": "string",
+												"const": "ready"
+											},
+											{
+												"type": "string",
+												"const": "merge"
 											}
 										]
 									},
@@ -33046,6 +33566,128 @@
 								}
 							}
 						},
+						"ci": {
+							"type": "object",
+							"required": [
+								"head",
+								"summary",
+								"checks",
+								"since",
+								"at"
+							],
+							"properties": {
+								"head": {
+									"type": "string"
+								},
+								"summary": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "pending"
+										},
+										{
+											"type": "string",
+											"const": "passing"
+										},
+										{
+											"type": "string",
+											"const": "failing"
+										},
+										{
+											"type": "string",
+											"const": "none"
+										}
+									]
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"conclusion": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"since": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"prComments": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"author",
+									"body",
+									"at"
+								],
+								"properties": {
+									"author": {
+										"type": "string"
+									},
+									"body": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									},
+									"url": {
+										"type": "string"
+									},
+									"path": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"baseMoved": {
+							"type": "object",
+							"required": [
+								"head",
+								"commits"
+							],
+							"properties": {
+								"head": {
+									"type": "string"
+								},
+								"commits": {
+									"type": "integer"
+								}
+							}
+						},
+						"reviewStands": {
+							"type": "string"
+						},
+						"merged": {
+							"type": "object",
+							"required": [
+								"sha",
+								"method"
+							],
+							"properties": {
+								"sha": {
+									"type": "string"
+								},
+								"method": {
+									"type": "string"
+								}
+							}
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -33087,6 +33729,14 @@
 											{
 												"type": "string",
 												"const": "close"
+											},
+											{
+												"type": "string",
+												"const": "ready"
+											},
+											{
+												"type": "string",
+												"const": "merge"
 											}
 										]
 									},

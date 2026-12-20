@@ -5,7 +5,8 @@ import SwiftUI
 /// A job's page (docs/spec/56 §5.2 and §5.3, `D-Ship`): where the item came from, then its stations as a timeline. A
 /// finished station is one line with what it did and a link; the current one is drawn in full (its gate, or what it's
 /// doing); the ones to come are grey. The Ship gate shows, in order, the existing tests the job changed, the evidence
-/// for each requirement on the exact commit, what isn't covered here, the review, and the draft pull request.
+/// for each requirement on the exact commit, what isn't covered here, the review, and the pull request with its CI and
+/// its comments; Merge merges that commit, or Update and merge when the base moved (SF12, SF13).
 struct FactoryJobPage: View {
     let engine: EngineController
     let id: String
@@ -18,10 +19,11 @@ struct FactoryJobPage: View {
     @State private var busy = false
     @State private var error: String?
     @State private var confirmClose = false
+    @State private var confirmMerge = false
     @State private var confirmCancel = false
 
     /// A text you write for the gate: what should change, or the brief as you want it.
-    enum Writing: String, Identifiable { case sendBack, editBrief; var id: String { rawValue } }
+    enum Writing: String, Identifiable { case sendBack, sendBackComments, editBrief; var id: String { rawValue } }
 
     private var factory: Factory? { job.flatMap { j in engine.factories.first { $0.id == j.factory } } }
 
@@ -71,6 +73,11 @@ struct FactoryJobPage: View {
                     writing = nil
                     if let text { answer("send_back", text: text) }
                 }
+            case .sendBackComments:
+                FactoryTextSheet(title: "Send back the comments", note: "Implement gets these comments from the pull request, as you leave them, and works on the same branch; then Check and Review run again.", action: "Send Back", text: commentsText(job)) { text in
+                    writing = nil
+                    if let text { answer("send_back", text: text) }
+                }
             case .editBrief:
                 FactoryTextSheet(title: "Edit the brief", note: "Implement reads the brief again and makes the code match it; Check and Review run again after.", action: "Send Back", text: brief?.text ?? "", monospaced: true) { text in
                     writing = nil
@@ -82,6 +89,15 @@ struct FactoryJobPage: View {
             Button("Close PR", role: .destructive) { answer("close_pr") }
         } message: {
             Text("It's closed on GitHub without merging, and the job ends. Its brief, evidence and changes stay in the job.")
+        }
+        .confirmationDialog(mergeQuestion(job), isPresented: $confirmMerge) {
+            if job?.gate?.answers.contains("update_merge") == true {
+                Button("Update and Merge…") { answer("update_merge") }
+            } else {
+                Button("Merge") { answer("merge") }
+            }
+        } message: {
+            Text(mergeMessage(job))
         }
         .confirmationDialog("Cancel this job?", isPresented: $confirmCancel) {
             Button("Cancel Job", role: .destructive) { act { try await engine.cancelFactoryJob(id) } }
@@ -228,6 +244,18 @@ struct FactoryJobPage: View {
                 Text(station.does).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 FactoryMeters(job: job)
             }
+        case .waitingCi:
+            card {
+                HStack(spacing: 8) {
+                    StatusDot(status: .idle)
+                    Text("\(station.name) · waiting for CI").font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("\(FactoryWords.pr(job) ?? "PR") on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
+                }
+                Text("GitHub's checks run on \(job.ci.map { String($0.head.prefix(7)) } ?? "the job's commit"). A failure goes back to Implement as one of the \(job.limits.returns) automatic returns; a pass brings the merge to you. Waiting holds no place on the line.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                ciRows(job)
+            }
         case .queued:
             card {
                 Text("\(station.name) · waits for its turn").font(.system(size: 14, weight: .semibold))
@@ -335,7 +363,7 @@ struct FactoryJobPage: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(station.name) · waits for you").font(.system(size: 14, weight: .semibold))
                 Spacer()
-                if let pr = job.pr { Text("Draft PR #\(pr.number)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+                Text([FactoryWords.pr(job), FactoryWords.ci(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
             }
             if let diff = job.diff, !diff.isEmpty {
                 HStack(spacing: 10) {
@@ -372,15 +400,104 @@ struct FactoryJobPage: View {
                     Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
                 }
             }
-            // 5. The answers.
-            answers("You merge on GitHub; Piopio notices.") {
+            // 5. The pull request: its CI, the base, and comments from the repository's people (SF12, SF13).
+            ciRows(job)
+            if let moved = job.baseMoved, moved.commits > 0 {
+                Text("The base moved · \(moved.commits) commit\(moved.commits == 1 ? "" : "s"). Update and merge merges it into the job's branch and runs Check again on the new commit; Review runs again only if the job's own diff changed. Then CI, and the merge comes back to you.")
+                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            if let comments = job.prComments, !comments.isEmpty { commentRows(comments) }
+            if let gate = job.gate, !gate.answers.contains("merge"), !gate.answers.contains("update_merge") {
+                Text(gate.title).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+            } else if let gate = job.gate, gate.title.hasPrefix("GitHub didn't merge") {
+                Text(gate.title).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+            }
+            answers(mergeNote(job)) {
                 Button("Close PR") { confirmClose = true }.buttonStyle(PillStyle())
-                Button("Send Back…") { writing = .sendBack }.buttonStyle(PillStyle(kind: .toolbar))
+                if let comments = job.prComments, !comments.isEmpty {
+                    Menu("Send Back…") {
+                        Button("With the Comments…") { writing = .sendBackComments }
+                        Button("With Your Words…") { writing = .sendBack }
+                    }
+                    .menuStyle(.borderlessButton).fixedSize()
+                } else {
+                    Button("Send Back…") { writing = .sendBack }.buttonStyle(PillStyle(kind: .toolbar))
+                }
                 if let pr = job.pr, let url = FactoryWords.link(pr.url) {
-                    Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .primary))
+                    Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar))
+                }
+                if job.gate?.answers.contains("update_merge") == true {
+                    Button("Update and Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary))
+                } else if job.gate?.answers.contains("merge") == true {
+                    Button("Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
         }
+    }
+
+    /// The checks on the job's head, one line each.
+    @ViewBuilder private func ciRows(_ job: FactoryJob) -> some View {
+        if let ci = job.ci, !ci.checks.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(ci.checks.enumerated()), id: \.offset) { _, c in
+                    HStack(spacing: 8) {
+                        Group {
+                            switch c.conclusion {
+                            case nil: ProgressView().controlSize(.mini)
+                            case "success", "neutral", "skipped": Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.dsGreen)
+                            default: Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.dsRed)
+                            }
+                        }
+                        .frame(width: 14)
+                        Text(c.name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg)
+                        Spacer()
+                        if let url = c.url.flatMap(FactoryWords.link) { Button("Details") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 12)) }
+                    }
+                }
+            }
+        } else if job.ci?.summary == FactoryJob.Ci.Summary.none {
+            Text("No CI ran on this commit: the evidence above is what proves it.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+        }
+    }
+
+    /// Comments on the pull request from the repository's people: here, not sent to the agent until you send them back.
+    private func commentRows(_ comments: [FactoryJob.PrComment]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(comments.count == 1 ? "1 comment on the pull request" : "\(comments.count) comments on the pull request").font(.system(size: 13, weight: .semibold))
+            ForEach(Array(comments.suffix(5).enumerated()), id: \.offset) { _, c in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text([c.author, c.path].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                    Text(c.body).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    /// The comments as Send back's text, for you to trim before it goes.
+    private func commentsText(_ job: FactoryJob?) -> String {
+        let comments = job?.prComments ?? []
+        return "Comments on the pull request:\n\n" + comments.map { c in "- \(c.author)\(c.path.map { " on \($0)" } ?? ""): \(c.body)" }.joined(separator: "\n")
+    }
+
+    private func mergeNote(_ job: FactoryJob) -> String {
+        guard let head = job.gate?.head else { return "" }
+        if job.gate?.answers.contains("update_merge") == true { return "Nothing merges until Check passes on the updated commit." }
+        return job.gate?.answers.contains("merge") == true ? "Merges \(head.prefix(7)) exactly; GitHub refuses if the branch moved." : ""
+    }
+
+    private func mergeQuestion(_ job: FactoryJob?) -> String {
+        let pr = job.flatMap(FactoryWords.pr) ?? "the pull request"
+        return job?.gate?.answers.contains("update_merge") == true ? "Update \(pr) with its base?" : "Merge \(pr)?"
+    }
+
+    private func mergeMessage(_ job: FactoryJob?) -> String {
+        guard let job, let head = job.gate?.head else { return "" }
+        if job.gate?.answers.contains("update_merge") == true {
+            return "The base merges into the job's branch and Check runs again; the merge itself waits for you once CI passes. A conflict goes back to Implement."
+        }
+        return "It's marked ready and merged on GitHub at \(head.prefix(7)), the commit the evidence is about. This publishes it to \(job.base?.branch ?? "the base branch")."
     }
 
     private func evidenceRows(_ job: FactoryJob, only: (FactoryEvidence) -> Bool) -> some View {

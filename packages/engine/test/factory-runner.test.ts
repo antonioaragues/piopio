@@ -41,7 +41,9 @@ function setup(script: Script = {}) {
 	git(repo, "add", "-A");
 	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first");
 	const calls: string[] = [];
-	const prs: { number: number; head: string; state: "open" | "closed" | "merged" }[] = [];
+	const prs: { number: number; head: string; state: "open" | "closed" | "merged"; draft: boolean }[] = [];
+	/** What GitHub's checks say on the pushed head, and each failing check's log. */
+	const ci = { summary: "passing" as "pending" | "passing" | "failing" | "none", log: "Error: expected 1 to be 2" };
 	const remote = new Map<string, string>();
 	let implementTurn = 0;
 	let reviewTurn = 0;
@@ -88,7 +90,7 @@ function setup(script: Script = {}) {
 		async openDraft(_cwd, o) {
 			calls.push(`pr:${o.head}->${o.base}`);
 			if (fail.pr) throw new Error("Piopio quit");
-			prs.push({ number: prs.length + 1, head: o.head, state: "open" });
+			prs.push({ number: prs.length + 1, head: o.head, state: "open", draft: true });
 			return { number: prs.length, url: `https://github.com/o/shop/pull/${prs.length}` };
 		},
 		async findPr(_cwd, head) {
@@ -99,6 +101,24 @@ function setup(script: Script = {}) {
 		async closePr(_cwd, n) {
 			calls.push(`close:${n}`);
 			prs[n - 1]!.state = "closed";
+		},
+		async prStatus(_cwd, n) {
+			const pr = prs[n - 1]!;
+			const checks = ci.summary === "none" ? [] : [{ name: "test", ...(ci.summary === "pending" ? {} : { conclusion: ci.summary === "passing" ? "success" : "failure" }) }];
+			return { state: pr.state, draft: pr.draft, headSha: remote.get(pr.head) ?? "", summary: ci.summary, checks, comments: [] };
+		},
+		failingLogs: async () => [{ name: "test", log: ci.log }],
+		fetchBase: async (_cwd, branch) => git(repo, "rev-parse", branch).trim(),
+		async markReady(_cwd, n) {
+			calls.push(`ready:${n}`);
+			prs[n - 1]!.draft = false;
+		},
+		async merge(_cwd, n, sha) {
+			calls.push(`merge:${n}@${sha.slice(0, 7)}`);
+			const pr = prs[n - 1]!;
+			if (remote.get(pr.head) !== sha) throw new Error("GitHub said 409: Head branch was modified.");
+			pr.state = "merged";
+			return { sha: `m${sha.slice(0, 6)}`, method: "squash" };
 		},
 		async endWorktree(job) {
 			calls.push(`end:${job.status}`);
@@ -125,6 +145,10 @@ function setup(script: Script = {}) {
 	const settled = async (id: string) => {
 		for (let i = 0; i < 600; i++) {
 			const j = factories.job(id);
+			if (j.status === "waiting_ci") {
+				await runner.watchPullRequests();
+				continue;
+			}
 			if (j.status !== "working" && j.status !== "queued") return j;
 			await Promise.all(runner.kickAll());
 			await new Promise((r) => setTimeout(r, 25));
@@ -137,7 +161,7 @@ function setup(script: Script = {}) {
 		await runner.answer(job.id, { gate: gate.id, answer: a, ...o, ...(gate.head && !o.head ? { head: gate.head } : {}) });
 		return settled(job.id);
 	};
-	return { home, repo, factories, runner, factory, host, calls, prs, remote, fail, start, answer, refusals };
+	return { home, repo, factories, runner, factory, host, calls, prs, remote, fail, ci, start, answer, refusals };
 }
 
 test("a job goes from the brief to a draft pull request, and is shipped when GitHub says it merged", async () => {
@@ -150,7 +174,7 @@ test("a job goes from the brief to a draft pull request, and is shipped when Git
 	expect(s.calls).toEqual(["start:specify"]);
 
 	job = await s.answer(job, "approve");
-	expect(job).toMatchObject({ status: "waiting_you", station: "ship", gate: { kind: "ship", answers: ["send_back", "close_pr"] }, pr: { number: 1, draft: true } });
+	expect(job).toMatchObject({ status: "waiting_you", station: "ship", gate: { kind: "ship", answers: ["merge", "send_back", "close_pr"] }, pr: { number: 1, draft: true }, ci: { summary: "passing" } });
 	const head = git(job.worktree!, "rev-parse", "HEAD").trim();
 	expect(job.gate!.head).toBe(head);
 	// Implement's edits were committed (evidence is about a commit).
@@ -286,12 +310,13 @@ test("after a quit between a write and its record, what GitHub shows settles it;
 		["pr", false],
 	]);
 	// Say GitHub did open it before Piopio went away.
-	s.prs.push({ number: 7, head: job.branch!, state: "open" });
+	s.prs.push({ number: 7, head: job.branch!, state: "open", draft: true });
 	s.fail.pr = false;
 	s.factories.saveJob({ ...job, status: "queued", station: "ship" });
 	await s.runner.kick(s.factory.id);
 	job = s.factories.job(job.id);
-	expect(job).toMatchObject({ status: "waiting_you", pr: { number: 7 } });
+	// It waits for CI on the pull request GitHub had (SF12).
+	expect(job).toMatchObject({ status: "waiting_ci", pr: { number: 7 } });
 	// One push, one pull request: nothing made twice.
 	expect(s.calls.filter((c) => c.startsWith("push"))).toHaveLength(1);
 	expect(s.calls.filter((c) => c.startsWith("pr:"))).toHaveLength(1);
@@ -553,16 +578,23 @@ test("a gate is a decision: its content, its answers and a hash; the first answe
 	job = await (async () => {
 		for (let i = 0; i < 200; i++) {
 			const j = s.factories.job(job.id);
-			if (j.status !== "working" && j.status !== "queued") return j;
+			if (j.status === "waiting_ci") await s.runner.watchPullRequests();
+			else if (j.status !== "working" && j.status !== "queued") return j;
 			await new Promise((r) => setTimeout(r, 25));
 		}
 		throw new Error("stuck");
 	})();
 	await decisions.refresh();
 	const [ship] = decisions.list();
-	expect(ship).toMatchObject({ title: "Ready to ship · Add the feature", line: "Draft PR #1 · 2 of 2 proved", content: { type: "evidence" } });
+	expect(ship).toMatchObject({ title: "Ready to ship · Add the feature", line: "PR #1 · CI passed · 2 of 2 proved", content: { type: "evidence" } });
 	expect(ship!.content.body).toMatch(/Evidence on [0-9a-f]{7}, run by Piopio:\n✓ The project's check|Evidence on [0-9a-f]{7}, run by Piopio:\n✓ 1 · /);
-	expect(ship!.answers.map((a) => a.id)).toEqual(["send_back", "close_pr"]);
+	// Merge is answered with the evidence in front of you, never from a glance (SF29).
+	expect(ship!.answers.map((a) => [a.id, a.phone])).toEqual([
+		["merge", false],
+		["send_back", true],
+		["close_pr", false],
+	]);
+	expect(ship!.content.body).toContain("Draft PR #1 · CI passed");
 	// The answered brief went (its notification is withdrawn); the Ship gate came, announced once.
 	expect(events.some((e) => e.gone.includes(brief!.id))).toBe(true);
 	expect(events.at(-1)).toMatchObject({ added: [{ id: ship!.id }] });
@@ -574,6 +606,181 @@ test("a gate is a decision: its content, its answers and a hash; the first answe
 	const before = events.length;
 	await again.refresh();
 	expect(events.length).toBe(before);
+});
+
+// ── CI and merging (FA-0b: SF10, SF12, SF13, SF14) ──
+
+/** A commit on the project's main, as someone else's merge would make. */
+const onMain = (repo: string, file: string, text: string) => {
+	writeFileSync(join(repo, file), text);
+	git(repo, "add", "-A");
+	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", `main: ${file}`);
+	return git(repo, "rev-parse", "HEAD").trim();
+};
+
+test("after the draft, the job waits for CI without its place; pending stays, a pass shows the gate with Merge", async () => {
+	const s = setup();
+	s.ci.summary = "pending";
+	let job = await s.start();
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "approve" });
+	for (let i = 0; i < 200 && s.factories.job(job.id).status !== "waiting_ci"; i++) await new Promise((r) => setTimeout(r, 25));
+	job = s.factories.job(job.id);
+	expect(job).toMatchObject({ status: "waiting_ci", ci: { summary: "pending" } });
+	expect(s.factories.whyNotStart(s.factory.id)).toBeUndefined();
+	await s.runner.watchPullRequests();
+	expect(s.factories.job(job.id).status).toBe("waiting_ci");
+	// No CI at all counts as none only after a grace period.
+	s.ci.summary = "none";
+	await s.runner.watchPullRequests();
+	expect(s.factories.job(job.id).status).toBe("waiting_ci");
+	s.ci.summary = "passing";
+	await s.runner.watchPullRequests();
+	expect(s.factories.job(job.id)).toMatchObject({ status: "waiting_you", gate: { kind: "ship", answers: ["merge", "send_back", "close_pr"], title: "Ready to merge · PR #1 · CI passed" } });
+});
+
+test("a failing check goes back to Implement with its log, as one of the two shared returns (SF10, SF12)", async () => {
+	const s = setup();
+	s.ci.summary = "failing";
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	// Two returns to Implement, each with CI's log; then the job waits for you.
+	expect(job).toMatchObject({ status: "waiting_you", returns: 2, gate: { kind: "returns_used", title: "CI failed after 2 returns" } });
+	const sent = s.calls.filter((c) => c.startsWith("continue:c-implement:CI sent it back"));
+	expect(sent).toEqual(["continue:c-implement:CI sent it back (return 1 of 2). What failed:", "continue:c-implement:CI sent it back (return 2 of 2). What failed:"]);
+	// The third failure is recorded too, and with no return left the job waits for you.
+	expect(job.steps.filter((st) => st.status === "sent_back").map((st) => st.summary)).toEqual(["CI failed · test", "CI failed · test", "CI failed · test"]);
+});
+
+test("Merge marks the draft ready and merges the verified commit by name, each write recorded (SF12, SF14)", async () => {
+	const s = setup();
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	const head = job.gate!.head!;
+	job = await s.runner.answer(job.id, { gate: job.gate!.id, answer: "merge", head });
+	expect(job).toMatchObject({ status: "shipped", merged: { method: "squash" }, pr: { draft: false } });
+	expect(s.calls.filter((c) => /^(ready|merge|end):/.test(c))).toEqual(["ready:1", `merge:1@${head.slice(0, 7)}`, "end:shipped"]);
+	expect(job.ops.map((o) => [o.what, o.result])).toEqual([
+		["push", `pushed ${head.slice(0, 7)}`],
+		["pr", "#1"],
+		["ready", "ready"],
+		// The merge commit GitHub made.
+		["merge", `merged m${head.slice(0, 6)}`],
+	]);
+
+	// GitHub refuses (the branch moved under it): nothing is marked shipped, and the gate says why.
+	const t = setup();
+	let other = await t.start();
+	other = await t.answer(other, "approve");
+	t.remote.set(other.branch!, "0".repeat(40));
+	await expect(t.runner.answer(other.id, { gate: other.gate!.id, answer: "merge", head: other.gate!.head! })).rejects.toThrow(/Head branch was modified/);
+	other = t.factories.job(other.id);
+	expect(other).toMatchObject({ status: "waiting_you", gate: { kind: "ship", answers: ["merge", "send_back", "close_pr"] } });
+	expect(other.gate!.title).toMatch(/^GitHub didn't merge it/);
+	expect(other.ops.find((o) => o.what === "merge")?.result).toBe("not made");
+});
+
+test("when main moves, Merge becomes Update and merge: main merged in, Check again, the review stands if the diff didn't change (SF13)", async () => {
+	const s = setup({ check: "test -f README.md" });
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	const gate = job.gate!;
+	onMain(s.repo, "other.txt", "elsewhere\n");
+	// Merge asked after the base moved is refused, and the gate turns into Update and merge.
+	await expect(s.runner.answer(job.id, { gate: gate.id, answer: "merge", head: gate.head! })).rejects.toThrow(/base moved 1 commit/);
+	job = s.factories.job(job.id);
+	expect(job).toMatchObject({ gate: { kind: "ship", answers: ["update_merge", "send_back", "close_pr"], title: "Base moved · 1 commit · PR #1 · CI passed" }, baseMoved: { commits: 1 } });
+	expect(s.calls.some((c) => c.startsWith("merge:"))).toBe(false);
+
+	const reviews = s.calls.filter((c) => c === "start:review").length;
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "update_merge", head: job.gate!.head! });
+	job = await (async () => {
+		for (let i = 0; i < 400; i++) {
+			const j = s.factories.job(job.id);
+			if (j.status === "waiting_ci") await s.runner.watchPullRequests();
+			else if (j.status === "waiting_you") return j;
+			await new Promise((r) => setTimeout(r, 25));
+		}
+		throw new Error("stuck");
+	})();
+	// Check ran on the new commit, Review didn't: its verdict stands, marked with the commit it was made on.
+	expect(s.calls.filter((c) => c === "start:review").length).toBe(reviews);
+	const after = job.steps.slice(-4).map((st) => [st.station, st.summary]);
+	expect(after[0]).toEqual(["ship", "Merged main in · 1 commit · the job's own diff didn't change"]);
+	expect(after[1]![0]).toBe("check");
+	expect(after[2]).toEqual(["review", `The review stands · made on ${gate.head!.slice(0, 7)}; the job's own diff didn't change`]);
+	expect(job.gate).toMatchObject({ kind: "ship", answers: ["merge", "send_back", "close_pr"] });
+	expect(job.gate!.head).not.toBe(gate.head);
+	expect(job.evidence.every((e) => e.commit === job.gate!.head)).toBe(true);
+	expect(job.base!.commit).toBe(git(s.repo, "rev-parse", "main").trim());
+	// The diff summary is still only the job's own change.
+	expect(job.diff).toEqual([{ path: "feature.txt", added: 1, removed: 0 }]);
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "merge", head: job.gate!.head! });
+	expect(s.factories.job(job.id).status).toBe("shipped");
+});
+
+test("a conflict with main is one of the shared returns: Implement resolves it, and Review runs again (SF13)", async () => {
+	let main = "";
+	const s = setup({
+		implement: [
+			(c) => writeFileSync(join(c, "feature.txt"), "on\n"),
+			(c) => {
+				try {
+					git(c, "merge", "-q", main);
+				} catch {
+					// The conflict, resolved the way the brief wants.
+				}
+				writeFileSync(join(c, "feature.txt"), "on, with main's line\n");
+				git(c, "add", "-A");
+				git(c, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Merge main");
+			},
+		],
+	});
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	main = onMain(s.repo, "feature.txt", "main's own\n");
+	await s.runner.watchPullRequests();
+	job = s.factories.job(job.id);
+	expect(job.gate?.answers[0]).toBe("update_merge");
+	const reviews = s.calls.filter((c) => c === "start:review").length;
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "update_merge", head: job.gate!.head! });
+	job = await (async () => {
+		for (let i = 0; i < 400; i++) {
+			const j = s.factories.job(job.id);
+			if (j.status === "waiting_ci") await s.runner.watchPullRequests();
+			else if (j.status === "waiting_you") return j;
+			await new Promise((r) => setTimeout(r, 25));
+		}
+		throw new Error("stuck");
+	})();
+	expect(job.returns).toBe(1);
+	expect(s.calls.find((c) => c.startsWith("continue:c-implement:Update sent it back"))).toBeTruthy();
+	expect(job.steps.find((st) => st.summary?.startsWith("Merging main in conflicts"))?.summary).toBe("Merging main in conflicts · feature.txt");
+	expect(s.calls.filter((c) => c === "start:review").length).toBe(reviews + 1);
+	expect(job.gate).toMatchObject({ kind: "ship", answers: ["merge", "send_back", "close_pr"] });
+	expect(git(job.worktree!, "merge-base", "--is-ancestor", main, "HEAD")).toBe("");
+});
+
+test("after a quit during Merge, what GitHub shows settles the writes (SF14)", async () => {
+	const s = setup();
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	// The merge's intent was recorded and Piopio quit; GitHub merged it.
+	s.factories.saveJob({ ...job, ops: [...job.ops, { id: "op-x", what: "merge", at: new Date().toISOString() }] });
+	s.prs[0]!.state = "merged";
+	await s.runner.watchPullRequests();
+	job = s.factories.job(job.id);
+	expect(job.status).toBe("shipped");
+	expect(job.ops.find((o) => o.id === "op-x")?.result).toBe("merged");
+
+	// It didn't merge: the intent is settled as not made, and the gate stays to answer again.
+	const t = setup();
+	let other = await t.start();
+	other = await t.answer(other, "approve");
+	t.factories.saveJob({ ...other, ops: [...other.ops, { id: "op-y", what: "merge", at: new Date().toISOString() }] });
+	await t.runner.watchPullRequests();
+	other = t.factories.job(other.id);
+	expect(other).toMatchObject({ status: "waiting_you", gate: { kind: "ship" } });
+	expect(other.ops.find((o) => o.id === "op-y")?.result).toBe("not made");
 });
 
 // ── Jobs that wait for you don't wait forever (SF22) ──

@@ -13,8 +13,11 @@
  *   fail on the base, a skipped test isn't a passed one, a failure is run again and both attempts are kept, and an
  *   existing test the job changed is listed.
  * - Check and Review share `returns` automatic returns to Implement (SF10); after them, the job waits for you.
- * - Ship pushes and opens a draft pull request, each write recorded before and after (SF14), and waits for you; the
- *   job is shipped only when GitHub says the pull request merged (SF12).
+ * - Ship pushes and opens a draft pull request, each write recorded before and after (SF14), and waits for CI without
+ *   holding a place (SF12): a failing check goes back to Implement as one of the shared returns; a pass (or no CI) is
+ *   the Ship gate. Merge marks it ready and merges the verified commit by name; when the base moved, it's Update and
+ *   merge: the base merged in, Check again, Review only if the job's own diff changed (SF13). The job is shipped only
+ *   when GitHub says the pull request merged.
  * - Before every step: the line isn't stopped, and the job is within its dollars, turns and minutes (SF17, SF28);
  *   a spent day stops the line (SF17).
  */
@@ -23,7 +26,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { parseBrief, type Brief, type Requirement } from "./brief.js";
-import { effectiveLimits, FINISHED, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type Evidence, type Gate, type Job, type Station, type StepResult } from "./model.js";
+import { effectiveLimits, FINISHED, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
 import type { Factories } from "./service.js";
 
 /** How one turn of a station's conversation went. */
@@ -56,6 +59,19 @@ export type RunnerHost = {
 	openDraft(cwd: string, o: { head: string; base: string; title: string; body: string }): Promise<{ number: number; url: string }>;
 	findPr(cwd: string, head: string): Promise<{ number: number; url: string; state: "open" | "closed" | "merged" } | undefined>;
 	closePr(cwd: string, number: number): Promise<void>;
+	/**
+	 * The pull request as GitHub has it now (SF12): open, closed or merged; draft or not; its head; the checks on its
+	 * head; and the comments of the repository's people (bots and outsiders left out).
+	 */
+	prStatus(cwd: string, number: number): Promise<{ state: "open" | "closed" | "merged"; draft: boolean; headSha: string; summary: CiState["summary"]; checks: CiState["checks"]; comments: PrComment[] }>;
+	/** The end of each failing check's log, for Implement (SF10). */
+	failingLogs(cwd: string, number: number): Promise<{ name: string; log: string }[]>;
+	/** Fetches origin's `branch` into `cwd`'s repository and returns its head (SF13). */
+	fetchBase(cwd: string, branch: string): Promise<string>;
+	/** Marks a draft pull request ready for review (SF12). */
+	markReady(cwd: string, number: number): Promise<void>;
+	/** Merges the pull request at `sha`, with a method the repository allows; GitHub refuses if its head moved (SF12). */
+	merge(cwd: string, number: number, sha: string): Promise<{ sha: string; method: string }>;
 	/** Ends the job's worktree: Archive, then removal (52 PJ8); its uncommitted changes are saved as a patch first. */
 	endWorktree(job: Job): Promise<void>;
 	/**
@@ -81,6 +97,8 @@ export type RunnerHost = {
 
 /** How long a command of Check may take, and Implement's own check after a round. */
 const CHECK_TIMEOUT_MS = 20 * 60_000;
+/** With no check at all on a pushed head, CI counts as none after this long (a workflow may take a moment to appear). */
+const CI_GRACE_MS = 5 * 60_000;
 /** The output of a command kept for the next round or a return (the full output is in the job's folder). */
 const FAILED_TAIL = 4_000;
 const TEST_FILE = /(^|\/)(tests?|__tests__|spec|Tests)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|Tests?\.swift$/;
@@ -103,6 +121,8 @@ export class FactoryRunner {
 	private readonly working = new Map<string, { controller: AbortController; conversation?: string; factory: string }>();
 	/** Factories whose check on the base is running now. */
 	private readonly checking = new Map<string, Promise<void>>();
+	/** Jobs whose gate is being answered now: a second answer from another window waits its turn and is refused. */
+	private readonly answering = new Set<string>();
 	private stopped = false;
 
 	constructor(
@@ -311,11 +331,24 @@ export class FactoryRunner {
 	 * commit (`head`); one answered already, from another window, isn't answered again.
 	 */
 	async answer(jobId: string, o: { gate: string; answer: string; text?: string; head?: string }): Promise<Job> {
+		if (this.answering.has(jobId)) throw new EngineError("CONFLICT", "That's being answered already.");
+		this.answering.add(jobId);
+		try {
+			return await this.answerGate(jobId, o);
+		} finally {
+			this.answering.delete(jobId);
+		}
+	}
+
+	private async answerGate(jobId: string, o: { gate: string; answer: string; text?: string; head?: string }): Promise<Job> {
 		let job = this.factories.job(jobId);
 		const gate = job.gate;
 		if (!gate || gate.id !== o.gate) throw new EngineError("CONFLICT", "That was already answered, or the job moved on.");
 		if (!gate.answers.includes(o.answer)) throw new EngineError("INVALID", `“${o.answer}” isn't an answer here: ${gate.answers.join(", ")}.`);
 		if (gate.head && o.head !== gate.head) throw new EngineError("CONFLICT", "The job's commit changed since this was shown: open it again.");
+		// Merge and Update and merge keep the gate until they've done their part, so a quit halfway leaves it to answer.
+		if (gate.kind === "ship" && o.answer === "merge") return this.merge(job, gate);
+		if (gate.kind === "ship" && o.answer === "update_merge") return this.updateAndMerge(job, gate);
 		const { gate: _g, ...rest } = job;
 		job = rest;
 		const station = job.config.playbook.stations.find((s) => s.id === gate.station)!;
@@ -344,7 +377,8 @@ export class FactoryRunner {
 				}
 				const implement = job.config.playbook.stations.find((s) => s.kind === "implement")!;
 				// Your send back isn't one of the automatic returns (SF10): it carries your words, and it goes on at once.
-				job = this.factories.saveJob({ ...job, status: "queued", station: implement.id, pending: o.answer === "edit_brief" ? "The brief changed: read job.md again and make the code match it." : `Sent back by the person: ${note}` });
+				const { reviewStands: _r, ...fresh } = job;
+			job = this.factories.saveJob({ ...fresh, status: "queued", station: implement.id, pending: o.answer === "edit_brief" ? "The brief changed: read job.md again and make the code match it." : `Sent back by the person: ${note}` });
 				break;
 			}
 			case "ship:close_pr": {
@@ -381,24 +415,204 @@ export class FactoryRunner {
 		return this.factories.job(job.id);
 	}
 
-	// ── Merges (SF12): the job is shipped when GitHub says so ──
+	// ── CI and merges (SF12, SF13) ──
 
-	/** Reads the pull requests of jobs waiting at Ship: merged → shipped, closed → cancelled. */
+	/**
+	 * Every two minutes: a job waiting for CI reads its checks (a failure is a return, a pass the Ship gate); a job at
+	 * the Ship gate notices a merge or a close on GitHub, settles a merge that a quit left unfinished, and turns Merge
+	 * into Update and merge once the base moved.
+	 */
 	async watchPullRequests(): Promise<void> {
 		for (const f of this.factories.list()) {
 			for (const job of this.factories.jobs(f.id)) {
-				if (job.status !== "waiting_you" || job.gate?.kind !== "ship" || !job.pr) continue;
-				const state = (await this.host.findPr(job.worktree ?? this.repoOf(job), job.branch!).catch(() => undefined))?.state;
-				if (state === "open" || !state) continue;
-				const { gate: _g, ...rest } = job;
-				const ended = this.factories.saveJob({ ...rest, status: state === "merged" ? "shipped" : "cancelled", ...(state === "closed" ? { why: "The pull request was closed on GitHub." } : {}), endedAt: this.iso() });
-				await this.host.endWorktree(ended).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
-				void this.kick(f.id);
+				if (!job.pr) continue;
+				try {
+					if (job.status === "waiting_ci") await this.watchCi(job);
+					else if (job.status === "waiting_you" && job.gate?.kind === "ship") await this.watchShip(job);
+				} catch (error) {
+					this.host.log(`Factory job ${job.id}: reading #${job.pr.number}: ${(error as Error).message}`);
+				}
 			}
 		}
 	}
 
+	private async watchCi(job: Job): Promise<void> {
+		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
+		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state);
+		const head = job.ci?.head ?? job.pr!.head;
+		const ci: CiState = { head, summary: pr.summary, checks: pr.checks, since: job.ci?.since ?? this.iso(), at: this.iso() };
+		job = this.factories.saveJob({ ...this.factories.job(job.id), ci, prComments: pr.comments });
+		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
+		if (pr.headSha !== head) {
+			// Someone pushed to the job's branch: what's there now isn't what Piopio verified, so it can't be merged from here.
+			return void this.wait(job, { kind: "ship", station: ship.id, head, title: `The branch moved on GitHub · PR #${job.pr!.number}: its head isn't the commit Piopio verified`, content: `moved:${pr.headSha}`, answers: ["send_back", "close_pr"] });
+		}
+		if (pr.summary === "pending") return;
+		if (pr.summary === "none" && this.now() - Date.parse(ci.since) < CI_GRACE_MS) return;
+		if (pr.summary === "failing") {
+			const logs = await this.host.failingLogs(this.cwdOf(job), job.pr!.number).catch(() => []);
+			const failed = pr.checks.filter((c) => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
+			job = this.begin(job, ship);
+			this.end(job.id, { status: "sent_back", summary: `CI failed · ${failed.map((c) => c.name).join(", ") || "a check"}` });
+			const what = (logs.length ? logs : failed.map((c) => ({ name: c.name, log: c.url ? `See ${c.url}` : "(no log)" }))).map((l) => `- CI's ${l.name} failed on ${head.slice(0, 7)}:\n${tail(l.log, 2_000)}`).join("\n\n");
+			if (this.sendBack(this.factories.job(job.id), { ...ship, name: "CI" }, what) === "again") this.factories.saveJob({ ...this.factories.job(job.id), status: "queued" });
+			void this.kick(job.factory);
+			return;
+		}
+		await this.shipGate(job);
+	}
+
+	private async watchShip(job: Job): Promise<void> {
+		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
+		job = this.settleMerge(job, pr);
+		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state);
+		job = this.factories.saveJob({ ...job, prComments: pr.comments });
+		if (!job.gate?.answers.includes("merge")) return;
+		const moved = await this.baseMoved(job).catch(() => undefined);
+		if (moved?.commits) await this.shipGate(job);
+	}
+
+	/**
+	 * Ready and merge intents with no result, after a quit or a failed answer (SF14): what GitHub shows settles them.
+	 * Merged means it merged; still open means it didn't.
+	 */
+	private settleMerge(job: Job, pr: { state: "open" | "closed" | "merged"; draft: boolean }): Job {
+		const open = job.ops.filter((op) => !op.result && (op.what === "ready" || op.what === "merge"));
+		if (!open.length) return job;
+		const result = (op: Op) => (op.what === "ready" ? (pr.draft ? "not made" : "ready") : pr.state === "merged" ? "merged" : "not made");
+		return this.factories.saveJob({ ...job, ops: job.ops.map((op) => (open.includes(op) ? { ...op, result: result(op), doneAt: this.iso() } : op)), ...(job.pr ? { pr: { ...job.pr, draft: pr.draft } } : {}) });
+	}
+
+	/** GitHub says the pull request merged (shipped) or was closed (cancelled): the job ends and its worktree goes. */
+	private async endedOnGitHub(job: Job, state: "closed" | "merged"): Promise<void> {
+		const { gate: _g, ...rest } = this.factories.job(job.id);
+		const ended = this.factories.saveJob({ ...rest, status: state === "merged" ? "shipped" : "cancelled", ...(state === "closed" ? { why: "The pull request was closed on GitHub." } : {}), endedAt: this.iso() });
+		await this.host.endWorktree(ended).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
+		void this.kick(job.factory);
+	}
+
+	/**
+	 * How many commits origin's base has that the job's head doesn't (SF13): what Update and merge would bring in.
+	 * Throws when it can't be read.
+	 */
+	private async baseMoved(job: Job): Promise<{ head: string; commits: number }> {
+		const cwd = this.cwdOf(job);
+		const head = (await this.host.fetchBase(cwd, job.base!.branch)).trim();
+		const mine = job.ci?.head ?? job.pr?.head ?? "HEAD";
+		const commits = Number((await this.host.git(cwd, ["rev-list", "--count", `${mine}..${head}`])).trim()) || 0;
+		return { head, commits };
+	}
+
+	/**
+	 * The Ship gate (§5.3): the evidence, CI and the review, with Merge, or Update and merge when the base moved
+	 * (SF13). When the base can't be read, Merge is offered and the title says so: GitHub still refuses a moved head.
+	 */
+	private async shipGate(job: Job): Promise<void> {
+		job = this.factories.job(job.id);
+		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
+		const head = job.ci?.head ?? job.pr!.head;
+		let moved: { head: string; commits: number } | undefined;
+		let unknown = false;
+		try {
+			moved = await this.baseMoved(job);
+		} catch {
+			unknown = true;
+		}
+		const { baseMoved: _b, ...rest } = job;
+		job = this.factories.saveJob(moved?.commits ? { ...rest, baseMoved: moved } : rest);
+		const ci = job.ci?.summary === "passing" ? "CI passed" : "no CI ran";
+		const n = moved?.commits ?? 0;
+		const title = n ? `Base moved · ${n} commit${n === 1 ? "" : "s"} · PR #${job.pr!.number} · ${ci}` : `Ready to merge · PR #${job.pr!.number} · ${ci}${unknown ? " · couldn't read the base" : ""}`;
+		const evidence = job.evidence.map((e) => `${e.requirement}:${e.result}:${e.commit}`).join(",");
+		this.wait(job, { kind: "ship", station: ship.id, head, title, content: `${evidence}|${job.ci?.summary ?? ""}|${moved?.head ?? ""}`, answers: [n ? "update_merge" : "merge", "send_back", "close_pr"] });
+	}
+
+	/**
+	 * Merge (SF12): marks the draft ready and merges it **at the verified commit**, each write recorded before and
+	 * after (SF14). If the base moved since the gate was shown, it's Update and merge now, and the gate says so. If
+	 * GitHub refuses, what it shows settles the writes and the gate is shown again with why.
+	 */
+	private async merge(job: Job, gate: Gate): Promise<Job> {
+		const moved = await this.baseMoved(job).catch(() => undefined);
+		if (moved?.commits) {
+			await this.shipGate(job);
+			throw new EngineError("CONFLICT", `The base moved ${moved.commits} commit${moved.commits === 1 ? "" : "s"} since this was shown: it's Update and merge now.`);
+		}
+		const cwd = this.cwdOf(job);
+		const n = job.pr!.number;
+		try {
+			if (job.pr!.draft) {
+				job = await this.write(job, "ready", async () => (await this.host.markReady(cwd, n), "ready"));
+				job = this.factories.saveJob({ ...job, pr: { ...job.pr!, draft: false } });
+			}
+			let merged: { sha: string; method: string } | undefined;
+			job = await this.write(job, "merge", async () => {
+				merged = await this.host.merge(cwd, n, gate.head!);
+				return `merged ${merged.sha.slice(0, 7)}`;
+			});
+			const { gate: _g, ...rest } = this.factories.job(job.id);
+			job = this.factories.saveJob({ ...rest, status: "shipped", merged: merged!, endedAt: this.iso() });
+			await this.host.endWorktree(job).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
+			void this.kick(job.factory);
+			return job;
+		} catch (error) {
+			// What GitHub shows settles the writes: it may have merged after all.
+			const pr = await this.host.prStatus(cwd, n).catch(() => undefined);
+			if (pr) {
+				job = this.settleMerge(this.factories.job(job.id), pr);
+				if (pr.state === "merged") {
+					await this.endedOnGitHub(job, "merged");
+					return this.factories.job(job.id);
+				}
+			}
+			const reason = (error as Error).message;
+			this.wait(this.factories.job(job.id), { kind: "ship", station: gate.station, head: gate.head!, title: `GitHub didn't merge it · ${reason}`, content: `refused:${reason}`, answers: gate.answers });
+			throw error;
+		}
+	}
+
+	/**
+	 * Update and merge (SF13): the base merges into the job's branch, then Check runs again on the new commit (it costs
+	 * time, not a model); Review runs again only if the job's own diff changed, otherwise its verdict stands, marked
+	 * with the commit it was made on. Then Ship pushes, CI runs, and the gate asks you to merge. A conflict is one of
+	 * the shared returns (SF10): Implement resolves it.
+	 */
+	private async updateAndMerge(job: Job, gate: Gate): Promise<Job> {
+		const cwd = this.cwdOf(job);
+		const base = job.base!;
+		const head = (await this.host.fetchBase(cwd, base.branch)).trim();
+		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
+		const check = job.config.playbook.stations.find((s) => s.kind === "check")!;
+		const commits = Number((await this.host.git(cwd, ["rev-list", "--count", `HEAD..${head}`]).catch(() => "0")).trim()) || 0;
+		const before = ownDiff(await this.host.git(cwd, ["diff", `${base.commit}...HEAD`]));
+		const strip = ({ gate: _g, baseMoved: _b, ci: _c, reviewStands: _r, ...rest }: Job): Job => rest;
+		try {
+			await this.host.git(cwd, ["-c", "user.name=Piopio factory", "-c", "user.email=factory@piopio.invalid", "merge", "--no-edit", "-q", head]);
+		} catch {
+			const conflicts = (await this.host.git(cwd, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "")).trim().split("\n").filter(Boolean);
+			await this.host.git(cwd, ["merge", "--abort"]).catch(() => "");
+			job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head } });
+			job = this.begin(job, ship);
+			this.end(job.id, { status: "sent_back", summary: `Merging ${base.branch} in conflicts${conflicts.length ? ` · ${conflicts.join(", ")}` : ""}` });
+			const what = `Merging ${base.branch} (${head.slice(0, 7)}, ${commits} new commit${commits === 1 ? "" : "s"}) into this branch conflicts${conflicts.length ? ` in ${conflicts.join(", ")}` : ""}. Run \`git merge ${head}\`, resolve the conflicts so the brief still holds, and commit the merge.`;
+			if (this.sendBack(this.factories.job(job.id), { ...ship, name: "Update" }, what) === "again") this.factories.saveJob({ ...this.factories.job(job.id), status: "queued" });
+			void this.kick(job.factory);
+			return this.factories.job(job.id);
+		}
+		const same = before === ownDiff(await this.host.git(cwd, ["diff", `${head}...HEAD`]));
+		job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head }, status: "queued", station: check.id, ...(same ? { reviewStands: gate.head! } : {}) });
+		job = this.begin(job, ship);
+		this.end(job.id, { status: "done", summary: `Merged ${base.branch} in · ${commits} commit${commits === 1 ? "" : "s"}${same ? " · the job's own diff didn't change" : " · the job's own diff changed, so Review runs again"}` });
+		void this.kick(job.factory);
+		return this.factories.job(job.id);
+	}
+
 	// ── A job ──
+
+	/** Where the job's git and GitHub calls run: its worktree, or the project once the worktree is gone. */
+	private cwdOf(job: Job): string {
+		return job.worktree ?? this.repoOf(job);
+	}
 
 	private repoOf(job: Job): string {
 		const p = this.host.project(job.config.factory.project);
@@ -731,7 +945,8 @@ export class FactoryRunner {
 			return this.wait(job, { kind: "returns_used", station: station.id, title: `${station.name} failed after ${limits.returns} returns`, content: what, answers: ["edit_brief", "cancel", "requeue"] });
 		}
 		const implement = job.config.playbook.stations.find((s) => s.kind === "implement")!;
-		this.factories.saveJob({ ...job, returns: job.returns + 1, station: implement.id, pending: `${station.name} sent it back (return ${job.returns + 1} of ${limits.returns}). What failed:\n\n${what}\n\nFix it, then commit.` });
+		const { reviewStands: _r, ...rest } = job;
+		this.factories.saveJob({ ...rest, returns: job.returns + 1, station: implement.id, pending: `${station.name} sent it back (return ${job.returns + 1} of ${limits.returns}). What failed:\n\n${what}\n\nFix it, then commit.` });
 		return "again";
 	}
 
@@ -741,6 +956,14 @@ export class FactoryRunner {
 		const { worktree, base } = job;
 		if (!worktree || !base) throw new Error("Review needs the job's worktree.");
 		job = this.begin(job, station);
+		if (job.reviewStands) {
+			// Update and merge left the job's own diff as it was (SF13): the verdict stands, with the commit it was made on.
+			const made = job.reviewStands;
+			const { reviewStands: _r, ...rest } = job;
+			this.factories.saveJob(rest);
+			this.end(job.id, { status: "done", summary: `The review stands · made on ${made.slice(0, 7)}; the job's own diff didn't change` });
+			return "next";
+		}
 		const diff = await this.host.git(worktree, ["diff", `${base.commit}...HEAD`]);
 		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}\n\nThe diff is attached; read any file in this worktree you need.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
@@ -763,7 +986,7 @@ export class FactoryRunner {
 	 * One write to the remote, recorded before and after (SF14). An earlier intent with no result is reconciled
 	 * by `reconcile` first, never retried blindly.
 	 */
-	private async write(job: Job, what: "push" | "pr" | "close", act: (job: Job) => Promise<string>): Promise<Job> {
+	private async write(job: Job, what: Op["what"], act: (job: Job) => Promise<string>): Promise<Job> {
 		// Stop blocks every write to the remote at once (SF16).
 		if (this.factories.get(job.factory).state === "stopped") throw new EngineError("INVALID", "The line is stopped: nothing is sent to GitHub until you resume it.");
 		const op = { id: `op-${randomUUID().slice(0, 8)}`, what, at: this.iso() };
@@ -815,9 +1038,11 @@ export class FactoryRunner {
 				return `#${pr.number}`;
 			});
 		} else if (job.pr.head !== head) job = this.factories.saveJob({ ...job, pr: { ...job.pr, head } });
-		job = this.end(job.id, { status: "done", summary: `Draft PR #${job.pr!.number}` });
-		const evidence = job.evidence.map((e) => `${e.requirement}:${e.result}:${e.commit}`).join(",");
-		return this.wait(job, { kind: "ship", station: station.id, head, title: `Ready to ship · Draft PR #${job.pr!.number}`, content: evidence, answers: ["send_back", "close_pr"] });
+		job = this.end(job.id, { status: "done", summary: `Draft PR #${job.pr!.number} · waiting for CI` });
+		// Waiting for CI holds no place (SF12); the watch reads its checks and shows the gate.
+		const at = this.iso();
+		this.factories.saveJob({ ...job, status: "waiting_ci", ci: { head, summary: "pending", checks: [], since: at, at } });
+		return "wait";
 	}
 }
 
@@ -852,4 +1077,16 @@ export function parseTests(output: string): { name: string; result: "passed" | "
 		if (go) out.push({ name: go[2]!, result: go[1] === "PASS" ? "passed" : go[1] === "SKIP" ? "skipped" : "failed" });
 	}
 	return out.slice(0, 500);
+}
+
+/**
+ * A diff as the job's own change, for telling whether Update and merge changed it (SF13): without the index lines and
+ * the hunks' line numbers, which move when the base adds lines elsewhere.
+ */
+export function ownDiff(diff: string): string {
+	return diff
+		.split("\n")
+		.filter((l) => !l.startsWith("index "))
+		.map((l) => (l.startsWith("@@") ? "@@" : l))
+		.join("\n");
 }

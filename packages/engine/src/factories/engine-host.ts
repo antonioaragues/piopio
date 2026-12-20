@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ContainerRef, ModelRef } from "@piopio/protocol";
 import { isCodingAgent } from "../coding-agents.js";
-import { git } from "../git.js";
+import { git, validBranch } from "../git.js";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Engine } from "../server.js";
@@ -162,6 +162,40 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			return pr ? { number: pr.number, url: pr.url, state: pr.state } : undefined;
 		},
 		closePr: (cwd, number) => engine.github.closePullRequest(cwd, number),
+		async prStatus(cwd, number) {
+			const repo = await engine.github.repoOf(cwd);
+			const pr = await engine.github.pullRequest(`${repo.owner}/${repo.name}`, number);
+			return {
+				state: pr.state,
+				draft: pr.draft,
+				headSha: pr.headSha,
+				summary: pr.summary,
+				checks: pr.checks.map((c) => ({ name: c.name, ...(c.conclusion ? { conclusion: c.conclusion } : {}), ...(c.url ? { url: c.url } : {}) })),
+				// Only the repository's own people reach the Ship card (SF12); bots and outsiders don't.
+				comments: pr.comments.filter((c) => c.trusted && !c.bot && c.body.trim()).map((c) => ({ author: c.author, body: c.body, at: c.at, ...(c.url ? { url: c.url } : {}), ...(c.path ? { path: c.path } : {}) })),
+			};
+		},
+		async failingLogs(cwd, number) {
+			const repo = await engine.github.repoOf(cwd);
+			return engine.github.failingLogs(await engine.github.pullRequest(`${repo.owner}/${repo.name}`, number));
+		},
+		async fetchBase(cwd, branch) {
+			validBranch(branch);
+			await engine.github.git(cwd, ["fetch", "--quiet", "--", "origin", `refs/heads/${branch}`]);
+			return (await git(cwd, ["rev-parse", "FETCH_HEAD"])).trim();
+		},
+		async markReady(cwd, number) {
+			const repo = await engine.github.repoOf(cwd);
+			await engine.github.markReady(`${repo.owner}/${repo.name}`, number);
+		},
+		async merge(cwd, number, sha) {
+			const { owner, name } = await engine.github.repoOf(cwd);
+			const repo = `${owner}/${name}`;
+			const method = (await engine.github.mergeMethods(repo))[0];
+			if (!method) throw new EngineError("INVALID", "The repository allows no way to merge a pull request.");
+			const merged = await engine.github.mergePullRequest(repo, number, { sha, method });
+			return { sha: merged.sha, method };
+		},
 		async endWorktree(job) {
 			const conversation = implementOf(job);
 			if (!conversation || !job.worktree || !existsSync(job.worktree)) return;

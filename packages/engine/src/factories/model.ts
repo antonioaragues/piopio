@@ -159,12 +159,26 @@ export type QueueItem = {
 	requeueOf?: string;
 };
 
-/** One write to the remote (SF14): its intent, then its result. */
-export type Op = { id: string; what: "push" | "pr" | "close"; at: string; result?: string; doneAt?: string };
+/** One write to the remote (SF14): its intent, then its result. `ready` and `merge` are Merge's two (SF12). */
+export type Op = { id: string; what: "push" | "pr" | "close" | "ready" | "merge"; at: string; result?: string; doneAt?: string };
+
+/** What GitHub's checks showed on the job's head (SF12): read while it waits for CI, and on the Ship card. */
+export type CiState = {
+	head: string;
+	summary: "pending" | "passing" | "failing" | "none";
+	checks: { name: string; conclusion?: string; url?: string }[];
+	/** When the head was pushed: with no checks at all, CI counts as none only after a grace period. */
+	since: string;
+	at: string;
+};
+
+/** A comment on the pull request from one of the repository's people (SF12): it reaches the Ship card, not the agent. */
+export type PrComment = { author: string; body: string; at: string; url?: string; path?: string };
 
 /**
- * A job's status (56 §4). `waiting_accept` and `waiting_ci` come with FA-0b's issues and CI returns; FA-0a's draft
- * pull request ends the job at Ship's gate (`waiting_you`) until GitHub says it merged (`shipped`) or it was closed.
+ * A job's status (56 §4). After its draft pull request a job is `waiting_ci` (it holds no place, SF12), then at Ship's
+ * gate (`waiting_you`) until you merge it or GitHub says it merged (`shipped`), or it's closed. `waiting_accept` comes
+ * with issues from outside the repository (SF5).
  */
 export type JobStatus = "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "unverified" | "shipped" | "declined" | "cancelled" | "failed";
 export const FINISHED: ReadonlySet<JobStatus> = new Set(["shipped", "declined", "cancelled", "failed"]);
@@ -211,7 +225,8 @@ export type Gate = {
 	station: string;
 	/** `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have happened (SF14). */
 	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure";
-	/** What the gate is about, in one line: "The brief is ready · 4 requirements". */
+	/** What the gate is about, in one line: "The brief is ready · 4 requirements". At Ship it offers `merge`, or
+	 * `update_merge` once the base moved (SF13). */
 	title: string;
 	/** The head the gate was shown on: an answer for another head is refused (SF29). */
 	head?: string;
@@ -242,6 +257,16 @@ export type Job = {
 	testsChanged: string[];
 	returns: number;
 	pr?: { number: number; url: string; head: string; draft: boolean };
+	/** GitHub's checks on the head (SF12), while it waits for CI and on the Ship card. */
+	ci?: CiState;
+	/** Comments on the pull request from the repository's people (SF12), newest last; Send back can carry them. */
+	prComments?: PrComment[];
+	/** How far the base moved past the job's base commit when the Ship gate was shown (SF13): Merge becomes Update and merge. */
+	baseMoved?: { head: string; commits: number };
+	/** Review's verdict still holds after Update and merge, when the job's own diff didn't change (SF13): the commit it was made on. */
+	reviewStands?: string;
+	/** The merge commit, once Piopio merged it (SF12). */
+	merged?: { sha: string; method: string };
 	/** The branch the job's worktree was cut from, and its commit then (the base its evidence compares with). */
 	base?: { branch: string; commit: string };
 	/** When it was reminded it waits for you (SF22): once per gate, after `WAITING_REMIND_DAYS`. */

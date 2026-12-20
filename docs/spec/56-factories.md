@@ -619,4 +619,19 @@ FA-0b doesn't wait for it.
   the job's leftover, which the runner adds to the step it happened in when it starts again: what was settled at its
   real cost, and a request still open at what it reserved, the most it could have cost, since nobody can tell whether
   the provider charged for it. The step says so.
+- **CI and merging** (SF10, SF12, SF13, SF14): after the draft pull request the job is `waiting_ci`, holding no place,
+  and the line's tick reads GitHub's checks on its head. Pending waits; no check at all counts as none after five
+  minutes; a failure goes back to Implement with the end of each failing job's log, as one of the shared returns (a
+  third failure is recorded and the job waits for you). A pass, or none, is the Ship gate, which now shows CI, the
+  comments of the repository's people (Send back can carry them, as you trim them) and **Merge**: it marks the draft
+  ready (GraphQL) and merges **at the verified commit** with the first method the repository allows (squash, merge,
+  rebase), each an intent and a result. Merge is never answered from a glance (SF29). When `main` has commits the
+  job's head doesn't, Merge becomes **Update and merge…** (the tick notices it while the gate waits, and a Merge sent
+  after the base moved is refused and turned into it): the base merges into the job's branch, Check runs on the new
+  commit, and Review runs again only if the job's own diff changed (the diff without its index lines and hunk
+  numbers); otherwise it says the review stands, with the commit it was made on. A conflict is a return to Implement,
+  told which files and which commit to merge. Then Ship pushes, CI runs, and the merge comes back to you. If GitHub
+  refuses, what it shows settles the writes (it may have merged after all) and the gate says why. After a quit, a
+  ready or merge intent with no result is settled from the pull request's state. Someone else pushing to the job's
+  branch leaves only Send back and Close PR.
 

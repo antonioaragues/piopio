@@ -162,9 +162,25 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	diff: Type.Optional(Type.Array(Type.Object({ path: Type.String(), added: Type.Integer(), removed: Type.Integer() }))),
 	returns: Type.Integer(),
 	pr: Type.Optional(Type.Object({ number: Type.Integer(), url: Type.String(), head: Type.String(), draft: Type.Boolean() })),
+	/** GitHub's checks on the head (SF12): read while it waits for CI, and on the Ship card. */
+	ci: Type.Optional(Type.Object({
+		head: Type.String(),
+		summary: literals("pending", "passing", "failing", "none"),
+		checks: Type.Array(Type.Object({ name: Type.String(), conclusion: Type.Optional(Type.String()), url: Type.Optional(Type.String()) })),
+		since: Type.String(),
+		at: Type.String(),
+	})),
+	/** Comments on the pull request from the repository's people (SF12): on the Ship card; Send back can carry them. */
+	prComments: Type.Optional(Type.Array(Type.Object({ author: Type.String(), body: Type.String(), at: Type.String(), url: Type.Optional(Type.String()), path: Type.Optional(Type.String()) }))),
+	/** How far the base moved when the Ship gate was shown (SF13): Merge becomes Update and merge. */
+	baseMoved: Type.Optional(Type.Object({ head: Type.String(), commits: Type.Integer() })),
+	/** The commit Review's verdict was made on, when it still holds after Update and merge (SF13). */
+	reviewStands: Type.Optional(Type.String()),
+	/** The merge commit, once Piopio merged it (SF12). */
+	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
 	base: Type.Optional(Type.Object({ branch: Type.String(), commit: Type.String() })),
 	/** Writes to GitHub, each recorded before and after it's made (Stop's “anything already sent”). */
-	ops: Type.Array(Type.Object({ id: Type.String(), what: literals("push", "pr", "close"), at: Type.String(), result: Type.Optional(Type.String()), doneAt: Type.Optional(Type.String()) })),
+	ops: Type.Array(Type.Object({ id: Type.String(), what: literals("push", "pr", "close", "ready", "merge"), at: Type.String(), result: Type.Optional(Type.String()), doneAt: Type.Optional(Type.String()) })),
 	gate: Type.Optional(FactoryGate),
 	/** The limits it works under: its snapshot's, or the factory's where they're tighter now (SF1). */
 	limits: FactoryLimits,

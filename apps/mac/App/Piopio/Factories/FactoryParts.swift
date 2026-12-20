@@ -91,6 +91,24 @@ enum FactoryWords {
         return "\(station) · working"
     }
 
+    /// "PR #482" or "Draft PR #482".
+    static func pr(_ job: FactoryJob) -> String? {
+        job.pr.map { "\($0.draft ? "Draft PR" : "PR") #\($0.number)" }
+    }
+
+    /// What GitHub's checks said on the job's head (SF12): "CI passed", "no CI ran", "CI failed", "CI running · 2 of 3".
+    static func ci(_ job: FactoryJob) -> String? {
+        guard let ci = job.ci else { return nil }
+        switch ci.summary {
+        case .passing: return "CI passed"
+        case .none: return "no CI ran"
+        case .failing: return "CI failed"
+        case .pending:
+            let done = ci.checks.filter { $0.conclusion != nil }.count
+            return ci.checks.isEmpty ? "waiting for CI" : "CI running · \(done) of \(ci.checks.count)"
+        }
+    }
+
     /// "3 of 3 proved · 1 not covered", from the evidence (the project's check apart).
     static func proved(_ job: FactoryJob) -> String {
         let reqs = job.evidence.filter { $0.requirement != "project" }
