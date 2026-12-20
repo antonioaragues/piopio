@@ -12,6 +12,21 @@ extension EngineController {
         setDecisions(list.decisions)
     }
 
+    /// Answers a decision by its id, as a card inside a conversation does: it's read as it waits now and answered for
+    /// that content, with what you edited (a plan's steps, an agent call's arguments). Throws when it's no longer
+    /// waiting or changed since: the card then shows the conversation as it is.
+    @discardableResult
+    func answerDecision(id: String, answer: String, note: String? = nil, plan: DecisionsAnswerParams.Plan? = nil, args: JSONValue? = nil) async throws -> DecisionAnswerResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        guard let d = try await client.call("decisions.get", DecisionsGetParams(id: id), as: DecisionsGetResult.self).decision else {
+            throw EngineError(code: "CONFLICT", message: "That was already answered.")
+        }
+        let result = try await client.call("decisions.answer", DecisionsAnswerParams(decision: d.id, answer: answer, hash: d.hash, note: note, plan: plan, args: args), as: DecisionAnswerResult.self)
+        await loadDecisions()
+        if let why = Decision.explain(result) { throw EngineError(code: "CONFLICT", message: why) }
+        return result
+    }
+
     /// Your answer, for the content you were shown (its hash). "changed": what waits now replaces it.
     @discardableResult
     func answerDecision(_ d: Decision, answer: String, note: String? = nil) async throws -> DecisionAnswerResult {
@@ -19,6 +34,27 @@ extension EngineController {
         let result = try await client.call("decisions.answer", DecisionsAnswerParams(decision: d.id, answer: answer, hash: d.hash, note: note), as: DecisionAnswerResult.self)
         await loadDecisions()
         return result
+    }
+}
+
+/// A conversation's prompt card answers with a PromptResponse; its decision takes the matching answer (the engine's
+/// conversation-decisions.ts `responseFor` turns it back into the same response).
+enum PromptDecision {
+    static func id(_ ref: ContainerRef, _ prompt: PendingPrompt) -> String { "conversation:\(ref.id):p:\(prompt.id)" }
+
+    static func answer(for prompt: PendingPrompt, _ r: PromptResponse) -> (answer: String, note: String?, plan: DecisionsAnswerParams.Plan?) {
+        if let d = r.decision {
+            switch d {
+            case .allow:
+                if prompt.kind == .plan, let steps = r.steps { return ("allow", nil, .init(summary: r.summary ?? prompt.title, steps: steps)) }
+                return ("allow", nil, nil)
+            case .always: return ("always", nil, nil)
+            case .deny: return ("deny", r.text, nil)
+            }
+        }
+        if let confirmed = r.confirmed { return (confirmed ? "confirm" : "cancel", nil, nil) }
+        if let choice = r.choice, let i = prompt.options?.firstIndex(of: choice) { return ("option:\(i)", nil, nil) }
+        return ("reply", r.text ?? r.choice ?? "", nil)
     }
 }
 

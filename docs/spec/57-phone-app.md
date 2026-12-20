@@ -272,8 +272,11 @@ for that content, and the first one counts (PP7). Home's Waiting on you, the sid
 only this list; a notification has answer buttons when the whole content fits (PP8), and a conversation you're looking
 at doesn't notify.
 
-The user chose on 2026-12-19 to keep the four older methods for now, as thin wrappers over the same code: the cards
-inside a conversation still answer through them, since an edited plan, an agent approval with edited arguments and a
-side offer's new conversation carry more than a decision's note. They go once those cards move over. The phone, the
+The cards inside a conversation moved over the next day (2026-12-20): the composer's tray and its prompt cards, a
+chat's connector cards, an agent's approval card (with the arguments you changed) and side cards all answer through
+`decisions.get` and `decisions.answer`, which carries a plan's edited steps and an agent call's edited arguments and
+returns the conversation a side card opened. `sessions.decide` and `sessions.side.answer` are gone. Two older methods
+stay, for other clients: `sessions.respond`, which the `piopio` command line and outside agents (41) use, and
+`agents.decide`, which the Mac calls on your cloud for an agent hosted there. The phone, the
 relay and signed answers (PP1–PP5, PP7's signatures) aren't built.
 

@@ -8,7 +8,7 @@
  * the Mac app moves over from the older methods (`sessions.respond`, `sessions.decide`, `agents.decide`,
  * `sessions.side.answer`), which then go.
  */
-import type { Decision, DecisionAnswerResult } from "@piopio/protocol";
+import type { ContainerRef, Decision, DecisionAnswerResult } from "@piopio/protocol";
 import { EngineError } from "./models.js";
 
 export type { Decision };
@@ -19,9 +19,15 @@ export type DecisionSource = {
 	kind: string;
 	/** What waits now. May take a moment: an agent's Inbox is read from its store, or from your cloud. */
 	list(): Decision[] | Promise<Decision[]>;
-	/** Takes the answer for `decision` (already checked against its hash and answers); throws when it can't. */
-	answer(decision: Decision, answer: string, note: string | undefined): Promise<void>;
+	/**
+	 * Takes the answer for `decision` (already checked against its hash and answers), with what you edited for an
+	 * answer that goes ahead; throws when it can't. A side offer's answer may open a conversation.
+	 */
+	answer(decision: Decision, answer: string, note: string | undefined, edits: AnswerEdits): Promise<void | { ref?: ContainerRef; askAlways?: boolean }>;
 };
+
+/** What you changed before going ahead: a plan's steps, an agent call's arguments. */
+export type AnswerEdits = { plan?: { summary: string; steps: string[] }; args?: unknown };
 
 type Changed = { count: number; added: Decision[]; gone: string[]; reminded?: { decisions: Decision[]; days: number } };
 
@@ -96,12 +102,18 @@ export class Decisions {
 		if (decisions.length) this.changed({ count: this.list().length, added: [], gone: [], reminded: { decisions, days } });
 	}
 
+	/** One decision as it waits now, read afresh from its source. */
+	async get(id: string): Promise<Decision | undefined> {
+		const source = this.sources.get(id.split(":")[0]!);
+		return source ? (await source.list()).find((d) => d.id === id) : undefined;
+	}
+
 	/**
 	 * An answer (57 §4 `Answer`): taken only when the decision still waits, for the content it was shown with (`hash`),
 	 * with one of its answers and, where the answer needs one, a note. The source is read afresh first: the first answer
 	 * counts, wherever it came from.
 	 */
-	async answer(o: { decision: string; answer: string; hash: string; note?: string }): Promise<DecisionAnswerResult> {
+	async answer(o: { decision: string; answer: string; hash: string; note?: string } & AnswerEdits): Promise<DecisionAnswerResult> {
 		const kind = o.decision.split(":")[0]!;
 		const source = this.sources.get(kind);
 		const now = source ? (await source.list()).find((d) => d.id === o.decision) : undefined;
@@ -112,8 +124,10 @@ export class Decisions {
 		if (!answer) return { result: "changed", decision: now };
 		const note = o.note?.trim();
 		if (answer.note === "required" && !note) throw new EngineError("INVALID", `${answer.label} needs a note.`);
-		await source.answer(now, answer.id, note);
+		// Edits ride only on an answer that goes ahead.
+		const edits: AnswerEdits = answer.role === "allow" ? { ...(o.plan ? { plan: o.plan } : {}), ...(o.args !== undefined ? { args: o.args } : {}) } : {};
+		const opened = await source.answer(now, answer.id, note, edits);
 		void this.refresh(kind);
-		return { result: "taken" };
+		return { result: "taken", ...(opened?.ref ? { ref: opened.ref } : {}), ...(opened?.askAlways ? { askAlways: true } : {}) };
 	}
 }

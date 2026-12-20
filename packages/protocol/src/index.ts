@@ -407,7 +407,7 @@ export const ApprovalItem = named("ApprovalItem", Type.Object({
 	expiresAt: Type.String(),
 	/** What "Always allow" would allow, in words ("" when it can't be offered: sending, deleting). */
 	always: Type.String(),
-	/** "connector": a connected app's change in a chat (Allow / Deny, no editing; `sessions.decide`). Else an agent's. */
+	/** "connector": a connected app's change in a chat (Allow / Deny, no editing; answered as a decision). Else an agent's. */
 	source: Type.Optional(Type.Literal("connector")),
 	/** The card's sentence, quote and verb; absent, it asks with `title`. */
 	ask: Type.Optional(ApprovalAsk),
@@ -2280,11 +2280,6 @@ export const methods = {
 		params: Type.Object({ accountId: Type.String(), calendarId: Type.String(), enabled: Type.Boolean() }),
 		result: Type.Object({}),
 	},
-	/** Answers a connector approval in a chat or Build session. `always`: don't ask again for that write. */
-	"sessions.decide": {
-		params: Type.Object({ ref: ContainerRef, approvalId: Type.String(), approve: Type.Boolean(), always: Type.Optional(Type.Boolean()), reason: Type.Optional(Type.String()) }),
-		result: Type.Object({ status: ApprovalStatus }),
-	},
 	/** Checks a key against the provider's model list without saving it. `ok: null`: can't be checked up front. */
 	"providers.verifyKey": {
 		params: Type.Object({ provider: Type.String(), key: Type.String() }),
@@ -2735,11 +2730,6 @@ export const methods = {
 		}),
 	},
 	/** Every project's work (docs/spec/26): its way of working, board and branch. */
-	/**
-	 * Your answer to a side card (docs/spec/24 §1): an offer's New conversation ("new") or Do it here ("here"), a
-	 * proposal's Start or Dismiss. `askAlways` after three New in a row: offer "Don't ask again" (SCQ3).
-	 */
-	"sessions.side.answer": { params: Type.Object({ ref: ContainerRef, id: Type.String({ description: "The offer's or proposal's tool call id" }), choice: literals("new", "here", "start", "dismiss") }), result: Type.Object({ ref: Type.Optional(ContainerRef), askAlways: Type.Optional(Type.Boolean()) }) },
 	/** GitHub (docs/spec/05-build G4): signed in or not, how (`gh` or a token you added), and as whom. */
 	"github.status": { params: Type.Object({}), result: GitHubStatus },
 	/** A personal access token, checked, then kept in the app's Keychain. */

@@ -261,10 +261,6 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			await engine.sessions.prs.address(p.ref, p.what);
 			return {} satisfies Result<"sessions.pr.address">;
 		},
-		"sessions.side.answer": async (params, _call) => {
-			const p = params as Params<"sessions.side.answer">;
-			return (await engine.sessions.children.answerSide(p.ref, p.id, p.choice)) satisfies Result<"sessions.side.answer">;
-		},
 		"sessions.side.start": async (params, _call) => {
 			const p = params as Params<"sessions.side.start">;
 			const child = await engine.sessions.children.startSide(p.ref, { brief: p.brief, ...(p.title ? { title: p.title } : {}) }, "manual");
@@ -300,10 +296,6 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			const p = params as Params<"sessions.respond">;
 			await engine.sessions.respond(p.ref, p.promptId, p.response);
 			return {};
-		},
-		"sessions.decide": async (params, _call) => {
-			const p = params as Params<"sessions.decide">;
-			return { status: await engine.sessions.decide(p.ref, p.approvalId, { approve: p.approve, ...(p.always ? { always: true } : {}), ...(p.reason ? { reason: p.reason } : {}) }) } satisfies Result<"sessions.decide">;
 		},
 	};
 }

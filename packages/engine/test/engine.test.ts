@@ -12,7 +12,7 @@ import { connectorTools } from "../src/connectors/tools.js";
 import { detectOtherApps } from "../src/mcp-probe.js";
 import { Packages } from "../src/packages.js";
 import { titleFrom } from "../src/sessions.js";
-import { TestClient } from "./client.js";
+import { answerDecision, TestClient } from "./client.js";
 
 type Ctx = { home: string; engine: Engine; client: TestClient };
 const open: Ctx[] = [];
@@ -1323,7 +1323,7 @@ describe("MCP, project trust and files (milestone 2.6)", () => {
 		const first = approvals().find((x) => x.status === "pending")!;
 		expect(first).toMatchObject({ title: "Let Piopio click and type on example.com", always: "Always allow example.com" });
 		expect(done).toEqual([]);
-		await a.client.call("sessions.decide", { ref: one, approvalId: first.approvalId, approve: true });
+		await answerDecision(a.client, `conversation:${one.id}:a:${first.approvalId}`, "allow");
 		expect((await finishedTools(a, one, 2))[1]).toMatchObject({ tool: "browser_click", status: "done", output: "Clicked e3." });
 		await a.client.call("sessions.submit", { ref: one, input: { text: click } });
 		expect((await finishedTools(a, one, 3))[2]).toMatchObject({ status: "done" });
@@ -1333,13 +1333,13 @@ describe("MCP, project trust and files (milestone 2.6)", () => {
 		const two = await thread();
 		await a.client.call("sessions.submit", { ref: two, input: { text: click } });
 		await until(() => approvals().filter((x) => x.status === "pending").length === 1);
-		await a.client.call("sessions.decide", { ref: two, approvalId: approvals().find((x) => x.status === "pending")!.approvalId, approve: false });
+		await answerDecision(a.client, `conversation:${two.id}:a:${approvals().find((x) => x.status === "pending")!.approvalId}`, "deny");
 		expect((await finishedTools(a, two, 2))[1]).toMatchObject({ status: "error", output: expect.stringContaining("didn't let Piopio act on example.com") });
 
 		// "Don't ask again" keeps the site for every conversation, and Settings lists it.
 		await a.client.call("sessions.submit", { ref: two, input: { text: click } });
 		await until(() => approvals().filter((x) => x.status === "pending").length === 1);
-		await a.client.call("sessions.decide", { ref: two, approvalId: approvals().find((x) => x.status === "pending")!.approvalId, approve: true, always: true });
+		await answerDecision(a.client, `conversation:${two.id}:a:${approvals().find((x) => x.status === "pending")!.approvalId}`, "always");
 		expect((await finishedTools(a, two, 3))[2]).toMatchObject({ status: "done" });
 		expect((await a.client.call("browser.sites", {})).sites).toEqual([{ site: "example.com", level: "allowed" }]);
 
@@ -3018,7 +3018,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		expect(pending).toMatchObject({ source: "connector", title: expect.stringContaining("Create “Call Ana”") });
 		const creates = () => apps.tools.filter((c) => c.name === "create_event");
 		expect(creates()).toEqual([]);
-		await a.client.call("sessions.decide", { ref, approvalId: pending.approvalId, approve: true });
+		await answerDecision(a.client, `conversation:${ref.id}:a:${pending.approvalId}`, "allow");
 		await until(() => creates().length > 0);
 		expect(creates()[0]!.args).toMatchObject({ calendarId: "primary", summary: "Call Ana" });
 
@@ -3026,7 +3026,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		await a.client.call("sessions.submit", { ref, input: { text: create("Skip this") } });
 		await until(() => approvals().filter((x) => x.status === "pending" && !x.title.includes("Call Ana")).length > 0 || approvals().some((x) => x.title.includes("Skip this")));
 		const second = approvals().find((x) => x.title.includes("Skip this"))!;
-		await a.client.call("sessions.decide", { ref, approvalId: second.approvalId, approve: false });
+		await answerDecision(a.client, `conversation:${ref.id}:a:${second.approvalId}`, "deny");
 		let snap: Snapshot = await a.client.call("sessions.open", { ref });
 		for (let i = 0; i < 100 && !snap.items.some((x) => x.kind === "tool" && (x as { output?: string }).output?.includes("declined")); i++) {
 			await new Promise((r) => setTimeout(r, 100));
@@ -3622,7 +3622,7 @@ test("make_app in a chat (docs/spec/35 §14): asks first, writes the app beside 
 	expect(pending.title).toBe("Make the app “Spending” in Piopio/Apps/spending/spending.html, reading a copy of expenses.csv kept beside it");
 	const path = join(a.home, "Piopio", "Apps", "spending", "spending.html");
 	expect(existsSync(path)).toBe(false);
-	await a.client.call("sessions.decide", { ref, approvalId: pending.approvalId, approve: true });
+	await answerDecision(a.client, `conversation:${ref.id}:a:${pending.approvalId}`, "allow");
 	for (let i = 0; i < 100 && !existsSync(path); i++) await new Promise((r) => setTimeout(r, 50));
 	let listed: { kind: string; path?: string }[] = [];
 	for (let i = 0; i < 100 && !listed.some((x) => x.kind === "app"); i++) {

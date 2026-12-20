@@ -28,7 +28,7 @@ export const WAVE2 = [
 			const changed = ctx.changed();
 			let side;
 			if (offer) {
-				side = (await ctx.client.call("sessions.side.answer", { ref, id: offer.callId, choice: "new" })).ref;
+				{ const id = `side:${ref.id}:${offer.callId}`; const { decision } = await ctx.client.call("decisions.get", { id }); side = (await ctx.client.call("decisions.answer", { decision: id, answer: "new", hash: decision.hash })).ref; }
 				if (side) {
 					ctx.track(side);
 					await ctx.until(() => ctx.snapshot(side), (s) => s.state.status === "idle" && s.items.some((i) => i.kind === "assistant"), { prompts: [side] });

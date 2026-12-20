@@ -8,7 +8,7 @@
  */
 import { createHash } from "node:crypto";
 import type { ApprovalItem, ContainerRef, Decision, DecisionAnswer, PendingPrompt, PromptResponse } from "@piopio/protocol";
-import type { DecisionSource } from "./decisions.js";
+import type { AnswerEdits, DecisionSource } from "./decisions.js";
 import { EngineError } from "./models.js";
 import type { Waiting } from "./sessions/waiting.js";
 
@@ -98,8 +98,9 @@ export function connectorDecision(w: Waiting, a: ApprovalItem): Decision {
 	return make(w, id, "approval", t.title, t.line, { type: "text", body: t.body }, answers, a.at, a.expiresAt);
 }
 
-/** The response a prompt's card would send for this answer. */
-export function responseFor(p: PendingPrompt, answer: string, note: string | undefined): PromptResponse {
+/** The response a prompt's card would send for this answer; a plan approved with your edits carries them. */
+export function responseFor(p: PendingPrompt, answer: string, note: string | undefined, edits: AnswerEdits = {}): PromptResponse {
+	if (answer === "allow" && p.kind === "plan" && edits.plan) return { decision: "allow", summary: edits.plan.summary, steps: edits.plan.steps };
 	if (answer.startsWith("option:")) return { choice: p.options?.[Number(answer.slice(7))] ?? "" };
 	switch (answer) {
 		case "allow":
@@ -126,7 +127,7 @@ export function conversationDecisions(host: ConversationHost): DecisionSource {
 	return {
 		kind: "conversation",
 		list: () => host.waiting().flatMap((w) => [...w.prompts.map((p) => promptDecision(w, p)), ...w.approvals.map((a) => connectorDecision(w, a))]),
-		answer: async (decision, answer, note) => {
+		answer: async (decision, answer, note, edits) => {
 			const w = find(decision);
 			const [, , type, id] = decision.id.split(":");
 			if (type === "a") {
@@ -135,7 +136,7 @@ export function conversationDecisions(host: ConversationHost): DecisionSource {
 			}
 			const prompt = w.prompts.find((p) => p.id === id);
 			if (!prompt) throw new EngineError("NOT_FOUND", "That was already answered.");
-			await host.respond(w.ref, prompt.id, responseFor(prompt, answer, note));
+			await host.respond(w.ref, prompt.id, responseFor(prompt, answer, note, edits));
 		},
 	};
 }

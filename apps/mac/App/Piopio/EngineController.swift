@@ -1272,11 +1272,11 @@ final class EngineController {
         return child
     }
 
-    /// Your answer to a side card (docs/spec/24 §1): returns the new conversation, and whether to offer Always start.
+    /// Your answer to a side card (docs/spec/24 §1), as its decision (57 PP6): "new", "here", "start" or "dismiss".
+    /// Returns whether to offer Always start; the new conversation arrives with the catalog.
     @discardableResult
-    func answerSide(_ ref: ContainerRef, id: String, choice: AnswerSideParams.Choice) async throws -> AnswerSideResult {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        let result = try await client.call("sessions.side.answer", AnswerSideParams(ref: ref, id: id, choice: choice), as: AnswerSideResult.self)
+    func answerSide(_ ref: ContainerRef, id: String, choice: String) async throws -> DecisionAnswerResult {
+        let result = try await answerDecision(id: "side:\(ref.id):\(id)", answer: choice)
         try? await refreshCatalog()
         return result
     }
@@ -1643,16 +1643,12 @@ final class EngineController {
         await loadInbox()
     }
 
+    /// An approval card's answer, as its decision (docs/spec/57 PP6): an agent's (allowed as asked, or with the
+    /// arguments you changed), or a connected app's change in a chat (docs/spec/12-connectors).
     func decide(_ agent: ContainerRef, approvalId: String, approve: Bool, args: JSONValue? = nil, always: Bool = false, reason: String? = nil) async throws {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        // A connected app's change in a chat (docs/spec/12-connectors): the chat answers it.
-        if agent.kind != .agent {
-            _ = try await client.call("sessions.decide", SessionDecideParams(ref: agent, approvalId: approvalId, approve: approve, always: always ? true : nil, reason: reason), as: SessionsDecideResult.self)
-            return
-        }
-        let ref = ContainerRef(kind: .agent, id: agent.id)
-        _ = try await client.call("agents.decide", AgentDecideParams(ref: ref, approvalId: approvalId, approve: approve, args: args, always: always ? true : nil, reason: reason), as: AgentsDecideResult.self)
-        await loadInbox()
+        let id = agent.kind == .agent ? "agent:\(agent.id):\(approvalId)" : "conversation:\(agent.id):a:\(approvalId)"
+        try await answerDecision(id: id, answer: always ? "always" : approve ? "allow" : "deny", note: reason, args: approve ? args : nil)
+        if agent.kind == .agent { await loadInbox() }
     }
 
     func undo(_ agent: ContainerRef, undoId: String) async throws {

@@ -96,3 +96,14 @@ export class TestClient {
 		}
 	}
 }
+
+/**
+ * Answers a decision as the Mac app does (docs/spec/57 PP6): reads it as it waits now, then answers for that content.
+ * `id`: "conversation:<session>:a:<approval>" for a chat's connector card, "side:<conversation>:<offer>" for a side
+ * offer, and so on. Throws when nothing waits under that id.
+ */
+export async function answerDecision(client: TestClient, id: string, answer: string, extra: { note?: string; plan?: { summary: string; steps: string[] }; args?: unknown } = {}): Promise<{ result: string; ref?: { kind: "build" | "thread" | "agent"; id: string }; askAlways?: boolean }> {
+	const { decision } = (await client.call("decisions.get", { id })) as { decision?: { hash: string } };
+	if (!decision) throw new Error(`Nothing waits as ${id}.`);
+	return (await client.call("decisions.answer", { decision: id, answer, hash: decision.hash, ...extra })) as never;
+}

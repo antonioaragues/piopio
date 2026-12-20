@@ -48,15 +48,32 @@ export const DecisionAnswerResult = named("DecisionAnswerResult", Type.Object({
 	/** `taken`; `already` answered (elsewhere, or it moved on); `changed`, with what waits now; `expired`. */
 	result: literals("taken", "already", "changed", "expired"),
 	decision: Type.Optional(Decision),
+	/** A side offer's New conversation or a proposal's Start: the conversation it opened. */
+	ref: Type.Optional(Type.Object({ kind: literals("build", "thread", "agent"), id: Type.String(), conversationId: Type.Optional(Type.String()) })),
+	/** After the third New conversation in a row: offer "Always start a new one" (24 SCQ3). */
+	askAlways: Type.Optional(Type.Boolean()),
 }));
 export type DecisionAnswerResult = Static<typeof DecisionAnswerResult>;
 
 export const decisionMethods = {
 	/** Everything that waits for you, oldest first. */
 	"decisions.list": { params: Type.Object({}), result: Type.Object({ decisions: Type.Array(Decision) }) },
-	/** Your answer: for the content you were shown (`hash`), with a note where the answer takes one. */
+	/** One decision as it waits now, read afresh; nothing when it was answered or is gone. */
+	"decisions.get": { params: Type.Object({ id: Type.String() }), result: Type.Object({ decision: Type.Optional(Decision) }) },
+	/**
+	 * Your answer: for the content you were shown (`hash`), with a note where the answer takes one. Two edits ride
+	 * along with an answer that goes ahead: a plan's steps as you changed them (`plan`), and an agent's call with the
+	 * arguments you changed (`args`).
+	 */
 	"decisions.answer": {
-		params: Type.Object({ decision: Type.String(), answer: Type.String(), hash: Type.String(), note: Type.Optional(Type.String()) }),
+		params: Type.Object({
+			decision: Type.String(),
+			answer: Type.String(),
+			hash: Type.String(),
+			note: Type.Optional(Type.String()),
+			plan: Type.Optional(Type.Object({ summary: Type.String(), steps: Type.Array(Type.String()) })),
+			args: Type.Optional(Type.Unknown()),
+		}),
 		result: DecisionAnswerResult,
 	},
 } satisfies Record<string, { params: TSchema; result: TSchema }>;

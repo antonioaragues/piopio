@@ -126,11 +126,11 @@ struct SideOffers: ViewModifier {
             guard let side = engine.sides(of: ref.id).first(where: { $0.ref.id == id }) else { return }
             run { try await engine.finish(side.ref, kind == SideActionKind.merge ? .merge : .discard) }
         default:
-            let choice: AnswerSideParams.Choice = switch kind {
-            case "side-new": .new
-            case SideActionKind.start: .start
-            case SideActionKind.dismiss: .dismiss
-            default: .here
+            let choice = switch kind {
+            case "side-new": "new"
+            case SideActionKind.start: "start"
+            case SideActionKind.dismiss: "dismiss"
+            default: "here"
             }
             run {
                 let result = try await engine.answerSide(ref, id: id, choice: choice)

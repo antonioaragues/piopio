@@ -16,7 +16,7 @@ export type AgentApproval = { agent: ContainerRef; agentName: string; approval: 
 export type AgentHost = {
 	/** Every agent's approvals still pending. */
 	approvals(): Promise<AgentApproval[]>;
-	decide(agent: ContainerRef, approvalId: string, decision: { approve: boolean; always?: boolean; reason?: string }): Promise<unknown>;
+	decide(agent: ContainerRef, approvalId: string, decision: { approve: boolean; args?: unknown; always?: boolean; reason?: string }): Promise<unknown>;
 };
 
 export function agentDecision(a: AgentApproval): Decision {
@@ -36,9 +36,10 @@ export function agentDecisions(host: AgentHost): DecisionSource {
 	return {
 		kind: "agent",
 		list: async () => (await host.approvals()).filter((a) => a.approval.status === "pending").map(agentDecision),
-		answer: async (decision, answer, note) => {
+		answer: async (decision, answer, note, edits) => {
 			const approvalId = decision.id.split(":").slice(2).join(":");
-			await host.decide({ kind: "agent", id: decision.source.ref }, approvalId, { approve: answer !== "deny", ...(answer === "always" ? { always: true } : {}), ...(note ? { reason: note } : {}) });
+			// Allowed with the arguments you changed on the agent's card, when you did.
+			await host.decide({ kind: "agent", id: decision.source.ref }, approvalId, { approve: answer !== "deny", ...(edits.args !== undefined ? { args: edits.args } : {}), ...(answer === "always" ? { always: true } : {}), ...(note ? { reason: note } : {}) });
 		},
 	};
 }

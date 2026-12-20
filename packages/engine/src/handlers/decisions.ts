@@ -9,6 +9,11 @@ import type { Handlers } from "./types.js";
 export function decisionsHandlers(engine: Engine): Handlers<"decisions"> {
 	return {
 		"decisions.list": async (_params, _call) => ({ decisions: await engine.decisions.current() }) satisfies Result<"decisions.list">,
+		"decisions.get": async (params, _call) => {
+			const p = params as Params<"decisions.get">;
+			const decision = await engine.decisions.get(p.id);
+			return (decision ? { decision } : {}) satisfies Result<"decisions.get">;
+		},
 		"decisions.answer": async (params, _call) => {
 			const p = params as Params<"decisions.answer">;
 			return (await engine.decisions.answer(p)) satisfies Result<"decisions.answer">;

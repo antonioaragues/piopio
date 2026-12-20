@@ -708,8 +708,10 @@ final class ThreadModel {
         ])
     }
 
+    /// A prompt card's answer, as a decision (docs/spec/57 PP6): for exactly what it waits on now.
     func respond(_ prompt: PendingPrompt, _ response: PromptResponse) async {
-        await call("sessions.respond", RespondParams(ref: ref, promptId: prompt.id, response: response))
+        let a = PromptDecision.answer(for: prompt, response)
+        do { try await engine?.answerDecision(id: PromptDecision.id(ref, prompt), answer: a.answer, note: a.note, plan: a.plan) } catch { report(error) }
     }
 
     func setApprovalMode(_ mode: ApprovalMode) async {

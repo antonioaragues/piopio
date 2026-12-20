@@ -659,32 +659,6 @@ public struct AgentsTriggersResult: Codable, Sendable, Hashable {
     public init(triggers: [Trigger]) { self.triggers = triggers }
 }
 
-/// The params of `sessions.side.answer`.
-/// Every project's work (docs/spec/26): its way of working, board and branch.
-/// Your answer to a side card (docs/spec/24 §1): an offer's New conversation ("new") or Do it here ("here"), a
-/// proposal's Start or Dismiss. `askAlways` after three New in a row: offer "Don't ask again" (SCQ3).
-public struct AnswerSideParams: Codable, Sendable, Hashable, Identifiable {
-    public enum Choice: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case new, here, start, dismiss
-        public var description: String { rawValue }
-    }
-    public var ref: ContainerRef
-    /// The offer's or proposal's tool call id
-    public var id: String
-    public var choice: Choice
-    public init(ref: ContainerRef, id: String, choice: Choice) { self.ref = ref; self.id = id; self.choice = choice }
-}
-
-/// The result of `sessions.side.answer`.
-/// Every project's work (docs/spec/26): its way of working, board and branch.
-/// Your answer to a side card (docs/spec/24 §1): an offer's New conversation ("new") or Do it here ("here"), a
-/// proposal's Start or Dismiss. `askAlways` after three New in a row: offer "Don't ask again" (SCQ3).
-public struct AnswerSideResult: Codable, Sendable, Hashable {
-    public var ref: ContainerRef?
-    public var askAlways: Bool?
-    public init(ref: ContainerRef? = nil, askAlways: Bool? = nil) { self.ref = ref; self.askAlways = askAlways }
-}
-
 /// The params of `app.consent`.
 /// A client wants to use Piopio from outside (docs/spec/41 §6.1): the app asks you on a sheet, never the web page.
 /// `redirect` is where its sign-in returns (a host, or an app's scheme); `requested`, the level it asks for. Only for
@@ -974,7 +948,7 @@ public struct ApprovalItem: Codable, Sendable, Hashable, Identifiable {
     public var expiresAt: String
     /// What "Always allow" would allow, in words ("" when it can't be offered: sending, deleting).
     public var always: String
-    /// "connector": a connected app's change in a chat (Allow / Deny, no editing; `sessions.decide`). Else an agent's.
+    /// "connector": a connected app's change in a chat (Allow / Deny, no editing; answered as a decision). Else an agent's.
     public var source: Source?
     /// The card's sentence, quote and verb; absent, it asks with `title`.
     public var ask: ApprovalAsk?
@@ -2475,18 +2449,37 @@ public struct DecisionAnswerResult: Codable, Sendable, Hashable {
         case taken, already, changed, expired
         public var description: String { rawValue }
     }
+    public struct Ref: Codable, Sendable, Hashable, Identifiable {
+        public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case build, thread, agent
+            public var description: String { rawValue }
+        }
+        public var kind: Kind
+        public var id: String
+        public var conversationId: String?
+        public init(kind: Kind, id: String, conversationId: String? = nil) { self.kind = kind; self.id = id; self.conversationId = conversationId }
+    }
     public var result: Result
     public var decision: Decision?
-    public init(result: Result, decision: Decision? = nil) { self.result = result; self.decision = decision }
+    public var ref: Ref?
+    public var askAlways: Bool?
+    public init(result: Result, decision: Decision? = nil, ref: Ref? = nil, askAlways: Bool? = nil) { self.result = result; self.decision = decision; self.ref = ref; self.askAlways = askAlways }
 }
 
 /// The params of `decisions.answer`.
 public struct DecisionsAnswerParams: Codable, Sendable, Hashable {
+    public struct Plan: Codable, Sendable, Hashable {
+        public var summary: String
+        public var steps: [String]
+        public init(summary: String, steps: [String]) { self.summary = summary; self.steps = steps }
+    }
     public var decision: String
     public var answer: String
     public var hash: String
     public var note: String?
-    public init(decision: String, answer: String, hash: String, note: String? = nil) { self.decision = decision; self.answer = answer; self.hash = hash; self.note = note }
+    public var plan: Plan?
+    public var args: JSONValue?
+    public init(decision: String, answer: String, hash: String, note: String? = nil, plan: Plan? = nil, args: JSONValue? = nil) { self.decision = decision; self.answer = answer; self.hash = hash; self.note = note; self.plan = plan; self.args = args }
 }
 
 /// The notification of `decisions.changed`.
@@ -2501,6 +2494,18 @@ public struct DecisionsChangedNotification: Codable, Sendable, Hashable {
     public var gone: [String]
     public var reminded: Reminded?
     public init(count: Int, added: [Decision], gone: [String], reminded: Reminded? = nil) { self.count = count; self.added = added; self.gone = gone; self.reminded = reminded }
+}
+
+/// The params of `decisions.get`.
+public struct DecisionsGetParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The result of `decisions.get`.
+public struct DecisionsGetResult: Codable, Sendable, Hashable {
+    public var decision: Decision?
+    public init(decision: Decision? = nil) { self.decision = decision }
 }
 
 /// The result of `decisions.list`.
@@ -6082,17 +6087,6 @@ public struct SessionCommand: Codable, Sendable, Hashable {
     public init(name: String, description: String, kind: Kind, hint: String? = nil, source: String? = nil) { self.name = name; self.description = description; self.kind = kind; self.hint = hint; self.source = source }
 }
 
-/// The params of `sessions.decide`.
-/// Answers a connector approval in a chat or Build session. `always`: don't ask again for that write.
-public struct SessionDecideParams: Codable, Sendable, Hashable {
-    public var ref: ContainerRef
-    public var approvalId: String
-    public var approve: Bool
-    public var always: Bool?
-    public var reason: String?
-    public init(ref: ContainerRef, approvalId: String, approve: Bool, always: Bool? = nil, reason: String? = nil) { self.ref = ref; self.approvalId = approvalId; self.approve = approve; self.always = always; self.reason = reason }
-}
-
 public enum SessionEvent: Codable, Sendable, Hashable {
     public enum PartType: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case text, thinking
@@ -6424,13 +6418,6 @@ public struct SessionsAdoptParams: Codable, Sendable, Hashable {
 public struct SessionsAdoptResult: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public init(ref: ContainerRef) { self.ref = ref }
-}
-
-/// The result of `sessions.decide`.
-/// Answers a connector approval in a chat or Build session. `always`: don't ask again for that write.
-public struct SessionsDecideResult: Codable, Sendable, Hashable {
-    public var status: ApprovalStatus
-    public init(status: ApprovalStatus) { self.status = status }
 }
 
 /// The params of `sessions.fromIssue`.
@@ -7915,6 +7902,7 @@ public enum ProtocolTypes {
         "connectors.list": Empty.self,
         "connectors.setCalendar": ConnectorSetCalendarParams.self,
         "decisions.answer": DecisionsAnswerParams.self,
+        "decisions.get": DecisionsGetParams.self,
         "decisions.list": Empty.self,
         "endpoints.check": EndpointCheckParams.self,
         "endpoints.detect": Empty.self,
@@ -8051,7 +8039,6 @@ public enum ProtocolTypes {
         "sessions.continue": RefParams.self,
         "sessions.continueIn": ContinueInParams.self,
         "sessions.create": CreateSessionParams.self,
-        "sessions.decide": SessionDecideParams.self,
         "sessions.delete": RefParams.self,
         "sessions.diff": DiffParams.self,
         "sessions.dismissInterruption": RefParams.self,
@@ -8082,7 +8069,6 @@ public enum ProtocolTypes {
         "sessions.review": ReviewParams.self,
         "sessions.reviewFinding": ReviewFindingParams.self,
         "sessions.rewind": RewindParams.self,
-        "sessions.side.answer": AnswerSideParams.self,
         "sessions.side.start": StartSideParams.self,
         "sessions.startFromRepo": SessionsStartFromRepoParams.self,
         "sessions.startOnCloud": SessionsStartOnCloudParams.self,
@@ -8220,6 +8206,7 @@ public enum ProtocolTypes {
         "connectors.list": ConnectorsListResult.self,
         "connectors.setCalendar": Empty.self,
         "decisions.answer": DecisionAnswerResult.self,
+        "decisions.get": DecisionsGetResult.self,
         "decisions.list": DecisionsListResult.self,
         "endpoints.check": EndpointCheckResult.self,
         "endpoints.detect": EndpointsDetectResult.self,
@@ -8356,7 +8343,6 @@ public enum ProtocolTypes {
         "sessions.continue": Empty.self,
         "sessions.continueIn": CreateSessionResult.self,
         "sessions.create": CreateSessionResult.self,
-        "sessions.decide": SessionsDecideResult.self,
         "sessions.delete": Empty.self,
         "sessions.diff": DiffResult.self,
         "sessions.dismissInterruption": DismissInterruptionResult.self,
@@ -8387,7 +8373,6 @@ public enum ProtocolTypes {
         "sessions.review": CreateSessionResult.self,
         "sessions.reviewFinding": Empty.self,
         "sessions.rewind": RewindResult.self,
-        "sessions.side.answer": AnswerSideResult.self,
         "sessions.side.start": CreateSessionResult.self,
         "sessions.startFromRepo": SessionsStartFromRepoResult.self,
         "sessions.startOnCloud": SessionSummary.self,

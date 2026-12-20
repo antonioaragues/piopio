@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { sidePrompt } from "../src/tools/side.js";
-import { TestClient } from "./client.js";
+import { answerDecision, TestClient } from "./client.js";
 
 // Side conversations, SD1–SD2 (docs/spec/24): started when you ask for separate work or with /side; each one works
 // beside its parent, in a worktree in a git project, and reports back with a note that may wake the parent.
@@ -129,7 +129,8 @@ test("a side conversation you drive yourself reports quietly: a line in the pare
 	expect(xs.at(-1)).toMatchObject({ kind: "system", text: `Message from ${"write: a.txt | a"} · done` });
 }, 60_000);
 
-const answer = (client: TestClient, ref: Ref, id: string, choice: string) => client.call("sessions.side.answer", { ref, id, choice }) as Promise<{ ref?: Ref; askAlways?: boolean }>;
+/** A side card's answer, as the app gives it: through its decision (docs/spec/57 PP6). */
+const answer = (client: TestClient, ref: Ref, id: string, choice: string) => answerDecision(client, `side:${ref.id}:${id}`, choice) as Promise<{ ref?: Ref; askAlways?: boolean }>;
 const idle = (client: TestClient, ref: Ref) => until(async () => ((await client.call("sessions.open", { ref })) as { state: { status: string } }).state.status, (s) => s === "idle");
 /** The call id of the latest call to this tool in a conversation. */
 const callOf = async (client: TestClient, ref: Ref, tool: string, count = 1) => {
@@ -148,7 +149,7 @@ test("offered (SD3): New conversation starts one from your words; Do it here sen
 		const { ref, askAlways } = await answer(client, parent, id, "new");
 		expect(ref).toBeDefined();
 		expect(askAlways).toBe(n === 3 ? true : undefined);
-		await expect(answer(client, parent, id, "here")).rejects.toThrow(/already has its own conversation/);
+		await expect(answer(client, parent, id, "here")).rejects.toThrow(/Nothing waits/) // answered once: the first answer counts (57 PP7);
 		await until(() => sessions(client), (s) => s.find((x) => x.ref.id === ref!.id)?.side?.state === "done");
 		await idle(client, parent);
 	}
@@ -158,7 +159,7 @@ test("offered (SD3): New conversation starts one from your words; Do it here sen
 	await client.call("sessions.submit", { ref: parent, input: { text: `Also fix the footer.\ncall: side_offer | ${JSON.stringify({ title: "Footer" })}` } });
 	const id = await callOf(client, parent, "side_offer", 4);
 	await idle(client, parent);
-	expect(await answer(client, parent, id, "here")).toEqual({});
+	expect(await answer(client, parent, id, "here")).toEqual({ result: "taken" });
 	await until(() => items(client, parent), (x) => x.some((i) => i.kind === "user" && i.text === "Do it here.") && x.at(-1)?.kind === "assistant");
 	expect((await sessions(client)).filter((s) => s.side)).toHaveLength(3);
 }, 90_000);
@@ -182,7 +183,7 @@ test("proposed (SD3): a card you start or dismiss, withdrawn by Piopio, refused 
 	await until(() => sessions(client), (s) => s.find((x) => x.ref.id === ref!.id)?.side?.state === "done");
 	expect((await sessions(client)).find((x) => x.ref.id === ref!.id)).toMatchObject({ title: "Alpha", side: { how: "proposed", from: alpha!.id } });
 	await answer(client, parent, beta!.id, "dismiss");
-	await expect(answer(client, parent, beta!.id, "start")).rejects.toThrow(/gone/);
+	await expect(answer(client, parent, beta!.id, "start")).rejects.toThrow(/Nothing waits/);
 	await idle(client, parent);
 	await client.call("sessions.submit", { ref: parent, input: { text: `call: side_dismiss | ${JSON.stringify({ id: gamma!.id })}` } });
 	await until(proposals, (p) => p.length === 0);

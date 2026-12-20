@@ -159,3 +159,20 @@ test("a Build session's approval is a decision: listed, announced, answered from
 	// The same one answered again, from another window: already.
 	expect(await client.call("decisions.answer", { decision: d!.id, answer: "allow", hash: d!.hash })).toEqual({ result: "already" });
 });
+
+test("edits ride along with an answer that goes ahead: a plan's changed steps, an agent call's changed arguments", async () => {
+	const { decisions, sent } = conversation([prompt({ id: "p", kind: "plan", title: "Rename the store", steps: ["Move it", "Fix imports"] })]);
+	const [plan] = await decisions.current();
+	await decisions.answer({ decision: plan!.id, answer: "allow", hash: plan!.hash, plan: { summary: "Rename it", steps: ["Fix imports", "Move it"] } });
+	expect(sent).toEqual([{ ref, id: "p", response: { decision: "allow", summary: "Rename it", steps: ["Fix imports", "Move it"] } }]);
+
+	const decided: unknown[] = [];
+	const agents = new Decisions(() => {});
+	const approval: ApprovalItem = { kind: "approval", id: "approval:a1", at, approvalId: "a1", tool: "send_message", title: "Send", args: { text: "6" }, status: "pending", expiresAt: "2099-01-01T00:00:00.000Z", always: "" };
+	agents.add(agentDecisions({ approvals: async () => [{ agent: { kind: "agent", id: "agt_1" }, agentName: "Helper", approval }], decide: async (_r, _id, d) => void decided.push(d) }));
+	const [d] = await agents.current();
+	// A deny carries no edits; an allow carries the arguments you changed.
+	await agents.answer({ decision: d!.id, answer: "deny", hash: d!.hash, args: { text: "7" }, note: "not today" });
+	await agents.answer({ decision: d!.id, answer: "allow", hash: d!.hash, args: { text: "7" } });
+	expect(decided).toEqual([{ approve: false, reason: "not today" }, { approve: true, args: { text: "7" } }]);
+});

@@ -11,7 +11,7 @@ import type { DecisionSource } from "./decisions.js";
 export type SideHost = {
 	/** Conversations with offers not answered yet, and proposals not expired. */
 	pending(): { ref: ContainerRef; title: string; at: string; offers: { id: string; title: string; brief?: string }[]; proposals: { id: string; title: string; why: string; expiresAt: string }[] }[];
-	answer(ref: ContainerRef, id: string, choice: "new" | "here" | "start" | "dismiss"): Promise<unknown>;
+	answer(ref: ContainerRef, id: string, choice: "new" | "here" | "start" | "dismiss"): Promise<{ ref?: ContainerRef; askAlways?: boolean }>;
 };
 
 const hashOf = (parts: unknown) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 24);
@@ -44,7 +44,7 @@ export function sideDecisions(host: SideHost): DecisionSource {
 			const conversation = host.pending().find((c) => c.ref.id === decision.source.ref);
 			if (!conversation) throw new Error("That was already answered.");
 			const id = decision.id.split(":").slice(2).join(":");
-			await host.answer(conversation.ref, id, answer as "new" | "here" | "start" | "dismiss");
+			return host.answer(conversation.ref, id, answer as "new" | "here" | "start" | "dismiss");
 		},
 	};
 }
