@@ -140,7 +140,7 @@ private let password = "correct horse battery"
 
 // Security audit 2026-12-11, M-4: a backup is a file someone may hand you. What it unpacks is checked entry by entry
 // before it's written, and of its preferences a restore takes only Piopio's own.
-@Test func aCraftedBackupWithALinkIsRefusedBeforeItsLinkIsWritten() throws {
+@Test func aCraftedBackupWithALinkIsRefusedBeforeItsLinkIsWritten() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let folder = root.appending(path: "crafted")
@@ -155,9 +155,15 @@ private let password = "correct horse battery"
     } throws: { error in
         (error as? BackupArchive.Failure)?.errorDescription?.contains("other than files and folders") == true
     }
-    // Nothing of it stays in the temporary folder.
+    // Nothing of it stays in the temporary folder. Other tests open backups there at the same time, and theirs go when
+    // they finish: what's new now must be gone soon.
     let after = Set((try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? [])
-    #expect(after.subtracting(before).filter { $0.hasPrefix("piopio-backup-") }.isEmpty)
+    var left = after.subtracting(before).filter { $0.hasPrefix("piopio-backup-") }
+    for _ in 0..<200 where !left.isEmpty {
+        try await Task.sleep(for: .milliseconds(50))
+        left = left.filter { FileManager.default.fileExists(atPath: FileManager.default.temporaryDirectory.appending(path: $0).path) }
+    }
+    #expect(left.isEmpty)
 }
 
 @Test func aRestoreTakesOnlyPiopiosOwnPreferences() throws {

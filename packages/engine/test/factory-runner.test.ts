@@ -572,7 +572,8 @@ test("a conflict with main is one of the shared returns: Implement resolves it, 
 			(c) => writeFileSync(join(c, "feature.txt"), "on\n"),
 			(c) => {
 				try {
-					git(c, "merge", "-q", main);
+					// A merge needs a name even when it stops at a conflict; CI has none configured.
+					git(c, "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", main);
 				} catch {
 					// The conflict, resolved the way the brief wants.
 				}

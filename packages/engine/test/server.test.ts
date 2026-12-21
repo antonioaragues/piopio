@@ -5,7 +5,7 @@
  * is the faux one.
  */
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -34,7 +34,7 @@ let client: TestClient;
 /** GitHub's API for pull requests, as the server's engine reaches it. */
 let githubApi: { url: string; pulls: { head: string; base: string; title: string }[]; close(): void } | undefined;
 /** A machine "over SSH": the scripts run here, in its own home, with stubs for what differs on a server. */
-let machine: { home: string; bin: string; log: string; env: Record<string, string> };
+let machine: { home: string; bin: string; system: string; log: string; env: Record<string, string> };
 let bundleDir: string;
 /** Where the server's door was asked to listen (Private only). */
 const doorMoves: string[] = [];
@@ -91,14 +91,24 @@ function fakeMachine() {
 	stub("systemctl", `echo "systemctl $*" >> "$STUB_LOG"`);
 	// Installing Docker makes a docker that logs.
 	stub("apt-get", `echo "apt-get $*" >> "$STUB_LOG"\nif [ "$1" = install ]; then printf '#!/bin/sh\\necho "docker $*" >> "$STUB_LOG"\\n' > "${bin}/docker"; chmod +x "${bin}/docker"; fi`);
-	return { home, bin, log, env: { FAKE_OS: "Linux", FAKE_ARCH: "x86_64", FAKE_SUDO: "yes" } as Record<string, string> };
+	// This computer's own commands, but its Docker: the machine starts without one, wherever the tests run (CI has it).
+	const system = join(home, ".system");
+	mkdirSync(system);
+	const seen = new Set(["docker"]);
+	for (const dir of ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]) {
+		for (const name of existsSync(dir) ? readdirSync(dir) : []) {
+			if (!seen.has(name)) symlinkSync(join(dir, name), join(system, name));
+			seen.add(name);
+		}
+	}
+	return { home, bin, system, log, env: { FAKE_OS: "Linux", FAKE_ARCH: "x86_64", FAKE_SUDO: "yes" } as Record<string, string> };
 }
 
 const fakeSsh: SshRunner = {
 	resolve: async (t) => ({ hostname: "127.0.0.1", user: t.user ?? "me", port: 22 }),
 	run: (_t, script, stdin) =>
 		new Promise((resolve) => {
-			const child = spawn("sh", ["-c", script], { env: { PATH: `${machine.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: machine.home, STUB_LOG: machine.log, ...machine.env } });
+			const child = spawn("sh", ["-c", script], { env: { PATH: `${machine.bin}:${machine.system}`, HOME: machine.home, STUB_LOG: machine.log, ...machine.env } });
 			let stdout = "";
 			let stderr = "";
 			child.stdout.on("data", (b: Buffer) => (stdout += b));
@@ -469,11 +479,14 @@ test("Over SSH on a Mac: this Piopio's bundle and Node as a launch agent, and Re
 	const data = join(machine.home, ".piopio-server");
 	expect(statSync(data).mode & 0o777).toBe(0o700);
 	const plistFile = join(machine.home, "Library/LaunchAgents/app.piopio.server.plist");
-	const { execFileSync } = await import("node:child_process");
-	const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", plistFile], { encoding: "utf8" })) as { ProgramArguments: string[]; EnvironmentVariables: Record<string, string>; KeepAlive: boolean };
-	expect(plist.ProgramArguments).toEqual([join(base, "app/node"), join(base, "app/server.js"), "serve"]);
-	expect(plist.EnvironmentVariables).toMatchObject({ PIOPIO_HOME: data, PIOPIO_PORT: String(port), PIOPIO_PUBLIC_HOST: "127.0.0.1" });
-	expect(plist.KeepAlive).toBe(true);
+	const plist = readFileSync(plistFile, "utf8");
+	const strings = (xml = "") => [...xml.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => m[1]);
+	expect(strings(/<key>ProgramArguments<\/key><array>(.*?)<\/array>/s.exec(plist)?.[1])).toEqual([join(base, "app/node"), join(base, "app/server.js"), "serve"]);
+	const env = /<key>EnvironmentVariables<\/key><dict>(.*?)<\/dict>/s.exec(plist)?.[1] ?? "";
+	expect(Object.fromEntries([...env.matchAll(/<key>([^<]*)<\/key><string>([^<]*)<\/string>/g)].map((m) => [m[1], m[2]]))).toMatchObject({ PIOPIO_HOME: data, PIOPIO_PORT: String(port), PIOPIO_PUBLIC_HOST: "127.0.0.1" });
+	expect(plist).toContain("<key>KeepAlive</key><true/>");
+	// macOS reads it as a property list too (plutil is only there).
+	if (process.platform === "darwin") (await import("node:child_process")).execFileSync("plutil", ["-lint", plistFile]);
 	expect(readFileSync(machine.log, "utf8")).toMatch(new RegExp(`launchctl bootstrap gui/1000 ${plistFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
 
 	await client.call("cloud.remove");

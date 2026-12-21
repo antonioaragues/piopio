@@ -26,7 +26,11 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm build
       - run: corepack pnpm typecheck
-      - run: corepack pnpm test
+      # Ubuntu keeps Chromium from making its own sandbox (AppArmor, unprivileged user namespaces): the browser tests
+      # drive a real one, sandboxed as on a Mac.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Every package to the end: one that fails doesn't hide what fails in the others.
+      - run: corepack pnpm -r --no-bail test
 
   # The TypeScript suites again, on macOS: the sandbox (Seatbelt), the network filter in Build, ports and the other tests
   # that skip themselves elsewhere only run here (re-audit 2026-11-25: they never ran in CI). The whole suite, so a new
