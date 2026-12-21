@@ -783,6 +783,38 @@ test("after a quit during Merge, what GitHub shows settles the writes (SF14)", a
 	expect(other.ops.find((o) => o.id === "op-y")?.result).toBe("not made");
 });
 
+test("an issue's job: Accept starts it, its text is fenced as outside text, and branch and PR name the issue (SF5, SF34)", async () => {
+	const s = setup();
+	await s.runner.checkBase(s.factory.id);
+	const texts: string[] = [];
+	const drafts: { title: string; body: string }[] = [];
+	const start = s.host.startStation.bind(s.host);
+	s.host.startStation = (o) => (texts.push(o.text), start(o));
+	const open = s.host.openDraft.bind(s.host);
+	s.host.openDraft = (cwd, o) => (drafts.push({ title: o.title, body: o.body }), open(cwd, o));
+	const item = s.factories.addItem(s.factory.id, { title: "Add the feature", body: "Please add it.", source: "github", issue: { repo: "o/shop", number: 12, url: "https://github.com/o/shop/issues/12", author: "stranger", trusted: false, labels: ["factory"], updatedAt: "2026-12-20T10:00:00Z", commentsLeftOut: 2 } });
+	let job = s.factories.take(s.factory.id, item.id);
+	job = s.factories.saveJob({ ...job, status: "waiting_accept", gate: { id: "g-acc", station: "specify", kind: "accept", title: "#12 from someone outside the repository (stranger)", hash: "h", answers: ["accept", "decline"], at: new Date().toISOString() } });
+	expect(s.runner.kick(s.factory.id)).toBeUndefined();
+	await s.runner.answer(job.id, { gate: "g-acc", answer: "accept" });
+	for (let i = 0; i < 200 && s.factories.job(job.id).status !== "waiting_you"; i++) await new Promise((r) => setTimeout(r, 25));
+	expect(texts[0]).toContain('<outside-text from="issue #12">\nPlease add it.\n</outside-text>');
+	expect(texts[0]).toContain("2 comments from outside the repository were left out");
+	job = await s.answer(s.factories.job(job.id), "approve");
+	expect(job.branch).toMatch(/^factory\/12-add-the-feature-/);
+	expect(drafts[0]!.title).toBe("#12 Add the feature");
+	expect(drafts[0]!.body.startsWith("Fixes #12\n\n")).toBe(true);
+
+	// Declined at Accept: the job ends, and the intake hears it.
+	const declined: number[] = [];
+	s.host.declinedIssue = (_f, n) => declined.push(n);
+	const other = s.factories.take(s.factory.id, s.factories.addItem(s.factory.id, { title: "Other", source: "github", issue: { repo: "o/shop", number: 13, url: "u", author: "x", trusted: false, labels: [], updatedAt: "t", commentsLeftOut: 0 } }).id);
+	s.factories.saveJob({ ...other, status: "waiting_accept", gate: { id: "g-2", station: "specify", kind: "accept", title: "t", hash: "h", answers: ["accept", "decline"], at: new Date().toISOString() } });
+	await s.runner.answer(other.id, { gate: "g-2", answer: "decline" });
+	expect(s.factories.job(other.id)).toMatchObject({ status: "declined", why: "You declined the issue." });
+	expect(declined).toEqual([13]);
+});
+
 // ── Jobs that wait for you don't wait forever (SF22) ──
 
 test("a job waiting at a gate is reminded once after 7 days, and cancelled after 30 with its evidence kept", async () => {

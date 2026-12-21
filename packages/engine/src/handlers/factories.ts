@@ -31,7 +31,10 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.update": async (params, _call) => {
 			const { id, ...change } = params as Params<"factories.update">;
-			return { factory: factoryView(engine, f().update(id, change)) } satisfies Result<"factories.update">;
+			const factory = f().update(id, change);
+			// A source just turned on is read now: what matches is the backlog (SF19).
+			if (change.github) void engine.factoryIntake.scan(id).catch(() => undefined);
+			return { factory: factoryView(engine, factory) } satisfies Result<"factories.update">;
 		},
 		"factories.stop": async (params, _call) => {
 			const p = params as Params<"factories.stop">;
@@ -49,6 +52,15 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			// The line takes it now if it can (one or two at once, three waiting at most).
 			void engine.factoryRunner.kick(factory);
 			return { item: added } satisfies Result<"factories.items.add">;
+		},
+		"factories.intake": async (params, _call) => {
+			const p = params as Params<"factories.intake">;
+			const intake = engine.factoryIntake.intake(p.factory);
+			return (intake ? { intake } : {}) satisfies Result<"factories.intake">;
+		},
+		"factories.intake.pick": async (params, _call) => {
+			const p = params as Params<"factories.intake.pick">;
+			return { entry: await engine.factoryIntake.pick(p.factory, p.number) } satisfies Result<"factories.intake.pick">;
 		},
 		"factories.items.remove": async (params, _call) => {
 			const p = params as Params<"factories.items.remove">;
@@ -149,7 +161,7 @@ function factoryView(engine: Engine, factory: Factory): FactoryView {
 		...rest,
 		projectName,
 		playbook: playbookView(engine.factories.playbooks.get(factory.playbook), bind),
-		waiting: jobs.filter((j) => j.status === "waiting_you").length,
+		waiting: jobs.filter((j) => j.status === "waiting_you" || j.status === "waiting_accept").length,
 		working: jobs.filter((j) => j.status === "working").length,
 		queued: engine.factories.store.queue(factory.id).length + jobs.filter((j) => j.status === "queued").length,
 		...(why ? { whyNotStart: why } : {}),

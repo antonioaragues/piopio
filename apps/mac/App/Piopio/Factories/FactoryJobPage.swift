@@ -44,6 +44,9 @@ struct FactoryJobPage: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(job.item.title).font(.system(size: 26, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                             Text("\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                            if job.itemChanged != nil, let issue = job.item.issue {
+                                Text("#\(issue.number) changed on GitHub since this job started. It goes on with its copy; Re-queue (after Cancel) takes the new text.").font(.system(size: 12.5)).foregroundStyle(Color.dsWarn)
+                            }
                         }
                         if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
                         timeline(job)
@@ -63,7 +66,7 @@ struct FactoryJobPage: View {
         }
         .background(Color.dsWin)
         // Your minutes on the job (56 §4): its gate, or its brief, evidence or diff open in front of you.
-        .factoryAttention(job?.id, while: job?.status == .waitingYou || reading != nil || writing != nil)
+        .factoryAttention(job?.id, while: job?.status == .waitingYou || job?.status == .waitingAccept || reading != nil || writing != nil)
         .task(id: engine.factoriesGeneration) { await load() }
         .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced) }
         .sheet(item: $writing) { w in
@@ -229,7 +232,7 @@ struct FactoryJobPage: View {
 
     @ViewBuilder private func current(_ job: FactoryJob, _ station: FactoryStation) -> some View {
         switch job.status {
-        case .waitingYou:
+        case .waitingYou, .waitingAccept:
             if let gate = job.gate { gateCard(job, station, gate) }
         case .working:
             card {
@@ -320,6 +323,23 @@ struct FactoryJobPage: View {
                 answers {
                     Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
                     Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .accept:
+            card {
+                Text("Accept item · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("\(gate.title). No model has read it: read it yourself first. Accepted, it starts as any job does, and its text stays fenced as outside text.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(job.item.title).font(.system(size: 13.5, weight: .semibold))
+                    Text(job.item.body.isEmpty ? "(no description)" : job.item.body).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                answers {
+                    if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
+                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Accept") { answer("accept") }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
         case .unsure:

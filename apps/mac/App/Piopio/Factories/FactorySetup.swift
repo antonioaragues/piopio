@@ -11,6 +11,9 @@ struct FactorySetupView: View {
     let factory: Factory
     @Binding var tab: FactoryTab
     @State private var limits = LimitsDraft()
+    /// GitHub issues as a source (SF4 a): on or off, and the label they carry.
+    @State private var issuesOn = false
+    @State private var label = "factory"
     @State private var keepAwake = false
     @State private var runtimes: [String: String] = [:]
     @State private var saving = false
@@ -50,6 +53,7 @@ struct FactorySetupView: View {
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
         limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || runtimes != Self.runtimes(factory)
+            || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
 
     static func runtimes(_ f: Factory) -> [String: String] {
@@ -75,10 +79,10 @@ struct FactorySetupView: View {
                     if width >= 900 {
                         HStack(alignment: .top, spacing: 24) {
                             VStack(alignment: .leading, spacing: 22) { line; baseCheck }.frame(maxWidth: .infinity)
-                            VStack(alignment: .leading, spacing: 22) { limitsBox; placeBox; asksBox }.frame(width: min(440, width * 0.42))
+                            VStack(alignment: .leading, spacing: 22) { sourcesBox; limitsBox; placeBox; asksBox }.frame(width: min(440, width * 0.42))
                         }
                     } else {
-                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; limitsBox; placeBox; asksBox }
+                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; sourcesBox; limitsBox; placeBox; asksBox }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -95,6 +99,8 @@ struct FactorySetupView: View {
         limits = LimitsDraft(factory.limits)
         keepAwake = factory.keepAwake ?? false
         runtimes = Self.runtimes(factory)
+        issuesOn = factory.sources?.github != nil
+        label = factory.sources?.github?.label ?? "factory"
     }
 
     // MARK: The sentence
@@ -104,7 +110,7 @@ struct FactorySetupView: View {
     private func sentence(open: @escaping (String) -> Void) -> some View {
         let l = factory.limits
         let words: [(String, String?)] = [
-            ("Takes work from", nil), ("your queue", "line"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), ("this Mac.", "place"),
+            ("Takes work from", nil), (factory.sources?.github.map { "your queue and issues labeled \($0.label)" } ?? "your queue", "sources"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), ("this Mac.", "place"),
             ("A job may spend", nil), (FactoryWords.usd(l.perJobUsd), "limits"), ("and", nil), ("\(l.jobMinutes) min · \(l.jobTurns) turns;", "limits"),
             ("the line spends at most", nil), ("\(FactoryWords.usd(l.perDayUsd)) a day", "limits"), ("and waits once", nil), ("\(l.waitingForYou) decisions", "limits"), ("wait for you.", nil),
         ]
@@ -305,6 +311,31 @@ struct FactorySetupView: View {
         .padding(.horizontal, 16).padding(.vertical, 11)
     }
 
+    // MARK: Where work comes from (SF4, SF5, SF19)
+
+    private var sourcesBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Where work comes from").font(.system(size: 13.5, weight: .semibold))
+            VStack(spacing: 0) {
+                limitRow("The queue", note: "what you type, send from a conversation, or a spec's phase") { Text("Always").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize() }
+                Divider()
+                limitRow("GitHub issues", note: issuesOn ? "open ones labeled \(label.isEmpty ? "…" : label), every page; an issue from outside the repository waits for your Accept" : "open ones with a label you pick") {
+                    HStack(spacing: 8) {
+                        if issuesOn { field($label, width: 90) }
+                        Toggle("", isOn: $issuesOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
+                    }
+                }
+            }
+            .settingsRows()
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "sources" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .id("sources")
+            if issuesOn && factory.sources?.github == nil {
+                Text("Issues that match now are only listed: each starts when you pick it. Only new ones start by themselves.")
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     // MARK: Limits (SF17, SF27, SF28)
 
     private var limitsBox: some View {
@@ -397,6 +428,13 @@ struct FactorySetupView: View {
 
     // MARK: Save
 
+    /// The source's change, if any: on with a label, off, or as it was.
+    private var githubChange: Nullable<FactoriesUpdateParams.Github>? {
+        let wanted = label.trimmingCharacters(in: .whitespaces)
+        if !issuesOn { return factory.sources?.github == nil ? nil : .null }
+        return factory.sources?.github?.label == wanted ? nil : .value(.init(label: wanted))
+    }
+
     private func save() {
         func number(_ s: String) -> Double? { Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) }
         guard let perJob = number(limits.perJobUsd), let perDay = number(limits.perDayUsd), let minutes = number(limits.jobMinutes), let turns = number(limits.jobTurns), let waiting = number(limits.waitingForYou), let cap = number(limits.outputCap) else {
@@ -412,7 +450,8 @@ struct FactorySetupView: View {
                     id: factory.id,
                     limits: .init(atOnce: limits.atOnce, perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting), outputCap: Int(cap)),
                     bind: bind,
-                    keepAwake: keepAwake
+                    keepAwake: keepAwake,
+                    github: githubChange
                 ))
                 error = nil
             } catch { self.error = error.localizedDescription }

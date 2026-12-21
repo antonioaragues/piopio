@@ -70,6 +70,8 @@ export type Issue = IssueInfo & { body: string; trusted: boolean; thread: { auth
 
 /** The repository's own people: what GitHub's `author_association` calls them. */
 const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+/** An open issue as a factory reads it: who wrote it, whether they're one of the repository's people, and its text. */
+export type LabeledIssue = IssueInfo & { body: string; trusted: boolean };
 export type MergeMethod = "squash" | "merge" | "rebase";
 export type PrStatus = PullRequest & { checks: Check[]; summary: "pending" | "passing" | "failing" | "none"; comments: PrComment[] };
 
@@ -397,6 +399,31 @@ export class GitHub {
 	async issues(repo: string): Promise<IssueInfo[]> {
 		const list = await this.request<RawIssue[]>(`/repos/${repo}/issues?state=open&sort=updated&per_page=50`);
 		return list.filter((i) => !i.pull_request).map(toIssue);
+	}
+
+	/**
+	 * Every open issue with `label`, every page (56 SF4 a), oldest first: what a factory's intake reads. Pull requests,
+	 * which GitHub lists as issues too, are left out. Stops at `maxPages` pages of 100.
+	 */
+	async issuesLabeled(repo: string, label: string, maxPages = 20): Promise<LabeledIssue[]> {
+		const out: LabeledIssue[] = [];
+		for (let page = 1; page <= maxPages; page++) {
+			const list = await this.request<RawIssue[]>(`/repos/${repo}/issues?state=open&labels=${encodeURIComponent(label)}&sort=created&direction=asc&per_page=100&page=${page}`);
+			for (const i of list) if (!i.pull_request) out.push({ ...toIssue(i), body: i.body ?? "", trusted: TRUSTED.has(i.author_association ?? "") });
+			if (list.length < 100) break;
+		}
+		return out;
+	}
+
+	/** The repository's open pull requests, every page: their number, title, body and branch (a factory's code filter, SF6). */
+	async openPullRequests(repo: string, maxPages = 10): Promise<{ number: number; title: string; body: string; head: string }[]> {
+		const out: { number: number; title: string; body: string; head: string }[] = [];
+		for (let page = 1; page <= maxPages; page++) {
+			const list = await this.request<(RawPr & { body?: string | null })[]>(`/repos/${repo}/pulls?state=open&per_page=100&page=${page}`);
+			for (const p of list) out.push({ number: p.number, title: p.title, body: p.body ?? "", head: p.head.ref });
+			if (list.length < 100) break;
+		}
+		return out;
 	}
 
 	/** One issue, with its comments in order. */

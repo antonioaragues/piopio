@@ -90,6 +90,16 @@ extension EngineController {
         _ = try await connected().call("factories.cancel", FactoriesCancelParams(job: id), as: FactoriesCancelResult.self)
     }
 
+    /// What the GitHub intake saw (SF4 a): the backlog, what it skipped and why, what it took.
+    func factoryIntake(_ factory: String) async throws -> FactoryIntake? {
+        try await connected().call("factories.intake", FactoriesIntakeParams(factory: factory), as: FactoriesIntakeResult.self).intake
+    }
+
+    /// Takes an issue from the backlog, or one that was skipped, now.
+    func pickFactoryIssue(_ factory: String, number: Int) async throws {
+        _ = try await connected().call("factories.intake.pick", FactoriesIntakePickParams(factory: factory, number: number), as: FactoriesIntakePickResult.self)
+    }
+
     func requeueFactoryJob(_ id: String) async throws {
         _ = try await connected().call("factories.requeue", FactoriesRequeueParams(job: id), as: FactoriesRequeueResult.self)
     }

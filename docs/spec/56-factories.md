@@ -634,4 +634,17 @@ FA-0b doesn't wait for it.
   refuses, what it shows settles the writes (it may have merged after all) and the gate says why. After a quit, a
   ready or merge intent with no result is settled from the pull request's state. Someone else pushing to the job's
   branch leaves only Send back and Close PR.
+- **GitHub issues** (SF4 a, SF5, SF6, SF19, SF33, SF34; `intake.ts`): Setup's Where work comes from turns on open
+  issues with a label (`factory` by default). With the line's tick, an active factory reads every open issue with it,
+  every page, and records each in factories/<id>/intake.json, so an issue enters once. The first look after turning it
+  on (or changing the label) lists what matches as the **backlog**, which starts only when you pick it
+  (`factories.intake.pick`; the Intake tab comes with step 6). The **code filter** skips, with why and at no cost, an
+  issue that an open pull request already fixes ("Fixes #n", or a factory branch for it), a duplicate of an item or
+  a job by title, and one too long for one job; skipped issues are looked at again each tick. An issue from one of the
+  repository's people goes into the queue with their comments; outsiders' comments are left out and counted. **An
+  issue from outside** becomes a job at an **Accept** gate (`waiting_accept`) before any model reads it; it doesn't
+  pause the line (SF27), and Decline records it so it isn't taken again. A station reads an issue fenced as outside
+  text. A queued issue edited on GitHub takes the new text; a job keeps its copy and says the issue changed. The
+  branch is `factory/<n>-…`, the pull request's title starts with `#n` and its description with "Fixes #n". A failed
+  look (a sign-in) is kept with the intake, to be said where it's shown.
 

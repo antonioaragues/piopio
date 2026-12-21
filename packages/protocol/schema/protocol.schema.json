@@ -27264,6 +27264,26 @@
 							"keepAwake": {
 								"type": "boolean"
 							},
+							"sources": {
+								"type": "object",
+								"properties": {
+									"github": {
+										"type": "object",
+										"required": [
+											"label",
+											"since"
+										],
+										"properties": {
+											"label": {
+												"type": "string"
+											},
+											"since": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							},
 							"baseCheck": {
 								"type": "object",
 								"required": [
@@ -27789,6 +27809,26 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
 						"baseCheck": {
 							"type": "object",
 							"required": [
@@ -27932,6 +27972,10 @@
 									{
 										"type": "string",
 										"const": "spec"
+									},
+									{
+										"type": "string",
+										"const": "github"
 									}
 								]
 							},
@@ -27958,6 +28002,48 @@
 							},
 							"requeueOf": {
 								"type": "string"
+							},
+							"issue": {
+								"type": "object",
+								"required": [
+									"repo",
+									"number",
+									"url",
+									"author",
+									"trusted",
+									"labels",
+									"updatedAt",
+									"commentsLeftOut"
+								],
+								"properties": {
+									"repo": {
+										"type": "string"
+									},
+									"number": {
+										"type": "integer"
+									},
+									"url": {
+										"type": "string"
+									},
+									"author": {
+										"type": "string"
+									},
+									"trusted": {
+										"type": "boolean"
+									},
+									"labels": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"updatedAt": {
+										"type": "string"
+									},
+									"commentsLeftOut": {
+										"type": "integer"
+									}
+								}
 							}
 						},
 						"title": "FactoryItem"
@@ -28026,6 +28112,10 @@
 											{
 												"type": "string",
 												"const": "spec"
+											},
+											{
+												"type": "string",
+												"const": "github"
 											}
 										]
 									},
@@ -28052,6 +28142,48 @@
 									},
 									"requeueOf": {
 										"type": "string"
+									},
+									"issue": {
+										"type": "object",
+										"required": [
+											"repo",
+											"number",
+											"url",
+											"author",
+											"trusted",
+											"labels",
+											"updatedAt",
+											"commentsLeftOut"
+										],
+										"properties": {
+											"repo": {
+												"type": "string"
+											},
+											"number": {
+												"type": "integer"
+											},
+											"url": {
+												"type": "string"
+											},
+											"author": {
+												"type": "string"
+											},
+											"trusted": {
+												"type": "boolean"
+											},
+											"labels": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"updatedAt": {
+												"type": "string"
+											},
+											"commentsLeftOut": {
+												"type": "integer"
+											}
+										}
 									}
 								},
 								"title": "FactoryItem"
@@ -28573,6 +28705,9 @@
 									}
 								}
 							},
+							"itemChanged": {
+								"type": "string"
+							},
 							"base": {
 								"type": "object",
 								"required": [
@@ -28676,6 +28811,10 @@
 											{
 												"type": "string",
 												"const": "unsure"
+											},
+											{
+												"type": "string",
+												"const": "accept"
 											}
 										]
 									},
@@ -29060,6 +29199,26 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
 						"baseCheck": {
 							"type": "object",
 							"required": [
@@ -29237,6 +29396,24 @@
 				},
 				"keepAwake": {
 					"type": "boolean"
+				},
+				"github": {
+					"anyOf": [
+						{
+							"type": "object",
+							"required": [
+								"label"
+							],
+							"properties": {
+								"label": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
 				},
 				"instructions": {
 					"type": "object",
@@ -29519,6 +29696,26 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
 						},
 						"baseCheck": {
 							"type": "object",
@@ -29910,6 +30107,26 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
 						"baseCheck": {
 							"type": "object",
 							"required": [
@@ -30297,6 +30514,26 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
 						"baseCheck": {
 							"type": "object",
 							"required": [
@@ -30482,6 +30719,10 @@
 								{
 									"type": "string",
 									"const": "spec"
+								},
+								{
+									"type": "string",
+									"const": "github"
 								}
 							]
 						},
@@ -30508,9 +30749,246 @@
 						},
 						"requeueOf": {
 							"type": "string"
+						},
+						"issue": {
+							"type": "object",
+							"required": [
+								"repo",
+								"number",
+								"url",
+								"author",
+								"trusted",
+								"labels",
+								"updatedAt",
+								"commentsLeftOut"
+							],
+							"properties": {
+								"repo": {
+									"type": "string"
+								},
+								"number": {
+									"type": "integer"
+								},
+								"url": {
+									"type": "string"
+								},
+								"author": {
+									"type": "string"
+								},
+								"trusted": {
+									"type": "boolean"
+								},
+								"labels": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"updatedAt": {
+									"type": "string"
+								},
+								"commentsLeftOut": {
+									"type": "integer"
+								}
+							}
 						}
 					},
 					"title": "FactoryItem"
+				}
+			}
+		},
+		"factories.intake.params": {
+			"type": "object",
+			"required": [
+				"factory"
+			],
+			"properties": {
+				"factory": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.intake.result": {
+			"type": "object",
+			"properties": {
+				"intake": {
+					"type": "object",
+					"required": [
+						"label",
+						"since",
+						"primed",
+						"entries"
+					],
+					"properties": {
+						"label": {
+							"type": "string"
+						},
+						"since": {
+							"type": "string"
+						},
+						"primed": {
+							"type": "boolean"
+						},
+						"lookedAt": {
+							"type": "string"
+						},
+						"error": {
+							"type": "string"
+						},
+						"entries": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"number",
+									"title",
+									"url",
+									"author",
+									"trusted",
+									"state",
+									"seenAt",
+									"updatedAt"
+								],
+								"properties": {
+									"number": {
+										"type": "integer"
+									},
+									"title": {
+										"type": "string"
+									},
+									"url": {
+										"type": "string"
+									},
+									"author": {
+										"type": "string"
+									},
+									"trusted": {
+										"type": "boolean"
+									},
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "backlog"
+											},
+											{
+												"type": "string",
+												"const": "skipped"
+											},
+											{
+												"type": "string",
+												"const": "taken"
+											},
+											{
+												"type": "string",
+												"const": "declined"
+											}
+										]
+									},
+									"why": {
+										"type": "string"
+									},
+									"job": {
+										"type": "string"
+									},
+									"seenAt": {
+										"type": "string"
+									},
+									"updatedAt": {
+										"type": "string"
+									}
+								},
+								"title": "FactoryIntakeEntry"
+							}
+						}
+					},
+					"title": "FactoryIntake"
+				}
+			}
+		},
+		"factories.intake.pick.params": {
+			"type": "object",
+			"required": [
+				"factory",
+				"number"
+			],
+			"properties": {
+				"factory": {
+					"type": "string"
+				},
+				"number": {
+					"type": "integer"
+				}
+			}
+		},
+		"factories.intake.pick.result": {
+			"type": "object",
+			"required": [
+				"entry"
+			],
+			"properties": {
+				"entry": {
+					"type": "object",
+					"required": [
+						"number",
+						"title",
+						"url",
+						"author",
+						"trusted",
+						"state",
+						"seenAt",
+						"updatedAt"
+					],
+					"properties": {
+						"number": {
+							"type": "integer"
+						},
+						"title": {
+							"type": "string"
+						},
+						"url": {
+							"type": "string"
+						},
+						"author": {
+							"type": "string"
+						},
+						"trusted": {
+							"type": "boolean"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "backlog"
+								},
+								{
+									"type": "string",
+									"const": "skipped"
+								},
+								{
+									"type": "string",
+									"const": "taken"
+								},
+								{
+									"type": "string",
+									"const": "declined"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						},
+						"job": {
+							"type": "string"
+						},
+						"seenAt": {
+							"type": "string"
+						},
+						"updatedAt": {
+							"type": "string"
+						}
+					},
+					"title": "FactoryIntakeEntry"
 				}
 			}
 		},
@@ -30636,6 +31114,10 @@
 											{
 												"type": "string",
 												"const": "spec"
+											},
+											{
+												"type": "string",
+												"const": "github"
 											}
 										]
 									},
@@ -30662,6 +31144,48 @@
 									},
 									"requeueOf": {
 										"type": "string"
+									},
+									"issue": {
+										"type": "object",
+										"required": [
+											"repo",
+											"number",
+											"url",
+											"author",
+											"trusted",
+											"labels",
+											"updatedAt",
+											"commentsLeftOut"
+										],
+										"properties": {
+											"repo": {
+												"type": "string"
+											},
+											"number": {
+												"type": "integer"
+											},
+											"url": {
+												"type": "string"
+											},
+											"author": {
+												"type": "string"
+											},
+											"trusted": {
+												"type": "boolean"
+											},
+											"labels": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"updatedAt": {
+												"type": "string"
+											},
+											"commentsLeftOut": {
+												"type": "integer"
+											}
+										}
 									}
 								},
 								"title": "FactoryItem"
@@ -31183,6 +31707,9 @@
 									}
 								}
 							},
+							"itemChanged": {
+								"type": "string"
+							},
 							"base": {
 								"type": "object",
 								"required": [
@@ -31286,6 +31813,10 @@
 											{
 												"type": "string",
 												"const": "unsure"
+											},
+											{
+												"type": "string",
+												"const": "accept"
 											}
 										]
 									},
@@ -31466,6 +31997,10 @@
 										{
 											"type": "string",
 											"const": "spec"
+										},
+										{
+											"type": "string",
+											"const": "github"
 										}
 									]
 								},
@@ -31492,6 +32027,48 @@
 								},
 								"requeueOf": {
 									"type": "string"
+								},
+								"issue": {
+									"type": "object",
+									"required": [
+										"repo",
+										"number",
+										"url",
+										"author",
+										"trusted",
+										"labels",
+										"updatedAt",
+										"commentsLeftOut"
+									],
+									"properties": {
+										"repo": {
+											"type": "string"
+										},
+										"number": {
+											"type": "integer"
+										},
+										"url": {
+											"type": "string"
+										},
+										"author": {
+											"type": "string"
+										},
+										"trusted": {
+											"type": "boolean"
+										},
+										"labels": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"updatedAt": {
+											"type": "string"
+										},
+										"commentsLeftOut": {
+											"type": "integer"
+										}
+									}
 								}
 							},
 							"title": "FactoryItem"
@@ -32013,6 +32590,9 @@
 								}
 							}
 						},
+						"itemChanged": {
+							"type": "string"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -32116,6 +32696,10 @@
 										{
 											"type": "string",
 											"const": "unsure"
+										},
+										{
+											"type": "string",
+											"const": "accept"
 										}
 									]
 								},
@@ -32298,6 +32882,10 @@
 										{
 											"type": "string",
 											"const": "spec"
+										},
+										{
+											"type": "string",
+											"const": "github"
 										}
 									]
 								},
@@ -32324,6 +32912,48 @@
 								},
 								"requeueOf": {
 									"type": "string"
+								},
+								"issue": {
+									"type": "object",
+									"required": [
+										"repo",
+										"number",
+										"url",
+										"author",
+										"trusted",
+										"labels",
+										"updatedAt",
+										"commentsLeftOut"
+									],
+									"properties": {
+										"repo": {
+											"type": "string"
+										},
+										"number": {
+											"type": "integer"
+										},
+										"url": {
+											"type": "string"
+										},
+										"author": {
+											"type": "string"
+										},
+										"trusted": {
+											"type": "boolean"
+										},
+										"labels": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"updatedAt": {
+											"type": "string"
+										},
+										"commentsLeftOut": {
+											"type": "integer"
+										}
+									}
 								}
 							},
 							"title": "FactoryItem"
@@ -32845,6 +33475,9 @@
 								}
 							}
 						},
+						"itemChanged": {
+							"type": "string"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -32948,6 +33581,10 @@
 										{
 											"type": "string",
 											"const": "unsure"
+										},
+										{
+											"type": "string",
+											"const": "accept"
 										}
 									]
 								},
@@ -33141,6 +33778,10 @@
 										{
 											"type": "string",
 											"const": "spec"
+										},
+										{
+											"type": "string",
+											"const": "github"
 										}
 									]
 								},
@@ -33167,6 +33808,48 @@
 								},
 								"requeueOf": {
 									"type": "string"
+								},
+								"issue": {
+									"type": "object",
+									"required": [
+										"repo",
+										"number",
+										"url",
+										"author",
+										"trusted",
+										"labels",
+										"updatedAt",
+										"commentsLeftOut"
+									],
+									"properties": {
+										"repo": {
+											"type": "string"
+										},
+										"number": {
+											"type": "integer"
+										},
+										"url": {
+											"type": "string"
+										},
+										"author": {
+											"type": "string"
+										},
+										"trusted": {
+											"type": "boolean"
+										},
+										"labels": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"updatedAt": {
+											"type": "string"
+										},
+										"commentsLeftOut": {
+											"type": "integer"
+										}
+									}
 								}
 							},
 							"title": "FactoryItem"
@@ -33688,6 +34371,9 @@
 								}
 							}
 						},
+						"itemChanged": {
+							"type": "string"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -33791,6 +34477,10 @@
 										{
 											"type": "string",
 											"const": "unsure"
+										},
+										{
+											"type": "string",
+											"const": "accept"
 										}
 									]
 								},
@@ -34167,6 +34857,26 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
 						},
 						"baseCheck": {
 							"type": "object",
@@ -34582,6 +35292,26 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
 						"baseCheck": {
 							"type": "object",
 							"required": [
@@ -34810,6 +35540,10 @@
 								{
 									"type": "string",
 									"const": "spec"
+								},
+								{
+									"type": "string",
+									"const": "github"
 								}
 							]
 						},
@@ -34836,6 +35570,48 @@
 						},
 						"requeueOf": {
 							"type": "string"
+						},
+						"issue": {
+							"type": "object",
+							"required": [
+								"repo",
+								"number",
+								"url",
+								"author",
+								"trusted",
+								"labels",
+								"updatedAt",
+								"commentsLeftOut"
+							],
+							"properties": {
+								"repo": {
+									"type": "string"
+								},
+								"number": {
+									"type": "integer"
+								},
+								"url": {
+									"type": "string"
+								},
+								"author": {
+									"type": "string"
+								},
+								"trusted": {
+									"type": "boolean"
+								},
+								"labels": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"updatedAt": {
+									"type": "string"
+								},
+								"commentsLeftOut": {
+									"type": "integer"
+								}
+							}
 						}
 					},
 					"title": "FactoryItem"

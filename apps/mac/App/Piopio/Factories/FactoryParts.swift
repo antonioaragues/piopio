@@ -79,6 +79,7 @@ enum FactoryWords {
         case .spec: item.spec.map { "From \($0.file) · \($0.phase), at \(time(item.addedAt))" } ?? "From a spec"
         case .conversation: "Sent from a conversation at \(time(item.addedAt))"
         case .queue: "You added it at \(time(item.addedAt))"
+        case .github: item.issue.map { "GitHub issue #\($0.number) by \($0.author)\($0.trusted ? "" : ", from outside the repository")\($0.commentsLeftOut > 0 ? " · \($0.commentsLeftOut) outside comment\($0.commentsLeftOut == 1 ? "" : "s") left out" : "")" } ?? "A GitHub issue"
         }
     }
 
@@ -129,6 +130,7 @@ enum FactoryWords {
         case .returnsUsed: "Sent back twice"
         case .limit: "At its limit"
         case .unsure: "Check GitHub"
+        case .accept: "Accept item"
         }
     }
 }

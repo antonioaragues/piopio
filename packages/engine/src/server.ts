@@ -46,6 +46,7 @@ import { Automations } from "./automations/service.js";
 import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
+import { FactoryIntake } from "./factories/intake.js";
 import type { Reservations } from "./factories/reservations.js";
 import { Decisions } from "./decisions.js";
 import { factoryDecisions } from "./factories/decisions.js";
@@ -162,6 +163,8 @@ export class Engine {
 	readonly factories: Factories;
 	/** What takes a factory's jobs through their stations (factories/runner.ts). */
 	readonly factoryRunner: FactoryRunner;
+	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
+	readonly factoryIntake: FactoryIntake;
 	private factoryTimer?: ReturnType<typeof setInterval>;
 	/** What a factory's model requests have reserved (docs/spec/56 SF17). */
 	readonly factoryReservations: Reservations;
@@ -309,6 +312,24 @@ export class Engine {
 		});
 		const factoryHost = factoryRunnerHost(this, (line) => this.log(line));
 		this.factoryRunner = new FactoryRunner(this.factories, factoryHost);
+		this.factoryIntake = new FactoryIntake(this.factories, {
+			repoOf: async (path) => {
+				const r = await this.github.repoOf(path);
+				return `${r.owner}/${r.name}`;
+			},
+			issuesLabeled: (repo, label) => this.github.issuesLabeled(repo, label),
+			issue: (repo, number) => this.github.issue(repo, number),
+			openPullRequests: (repo) => this.github.openPullRequests(repo),
+			project: (id) => {
+				try {
+					return { path: this.projects.get(id).path };
+				} catch {
+					return undefined;
+				}
+			},
+			kick: (factory) => void this.factoryRunner.kick(factory),
+			log: (line) => this.log(line),
+		});
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
 		this.factoryReservations = factoryReservations(this);
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
@@ -708,7 +729,9 @@ export class Engine {
 		if (!this.hosting) {
 			this.factoryRunner.recover();
 			this.factoryRunner.kickAll();
+			void this.factoryIntake.scanAll();
 			this.factoryTimer = setInterval(() => {
+				void this.factoryIntake.scanAll().then(() => this.factoryRunner.kickAll());
 				this.factoryRunner.kickAll();
 				void this.factoryRunner.watchPullRequests().catch((error: unknown) => this.log(`Factories: ${(error as Error).message}`));
 			}, 120_000);

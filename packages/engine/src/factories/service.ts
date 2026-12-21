@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IssueRef, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
 import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -45,9 +45,11 @@ export type FactoryChange = {
 	keepAwake?: boolean;
 	/** One station's instructions. A built-in playbook is copied to your library first (SF2). */
 	instructions?: { station: string; text: string };
+	/** GitHub issues with this label as a source (SF4 a), or `null` to stop reading them. */
+	github?: { label: string } | null;
 };
 
-export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string };
+export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string; issue?: IssueRef };
 
 const MAX_ITEMS = 200;
 /** The most one report of your time on a job counts: the app reports every half minute. */
@@ -121,6 +123,18 @@ export class Factories {
 		}
 		if (change.limits) next.limits = withLimits(f.limits, change.limits);
 		if (change.keepAwake !== undefined) next.keepAwake = change.keepAwake;
+		if (change.github !== undefined) {
+			const { github: _g, ...others } = f.sources ?? {};
+			if (change.github === null) next.sources = others;
+			else {
+				const label = change.github.label.trim();
+				if (!label || label.length > 50 || /[,\n]/.test(label)) throw new EngineError("INVALID", "Name one label, like factory.");
+				// Turning it on, or a new label, starts a fresh intake: what matches now is the backlog (SF19).
+				const same = f.sources?.github?.label === label;
+				next.sources = { ...others, github: same ? f.sources!.github! : { label, since: this.now() } };
+				if (!same) this.store.setIntake(id, { label, since: next.sources.github!.since, primed: false, entries: [] });
+			}
+		}
 		if (change.bind) {
 			const stations = new Set(this.playbooks.get(f.playbook).stations.map((s) => s.id));
 			const bind = new Map(f.bind.map((b) => [b.station, b]));
@@ -231,6 +245,7 @@ export class Factories {
 			source,
 			...(input.spec ? { spec: input.spec } : {}),
 			...(input.conversation ? { conversation: input.conversation } : {}),
+			...(input.issue ? { issue: input.issue } : {}),
 			addedAt: this.now(),
 		};
 		this.store.setQueue(id, [...queue, item]);

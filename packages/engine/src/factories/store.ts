@@ -3,6 +3,7 @@
  *
  *   factories.json                         { factories: Factory[] }
  *   factories/<factory>/queue.json         QueueItem[], in the order they'll start
+ *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it
  *   factories/<factory>/jobs/<job>/        job.json, job.md (the brief), the item's snapshot, evidence outputs, patches
  *
  * Every write is atomic and every read goes through readJsonFile (atomic.ts), so a crash mid-write leaves the last
@@ -11,7 +12,7 @@
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
-import type { Factory, Job, QueueItem } from "./model.js";
+import type { Factory, Intake, Job, QueueItem } from "./model.js";
 
 export class FactoryStore {
 	private factories: Factory[];
@@ -82,6 +83,17 @@ export class FactoryStore {
 		this.queues.set(factory, items);
 		mkdirSync(this.dir(factory), { recursive: true });
 		writeFileAtomic(join(this.dir(factory), "queue.json"), `${JSON.stringify(items, null, "\t")}\n`);
+	}
+
+	// ── The intake (SF4 a, SF6) ──
+
+	intake(factory: string): Intake | undefined {
+		return readJsonFile<Intake | undefined>(join(this.dir(factory), "intake.json"), () => undefined);
+	}
+
+	setIntake(factory: string, intake: Intake): void {
+		mkdirSync(this.dir(factory), { recursive: true });
+		writeFileAtomic(join(this.dir(factory), "intake.json"), `${JSON.stringify(intake, null, "\t")}\n`);
 	}
 
 	// ── Jobs ──

@@ -226,6 +226,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		},
 		hold: () => engine.hub.budget.holdReason(),
 		leftoverJobs: () => engine.factoryReservations.leftoverJobs(),
+		declinedIssue: (factory, number) => engine.factoryIntake.declined(factory, number),
 		takeLeftover: (job) => engine.factoryReservations.takeLeftover(job),
 		log,
 	};

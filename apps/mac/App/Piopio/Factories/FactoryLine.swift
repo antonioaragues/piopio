@@ -21,7 +21,7 @@ struct FactoryLineView: View {
     private var factory: Factory { detail.factory }
     /// Briefs first (they're answered in place), then the other gates, oldest first.
     private var waiting: [FactoryJob] {
-        detail.jobs.filter { $0.status == .waitingYou }.sorted { ($0.gate?.kind == .brief ? 0 : 1, $0.gate?.at ?? "") < ($1.gate?.kind == .brief ? 0 : 1, $1.gate?.at ?? "") }
+        detail.jobs.filter { $0.status == .waitingYou || $0.status == .waitingAccept }.sorted { ($0.gate?.kind == .brief ? 0 : 1, $0.gate?.at ?? "") < ($1.gate?.kind == .brief ? 0 : 1, $1.gate?.at ?? "") }
     }
     private var working: [FactoryJob] { detail.jobs.filter { $0.status == .working } }
     /// Jobs waiting for CI on their pull request: on the Line, though they hold no place (SF12).

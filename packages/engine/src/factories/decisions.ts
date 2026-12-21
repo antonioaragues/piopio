@@ -19,6 +19,7 @@ import type { Factories } from "./service.js";
 /** Each gate answer's words and weight. */
 const ANSWERS: Record<string, Omit<DecisionAnswer, "id">> = {
 	approve: { label: "Approve", role: "allow", phone: true },
+	accept: { label: "Accept", role: "allow", phone: true },
 	decline: { label: "Decline", role: "deny", phone: true },
 	edit: { label: "Edit", role: "other", note: "required", phone: false },
 	send_back: { label: "Send Back", role: "other", note: "required", phone: true },
@@ -38,6 +39,7 @@ const TITLE: Record<Gate["kind"], string> = {
 	returns_used: "Sent back twice",
 	limit: "At its limit",
 	unsure: "Check GitHub",
+	accept: "Accept item",
 };
 
 const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" } as const;
@@ -46,6 +48,8 @@ const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" }
 function content(factories: Factories, job: Job, gate: Gate): Decision["content"] {
 	const brief = factories.readFile(job, "job.md") ?? "";
 	if (gate.kind === "brief") return { type: "text", body: brief.trim() };
+	// An outsider's issue, fenced: you read it before any model does (SF5).
+	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside the repository left out` : ""}` };
 	if (gate.kind === "ship" || gate.kind === "returns_used") {
 		const requirements = parseBrief(brief).requirements;
 		const lines: string[] = [];
@@ -98,7 +102,7 @@ export function factoryDecisions(factories: Factories, runner: FactoryRunner): D
 			factories.list().flatMap((f) =>
 				factories
 					.jobs(f.id)
-					.filter((j) => j.status === "waiting_you" && j.gate)
+					.filter((j) => (j.status === "waiting_you" || j.status === "waiting_accept") && j.gate)
 					.map((j) => decisionOf(factories, j, j.gate!)),
 			),
 		answer: async (decision, answer, note) => {

@@ -73,6 +73,8 @@ export const Factory = named("Factory", Type.Object({
 	place: literals("mac"),
 	limits: FactoryLimits,
 	keepAwake: Type.Optional(Type.Boolean()),
+	/** Open GitHub issues with this label as a source (SF4 a); `since`: when it was turned on. */
+	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })) })),
 	baseCheck: Type.Optional(FactoryBaseCheck),
 	/** The check on the base is running now. */
 	checkingBase: Type.Boolean(),
@@ -94,11 +96,13 @@ export const FactoryItem = named("FactoryItem", Type.Object({
 	id: Type.String(),
 	title: Type.String(),
 	body: Type.String(),
-	source: literals("queue", "conversation", "spec"),
+	source: literals("queue", "conversation", "spec", "github"),
 	spec: Type.Optional(Type.Object({ file: Type.String(), phase: Type.String() })),
 	conversation: Type.Optional(Type.String()),
 	addedAt: Type.String(),
 	requeueOf: Type.Optional(Type.String()),
+	/** A GitHub issue (SF5): `trusted` when its author is one of the repository's people; outsiders' comments left out, counted. */
+	issue: Type.Optional(Type.Object({ repo: Type.String(), number: Type.Integer(), url: Type.String(), author: Type.String(), trusted: Type.Boolean(), labels: Type.Array(Type.String()), updatedAt: Type.String(), commentsLeftOut: Type.Integer() })),
 }));
 export type FactoryItem = Static<typeof FactoryItem>;
 
@@ -136,7 +140,7 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	id: Type.String(),
 	station: Type.String(),
 	/** `limit`: its time, turns or dollars ran out; `unsure`: a write to GitHub may or may not have happened. */
-	kind: literals("brief", "ship", "returns_used", "limit", "unsure"),
+	kind: literals("brief", "ship", "returns_used", "limit", "unsure", "accept"),
 	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
 	hash: Type.String(),
@@ -178,6 +182,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	reviewStands: Type.Optional(Type.String()),
 	/** The merge commit, once Piopio merged it (SF12). */
 	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
+	/** When its issue changed on GitHub after the job was made (SF5): it works from its copy; Re-queue takes the new text. */
+	itemChanged: Type.Optional(Type.String()),
 	base: Type.Optional(Type.Object({ branch: Type.String(), commit: Type.String() })),
 	/** Writes to GitHub, each recorded before and after it's made (Stop's “anything already sent”). */
 	ops: Type.Array(Type.Object({ id: Type.String(), what: literals("push", "pr", "close", "ready", "merge"), at: Type.String(), result: Type.Optional(Type.String()), doneAt: Type.Optional(Type.String()) })),
@@ -197,6 +203,30 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	endedAt: Type.Optional(Type.String()),
 }));
 export type FactoryJob = Static<typeof FactoryJob>;
+
+/** One issue the intake saw (SF4 a): in the backlog, skipped by the code filter with why, taken, or declined by you. */
+export const FactoryIntakeEntry = named("FactoryIntakeEntry", Type.Object({
+	number: Type.Integer(),
+	title: Type.String(),
+	url: Type.String(),
+	author: Type.String(),
+	trusted: Type.Boolean(),
+	state: literals("backlog", "skipped", "taken", "declined"),
+	why: Type.Optional(Type.String()),
+	job: Type.Optional(Type.String()),
+	seenAt: Type.String(),
+	updatedAt: Type.String(),
+}));
+
+export const FactoryIntake = named("FactoryIntake", Type.Object({
+	label: Type.String(),
+	since: Type.String(),
+	primed: Type.Boolean(),
+	lookedAt: Type.Optional(Type.String()),
+	/** Why the last look failed (a sign-in, GitHub not answering). */
+	error: Type.Optional(Type.String()),
+	entries: Type.Array(FactoryIntakeEntry),
+}));
 
 const id = Type.Object({ id: Type.String() });
 
@@ -218,6 +248,8 @@ export const factoryMethods = {
 			limits: Type.Optional(Type.Partial(FactoryLimits)),
 			bind: Type.Optional(Type.Array(Type.Object({ station: Type.String(), runtime: Type.Optional(Type.String()), outputCap: Type.Optional(Type.Integer()) }))),
 			keepAwake: Type.Optional(Type.Boolean()),
+			/** GitHub issues with this label as a source, or null to stop reading them (SF4 a). */
+			github: Type.Optional(Type.Union([Type.Object({ label: Type.String() }), Type.Null()])),
 			instructions: Type.Optional(Type.Object({ station: Type.String(), text: Type.String() })),
 		}),
 		result: Type.Object({ factory: Factory }),
@@ -237,6 +269,10 @@ export const factoryMethods = {
 		}),
 		result: Type.Object({ item: FactoryItem }),
 	},
+	/** What the GitHub intake saw and did with each issue (SF4 a, SF6, SF19); nothing when the factory has no GitHub source. */
+	"factories.intake": { params: Type.Object({ factory: Type.String() }), result: Type.Object({ intake: Type.Optional(FactoryIntake) }) },
+	/** Takes an issue from the backlog, or one that was skipped, now. */
+	"factories.intake.pick": { params: Type.Object({ factory: Type.String(), number: Type.Integer() }), result: Type.Object({ entry: FactoryIntakeEntry }) },
 	"factories.items.remove": { params: Type.Object({ factory: Type.String(), item: Type.String() }), result: Type.Object({}) },
 	/** Moves an item to `index` in the queue. */
 	"factories.items.move": { params: Type.Object({ factory: Type.String(), item: Type.String(), index: Type.Integer() }), result: Type.Object({}) },

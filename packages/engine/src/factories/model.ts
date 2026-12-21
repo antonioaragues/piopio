@@ -136,13 +136,25 @@ export type Factory = {
 	bind: Binding[];
 	/** Keep this Mac awake while a job works (52 PH3). */
 	keepAwake?: boolean;
+	/**
+	 * Where its work comes from besides its queue (SF4): open GitHub issues with a label. `since`: when it was turned
+	 * on; issues that already matched then start only when you pick them (SF19).
+	 */
+	sources?: { github?: { label: string; since: string } };
 	baseCheck?: BaseCheck;
 	createdAt: string;
 	updatedAt: string;
 };
 
-/** Where an item came from (SF4 b): typed or pasted, sent from a conversation, or a phase of a spec ("56 FA-0a"). */
-export type ItemSource = "queue" | "conversation" | "spec";
+/** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), or a GitHub issue. */
+export type ItemSource = "queue" | "conversation" | "spec" | "github";
+
+/**
+ * A GitHub issue as its job's copy has it (SF5): frozen when the job is made. `trusted`: its author is one of the
+ * repository's people (OWNER, MEMBER or COLLABORATOR, SF33); otherwise it waited for your Accept before any model read
+ * it. Comments from outsiders are left out, counted.
+ */
+export type IssueRef = { repo: string; number: number; url: string; author: string; trusted: boolean; labels: string[]; updatedAt: string; commentsLeftOut: number };
 
 /** An item in the factory's queue (SF4 b), until it becomes a job. */
 export type QueueItem = {
@@ -157,7 +169,17 @@ export type QueueItem = {
 	addedAt: string;
 	/** A Re-queue of an earlier job (SF22): the new job links to the old one. */
 	requeueOf?: string;
+	/** source "github": the issue, as it was when the item was taken. */
+	issue?: IssueRef;
 };
+
+/**
+ * What the factory's intake did with each issue it saw (SF4, SF6, SF19), kept in factories/<id>/intake.json: the
+ * same issue enters once. `backlog`: it matched when the source was turned on, and starts only when you pick it;
+ * `skipped`: the code filter left it out, with why; `taken`: it became a job (`job`); `declined`: you declined it.
+ */
+export type IntakeEntry = { number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined"; why?: string; job?: string; seenAt: string; updatedAt: string };
+export type Intake = { label: string; since: string; primed: boolean; lookedAt?: string; error?: string; entries: IntakeEntry[] };
 
 /** One write to the remote (SF14): its intent, then its result. `ready` and `merge` are Merge's two (SF12). */
 export type Op = { id: string; what: "push" | "pr" | "close" | "ready" | "merge"; at: string; result?: string; doneAt?: string };
@@ -224,7 +246,7 @@ export type Gate = {
 	id: string;
 	station: string;
 	/** `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have happened (SF14). */
-	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure";
+	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure" | "accept";
 	/** What the gate is about, in one line: "The brief is ready · 4 requirements". At Ship it offers `merge`, or
 	 * `update_merge` once the base moved (SF13). */
 	title: string;
@@ -267,6 +289,8 @@ export type Job = {
 	reviewStands?: string;
 	/** The merge commit, once Piopio merged it (SF12). */
 	merged?: { sha: string; method: string };
+	/** When its issue changed on GitHub after the job was made (SF5): the job works from its copy; Re-queue takes the new text. */
+	itemChanged?: string;
 	/** The branch the job's worktree was cut from, and its commit then (the base its evidence compares with). */
 	base?: { branch: string; commit: string };
 	/** When it was reminded it waits for you (SF22): once per gate, after `WAITING_REMIND_DAYS`. */
