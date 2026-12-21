@@ -106,7 +106,7 @@ struct OverviewPage: View {
 
     // MARK: Header
 
-    /// Title, then (from OV2) the Spend · Setup · Activity control, and the range on the right as plain text.
+    /// Title and the range on the right as plain text; the Spend · Activity control goes under it.
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text("Overview").font(.system(size: 20, weight: .bold)).tracking(-0.3)
@@ -123,8 +123,7 @@ struct OverviewPage: View {
                     .disabled((spend?.calls ?? 0) == 0)
                     .help("The requests in this range, one row per request: when, where, what, the model and the cost. No messages.")
             }
-            // The range applies to Spend and Activity (OV2); Setup is how things are now.
-            if tab != .setup { rangeMenu }
+            rangeMenu
         }
         .padding(.bottom, 18)
     }
