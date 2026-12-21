@@ -426,9 +426,25 @@ export class GitHub {
 		return out;
 	}
 
+	/** Every comment on an issue, oldest first, up to `maxPages` pages of 100. */
+	private async issueComments(repo: string, number: number, maxPages = 10): Promise<RawComment[]> {
+		const out: RawComment[] = [];
+		for (let page = 1; page <= maxPages; page++) {
+			const list = await this.request<RawComment[]>(`/repos/${repo}/issues/${number}/comments?per_page=100${page > 1 ? `&page=${page}` : ""}`);
+			out.push(...list);
+			if (list.length < 100) break;
+		}
+		return out;
+	}
+
+	/** Whether a comment on an issue contains `marker`. Throws when GitHub can't be read, so nobody takes that for a no. */
+	async commentThere(repo: string, number: number, marker: string): Promise<boolean> {
+		return (await this.issueComments(repo, number)).some((c) => c.body.includes(marker));
+	}
+
 	/** One issue, with its comments in order. */
 	async issue(repo: string, number: number): Promise<Issue> {
-		const [raw, comments] = await Promise.all([this.request<RawIssue>(`/repos/${repo}/issues/${number}`), this.request<RawComment[]>(`/repos/${repo}/issues/${number}/comments?per_page=100`).catch(() => [])]);
+		const [raw, comments] = await Promise.all([this.request<RawIssue>(`/repos/${repo}/issues/${number}`), this.issueComments(repo, number).catch(() => [])]);
 		if (raw.pull_request) throw new EngineError("INVALID", `#${number} is a pull request, not an issue.`);
 		return {
 			...toIssue(raw),
@@ -436,6 +452,11 @@ export class GitHub {
 			trusted: TRUSTED.has(raw.author_association ?? ""),
 			thread: comments.filter((c) => c.user.type !== "Bot").map((c) => ({ author: c.user.login, trusted: TRUSTED.has(c.author_association ?? ""), body: c.body, at: c.created_at })),
 		};
+	}
+
+	/** Posts a comment on an issue, in your name. */
+	async comment(repo: string, number: number, body: string): Promise<void> {
+		await this.request(`/repos/${repo}/issues/${number}/comments`, { method: "POST", body: { body } });
 	}
 
 	// ── G8 ──

@@ -45,6 +45,8 @@ export type Station = {
 	/** What the station's session is told (its part of the playbook). Empty for code stations. */
 	instructions: string;
 	gate?: boolean;
+	/** An Implement that writes only a failing test (Bug fixer's Reproduce, SF8): the engine proves it fails before the fix. */
+	reproduces?: boolean;
 };
 
 /** A playbook: how the work is made (SF2). A built-in one, or a copy kept as a skill in your library. */
@@ -55,6 +57,8 @@ export type Playbook = {
 	description: string;
 	stations: Station[];
 	builtIn: boolean;
+	/** The GitHub label its issues usually carry: Setup's suggestion ("bug"); `factory` when it says none. */
+	label?: string;
 };
 
 /** The ceilings (SF10, SF17, SF22, SF27, SF28), as confirmed on 2026-12-18. */
@@ -176,13 +180,18 @@ export type QueueItem = {
 /**
  * What the factory's intake did with each issue it saw (SF4, SF6, SF19), kept in factories/<id>/intake.json: the
  * same issue enters once. `backlog`: it matched when the source was turned on, and starts only when you pick it;
- * `skipped`: the code filter left it out, with why; `taken`: it became a job (`job`); `declined`: you declined it.
+ * `skipped`: the code filter left it out, with why; `taken`: it became a job (`job`); `declined`: you or Triage
+ * declined it; `asked`: a question was posted on it, and it's taken again once someone answers (`updatedAt`: the issue's, as
+ * last looked at).
  */
-export type IntakeEntry = { number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined"; why?: string; job?: string; seenAt: string; updatedAt: string };
+export type IntakeEntry = { number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined" | "asked"; why?: string; job?: string; seenAt: string; updatedAt: string };
 export type Intake = { label: string; since: string; primed: boolean; lookedAt?: string; error?: string; entries: IntakeEntry[] };
 
-/** One write to the remote (SF14): its intent, then its result. `ready` and `merge` are Merge's two (SF12). */
-export type Op = { id: string; what: "push" | "pr" | "close" | "ready" | "merge"; at: string; result?: string; doneAt?: string };
+/**
+ * One write to the remote (SF14): its intent, then its result. `ready` and `merge` are Merge's two (SF12); `comment` is
+ * the question you post on an issue (SF6), found again by its op's id in a hidden marker.
+ */
+export type Op = { id: string; what: "push" | "pr" | "close" | "ready" | "merge" | "comment"; at: string; result?: string; doneAt?: string };
 
 /** What GitHub's checks showed on the job's head (SF12): read while it waits for CI, and on the Ship card. */
 export type CiState = {
@@ -224,7 +233,10 @@ export type StepResult = {
 
 /** What a check showed for one requirement, on one commit (SF9). Recorded by the engine, never by a model. */
 export type Evidence = {
-	/** The requirement's number in the brief, or "project" for the project's own check. */
+	/**
+	 * The requirement's number in the brief, "project" for the project's own check, or "reproduction" for Reproduce's
+	 * test (SF8), which passes as evidence by failing before the fix, on the commit that holds only the test.
+	 */
 	requirement: string;
 	how: string;
 	command: string;
@@ -236,22 +248,35 @@ export type Evidence = {
 	result: "passed" | "failed" | "unverified" | "not_covered";
 	/** The project's check: tests that failed and are listed as not covered here (SF30), so they don't fail the job. */
 	excused?: string[];
+	/** The reproduction: why it isn't proved ("the test passes without the fix"). */
+	why?: string;
 	/** The output's file in the job's folder. */
 	output: string;
 	attempts: number;
 };
 
+/** Evidence for one of the brief's requirements, not the project's check or the reproduction. */
+export const isRequirement = (e: Pick<Evidence, "requirement">) => /^\d+$/.test(e.requirement);
+
 /** A gate waiting for your answer (SF29): the shape 57's `decisions.*` will draw, with the commit it's about. */
 export type Gate = {
 	id: string;
 	station: string;
-	/** `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have happened (SF14). */
-	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure" | "accept";
+	/**
+	 * `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have
+	 * happened (SF14); `clarify` and `split`: Triage or Specify needs an answer, or found more than one job (SF6);
+	 * `reproduce`: no test that fails before the fix (SF8).
+	 */
+	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce";
 	/** What the gate is about, in one line: "The brief is ready · 4 requirements". At Ship it offers `merge`, or
 	 * `update_merge` once the base moved (SF13). */
 	title: string;
 	/** The head the gate was shown on: an answer for another head is refused (SF29). */
 	head?: string;
+	/** `clarify`: the question, as it'd be posted on the issue. */
+	question?: string;
+	/** `split`: the jobs found in the item, one line each. */
+	parts?: string[];
 	/** A hash of what the gate shows, so an answer is for exactly that. */
 	hash: string;
 	answers: string[];
@@ -277,6 +302,10 @@ export type Job = {
 	diff?: { path: string; added: number; removed: number }[];
 	/** Tests that existed on the base and the job changed: first on the Ship card (SF9). */
 	testsChanged: string[];
+	/** Reproduce's test files and the commit they were proved on (SF8): if Fix changes them, the Ship card says so. */
+	reproduction?: { commit: string; files: string[] };
+	/** What you answered when Triage or Specify asked (SF6): the stations after read it with the item. */
+	answers?: { question: string; answer: string }[];
 	returns: number;
 	pr?: { number: number; url: string; head: string; draft: boolean };
 	/** GitHub's checks on the head (SF12), while it waits for CI and on the Ship card. */

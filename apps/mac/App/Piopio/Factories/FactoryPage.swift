@@ -106,8 +106,10 @@ struct FactoriesPage: View {
                     Text("Put changes in its queue. Each one gets a brief you approve, its own worktree, evidence for every requirement and a review, and ends as a draft pull request you merge.")
                         .font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center).frame(maxWidth: 420)
                     Button("New Factory…") { making = true }.buttonStyle(PillStyle(kind: .primary)).padding(.top, 4)
-                    Text("Issue to PR is the built-in playbook: Specify · Implement · Check · Review · Ship.")
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    VStack(spacing: 4) {
+                        ForEach(engine.factoryPlaybooks.filter(\.builtIn), id: \.ref) { p in Text("\(p.name) · \(p.stations.map(\.name).joined(separator: ", "))") }
+                    }
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -149,12 +151,13 @@ private extension String {
     func ifEmpty(_ other: String) -> String { isEmpty ? other : self }
 }
 
-/// New factory (SF24): a git project you trust, with Issue to PR. Drafts, other playbooks and making one by asking come
-/// with FA-0b.
+/// New factory (SF24): a git project you trust and a playbook, Piopio's own or a copy of yours. Drafts and making one
+/// by asking come later in FA-0b.
 struct NewFactorySheet: View {
     let engine: EngineController
     let done: (Factory?) -> Void
     @State private var project: String = ""
+    @State private var playbook = "builtin:issue-to-pr"
     @State private var making = false
     @State private var error: String?
 
@@ -163,13 +166,23 @@ struct NewFactorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("New factory").font(.system(size: 15, weight: .semibold))
-            Text("Issue to PR, Supervised, on this Mac: a brief you approve before anything changes, then a draft pull request you merge. It starts with an empty queue, so nothing runs until you add a change.")
+            Text("Supervised, on this Mac: a brief you approve before anything changes, then a draft pull request you merge. It starts with an empty queue, so nothing runs until you add a change.")
                 .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             if projects.isEmpty {
                 Text("Factories work in a git project. Add one first.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             } else {
                 Picker("Project", selection: $project) {
                     ForEach(projects) { p in Text(p.name).tag(p.id) }
+                }
+                Picker("Playbook", selection: $playbook) {
+                    ForEach(engine.factoryPlaybooks, id: \.ref) { p in Text(p.name).tag(p.ref) }
+                }
+                if let p = engine.factoryPlaybooks.first(where: { $0.ref == playbook }) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(p.stations.map(\.name).joined(separator: " · ")).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg)
+                        Text(p.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 if let p = projects.first(where: { $0.id == project }), p.trust != .trusted {
                     Text("\(p.name) isn't trusted yet: a factory runs its scripts and checks with nobody asked. Trust it in the project's settings first.")
@@ -192,7 +205,7 @@ struct NewFactorySheet: View {
     private func make() {
         making = true
         Task {
-            do { done(try await engine.createFactory(project: project)) } catch {
+            do { done(try await engine.createFactory(project: project, playbook: playbook)) } catch {
                 self.error = error.localizedDescription
                 making = false
             }

@@ -44,7 +44,7 @@ struct FactoryLineView: View {
         }
         .task(id: waiting.map { $0.id + ($0.gate?.id ?? "") }) { await loadBriefs() }
         .sheet(item: $editing) { job in
-            FactoryTextSheet(title: "Edit the brief", note: "Implement gets the brief as you leave it here. Keep the numbered requirements under “Done when”, each with “Check:” and its command.", action: "Approve", text: briefs[job.id]?.text ?? "", monospaced: true) { text in
+            FactoryTextSheet(title: "Edit the brief", note: "\(FactoryWords.fixer(job.stations)) gets the brief as you leave it here. Keep the numbered requirements under “Done when”, each with “Check:” and its command.", action: "Approve", text: briefs[job.id]?.text ?? "", monospaced: true) { text in
                 editing = nil
                 if let text { answer(job, "edit", text: text) }
             }
@@ -101,7 +101,7 @@ struct FactoryLineView: View {
                 Spacer()
                 Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle()).help("End the job: nothing changed")
                 Button("Edit") { editing = job }.buttonStyle(PillStyle(kind: .toolbar)).disabled(brief == nil)
-                Button("Approve") { answer(job, "approve") }.buttonStyle(PillStyle(kind: .primary)).help("Implement starts from this brief, in its own worktree")
+                Button("Approve") { answer(job, "approve") }.buttonStyle(PillStyle(kind: .primary)).help("The change starts from this brief, in a worktree of its own")
             }
             .disabled(busy.contains(job.id))
         }
@@ -135,6 +135,8 @@ struct FactoryLineView: View {
     private func gateLine(_ job: FactoryJob) -> String {
         let what = switch job.gate?.kind {
         case .ship: [FactoryWords.pr(job), FactoryWords.ci(job), FactoryWords.proved(job), job.baseMoved.map { "base moved \($0.commits)" }].compactMap { $0 }.joined(separator: " · ")
+        case .clarify: job.gate?.question ?? ""
+        case .split: job.gate?.parts?.joined(separator: " · ") ?? ""
         default: job.gate?.title ?? ""
         }
         return [what, job.gate.flatMap(FactoryWords.waited)].compactMap { $0 }.joined(separator: " · ")

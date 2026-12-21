@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import type { Decision, DecisionAnswer } from "@piopio/protocol";
 import type { DecisionSource } from "../decisions.js";
 import { parseBrief } from "./brief.js";
-import type { Gate, Job } from "./model.js";
+import { isRequirement, type Gate, type Job } from "./model.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
 
@@ -29,6 +29,12 @@ const ANSWERS: Record<string, Omit<DecisionAnswer, "id">> = {
 	edit_brief: { label: "Edit the Brief", role: "other", note: "required", phone: false },
 	cancel: { label: "Cancel Job", role: "deny", phone: false },
 	requeue: { label: "Re-queue", role: "other", phone: false },
+	// Posting writes on GitHub in your name: with the job in front of you, where you can change the words.
+	post: { label: "Post on the Issue", role: "other", phone: false },
+	answer: { label: "Answer", role: "allow", note: "required", phone: true },
+	split: { label: "Split", role: "allow", phone: false },
+	keep: { label: "Keep as One Job", role: "other", phone: false },
+	go_on: { label: "Fix Without It", role: "other", phone: false },
 	it_is_there: { label: "It's There", role: "allow", phone: false },
 	it_is_not: { label: "It Isn't There", role: "other", phone: false },
 };
@@ -40,6 +46,9 @@ const TITLE: Record<Gate["kind"], string> = {
 	limit: "At its limit",
 	unsure: "Check GitHub",
 	accept: "Accept item",
+	clarify: "Needs clarifying",
+	split: "More than one job",
+	reproduce: "Couldn't reproduce it",
 };
 
 const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" } as const;
@@ -50,6 +59,8 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 	if (gate.kind === "brief") return { type: "text", body: brief.trim() };
 	// An outsider's issue, fenced: you read it before any model does (SF5).
 	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside the repository left out` : ""}` };
+	if (gate.kind === "clarify") return { type: "text", body: gate.question ?? gate.title };
+	if (gate.kind === "split") return { type: "text", body: (gate.parts ?? []).map((p, i) => `${i + 1}. ${p}`).join("\n") };
 	if (gate.kind === "ship" || gate.kind === "returns_used") {
 		const requirements = parseBrief(brief).requirements;
 		const lines: string[] = [];
@@ -57,8 +68,8 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 		const commit = job.evidence[0]?.commit;
 		if (commit) lines.push(`Evidence on ${commit.slice(0, 7)}, run by Piopio:`);
 		for (const e of job.evidence) {
-			const text = e.requirement === "project" ? "The project's check" : `${e.requirement} · ${requirements.find((r) => String(r.n) === e.requirement)?.text ?? e.how}`;
-			const why = e.result === "unverified" && e.failedOnBase === false ? " (passes on the base too)" : e.excused?.length ? ` (${e.excused.length} not covered here)` : e.result === "failed" ? ` (exit ${e.exit})` : "";
+			const text = e.requirement === "project" ? "The project's check" : e.requirement === "reproduction" ? (e.result === "passed" ? `A test showed the bug before the fix, on ${e.commit.slice(0, 7)}` : "No test was proved to show the bug") : `${e.requirement} · ${requirements.find((r) => String(r.n) === e.requirement)?.text ?? e.how}`;
+			const why = e.why ? ` (${e.why})` : e.result === "unverified" && e.failedOnBase === false ? " (passes on the base too)" : e.excused?.length ? ` (${e.excused.length} not covered here)` : e.result === "failed" ? ` (exit ${e.exit})` : "";
 			lines.push(`${mark[e.result]} ${text}${why}`);
 		}
 		for (const n of factories.get(job.factory).baseCheck?.notCovered ?? []) lines.push(`! Not covered here · ${n.test} (${n.why === "sandbox" ? "can't run in the sandbox" : "broken on the base"})`);
@@ -77,11 +88,12 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 /** The short line a notification may show. */
 function line(job: Job, gate: Gate): string {
 	if (gate.kind === "ship") {
-		const reqs = job.evidence.filter((e) => e.requirement !== "project");
+		const reqs = job.evidence.filter(isRequirement);
 		const ci = job.ci?.summary === "passing" ? "CI passed" : job.ci?.summary === "none" ? "no CI" : undefined;
 		const moved = job.baseMoved?.commits ? `base moved ${job.baseMoved.commits}` : undefined;
 		return [job.pr ? `PR #${job.pr.number}` : undefined, ci, `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`, moved].filter(Boolean).join(" · ");
 	}
+	if (gate.kind === "clarify") return gate.question ?? gate.title;
 	return gate.title;
 }
 

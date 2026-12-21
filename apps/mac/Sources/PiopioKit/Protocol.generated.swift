@@ -3240,7 +3240,7 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
         case passed, failed, unverified, notCovered = "not_covered"
         public var description: String { rawValue }
     }
-    /// The brief's number, or “project” for the project's check
+    /// The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix
     public var requirement: String
     public var how: String
     public var command: String
@@ -3250,14 +3250,15 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
     public var failedOnBase: Bool?
     public var result: Result
     public var excused: [String]?
+    public var why: String?
     public var output: String
     public var attempts: Int
-    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, failedOnBase: Bool? = nil, result: Result, excused: [String]? = nil, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.failedOnBase = failedOnBase; self.result = result; self.excused = excused; self.output = output; self.attempts = attempts }
+    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, failedOnBase: Bool? = nil, result: Result, excused: [String]? = nil, why: String? = nil, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.failedOnBase = failedOnBase; self.result = result; self.excused = excused; self.why = why; self.output = output; self.attempts = attempts }
 }
 
 public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case brief, ship, returnsUsed = "returns_used", limit, unsure, accept
+        case brief, ship, returnsUsed = "returns_used", limit, unsure, accept, clarify, split, reproduce
         public var description: String { rawValue }
     }
     public var id: String
@@ -3266,10 +3267,12 @@ public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     /// “The brief is ready · 4 requirements”
     public var title: String
     public var head: String?
+    public var question: String?
+    public var parts: [String]?
     public var hash: String
     public var answers: [String]
     public var at: String
-    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.hash = hash; self.answers = answers; self.at = at }
+    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, parts: [String]? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.parts = parts; self.hash = hash; self.answers = answers; self.at = at }
 }
 
 public struct FactoryIntake: Codable, Sendable, Hashable {
@@ -3284,7 +3287,7 @@ public struct FactoryIntake: Codable, Sendable, Hashable {
 
 public struct FactoryIntakeEntry: Codable, Sendable, Hashable {
     public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case backlog, skipped, taken, declined
+        case backlog, skipped, taken, declined, asked
         public var description: String { rawValue }
     }
     public var number: Int
@@ -3339,6 +3342,16 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
         public var approvedAt: String?
         public var requirements: Int
         public init(path: String, approvedAt: String? = nil, requirements: Int) { self.path = path; self.approvedAt = approvedAt; self.requirements = requirements }
+    }
+    public struct Reproduction: Codable, Sendable, Hashable {
+        public var commit: String
+        public var files: [String]
+        public init(commit: String, files: [String]) { self.commit = commit; self.files = files }
+    }
+    public struct Answer: Codable, Sendable, Hashable {
+        public var question: String
+        public var answer: String
+        public init(question: String, answer: String) { self.question = question; self.answer = answer }
     }
     public struct Diff: Codable, Sendable, Hashable {
         public var path: String
@@ -3396,7 +3409,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     }
     public struct Op: Codable, Sendable, Hashable, Identifiable {
         public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case push, pr, close, ready, merge
+            case push, pr, close, ready, merge, comment
             public var description: String { rawValue }
         }
         public var id: String
@@ -3418,6 +3431,8 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var brief: Brief?
     public var evidence: [FactoryEvidence]
     public var testsChanged: [String]
+    public var reproduction: Reproduction?
+    public var answers: [Answer]?
     public var diff: [Diff]?
     public var returns: Int
     public var pr: Pr?
@@ -3440,7 +3455,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: String
     public var updatedAt: String
     public var endedAt: String?
-    public init(id: String, factory: String, item: FactoryItem, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, evidence: [FactoryEvidence], testsChanged: [String], diff: [Diff]? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, itemChanged: String? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.evidence = evidence; self.testsChanged = testsChanged; self.diff = diff; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.itemChanged = itemChanged; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
+    public init(id: String, factory: String, item: FactoryItem, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, itemChanged: String? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.itemChanged = itemChanged; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
 }
 
 public enum FactoryJobStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -3467,8 +3482,9 @@ public struct FactoryPlaybook: Codable, Sendable, Hashable {
     public var name: String
     public var description: String
     public var builtIn: Bool
+    public var label: String?
     public var stations: [FactoryStation]
-    public init(ref: String, name: String, description: String, builtIn: Bool, stations: [FactoryStation]) { self.ref = ref; self.name = name; self.description = description; self.builtIn = builtIn; self.stations = stations }
+    public init(ref: String, name: String, description: String, builtIn: Bool, label: String? = nil, stations: [FactoryStation]) { self.ref = ref; self.name = name; self.description = description; self.builtIn = builtIn; self.label = label; self.stations = stations }
 }
 
 public struct FactoryStation: Codable, Sendable, Hashable, Identifiable {
@@ -3480,12 +3496,13 @@ public struct FactoryStation: Codable, Sendable, Hashable, Identifiable {
     public var instructions: String
     /// It asks you before the job goes on (Setup's “Asks you”)
     public var gate: Bool?
+    public var reproduces: Bool?
     public var allows: [FactoryCapability]
     public var code: Bool
     /// A model id or a coding agent; none: the project's Build role
     public var runtime: String?
     public var outputCap: Int?
-    public init(id: String, name: String, kind: FactoryStationKind, does: String, instructions: String, gate: Bool? = nil, allows: [FactoryCapability], code: Bool, runtime: String? = nil, outputCap: Int? = nil) { self.id = id; self.name = name; self.kind = kind; self.does = does; self.instructions = instructions; self.gate = gate; self.allows = allows; self.code = code; self.runtime = runtime; self.outputCap = outputCap }
+    public init(id: String, name: String, kind: FactoryStationKind, does: String, instructions: String, gate: Bool? = nil, reproduces: Bool? = nil, allows: [FactoryCapability], code: Bool, runtime: String? = nil, outputCap: Int? = nil) { self.id = id; self.name = name; self.kind = kind; self.does = does; self.instructions = instructions; self.gate = gate; self.reproduces = reproduces; self.allows = allows; self.code = code; self.runtime = runtime; self.outputCap = outputCap }
 }
 
 public enum FactoryStationKind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {

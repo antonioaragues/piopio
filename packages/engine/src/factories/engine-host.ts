@@ -75,7 +75,8 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 	let caffeinate: ChildProcess | undefined;
 	const worktrees = () => engine.sessions.worktreeHost();
 	const build = (id: string): ContainerRef => ({ kind: "build", id });
-	const implementOf = (job: Job) => [...job.steps].reverse().find((s) => job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement" && s.conversation)?.conversation;
+	/** The conversations that worked in the job's worktree, in order: the first one made it (Reproduce, in Bug fixer). */
+	const implementsOf = (job: Job) => [...new Set(job.steps.filter((s) => s.conversation && job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement").map((s) => s.conversation!))];
 	return {
 		async startStation(o) {
 			const project = engine.projects.get(o.job.config.factory.project);
@@ -89,6 +90,8 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				title: o.title,
 				approvalMode: stationMode(o.station.kind),
 				...(o.worktree ? { workOn: { kind: "worktree" as const, branch: o.worktree.branch, base: o.worktree.baseBranch }, startAt: o.worktree.baseCommit } : {}),
+				// Fix works in the worktree Reproduce made: the project it belongs to is what it's trusted by.
+				...(!o.worktree && o.station.kind === "implement" ? { projectPath: project.path } : {}),
 				...(model ? { model } : {}),
 				factory: { factory: o.job.factory, job: o.job.id, station: o.station.id, kind: o.station.kind },
 			});
@@ -196,15 +199,18 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			const merged = await engine.github.mergePullRequest(repo, number, { sha, method });
 			return { sha: merged.sha, method };
 		},
+		comment: (repo, issue, body) => engine.github.comment(repo, issue, body),
+		commentThere: (repo, issue, marker) => engine.github.commentThere(repo, issue, marker),
 		async endWorktree(job) {
-			const conversation = implementOf(job);
+			const conversations = implementsOf(job);
+			const conversation = conversations[0];
 			if (!conversation || !job.worktree || !existsSync(job.worktree)) return;
 			// What wasn't committed is kept as a patch in the job's folder before the worktree goes (SF22), new files
 			// included: they're staged first (the worktree is about to go, so its index doesn't matter).
 			await git(job.worktree, ["add", "-A"]).catch(() => "");
 			const patch = await git(job.worktree, ["diff", "--cached", "--binary", "HEAD"]).catch(() => "");
 			if (patch.trim()) writeFileSync(join(engine.factories.store.jobDir(job), "uncommitted.patch"), patch);
-			await engine.sessions.stopSession(conversation).catch(() => undefined);
+			for (const c of conversations) await engine.sessions.stopSession(c).catch(() => undefined);
 			await engine.sessions.finish(build(conversation), "discard");
 		},
 		keepAwake(on) {
@@ -226,7 +232,8 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		},
 		hold: () => engine.hub.budget.holdReason(),
 		leftoverJobs: () => engine.factoryReservations.leftoverJobs(),
-		declinedIssue: (factory, number) => engine.factoryIntake.declined(factory, number),
+		declinedIssue: (factory, number, why) => engine.factoryIntake.declined(factory, number, why),
+		askedIssue: (factory, number) => engine.factoryIntake.asked(factory, number),
 		takeLeftover: (job) => engine.factoryReservations.takeLeftover(job),
 		log,
 	};

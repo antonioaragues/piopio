@@ -100,7 +100,7 @@ struct FactorySetupView: View {
         keepAwake = factory.keepAwake ?? false
         runtimes = Self.runtimes(factory)
         issuesOn = factory.sources?.github != nil
-        label = factory.sources?.github?.label ?? "factory"
+        label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
     }
 
     // MARK: The sentence
@@ -160,7 +160,7 @@ struct FactorySetupView: View {
             .settingsRows()
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "line" ? Color.accentColor : .clear, lineWidth: 1.5))
             .id("line")
-            Text("The chips are what each station's kind allows: only Implement edits, only Ship pushes. Check, Review and CI share \(factory.limits.returns) automatic sends back to Implement.")
+            Text("The chips are what each station's kind allows: only Implement edits\(stations.contains { $0.reproduces == true } ? " (Reproduce and Fix are Implement)" : ""), only Ship pushes. Check, Review and CI share \(factory.limits.returns) automatic sends back to \(FactoryWords.fixer(stations)).")
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -23,7 +23,19 @@ struct FactoryJobPage: View {
     @State private var confirmCancel = false
 
     /// A text you write for the gate: what should change, or the brief as you want it.
-    enum Writing: String, Identifiable { case sendBack, sendBackComments, editBrief; var id: String { rawValue } }
+    enum Writing: String, Identifiable { case sendBack, sendBackComments, editBrief, post, answer, split; var id: String { rawValue } }
+
+    /// What an edited brief does, at the gate it's edited from.
+    private var editNote: String {
+        switch job?.gate?.kind {
+        case .brief: "\(fixer) gets the brief as you leave it here. Keep the numbered requirements under “Done when”, each with “Check:” and its command."
+        case .reproduce: "Reproduce writes the test the brief names, as you leave it here."
+        default: "\(fixer) reads the brief again and makes the code match it; Check and Review run again after."
+        }
+    }
+
+    /// Where returns go: "Implement", or Bug fixer's "Fix".
+    private var fixer: String { FactoryWords.fixer(job?.stations ?? []) }
 
     private var factory: Factory? { job.flatMap { j in engine.factories.first { $0.id == j.factory } } }
 
@@ -72,19 +84,34 @@ struct FactoryJobPage: View {
         .sheet(item: $writing) { w in
             switch w {
             case .sendBack:
-                FactoryTextSheet(title: "Send back", note: "Implement gets your words and works on the same branch; then Check and Review run again on the new commit. It isn't one of the automatic returns.", action: "Send Back") { text in
+                FactoryTextSheet(title: "Send back", note: "\(fixer) gets your words and works on the same branch; then Check and Review run again on the new commit. It isn't one of the automatic returns.", action: "Send Back") { text in
                     writing = nil
                     if let text { answer("send_back", text: text) }
                 }
             case .sendBackComments:
-                FactoryTextSheet(title: "Send back the comments", note: "Implement gets these comments from the pull request, as you leave them, and works on the same branch; then Check and Review run again.", action: "Send Back", text: commentsText(job)) { text in
+                FactoryTextSheet(title: "Send back the comments", note: "\(fixer) gets these comments from the pull request, as you leave them, and works on the same branch; then Check and Review run again.", action: "Send Back", text: commentsText(job)) { text in
                     writing = nil
                     if let text { answer("send_back", text: text) }
                 }
             case .editBrief:
-                FactoryTextSheet(title: "Edit the brief", note: "Implement reads the brief again and makes the code match it; Check and Review run again after.", action: "Send Back", text: brief?.text ?? "", monospaced: true) { text in
+                FactoryTextSheet(title: "Edit the brief", note: editNote, action: job?.gate?.kind == .brief ? "Approve" : "Send Back", text: brief?.text ?? "", monospaced: true) { text in
                     writing = nil
-                    if let text { answer("edit_brief", text: text) }
+                    if let text { answer(job?.gate?.kind == .brief ? "edit" : "edit_brief", text: text) }
+                }
+            case .post:
+                FactoryTextSheet(title: "Ask on the issue", note: "It's posted on \(job?.item.issue.map { "#\($0.number)" } ?? "the issue") as a comment, in your name, and this job ends. The factory takes the issue again when someone answers there.", action: "Post", text: job?.gate?.question ?? "") { text in
+                    writing = nil
+                    if let text { answer("post", text: text) }
+                }
+            case .answer:
+                FactoryTextSheet(title: "Answer it yourself", note: job?.gate?.question ?? "", action: "Answer") { text in
+                    writing = nil
+                    if let text { answer("answer", text: text) }
+                }
+            case .split:
+                FactoryTextSheet(title: "Split into jobs", note: "One job a line. Each goes in the queue as an item of yours, and this job ends.", action: "Split", text: (job?.gate?.parts ?? []).joined(separator: "\n")) { text in
+                    writing = nil
+                    if let text { answer("split", text: text) }
                 }
             }
         }
@@ -255,7 +282,7 @@ struct FactoryJobPage: View {
                     Spacer()
                     if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("\(FactoryWords.pr(job) ?? "PR") on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
                 }
-                Text("GitHub's checks run on \(job.ci.map { String($0.head.prefix(7)) } ?? "the job's commit"). A failure goes back to Implement as one of the \(job.limits.returns) automatic returns; a pass brings the merge to you. Waiting holds no place on the line.")
+                Text("GitHub's checks run on \(job.ci.map { String($0.head.prefix(7)) } ?? "the job's commit"). A failure goes back to \(fixer) as one of the \(job.limits.returns) automatic returns; a pass brings the merge to you. Waiting holds no place on the line.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 ciRows(job)
             }
@@ -306,7 +333,7 @@ struct FactoryJobPage: View {
         case .returnsUsed:
             card {
                 Text("\(gate.title) · waits for you").font(.system(size: 14, weight: .semibold))
-                Text("Check and Review share \(job.limits.returns) automatic sends back to Implement, and both are used. What failed last:")
+                Text("Check and Review share \(job.limits.returns) automatic sends back to \(fixer), and both are used. What failed last:")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 evidenceRows(job, only: { $0.result == .failed })
                 answers {
@@ -330,16 +357,63 @@ struct FactoryJobPage: View {
                 Text("Accept item · waits for you").font(.system(size: 14, weight: .semibold))
                 Text("\(gate.title). No model has read it: read it yourself first. Accepted, it starts as any job does, and its text stays fenced as outside text.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(job.item.title).font(.system(size: 13.5, weight: .semibold))
-                    Text(job.item.body.isEmpty ? "(no description)" : job.item.body).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                field {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(job.item.title).font(.system(size: 13.5, weight: .semibold))
+                        Text(job.item.body.isEmpty ? "(no description)" : job.item.body).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 answers {
                     if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
                     Button("Accept") { answer("accept") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .clarify:
+            card {
+                Text("Needs clarifying · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("\(station.name) can't go on without an answer:").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                field { Text(gate.question ?? gate.title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                answers {
+                    if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
+                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    if gate.answers.contains("post") { Button("Post on the Issue…") { writing = .post }.buttonStyle(PillStyle(kind: .toolbar)) }
+                    Button("Answer…") { writing = .answer }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .split:
+            card {
+                Text("More than one job · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("\(station.name) found these in it. Split puts each in the queue as an item of its own, with its own brief and pull request.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                field {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array((gate.parts ?? []).enumerated()), id: \.offset) { i, part in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("\(i + 1).").foregroundStyle(Color.dsFg2).monospacedDigit()
+                                Text(part).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .font(.system(size: 13.5))
+                        }
+                    }
+                }
+                answers {
+                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Keep as One Job") { answer("keep") }.buttonStyle(PillStyle())
+                    Button("Edit…") { writing = .split }.buttonStyle(PillStyle(kind: .toolbar))
+                    Button("Split") { answer("split") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .reproduce:
+            card {
+                Text("Couldn't reproduce it · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("No test shows the bug before a fix. Nothing has been fixed yet. Edit the brief to say how it shows, or go on without that proof: the Ship card will say so.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                evidenceRows(job, only: { $0.requirement == "reproduction" })
+                answers {
+                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
+                    Button("Fix Without It") { answer("go_on") }.buttonStyle(PillStyle(kind: .toolbar))
+                    Button("Edit the Brief…") { writing = .editBrief }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
         case .unsure:
@@ -354,6 +428,13 @@ struct FactoryJobPage: View {
                 }
             }
         }
+    }
+
+    /// Text from the item or a station, set apart from the card's own words.
+    private func field<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private func answers<Content: View>(_ note: String = "", @ViewBuilder _ buttons: () -> Content) -> some View {
@@ -405,7 +486,7 @@ struct FactoryJobPage: View {
                 .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             // 2. The evidence, on the exact commit; 3. what isn't covered here.
-            if let commit = job.evidence.first?.commit {
+            if let commit = job.evidence.first(where: { $0.requirement != "reproduction" })?.commit {
                 (Text("Evidence on ") + Text(String(commit.prefix(7))).font(.system(size: 12, design: .monospaced)) + Text(", run by Piopio"))
                     .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
             }
@@ -515,13 +596,15 @@ struct FactoryJobPage: View {
     private func mergeMessage(_ job: FactoryJob?) -> String {
         guard let job, let head = job.gate?.head else { return "" }
         if job.gate?.answers.contains("update_merge") == true {
-            return "The base merges into the job's branch and Check runs again; the merge itself waits for you once CI passes. A conflict goes back to Implement."
+            return "The base merges into the job's branch and Check runs again; the merge itself waits for you once CI passes. A conflict goes back to \(fixer)."
         }
         return "It's marked ready and merged on GitHub at \(head.prefix(7)), the commit the evidence is about. This publishes it to \(job.base?.branch ?? "the base branch")."
     }
 
     private func evidenceRows(_ job: FactoryJob, only: (FactoryEvidence) -> Bool) -> some View {
-        let rows = job.evidence.filter(only).sorted { ($0.requirement == "project" ? 1 : 0, Int($0.requirement) ?? 0) < ($1.requirement == "project" ? 1 : 0, Int($1.requirement) ?? 0) }
+        // The reproduction first (the bug, before the fix), then the brief's requirements, then the project's check.
+        let order = { (e: FactoryEvidence) in (e.requirement == "project" ? 1 : 0, Int(e.requirement) ?? 0) }
+        let rows = job.evidence.filter(only).sorted { order($0) < order($1) }
         return VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { i, e in
                 evidenceRow(e)
@@ -532,7 +615,7 @@ struct FactoryJobPage: View {
 
     private func evidenceRow(_ e: FactoryEvidence) -> some View {
         let r = brief?.requirement(e.requirement)
-        let title = e.requirement == "project" ? "Project check" : "\(e.requirement) · \(r?.text ?? e.how)"
+        let title = e.requirement == "project" ? "Project check" : e.requirement == "reproduction" ? "The bug, before the fix" : "\(e.requirement) · \(r?.text ?? e.how)"
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             evidenceMark(e.result).frame(width: 14)
             VStack(alignment: .leading, spacing: 2) {
@@ -560,6 +643,9 @@ struct FactoryJobPage: View {
     private func evidenceNote(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?) -> String {
         let critical = r?.critical == true ? "critical · " : ""
         let second = e.attempts > 1 && e.result == .passed ? " · passed on the second try" : ""
+        if e.requirement == "reproduction" {
+            return e.result == .passed ? "a new test fails on \(e.commit.prefix(7)), where only the test was added" : "no test was proved to show it\(e.why.map { ": \($0)" } ?? "")"
+        }
         switch e.result {
         case .passed:
             if e.requirement == "project" {
@@ -686,6 +772,6 @@ struct FactoryBriefBody: View {
 
     /// "critical · a test", "keeps working · a test", "no command: it stays unverified".
     private func marks(_ r: FactoryBrief.Requirement) -> String {
-        [r.critical ? "critical" : nil, r.keepsWorking ? "keeps working" : nil, r.command == nil ? "no command: it stays unverified" : "a test"].compactMap { $0 }.joined(separator: " · ")
+        [r.critical ? "critical" : nil, r.reproduces ? "shown by a test before the fix" : nil, r.keepsWorking ? "keeps working" : nil, r.command == nil ? "no command: it stays unverified" : "a test"].compactMap { $0 }.joined(separator: " · ")
     }
 }

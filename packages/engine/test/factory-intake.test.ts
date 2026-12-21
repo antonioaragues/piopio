@@ -165,3 +165,40 @@ test("a failed look is said plainly, and a new label starts a fresh intake", asy
 	expect(s.factories.get(s.factory.id).sources?.github).toBeUndefined();
 	expect(() => s.factories.update(s.factory.id, { github: { label: "a,b" } })).toThrow(/one label/);
 });
+
+test("an issue asked about is taken again once someone answers, by GitHub's own order, not the clock (SF6)", async () => {
+	const s = setup();
+	s.factories.update(s.factory.id, { github: { label: "factory" } });
+	await s.intake.scan(s.factory.id);
+	const one = s.issue(1);
+	await s.intake.scan(s.factory.id);
+	s.factories.take(s.factory.id, s.factories.queue(s.factory.id)[0]!.id);
+	s.intake.asked(s.factory.id, 1);
+	const entry = () => s.intake.intake(s.factory.id)!.entries.find((e) => e.number === 1)!;
+	expect(entry()).toMatchObject({ state: "asked" });
+
+	// Our own question isn't an answer, though it changed the issue; nor is a label.
+	one.thread = [{ author: "me", trusted: true, body: "Which cart?\n\n<!-- piopio:j-1:op-1 -->", at: "2026-12-20T11:00:00Z" }];
+	one.updatedAt = "2026-12-20T11:00:00Z";
+	await s.intake.scan(s.factory.id);
+	expect(entry().state).toBe("asked");
+	expect(s.factories.queue(s.factory.id)).toEqual([]);
+
+	one.thread.push({ author: "ana", trusted: true, body: "The empty one.", at: "2026-12-20T11:30:00Z" });
+	one.updatedAt = "2026-12-20T11:30:00Z";
+	await s.intake.scan(s.factory.id);
+	expect(entry().state).toBe("taken");
+	expect(s.factories.queue(s.factory.id)[0]).toMatchObject({ title: "Issue 1", body: expect.stringContaining("The empty one.") });
+});
+
+test("an outsider's answer on their own issue comes with it, to your Accept; other outsiders' comments don't", async () => {
+	const s = setup();
+	s.factories.update(s.factory.id, { github: { label: "factory" } });
+	await s.intake.scan(s.factory.id);
+	s.issue(2, { author: "stranger", trusted: false, thread: [{ author: "stranger", trusted: false, body: "The empty one.", at: "2026-12-20T11:00:00Z" }, { author: "other", trusted: false, body: "Me too", at: "2026-12-20T11:10:00Z" }] });
+	await s.intake.scan(s.factory.id);
+	const job = s.factories.jobs(s.factory.id)[0]!;
+	expect(job).toMatchObject({ status: "waiting_accept", item: { issue: { commentsLeftOut: 1 } } });
+	expect(job.item.body).toContain("The empty one.");
+	expect(job.item.body).not.toContain("Me too");
+});

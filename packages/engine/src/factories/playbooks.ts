@@ -54,7 +54,52 @@ production, a requirement the tests don't really prove, a change outside the bri
 finding **blocking** only when the job shouldn't ship with it. End with one last line: "Verdict: ship" when nothing
 is blocking, or "Verdict: send back" when something is.`;
 
-/** Issue to PR (SF2): Piopio's first built-in line. Bug fixer joins it in FA-0b. */
+const TRIAGE = `Decide whether this item is one bug this project should fix now. Read only: change nothing, and don't fix it.
+
+Read the item, then the code it's about, enough to tell. Then answer with one of these, and end with its last line:
+
+- It's a bug in this project, clear enough to write a brief for: say in one sentence what's wrong and where.
+  Last line: "Verdict: accept"
+- You can't tell what's wrong or how it should behave without asking whoever wrote it: write a "## Question" part with
+  the one question to ask them, polite and complete, as it would be posted on the issue.
+  Last line: "Verdict: ask"
+- It's several separate bugs: write a "## Split" part with one line for each.
+  Last line: "Verdict: split"
+- It isn't a bug here: it's fixed already, it's how the project is meant to work, it's a request for something new, or
+  it isn't about this project. Say why in one sentence that whoever wrote it would understand.
+  Last line: "Verdict: decline"
+
+When you doubt between accept and decline, accept: the brief is read by a person before anything changes.`;
+
+const SPECIFY_BUG = `${SPECIFY}
+
+This item is a bug, so one requirement is the bug itself: what should happen where it goes wrong today. Mark it
+**critical** and (**reproduces**), and give it a command that runs one new test by its file and name. The next station
+writes that test and Piopio checks that it fails before anything is fixed. For example:
+
+1. **critical** An empty cart shows a total of 0 (**reproduces**). Check: \`pnpm vitest run test/cart.test.ts -t "empty cart"\`
+
+Look for the cause in the code, and say in "What changes" where you think it is and how sure you are. In "Won't do",
+leave out anything near it that isn't this bug.`;
+
+const REPRODUCE = `Write the test that reproduces the bug in the approved brief (job.md), in this worktree, and nothing else.
+
+The requirement marked (**reproduces**) names the command that runs it: put the test where that command finds it. The
+test says how the code should behave, so it fails today because of the bug and passes once the bug is fixed. Run it and
+read why it fails: a missing import, a typo or a wrong setup isn't the bug.
+
+Change test files only: don't fix the bug, and don't change a test that exists. Commit the test on this branch. Never
+push. If you've tried and the bug doesn't show, end with one last line: "Can't reproduce: " and why.`;
+
+const FIX = `Fix the bug the approved brief (job.md) describes, in this worktree, and nothing else.
+
+A test that reproduces it is on this branch already, and it fails. Find the cause before you change anything, and fix
+the cause, not the symptom. Don't change the test that reproduces it, and don't weaken or delete any other: a change to
+a test is shown to the person first. Write the other tests the brief names. Keep going until that test, the project's
+check and the brief's tests pass. Commit your work on this branch when they do. Never push: shipping is another
+station's.`;
+
+/** Issue to PR (SF2): Piopio's first built-in line. */
 export const ISSUE_TO_PR: Playbook = {
 	ref: "builtin:issue-to-pr",
 	name: "Issue to PR",
@@ -69,11 +114,33 @@ export const ISSUE_TO_PR: Playbook = {
 	],
 };
 
-const BUILT_IN: readonly Playbook[] = [ISSUE_TO_PR];
+/**
+ * Bug fixer (SF2, SF6, SF8): Triage first, since anyone can label an issue `bug`; then the bug is shown by a test that
+ * fails before the fix, which is evidence of its own.
+ */
+export const BUG_FIXER: Playbook = {
+	ref: "builtin:bug-fixer",
+	name: "Bug fixer",
+	description: "Takes a bug to a draft pull request: whether it's one bug, a brief you approve, a test that fails because of it, the fix, evidence, a review, and the pull request.",
+	builtIn: true,
+	label: "bug",
+	stations: [
+		{ id: "triage", name: "Triage", kind: "triage", does: "Is it one bug, and clear?", instructions: TRIAGE },
+		{ id: "specify", name: "Specify", kind: "specify", does: "Writes the brief", instructions: SPECIFY_BUG, gate: true },
+		{ id: "reproduce", name: "Reproduce", kind: "implement", does: "A test that fails first", instructions: REPRODUCE, reproduces: true },
+		{ id: "fix", name: "Fix", kind: "implement", does: "Makes that test pass", instructions: FIX },
+		{ id: "check", name: "Check", kind: "check", does: "Records evidence, no model", instructions: "" },
+		{ id: "review", name: "Review", kind: "review", does: "Diff against the brief", instructions: REVIEW },
+		{ id: "ship", name: "Ship", kind: "ship", does: "A draft pull request", instructions: "", gate: true },
+	],
+};
+
+const BUILT_IN: readonly Playbook[] = [ISSUE_TO_PR, BUG_FIXER];
 
 /**
  * What's wrong with a line, by SF3's rules, or nothing: one Ship, last; a Specify before any Implement; a Check and a
- * Review after the last Implement; and, Supervised (SF15), Specify and Ship ask.
+ * Review after the last Implement; a Reproduce before the Implement that fixes; and, Supervised (SF15), Specify and
+ * Ship ask.
  */
 export function lineProblems(stations: readonly Station[]): string[] {
 	const out: string[] = [];
@@ -91,11 +158,12 @@ export function lineProblems(stations: readonly Station[]): string[] {
 	const lastImplement = implement.at(-1) ?? -1;
 	if (!at("check").some((i) => i > lastImplement)) out.push("A Check station comes after the last Implement.");
 	if (!at("review").some((i) => i > lastImplement)) out.push("A Review station comes after the last Implement.");
+	for (const [i, s] of stations.entries()) if (s.reproduces && (s.kind !== "implement" || i >= lastImplement)) out.push(`${s.name} writes a test that fails: an Implement station that fixes it comes after.`);
 	for (const s of stations) if ((s.kind === "specify" || s.kind === "ship") && !s.gate) out.push(`${s.name} asks you before the job goes on (Supervised).`);
 	return out;
 }
 
-type LineFile = { piopio: "playbook"; from?: string; name?: string; description?: string; stations: Station[] };
+type LineFile = { piopio: "playbook"; from?: string; name?: string; description?: string; label?: string; stations: Station[] };
 
 /**
  * A playbook's line.json, or nothing. It's yours (you may edit it by hand), so one that doesn't parse is skipped, not
@@ -135,7 +203,7 @@ export class Playbooks {
 	private read(name: string): Playbook | undefined {
 		const line = readLine(join(this.root, name, "line.json"));
 		if (line?.piopio !== "playbook" || !Array.isArray(line.stations) || lineProblems(line.stations).length) return undefined;
-		return { ref: name, name: line.name ?? name, description: line.description ?? "", stations: line.stations, builtIn: false };
+		return { ref: name, name: line.name ?? name, description: line.description ?? "", stations: line.stations, builtIn: false, ...(line.label ? { label: line.label } : {}) };
 	}
 
 	/** A copy of `ref` you can edit, as a skill in your library: "Issue to PR (piopio)". */
@@ -166,7 +234,7 @@ export class Playbooks {
 		const body = [`# ${p.name}`, "", p.description, "", "A Piopio factory's playbook (docs/spec/56). Its stations are in line.json:", "", ...p.stations.map((s, i) => `${i + 1}. **${s.name}** (${s.kind}): ${s.does}`)].join("\n");
 		writeFileAtomic(join(dir, "SKILL.md"), formatSkill({ name: folder, description: `Piopio factory playbook: ${p.description}`, body, manual: true }));
 		const previous = readLine(join(dir, "line.json"));
-		const line: LineFile = { piopio: "playbook", ...((from ?? previous?.from) ? { from: from ?? previous?.from } : {}), name: p.name, description: p.description, stations: p.stations };
+		const line: LineFile = { piopio: "playbook", ...((from ?? previous?.from) ? { from: from ?? previous?.from } : {}), name: p.name, description: p.description, ...(p.label ? { label: p.label } : {}), stations: p.stations };
 		writeFileAtomic(join(dir, "line.json"), `${JSON.stringify(line, null, "\t")}\n`);
 	}
 }

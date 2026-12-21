@@ -19,6 +19,8 @@ export const FactoryStation = named("FactoryStation", Type.Object({
 	does: Type.String({ description: "A few words for Setup's row: “Writes the brief”" }),
 	instructions: Type.String(),
 	gate: Type.Optional(Type.Boolean({ description: "It asks you before the job goes on (Setup's “Asks you”)" })),
+	/** Bug fixer's Reproduce (SF8): it writes only a test, which has to fail before the fix. */
+	reproduces: Type.Optional(Type.Boolean()),
 	allows: Type.Array(FactoryCapability),
 	/** It runs no model (Check, Ship): no runtime to pick. */
 	code: Type.Boolean(),
@@ -32,6 +34,8 @@ export const FactoryPlaybook = named("FactoryPlaybook", Type.Object({
 	name: Type.String(),
 	description: Type.String(),
 	builtIn: Type.Boolean(),
+	/** The GitHub label its issues usually carry (“bug”), Setup's suggestion. */
+	label: Type.Optional(Type.String()),
 	stations: Type.Array(FactoryStation),
 }));
 export type FactoryPlaybook = Static<typeof FactoryPlaybook>;
@@ -121,7 +125,7 @@ export const FactoryStep = named("FactoryStep", Type.Object({
 }));
 
 export const FactoryEvidence = named("FactoryEvidence", Type.Object({
-	requirement: Type.String({ description: "The brief's number, or “project” for the project's check" }),
+	requirement: Type.String({ description: "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix" }),
 	how: Type.String(),
 	command: Type.String(),
 	commit: Type.String(),
@@ -131,6 +135,8 @@ export const FactoryEvidence = named("FactoryEvidence", Type.Object({
 	result: literals("passed", "failed", "unverified", "not_covered"),
 	/** The project's check: failed tests listed as not covered here, which don't fail the job. */
 	excused: Type.Optional(Type.Array(Type.String())),
+	/** The reproduction: why it isn't proved. */
+	why: Type.Optional(Type.String()),
 	output: Type.String(),
 	attempts: Type.Integer(),
 }));
@@ -139,10 +145,15 @@ export const FactoryEvidence = named("FactoryEvidence", Type.Object({
 export const FactoryGate = named("FactoryGate", Type.Object({
 	id: Type.String(),
 	station: Type.String(),
-	/** `limit`: its time, turns or dollars ran out; `unsure`: a write to GitHub may or may not have happened. */
-	kind: literals("brief", "ship", "returns_used", "limit", "unsure", "accept"),
+	/**
+	 * `limit`: its time, turns or dollars ran out; `unsure`: a write to GitHub may or may not have happened; `clarify`:
+	 * the item needs an answer (`question`); `split`: it holds several jobs (`parts`); `reproduce`: no test shows the bug.
+	 */
+	kind: literals("brief", "ship", "returns_used", "limit", "unsure", "accept", "clarify", "split", "reproduce"),
 	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
+	question: Type.Optional(Type.String()),
+	parts: Type.Optional(Type.Array(Type.String())),
 	hash: Type.String(),
 	answers: Type.Array(Type.String()),
 	at: Type.String(),
@@ -162,6 +173,10 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	brief: Type.Optional(Type.Object({ path: Type.String(), approvedAt: Type.Optional(Type.String()), requirements: Type.Integer() })),
 	evidence: Type.Array(FactoryEvidence),
 	testsChanged: Type.Array(Type.String()),
+	/** The test files that reproduce the bug, and the commit they were proved on (SF8). */
+	reproduction: Type.Optional(Type.Object({ commit: Type.String(), files: Type.Array(Type.String()) })),
+	/** What you answered when Triage or Specify asked (SF6). */
+	answers: Type.Optional(Type.Array(Type.Object({ question: Type.String(), answer: Type.String() }))),
 	/** What the job changed against its base, per file (binary files count 0). */
 	diff: Type.Optional(Type.Array(Type.Object({ path: Type.String(), added: Type.Integer(), removed: Type.Integer() }))),
 	returns: Type.Integer(),
@@ -186,7 +201,7 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	itemChanged: Type.Optional(Type.String()),
 	base: Type.Optional(Type.Object({ branch: Type.String(), commit: Type.String() })),
 	/** Writes to GitHub, each recorded before and after it's made (Stop's “anything already sent”). */
-	ops: Type.Array(Type.Object({ id: Type.String(), what: literals("push", "pr", "close", "ready", "merge"), at: Type.String(), result: Type.Optional(Type.String()), doneAt: Type.Optional(Type.String()) })),
+	ops: Type.Array(Type.Object({ id: Type.String(), what: literals("push", "pr", "close", "ready", "merge", "comment"), at: Type.String(), result: Type.Optional(Type.String()), doneAt: Type.Optional(Type.String()) })),
 	gate: Type.Optional(FactoryGate),
 	/** The limits it works under: its snapshot's, or the factory's where they're tighter now (SF1). */
 	limits: FactoryLimits,
@@ -204,14 +219,14 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 }));
 export type FactoryJob = Static<typeof FactoryJob>;
 
-/** One issue the intake saw (SF4 a): in the backlog, skipped by the code filter with why, taken, or declined by you. */
+/** One issue the intake saw (SF4 a): in the backlog, skipped by the code filter with why, taken, declined by you or Triage, or asked about on GitHub. */
 export const FactoryIntakeEntry = named("FactoryIntakeEntry", Type.Object({
 	number: Type.Integer(),
 	title: Type.String(),
 	url: Type.String(),
 	author: Type.String(),
 	trusted: Type.Boolean(),
-	state: literals("backlog", "skipped", "taken", "declined"),
+	state: literals("backlog", "skipped", "taken", "declined", "asked"),
 	why: Type.Optional(Type.String()),
 	job: Type.Optional(Type.String()),
 	seenAt: Type.String(),
@@ -284,7 +299,9 @@ export const factoryMethods = {
 	 * Your answer to a gate (SF29): for that gate (`gate`, its id) and, where it's about a commit, that commit
 	 * (`head`); refused when the job moved on. Brief: approve, edit (with `text`, the brief as you want it), decline.
 	 * Ship: send_back (with `text`), close_pr. Returns used: edit_brief (with `text`), cancel, requeue. Limit: cancel,
-	 * requeue. Unsure: it_is_there, it_is_not, cancel.
+	 * requeue. Unsure: it_is_there, it_is_not, cancel. Accept: accept, decline. Clarify: post (the question on the
+	 * issue, or `text`), answer (with `text`), decline. Split: split (its parts, or `text`, one a line), keep, decline.
+	 * Reproduce: edit_brief (with `text`), go_on, cancel.
 	 */
 	"factories.gate": {
 		params: Type.Object({ job: Type.String(), gate: Type.String(), answer: Type.String(), text: Type.Optional(Type.String()), head: Type.Optional(Type.String()) }),

@@ -132,6 +132,7 @@ function playbookView(p: Playbook, bind: readonly Binding[]): FactoryPlaybook {
 		name: p.name,
 		description: p.description,
 		builtIn: p.builtIn,
+		...(p.label ? { label: p.label } : {}),
 		stations: p.stations.map((s) => {
 			const b = bind.find((x) => x.station === s.id);
 			return { ...s, allows: [...KIND_ALLOWS[s.kind]], code: KIND_IS_CODE[s.kind], ...(b?.runtime ? { runtime: b.runtime } : {}), ...(b?.outputCap ? { outputCap: b.outputCap } : {}) };

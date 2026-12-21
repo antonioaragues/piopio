@@ -1364,8 +1364,11 @@ export class Sessions {
 		return entry;
 	}
 
-	/** `startAt`: a worktree's first commit when it isn't its base's tip (a hand-off starts at the parent's work in progress, docs/spec/24 SD4). */
-	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean; startAt?: string; factory?: CatalogEntry["factory"] }): Promise<ContainerRef> {
+	/**
+	 * `startAt`: a worktree's first commit when it isn't its base's tip (a hand-off starts at the parent's work in progress, docs/spec/24 SD4).
+	 * `projectPath`: `cwd` is a worktree of this project that another conversation made (a factory's Fix, docs/spec/56 SF8).
+	 */
+	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean; startAt?: string; projectPath?: string; factory?: CatalogEntry["factory"] }): Promise<ContainerRef> {
 		if (params.temporary && (params.kind !== "thread" || params.app)) throw new EngineError("INVALID", "Only a chat with no project can be temporary.");
 		if (params.kind === "build" && !params.cwd) throw new EngineError("INVALID", "Build sessions need a cwd.");
 		if (params.planMode && params.kind !== "build") throw new EngineError("INVALID", "Only folder conversations support Plan mode.");
@@ -1397,7 +1400,7 @@ export class Sessions {
 			updatedAt: now,
 			model: params.model ?? this.hub.defaultModel,
 			...(cwd ? { cwd } : {}),
-			...(worktree ? { projectPath: params.cwd!, worktree } : {}),
+			...(worktree ? { projectPath: params.cwd!, worktree } : params.projectPath ? { projectPath: params.projectPath } : {}),
 			...(setupPending ? { setupPending: true } : {}),
 			...(params.thinking ? { thinking: params.thinking } : {}),
 			...(params.planMode ? { planMode: true } : {}),

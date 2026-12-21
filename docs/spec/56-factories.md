@@ -647,4 +647,28 @@ FA-0b doesn't wait for it.
   text. A queued issue edited on GitHub takes the new text; a job keeps its copy and says the issue changed. The
   branch is `factory/<n>-…`, the pull request's title starts with `#n` and its description with "Fixes #n". A failed
   look (a sign-in) is kept with the intake, to be said where it's shown.
-
+- **Bug fixer** (SF2, SF3, SF6, SF8; `playbooks.ts` `BUG_FIXER`): Triage · Specify · Reproduce · Fix · Check · Review ·
+  Ship. New factory now has a playbook to pick, and Setup suggests the label `bug` for it.
+  - **Triage** reads only what came from GitHub. What you type, or queue again yourself, passes it at no cost: you decided
+    it's work, and Specify can still ask. It ends with a verdict. *Accept* goes on; *decline* ends the job with why,
+    without asking you (the issue stays open, the intake records it, and Re-queue takes it past Triage); an answer with no
+    usable verdict goes on to the brief, which you read anyway.
+  - **Needs clarifying** and **Split** (§5.3) are gates that Triage and Specify share, in both playbooks. *Answer* gives
+    Specify your words, outside the issue's fence. *Post* puts the question on the issue, in your name and as you leave it,
+    once: the write has an intent and a result, and after a quit it's looked for by a hidden marker before it's made again.
+    The job ends, and the intake takes the issue again when there's a comment after the question or its text changes. An
+    outsider's own comments on their issue now come with it, since they pass your Accept first. *Split* queues each part as
+    an item of yours; *Keep as one job* tells Specify so.
+  - **Reproduce** is an Implement that writes only a test. The brief marks one requirement (**reproduces**), and its
+    command, which you approved, is the one the engine runs: never one the station chose. It runs twice on the commit that
+    holds only the test, and has to fail both times, because a test failed and not because none was found. That run is
+    evidence of its own ("The bug, before the fix"), on its own commit, first on the Ship card. Changing anything but tests
+    is sent back once; if it stays (a project that keeps its tests beside the code), the reproduction is shown as not
+    proved. After three rounds, or when it says it can't, the job waits for you: **Edit the brief**, **Fix without it** or
+    **Cancel job**. With no command in the brief that could show the bug, the brief's gate says so and Reproduce spends
+    nothing.
+  - **Fix** works in the same worktree, in a conversation of its own (so it can have its own model), told which test and
+    how it fails. Its rounds run that test and then the project's check. Returns go to Fix. If it changes the test that
+    reproduces the bug, that's listed with the changed tests.
+  - **A new test on the base** (SF9) runs there with the job's test files over the base's code. Before, a new file's test
+    failed on the base only because the file was missing, which proved nothing.

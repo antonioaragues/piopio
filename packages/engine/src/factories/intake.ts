@@ -129,6 +129,14 @@ export class FactoryIntake {
 		const byNumber = new Map(intake.entries.map((e) => [e.number, e]));
 		for (const issue of issues) {
 			const entry = byNumber.get(issue.number);
+			if (entry?.state === "asked") {
+				// A question was posted on it (SF6): taken again once someone answers or the issue itself is edited.
+				// Read only when GitHub says it changed since the last look, both in GitHub's own time.
+				if (issue.updatedAt === entry.updatedAt) continue;
+				const answered = await this.answered(factoryId, repo, issue);
+				if (answered !== undefined) changed.push(answered ? await this.take(f, repo, issue, entry.seenAt) : { ...entry, updatedAt: issue.updatedAt });
+				continue;
+			}
 			if (entry?.state === "taken") {
 				this.noticeChange(factoryId, issue);
 				// Still in the queue, not a job yet: it takes the new title and text.
@@ -180,7 +188,9 @@ export class FactoryIntake {
 	 */
 	private async take(f: Factory, repo: string, issue: LabeledIssue, seenAt?: string): Promise<IntakeEntry> {
 		const full = await this.host.issue(repo, issue.number);
-		const ours = full.thread.filter((c) => c.trusted);
+		// An outsider's own comments on their issue come with it, since you read it all before a model does (Accept): that's
+		// where their answer to a question is.
+		const ours = full.thread.filter((c) => c.trusted || (!issue.trusted && c.author === issue.author));
 		const comments = ours.length ? `\n\n## Comments\n\n${ours.map((c) => `**${c.author}** (${c.at.slice(0, 10)}):\n${c.body.trim()}`).join("\n\n")}` : "";
 		const body = `${full.body.trim()}${comments}`.slice(0, MAX_TEXT);
 		const ref: IssueRef = { repo, number: issue.number, url: issue.url, author: issue.author, trusted: issue.trusted, labels: issue.labels, updatedAt: issue.updatedAt, commentsLeftOut: full.thread.length - ours.length };
@@ -205,11 +215,32 @@ export class FactoryIntake {
 		}
 	}
 
-	/** You declined an outsider's issue at its Accept: the intake says so, and it isn't taken again. */
-	declined(factoryId: string, number: number): void {
+	/** You or Triage declined an issue: the intake says so with why, and it isn't taken again. */
+	declined(factoryId: string, number: number, why: string): void {
+		this.mark(factoryId, number, { state: "declined", why });
+	}
+
+	/** A question was posted on the issue (SF6): it's taken again when someone answers. */
+	asked(factoryId: string, number: number): void {
+		this.mark(factoryId, number, { state: "asked", why: "Asked on the issue: it comes back when someone answers" });
+	}
+
+	private mark(factoryId: string, number: number, to: Pick<IntakeEntry, "state" | "why">): void {
 		const intake = this.factories.store.intake(factoryId);
 		const entry = intake?.entries.find((e) => e.number === number);
 		if (!intake || !entry) return;
-		this.save(factoryId, intake, [{ ...entry, state: "declined", why: "You declined it", updatedAt: this.iso() }], {});
+		this.save(factoryId, intake, [{ ...entry, ...to, updatedAt: this.iso() }], {});
+	}
+
+	/**
+	 * Whether an asked issue has something new: a comment after the question, or another title or text than its last job had.
+	 * Nothing when the question isn't among its comments (they couldn't be read, or it was deleted): looked at again.
+	 */
+	private async answered(factoryId: string, repo: string, issue: LabeledIssue): Promise<boolean | undefined> {
+		const last = this.factories.jobs(factoryId).filter((j) => j.item.issue?.number === issue.number).at(-1);
+		if (last && (last.item.title !== issue.title.replace(/\s+/g, " ").trim() || !last.item.body.startsWith(issue.body.trim().slice(0, 10_000)))) return true;
+		const thread = (await this.host.issue(repo, issue.number)).thread;
+		const asked = thread.findLastIndex((c) => c.body.includes("<!-- piopio:"));
+		return asked < 0 ? undefined : asked < thread.length - 1;
 	}
 }

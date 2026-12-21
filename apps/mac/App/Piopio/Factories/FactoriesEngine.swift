@@ -31,8 +31,8 @@ extension EngineController {
     }
 
     @discardableResult
-    func createFactory(project: String) async throws -> Factory {
-        let made = try await connected().call("factories.create", FactoriesCreateParams(project: project), as: FactoriesCreateResult.self).factory
+    func createFactory(project: String, playbook: String? = nil) async throws -> Factory {
+        let made = try await connected().call("factories.create", FactoriesCreateParams(project: project, playbook: playbook), as: FactoriesCreateResult.self).factory
         await loadFactories()
         return made
     }

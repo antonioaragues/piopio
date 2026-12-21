@@ -27062,6 +27062,9 @@
 									"builtIn": {
 										"type": "boolean"
 									},
+									"label": {
+										"type": "string"
+									},
 									"stations": {
 										"type": "array",
 										"items": {
@@ -27129,6 +27132,9 @@
 												"gate": {
 													"type": "boolean",
 													"description": "It asks you before the job goes on (Setup's “Asks you”)"
+												},
+												"reproduces": {
+													"type": "boolean"
 												},
 												"allows": {
 													"type": "array",
@@ -27419,6 +27425,9 @@
 							"builtIn": {
 								"type": "boolean"
 							},
+							"label": {
+								"type": "string"
+							},
 							"stations": {
 								"type": "array",
 								"items": {
@@ -27486,6 +27495,9 @@
 										"gate": {
 											"type": "boolean",
 											"description": "It asks you before the job goes on (Setup's “Asks you”)"
+										},
+										"reproduces": {
+											"type": "boolean"
 										},
 										"allows": {
 											"type": "array",
@@ -27607,6 +27619,9 @@
 								"builtIn": {
 									"type": "boolean"
 								},
+								"label": {
+									"type": "string"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -27674,6 +27689,9 @@
 											"gate": {
 												"type": "boolean",
 												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
 											},
 											"allows": {
 												"type": "array",
@@ -28304,6 +28322,9 @@
 											"type": "boolean",
 											"description": "It asks you before the job goes on (Setup's “Asks you”)"
 										},
+										"reproduces": {
+											"type": "boolean"
+										},
 										"allows": {
 											"type": "array",
 											"items": {
@@ -28445,7 +28466,7 @@
 									"properties": {
 										"requirement": {
 											"type": "string",
-											"description": "The brief's number, or “project” for the project's check"
+											"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
 										},
 										"how": {
 											"type": "string"
@@ -28519,6 +28540,9 @@
 												"type": "string"
 											}
 										},
+										"why": {
+											"type": "string"
+										},
 										"output": {
 											"type": "string"
 										},
@@ -28533,6 +28557,42 @@
 								"type": "array",
 								"items": {
 									"type": "string"
+								}
+							},
+							"reproduction": {
+								"type": "object",
+								"required": [
+									"commit",
+									"files"
+								],
+								"properties": {
+									"commit": {
+										"type": "string"
+									},
+									"files": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									}
+								}
+							},
+							"answers": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"question",
+										"answer"
+									],
+									"properties": {
+										"question": {
+											"type": "string"
+										},
+										"answer": {
+											"type": "string"
+										}
+									}
 								}
 							},
 							"diff": {
@@ -28757,6 +28817,10 @@
 												{
 													"type": "string",
 													"const": "merge"
+												},
+												{
+													"type": "string",
+													"const": "comment"
 												}
 											]
 										},
@@ -28815,6 +28879,18 @@
 											{
 												"type": "string",
 												"const": "accept"
+											},
+											{
+												"type": "string",
+												"const": "clarify"
+											},
+											{
+												"type": "string",
+												"const": "split"
+											},
+											{
+												"type": "string",
+												"const": "reproduce"
 											}
 										]
 									},
@@ -28824,6 +28900,15 @@
 									},
 									"head": {
 										"type": "string"
+									},
+									"question": {
+										"type": "string"
+									},
+									"parts": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									},
 									"hash": {
 										"type": "string"
@@ -28997,6 +29082,9 @@
 								"builtIn": {
 									"type": "boolean"
 								},
+								"label": {
+									"type": "string"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -29064,6 +29152,9 @@
 											"gate": {
 												"type": "boolean",
 												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
 											},
 											"allows": {
 												"type": "array",
@@ -29495,6 +29586,9 @@
 								"builtIn": {
 									"type": "boolean"
 								},
+								"label": {
+									"type": "string"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -29562,6 +29656,9 @@
 											"gate": {
 												"type": "boolean",
 												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
 											},
 											"allows": {
 												"type": "array",
@@ -29905,6 +30002,9 @@
 								"builtIn": {
 									"type": "boolean"
 								},
+								"label": {
+									"type": "string"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -29972,6 +30072,9 @@
 											"gate": {
 												"type": "boolean",
 												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
 											},
 											"allows": {
 												"type": "array",
@@ -30312,6 +30415,9 @@
 								"builtIn": {
 									"type": "boolean"
 								},
+								"label": {
+									"type": "string"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -30379,6 +30485,9 @@
 											"gate": {
 												"type": "boolean",
 												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
 											},
 											"allows": {
 												"type": "array",
@@ -30882,6 +30991,10 @@
 											{
 												"type": "string",
 												"const": "declined"
+											},
+											{
+												"type": "string",
+												"const": "asked"
 											}
 										]
 									},
@@ -30972,6 +31085,10 @@
 								{
 									"type": "string",
 									"const": "declined"
+								},
+								{
+									"type": "string",
+									"const": "asked"
 								}
 							]
 						},
@@ -31306,6 +31423,9 @@
 											"type": "boolean",
 											"description": "It asks you before the job goes on (Setup's “Asks you”)"
 										},
+										"reproduces": {
+											"type": "boolean"
+										},
 										"allows": {
 											"type": "array",
 											"items": {
@@ -31447,7 +31567,7 @@
 									"properties": {
 										"requirement": {
 											"type": "string",
-											"description": "The brief's number, or “project” for the project's check"
+											"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
 										},
 										"how": {
 											"type": "string"
@@ -31521,6 +31641,9 @@
 												"type": "string"
 											}
 										},
+										"why": {
+											"type": "string"
+										},
 										"output": {
 											"type": "string"
 										},
@@ -31535,6 +31658,42 @@
 								"type": "array",
 								"items": {
 									"type": "string"
+								}
+							},
+							"reproduction": {
+								"type": "object",
+								"required": [
+									"commit",
+									"files"
+								],
+								"properties": {
+									"commit": {
+										"type": "string"
+									},
+									"files": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									}
+								}
+							},
+							"answers": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"question",
+										"answer"
+									],
+									"properties": {
+										"question": {
+											"type": "string"
+										},
+										"answer": {
+											"type": "string"
+										}
+									}
 								}
 							},
 							"diff": {
@@ -31759,6 +31918,10 @@
 												{
 													"type": "string",
 													"const": "merge"
+												},
+												{
+													"type": "string",
+													"const": "comment"
 												}
 											]
 										},
@@ -31817,6 +31980,18 @@
 											{
 												"type": "string",
 												"const": "accept"
+											},
+											{
+												"type": "string",
+												"const": "clarify"
+											},
+											{
+												"type": "string",
+												"const": "split"
+											},
+											{
+												"type": "string",
+												"const": "reproduce"
 											}
 										]
 									},
@@ -31826,6 +32001,15 @@
 									},
 									"head": {
 										"type": "string"
+									},
+									"question": {
+										"type": "string"
+									},
+									"parts": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									},
 									"hash": {
 										"type": "string"
@@ -32189,6 +32373,9 @@
 										"type": "boolean",
 										"description": "It asks you before the job goes on (Setup's “Asks you”)"
 									},
+									"reproduces": {
+										"type": "boolean"
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -32330,7 +32517,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check"
+										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
 									},
 									"how": {
 										"type": "string"
@@ -32404,6 +32591,9 @@
 											"type": "string"
 										}
 									},
+									"why": {
+										"type": "string"
+									},
 									"output": {
 										"type": "string"
 									},
@@ -32418,6 +32608,42 @@
 							"type": "array",
 							"items": {
 								"type": "string"
+							}
+						},
+						"reproduction": {
+							"type": "object",
+							"required": [
+								"commit",
+								"files"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"files": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"answers": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"question",
+									"answer"
+								],
+								"properties": {
+									"question": {
+										"type": "string"
+									},
+									"answer": {
+										"type": "string"
+									}
+								}
 							}
 						},
 						"diff": {
@@ -32642,6 +32868,10 @@
 											{
 												"type": "string",
 												"const": "merge"
+											},
+											{
+												"type": "string",
+												"const": "comment"
 											}
 										]
 									},
@@ -32700,6 +32930,18 @@
 										{
 											"type": "string",
 											"const": "accept"
+										},
+										{
+											"type": "string",
+											"const": "clarify"
+										},
+										{
+											"type": "string",
+											"const": "split"
+										},
+										{
+											"type": "string",
+											"const": "reproduce"
 										}
 									]
 								},
@@ -32709,6 +32951,15 @@
 								},
 								"head": {
 									"type": "string"
+								},
+								"question": {
+									"type": "string"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"hash": {
 									"type": "string"
@@ -33074,6 +33325,9 @@
 										"type": "boolean",
 										"description": "It asks you before the job goes on (Setup's “Asks you”)"
 									},
+									"reproduces": {
+										"type": "boolean"
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -33215,7 +33469,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check"
+										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
 									},
 									"how": {
 										"type": "string"
@@ -33289,6 +33543,9 @@
 											"type": "string"
 										}
 									},
+									"why": {
+										"type": "string"
+									},
 									"output": {
 										"type": "string"
 									},
@@ -33303,6 +33560,42 @@
 							"type": "array",
 							"items": {
 								"type": "string"
+							}
+						},
+						"reproduction": {
+							"type": "object",
+							"required": [
+								"commit",
+								"files"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"files": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"answers": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"question",
+									"answer"
+								],
+								"properties": {
+									"question": {
+										"type": "string"
+									},
+									"answer": {
+										"type": "string"
+									}
+								}
 							}
 						},
 						"diff": {
@@ -33527,6 +33820,10 @@
 											{
 												"type": "string",
 												"const": "merge"
+											},
+											{
+												"type": "string",
+												"const": "comment"
 											}
 										]
 									},
@@ -33585,6 +33882,18 @@
 										{
 											"type": "string",
 											"const": "accept"
+										},
+										{
+											"type": "string",
+											"const": "clarify"
+										},
+										{
+											"type": "string",
+											"const": "split"
+										},
+										{
+											"type": "string",
+											"const": "reproduce"
 										}
 									]
 								},
@@ -33594,6 +33903,15 @@
 								},
 								"head": {
 									"type": "string"
+								},
+								"question": {
+									"type": "string"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"hash": {
 									"type": "string"
@@ -33970,6 +34288,9 @@
 										"type": "boolean",
 										"description": "It asks you before the job goes on (Setup's “Asks you”)"
 									},
+									"reproduces": {
+										"type": "boolean"
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -34111,7 +34432,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check"
+										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
 									},
 									"how": {
 										"type": "string"
@@ -34185,6 +34506,9 @@
 											"type": "string"
 										}
 									},
+									"why": {
+										"type": "string"
+									},
 									"output": {
 										"type": "string"
 									},
@@ -34199,6 +34523,42 @@
 							"type": "array",
 							"items": {
 								"type": "string"
+							}
+						},
+						"reproduction": {
+							"type": "object",
+							"required": [
+								"commit",
+								"files"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"files": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"answers": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"question",
+									"answer"
+								],
+								"properties": {
+									"question": {
+										"type": "string"
+									},
+									"answer": {
+										"type": "string"
+									}
+								}
 							}
 						},
 						"diff": {
@@ -34423,6 +34783,10 @@
 											{
 												"type": "string",
 												"const": "merge"
+											},
+											{
+												"type": "string",
+												"const": "comment"
 											}
 										]
 									},
@@ -34481,6 +34845,18 @@
 										{
 											"type": "string",
 											"const": "accept"
+										},
+										{
+											"type": "string",
+											"const": "clarify"
+										},
+										{
+											"type": "string",
+											"const": "split"
+										},
+										{
+											"type": "string",
+											"const": "reproduce"
 										}
 									]
 								},
@@ -34490,6 +34866,15 @@
 								},
 								"head": {
 									"type": "string"
+								},
+								"question": {
+									"type": "string"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"hash": {
 									"type": "string"
@@ -34656,6 +35041,9 @@
 								"builtIn": {
 									"type": "boolean"
 								},
+								"label": {
+									"type": "string"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -34723,6 +35111,9 @@
 											"gate": {
 												"type": "boolean",
 												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
 											},
 											"allows": {
 												"type": "array",
@@ -35090,6 +35481,9 @@
 								"builtIn": {
 									"type": "boolean"
 								},
+								"label": {
+									"type": "string"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -35157,6 +35551,9 @@
 											"gate": {
 												"type": "boolean",
 												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
 											},
 											"allows": {
 												"type": "array",

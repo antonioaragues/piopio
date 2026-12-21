@@ -66,3 +66,19 @@ test("the merge names the commit and a method the repository allows; a moved hea
 	expect(seen.at(-1)!.body).toEqual({ sha: "abc123", merge_method: "merge" });
 	await expect(github.mergePullRequest("o/shop", 4, { sha: "old", method: "merge" })).rejects.toThrow(/409: Head branch was modified/);
 });
+
+test("a question is posted as a comment, and found again on any page by its marker (56 SF6, SF14)", async () => {
+	const filler = Array.from({ length: 100 }, (_, i) => ({ user: { login: "ana" }, body: `c${i}`, created_at: "2026-12-20T10:00:00Z" }));
+	const { github, seen } = await api((method, path) => {
+		if (method === "POST") return { status: 201, json: { id: 1 } };
+		if (path === "/repos/o/shop/issues/7/comments?per_page=100") return { json: filler };
+		if (path === "/repos/o/shop/issues/7/comments?per_page=100&page=2") return { json: [{ user: { login: "me" }, body: "Which?\n\n<!-- piopio:j:op -->", created_at: "2026-12-20T11:00:00Z" }] };
+		return { status: 502, json: { message: "Bad Gateway" } };
+	});
+	await github.comment("o/shop", 7, "Which?");
+	expect(seen[0]).toMatchObject({ method: "POST", path: "/repos/o/shop/issues/7/comments", body: { body: "Which?" } });
+	expect(await github.commentThere("o/shop", 7, "piopio:j:op")).toBe(true);
+	expect(await github.commentThere("o/shop", 7, "piopio:j:other")).toBe(false);
+	// Unreadable isn't "not there": posting again would ask twice.
+	await expect(github.commentThere("o/shop", 8, "x")).rejects.toThrow();
+});

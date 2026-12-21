@@ -110,9 +110,12 @@ enum FactoryWords {
         }
     }
 
-    /// "3 of 3 proved · 1 not covered", from the evidence (the project's check apart).
+    /// The station returns go to: the line's last Implement ("Implement", or Bug fixer's "Fix").
+    static func fixer(_ stations: [FactoryStation]) -> String { stations.last { $0.kind == .implement }?.name ?? "Implement" }
+
+    /// "3 of 3 proved · 1 not covered", from the evidence (the project's check and the reproduction apart).
     static func proved(_ job: FactoryJob) -> String {
-        let reqs = job.evidence.filter { $0.requirement != "project" }
+        let reqs = job.evidence.filter { Int($0.requirement) != nil }
         let passed = reqs.filter { $0.result == .passed }.count
         let notCovered = reqs.filter { $0.result == .notCovered }.count
         var parts = ["\(passed) of \(reqs.count) proved"]
@@ -131,6 +134,9 @@ enum FactoryWords {
         case .limit: "At its limit"
         case .unsure: "Check GitHub"
         case .accept: "Accept item"
+        case .clarify: "Needs clarifying"
+        case .split: "More than one job"
+        case .reproduce: "Couldn't reproduce it"
         }
     }
 }
@@ -143,6 +149,8 @@ struct FactoryBrief {
         let text: String
         let critical: Bool
         let keepsWorking: Bool
+        /// The bug itself: a test shows it before the fix (Bug fixer, SF8).
+        let reproduces: Bool
         let command: String?
         var id: Int { n }
     }
@@ -174,10 +182,10 @@ struct FactoryBrief {
             guard let match = line.firstMatch(of: /^\s*(\d+)[.)]\s+(.*)$/) else { continue }
             let body = String(match.2)
             let command = body.firstMatch(of: /[Cc]heck:\s*`([^`]+)`/).map { String($0.1) }
-            var plain = body.replacing(/\*\*critical\*\*\s*/, with: "").replacing(/\(\*\*keeps working\*\*\)/, with: "")
+            var plain = body.replacing(/\*\*critical\*\*\s*/, with: "").replacing(/\(\*\*(keeps working|reproduces)\*\*\)/, with: "")
             if let at = plain.range(of: "Check:", options: .caseInsensitive) { plain = String(plain[..<at.lowerBound]) }
             plain = plain.replacing("**", with: "").replacing(/\s+([.,;:])/, with: { "\($0.1)" }).replacing(/\s{2,}/, with: " ").trimmingCharacters(in: .whitespaces)
-            requirements.append(Requirement(n: Int(match.1) ?? requirements.count + 1, text: plain, critical: body.localizedCaseInsensitiveContains("critical"), keepsWorking: body.localizedCaseInsensitiveContains("keeps working"), command: command))
+            requirements.append(Requirement(n: Int(match.1) ?? requirements.count + 1, text: plain, critical: body.localizedCaseInsensitiveContains("critical"), keepsWorking: body.localizedCaseInsensitiveContains("keeps working"), reproduces: body.localizedCaseInsensitiveContains("**reproduces**"), command: command))
         }
         if changes.isEmpty, requirements.isEmpty, clarify.isEmpty { changes = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
     }

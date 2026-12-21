@@ -174,7 +174,7 @@ test("a line that breaks SF3's rules is refused, and a hand-edited one that does
 	writeFileSync(join(home, "skills", "broken.json"), "{");
 	mkdirSync(join(home, "skills", "broken"), { recursive: true });
 	writeFileSync(join(home, "skills", "broken", "line.json"), "{");
-	expect(factories.playbooks.list().map((p) => p.ref)).toEqual(["builtin:issue-to-pr"]);
+	expect(factories.playbooks.list().map((p) => p.ref)).toEqual(["builtin:issue-to-pr", "builtin:bug-fixer"]);
 	expect(() => factories.playbooks.get("sneaky")).toThrow(/No playbook/);
 	expect(readFileSync(join(home, "skills", "broken", "line.json"), "utf8")).toBe("{");
 });
@@ -243,7 +243,7 @@ test("factories.* through the protocol: create on a trusted git project, add to 
 	expect(engine.factories.job(jobId).youMs).toBe(45_000);
 	const list = (await client.call("factories.list", { project: project.id })) as { factories: unknown[]; playbooks: { ref: string }[] };
 	expect(list.factories).toHaveLength(1);
-	expect(list.playbooks.map((p) => p.ref)).toEqual(["builtin:issue-to-pr"]);
+	expect(list.playbooks.map((p) => p.ref)).toEqual(["builtin:issue-to-pr", "builtin:bug-fixer"]);
 });
 
 test("through the real engine: a station is a Build session nobody watches, Implement works in its own worktree, Ship needs an origin", async () => {
@@ -308,6 +308,69 @@ test("through the real engine: a station is a Build session nobody watches, Impl
 	const rows = engine.hub.ledger.rows(new Date(Date.now() - 3_600_000), new Date(Date.now() + 60_000)).filter((r) => r.sourceKind === "factory");
 	expect(rows.length).toBeGreaterThan(0);
 	expect(rows.every((r) => r.run === job.id)).toBe(true);
+}, 120_000);
+
+test("Bug fixer through the real engine: Fix works in the worktree Reproduce made, and the job's end takes it away", async () => {
+	const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai");
+	const home = mkdtempSync(join(tmpdir(), "piopio-factories-bug-"));
+	const paths = enginePaths(home);
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), teamsDir: join(home, "Teams"), hooksPort: 0, log: () => {} });
+	await engine.listen();
+	const client = await TestClient.connect(paths.socket);
+	open.push({ engine, client });
+	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	const repo = join(home, "shop");
+	mkdirSync(repo);
+	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+	writeFileSync(join(repo, "README.md"), "shop\n");
+	writeFileSync(join(repo, "total.sh"), "echo 1\n");
+	execFileSync("git", ["add", "-A"], { cwd: repo });
+	execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first"], { cwd: repo });
+	const { project } = (await client.call("projects.add", { path: repo })) as { project: { id: string } };
+	await client.call("projects.configure", { id: project.id, trust: true, check: "" });
+
+	const brief = "## Done when\n1. **critical** An empty cart shows 0 (**reproduces**). Check: `sh test/total.test.sh`";
+	const write = (path: string, content: string) => fauxAssistantMessage([fauxToolCall("write", { path, content })], { stopReason: "toolUse" });
+	const answer = (context: unknown) => {
+		const text = JSON.stringify(context);
+		const did = text.includes("toolResult");
+		if (text.includes("Write the brief for this item")) return fauxAssistantMessage(brief);
+		if (text.includes("Review the job's diff")) return fauxAssistantMessage("Nothing blocking.\nVerdict: ship");
+		if (text.includes("Write the test that reproduces the bug")) return did ? fauxAssistantMessage("Done.") : write("test/total.test.sh", 'test "$(sh total.sh)" = 0\n');
+		if (text.includes("Fix the bug the approved brief")) return did ? fauxAssistantMessage("Done.") : write("total.sh", "echo 0\n");
+		return fauxAssistantMessage("…");
+	};
+	engine.hub.faux!.setResponses(Array.from({ length: 40 }, () => answer));
+
+	const { factory } = (await client.call("factories.create", { project: project.id, playbook: "builtin:bug-fixer" })) as { factory: { id: string; playbook: { label?: string } } };
+	expect(factory.playbook.label).toBe("bug");
+	for (let i = 0; i < 100 && !engine.factories.get(factory.id).baseCheck; i++) await new Promise((r) => setTimeout(r, 50));
+	await client.call("factories.items.add", { factory: factory.id, title: "Empty cart shows 1" });
+	const until = async (ok: (job: Job) => boolean) => {
+		for (let i = 0; i < 300; i++) {
+			const job = engine.factories.jobs(factory.id)[0];
+			if (job && ok(job)) return job;
+			await new Promise((r) => setTimeout(r, 100));
+		}
+		throw new Error(`stuck: ${JSON.stringify(engine.factories.jobs(factory.id)[0], null, 1)}`);
+	};
+	let job = await until((j) => j.status === "waiting_you");
+	await client.call("factories.gate", { job: job.id, gate: job.gate!.id, answer: "approve" });
+	job = await until((j) => j.status === "failed" || j.status === "waiting_you");
+	expect(job.evidence.map((e) => [e.requirement, e.result])).toEqual([
+		["1", "passed"],
+		["reproduction", "passed"],
+	]);
+	const conversations = ["reproduce", "fix"].map((id) => job.steps.find((x) => x.station === id)!.conversation!);
+	expect(new Set(conversations).size).toBe(2);
+	expect(conversations.map((id) => engine.sessions.cwdOf({ kind: "build", id }))).toEqual([job.worktree, job.worktree]);
+	expect(readFileSync(join(job.worktree!, "total.sh"), "utf8")).toBe("echo 0\n");
+	expect(readFileSync(join(repo, "total.sh"), "utf8")).toBe("echo 1\n");
+	// No origin here, so Ship fails; the end of a job that worked in one worktree with two conversations removes it.
+	expect(job.why).toMatch(/origin/);
+	const { factoryRunnerHost } = await import("../src/factories/engine-host.js");
+	await factoryRunnerHost(engine, () => {}).endWorktree(job);
+	expect(existsSync(job.worktree!)).toBe(false);
 }, 120_000);
 
 test("your minutes on a job: what the app reports, at most two minutes a report, and nothing once the job ended", () => {

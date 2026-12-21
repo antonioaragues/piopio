@@ -7,6 +7,9 @@
  *   2. The old export still works (**keeps working**). Check: `pnpm vitest run test/export.test.ts`
  *   3. The settings page reads well. Check: look at Settings › Appearance
  *
+ * In Bug fixer one requirement is the bug itself, marked (**reproduces**): its command is the test Reproduce writes,
+ * which has to fail before the fix (SF8).
+ *
  * A requirement's check is a command when it's in backticks after "Check:"; anything else is a check the engine can't
  * run, so a critical one stays unverified until CI or you cover it (SF9, SF30).
  */
@@ -17,6 +20,8 @@ export type Requirement = {
 	critical: boolean;
 	/** It only has to stay true: its test may pass on the base (SF9). */
 	keepsWorking: boolean;
+	/** The bug itself: its command is the test that fails before the fix (SF8). */
+	reproduces?: boolean;
 	/** The command that checks it, when there is one. */
 	command?: string;
 	/** How it's checked, in words (the command, or "look at Settings › Appearance"). */
@@ -59,6 +64,7 @@ export function parseBrief(raw: string): Brief {
 		for (const r of requirements) {
 			r.critical = /\*\*critical\*\*|\bcritical\b/i.test(r.text);
 			r.keepsWorking = /keeps working/i.test(r.text);
+			if (/\*\*reproduces\*\*/i.test(r.text)) r.reproduces = true;
 			const check = /\bcheck(?:ed)?(?: by| with)?:\s*(.*)$/i.exec(r.text);
 			const command = check ? /`([^`]+)`/.exec(check[1]!)?.[1]?.trim() : undefined;
 			if (command) r.command = command;
@@ -71,6 +77,45 @@ export function parseBrief(raw: string): Brief {
 		text,
 		requirements,
 		...(clarify ? { needsClarifying: clarify } : {}),
-		...(split ? { split: split.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").trim()).filter(Boolean) } : {}),
+		...(split ? { split: listed(split) } : {}),
 	};
+}
+
+/** A list's lines without their marks. */
+export const listed = (text: string) =>
+	text
+		.split(/\r?\n/)
+		.map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").trim())
+		.filter(Boolean);
+
+/**
+ * The requirement whose test reproduces the bug (SF8): the one marked so, or else the first with a command that isn't
+ * only kept working, critical ones first. Nothing when no command can show it.
+ */
+export function reproductionOf(brief: Brief): (Requirement & { command: string }) | undefined {
+	const can = brief.requirements.filter((r): r is Requirement & { command: string } => !!r.command && !r.keepsWorking);
+	return can.find((r) => r.reproduces) ?? can.find((r) => r.critical) ?? can[0];
+}
+
+/** What Triage says about an item (SF3): its last line is the verdict, and before it the question, the parts or why. */
+export type Triage = { verdict: "accept" | "ask" | "split" | "decline"; why: string; question?: string; parts?: string[] };
+
+/**
+ * Triage's answer, or nothing when it gave no usable verdict (none at all, ask without a question, split without two
+ * parts): the item then goes on to Specify, whose brief you read anyway.
+ */
+export function parseTriage(raw: string): Triage | undefined {
+	const text = raw.trim();
+	const verdict = /verdict:\s*\**\s*(accept|ask|split|decline)\b[\s*.]*$/i.exec(text)?.[1]?.toLowerCase() as Triage["verdict"] | undefined;
+	if (!verdict) return undefined;
+	const before = text.replace(/\n?[^\n]*$/, "").trim();
+	const question = part(before, /^(question|needs clarifying)/i);
+	const parts = part(before, /^split/i);
+	const why = before.replace(/^#{1,3}\s.*$/gm, "").replace(/\s+/g, " ").trim().slice(0, 300);
+	if (verdict === "ask") return question ? { verdict, why, question } : undefined;
+	if (verdict === "split") {
+		const list = parts ? listed(parts) : [];
+		return list.length > 1 ? { verdict, why, parts: list } : undefined;
+	}
+	return { verdict, why };
 }
