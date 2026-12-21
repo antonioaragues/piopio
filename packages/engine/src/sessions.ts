@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { listSubagents, matchModel, type Subagent } from "./custom-subagents.js";
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
-import type { ApprovalMode, ApprovalRule, ContainerRef, ModelRef, PromptResponse, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
+import type { ApprovalAsk, ApprovalMode, ApprovalRule, ContainerRef, ModelRef, PromptResponse, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
 import { EngineError, type ModelHub } from "./models.js";
 import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
@@ -40,11 +40,12 @@ import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
 import { sideExtension } from "./tools/side.js";
 import { consultExtension } from "./consult.js";
-import { findAgent, installedAgents, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
+import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
-import { parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
+import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
 import type { PromptRequest } from "./runtimes/prompts.js";
 import { unattendedAnswer } from "./factories/unattended.js";
+import { LiveStatuses } from "./sessions/live.js";
 import { WaitingOnYou } from "./sessions/waiting.js";
 import type { Runtime } from "./runtimes/runtime.js";
 import { aboutMeExtension, aboutMeSdkExtension, type AboutMe } from "./about-me.js";
@@ -53,7 +54,7 @@ import type { ChatResources } from "./tools/chat-resources.js";
 import { AgentRuntime, type AgentOpenOptions } from "./runtimes/agent.js";
 import { writingExtension } from "./tools/writing.js";
 import { durableVisualsExtension, visualChecker, type VisualCheck } from "./tools/visuals.js";
-import { budgetIntro, placeExtension } from "@piopio/runtime";
+import { budgetIntro, fieldsText, placeExtension } from "@piopio/runtime";
 import type { AgentFiles } from "./agent-files.js";
 import { AgentFileStore } from "./agent-file-store.js";
 import type { AppServices } from "./app-services.js";
@@ -88,7 +89,7 @@ import { TEMPORARY_TITLE, type CatalogEntry } from "./sessions/catalog-entry.js"
 import { PullRequests } from "./sessions/pull-requests.js";
 import { SessionUsage } from "./sessions/usage.js";
 import { LearnCards } from "./sessions/learn.js";
-import { Children } from "./sessions/children.js";
+import { Children, FOREIGN_WAIT_MS } from "./sessions/children.js";
 import { Agents } from "./sessions/agents.js";
 import { CONTINUE_PREFIX, continuationNote, staysAfterStop, TurnMarks } from "./sessions/turn-marks.js";
 import { GIVE_UP_MS, NetworkWait } from "./sessions/network-wait.js";
@@ -141,6 +142,10 @@ export class Sessions {
 	private entries = new Map<string, CatalogEntry>();
 	/** What each open conversation waits on you for (docs/spec/57 PP6): decisions read it. */
 	readonly waiting = new WaitingOnYou((id) => this.open.has(id), () => this.onWaitingChanged?.());
+	/** What each open conversation is doing now (`sessions.live`). */
+	readonly live = new LiveStatuses((id) => this.open.has(id), (ref, status) => this.onLive?.(ref, status));
+	/** One started, stopped or waits (an engine hook: `session.live`). */
+	onLive?: ConstructorParameters<typeof LiveStatuses>[1];
 	/** What open conversations wait on you for changed (an engine hook: decisions read it again). */
 	onWaitingChanged?: () => void;
 	/** Agents, here and in your cloud (sessions/agents.ts). */
@@ -184,11 +189,21 @@ export class Sessions {
 		defaultMode: (cwd) => this.policy.modeFor(cwd),
 		chatSettings: () => this.chat?.settings.get().chat,
 		noteHelper: (project, taskId, text) => (this.work ? this.work.noteHelper(project, taskId, text) : Promise.resolve()),
-		agentModel: async (agent, near) => {
+		agentModel: async (agent, near, named) => {
+			const models = await this.hub.listModels().catch(() => []);
+			if (named) return agentModelNamed(agent, named, models);
 			// The one last used with that agent, from your newest conversations.
 			const recent = [...this.entries.values()].filter((e) => e.model).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((e) => e.model!);
-			return taskModel(agent, await this.hub.listModels().catch(() => []), near, recent);
+			return taskModel(agent, models, near, recent);
 		},
+		piopioModel: async () => {
+			const models = (await this.hub.listModels().catch(() => [])).filter((m) => !m.agent);
+			const here = (ref: ModelRef | undefined) => ref && models.some((m) => m.provider === ref.provider && m.id === ref.id);
+			const recent = [...this.entries.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((e) => e.model);
+			const found = [this.hub.defaultModel, ...recent].find(here) ?? models[0];
+			return found && { provider: found.provider, id: found.id };
+		},
+		billingOf: async (model) => (await this.hub.listModels().catch(() => [])).find((m) => m.provider === model.provider && m.id === model.id)?.billing,
 		subagentNamed: (place, name) => this.subagentsAt(place).find((a) => a.name === name),
 		modelNamed: async (text, near) => matchModel(text, await this.hub.listModels().catch(() => []), near?.provider),
 		projectNamed: (name) => this.projectNamed?.(name),
@@ -276,9 +291,23 @@ export class Sessions {
 	/** A Build session needs the user (a new prompt) or told them something (notify_user). */
 	onAttention?: (change: { ref: ContainerRef; title: string; kind: "waiting" | "notify"; message: string }) => void;
 	/** Tests: where the Claude Code / Codex CLIs are (default: PATH and the usual folders). */
-	findExternal: (agent: ExternalAgent) => string | undefined = (agent) => findAgent(agent);
+	findExternal: (agent: ExternalAgent) => string | undefined = (agent) =>
+		agent === "claude" ? this.hub.claudeCode.installed() : this.hub.acpAgents.find((a) => a.spec.id === AGENT_PROVIDERS[agent])?.command()?.command;
+	/** The coding agents a task can go to. One that's signed out is offered: starting it says how to sign in. */
 	private externalAgents(): ExternalAgent[] {
-		return installedAgents((agent) => this.findExternal(agent));
+		return EXTERNAL_AGENTS.filter((agent) => this.findExternal(agent));
+	}
+
+	/** The subagents a conversation can start, whoever runs it (docs/spec/17 §3, 60 HW1). */
+	private taskBridge(entry: CatalogEntry) {
+		return {
+			start: (task: TaskInput) => this.children.startTask(entry.ref, task),
+			stop: (id: string) => this.children.stopTask(entry.ref, id),
+			credits: (task: TaskInput) => this.children.credits(entry.ref, task),
+		};
+	}
+	private namedAgents(entry: CatalogEntry) {
+		return this.subagentsAt(entry.projectPath ?? entry.cwd!).map((a) => ({ name: a.name, description: a.description }));
 	}
 	/** Tests: a scripted auto reviewer (system prompt, prompt → its reply). */
 	reviewer?: (system: string, prompt: string) => Promise<string | undefined>;
@@ -2178,7 +2207,9 @@ export class Sessions {
 		// What it waits on you for, from now on (docs/spec/57 PP6); an agent's approvals come from its Inbox instead.
 		const waits = entry.ref.kind !== "agent" && !entry.remote;
 		if (waits) this.waiting.seed(entry, runtime.snapshot());
+		this.live.set(entry.ref, runtime.snapshot().state.status);
 		runtime.onEvents((events) => {
+			this.live.observe(entry.ref, events);
 			if (waits) this.waiting.observe(entry, events);
 			this.searchReady.delete(entry.ref.id);
 			this.index(entry, events);
@@ -2395,9 +2426,9 @@ export class Sessions {
 				? {}
 				: {
 						runTask: (task, signal, onStart, onProgress) => this.children.runTask(entry, task, signal, onStart, onProgress),
-						tasks: { start: (task) => this.children.startTask(entry.ref, task), wait: (ids, signal) => this.children.waitTasks(entry.ref, ids, signal), stop: (id) => this.children.stopTask(entry.ref, id) },
+						tasks: { ...this.taskBridge(entry), wait: (ids, signal) => this.children.waitTasks(entry.ref, ids, signal) },
 						externalAgents: this.externalAgents(),
-						namedAgents: () => this.subagentsAt(entry.projectPath ?? entry.cwd!).map((a) => ({ name: a.name, description: a.description })),
+						namedAgents: () => this.namedAgents(entry),
 					}),
 			// A custom subagent (PAR12): its instructions and the only tools it gets.
 			...(entry.subagent ? { subagent: entry.subagent } : {}),
@@ -2941,6 +2972,7 @@ export class Sessions {
 			agent: this.hub.claudeCode,
 			approvalMode: () => this.modeAt(entry.projectPath ?? cwd, entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? cwd)),
 			...(chat ? { chat: true } : {}),
+			...(entry.parent?.callId ? { handed: true } : {}),
 			keepImages: toolImageKeeper(attachmentsDir(this.paths.home, entry.ref.id)),
 			onAttention: (_kind, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "waiting", message }),
 			tools: (ask) => this.piopioTools(entry, ask),
@@ -2956,8 +2988,9 @@ export class Sessions {
 	 * you confirm. The same extensions a Build session loads, asking through `ask`.
 	 */
 	private piopioTools(entry: CatalogEntry, ask: ToolAsk): ExtensionFactory[] {
-		const decision = async (request: { title: string; tool: string }, callId: string, signal: AbortSignal | undefined, canAlways = true) => {
-			const response = await ask({ title: request.title, tool: request.tool, callId }, signal);
+		const decision = async (request: { title: string; tool: string; ask?: ApprovalAsk }, callId: string, signal: AbortSignal | undefined, canAlways = true) => {
+			// The whole email or event, not just its line (docs/spec/59 WC1).
+			const response = await ask({ title: request.title, tool: request.tool, callId, ...(request.ask?.fields ? { detail: fieldsText(request.ask.fields) } : {}) }, signal);
 			return { approved: response?.decision === "allow" || response?.decision === "always", ...(response?.decision === "always" && canAlways ? { always: true } : {}), ...(response?.text ? { reason: response.text } : {}) };
 		};
 		const { browser, browserPreview } = this.browserFor(entry.ref);
@@ -2984,6 +3017,20 @@ export class Sessions {
 			...(own ? [consultExtension(this.agents.consultBridge(), () => entry.title)] : []),
 			// Side conversations: Build sessions only (2026-12-12).
 			...(own && entry.ref.kind === "build" ? [sideExtension(this.children.sideBridge(entry), { handoff: false })] : []),
+			// The other agents (docs/spec/60 HW1): its own model's subagents are its own.
+			...(own && entry.ref.kind === "build"
+				? [
+						subagentsExtension({
+							...this.taskBridge(entry),
+							run: (task, signal, onStart, onProgress) => this.children.runTask(entry, task, signal, onStart, onProgress),
+							wait: (ids, signal) => this.children.waitTasks(entry.ref, ids, signal, FOREIGN_WAIT_MS),
+							agents: this.externalAgents().filter((a) => a !== externalAgentOf(entry.model?.provider)),
+							named: () => this.namedAgents(entry),
+							foreign: true,
+							confirm: async (title, callId, signal) => (await decision({ title, tool: "task" }, callId, signal, false)).approved,
+						}),
+					]
+				: []),
 			...(own && this.automations ? [automationsExtension({ ...this.automationsBridge(entry), confirm: (request, callId, signal) => decision(request, callId, signal, false) })] : []),
 		];
 	}

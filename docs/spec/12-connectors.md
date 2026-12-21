@@ -42,7 +42,7 @@ What you can do at the end of C1, in any chat, notebook, Build session or agent:
 **Built**
 - Settings › Connectors: Google Calendar and Outlook, Connect (browser sign-in with PKCE, loopback redirect), several accounts per app, Disconnect, Reconnect when a sign-in stops working, "Use in chats", and per action Runs / Asks first / Don't ask / Always asks.
 - Tools shared across apps: `calendar_events` (every connected calendar in one call), `calendar_free_time`, `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, and Outlook mail: `mail_search`, `mail_read`, `mail_draft`, `mail_send`. Readable steps in the chat ("read your calendar").
-- Changes ask first: in chats, an approval card (Deny / Allow, don't ask again / Allow); in Build, Build's approval prompt; in agents, the agent's own (durable) approvals. Sending and deleting always ask; inviting attendees counts as sending.
+- Changes ask first: in chats, an approval card (Deny / Allow, don't ask again / Allow); in Build, Build's approval prompt; in agents, the agent's own (durable) approvals. Sending and deleting always ask; inviting attendees counts as sending, and so does an agent changing an event that has guests (2026-12-22).
 - Tokens in the Keychain (`connector.<app>.<account>`), refreshed automatically and written back; `connectors.json` keeps only the account list and settings.
 - Engine: `connectors/` (hub, Google Calendar, Outlook, tools, extensions), `connectors.*` methods, `sessions.decide`. Tests against a fake Google/Microsoft server: sign-in, tokens in the Keychain, both calendars in one read, approve and decline, token refresh, disconnect, free time.
 

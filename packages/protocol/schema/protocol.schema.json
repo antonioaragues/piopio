@@ -2066,6 +2066,113 @@
 								},
 								"context": {
 									"type": "string"
+								},
+								"fields": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"label",
+											"kind",
+											"value"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "line"
+													},
+													{
+														"type": "string",
+														"const": "text"
+													},
+													{
+														"type": "string",
+														"const": "people"
+													},
+													{
+														"type": "string",
+														"const": "when"
+													}
+												]
+											},
+											"value": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											},
+											"was": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											}
+										},
+										"title": "DecisionField"
+									}
 								}
 							},
 							"title": "ApprovalAsk"
@@ -4879,6 +4986,113 @@
 												},
 												"context": {
 													"type": "string"
+												},
+												"fields": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"required": [
+															"id",
+															"label",
+															"kind",
+															"value"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"label": {
+																"type": "string"
+															},
+															"kind": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"const": "line"
+																	},
+																	{
+																		"type": "string",
+																		"const": "text"
+																	},
+																	{
+																		"type": "string",
+																		"const": "people"
+																	},
+																	{
+																		"type": "string",
+																		"const": "when"
+																	}
+																]
+															},
+															"value": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
+															},
+															"was": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
+															}
+														},
+														"title": "DecisionField"
+													}
 												}
 											},
 											"title": "ApprovalAsk"
@@ -7214,6 +7428,113 @@
 												},
 												"context": {
 													"type": "string"
+												},
+												"fields": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"required": [
+															"id",
+															"label",
+															"kind",
+															"value"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"label": {
+																"type": "string"
+															},
+															"kind": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"const": "line"
+																	},
+																	{
+																		"type": "string",
+																		"const": "text"
+																	},
+																	{
+																		"type": "string",
+																		"const": "people"
+																	},
+																	{
+																		"type": "string",
+																		"const": "when"
+																	}
+																]
+															},
+															"value": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
+															},
+															"was": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
+															}
+														},
+														"title": "DecisionField"
+													}
 												}
 											},
 											"title": "ApprovalAsk"
@@ -9529,6 +9850,113 @@
 												},
 												"context": {
 													"type": "string"
+												},
+												"fields": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"required": [
+															"id",
+															"label",
+															"kind",
+															"value"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"label": {
+																"type": "string"
+															},
+															"kind": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"const": "line"
+																	},
+																	{
+																		"type": "string",
+																		"const": "text"
+																	},
+																	{
+																		"type": "string",
+																		"const": "people"
+																	},
+																	{
+																		"type": "string",
+																		"const": "when"
+																	}
+																]
+															},
+															"value": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
+															},
+															"was": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
+															}
+														},
+														"title": "DecisionField"
+													}
 												}
 											},
 											"title": "ApprovalAsk"
@@ -12398,6 +12826,113 @@
 															},
 															"context": {
 																"type": "string"
+															},
+															"fields": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"label",
+																		"kind",
+																		"value"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"kind": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "line"
+																				},
+																				{
+																					"type": "string",
+																					"const": "text"
+																				},
+																				{
+																					"type": "string",
+																					"const": "people"
+																				},
+																				{
+																					"type": "string",
+																					"const": "when"
+																				}
+																			]
+																		},
+																		"value": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		},
+																		"was": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		}
+																	},
+																	"title": "DecisionField"
+																}
 															}
 														},
 														"title": "ApprovalAsk"
@@ -15250,6 +15785,113 @@
 											},
 											"context": {
 												"type": "string"
+											},
+											"fields": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"id",
+														"label",
+														"kind",
+														"value"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"label": {
+															"type": "string"
+														},
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "line"
+																},
+																{
+																	"type": "string",
+																	"const": "text"
+																},
+																{
+																	"type": "string",
+																	"const": "people"
+																},
+																{
+																	"type": "string",
+																	"const": "when"
+																}
+															]
+														},
+														"value": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														},
+														"was": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														}
+													},
+													"title": "DecisionField"
+												}
 											}
 										},
 										"title": "ApprovalAsk"
@@ -18915,6 +19557,113 @@
 															},
 															"context": {
 																"type": "string"
+															},
+															"fields": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"label",
+																		"kind",
+																		"value"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"kind": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "line"
+																				},
+																				{
+																					"type": "string",
+																					"const": "text"
+																				},
+																				{
+																					"type": "string",
+																					"const": "people"
+																				},
+																				{
+																					"type": "string",
+																					"const": "when"
+																				}
+																			]
+																		},
+																		"value": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		},
+																		"was": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		}
+																	},
+																	"title": "DecisionField"
+																}
 															}
 														},
 														"title": "ApprovalAsk"
@@ -21250,6 +21999,113 @@
 															},
 															"context": {
 																"type": "string"
+															},
+															"fields": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"label",
+																		"kind",
+																		"value"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"kind": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "line"
+																				},
+																				{
+																					"type": "string",
+																					"const": "text"
+																				},
+																				{
+																					"type": "string",
+																					"const": "people"
+																				},
+																				{
+																					"type": "string",
+																					"const": "when"
+																				}
+																			]
+																		},
+																		"value": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		},
+																		"was": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		}
+																	},
+																	"title": "DecisionField"
+																}
 															}
 														},
 														"title": "ApprovalAsk"
@@ -23565,6 +24421,113 @@
 															},
 															"context": {
 																"type": "string"
+															},
+															"fields": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"label",
+																		"kind",
+																		"value"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"kind": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "line"
+																				},
+																				{
+																					"type": "string",
+																					"const": "text"
+																				},
+																				{
+																					"type": "string",
+																					"const": "people"
+																				},
+																				{
+																					"type": "string",
+																					"const": "when"
+																				}
+																			]
+																		},
+																		"value": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		},
+																		"was": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		}
+																	},
+																	"title": "DecisionField"
+																}
 															}
 														},
 														"title": "ApprovalAsk"
@@ -26434,6 +27397,113 @@
 																		},
 																		"context": {
 																			"type": "string"
+																		},
+																		"fields": {
+																			"type": "array",
+																			"items": {
+																				"type": "object",
+																				"required": [
+																					"id",
+																					"label",
+																					"kind",
+																					"value"
+																				],
+																				"properties": {
+																					"id": {
+																						"type": "string"
+																					},
+																					"label": {
+																						"type": "string"
+																					},
+																					"kind": {
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"const": "line"
+																							},
+																							{
+																								"type": "string",
+																								"const": "text"
+																							},
+																							{
+																								"type": "string",
+																								"const": "people"
+																							},
+																							{
+																								"type": "string",
+																								"const": "when"
+																							}
+																						]
+																					},
+																					"value": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string"
+																							},
+																							"people": {
+																								"type": "array",
+																								"items": {
+																									"type": "string"
+																								}
+																							},
+																							"when": {
+																								"type": "object",
+																								"required": [
+																									"start",
+																									"end"
+																								],
+																								"properties": {
+																									"start": {
+																										"type": "string"
+																									},
+																									"end": {
+																										"type": "string"
+																									},
+																									"allDay": {
+																										"type": "boolean"
+																									}
+																								}
+																							}
+																						},
+																						"title": "DecisionFieldValue"
+																					},
+																					"was": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string"
+																							},
+																							"people": {
+																								"type": "array",
+																								"items": {
+																									"type": "string"
+																								}
+																							},
+																							"when": {
+																								"type": "object",
+																								"required": [
+																									"start",
+																									"end"
+																								],
+																								"properties": {
+																									"start": {
+																										"type": "string"
+																									},
+																									"end": {
+																										"type": "string"
+																									},
+																									"allDay": {
+																										"type": "boolean"
+																									}
+																								}
+																							}
+																						},
+																						"title": "DecisionFieldValue"
+																					}
+																				},
+																				"title": "DecisionField"
+																			}
 																		}
 																	},
 																	"title": "ApprovalAsk"
@@ -38013,6 +39083,113 @@
 									},
 									"where": {
 										"type": "string"
+									},
+									"fields": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"id",
+												"label",
+												"kind",
+												"value"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"label": {
+													"type": "string"
+												},
+												"kind": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "line"
+														},
+														{
+															"type": "string",
+															"const": "text"
+														},
+														{
+															"type": "string",
+															"const": "people"
+														},
+														{
+															"type": "string",
+															"const": "when"
+														}
+													]
+												},
+												"value": {
+													"type": "object",
+													"properties": {
+														"text": {
+															"type": "string"
+														},
+														"people": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"when": {
+															"type": "object",
+															"required": [
+																"start",
+																"end"
+															],
+															"properties": {
+																"start": {
+																	"type": "string"
+																},
+																"end": {
+																	"type": "string"
+																},
+																"allDay": {
+																	"type": "boolean"
+																}
+															}
+														}
+													},
+													"title": "DecisionFieldValue"
+												},
+												"was": {
+													"type": "object",
+													"properties": {
+														"text": {
+															"type": "string"
+														},
+														"people": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"when": {
+															"type": "object",
+															"required": [
+																"start",
+																"end"
+															],
+															"properties": {
+																"start": {
+																	"type": "string"
+																},
+																"end": {
+																	"type": "string"
+																},
+																"allDay": {
+																	"type": "boolean"
+																}
+															}
+														}
+													},
+													"title": "DecisionFieldValue"
+												}
+											},
+											"title": "DecisionField"
+										}
 									}
 								}
 							},
@@ -38239,6 +39416,113 @@
 								},
 								"where": {
 									"type": "string"
+								},
+								"fields": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"label",
+											"kind",
+											"value"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "line"
+													},
+													{
+														"type": "string",
+														"const": "text"
+													},
+													{
+														"type": "string",
+														"const": "people"
+													},
+													{
+														"type": "string",
+														"const": "when"
+													}
+												]
+											},
+											"value": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											},
+											"was": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											}
+										},
+										"title": "DecisionField"
+									}
 								}
 							}
 						},
@@ -38517,6 +39801,113 @@
 								},
 								"where": {
 									"type": "string"
+								},
+								"fields": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"label",
+											"kind",
+											"value"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "line"
+													},
+													{
+														"type": "string",
+														"const": "text"
+													},
+													{
+														"type": "string",
+														"const": "people"
+													},
+													{
+														"type": "string",
+														"const": "when"
+													}
+												]
+											},
+											"value": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											},
+											"was": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											}
+										},
+										"title": "DecisionField"
+									}
 								}
 							}
 						},
@@ -38626,6 +40017,97 @@
 				}
 			},
 			"title": "DecisionAnswerResult"
+		},
+		"phones.list.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"phones.list.result": {
+			"type": "object",
+			"required": [
+				"phones"
+			],
+			"properties": {
+				"phones": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"addedAt",
+							"connected"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"addedAt": {
+								"type": "string"
+							},
+							"lastSeen": {
+								"type": "string"
+							},
+							"connected": {
+								"type": "boolean"
+							}
+						},
+						"title": "PhoneInfo"
+					}
+				}
+			}
+		},
+		"phones.pair.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"phones.pair.result": {
+			"type": "object",
+			"required": [
+				"code",
+				"expiresAt"
+			],
+			"properties": {
+				"code": {
+					"type": "string"
+				},
+				"expiresAt": {
+					"type": "string"
+				}
+			}
+		},
+		"phones.cancelPair.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"phones.cancelPair.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"phones.remove.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"phones.remove.result": {
+			"type": "object",
+			"required": [
+				"cloud"
+			],
+			"properties": {
+				"cloud": {
+					"type": "boolean"
+				}
+			}
 		},
 		"engine.hello.params": {
 			"type": "object",
@@ -38788,6 +40270,84 @@
 				"piVersion": {
 					"type": "string",
 					"description": "The pi the engine runs (pi-coding-agent's version); absent from engines that don't say."
+				}
+			}
+		},
+		"sessions.live.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"sessions.live.result": {
+			"type": "object",
+			"required": [
+				"live"
+			],
+			"properties": {
+				"live": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"ref",
+							"status"
+						],
+						"properties": {
+							"ref": {
+								"type": "object",
+								"required": [
+									"kind",
+									"id"
+								],
+								"properties": {
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "build"
+											},
+											{
+												"type": "string",
+												"const": "thread"
+											},
+											{
+												"type": "string",
+												"const": "agent"
+											}
+										],
+										"title": "ContainerKind"
+									},
+									"id": {
+										"type": "string"
+									},
+									"conversationId": {
+										"type": "string"
+									}
+								},
+								"title": "ContainerRef"
+							},
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "idle"
+									},
+									{
+										"type": "string",
+										"const": "running"
+									},
+									{
+										"type": "string",
+										"const": "waiting_approval"
+									},
+									{
+										"type": "string",
+										"const": "error"
+									}
+								],
+								"title": "SessionStatus"
+							}
+						}
+					}
 				}
 			}
 		},
@@ -43053,6 +44613,113 @@
 											},
 											"context": {
 												"type": "string"
+											},
+											"fields": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"id",
+														"label",
+														"kind",
+														"value"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"label": {
+															"type": "string"
+														},
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "line"
+																},
+																{
+																	"type": "string",
+																	"const": "text"
+																},
+																{
+																	"type": "string",
+																	"const": "people"
+																},
+																{
+																	"type": "string",
+																	"const": "when"
+																}
+															]
+														},
+														"value": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														},
+														"was": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														}
+													},
+													"title": "DecisionField"
+												}
 											}
 										},
 										"title": "ApprovalAsk"
@@ -45954,6 +47621,113 @@
 													},
 													"context": {
 														"type": "string"
+													},
+													"fields": {
+														"type": "array",
+														"items": {
+															"type": "object",
+															"required": [
+																"id",
+																"label",
+																"kind",
+																"value"
+															],
+															"properties": {
+																"id": {
+																	"type": "string"
+																},
+																"label": {
+																	"type": "string"
+																},
+																"kind": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"const": "line"
+																		},
+																		{
+																			"type": "string",
+																			"const": "text"
+																		},
+																		{
+																			"type": "string",
+																			"const": "people"
+																		},
+																		{
+																			"type": "string",
+																			"const": "when"
+																		}
+																	]
+																},
+																"value": {
+																	"type": "object",
+																	"properties": {
+																		"text": {
+																			"type": "string"
+																		},
+																		"people": {
+																			"type": "array",
+																			"items": {
+																				"type": "string"
+																			}
+																		},
+																		"when": {
+																			"type": "object",
+																			"required": [
+																				"start",
+																				"end"
+																			],
+																			"properties": {
+																				"start": {
+																					"type": "string"
+																				},
+																				"end": {
+																					"type": "string"
+																				},
+																				"allDay": {
+																					"type": "boolean"
+																				}
+																			}
+																		}
+																	},
+																	"title": "DecisionFieldValue"
+																},
+																"was": {
+																	"type": "object",
+																	"properties": {
+																		"text": {
+																			"type": "string"
+																		},
+																		"people": {
+																			"type": "array",
+																			"items": {
+																				"type": "string"
+																			}
+																		},
+																		"when": {
+																			"type": "object",
+																			"required": [
+																				"start",
+																				"end"
+																			],
+																			"properties": {
+																				"start": {
+																					"type": "string"
+																				},
+																				"end": {
+																					"type": "string"
+																				},
+																				"allDay": {
+																					"type": "boolean"
+																				}
+																			}
+																		}
+																	},
+																	"title": "DecisionFieldValue"
+																}
+															},
+															"title": "DecisionField"
+														}
 													}
 												},
 												"title": "ApprovalAsk"
@@ -69777,6 +71551,113 @@
 											},
 											"context": {
 												"type": "string"
+											},
+											"fields": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"id",
+														"label",
+														"kind",
+														"value"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"label": {
+															"type": "string"
+														},
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "line"
+																},
+																{
+																	"type": "string",
+																	"const": "text"
+																},
+																{
+																	"type": "string",
+																	"const": "people"
+																},
+																{
+																	"type": "string",
+																	"const": "when"
+																}
+															]
+														},
+														"value": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														},
+														"was": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														}
+													},
+													"title": "DecisionField"
+												}
 											}
 										},
 										"title": "ApprovalAsk"
@@ -74272,6 +76153,113 @@
 									},
 									"where": {
 										"type": "string"
+									},
+									"fields": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"id",
+												"label",
+												"kind",
+												"value"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"label": {
+													"type": "string"
+												},
+												"kind": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "line"
+														},
+														{
+															"type": "string",
+															"const": "text"
+														},
+														{
+															"type": "string",
+															"const": "people"
+														},
+														{
+															"type": "string",
+															"const": "when"
+														}
+													]
+												},
+												"value": {
+													"type": "object",
+													"properties": {
+														"text": {
+															"type": "string"
+														},
+														"people": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"when": {
+															"type": "object",
+															"required": [
+																"start",
+																"end"
+															],
+															"properties": {
+																"start": {
+																	"type": "string"
+																},
+																"end": {
+																	"type": "string"
+																},
+																"allDay": {
+																	"type": "boolean"
+																}
+															}
+														}
+													},
+													"title": "DecisionFieldValue"
+												},
+												"was": {
+													"type": "object",
+													"properties": {
+														"text": {
+															"type": "string"
+														},
+														"people": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"when": {
+															"type": "object",
+															"required": [
+																"start",
+																"end"
+															],
+															"properties": {
+																"start": {
+																	"type": "string"
+																},
+																"end": {
+																	"type": "string"
+																},
+																"allDay": {
+																	"type": "boolean"
+																}
+															}
+														}
+													},
+													"title": "DecisionFieldValue"
+												}
+											},
+											"title": "DecisionField"
+										}
 									}
 								}
 							},
@@ -74497,6 +76485,113 @@
 											},
 											"where": {
 												"type": "string"
+											},
+											"fields": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"id",
+														"label",
+														"kind",
+														"value"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"label": {
+															"type": "string"
+														},
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "line"
+																},
+																{
+																	"type": "string",
+																	"const": "text"
+																},
+																{
+																	"type": "string",
+																	"const": "people"
+																},
+																{
+																	"type": "string",
+																	"const": "when"
+																}
+															]
+														},
+														"value": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														},
+														"was": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
+														}
+													},
+													"title": "DecisionField"
+												}
 											}
 										}
 									},
@@ -74575,6 +76670,47 @@
 							"type": "integer"
 						}
 					}
+				}
+			}
+		},
+		"phones.changed.notification": {
+			"type": "object",
+			"required": [
+				"phones"
+			],
+			"properties": {
+				"phones": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"addedAt",
+							"connected"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"addedAt": {
+								"type": "string"
+							},
+							"lastSeen": {
+								"type": "string"
+							},
+							"connected": {
+								"type": "boolean"
+							}
+						},
+						"title": "PhoneInfo"
+					}
+				},
+				"added": {
+					"type": "string"
 				}
 			}
 		},
@@ -76584,6 +78720,113 @@
 															},
 															"context": {
 																"type": "string"
+															},
+															"fields": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"label",
+																		"kind",
+																		"value"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"kind": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "line"
+																				},
+																				{
+																					"type": "string",
+																					"const": "text"
+																				},
+																				{
+																					"type": "string",
+																					"const": "people"
+																				},
+																				{
+																					"type": "string",
+																					"const": "when"
+																				}
+																			]
+																		},
+																		"value": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		},
+																		"was": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		}
+																	},
+																	"title": "DecisionField"
+																}
 															}
 														},
 														"title": "ApprovalAsk"
@@ -78919,6 +81162,113 @@
 															},
 															"context": {
 																"type": "string"
+															},
+															"fields": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"label",
+																		"kind",
+																		"value"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"kind": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "line"
+																				},
+																				{
+																					"type": "string",
+																					"const": "text"
+																				},
+																				{
+																					"type": "string",
+																					"const": "people"
+																				},
+																				{
+																					"type": "string",
+																					"const": "when"
+																				}
+																			]
+																		},
+																		"value": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		},
+																		"was": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		}
+																	},
+																	"title": "DecisionField"
+																}
 															}
 														},
 														"title": "ApprovalAsk"
@@ -81234,6 +83584,113 @@
 															},
 															"context": {
 																"type": "string"
+															},
+															"fields": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"label",
+																		"kind",
+																		"value"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"kind": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "line"
+																				},
+																				{
+																					"type": "string",
+																					"const": "text"
+																				},
+																				{
+																					"type": "string",
+																					"const": "people"
+																				},
+																				{
+																					"type": "string",
+																					"const": "when"
+																				}
+																			]
+																		},
+																		"value": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		},
+																		"was": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
+																		}
+																	},
+																	"title": "DecisionField"
+																}
 															}
 														},
 														"title": "ApprovalAsk"
@@ -84103,6 +86560,113 @@
 																		},
 																		"context": {
 																			"type": "string"
+																		},
+																		"fields": {
+																			"type": "array",
+																			"items": {
+																				"type": "object",
+																				"required": [
+																					"id",
+																					"label",
+																					"kind",
+																					"value"
+																				],
+																				"properties": {
+																					"id": {
+																						"type": "string"
+																					},
+																					"label": {
+																						"type": "string"
+																					},
+																					"kind": {
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"const": "line"
+																							},
+																							{
+																								"type": "string",
+																								"const": "text"
+																							},
+																							{
+																								"type": "string",
+																								"const": "people"
+																							},
+																							{
+																								"type": "string",
+																								"const": "when"
+																							}
+																						]
+																					},
+																					"value": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string"
+																							},
+																							"people": {
+																								"type": "array",
+																								"items": {
+																									"type": "string"
+																								}
+																							},
+																							"when": {
+																								"type": "object",
+																								"required": [
+																									"start",
+																									"end"
+																								],
+																								"properties": {
+																									"start": {
+																										"type": "string"
+																									},
+																									"end": {
+																										"type": "string"
+																									},
+																									"allDay": {
+																										"type": "boolean"
+																									}
+																								}
+																							}
+																						},
+																						"title": "DecisionFieldValue"
+																					},
+																					"was": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string"
+																							},
+																							"people": {
+																								"type": "array",
+																								"items": {
+																									"type": "string"
+																								}
+																							},
+																							"when": {
+																								"type": "object",
+																								"required": [
+																									"start",
+																									"end"
+																								],
+																								"properties": {
+																									"start": {
+																										"type": "string"
+																									},
+																									"end": {
+																										"type": "string"
+																									},
+																									"allDay": {
+																										"type": "boolean"
+																									}
+																								}
+																							}
+																						},
+																						"title": "DecisionFieldValue"
+																					}
+																				},
+																				"title": "DecisionField"
+																			}
 																		}
 																	},
 																	"title": "ApprovalAsk"
@@ -85819,6 +88383,69 @@
 				}
 			},
 			"title": "CatalogChanged"
+		},
+		"session.live.notification": {
+			"type": "object",
+			"required": [
+				"ref",
+				"status"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"status": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "idle"
+						},
+						{
+							"type": "string",
+							"const": "running"
+						},
+						{
+							"type": "string",
+							"const": "waiting_approval"
+						},
+						{
+							"type": "string",
+							"const": "error"
+						}
+					],
+					"title": "SessionStatus"
+				}
+			}
 		},
 		"projects.changed.notification": {
 			"type": "object",

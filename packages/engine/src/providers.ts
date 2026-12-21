@@ -59,6 +59,9 @@ export function billingLabel(provider: Provider, type: "api_key" | "oauth"): str
 	return `${provider.name} API billing`;
 }
 
+/** Whether a billing route (`billingLabel`, a coding agent's) charges per use, rather than a plan or a server of yours. */
+export const billedPerUse = (billing: string | undefined): boolean => !!billing && /credits$|billing$|account$|\bAPI\b/.test(billing);
+
 /** The model new chats use when a provider is the only one connected; else its first model. */
 export const PREFERRED_MODEL: Record<string, string> = {
 	openrouter: "anthropic/claude-haiku-5.5",

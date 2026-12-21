@@ -12,7 +12,16 @@ import SwiftUI
 
 /// macOS 27.3's override, in a line: one app at a time and Always, never the whole Mac (spec 48 §2.1). The words are
 /// System Settings' own ("Control Your Entire Mac and All Apps", "Always", "Ask First").
-private let chooseAppsTip = "In System Settings, choose apps one at a time, not “Control your entire Mac and all apps”, and set each to Always rather than Ask First: Piopio's own levels already decide when to ask you."
+private let chooseAppsTip = "In System Settings, choose apps one at a time, not “Control your entire Mac and all apps”, and set each to Always: Piopio's own levels decide when to ask you. Ask First works too, but macOS asks again each day and Piopio's first try that day fails."
+
+/// macOS 27.3 carried an earlier Accessibility permission over as control of every app (U0b, 2026-12-17), and its
+/// sheet can't narrow that: only remove it, after which macOS goes app by app.
+private let everyAppNote = "macOS lets Piopio control every app, carried over from the Accessibility permission. Piopio still uses only the apps below, at their levels. To have macOS check app by app too, remove Piopio in System Settings and allow each app there when Piopio needs it."
+
+/// Where a 27.3 user allows one app (U0b): macOS shows no question for it, so the steps.
+private func allowSteps(_ name: String) -> String {
+    "In System Settings: Piopio (or + › Recently Requested › Piopio) › Choose Apps › add \(name) › Always"
+}
 
 struct ComputerUseSettingsPane: View {
     let engine: EngineController
@@ -80,7 +89,7 @@ struct ComputerUseSettingsPane: View {
             CardTitle("macOS permissions")
             ListCard {
                 if ComputerReader.perApp {
-                    SettingRow(title: "Control apps", subtitle: "System & App Protection Override. macOS asks about each app the first time Piopio uses it") {
+                    SettingRow(title: "Control apps", subtitle: "System & App Protection Override, app by app. When Piopio needs an app macOS hasn't allowed, it says how") {
                         Text(controlSummary).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         Button("Open…") { open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true))
                     }
@@ -95,7 +104,7 @@ struct ComputerUseSettingsPane: View {
                     else { Button("Allow…") { _ = CGRequestScreenCaptureAccess(); open("Privacy_ScreenCapture") }.buttonStyle(PillStyle(compact: true)) }
                 }
             }
-            FinePrint(ComputerReader.perApp ? chooseAppsTip + " Pictures of a window go to the model the conversation already uses." : "macOS asks you in System Settings. Pictures of a window go to the model the conversation already uses.").padding(.top, 8)
+            FinePrint(ComputerReader.perApp ? (ComputerReader.trustedForAll ? everyAppNote : chooseAppsTip) + " Pictures of a window go to the model the conversation already uses." : "macOS asks you in System Settings. Pictures of a window go to the model the conversation already uses.").padding(.top, 8)
         }
         .padding(.bottom, 22)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
@@ -124,9 +133,9 @@ struct ComputerUseSettingsPane: View {
                     let refused = ComputerReader.perApp && app.level != .blocked && macOS[app.id] == false
                     SettingRow(title: app.name, subtitle: Self.subtitle(app, s) + (refused ? " · macOS hasn't allowed it yet" : ""), last: i == s.apps.count - 1) {
                         if refused {
-                            Button("Allow in macOS…") { ComputerReader.requestTrust(for: app.id) }
+                            Button("Allow in macOS…") { ComputerReader.requestTrust(for: app.id); open("Privacy_Accessibility") }
                                 .buttonStyle(PillStyle(compact: true))
-                                .help("macOS asks whether Piopio may control \(app.name). Choose Always: Piopio's level here still decides what it does")
+                                .help(allowSteps(app.name) + ". Piopio's level here still decides what it does")
                         }
                         Picker("", selection: Binding(get: { app.level }, set: { level in Task { await setApp(app, ComputerSetAppParams.Level(rawValue: level.rawValue) ?? .none) } })) {
                             ForEach(Self.levels(for: app.id, s), id: \.self) { Text(Self.label($0)).tag($0) }
@@ -242,7 +251,7 @@ struct ComputerUseIntro: View {
             CardTitle("macOS permissions")
             ListCard {
                 if ComputerReader.perApp {
-                    SettingRow(title: "Control apps", subtitle: "Needed. macOS asks about each app the first time Piopio uses it, after you allow it here") {
+                    SettingRow(title: "Control apps", subtitle: "Needed. You allow each app in System Settings; Piopio tells you how the first time it needs one") {
                         Text("App by app").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                 } else {

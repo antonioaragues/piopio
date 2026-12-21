@@ -103,7 +103,10 @@ class FakeQuery implements AgentQuery {
 			const id = `toolu_fake${++counter}`;
 			yield* this.message([{ type: "tool_use", id, name: call.name, input: call.input }]);
 			const auto = call.name.startsWith("mcp__") ? false : call.name !== "AskUserQuestion" && (this.mode === "bypassPermissions" || (this.mode === "acceptEdits" && call.name === "Write"));
-			const decision = auto || !canUseTool ? { behavior: "allow" as const, updatedInput: call.input } : await canUseTool(call.name, call.input, { signal: new AbortController().signal, suggestions: [{ type: "addRules" }], toolUseID: id });
+			const hook = (this.options.hooks as { PreToolUse?: { hooks: ((e: unknown) => Promise<{ hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }>)[] }[] } | undefined)?.PreToolUse?.[0]?.hooks[0];
+			const before = (await hook?.({ tool_name: call.name, tool_input: call.input, cwd }))?.hookSpecificOutput;
+			// As the real one: a hook's refusal comes first, whatever the mode.
+			const decision = before?.permissionDecision === "deny" ? { behavior: "deny" as const, message: before.permissionDecisionReason ?? "" } : auto || !canUseTool ? { behavior: "allow" as const, updatedInput: call.input } : await canUseTool(call.name, call.input, { signal: new AbortController().signal, suggestions: [{ type: "addRules" }], toolUseID: id });
 			if (this.interrupted) break;
 			let output: string;
 			let isError = false;

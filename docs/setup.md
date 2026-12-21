@@ -67,6 +67,10 @@ scripts/build-app.sh   # engine + Xcode project (XcodeGen) + Piopio.app (Debug);
   and starts the background engine when Keep Piopio running after you quit is on. There's no Settings button for
   the link yet.
 
+**The phone app** (spec 57) needs Xcode's iOS platform (`xcodebuild -downloadPlatform iOS`, about 9 GB) and XcodeGen.
+`scripts/build-phone.sh` builds it for the simulator and prints where the app is. Its logic is tested with the
+Mac's (`scripts/swift-test.sh`); `scripts/phone-e2e.sh` also runs it against a real server and Mac engine on this machine.
+
 ## 3. Signing development builds
 
 Without signing, macOS asks for your password for each secret after every rebuild. Signing with your team stops
@@ -337,7 +341,7 @@ runner is described in [ci.md](ci.md).
   `docker logs piopio` shows the pairing code and the certificate's fingerprint; `docker exec piopio piopio-server
   pair` makes a new code. On the Mac: Settings › Cloud › Connect… › Your own server, with the address and the code.
   The Mac pins the server's own certificate when it pairs; `PIOPIO_TLS_CERT` and `PIOPIO_TLS_KEY` give it yours
-  instead, and `PIOPIO_SERVER_HTTP=1` serves plain HTTP behind a proxy that does TLS. Without Docker:
+  instead (an iPhone needs an EC one with a named curve, or RSA), and `PIOPIO_SERVER_HTTP=1` serves plain HTTP behind a proxy that does TLS. Without Docker:
   `node <bundle>/server.js` (`PIOPIO_HOME` is its data folder). macOS's own `curl` (LibreSSL) can't talk TLS 1.3
   to it; use `curl --tls-max 1.2 -k https://<address>/v1/health`.
 - **Rent one** (Connect… › Your own server › Rent one): a Hetzner Cloud API token with Read & Write. The machine

@@ -19,6 +19,8 @@ struct HomeView: View {
     @State private var tab: Tab?
     /// The waiting row that's open (its full card), and whether all of them show.
     @State private var expanded: String?
+    /// The first row opened by itself, or its moment passed: from then on only you open rows (docs/spec/59 §2.1).
+    @State private var openedFirst = false
     @State private var showAll = false
     /// What a notification or the menu bar's Inbox pointed at: Home opens that row.
     @AppStorage("inboxFocus") private var focus = ""
@@ -67,8 +69,13 @@ struct HomeView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in piopio.refreshMood() }
-            .task(id: focus) { reveal(proxy) }
-            .onChange(of: engine.needsYouCount) { reveal(proxy) }
+            .task(id: focus) { reveal(proxy); openFirst() }
+            .onChange(of: engine.needsYouCount) { reveal(proxy); openFirst() }
+            .task {
+                // What waits is still loading right after Piopio opens.
+                try? await Task.sleep(for: .seconds(3))
+                openedFirst = true
+            }
         }
         .onDisappear { lastVisit = ISO8601DateFormatter().string(from: .now) }
     }
@@ -83,6 +90,13 @@ struct HomeView: View {
         if i >= Self.shown { showAll = true }
         expanded = entries[i].id
         withAnimation { proxy.scrollTo(entries[i].id, anchor: .center) }
+    }
+
+    /// The first row starts open when what it holds is read before it's answered (59 WCQ1).
+    private func openFirst() {
+        guard !openedFirst, let first = engine.needsYou.last else { return }
+        openedFirst = true
+        if expanded == nil, first.decision?.isReviewed == true { expanded = first.id }
     }
 
     /// Rows before "Show N more".

@@ -44,6 +44,7 @@ import { endpointsHandlers } from "./endpoints.js";
 import { onboardingHandlers } from "./onboarding.js";
 import { outsideHandlers } from "./outside.js";
 import { serverHandlers } from "./server.js";
+import { phonesHandlers } from "./phones.js";
 
 export function handlersFor(engine: Engine): AllHandlers {
 	return {
@@ -85,5 +86,6 @@ export function handlersFor(engine: Engine): AllHandlers {
 		...onboardingHandlers(engine),
 		...outsideHandlers(engine),
 		...serverHandlers(engine),
+		...phonesHandlers(engine),
 	};
 }

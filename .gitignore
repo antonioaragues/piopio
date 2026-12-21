@@ -48,3 +48,8 @@ docs/research/
 
 # Security audits and the plan that answers them: local until the fixes ship (docs/security/plan-2026-12.md).
 docs/security/
+
+# Generated Xcode project of the phone app (apps/ios/project.yml is the source)
+apps/ios/PiopioPhone.xcodeproj/
+apps/ios/Info.plist
+apps/ios/build/

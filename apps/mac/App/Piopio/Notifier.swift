@@ -47,17 +47,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 content.body = d.fitsNotification ? d.content.body : d.line
                 content.sound = .default
                 content.threadIdentifier = "decisions"
+                // An email or an event that doesn't fit whole offers Review, never a yes (docs/spec/59 WC3).
                 let quick = d.fitsNotification ? d.quickAnswers : []
-                if !quick.isEmpty {
-                    let id = "decision:" + quick.map(\.id).joined(separator: ",")
+                let review = d.isReviewed && !d.fitsNotification
+                if !quick.isEmpty || review {
+                    // The labels are in the id: Allow and Send are both "allow", and a category's buttons are fixed.
+                    let id = review ? "decision:review" : "decision:" + quick.map { "\($0.id)=\($0.label)" }.joined(separator: ",")
                     if !categories.contains(where: { $0.identifier == id }) {
-                        let actions = quick.map { UNNotificationAction(identifier: $0.id, title: $0.label, options: $0.role == .deny ? [.destructive] : []) }
+                        let actions = review
+                            ? [UNNotificationAction(identifier: Decision.reviewAction, title: "Review", options: [.foreground])]
+                            : quick.map { UNNotificationAction(identifier: $0.id, title: $0.label, options: $0.role == .deny ? [.destructive] : []) }
                         categories.insert(UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: []))
                         UNUserNotificationCenter.current().setNotificationCategories(categories)
                     }
                     content.categoryIdentifier = id
                 }
-                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens(engine)?.raw ?? SidebarItem.home.raw]
+                content.userInfo = ["decision": d.id, "hash": d.hash, "opens": d.opens(engine)?.raw ?? SidebarItem.home.raw, "review": d.isReviewed]
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: d.id, content: content, trigger: nil))
             }
         }
@@ -130,14 +135,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             let action = response.actionIdentifier
             let opens = info["opens"] as? String
             let hash = info["hash"] as? String
+            let review = info["review"] as? Bool == true
             await MainActor.run {
                 // An answer button: for the decision as it was shown (its hash); if it changed, it opens instead.
-                if action != UNNotificationDefaultActionIdentifier, action != UNNotificationDismissActionIdentifier,
+                if action != UNNotificationDefaultActionIdentifier, action != UNNotificationDismissActionIdentifier, action != Decision.reviewAction,
                    let engine = Notifier.shared.engine, let d = engine.decisions.first(where: { $0.id == decisionId }), d.hash == hash {
                     Task { _ = try? await engine.answerDecision(d, answer: action) }
                 } else if action != UNNotificationDismissActionIdentifier {
                     WindowOpener.shared.showMain()
-                    if let opens { NotificationCenter.default.post(name: .selectItem, object: opens) }
+                    // What's reviewed opens on Home, its row open; the rest, where it happens.
+                    if review { NotificationCenter.default.post(name: .openInbox, object: "decision:\(decisionId)") }
+                    else if let opens { NotificationCenter.default.post(name: .selectItem, object: opens) }
                 }
             }
             return

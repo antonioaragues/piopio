@@ -5,6 +5,9 @@
  * session settings. The transcript is kept as Piopio's own copy (pi-shaped messages, as for Claude Code) with the
  * agent's session id, which is loaded again when the conversation reopens.
  */
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+import { readsOnly } from "@piopio/pi-extensions";
 import { AcpConnection, CLIENT_CAPABILITIES, type AcpAgent, type ConfigOption } from "../acp.js";
 import { EngineError } from "../models.js";
 import type { ApprovalMode } from "@piopio/protocol";
@@ -191,10 +194,11 @@ export class AcpRuntime extends CodingAgentRuntime {
 			const { tools: collected, prompt, turn } = collectTools(this.options.tools(this.ask));
 			this.piopioTurn = turn;
 			if (!collected.length) return [];
-			const tools = collected.map((t): CapturedTool => ({
+			const tools = this.keepingDetails(collected).map((t): CapturedTool => ({
 				...t,
 				execute: async (callId, params, signal, onUpdate, ctx) => {
-					const r = await t.execute(callId, params, signal, onUpdate, ctx);
+					// Why it failed is its answer too: Antigravity doesn't report a tool's result either way.
+					const r = await t.execute(callId, params, signal, onUpdate, ctx).catch((error: Error) => ({ content: [{ type: "text", text: error.message }], isError: true }));
 					this.piopioResults.set(callId, (r.content ?? []).flatMap((c) => (c.type === "text" ? [c.text ?? ""] : [])).join("\n"));
 					return r;
 				},
@@ -206,7 +210,7 @@ export class AcpRuntime extends CodingAgentRuntime {
 	}
 
 	/** One of Piopio's tools asks the user. */
-	private ask: ToolAsk = (request, signal) => this.broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId: request.callId }, signal);
+	private ask: ToolAsk = (request, signal) => this.broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId: request.callId, ...(request.detail ? { detail: request.detail } : {}) }, signal);
 
 	/**
 	 * One of Piopio's tools, if the agent's tool call is one (agents name MCP tools in their own ways). Its calls are let
@@ -283,6 +287,8 @@ export class AcpRuntime extends CodingAgentRuntime {
 			this.builder.setState({ usage: { ...cur, inputTokens: cur.inputTokens + usage.input, outputTokens: cur.outputTokens + usage.output, cacheReadTokens: cur.cacheReadTokens + usage.cacheRead, cacheWriteTokens: cur.cacheWriteTokens + usage.cacheWrite } });
 			this.save();
 		}
+		if (result.stopReason === "refusal") this.turnError = `${this.agentName} declined to go on.`;
+		else if (result.stopReason === "max_tokens" || result.stopReason === "max_turn_requests") this.turnError = `${this.agentName} stopped: it reached its limit for one turn.`;
 		if (result.stopReason === "refusal") this.builder.system(`e${Date.now()}`, "warn", `${this.agentName} declined to go on.`);
 		else if (result.stopReason === "max_tokens" || result.stopReason === "max_turn_requests") this.builder.system(`e${Date.now()}`, "warn", `${this.agentName} stopped: it reached its limit for one turn.`);
 		this.finishTurn();
@@ -422,10 +428,11 @@ export class AcpRuntime extends CodingAgentRuntime {
 		const failed = call.status === "failed" || (exit !== undefined && exit !== 0);
 		if (t.name === "bash" && exit !== undefined && !/exited with code/.test(output)) output = `${output}${output.endsWith("\n") || !output ? "" : "\n"}Command exited with code ${exit}`;
 		const patch = t.name === "edit" || t.name === "write" ? patchOf(call.content) : undefined;
+		const details = patch && t.name === "edit" ? { details: { patch } } : this.takeDetails(id);
 		const piContent: PiContentBlock[] = [{ type: "text", text: output }, ...images];
-		this.stored.messages.push({ role: "toolResult", toolCallId: id, toolName: t.name, content: piContent, ...(patch && t.name === "edit" ? { details: { patch } } : {}), isError: failed, timestamp: Date.now() });
+		this.stored.messages.push({ role: "toolResult", toolCallId: id, toolName: t.name, content: piContent, ...details, isError: failed, timestamp: Date.now() });
 		this.save();
-		this.builder.toolEnd(id, output, failed, Date.now() - t.at, { ...(patch && t.name === "edit" ? { details: { patch } } : {}), content: piContent });
+		this.builder.toolEnd(id, output, failed, Date.now() - t.at, { ...details, content: piContent });
 	}
 
 	// ── What the agent asks ──────────────────────────────────────────────────
@@ -441,7 +448,12 @@ export class AcpRuntime extends CodingAgentRuntime {
 		const known = this.tools.get(call.toolCallId);
 		if (this.piopioName(call as AcpToolCall & { name?: string }) || this.piopioIds.has(call.toolCallId)) return { outcome: { outcome: "selected", optionId: pick("allow_once", "allow_always") } };
 		const reject = { outcome: { outcome: "selected", optionId: pick("reject_once", "reject_always") } };
-		// Read only refuses changes outright (an agent's "read-only" may still ask).
+		// Read only refuses changes outright (an agent's "read-only" may still ask), and lets a command that only reads run,
+		// as Ask does without asking: Antigravity asks even for `git diff`, and a review needs it (docs/spec/60 §11).
+		if (!this.options.chat && this.options.approvalMode() === "read_only" && call.kind === "execute" && this.onlyReads(call.rawInput)) {
+			const once = pick("allow_once");
+			if (once) return { outcome: { outcome: "selected", optionId: once } };
+		}
 		if (!this.options.chat && this.options.approvalMode() === "read_only" && WRITES.has(call.kind ?? "")) return pick("reject_once", "reject_always") ? reject : { outcome: { outcome: "cancelled" } };
 		// Codex's request may name only the call: the card then shows the call as Piopio already has it.
 		const tool = known && !call.rawInput && !call.title ? { name: known.name, args: known.args } : acpTool(call);
@@ -461,6 +473,15 @@ export class AcpRuntime extends CodingAgentRuntime {
 		if (answer.decision === "always" && always) return { outcome: { outcome: "selected", optionId: always } };
 		if (answer.decision === "allow" || answer.decision === "always") return { outcome: { outcome: "selected", optionId: pick("allow_once", "allow_always") } };
 		return reject;
+	}
+
+	/** Whether the command a request carries only reads the project (policy.ts `readsOnly`), run where the conversation is. */
+	private onlyReads(raw: Record<string, unknown> | undefined): boolean {
+		const command = raw?.command ?? raw?.CommandLine;
+		const where = raw?.cwd ?? raw?.Cwd;
+		if (typeof command !== "string" || !command.trim()) return false;
+		if (where !== undefined && (typeof where !== "string" || resolve(where) !== resolve(this.options.cwd))) return false;
+		return readsOnly(command, this.options.cwd, homedir());
 	}
 
 	// ── Controls ─────────────────────────────────────────────────────────────

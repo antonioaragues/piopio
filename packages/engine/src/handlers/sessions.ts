@@ -25,6 +25,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			const p = params as Params<"sessions.list">;
 			return { sessions: engine.sessions.list(p.kind) } satisfies Result<"sessions.list">;
 		},
+		"sessions.live": async (_params, _call) => ({ live: engine.sessions.live.list() }) satisfies Result<"sessions.live">,
 		"sessions.continueIn": async (params, _call) => {
 			const p = params as Params<"sessions.continueIn">;
 			return { ref: await engine.sessions.continueIn(p.ref, p.cwd, p.approvalMode) } satisfies Result<"sessions.continueIn">;

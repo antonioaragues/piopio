@@ -20,6 +20,11 @@ export type DecisionSource = {
 	/** What waits now. May take a moment: an agent's Inbox is read from its store, or from your cloud. */
 	list(): Decision[] | Promise<Decision[]>;
 	/**
+	 * One decision as it is now, read from where its content lives (a draft in your mailbox, docs/spec/59 §4.3); its list
+	 * gives the same from then on. Without it, the list is read again.
+	 */
+	read?(id: string): Promise<Decision | undefined>;
+	/**
 	 * Takes the answer for `decision` (already checked against its hash and answers), with what you edited for an
 	 * answer that goes ahead; throws when it can't. A side offer's answer may open a conversation.
 	 */
@@ -105,7 +110,11 @@ export class Decisions {
 	/** One decision as it waits now, read afresh from its source. */
 	async get(id: string): Promise<Decision | undefined> {
 		const source = this.sources.get(id.split(":")[0]!);
-		return source ? (await source.list()).find((d) => d.id === id) : undefined;
+		return source ? this.fresh(source, id) : undefined;
+	}
+
+	private async fresh(source: DecisionSource, id: string): Promise<Decision | undefined> {
+		return source.read ? source.read(id) : (await source.list()).find((d) => d.id === id);
 	}
 
 	/**
@@ -116,9 +125,14 @@ export class Decisions {
 	async answer(o: { decision: string; answer: string; hash: string; note?: string } & AnswerEdits): Promise<DecisionAnswerResult> {
 		const kind = o.decision.split(":")[0]!;
 		const source = this.sources.get(kind);
-		const now = source ? (await source.list()).find((d) => d.id === o.decision) : undefined;
+		// A no is for whatever it says by now; anything else, for exactly what you saw.
+		const refusing = source ? (await source.list()).find((d) => d.id === o.decision && d.hash === o.hash)?.answers.some((a) => a.id === o.answer && a.role === "deny") : false;
+		const now = source ? (refusing ? (await source.list()).find((d) => d.id === o.decision) : await this.fresh(source, o.decision)) : undefined;
 		if (!source || !now) return { result: "already" };
-		if (now.hash !== o.hash) return { result: "changed", decision: now };
+		if (now.hash !== o.hash) {
+			await this.load(kind);
+			return { result: "changed", decision: now };
+		}
 		if (now.expiresAt && Date.parse(now.expiresAt) < Date.now()) return { result: "expired" };
 		const answer = now.answers.find((a) => a.id === o.answer);
 		if (!answer) return { result: "changed", decision: now };

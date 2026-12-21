@@ -10,7 +10,7 @@
  */
 import type { ReverseParams, ReverseResult } from "@piopio/protocol";
 import type { AppToolResult } from "@piopio/runtime";
-import { AppUnavailable, BridgeCalls, MAC_AWAY } from "@piopio/runtime";
+import { AppUnavailable, BridgeCalls, MAC_AWAY, phoneNotify, type MacEnd } from "@piopio/runtime";
 
 type Socket = WebSocket;
 export type BridgeState = "off" | "connecting" | "connected";
@@ -41,6 +41,8 @@ export class MacBridge {
 			 * Throws when the app isn't open to ask.
 			 */
 			consent?: (request: ReverseParams<"app.consent">) => Promise<ReverseResult<"app.consent">>;
+			/** A paired phone's requests, relayed by your cloud (docs/spec/57 PP3): `phones.ts` checks each one. */
+			phones?: { request: (method: string, params: unknown) => Promise<unknown>; closed: (conn: string) => void };
 			onChange?: (state: BridgeState) => void;
 			log?: (line: string) => void;
 		},
@@ -54,6 +56,15 @@ export class MacBridge {
 		if (this.state === state) return;
 		this.state = state;
 		this.o.onChange?.(state);
+	}
+
+	/** Something for your cloud that isn't an answer (a phone's notification); dropped while the bridge is down. */
+	send(text: string): void {
+		try {
+			if (this.state === "connected") this.socket?.send(text);
+		} catch {
+			// The socket went: the phone subscribes again when it's back.
+		}
 	}
 
 	/** Starts (or restarts, after the cloud changed) keeping the bridge open. */
@@ -148,7 +159,9 @@ export class MacBridge {
 		} catch {
 			return;
 		}
+		if (m.method === "phone.closed" && m.id === undefined) return this.o.phones?.closed(String((m.params as { conn?: unknown } | undefined)?.conn ?? ""));
 		if (m.id === undefined || !m.params) return;
+		if (m.method?.startsWith("phone.") && this.o.phones) return this.onPhone(ws, m.id, m.method, m.params);
 		if (m.method === "app.consent") return this.onConsent(ws, m.id, m.params as unknown as ReverseParams<"app.consent">);
 		if (m.method !== "app.tool") return;
 		let result: AppToolResult;
@@ -161,6 +174,18 @@ export class MacBridge {
 			ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
 		} catch {
 			// The socket went; the Worker's call times out and says so.
+		}
+	}
+
+	private async onPhone(ws: Socket, id: string, method: string, params: unknown): Promise<void> {
+		const reply = await this.o.phones!.request(method, params).then(
+			(result) => ({ result }),
+			(error: unknown) => ({ error: { code: -32000, message: (error as Error).message } }),
+		);
+		try {
+			ws.send(JSON.stringify({ jsonrpc: "2.0", id, ...reply }));
+		} catch {
+			// The socket went; the phone hears the Mac is away.
 		}
 	}
 
@@ -203,6 +228,20 @@ export class ServerBridge {
 		this.calls = new BridgeCalls(options.callMs);
 	}
 
+	/** The phones' gateway (host/phones.ts), told when the Mac comes or goes and given what it sends its phones. */
+	phones?: { macChanged(): void; deliver(conn: string, message: string): void };
+
+	/** The Mac, for the phones' requests; none while it's away. */
+	macEnd(): MacEnd | undefined {
+		const socket = this.socket;
+		return socket && { request: (method, params, timeoutMs) => this.calls.request((text) => socket.send(text), method, params, timeoutMs) };
+	}
+
+	/** Tells the Mac something that needs no answer. */
+	tell(method: string, params: unknown): void {
+		this.socket?.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
+	}
+
 	get connected(): boolean {
 		return Boolean(this.socket);
 	}
@@ -214,12 +253,19 @@ export class ServerBridge {
 			this.calls.dropAll();
 			old.close();
 		}
-		socket.onMessage((text) => (text === "ping" ? socket.send("pong") : this.calls.answer(text)));
+		socket.onMessage((text) => {
+			if (text === "ping") return socket.send("pong");
+			const forPhone = phoneNotify(text);
+			if (forPhone) this.phones?.deliver(forPhone.conn, forPhone.message);
+			else this.calls.answer(text);
+		});
 		socket.onClose(() => {
 			if (this.socket !== socket) return;
 			this.socket = undefined;
 			this.calls.dropAll();
+			this.phones?.macChanged();
 		});
+		this.phones?.macChanged();
 	}
 
 	/**

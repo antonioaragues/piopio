@@ -925,6 +925,7 @@ export class Agents {
 									tool: a.tool,
 									title: a.title,
 									args: a.args,
+									...(a.ask ? { ask: a.ask } : {}),
 									status: a.status,
 									...(a.editedArgs ? { editedArgs: a.editedArgs } : {}),
 									...(a.reason ? { reason: a.reason } : {}),

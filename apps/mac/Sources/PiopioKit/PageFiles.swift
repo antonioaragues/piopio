@@ -1,3 +1,4 @@
+#if os(macOS) // Only the Mac app has this; the phone (docs/spec/57) builds without it.
 import Foundation
 
 /// What an HTML file drawn as a page (the file viewer's `HTMLFile`) may reach on disk: the folder it may read, and of
@@ -38,3 +39,4 @@ public enum PageFiles {
         return out
     }
 }
+#endif

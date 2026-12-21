@@ -3,7 +3,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { join, resolve } from "node:path";
 import { existsSync, unlinkSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
-import { CALL_TIMEOUT_MS, methods, PROTOCOL_VERSION, reverseMethods, SLOW_METHODS, type MethodName, type Params, type Result } from "@piopio/protocol";
+import { CALL_TIMEOUT_MS, methods, PROTOCOL_VERSION, reverseMethods, phoneRefusal, SLOW_METHODS, type MethodName, type Params, type Result } from "@piopio/protocol";
 import { Value } from "typebox/value";
 import { EngineError, ModelHub } from "./models.js";
 import { activity } from "./activity.js";
@@ -123,6 +123,8 @@ export type EngineOptions = {
 
 import { InputReceipts } from "./requests.js";
 import { MacBridge, ServerBridge, type BridgeSocket } from "./bridge.js";
+import { computerName } from "./computer-name.js";
+import { Phones } from "./phones.js";
 import { LiveViews, type LiveBrowser } from "./live-view.js";
 import type { AppToolResult } from "@piopio/runtime";
 import { CloudLink } from "./cloud.js";
@@ -266,6 +268,9 @@ export class Engine {
 			for (const conn of this.authed) conn.notify("inbox.changed", change);
 			void this.decisions?.refresh("agent");
 		};
+		this.sessions.onLive = (ref, status) => {
+			for (const conn of this.authed) conn.notify("session.live", { ref, status });
+		};
 		this.sessions.onWaitingChanged = () => void this.decisions?.refresh("conversation");
 		this.sessions.onWork = (project) => {
 			for (const conn of this.authed) conn.notify("work.changed", { project });
@@ -341,6 +346,11 @@ export class Engine {
 		this.decisions.add(
 			agentDecisions({
 				approvals: async () => (await this.sessions.agents.inbox()).items.flatMap((i) => (i.approval ? [{ agent: i.agent, agentName: i.agentName, approval: i.approval }] : [])),
+				reread: async (ref, approval) => {
+					const args = (approval.editedArgs ?? approval.args ?? {}) as Record<string, unknown>;
+					const tool = this.sessions.agents.isCloud(ref.id) ? undefined : connectorTools(this.connectors, "agent").find((t) => t.name === approval.tool);
+					return tool?.rereads?.(args) ? (await tool.words!(args)).ask : undefined;
+				},
 				decide: (ref, id, decision) => decideAgentApproval(this, ref, id, decision),
 			}),
 		);
@@ -429,6 +439,22 @@ export class Engine {
 			...(options.cloud ?? {}),
 		});
 		this.sessions.cloud = this.cloud;
+		// Your phones (57): they reach this Mac through the bridge below, and each request is checked here.
+		if (!options.host) {
+			this.phones = new Phones({
+				home: options.paths.home,
+				version: ENGINE_VERSION,
+				macName: computerName,
+				accept: (stream) => this.accept(new RpcConnectionFor(stream), { phone: true }),
+				address: () => this.cloud.phoneAddress(),
+				cloud: (method, path, body) => this.cloud.phones(method, path, body),
+				send: (text) => this.bridge.send(text),
+				changed: (phones, added) => {
+					for (const conn of this.authed) conn.notify("phones.changed", { phones, ...(added ? { added } : {}) });
+				},
+				log: this.log,
+			});
+		}
 		// The Mac Bridge (30 §5, K5): cloud agents reach this Mac's Apple apps while it's on; it follows the cloud.
 		this.bridge = new MacBridge({
 			target: () => this.cloud.bridgeTarget(),
@@ -439,6 +465,12 @@ export class Engine {
 				const ask = this.outside.consenter();
 				if (!ask) throw new Error("Open Piopio on your Mac to approve.");
 				return ask(request);
+			},
+			...(this.phones ? { phones: { request: (method: string, params: unknown) => this.phones!.onBridge(method, params), closed: (conn: string) => this.phones!.hangUp(conn) } } : {}),
+			onChange: (state) => {
+				if (state !== "connected") return this.phones?.hangUpAll();
+				// A phone removed while your cloud was out of reach goes from there now.
+				void this.phones?.reconcile().catch((error: unknown) => this.log(`Phones: couldn't compare with your cloud (${(error as Error).message})`));
 			},
 			log: this.log,
 		});
@@ -941,8 +973,9 @@ export class Engine {
 		}
 	}
 
-	private accept(holder: RpcConnectionFor, how: { remote?: boolean } = {}): void {
-		let authed = false;
+	/** `remote`: from a server's front door. `phone`: a paired phone's (phones.ts checked who), signed in for what a phone may do. */
+	private accept(holder: RpcConnectionFor, how: { remote?: boolean; phone?: boolean } = {}): void {
+		let authed = Boolean(how.phone);
 		const owned = new Set<string>();
 		let unregisterSecrets: (() => void) | undefined;
 		let unregisterTools: (() => void) | undefined;
@@ -955,7 +988,7 @@ export class Engine {
 				const first = [...Value.Errors(schema, params)][0];
 				throw new EngineError("INVALID", `Invalid params for ${method}${first ? `: ${first.instancePath || "/"} ${first.message}` : ""}`);
 			}
-			if (method === "engine.hello") {
+			if (method === "engine.hello" && !how.phone) {
 				const p = params as Params<"engine.hello">;
 				// From a server's front door, the owner's token (checked there too); from this machine, the engine's.
 				const expected = how.remote ? this.options.host?.ownerToken() : this.token;
@@ -997,6 +1030,7 @@ export class Engine {
 				return this.hello();
 			}
 			if (!authed) throw new EngineError("AUTH", "Call engine.hello first.");
+			if (how.phone) await this.phoneMay(method, params);
 			const execute = () => this.timed(method as MethodName, () => this.handle(method as MethodName, params, conn, owned));
 			if (method === "sessions.submit" || method === "sessions.edit") {
 				const request = params as { clientRequestId?: string };
@@ -1005,6 +1039,7 @@ export class Engine {
 			return execute();
 		});
 
+		if (how.phone) this.authed.add(conn);
 		conn.onClose(() => {
 			this.authed.delete(conn);
 			for (const path of this.appOpens.get(conn) ?? []) this.apps.closeApp(path);
@@ -1017,6 +1052,16 @@ export class Engine {
 				this.subscriptions.delete(id);
 			}
 		});
+	}
+
+	/** What a phone may do (57 PP5), checked again at the last door; and of a decision's answers, only the ones a phone is offered. */
+	private async phoneMay(method: string, params: unknown): Promise<void> {
+		const refused = phoneRefusal(method, params);
+		if (refused) throw new EngineError("INVALID", refused);
+		if (method !== "decisions.answer") return;
+		const p = params as Params<"decisions.answer">;
+		const answer = (await this.decisions.get(p.decision))?.answers.find((a) => a.id === p.answer);
+		if (answer && !answer.phone) throw new EngineError("INVALID", `“${answer.label}” is given on your Mac.`);
 	}
 
 	private hello(): Result<"engine.hello"> {
@@ -1053,6 +1098,8 @@ export class Engine {
 	 * consent there.
 	 */
 	readonly bridge: MacBridge;
+	/** The phones paired with this Mac (57); none on a server. */
+	readonly phones?: Phones;
 	readonly liveViews: LiveViews;
 	/** A server's own browser, for Live View (host/serve.ts sets it when there's Chromium). */
 	liveBrowser?: LiveBrowser;

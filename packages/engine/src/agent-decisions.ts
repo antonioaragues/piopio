@@ -5,8 +5,9 @@
  * agent's card (the Inbox), which still answers through `agents.decide`.
  */
 import { createHash } from "node:crypto";
-import type { ApprovalItem, ContainerRef, Decision, DecisionAnswer } from "@piopio/protocol";
-import { approvalText } from "./conversation-decisions.js";
+import type { ApprovalAsk, ApprovalItem, ContainerRef, Decision, DecisionAnswer } from "@piopio/protocol";
+import { gmailReadsDraft } from "@piopio/runtime";
+import { alwaysAnswer, approvalText } from "./conversation-decisions.js";
 import type { DecisionSource } from "./decisions.js";
 import { EngineError } from "./models.js";
 import type { Engine } from "./server.js";
@@ -16,26 +17,56 @@ export type AgentApproval = { agent: ContainerRef; agentName: string; approval: 
 export type AgentHost = {
 	/** Every agent's approvals still pending. */
 	approvals(): Promise<AgentApproval[]>;
+	/**
+	 * What the call would send as it is in the app now, when that can change while it waits (a saved draft); nothing for a
+	 * call whose arguments say it all. Throws when it can't be read.
+	 */
+	reread?(agent: ContainerRef, approval: ApprovalItem): Promise<ApprovalAsk | undefined>;
 	decide(agent: ContainerRef, approvalId: string, decision: { approve: boolean; args?: unknown; always?: boolean; reason?: string }): Promise<unknown>;
 };
 
-export function agentDecision(a: AgentApproval): Decision {
-	const t = approvalText(a.approval);
+/** `now`: its content read again: other words, or why it can't be read, and then only a no can be given (59 WC1). */
+export function agentDecision(a: AgentApproval, now?: { ask: ApprovalAsk } | { unreadable: string }): Decision {
+	// An agent in a cloud from before calls carried their words: a Gmail draft it would send is only an id here.
+	const args = (a.approval.args ?? {}) as Record<string, unknown>;
+	const idOnly = !a.approval.ask && a.approval.tool === "gmail_send_message" && gmailReadsDraft("send_message", args);
+	const unreadable = now && "unreadable" in now ? now.unreadable : idOnly ? "it's a draft in Gmail, and your cloud needs an update to show it. Deny it, and update your cloud in Settings." : undefined;
+	const t = approvalText(now && "ask" in now ? { ...a.approval, ask: now.ask } : a.approval);
 	const source: Decision["source"] = { kind: "agent", ref: a.agent.id, title: a.agentName, place: "mac" };
 	const answers: DecisionAnswer[] = [
 		{ id: "deny", label: "Deny", role: "deny", note: "optional", phone: true },
-		{ id: "allow", label: t.verb, role: "allow", phone: true },
+		...(unreadable === undefined ? [{ id: "allow", label: t.verb, role: "allow" as const, phone: true }] : []),
 	];
-	if (a.approval.always) answers.push({ id: "always", label: `Always: ${a.approval.always}`, role: "allow", phone: false });
-	const content: Decision["content"] = { type: "text", body: t.body };
+	if (a.approval.always && unreadable === undefined) answers.push({ id: "always", label: alwaysAnswer(a.approval.always), role: "allow", phone: false });
+	const content: Decision["content"] = unreadable === undefined ? t.content : { type: "text", body: `Piopio can't read this now, so it can't be allowed: ${unreadable}` };
 	const hash = createHash("sha256").update(JSON.stringify(["approval", source, content, answers.map((x) => x.id)])).digest("hex").slice(0, 24);
 	return { id: `agent:${a.agent.id}:${a.approval.approvalId}`, source, kind: "approval", title: t.title, line: t.line, content, hash, answers, at: a.approval.at, expiresAt: a.approval.expiresAt };
 }
 
 export function agentDecisions(host: AgentHost): DecisionSource {
+	/** What a second reading said, by decision: what's shown from then on, until it's answered. */
+	const reread = new Map<string, { ask: ApprovalAsk } | { unreadable: string }>();
+	const idOf = (a: AgentApproval) => `agent:${a.agent.id}:${a.approval.approvalId}`;
+	const list = async () => {
+		const pending = (await host.approvals()).filter((a) => a.approval.status === "pending");
+		const ids = new Set(pending.map(idOf));
+		for (const id of reread.keys()) if (!ids.has(id)) reread.delete(id);
+		return pending;
+	};
 	return {
 		kind: "agent",
-		list: async () => (await host.approvals()).filter((a) => a.approval.status === "pending").map(agentDecision),
+		list: async () => (await list()).map((a) => agentDecision(a, reread.get(idOf(a)))),
+		read: async (id) => {
+			const a = (await list()).find((x) => idOf(x) === id);
+			if (!a) return undefined;
+			try {
+				const ask = await host.reread?.(a.agent, a.approval);
+				if (ask) reread.set(id, { ask });
+			} catch (error) {
+				reread.set(id, { unreadable: (error as Error).message });
+			}
+			return agentDecision(a, reread.get(id));
+		},
 		answer: async (decision, answer, note, edits) => {
 			const approvalId = decision.id.split(":").slice(2).join(":");
 			// Allowed with the arguments you changed on the agent's card, when you did.

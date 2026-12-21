@@ -14,7 +14,9 @@
  */
 import type { Context } from "@earendil-works/chord/context";
 import { defineSignal, type ConversationId, type Harness, type HookApi, type JsonObject, type SignalResult } from "@earendil-works/pi-durable";
+import type { ApprovalAsk } from "@piopio/protocol";
 import { Type } from "typebox";
+import { CannotShow, messageWords, type CallWords } from "./call-words.js";
 import { contactFor, type AgentDefinition, type Contact } from "./definition.js";
 
 /**
@@ -132,6 +134,10 @@ export type Approval = {
 	args: JsonObject;
 	/** "Send to María: “…”". */
 	title: string;
+	/** `args` has what the app would have filled in by itself written out: the call runs with it. */
+	pinned?: boolean;
+	/** The card's words, and while it waits what the call would send or write, whole (docs/spec/59 WC1). */
+	ask?: ApprovalAsk;
 	/** Where it was asked: `person:<id>` or a run id. */
 	from: string;
 	/** What "Always allow" would allow (`send_message:to:maria`). */
@@ -228,6 +234,10 @@ export interface SafetyHost {
 	release(): Promise<void>;
 	/** Reverses a change; throws when it can't. */
 	reverse(undo: UndoRecord): Promise<void>;
+	/** What a connected app's call would send or write (AgentCoreOptions.words). */
+	words?(tool: string, args: JsonObject): Promise<CallWords | undefined>;
+	/** Whether the event this call changes already has guests (AgentCoreOptions.guests). */
+	guests?(tool: string, args: JsonObject): Promise<boolean>;
 	onApproval?(approval: Approval): void;
 	onUndo?(undo: UndoRecord): void;
 	onStatus?(): void;
@@ -358,13 +368,19 @@ export class Safety {
 		if (refused) return { block: refused };
 		const rule = (this.def.policies?.requireApproval ?? []).find((r) => matches(r, call.name, args, owner?.id ?? "owner"));
 		if (!rule) return undefined;
-		const asked = await this.request({ callId: call.id, tool: call.name, args, key: allowKey(call.name, args), rule, taskId: String(api.taskId) }, conversationId);
+		let asked: Approval | undefined;
+		try {
+			asked = await this.request({ callId: call.id, tool: call.name, args, key: allowKey(call.name, args), rule, taskId: String(api.taskId) }, conversationId);
+		} catch (error) {
+			if (error instanceof CannotShow) return { block: error.message };
+			throw error;
+		}
 		if (!asked) return undefined;
 		const approval = await this.answered(asked, api, context);
 		if ("sleep" in approval) return approval;
 		switch (approval.status) {
 			case "approved":
-				return approval.editedArgs ? { arguments: approval.editedArgs } : undefined;
+				return approval.editedArgs ? { arguments: approval.editedArgs } : approval.pinned ? { arguments: approval.args } : undefined;
 			case "denied":
 				return { block: `The owner declined this${approval.reason ? `: ${approval.reason}` : ""}. Don't try it again unless asked.` };
 			case "expired":
@@ -406,17 +422,22 @@ export class Safety {
 
 	/** Whether "Always allow" remembers this key. */
 	async allows(key: string): Promise<boolean> {
-		return (await this.host.read()).allowed?.includes(key) ?? false;
+		return remembers(await this.host.read(), key);
 	}
 
 	/** The approval for this call, asked if it wasn't yet; undefined when "Always allow" covers it. */
 	private async request(call: { callId: string; tool: string; args: JsonObject; key: string; rule: string; taskId?: string }, conversationId: ConversationId): Promise<Approval | undefined> {
-		const { key, rule, args } = call;
+		const { rule, args } = call;
 		const state = await this.host.read();
-		if (state.allowed?.includes(key)) return undefined;
-		const who = await this.host.whose(conversationId);
 		let approval = state.approvals?.find((a) => a.conversationId === String(conversationId) && a.callId === call.callId);
+		const key = approval?.key ?? ((await this.withGuests(call.tool, args)) ? `${call.key}${GUESTS}` : call.key);
+		if (remembers(state, key)) return undefined;
+		// Its rule is only for events with guests: the owner lets the others run.
+		if (EVENT_CHANGES.has(call.tool) && rule.endsWith(GUESTS) && !key.endsWith(GUESTS)) return undefined;
+		const who = await this.host.whose(conversationId);
 		if (!approval) {
+			// A call that can't be shown whole isn't asked (59 WC1): `CannotShow` goes up to the gate, which blocks it.
+			const words = call.tool === "send_message" ? messageWords(args, this.def.contacts) : await this.host.words?.(call.tool, args);
 			const now = this.host.now();
 			const created: Approval = {
 				id: `apr_${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -424,8 +445,10 @@ export class Safety {
 				callId: call.callId,
 				...(call.taskId ? { taskId: call.taskId } : {}),
 				tool: call.tool,
-				args,
-				title: describe(call.tool, args, this.def),
+				args: (words?.args as JsonObject | undefined) ?? args,
+				...(words?.args ? { pinned: true } : {}),
+				title: words?.title ?? describe(call.tool, args, this.def),
+				...(words ? { ask: words.ask } : {}),
 				from: who.runId ?? (who.peerId ? `agent:${who.peerId}` : `person:${who.contact?.id ?? "owner"}`),
 				key,
 				rule,
@@ -447,12 +470,24 @@ export class Safety {
 		return approval;
 	}
 
+	/** Whether a calendar call reaches other people: it names them, or the event it changes has them. Unknown counts as yes. */
+	private async withGuests(tool: string, args: JsonObject): Promise<boolean> {
+		if (!EVENT_CHANGES.has(tool)) return false;
+		if (Object.entries(args).some(([name, value]) => /attendee|guest/i.test(name) && (Array.isArray(value) || typeof value === "string") && value.length > 0)) return true;
+		if (tool === "calendar_create_event") return false;
+		try {
+			return (await this.host.guests?.(tool, args)) ?? true;
+		} catch {
+			return true;
+		}
+	}
+
 	/** The owner's answer. `args` approves with changes; `always` stops asking for this kind of call. */
 	async decide(approvalId: string, decision: { approve: boolean; args?: JsonObject; always?: boolean; reason?: string }): Promise<Approval> {
 		const current = (await this.host.read()).approvals?.find((a) => a.id === approvalId);
 		if (!current) throw new Error(`No approval ${approvalId}.`);
 		if (current.status !== "pending") throw new Error(`That request was already ${current.status}.`);
-		if (decision.approve && decision.always) await this.host.write((s) => void (s.allowed = [...new Set([...(s.allowed ?? []), current.key])]));
+		if (decision.approve && decision.always && !alwaysAsks(current.key)) await this.host.write((s) => void (s.allowed = [...new Set([...(s.allowed ?? []), current.key])]));
 		const status = decision.approve ? "approved" : "denied";
 		if (!current.taskId) return this.settle(approvalId, status, decision.args, decision.reason);
 		// A parked call: the decision and the signal that wakes it go in one commit. A call that's gone (stopped
@@ -484,6 +519,8 @@ export class Safety {
 				a.decidedAt = this.iso();
 				if (args && as !== "cancelled") a.editedArgs = args;
 				if (reason && as !== "cancelled") a.reason = reason;
+				// The content was for deciding: the record keeps its words and the call's arguments, not a whole email twice.
+				if (a.ask) delete a.ask.fields;
 			}
 			settled = JSON.parse(JSON.stringify(a)) as Approval;
 		};
@@ -618,8 +655,25 @@ function hostOf(url: unknown): string | undefined {
 	}
 }
 
-/** "Always allow …" in words, for an allow key. */
+/** Sending an email asks every time (docs/spec/12 §1): Outlook's tool, and Gmail's as agents know them. */
+const SENDS_EMAIL: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward"]);
+
+/** Creating or changing an event: with guests it's an invitation, which counts as sending (docs/spec/12 §1). */
+export const EVENT_CHANGES: ReadonlySet<string> = new Set(["calendar_create_event", "calendar_update_event"]);
+/** Ends the key, and the `requireApproval` rule, of a calendar call that reaches other people. */
+export const GUESTS = ":guests";
+
+/** Whether this allow key can't be remembered, whatever an earlier version remembered. */
+export const alwaysAsks = (key: string): boolean => {
+	const tool = key.split(":")[0]!;
+	return SENDS_EMAIL.has(tool) || (EVENT_CHANGES.has(tool) && key.endsWith(GUESTS));
+};
+
+const remembers = (state: SafetyState, key: string): boolean => !alwaysAsks(key) && (state.allowed?.includes(key) ?? false);
+
+/** "Always allow …" in words, for an allow key; empty when it can't be always. */
 export function alwaysLabel(key: string, def: AgentDefinition): string {
+	if (alwaysAsks(key)) return "";
 	const [tool, qualifier, ...rest] = key.split(":");
 	const value = rest.join(":");
 	if (tool === "send_message" && qualifier === "to") return `Always allow messages to ${def.contacts.find((c) => c.id === value)?.name ?? value}`;

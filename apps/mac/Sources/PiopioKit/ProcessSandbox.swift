@@ -1,3 +1,4 @@
+#if os(macOS) // Only the Mac app has this; the phone (docs/spec/57) builds without it.
 import Darwin
 
 /// Whether this process runs inside a macOS sandbox: Piopio's Seatbelt profile for Build's commands
@@ -14,3 +15,4 @@ public enum ProcessSandbox {
         return unsafeBitCast(symbol, to: SandboxCheck.self)(getpid(), nil, 0) != 0
     }()
 }
+#endif

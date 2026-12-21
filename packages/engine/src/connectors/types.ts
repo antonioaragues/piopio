@@ -59,10 +59,12 @@ export interface Calendar {
 	get(id: string, ask?: Elicit): Promise<CalendarEvent>;
 }
 
-export type MailMessage = { id: string; subject: string; from: string; to: string[]; received: string; preview: string; body?: string; isDraft?: boolean };
+/** `cc`, `bcc`, `attachments` (their names) and the whole `body` come from `read`; `to` and the copies are addresses there. */
+export type MailMessage = { id: string; subject: string; from: string; to: string[]; cc?: string[]; bcc?: string[]; attachments?: string[]; received: string; preview: string; body?: string; isDraft?: boolean };
 
 export interface Mailbox {
 	search(query: string, limit: number): Promise<MailMessage[]>;
+	/** The whole message: nothing of it is cut or left out (docs/spec/59 WC1). */
 	read(id: string): Promise<MailMessage>;
 	draft(input: { to: string[]; subject: string; body: string; cc?: string[] }): Promise<MailMessage>;
 	send(id: string): Promise<void>;

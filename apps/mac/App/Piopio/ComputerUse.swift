@@ -248,15 +248,18 @@ actor ComputerCenter {
         }
     }
 
-    /// nil when macOS lets Piopio control this app. Otherwise the reason for the model, and on macOS 27.3 macOS's own
-    /// prompt for that one app (at most once a minute per app): reached only once Piopio's grant allowed the app, so
-    /// the user meets the two questions in order, Piopio's card then macOS's (spec 48 §2.1).
+    /// nil when macOS lets Piopio control this app. Otherwise the reason for the model, with the way to allow it. On
+    /// macOS 27.3 (at most once a minute per app): one real request, which makes macOS ask for an app set to Ask
+    /// First, and the per-app check, which lists Piopio under Recently Requested for one that isn't (U0b). Reached
+    /// only once Piopio's own grant allowed the app: Piopio's card first, then macOS (spec 48 §2.1).
     private func macOSRefuses(_ app: ComputerTarget) -> JSONValue? {
         if ComputerReader.trusted(for: app.bundleID) { return nil }
         guard ComputerReader.perApp else { return Self.reply(false, ComputerReaderError.notTrusted.description) }
         if Date().timeIntervalSince(askedMacOS[app.bundleID] ?? .distantPast) > 60 {
             askedMacOS[app.bundleID] = Date()
             ComputerReader.requestTrust(for: app.bundleID)
+            let reader = reader
+            Task.detached { reader.knock(app) }
         }
         return Self.reply(false, ComputerReaderError.notAllowed(app.name).description)
     }

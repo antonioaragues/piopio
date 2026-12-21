@@ -1,0 +1,63 @@
+# Xcode project for Piopio on iPhone (docs/spec/57). Generate and build with scripts/build-phone.sh.
+# The .xcodeproj isn't committed; this file is the source of truth. The logic is in apps/mac/Sources/PiopioPhoneKit.
+name: PiopioPhone
+options:
+  bundleIdPrefix: app.piopio
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  PiopioPackage:
+    path: ../mac
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  PiopioPhone:
+    type: application
+    platform: iOS
+    sources:
+      - path: Piopio
+      # The Mac app's icon and chick: one drawing for both.
+      - path: ../mac/App/Piopio/AppIcon.icon
+        type: file
+        buildPhase: resources
+      - path: ../mac/App/Piopio/Brand
+        buildPhase: resources
+    dependencies:
+      - package: PiopioPackage
+        product: PiopioKit
+      - package: PiopioPackage
+        product: PiopioPhoneKit
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Piopio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # Your own server has a certificate it made itself, pinned by the pairing code (PinnedTrust). App Transport
+        # Security refuses one on a named host before the app can compare it. The app still only talks https (PairingCode),
+        # and without a pin only to certificates the system trusts.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSCameraUsageDescription: Piopio uses the camera to read the pairing code on your Mac.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.piopio.phone
+        PRODUCT_NAME: Piopio
+        PRODUCT_MODULE_NAME: PiopioPhone
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+schemes:
+  PiopioPhone:
+    build:
+      targets:
+        PiopioPhone: all
+    run:
+      config: Debug

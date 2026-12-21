@@ -18,6 +18,7 @@ import type { CarriedConversation, CarriedEntry, TimelineItem } from "@piopio/pr
 import { TimelineBuilder } from "../timeline/builder.js";
 import { messagesFromEntries, type Entry } from "../timeline/durable-view.js";
 import { contentText, type PiContentBlock } from "../timeline/messages.js";
+import type { CallWords } from "./call-words.js";
 import { AGENT_TOOL_ACCESS, ApprovalDecided, Safety, type Approval, type ResultCard, type SafetyState, type UndoRecord } from "./safety.js";
 import { describeChange, learnFacts, unlearn, type Complete, type LearnedChange } from "../memory/learn.js";
 import { APPLE_TOOLS, AppUnavailable, appleTools, type AppToolResult } from "./apple.js";
@@ -99,6 +100,13 @@ export type AgentCoreOptions = {
 	onRun?: (run: RunRecord) => void;
 	/** An approval was asked or answered, a change undone, or the Inbox, pause or spend changed. */
 	onApproval?: (approval: Approval) => void;
+	/**
+	 * What a connected app's call would send or write, for the approval that asks about it (docs/spec/59 WC1): nothing
+	 * for a tool with no words of its own; throws `CannotShow` when it can't be shown whole.
+	 */
+	words?: (tool: string, args: JsonObject) => Promise<CallWords | undefined>;
+	/** Whether the event a calendar call changes already has guests, read from the calendar. Without it, or when it throws, the owner is asked as if it had. */
+	guests?: (tool: string, args: JsonObject) => Promise<boolean>;
 	onUndo?: (undo: UndoRecord) => void;
 	onStatus?: () => void;
 	/** Apple app tools, run by the Mac app (06 §4.1); absent or throwing `AppUnavailable` when no app is connected. */
@@ -298,6 +306,8 @@ export class AgentCore {
 			abortAll: () => this.abortAll(),
 			release: () => this.proactive.release(),
 			reverse: (undo) => this.reverse(undo),
+			...(options.words ? { words: options.words } : {}),
+			...(options.guests ? { guests: options.guests } : {}),
 			...(options.onApproval ? { onApproval: options.onApproval } : {}),
 			...(options.onUndo ? { onUndo: options.onUndo } : {}),
 			...(options.extraSpend ? { extraSpend: options.extraSpend } : {}),

@@ -12,16 +12,20 @@ import type { ModelInfo, ModelRef, ProviderInfo } from "@piopio/protocol";
 import { fakeClaudeQuery } from "./runtimes/claude-code-fake.js";
 import { acpSpec } from "./acp.js";
 
-/** The provider id of Claude Code's models: `{ provider: "claude-code", id: "opus" }`. */
 /**
  * The agents a `task` can go to (docs/spec/31 CA14), by the name the model gives: each runs as a task conversation on
  * that agent's runtime, as a conversation on it does (same transcript, approvals in the tray, resumable).
  */
-export type ExternalAgent = "claude" | "codex";
-export const EXTERNAL_AGENTS: readonly ExternalAgent[] = ["claude", "codex"];
-export const AGENT_NAMES: Record<ExternalAgent, string> = { claude: "Claude Code", codex: "Codex" };
+export type ExternalAgent = "claude" | "codex" | "antigravity";
+export const EXTERNAL_AGENTS: readonly ExternalAgent[] = ["claude", "codex", "antigravity"];
+export const AGENT_NAMES: Record<ExternalAgent, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 /** The provider each runs under in the model list. */
-export const AGENT_PROVIDERS: Record<ExternalAgent, string> = { claude: "claude-code", codex: "codex-cli" };
+export const AGENT_PROVIDERS: Record<ExternalAgent, string> = { claude: "claude-code", codex: "codex-cli", antigravity: "antigravity-cli" };
+export const isExternalAgent = (name: string | undefined): name is ExternalAgent => EXTERNAL_AGENTS.includes(name as ExternalAgent);
+/** The agent whose models `provider` lists, if it's one a task can go to. */
+export const externalAgentOf = (provider: string | undefined): ExternalAgent | undefined => EXTERNAL_AGENTS.find((a) => AGENT_PROVIDERS[a] === provider);
+/** The command that signs in to it, for the user to run in Terminal. */
+export const agentSignIn = (agent: ExternalAgent): string => (agent === "claude" ? "claude" : acpSpec(AGENT_PROVIDERS[agent])!.signIn);
 
 function executable(path: string): boolean {
 	try {
@@ -33,15 +37,10 @@ function executable(path: string): boolean {
 }
 
 /** Where a CLI is, or undefined: on PATH or in the usual install folders (an app-launched engine has a short PATH). */
-export function findAgent(name: ExternalAgent, env: NodeJS.ProcessEnv = process.env, home = homedir()): string | undefined {
+export function findAgent(name: string, env: NodeJS.ProcessEnv = process.env, home = homedir()): string | undefined {
 	const dirs = [...(env.PATH ?? "").split(delimiter), join(home, ".local/bin"), join(home, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin", join(home, ".npm-global/bin"), join(home, ".bun/bin"), join(home, ".volta/bin")];
 	for (const dir of dirs) if (dir && executable(join(dir, name))) return join(dir, name);
 	return undefined;
-}
-
-/** The CLIs installed on this Mac. */
-export function installedAgents(find: (name: ExternalAgent) => string | undefined = (n) => findAgent(n)): ExternalAgent[] {
-	return EXTERNAL_AGENTS.filter((n) => find(n));
 }
 
 /**
@@ -71,6 +70,18 @@ export function taskModel(agent: ExternalAgent, models: readonly Pick<ModelInfo,
 	return found ? { provider: found.provider, id: found.id } : undefined;
 }
 
+/** One of `agent`'s models by the name someone gives it ("sonnet", "Opus 5.5"): its id or name, else the only one that contains it. */
+export function agentModelNamed(agent: ExternalAgent, text: string, models: readonly Pick<ModelInfo, "provider" | "id" | "name">[]): ModelRef | undefined {
+	const plain = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
+	const want = plain(text);
+	if (!want) return undefined;
+	const mine = models.filter((m) => m.provider === AGENT_PROVIDERS[agent]);
+	const close = mine.filter((m) => plain(m.id).includes(want) || plain(m.name).includes(want));
+	const found = mine.find((m) => plain(m.id) === want || plain(m.name) === want) ?? (close.length === 1 ? close[0] : undefined);
+	return found && { provider: found.provider, id: found.id };
+}
+
+/** The provider id of Claude Code's models: `{ provider: "claude-code", id: "opus" }`. */
 export const CLAUDE_CODE = "claude-code";
 export const CLAUDE_CODE_NAME = "Claude Code";
 
@@ -178,6 +189,11 @@ export class ClaudeCodeAgent {
 		return (this.options.query ?? sdkQuery)();
 	}
 
+	/** Where it is, without starting it. */
+	installed(): string | undefined {
+		return this.options.fake ? "/usr/local/bin/claude" : (this.options.find ?? (() => findAgent("claude")))();
+	}
+
 	/** Found, signed in and which plan (cached for 30 s; `refresh` asks again). */
 	async status(refresh = false): Promise<ClaudeCodeStatus> {
 		if (!refresh && this.cached && Date.now() - this.cached.at < 30_000) return this.cached.status;
@@ -188,7 +204,7 @@ export class ClaudeCodeAgent {
 
 	private async probe(): Promise<ClaudeCodeStatus> {
 		if (this.options.fake) return { path: "/usr/local/bin/claude", version: "2.1.0 (Claude Code)", signedIn: true, plan: "pro", method: "claude.ai" };
-		const path = (this.options.find ?? (() => findAgent("claude")))();
+		const path = this.installed();
 		if (!path) return { signedIn: false };
 		const exec = this.options.run ?? run;
 		const [version, auth] = await Promise.all([exec(path, ["--version"]), exec(path, ["auth", "status"])]);

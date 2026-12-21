@@ -12,11 +12,13 @@ import type { Subagent } from "../custom-subagents.js";
 import { EngineError } from "../models.js";
 import { git as runGit, status as gitStatus } from "../git.js";
 import { BuildRuntime } from "../runtimes/build.js";
+import { CodingAgentRuntime } from "../runtimes/coding-agent-runtime.js";
 import { innerOf } from "../runtimes/segments.js";
-import type { TaskResult } from "@piopio/pi-extensions";
+import type { TaskInput, TaskResult } from "@piopio/pi-extensions";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Settings } from "../settings.js";
-import { AGENT_NAMES, type ExternalAgent } from "../coding-agents.js";
+import { AGENT_NAMES, agentSignIn, externalAgentOf, type ExternalAgent, isCodingAgent, isExternalAgent } from "../coding-agents.js";
+import { billedPerUse } from "../providers.js";
 import { NOTE_PREFIX, type SideBridge, type SideLine } from "../tools/side.js";
 import type { WatchdogRule } from "../watchdog.js";
 import { progressLine } from "../progress-line.js";
@@ -30,6 +32,29 @@ const SIDE_MAX = 4;
 const WAKE_LIMIT = 5;
 /** `context: "copy"` (docs/spec/24 §4): past this many tokens in the parent, a side conversation starts fresh instead. */
 const COPY_MAX_TOKENS = 30_000;
+/**
+ * How long `task_wait` waits in a conversation on a coding agent (docs/spec/60 §5.2): an MCP client gives up on a call
+ * after a while (Codex after 60 seconds unless told otherwise), and a wait it gave up on would lose the result.
+ */
+export const FOREIGN_WAIT_MS = 45_000;
+
+/** A conversation that reads its children's reports: one of Piopio's own or a coding agent's. */
+const reader = (runtime: Runtime): BuildRuntime | CodingAgentRuntime | undefined => {
+	const inner = innerOf(runtime);
+	return inner instanceof BuildRuntime || inner instanceof CodingAgentRuntime ? inner : undefined;
+};
+
+/** How a child's latest turn ended, with its answer: a coding agent's runtime says it; Piopio's own answers do. */
+function endOf(runtime: Runtime): { status: "done" | "error" | "stopped"; text: string } {
+	const items = runtime.snapshot().items;
+	const last = items[items.findLastIndex((i) => i.kind === "assistant")];
+	const answer = last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("") : "";
+	const inner = innerOf(runtime);
+	const end = inner instanceof CodingAgentRuntime ? inner.lastEnd : undefined;
+	if (end) return end.status === "error" ? { status: "error", text: end.error } : { status: end.status, text: answer };
+	if (last?.kind !== "assistant") return { status: "done", text: answer };
+	return last.status === "aborted" ? { status: "stopped", text: answer } : last.status === "error" ? { status: "error", text: last.error ?? answer } : { status: "done", text: answer };
+}
 
 export interface ChildrenHost {
 	entry(ref: ContainerRef): CatalogEntry;
@@ -47,8 +72,12 @@ export interface ChildrenHost {
 	chatSettings(): ReturnType<Settings["get"]>["chat"] | undefined;
 	/** A Watchdog note for a board helper, to the task that made it. */
 	noteHelper(project: string, taskId: string, text: string): Promise<void>;
-	/** The model a task to Claude Code or Codex runs on (`taskModel`), or undefined when that agent has none here. */
-	agentModel(agent: ExternalAgent, near?: ModelRef): Promise<ModelRef | undefined>;
+	/** The model a task to a coding agent runs on: the one named, else `taskModel`'s; undefined when that agent has none here. */
+	agentModel(agent: ExternalAgent, near?: ModelRef, named?: string): Promise<ModelRef | undefined>;
+	/** The model Piopio's own agent runs on for a parent on a coding agent; undefined when no provider is connected. */
+	piopioModel(): Promise<ModelRef | undefined>;
+	/** Who bills for a model ("ChatGPT Plus plan", "OpenRouter credits"). */
+	billingOf(model: ModelRef): Promise<string | undefined>;
 	/** A custom subagent a conversation at `place` can hand work to (roadmap PAR12), by name. */
 	subagentNamed(place: string, name: string): Subagent | undefined;
 	/** A custom subagent's `model` as a model on this Mac, the conversation's provider first; undefined when none matches. */
@@ -71,30 +100,58 @@ export class Children {
 	private readonly taskNotes = new Map<string, string>();
 
 	/**
-	 * Starts a `task` as a child Build session (same folder, model and approval mode), one level deep, and returns at
-	 * once. Past MAX_SUBAGENTS working for one parent it waits as queued. Its result goes back to the parent as a
+	 * Who does a `task` and on which model: a coding agent, a custom subagent (PAR12) or Piopio's own. `other` when it
+	 * isn't the agent the parent runs on: then it only reads (docs/spec/60 HW5).
+	 */
+	private async whoDoes(parent: CatalogEntry, task: TaskInput): Promise<{ model?: ModelRef; label?: string; named?: Subagent; other: boolean }> {
+		const here = externalAgentOf(parent.model?.provider);
+		if (isExternalAgent(task.agent)) {
+			const name = AGENT_NAMES[task.agent];
+			const model = await this.host.agentModel(task.agent, parent.model);
+			if (!model) throw new EngineError("NOT_FOUND", `${name} isn't ready on this Mac: it isn't installed, or it's signed out. Tell the user to install it or sign in (run \`${agentSignIn(task.agent)}\` in Terminal), and don't use another agent instead unless they say so.`);
+			const chosen = task.model ? await this.host.agentModel(task.agent, parent.model, task.model) : model;
+			if (!chosen) throw new EngineError("NOT_FOUND", `${name} has no model called “${task.model}” here. Leave \`model\` out for the one last used with it.`);
+			return { model: chosen, label: name, other: task.agent !== here };
+		}
+		const named = task.agent && task.agent !== "piopio" ? this.host.subagentNamed(parent.projectPath ?? parent.cwd!, task.agent) : undefined;
+		if (task.agent && task.agent !== "piopio" && !named) throw new EngineError("NOT_FOUND", `There's no subagent called ${task.agent} here.`);
+		const foreign = isCodingAgent(parent.model?.provider);
+		const chosen = task.model ? await this.host.modelNamed(task.model, parent.model) : undefined;
+		if (task.model && !chosen) throw new EngineError("NOT_FOUND", `None of the user's providers has a model called “${task.model}”.`);
+		// A coding agent's model is a conversation on that agent, not Piopio's: a parent on one lends no model.
+		const model = chosen ?? (named?.model && (await this.host.modelNamed(named.model, parent.model))) ?? (foreign ? await this.host.piopioModel() : parent.model);
+		if (foreign && !model) throw new EngineError("NOT_FOUND", "Piopio's agent has no model here: the user can connect a provider in Settings › Models.");
+		const label = named?.name ?? (foreign ? "Piopio" : undefined);
+		return { ...(model ? { model } : {}), ...(label ? { label } : {}), ...(named ? { named } : {}), other: foreign };
+	}
+
+	/** Who bills a `task` per use, when it goes to another agent and the parent doesn't already pay that way (60 HW10). */
+	async credits(parentRef: ContainerRef, task: TaskInput): Promise<string | undefined> {
+		const parent = this.host.entry(parentRef);
+		// Why it can't start is `startTask`'s to say.
+		const who = await this.whoDoes(parent, task).catch(() => undefined);
+		if (!who?.other || !who.model || who.model.provider === parent.model?.provider) return undefined;
+		const billing = await this.host.billingOf(who.model);
+		return billedPerUse(billing) ? billing : undefined;
+	}
+
+	/**
+	 * Starts a `task` as a child Build session (same folder, model and approval mode; read-only when it goes to another
+	 * agent, docs/spec/60 HW5), one level deep, and returns at once. Past MAX_SUBAGENTS working for one parent it waits as queued. Its result goes back to the parent as a
 	 * `[Task]` note (the side conversations' bridge, 26 §7.1), unless `task_wait` collects it.
 	 */
-	async startTask(parentRef: ContainerRef, task: { callId: string; description: string; prompt: string; agent?: string }): Promise<{ sessionId: string; queued: boolean }> {
+	async startTask(parentRef: ContainerRef, task: TaskInput): Promise<{ sessionId: string; queued: boolean }> {
 		const parent = this.host.entry(parentRef);
-		// Claude Code or Codex (docs/spec/31 CA14): a task conversation on that agent's runtime, with the parent's mode.
-		const coding = task.agent === "claude" || task.agent === "codex" ? task.agent : undefined;
-		const agentModel = coding ? await this.host.agentModel(coding, parent.model) : undefined;
-		if (coding && !agentModel) throw new EngineError("NOT_FOUND", `${AGENT_NAMES[coding]} isn't ready on this Mac: it isn't installed, or it's signed out. Tell the user to install it or sign in (${coding === "claude" ? "run `claude` in Terminal" : "run `codex login` in Terminal"}), or do the task another way.`);
-		// A custom subagent (PAR12): its instructions and tools, and its model when one on this Mac matches.
-		const named = task.agent && !coding ? this.host.subagentNamed(parent.projectPath ?? parent.cwd!, task.agent) : undefined;
-		if (task.agent && !coding && !named) throw new EngineError("NOT_FOUND", `There's no subagent called ${task.agent} here.`);
-		const model = agentModel ?? ((named?.model && (await this.host.modelNamed(named.model, parent.model))) || parent.model);
+		const { model, label, named, other } = await this.whoDoes(parent, task);
 		// A child never gets more than its parent: the same profile (a Chat-lens parent has no bash) and the same tools
 		// turned off (see `toolsOff` in build(), which also follows later changes to the parent).
-		const ref = await this.host.create({ kind: "build", cwd: parent.cwd!, ...(model ? { model } : {}), approvalMode: this.host.modeAt(parent.projectPath ?? parent.cwd!, parent.approvalMode ?? this.host.defaultMode(parent.projectPath ?? parent.cwd!)), title: task.description });
+		const ref = await this.host.create({ kind: "build", cwd: parent.cwd!, ...(model ? { model } : {}), approvalMode: other ? "read_only" : this.host.modeAt(parent.projectPath ?? parent.cwd!, parent.approvalMode ?? this.host.defaultMode(parent.projectPath ?? parent.cwd!)), title: task.description });
 		const child = this.host.entry(ref);
 		if (named) child.subagent = { name: named.name, instructions: named.instructions, ...(named.tools ? { tools: named.tools } : {}) };
 		// Counted here, after the await and right before the child takes its place: tasks the model starts in one
 		// message run in parallel, and counting before `create` let all of them past the limit.
 		const working = this.childrenOf(parent.ref.id).filter((c) => c !== child && c.parent && c.parent.state === "working").length;
-		const agentLabel = named?.name ?? (coding ? AGENT_NAMES[coding] : undefined);
-		child.parent = { id: parent.ref.id, callId: task.callId, state: working >= MAX_SUBAGENTS ? "queued" : "working", ...(working >= MAX_SUBAGENTS ? {} : { startedAt: new Date().toISOString() }), ...(agentLabel ? { agent: agentLabel } : {}) };
+		child.parent = { id: parent.ref.id, callId: task.callId, state: working >= MAX_SUBAGENTS ? "queued" : "working", ...(working >= MAX_SUBAGENTS ? {} : { startedAt: new Date().toISOString() }), ...(label ? { agent: label } : {}) };
 		if (parent.toolsOff?.length) child.toolsOff = [...parent.toolsOff];
 		if (parent.projectPath) child.projectPath = parent.projectPath;
 		if (child.parent.state === "queued") child.sideBrief = task.prompt;
@@ -111,22 +168,49 @@ export class Children {
 		return child;
 	}
 
-	/** `task_wait`: their results, as each finishes. A waited-for result doesn't also come back as a note. */
-	async waitTasks(parentRef: ContainerRef, ids: readonly string[], signal?: AbortSignal): Promise<TaskResult[]> {
+	/**
+	 * `task_wait`: their results, as each finishes. A waited-for result doesn't also come back as a note. One that's
+	 * given up on (Stop, or past `limitMs`: "working") does, when it ends.
+	 */
+	async waitTasks(parentRef: ContainerRef, ids: readonly string[], signal?: AbortSignal, limitMs?: number): Promise<TaskResult[]> {
 		const parent = this.host.entry(parentRef);
 		const children = ids.map((id) => this.ownTask(parent, id));
 		return Promise.all(
 			children.map(async (child) => {
-				const kept = this.taskResults.get(child.ref.id);
+				const id = child.ref.id;
+				const kept = this.taskResults.get(id);
 				if (kept) {
-					this.taskResults.delete(child.ref.id);
-					await this.withdrawNote(parent, child.ref.id);
+					this.taskResults.delete(id);
+					await this.withdrawNote(parent, id);
 					return kept;
 				}
 				if (child.parent!.state !== "working" && child.parent!.state !== "queued") return this.taskResultOf(child, await this.host.runtime(child.ref));
 				return new Promise<TaskResult>((resolve, reject) => {
-					this.taskWaiters.set(child.ref.id, [...(this.taskWaiters.get(child.ref.id) ?? []), resolve]);
-					signal?.addEventListener("abort", () => reject(new Error("Stopped waiting.")), { once: true });
+					let limit: ReturnType<typeof setTimeout> | undefined;
+					const done = (r: TaskResult) => {
+						clearTimeout(limit);
+						signal?.removeEventListener("abort", stopped);
+						resolve(r);
+					};
+					const giveUp = () => {
+						clearTimeout(limit);
+						const others = (this.taskWaiters.get(id) ?? []).filter((w) => w !== done);
+						if (others.length) this.taskWaiters.set(id, others);
+						else this.taskWaiters.delete(id);
+					};
+					const stopped = () => {
+						giveUp();
+						reject(new Error("Stopped waiting."));
+					};
+					this.taskWaiters.set(id, [...(this.taskWaiters.get(id) ?? []), done]);
+					signal?.addEventListener("abort", stopped, { once: true });
+					if (limitMs !== undefined) {
+						limit = setTimeout(() => {
+							giveUp();
+							signal?.removeEventListener("abort", stopped);
+							resolve({ text: "", sessionId: id, costUsd: 0, status: "working" });
+						}, limitMs);
+					}
 				});
 			}),
 		);
@@ -146,8 +230,7 @@ export class Children {
 			this.host.save();
 			return;
 		}
-		const inner = innerOf(await this.host.runtime(parent.ref));
-		if (inner instanceof BuildRuntime && (await inner.withdrawQueued(note)) === "message") {
+		if ((await reader(await this.host.runtime(parent.ref))?.withdrawQueued(note)) === "message") {
 			// That wake won't happen: it doesn't count toward WAKE_LIMIT.
 			parent.sideWoke = Math.max(0, (parent.sideWoke ?? 0) - 1);
 			this.host.save();
@@ -167,18 +250,17 @@ export class Children {
 	}
 
 	private taskResultOf(child: CatalogEntry, runtime: Runtime): TaskResult {
-		const snap = runtime.snapshot();
-		const last = [...snap.items].reverse().find((i) => i.kind === "assistant");
-		const text = last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("") : "";
-		const status = last?.kind === "assistant" && last.status === "aborted" ? "stopped" : last?.kind === "assistant" && last.status === "error" ? "error" : "done";
-		return { text: status === "error" && last?.kind === "assistant" ? (last.error ?? text) : text, sessionId: child.ref.id, costUsd: snap.state.usage.costUsd, status };
+		const { status, text } = endOf(runtime);
+		// Said, so the lead doesn't wait again for a report that isn't coming, or take silence for "no problems".
+		const said = text.trim() || status !== "done" ? text : "(It ended without an answer.)";
+		return { text: said, sessionId: child.ref.id, costUsd: runtime.snapshot().state.usage.costUsd, status };
 	}
 
 	/** A subagent's turn ended: its result to whoever waits for it, else a [Task] note; the next queued one starts. */
 	private async taskSettled(child: CatalogEntry, runtime: Runtime): Promise<void> {
 		const result = this.taskResultOf(child, runtime);
 		if (child.parent && result.costUsd) child.parent.costUsd = result.costUsd;
-		this.setChildState(child, result.status === "error" ? "failed" : result.status);
+		this.setChildState(child, result.status === "error" ? "failed" : result.status === "stopped" ? "stopped" : "done");
 		const waiters = this.taskWaiters.get(child.ref.id);
 		if (waiters?.length) {
 			this.taskWaiters.delete(child.ref.id);
@@ -200,7 +282,7 @@ export class Children {
 	 */
 	async runTask(
 		parent: CatalogEntry,
-		task: { callId: string; description: string; prompt: string; agent?: string },
+		task: TaskInput,
 		signal: AbortSignal | undefined,
 		onStart: (sessionId: string) => void,
 		onProgress: (line: string) => void,
@@ -209,7 +291,7 @@ export class Children {
 		try {
 			started = await this.startTask(parent.ref, task);
 		} catch (error) {
-			if (task.agent !== "claude" && task.agent !== "codex") throw error;
+			if (!isExternalAgent(task.agent)) throw error;
 			return { text: (error as Error).message, sessionId: "", costUsd: 0, status: "error" };
 		}
 		const { sessionId, queued } = started;
@@ -415,9 +497,9 @@ export class Children {
 	/** A side conversation's turn ended: its state, a note to its parent, and the next queued sibling starts. */
 	private async sideSettled(child: CatalogEntry, runtime: Runtime): Promise<void> {
 		const snap = runtime.snapshot();
-		const last = [...snap.items].reverse().find((i) => i.kind === "assistant");
-		const answer = last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("").trim() : "";
-		const state = last?.kind === "assistant" && last.status === "error" ? "failed" : last?.kind === "assistant" && last.status === "aborted" ? "stopped" : "done";
+		const end = endOf(runtime);
+		const answer = end.text.trim();
+		const state = end.status === "error" ? "failed" : end.status;
 		this.setChildState(child, state);
 		const word = state === "done" ? "finished" : state === "failed" ? "failed" : "was stopped";
 		const cut = answer.length > 400 ? `${answer.slice(0, 400).trimEnd()}…` : answer;
@@ -473,9 +555,7 @@ export class Children {
 		if (!parent) return;
 		const quiet = child.sideBy === "you" || (parent.sideWoke ?? 0) >= WAKE_LIMIT || (!!child.side && this.host.chatSettings()?.sideWake === false);
 		if (quiet) {
-			const runtime = await this.host.runtime(parent.ref);
-			const inner = innerOf(runtime);
-			if (inner instanceof BuildRuntime) await inner.sideNote(text, summary);
+			await reader(await this.host.runtime(parent.ref))?.sideNote(text, summary);
 			return;
 		}
 		parent.sidePending = [...(parent.sidePending ?? []), text];

@@ -16,7 +16,16 @@ export function fingerprintOf(certPem: string): string {
 	return new X509Certificate(certPem).fingerprint256;
 }
 
-/** The same, from the raw DER bytes a TLS socket reports (`getPeerCertificate().raw`). */
+/**
+ * Whether an iPhone can read it. The openssl that comes with macOS writes an EC curve out in full unless it's asked for
+ * its name, and Apple's TLS doesn't read those: a server set up on a Mac before 2026-12-21 has one.
+ */
+export function iPhoneReads(certPem: string): boolean {
+	// "prime-field" (1.2.840.10045.1.1), there only when the curve is written out; node reads both alike.
+	return !new X509Certificate(certPem).raw.includes(Buffer.from("06072a8648ce3d0101", "hex"));
+}
+
+/** Its SHA-256, from the raw DER bytes a TLS socket reports (`getPeerCertificate().raw`). */
 export function fingerprintOfDer(der: Buffer): string {
 	return createHash("sha256")
 		.update(der)
@@ -40,7 +49,7 @@ export function serverTls(home: string, given?: { cert?: string; key?: string; h
 	if (!existsSync(certFile) || !existsSync(keyFile)) {
 		const host = given?.host?.trim();
 		const san = host ? (/^[\d.]+$/.test(host) || host.includes(":") ? `IP:${host}` : `DNS:${host}`) : "DNS:piopio-server";
-		execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "3650", "-subj", "/CN=piopio-server", "-addext", `subjectAltName=${san}`, "-keyout", keyFile, "-out", certFile], { stdio: "ignore" });
+		execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-pkeyopt", "ec_param_enc:named_curve", "-nodes", "-days", "3650", "-subj", "/CN=piopio-server", "-addext", `subjectAltName=${san}`, "-keyout", keyFile, "-out", certFile], { stdio: "ignore" });
 		chmodSync(keyFile, 0o600);
 	}
 	const cert = readFileSync(certFile, "utf8");

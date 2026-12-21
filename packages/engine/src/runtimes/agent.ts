@@ -19,7 +19,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AgentConversationView, AgentCore, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
+import { AgentConversationView, AgentCore, type CallWords, CannotShow, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { BOT_TOKEN } from "../channels/telegram.js";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
@@ -258,6 +258,8 @@ export class AgentRuntime implements Runtime {
 				options.onAnswer?.(turn.contactId, turn.said, turn.answer, visuals, pictures);
 				options.onActivity?.();
 			},
+			words: (tool, args) => connectorWords(hub, tool, args),
+			guests: async (tool, args) => (hub ? await connectorTools(hub, "agent").find((t) => t.name === tool)?.guests?.(args) : undefined) ?? true,
 			onApproval: (approval) => {
 				if (runtime) routeTo.approval(runtime, approval);
 				options.onApproval?.(approval);
@@ -601,20 +603,35 @@ export class AgentView extends AgentConversationView implements Runtime {
 	async close(): Promise<void> {}
 }
 
+/** What a connected app's call would send or write, for the approval that asks about it (docs/spec/59 WC1). */
+export async function connectorWords(hub: ConnectorHub | undefined, name: string, args: Record<string, unknown>): Promise<CallWords | undefined> {
+	const tool = hub ? connectorTools(hub, "agent").find((t) => t.name === name) : undefined;
+	if (!tool?.words) return undefined;
+	try {
+		return await tool.words(args);
+	} catch (error) {
+		if (error instanceof CannotShow) throw error;
+		throw new CannotShow(`Piopio couldn't read what this would do to show the user (${(error as Error).message}), so they weren't asked and nothing was done.`);
+	}
+}
+
 /** Connector writes, sends and deletes need the owner's OK in agents too (docs/spec/12 §1), except writes they said not to ask about. */
 function withConnectorApprovals(def: AgentDefinition, hub: ConnectorHub | undefined): AgentDefinition {
 	if (!hub || hub.accounts().length === 0) return def;
 	// A tool asks when any connected app's setting for it asks; sending and deleting always do (when not off).
 	const asked = new Set<string>();
+	const invites = new Set<string>();
 	for (const c of hub.definitions) {
 		if (!hub.accounts(c.id).length) continue;
 		for (const g of hub.capabilities(c.id)) {
 			if (g.permission === "ask") for (const t of g.tools) asked.add(t);
+			// Inviting people is sending, even where events run without asking.
+			if (g.permission === "runs") for (const t of g.tools) if (EVENT_CHANGES.has(t)) invites.add(`${t}${GUESTS}`);
 			// Sending and deleting (mail_send, calendar_delete_event, an MCP app's delete tools) ask whenever they're on.
 			if ((g.access === "send" || g.access === "destructive") && g.permission !== "off") for (const t of g.tools) asked.add(t);
 		}
 	}
-	const rules = [...new Set([...(def.policies?.requireApproval ?? []), ...asked])];
+	const rules = [...new Set([...(def.policies?.requireApproval ?? []), ...asked, ...invites])];
 	return { ...def, policies: { ...def.policies, requireApproval: rules } };
 }
 

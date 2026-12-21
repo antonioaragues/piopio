@@ -26,7 +26,7 @@ import { readJsonFile, writeFileAtomic } from "./atomic.js";
 import { pinnedFetch, pinnedWebSocket, presentedCertificate, serverRequest } from "./host/pinned.js";
 import { openStream, sealStream } from "./host/sealed.js";
 import { bundleVersion } from "./host/update.js";
-import { fingerprintOf } from "./host/tls.js";
+import { fingerprintOf, iPhoneReads } from "./host/tls.js";
 import { cloudInit, dockerRun, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
 import { bundleFiles, LINUX_REMOVE, linuxInstall, localServerBundle, MAC_REMOVE, macInstall, parseAddress, plan, probe, scriptError, SshError, SystemSsh, type ServerBundle, type SshRunner, type SshTarget } from "./host/ssh.js";
 import { spawn } from "node:child_process";
@@ -730,6 +730,32 @@ export class CloudLink {
 		if (res.status === 404) throw new EngineError("NOT_FOUND", answer?.error ?? "Not found.");
 		if (!res.ok || !answer) throw new EngineError(res.status === 400 ? "INVALID" : "ENGINE_UNAVAILABLE", answer?.error ?? `Your cloud answered ${res.status}.`);
 		return answer as T;
+	}
+
+	/** Where a phone reaches your cloud (docs/spec/57 §5.1), with the certificate's fingerprint when this Mac pins it. */
+	phoneAddress(): { url: string; fingerprint?: string; unreadable?: boolean } | undefined {
+		const c = this.config();
+		return c && { url: c.url.replace(/\/+$/, ""), ...(c.cert ? { fingerprint: fingerprintOf(c.cert), unreadable: !iPhoneReads(c.cert) } : {}) };
+	}
+
+	/** Your cloud's `/v1/phones…` routes (57 PP2), on the Worker and on a server alike. */
+	async phones<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
+		const at = this.phoneAddress();
+		if (!at) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
+		const res = await this.transport()
+			.fetch(`${at.url}/v1/phones${path}`, {
+				method,
+				headers: { authorization: `Bearer ${await this.token()}`, ...(body ? { "content-type": "application/json" } : {}) },
+				...(body ? { body: JSON.stringify(body) } : {}),
+				signal: AbortSignal.timeout(15_000),
+			})
+			.catch((error: unknown) => {
+				throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud didn't answer (${(error as Error).message}).`);
+			});
+		if (res.status === 401) throw new EngineError("AUTH", "Your cloud refused the owner token.");
+		if (res.status === 404) throw new EngineError("ENGINE_UNAVAILABLE", "Your cloud is older than this Piopio: click Update in Settings › Cloud, then add the phone.");
+		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud answered ${res.status}.`);
+		return (await res.json()) as T;
 	}
 
 	async cloudApps(): Promise<Result<"connectors.cloudApps">> {

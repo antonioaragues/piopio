@@ -44,8 +44,14 @@ private func task(_ status: ToolStatus, session: String?, state: String?, agent:
     #expect(SubagentInfo(id: "x", title: "", state: "queued").status == "queued · starts when one finishes")
     #expect(SubagentInfo(id: "x", title: "", state: "failed", startedAt: start, endedAt: start.addingTimeInterval(40)).status == "failed · 40s")
 
-    // Claude Code and Codex keep their card (SB7).
-    #expect(rowModel(renderer.render(.tool(task(.running, session: nil, state: nil, agent: "claude")))) == nil)
+    // Another agent's is a row too, with who does it, and its plan where a cost would be (docs/spec/60 HW10).
+    #expect(rowModel(renderer.render(.tool(task(.running, session: nil, state: nil, agent: "claude"))))?.title == "Claude Code · Security of the engine")
+    renderer.subagents = [SubagentInfo(id: "ses_2", title: "Review the export", state: "done", startedAt: start, endedAt: start.addingTimeInterval(372), agent: "Codex", plan: "ChatGPT Plus plan")]
+    let codex = rowModel(renderer.render(.tool(task(.done, session: "ses_2", state: "started", agent: "codex"))))
+    #expect(codex?.title == "Codex · Review the export")
+    #expect(codex?.status == "done · 6m 12s · ChatGPT Plus plan")
+    // One that never started has only its card, with the reason.
+    #expect(rowModel(renderer.render(.tool(task(.error, session: nil, state: nil, agent: "codex")))) == nil)
 }
 
 @Test @MainActor func aResultThatOnlySaysHowItEndedIsNotDrawn() {

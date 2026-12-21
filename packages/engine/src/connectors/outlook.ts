@@ -23,6 +23,9 @@ type GMessage = {
 	isDraft?: boolean;
 	from?: { emailAddress?: { name?: string; address?: string } };
 	toRecipients?: { emailAddress?: { name?: string; address?: string } }[];
+	ccRecipients?: { emailAddress?: { name?: string; address?: string } }[];
+	bccRecipients?: { emailAddress?: { name?: string; address?: string } }[];
+	attachments?: { name?: string }[];
 	body?: { content?: string };
 };
 
@@ -112,15 +115,25 @@ function calendar(fetch: AuthorizedFetch): Calendar {
 	};
 }
 
-function toMessage(m: GMessage, withBody = false): MailMessage {
+/** Who really gets it: the address, with the name before it when it has one ("Ana Ruiz <ana@example.com>"). */
+const addressed = (p: { emailAddress?: { name?: string; address?: string } }) => {
+	const { name, address } = p.emailAddress ?? {};
+	return address ? (name && name !== address ? `${name} <${address}>` : address) : (name ?? "");
+};
+const everyone = (list?: { emailAddress?: { name?: string; address?: string } }[]) => (list ?? []).map(addressed).filter(Boolean);
+
+function toMessage(m: GMessage, whole = false): MailMessage {
 	return {
 		id: m.id,
 		subject: m.subject ?? "(no subject)",
 		from: person(m.from),
-		to: (m.toRecipients ?? []).map(person).filter(Boolean),
+		to: whole ? everyone(m.toRecipients) : (m.toRecipients ?? []).map(person).filter(Boolean),
+		...(whole && m.ccRecipients?.length ? { cc: everyone(m.ccRecipients) } : {}),
+		...(whole && m.bccRecipients?.length ? { bcc: everyone(m.bccRecipients) } : {}),
+		...(whole && m.attachments?.length ? { attachments: m.attachments.map((a) => a.name || "a file with no name") } : {}),
 		received: m.receivedDateTime ?? "",
 		preview: (m.bodyPreview ?? "").slice(0, 300),
-		...(withBody && m.body?.content ? { body: m.body.content.slice(0, 20_000) } : {}),
+		...(whole ? { body: m.body?.content ?? "" } : {}),
 		...(m.isDraft ? { isDraft: true } : {}),
 	};
 }
@@ -134,7 +147,7 @@ function mailbox(fetch: AuthorizedFetch): Mailbox {
 			return (data.value ?? []).map((m) => toMessage(m));
 		},
 		async read(id) {
-			return toMessage(await json<GMessage>(await fetch(`/v1.0/me/messages/${encodeURIComponent(id)}?${select},body`, { headers: { Prefer: 'outlook.body-content-type="text"' } }), "read the message"), true);
+			return toMessage(await json<GMessage>(await fetch(`/v1.0/me/messages/${encodeURIComponent(id)}?${select},ccRecipients,bccRecipients,body&$expand=attachments($select=id,name)`, { headers: { Prefer: 'outlook.body-content-type="text"' } }), "read the message"), true);
 		},
 		async draft({ to, subject, body, cc }) {
 			const recipients = (list: string[]) => list.map((address) => ({ emailAddress: { address } }));

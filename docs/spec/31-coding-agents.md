@@ -60,7 +60,8 @@ covered by Antigravity plans. So the Google agent is Antigravity CLI, phase A3.
   ("Claude Code · Opus 5.5"), the placeholder says "Message Claude Code…", the toolbar subtitle reads "runs in Claude
   Code", and each answer's footer says the model and the agent.
 - **CA4 Approvals go to the tray.** The agent's permission requests become Piopio's pending prompts (the composer tray,
-  Needs you, notifications). Piopio's approval modes map onto the agent's own: Read only → plan, Ask → default,
+  Needs you, notifications). Piopio's approval modes map onto the agent's own: Read only → plan (with Piopio's
+  own refusals since 2026-12-22, 60 §11), Ask → default,
   Auto-edit → acceptEdits, Full auto → bypass permissions. A conversation without a project (a chat) runs in its own
   folder in Auto-edit.
 - **CA5 No other provider needed.** Titles, follow-up suggestions and commit messages for a conversation on an agent are
@@ -110,7 +111,8 @@ conversations, no automations on a coding agent).
   - recall from the project's memory and `NOTES.md` (14), read only, as spec 41's `recall_memory`.
 
   Not added: `web_search` and `web_fetch` (each agent has its own), the shell and file tools (the agent's own, CA2),
-  and `task` (each agent has its own subagents).
+  and `task` (each agent has its own subagents). *(Since [60](60-hand-work-to-another-agent.md) HW1, 2026-12-21: they
+  get `task`, only to hand work to an agent other than themselves.)*
 - **CA13 The agent's own tools are guarded the agent's way.** Bash, Edit and the like run inside the agent's process,
   where Piopio's Seatbelt profile, `policy.ts`, checkpoints and the post-edit check can't wrap them. MCP doesn't change
   that. Rather than rebuild Piopio's guards around another harness, Piopio turns on the agent's own: Claude Code's
@@ -217,7 +219,8 @@ Decided 2026-11-20 with the user on [picker.html](../design/agent-runtimes/picke
   maintained adapter; `@zed-industries/codex-acp` is deprecated). Both report their models and thinking levels as ACP
   `configOptions`, so Piopio sets model, thinking level and mode with `session/set_config_option`. Modes: Antigravity
   plan / default / accept-edits / auto; Codex read-only / read-only / workspace-write / agent-full-access, for Read
-  only / Ask / Auto-edit / Full auto. Read only also refuses an agent's writes and commands without asking. Plans come
+  only / Ask / Auto-edit / Full auto. Read only also refuses an agent's writes and commands without asking,
+  except commands that only read (60 §11). Plans come
   from the agents: Antigravity's `_meta.antigravity.tier` ("Google AI Pro"), Codex's `_auth/status_update` ("ChatGPT
   Plus"). Sessions reopen with `session/load`, whose replay Piopio ignores (it has the transcript); Codex warns it
   resumed on its default model before Piopio sets the recorded one again, and that stale line is dropped. Tried for

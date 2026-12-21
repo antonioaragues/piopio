@@ -1,3 +1,4 @@
+#if os(macOS) // Only the Mac app has this; the phone (docs/spec/57) builds without it.
 import AppleArchive
 import CryptoKit
 import Foundation
@@ -352,3 +353,4 @@ public enum BackupArchive {
         }
     }
 }
+#endif

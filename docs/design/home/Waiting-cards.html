@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Home, waiting cards</title>
+<style>
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --card:#fff; --chip:rgba(0,0,0,.06); --bubble:#ededec; --track:rgba(0,0,0,.05); --seg:#fff;
+  --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.08); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --ask:#e87f25; --askt:#ffe8d6; --ok:#4fa866; --okt:#dcf7e1; --other:#2f6fde; --othert:rgba(47,111,222,.12);
+}
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --side:#191918; --card:#252524; --chip:rgba(255,255,255,.07); --bubble:#2b2b29; --track:rgba(255,255,255,.06); --seg:#3a3a38;
+  --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.09); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211;
+  --ask:#f0954a; --askt:rgba(240,149,74,.18); --ok:#6cc28a; --okt:rgba(108,194,138,.18); --other:#6ea0ff; --othert:rgba(110,160,255,.22);
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible, [contenteditable]:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+main { max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+
+/* the mockup's own controls */
+.doc { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin-bottom:18px; }
+.doc h1 { font-size:15px; font-weight:600; margin:0 12px 0 0; }
+.doc button { padding:5px 10px; border-radius:7px; color:var(--fg2); }
+.doc button:hover { background:var(--chip); }
+.doc button.on { background:var(--chip); color:var(--fg); }
+.doc .theme { margin-left:auto; }
+
+.win { display:flex; min-height:900px; background:var(--win); border-radius:12px; overflow:hidden; box-shadow:0 0 0 .5px var(--line), 0 20px 50px rgba(0,0,0,.12); }
+.side { width:244px; flex:none; background:var(--side); border-right:.5px solid var(--line); display:flex; flex-direction:column; padding:0 8px; }
+.lights { height:52px; display:flex; align-items:center; gap:8px; padding-left:8px; }
+.lights i { width:12px; height:12px; border-radius:50%; background:var(--bubble); box-shadow:inset 0 0 0 .5px var(--fg3); }
+.srow { display:flex; align-items:center; gap:10px; width:100%; height:29px; padding:0 8px; border-radius:7px; }
+.srow:hover, .srow.on { background:var(--chip); }
+.srow svg { color:var(--fg2); }
+.srow .r { margin-left:auto; color:var(--fg2); font-size:12px; }
+.side h4 { margin:18px 8px 4px; font-size:12px; font-weight:400; color:var(--fg3); }
+.foot { margin-top:auto; height:54px; display:flex; align-items:center; gap:10px; padding:0 8px; }
+.foot b { width:24px; height:24px; border-radius:50%; background:var(--chip); color:var(--fg2); font-size:11px; font-weight:500; display:grid; place-items:center; }
+.foot small { display:block; font-size:11px; color:var(--fg3); }
+
+.body { flex:1; min-width:0; }
+.col { max-width:724px; margin:0 auto; padding:72px 32px 48px; }
+.date { color:var(--fg3); }
+h2 { font-size:32px; line-height:1.2; font-weight:600; letter-spacing:-.025em; margin:4px 0 22px; }
+
+.box { position:relative; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 16px 12px; box-shadow:0 1px 2px rgba(0,0,0,.04), 0 8px 24px -12px rgba(0,0,0,.12); }
+.bird { position:absolute; right:28px; top:-41px; width:47px; height:47px; }
+.about { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.tok { display:inline-flex; align-items:center; gap:7px; max-width:270px; height:28px; padding:0 5px 0 9px; border:1px solid var(--line); border-radius:9px; font-size:12.5px; }
+.tok span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tok svg { color:var(--fg2); flex:none; }
+.tok button { width:18px; height:18px; border-radius:5px; display:grid; place-items:center; color:var(--fg3); }
+.tok button:hover { background:var(--chip); color:var(--fg); }
+.box input { width:100%; border:0; background:none; color:var(--fg); font:15px/1.4 inherit; font-family:inherit; font-size:15px; padding:0 4px; outline:none; }
+input::placeholder { color:var(--fg3); opacity:1; }
+.tools { display:flex; align-items:center; gap:8px; margin-top:14px; }
+.plus { width:28px; height:28px; display:grid; place-items:center; color:var(--fg2); }
+.target { background:var(--chip); border-radius:99px; padding:4px 10px; }
+.model { margin-left:auto; color:var(--fg3); }
+.go { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--inv); color:var(--invfg); }
+.go:disabled { background:var(--chip); color:var(--fg3); cursor:default; }
+.hint { font-size:12px; color:var(--fg3); padding:10px 6px 0; }
+
+.tabs { display:inline-flex; gap:4px; padding:4px; background:var(--track); border-radius:11px; margin:36px 0 12px; }
+.tabs span { display:flex; align-items:center; gap:6px; padding:5px 14px; border-radius:8px; }
+.tabs span.on { background:var(--seg); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+.tabs b { font-size:11px; font-weight:600; color:#fff; background:#ee8a3c; border-radius:99px; padding:0 6px; }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:6px; }
+
+.row { display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:10px; min-height:58px; }
+.item:not(.open):not(.done) .row:hover { background:var(--track); }
+.tile { width:28px; height:28px; border-radius:8px; display:grid; place-items:center; flex:none; }
+.tile.ask { background:var(--askt); color:var(--ask); } .tile.other { background:var(--othert); color:var(--other); } .tile.ok { background:var(--okt); color:var(--ok); }
+.tile::after { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; }
+.tile.no { background:var(--track); color:var(--fg3); }
+.tile.ok::after, .tile.no::after { display:none; }
+.words { flex:1; min-width:0; }
+.words .t { display:block; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.words .m { display:block; font-size:12px; color:var(--fg3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.acts { display:flex; align-items:center; gap:6px; flex:none; }
+.pill { font-size:12.5px; padding:4px 11px; border-radius:99px; border:1px solid var(--line); white-space:nowrap; }
+.pill:hover { background:var(--chip); }
+.pill.main { background:var(--inv); color:var(--invfg); border-color:transparent; font-weight:500; }
+.pill.main:hover { opacity:.85; }
+.answer { width:170px; font:inherit; font-size:12.5px; color:var(--fg); background:var(--win); border:1px solid var(--line); border-radius:99px; padding:5px 11px; }
+.talk { width:28px; height:28px; border-radius:7px; display:grid; place-items:center; color:var(--fg3); }
+.talk:hover { background:var(--chip); color:var(--fg); }
+.talk.on { background:var(--othert); color:var(--accent); }
+
+/* 1: the thing itself */
+.sheet { margin:0 12px 12px 52px; }
+.paper { border:1px solid var(--line); border-radius:12px; background:var(--win); }
+.f { display:flex; gap:12px; padding:7px 14px; border-bottom:1px solid var(--line); }
+.f:last-child { border-bottom:0; }
+.f label, .f .l { width:56px; flex:none; color:var(--fg3); font-size:12.5px; line-height:20px; }
+.f .v { flex:1; min-width:0; line-height:20px; }
+.text { padding:13px 14px 15px; font-size:13.5px; line-height:1.55; white-space:pre-wrap; }
+[contenteditable] { cursor:text; border-radius:4px; }
+[contenteditable]:hover { background:var(--track); }
+[contenteditable]:focus { background:none; outline:none; caret-color:var(--accent); }
+.f:focus-within, .text:focus { box-shadow:inset 2px 0 0 var(--accent); }
+.end { display:flex; align-items:center; gap:6px; margin-top:10px; }
+.end .state { margin-right:auto; font-size:12px; color:var(--fg3); }
+.link { color:var(--accent); font-size:12px; }
+.link:hover { text-decoration:underline; }
+.cmd { font:12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background:var(--bubble); border-radius:10px; padding:10px 12px; }
+
+/* 3: finished */
+.done .row { min-height:44px; padding-top:7px; padding-bottom:7px; }
+.done .t { color:var(--fg2); font-size:13px; }
+.quiet { display:flex; align-items:center; gap:8px; color:var(--fg3); padding:12px 12px 10px; border-top:1px solid var(--line); margin-top:4px; }
+.quiet i { width:6px; height:6px; border-radius:50%; background:var(--ok); }
+
+/* the conversation a question opens */
+.chat { max-width:700px; margin:0 auto; padding:0 32px 40px; }
+.bar { height:52px; display:flex; align-items:center; gap:10px; font-size:13.5px; font-weight:600; padding:0 20px; }
+.mine { display:flex; flex-direction:column; align-items:flex-end; gap:6px; margin:36px 0 26px; }
+.mine .say { background:var(--bubble); border-radius:12px; padding:9px 14px; font-size:14.5px; max-width:80%; }
+.reply { font-size:14.5px; line-height:1.6; }
+.reply p { margin:0 0 12px; }
+.away { display:grid; place-items:center; min-height:700px; color:var(--fg3); text-align:center; }
+@media (max-width:860px) { .side { display:none; } .col { padding:60px 16px 40px; } .sheet { margin-left:12px; } main { padding:16px 8px; } }
+@media (max-width:560px) { .item .row { flex-wrap:wrap; } .acts { margin-left:40px; } h2 { font-size:26px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="doc" id="doc">
+    <h1>Mockup</h1>
+    <button data-s="card">1 · Fix it in the card</button>
+    <button data-s="ask">2 · Ask about these</button>
+    <button data-s="done">3 · Finished</button>
+    <button class="theme" id="theme">Dark</button>
+  </div>
+  <div class="win">
+    <nav class="side" aria-label="Sidebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <button class="srow" data-go="home" id="navhome"></button>
+      <button class="srow" data-go="agents" id="navagents"></button>
+      <h4>Projects</h4>
+      <div class="srow" id="navshop"></div>
+      <h4>Conversations</h4>
+      <div id="convs"></div>
+      <div class="foot"><b>A</b><div>Alex<small>This Mac</small></div></div>
+    </nav>
+    <div class="body" id="body"></div>
+  </div>
+</main>
+<script>
+const I = (d, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ic = {
+  home: I('<path d="M2.5 7.5 8 2.8l5.500 4.700M4 6.500V13h8V6.500M6.700 13V9.500h2.600V13"/>'),
+  agents: I('<circle cx="5.500" cy="5.500" r="2.200"/><circle cx="11" cy="6" r="1.800"/><path d="M1.500 13c.3-2.500 1.800-4 4-4s3.700 1.500 4 4M10.500 9.500c2.300-.3 3.700 1 4 3"/>'),
+  folder: I('<path d="M2 12.500v-9h4l1.500 1.700H14v7.300z"/>'),
+  mail: I('<rect x="2" y="3.500" width="12" height="9" rx="1.500"/><path d="m2.500 4.500 5.500 4.300 5.500-4.300"/>', 14),
+  cal: I('<rect x="2.500" y="3.300" width="11" height="10" rx="1.500"/><path d="M2.500 6.500h11M5.500 2v2.300M10.500 2v2.300"/>', 14),
+  msg: I('<path d="M3 3.500h10v7H7.500L5 13v-2.500H3z"/>', 14),
+  term: I('<rect x="2" y="3" width="12" height="10" rx="1.500"/><path d="m4.800 6 2 2-2 2M8.500 10h2.500"/>', 14),
+  talk: I('<path d="M2.500 3h11v7.500H8L5 13.200v-2.700H2.500zM8 5v3.500M6.200 6.750h3.600"/>'),
+  check: I('<path d="m3.500 8.500 3 3 6-7"/>', 14), x: I('<path d="m4 4 8 8M12 4l-8 8"/>', 10), no: I('<path d="M4 8h8"/>', 14),
+  up: I('<path d="M8 13V3.500M4 7.300 8 3.300l4 4"/>'), plus: I('<path d="M8 3v10M3 8h10"/>'),
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ASK = 'Move both to Friday at 10:00';
+const fresh = () => [
+  { id: 'mail', icon: 'mail', tone: 'ask', short: 'Email to Ana', title: 'Inbox helper asks: send an email to Ana Ruiz', meta: 'Agent · 12 min ago', verb: 'Send', edit: true,
+    f: { To: 'ana@example.com', Subject: 'Re: Kitchen walkthrough', body: 'Hi Ana,\n\nThursday at 10:00 works for us. Two quick answers:\n\n1. The island stays at 240 cm, as in the last drawing.\n2. We chose the oak fronts, not the walnut.\n\nCould you bring the worktop samples?\n\nThanks,\nAlex' },
+    done: 'Sent to Ana Ruiz', open: 'Open in Gmail', no: 'Not sent to Ana Ruiz' },
+  { id: 'event', icon: 'cal', tone: 'ask', short: 'Kitchen walkthrough', title: 'Inbox helper asks: add “Kitchen walkthrough” and invite Ana', meta: 'Agent · 12 min ago', verb: 'Add and invite', edit: true,
+    f: { Title: 'Kitchen walkthrough', When: 'Thursday 7 January, 10:00 – 11:00', Where: 'At home', Invites: 'ana@example.com' },
+    done: 'Added “Kitchen walkthrough” and invited Ana', open: 'Open in Calendar', no: 'Not added: “Kitchen walkthrough”' },
+  { id: 'msg', icon: 'msg', tone: 'other', short: 'Morning or evening train?', title: 'Trip planner: “Morning or evening train to Porto?”', meta: 'Agent · 1 h ago', reply: true,
+    say: 'I found two trains on the 15th. The morning one is direct; the evening one is cheaper but has a change. Morning or evening?', done: 'Answered Trip planner', open: 'Open conversation' },
+  { id: 'cmd', icon: 'term', tone: 'ask', short: 'npm install vitest', title: 'shop · Run npm install --save-dev vitest?', meta: 'Add tests to checkout · 2 h ago', verb: 'Allow', cmd: 'npm install --save-dev vitest',
+    done: 'Allowed npm install in shop', open: 'Open conversation', no: 'Denied npm install in shop' },
+];
+let S;
+function reset() { S = { items: fresh(), open: 'mail', about: [], text: '', page: 'home', scene: null, sent: null, conv: null }; S.items.forEach(i => { if (i.f) i.orig = { ...i.f }; }); }
+const get = id => S.items.find(i => i.id === id);
+const changed = i => i.f && Object.keys(i.f).some(k => i.f[k] !== i.orig[k]);
+const waiting = () => S.items.filter(i => !i.state);
+
+function sheet(i) {
+  let inner;
+  if (i.f) {
+    const rows = Object.entries(i.f).filter(([k]) => k !== 'body').map(([k, v]) => `<div class="f"><span class="l" id="l-${i.id}-${k}">${k}</span><div class="v" contenteditable="plaintext-only" role="textbox" aria-labelledby="l-${i.id}-${k}" data-f="${i.id}:${k}">${esc(v)}</div></div>`).join('');
+    const body = i.f.body !== undefined ? `<div class="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message" data-f="${i.id}:body">${esc(i.f.body)}</div>` : '';
+    inner = `<div class="paper">${rows}${body}</div>`;
+  } else inner = i.cmd ? `<div class="cmd">${esc(i.cmd)}</div>` : `<div class="paper"><div class="text">${esc(i.say)}</div></div>`;
+  const end = i.edit ? `<div class="end"><span class="state" data-state="${i.id}">${state(i)}</span>
+    <button class="pill" data-no="${i.id}">Deny</button><button class="pill main" data-yes="${i.id}">${i.verb}</button></div>` : '';
+  return `<div class="sheet">${inner}${end}</div>`;
+}
+const state = i => changed(i) ? `${i.byPiopio ? 'Changed in “' + ASK + '”' : 'Edited by you'} · <button class="link" data-undo="${i.id}">Undo</button>` : '';
+
+function item(i) {
+  if (i.state) return `<div class="item done"><div class="row"><span class="tile ${i.state === 'yes' ? 'ok' : 'no'}">${i.state === 'yes' ? ic.check : ic.no}</span>
+    <span class="words"><span class="t">${esc(i.state === 'yes' ? i.done : i.no)}</span></span>${i.state === 'yes' ? `<button class="link">${i.open}</button>` : ''}</div></div>`;
+  const open = S.open === i.id, on = S.about.includes(i.id);
+  let a = '';
+  if (i.reply) a = `<input class="answer" placeholder="Answer here…" aria-label="Answer Trip planner" data-answer="${i.id}">`;
+  else if (i.edit) a = open ? '' : `<button class="pill" data-open="${i.id}">Review</button>`;
+  else a = `<button class="pill" data-no="${i.id}">Deny</button><button class="pill main" data-yes="${i.id}">${i.verb}</button>`;
+  const label = on ? 'Remove from your question' : 'Ask about this';
+  return `<div class="item ${open ? 'open' : ''}"><div class="row"><span class="tile ${i.tone}"></span>
+    <button class="words" data-open="${i.id}" aria-expanded="${open}"><span class="t">${esc(i.title)}</span><span class="m">${esc(i.meta)}${i.byPiopio ? ' · changed just now' : ''}</span></button>
+    <span class="acts"><button class="talk ${on ? 'on' : ''}" data-about="${i.id}" aria-pressed="${on}" aria-label="${label}" title="${label}">${ic.talk}</button>${a}</span></div>${open ? sheet(i) : ''}</div>`;
+}
+
+const token = (id, x) => { const i = get(id); return `<span class="tok">${ic[i.icon]}<span>${esc(i.short)}</span>${x ? `<button data-about="${id}" aria-label="Remove ${esc(i.short)}">${ic.x}</button>` : ''}</span>`; };
+
+function home() {
+  const n = S.about.length, w = waiting().length;
+  const hint = n ? `Piopio reads ${n === 1 ? 'this' : 'these ' + n} and can change ${n === 1 ? 'it' : 'them'} · nothing goes out until you say so here` : 'Not in a project · it can\'t see or change your files';
+  return `<div class="col"><div class="date">Tuesday, 5 January</div><h2>Good morning, Alex</h2>
+    <div class="box"><img class="bird" src="assets/piopio.svg" alt="">
+      ${n ? `<div class="about">${S.about.map(id => token(id, true)).join('')}</div>` : ''}
+      <input id="ask" aria-label="Ask" value="${esc(S.text)}" placeholder="${n ? `Ask about ${n === 1 ? 'this' : 'these ' + n}, or say what to change…` : 'Ask anything, or @ a project or an agent…'}">
+      <div class="tools"><span class="plus">${ic.plus}</span><span class="target">No project</span><span class="model">Sonnet</span><button class="go" id="go" aria-label="Send" ${S.text.trim() ? '' : 'disabled'}>${ic.up}</button></div></div>
+    <div class="hint">${hint}</div>
+    <div class="tabs"><span class="on">Waiting on you ${w ? `<b>${w}</b>` : ''}</span><span>While you were away</span><span>Today</span></div>
+    <div class="panel">${S.items.map(item).join('')}${w ? '' : '<div class="quiet"><i></i>That\'s everything.</div>'}</div></div>`;
+}
+
+function chat() {
+  const s = S.sent;
+  const reply = s.scripted
+    ? `<p>Done. Both now say <b>Friday 8 January at 10:00</b>, and I left the rest of the email as it was.</p><p>They're still waiting on Home: nothing has been sent and Ana hasn't been invited.</p>`
+    : `<p style="color:var(--fg3)">Mockup: Piopio's answer would be here. Only “${ASK}” about the email and the event has one written.</p>`;
+  return `<div class="bar">${esc(s.text)}</div><div class="chat"><div class="mine">${s.about.length ? `<div class="about" style="margin:0;justify-content:flex-end">${s.about.map(id => token(id)).join('')}</div>` : ''}<div class="say">${esc(s.text)}</div></div>
+    <div class="reply">${reply}<button class="pill main" data-go="home">Back to Home</button></div></div>`;
+}
+
+function draw() {
+  const w = waiting().length;
+  document.getElementById('navhome').innerHTML = `${ic.home} Home ${w ? `<span class="r">${w}</span>` : ''}`;
+  document.getElementById('navagents').innerHTML = `${ic.agents} Agents`;
+  document.getElementById('navshop').innerHTML = `${ic.folder} shop`;
+  document.getElementById('navhome').classList.toggle('on', S.page === 'home');
+  document.getElementById('navagents').classList.toggle('on', S.page === 'agents');
+  document.getElementById('convs').innerHTML = S.conv ? `<button class="srow ${S.page === 'chat' ? 'on' : ''}" data-go="chat">${esc(S.conv)}</button>` : '';
+  document.getElementById('body').innerHTML = S.page === 'home' ? home() : S.page === 'chat' ? chat() : '<div class="away">Agents isn\'t drawn here.<br>Go back to Home: the finished lines are gone.</div>';
+  document.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === S.scene));
+}
+function go(p) {
+  // Finished lines last until you leave Home.
+  if (S.page === 'home' && p !== 'home') S.items = S.items.filter(i => !i.state);
+  S.page = p; draw();
+}
+function finish(id, state) {
+  const i = get(id); i.state = state;
+  if (S.open === id) S.open = null; // the next card doesn't open by itself: a second click can't land on its Send
+  S.about = S.about.filter(x => x !== id); draw();
+}
+function send() {
+  if (!S.text.trim()) return;
+  const both = S.about.includes('mail') && S.about.includes('event');
+  S.sent = { text: S.text.trim(), about: S.about.slice(), scripted: both && S.text.trim() === ASK };
+  // Tokens in the conversation need their items even if Home drops finished ones; only waiting ones can be asked about.
+  if (S.sent.scripted) {
+    const m = get('mail'), e = get('event');
+    m.f.body = m.f.body.replace('Thursday at 10:00', 'Friday at 10:00'); e.f.When = 'Friday 8 January, 10:00 – 11:00';
+    m.byPiopio = e.byPiopio = true;
+  }
+  S.conv = S.sent.text; S.text = ''; S.about = []; go('chat');
+}
+function scene(s) {
+  reset(); S.scene = s;
+  if (s === 'ask') { S.about = ['mail', 'event']; S.text = ASK; S.open = null; }
+  if (s === 'done') { get('mail').state = 'yes'; get('cmd').state = 'no'; S.open = null; }
+  draw();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (b.id === 'theme') { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; b.textContent = dark ? 'Light' : 'Dark'; }
+  else if (d.s) scene(d.s);
+  else if (d.go) go(d.go);
+  else if (d.open) { S.open = S.open === d.open ? null : d.open; draw(); }
+  else if (d.about) { S.about = S.about.includes(d.about) ? S.about.filter(x => x !== d.about) : [...S.about, d.about]; draw(); document.getElementById('ask').focus({ preventScroll: true }); }
+  else if (d.yes) finish(d.yes, 'yes');
+  else if (d.no) finish(d.no, 'no');
+  else if (d.undo) { const i = get(d.undo); i.f = { ...i.orig }; i.byPiopio = false; draw(); }
+  else if (b.id === 'go') send();
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'ask') { S.text = t.value; document.getElementById('go').disabled = !S.text.trim(); }
+  if (t.dataset.f) { const [id, k] = t.dataset.f.split(':'); const i = get(id); i.f[k] = t.innerText.replace(/\n$/, ''); i.byPiopio = false; document.querySelector(`[data-state="${id}"]`).innerHTML = state(i); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  if (e.target.id === 'ask') send();
+  else if (e.target.dataset.answer && e.target.value.trim()) finish(e.target.dataset.answer, 'yes');
+  else if (e.target.dataset.f && !e.target.dataset.f.endsWith(':body')) { e.preventDefault(); e.target.blur(); }
+});
+if (matchMedia('(prefers-color-scheme: dark)').matches) document.getElementById('theme').click();
+scene('card');
+</script>
+</body>
+</html>

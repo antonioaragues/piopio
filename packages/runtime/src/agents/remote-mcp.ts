@@ -9,6 +9,7 @@ import { McpClient, StreamableHttpTransport, limitMcpContent, normalizeMcpInputS
 import { createMcpAuthProvider, type McpOAuthServerStore, type McpOAuthSettings, type McpOAuthState } from "@earendil-works/pi-mcp/oauth";
 import { defineExtension, defineTool, section, type Extension } from "@earendil-works/pi-durable";
 import type { TSchema } from "typebox";
+import { gmailWords, isGmailMail, type CallWords } from "./call-words.js";
 
 export type AppToolAccess = "read" | "write" | "send" | "destructive";
 
@@ -131,6 +132,34 @@ class RemoteApp {
 		const text = content.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n").trim();
 		return { text: text || (result.isError ? "The tool failed without saying why." : "Done."), isError: result.isError === true };
 	}
+}
+
+/**
+ * What these apps' calls would send, for the agent's approvals (docs/spec/59 WC1): Gmail's, a draft or the message being
+ * answered read from the mailbox first. Nothing for other apps' tools, which show their arguments.
+ */
+export function remoteAppWords(connectors: readonly RemoteConnector[], states: RemoteStateStore, fetchImpl?: typeof fetch): (tool: string, args: Record<string, unknown>) => Promise<CallWords | undefined> {
+	return async (name, args) => {
+		for (const c of connectors.filter((x) => x.connector === "gmail")) {
+			const tool = c.tools.find((t) => remoteToolName(c, t.name) === name);
+			if (!tool || !isGmailMail(tool.name)) continue;
+			const app = new RemoteApp(c, states, fetchImpl);
+			return gmailWords(tool.name, args, c.account, (t, a) => app.call(t, a));
+		}
+		return undefined;
+	};
+}
+
+/** Whether the event a call to Google Calendar's own server changes has guests, read from it. Throws when it can't tell. */
+export function remoteEventGuests(connectors: readonly RemoteConnector[], states: RemoteStateStore, fetchImpl?: typeof fetch): (tool: string, args: Record<string, unknown>) => Promise<boolean> {
+	return async (_tool, args) => {
+		const [c, another] = connectors.filter((x) => x.connector === "google-calendar");
+		if (!c || another || typeof args.eventId !== "string") throw new Error("Can't tell which event this changes.");
+		const r = await new RemoteApp(c, states, fetchImpl).call("get_event", { ...(typeof args.calendarId === "string" ? { calendarId: args.calendarId } : {}), eventId: args.eventId });
+		const event = r.isError ? undefined : (JSON.parse(r.text) as { id?: unknown; attendees?: unknown[] });
+		if (!event?.id) throw new Error("Couldn't read the event.");
+		return Boolean(event.attendees?.length);
+	};
 }
 
 /** The extension with every connected app's tools, by the names `remoteToolName` gives them. */

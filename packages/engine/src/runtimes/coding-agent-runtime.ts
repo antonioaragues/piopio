@@ -18,13 +18,15 @@ import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import type { CheckpointStore } from "../checkpoints.js";
 import { EngineError } from "../models.js";
 import { PromptBroker } from "./prompts.js";
-import { agentIdleMs, Emitter, IdleTimer, type Runtime, type SubmitOptions } from "./runtime.js";
+import type { CapturedTool } from "./claude-code-tools.js";
+import { agentIdleMs, Emitter, IdleTimer, type Runtime, type SubmitOptions, withoutNote } from "./runtime.js";
 
 /**
  * Piopio's copy of the conversation: pi-shaped messages, as `TimelineBuilder` reads them, and the agent's session id;
- * its checkpoints (`before`: the message one precedes), and the folder as the latest turn found it (`turnBase`).
+ * its checkpoints (`before`: the message one precedes), the folder as the latest turn found it (`turnBase`), and the
+ * reports that wait for your next message (`notes`).
  */
-export type Stored = { version: 1; sessionId?: string; messages: PiMessage[]; checkpoints?: (CheckpointItem & { before?: string })[]; turnBase?: string };
+export type Stored = { version: 1; sessionId?: string; messages: PiMessage[]; checkpoints?: (CheckpointItem & { before?: string })[]; turnBase?: string; notes?: string[] };
 /** A message from the user, with its attachments and where Piopio keeps each. */
 export type Input = { text: string; attachments: (Attachment & { stored?: string })[] };
 
@@ -72,6 +74,12 @@ export abstract class CodingAgentRuntime implements Runtime {
 	protected turnAbort = new AbortController();
 	/** Piopio's tools hosted for the agent (claude-code-tools.ts): told when a turn starts, with the user's words. */
 	protected piopioTurn?: (text: string) => void;
+	/** What this turn failed with, said by the agent; read when it ends. */
+	protected turnError?: string;
+	/** How the latest turn ended: a coding agent's answers don't say (a subagent's report does, docs/spec/60). */
+	lastEnd?: { status: "done" | "stopped" } | { status: "error"; error: string };
+	/** What Piopio's `task` said beside its text (the subagent it started), by tool call: MCP carries only the text. */
+	private readonly taskDetails = new Map<string, unknown>();
 	/** Ends the agent's process when the conversation has been idle a while (`endIdle`). */
 	protected readonly idle: IdleTimer;
 
@@ -135,6 +143,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 			messages: Array.isArray(s.messages) ? s.messages : [],
 			...(Array.isArray(s.checkpoints) ? { checkpoints: s.checkpoints } : {}),
 			...(s.turnBase ? { turnBase: s.turnBase } : {}),
+			...(Array.isArray(s.notes) && s.notes.length ? { notes: s.notes } : {}),
 		};
 	}
 
@@ -187,13 +196,61 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.emit();
 		if (this.common.checkpoints) await this.checkpointBefore(`m${index}`);
 		this.piopioTurn?.(input.text);
-		const note = this.restoredNote;
+		const notes = [...(this.stored.notes ?? []), ...(this.restoredNote ? [this.restoredNote] : [])];
 		delete this.restoredNote;
+		delete this.stored.notes;
 		try {
-			await this.send(note ? { ...input, text: `${note}\n\n${input.text}` } : input);
+			await this.send(notes.length ? { ...input, text: [...notes, input.text].join("\n\n") } : input);
 		} catch (error) {
+			// The reports it didn't get wait for the next message.
+			if (notes.length) this.stored.notes = notes;
 			this.fail((error as Error).message);
 		}
+	}
+
+	/**
+	 * A report the agent reads with the next message, without a turn of its own (docs/spec/24 §5, 60 §5.2); it shows as
+	 * a line with its summary.
+	 */
+	async sideNote(text: string, summary: string): Promise<void> {
+		this.stored.notes = [...(this.stored.notes ?? []), text];
+		this.save();
+		this.builder.system(`n${Date.now()}-${this.stored.notes.length}`, "info", summary);
+		this.emit();
+	}
+
+	/** Takes a report back out of the messages that wait for the turn (`BuildRuntime.withdrawQueued`). */
+	async withdrawQueued(note: string): Promise<"message" | "part" | undefined> {
+		const at = this.followUps.findIndex((f) => f.text.includes(note));
+		if (at < 0) return undefined;
+		const rest = withoutNote(this.followUps[at]!.text, note);
+		if (rest.trim()) this.followUps[at] = { ...this.followUps[at]!, text: rest };
+		else this.followUps.splice(at, 1);
+		this.showQueue();
+		this.emit();
+		return rest.trim() ? "part" : "message";
+	}
+
+	/** Piopio's tools as the agent calls them, keeping what `task` says about its subagent for the transcript's row. */
+	protected keepingDetails(tools: readonly CapturedTool[]): CapturedTool[] {
+		return tools.map((t) =>
+			t.name !== "task"
+				? t
+				: {
+						...t,
+						execute: async (callId, ...rest) => {
+							const r = await t.execute(callId, ...rest);
+							if (r.details) this.taskDetails.set(callId, r.details);
+							return r;
+						},
+					},
+		);
+	}
+
+	protected takeDetails(callId: string): { details?: unknown } {
+		const details = this.taskDetails.get(callId);
+		this.taskDetails.delete(callId);
+		return details ? { details } : {};
 	}
 
 	// ── Checkpoints (CA13; docs/spec/05-build §7) ──────────────────────────
@@ -303,6 +360,8 @@ export abstract class CodingAgentRuntime implements Runtime {
 	/** The turn ended (however it went: say so first): the next message that waited goes, or the agent may rest. */
 	protected finishTurn(): void {
 		this.checkpointAfter();
+		this.lastEnd = this.stopping ? { status: "stopped" } : this.turnError !== undefined ? { status: "error", error: this.turnError } : { status: "done" };
+		delete this.turnError;
 		this.busy = false;
 		this.stopping = false;
 		this.piopioCalls = [];
@@ -319,6 +378,8 @@ export abstract class CodingAgentRuntime implements Runtime {
 	protected fail(message: string): void {
 		this.checkpointAfter();
 		this.endAssistant();
+		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: message };
+		delete this.turnError;
 		this.builder.system(`e${Date.now()}`, "error", `${this.agentName}: ${message}`);
 		this.busy = false;
 		this.stopping = false;

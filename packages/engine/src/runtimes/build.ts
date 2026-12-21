@@ -31,7 +31,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { CheckpointStore } from "../checkpoints.js";
 import { EngineError, type ModelHub } from "../models.js";
-import { contentText, TimelineBuilder, type PiContentBlock, type PiMessage, type ToolImageKeeper } from "@piopio/runtime";
+import { contentText, fieldsText, TimelineBuilder, type PiContentBlock, type PiMessage, type ToolImageKeeper } from "@piopio/runtime";
 import { sdkMessages, SdkEventMapper } from "../timeline/pi-sdk.js";
 import { chatPromptExtension } from "../tools/chat-prompt.js";
 import { sdkAsSent, sdkContent, sdkUser, sdkWithWords, TYPED_ENTRY, type ContentBlock, type SdkInput } from "../input.js";
@@ -55,7 +55,7 @@ import { withPiopioPrompts } from "./piopio-commands.js";
 import { PromptBroker, uiBridge, type PromptRequest } from "./prompts.js";
 import { ContextBreakdown } from "./context-breakdown.js";
 import { recorder } from "./recorder.js";
-import { Emitter, type Runtime, type SubmitOptions } from "./runtime.js";
+import { Emitter, type Runtime, type SubmitOptions, withoutNote } from "./runtime.js";
 import { promptSection, promptToolsExtension, type PromptEvent } from "../tools/prompt-sections.js";
 import { deferredToolsExtension } from "../tools/deferred.js";
 import { projectCommandLine } from "../project-commands.js";
@@ -170,7 +170,7 @@ export type BuildOpenOptions = {
 	/** Runs `task` subagents as child sessions; absent for the children themselves (one level deep). */
 	runTask?: SubagentBridge["run"];
 	/** Non-blocking `task`, `task_wait` and `task_stop` (docs/spec/17 §3). */
-	tasks?: Required<Pick<SubagentBridge, "start" | "wait" | "stop">>;
+	tasks?: Required<Pick<SubagentBridge, "start" | "wait" | "stop" | "credits">>;
 	/** The board's tools: Piopio's in a project with parallel work on, or a reviewer helper's verdict (docs/spec/26). */
 	board?: BoardBridge;
 	/** A review by an agent (05-build "Review by an agent"): this session reports its findings with report_findings. */
@@ -390,7 +390,7 @@ export class BuildRuntime implements Runtime {
 				...(o.connectors
 					? [
 							codingConnectorsExtension(o.connectors, (callId, signal) => async (request) => {
-								const response = await broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId }, signal);
+								const response = await broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId, ...(request.ask?.fields ? { detail: fieldsText(request.ask.fields) } : {}) }, signal);
 								return { approved: response?.decision === "allow" || response?.decision === "always", ...(response?.decision === "always" && request.canAllowAlways ? { always: true } : {}), ...(response?.text ? { reason: response.text } : {}) };
 							}, (id) => o.toolsOff?.().includes(`connector:${id}`) ?? false),
 						]
@@ -447,7 +447,7 @@ export class BuildRuntime implements Runtime {
 							}),
 						]
 					: []),
-				subagentsExtension(o.runTask ? { run: o.runTask, ...(o.tasks ?? {}), ...(o.externalAgents?.length ? { agents: o.externalAgents } : {}), ...(o.namedAgents ? { named: o.namedAgents } : {}) } : undefined),
+				subagentsExtension(o.runTask ? { run: o.runTask, ...(o.tasks ?? {}), confirm: async (title, callId, signal) => (await broker.ask({ kind: "approval", title, tool: "task", callId }, signal))?.decision === "allow", ...(o.externalAgents?.length ? { agents: o.externalAgents } : {}), ...(o.namedAgents ? { named: o.namedAgents } : {}) } : undefined),
 				notifyExtension(notifyBridge(o, broker, () => runtime)),
 				...(o.runBudget ? [runBudgetExtension(o.runBudget)] : []),
 				// A factory's station (docs/spec/56 SF17): each model request capped and reserved before it's sent.
@@ -1049,7 +1049,7 @@ export class BuildRuntime implements Runtime {
 	 * "part" when others stay in it, undefined when it isn't queued any more (the model already has it).
 	 */
 	async withdrawQueued(note: string): Promise<"message" | "part" | undefined> {
-		const cut = (t: string) => (t === note ? "" : t.replace(`${note}\n\n`, "").replace(`\n\n${note}`, ""));
+		const cut = (t: string) => withoutNote(t, note);
 		const w = this.waiting.findIndex((input) => typeof input === "string" && input.includes(note));
 		if (w >= 0) {
 			const rest = cut(this.waiting[w] as string);

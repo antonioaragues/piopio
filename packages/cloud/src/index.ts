@@ -16,6 +16,8 @@ export { ChatDO } from "./chat-do.js";
 export { BoxDO } from "./box-do.js";
 import { REGISTRY_NAME } from "./registry-do.js";
 
+/** A phone's own routes (docs/spec/57 §5.1): pairing, its socket, one request. */
+const PHONE_ROUTES = ["/v1/phone/pair", "/v1/phone/ws", "/v1/phone/request"];
 const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** The only shape of webhook secret Piopio sets (telegram.ts: 32 random bytes in hex). */
 const WEBHOOK_SECRET = /^[0-9a-f]{64}$/;
@@ -79,6 +81,15 @@ export default {
 			if (refused) return refused;
 			return env.REGISTRY.getByName(REGISTRY_NAME).fetch(request);
 		}
+
+		// The phones' gateway (docs/spec/57 PP2): the owner's routes for the Mac's Settings, and the phones' own, which carry
+		// a phone's token (or a pairing code) and never the owner's; the registry checks those.
+		if (url.pathname === "/v1/phones" || url.pathname.startsWith("/v1/phones/")) {
+			const refused = await ownerOnly(request, env.OWNER_TOKEN);
+			if (refused) return refused;
+			return env.REGISTRY.getByName(REGISTRY_NAME).fetch(request);
+		}
+		if (PHONE_ROUTES.includes(url.pathname)) return env.REGISTRY.getByName(REGISTRY_NAME).fetch(request);
 
 		// Connected apps for cloud agents (K4): the Mac sends one it signed in for the cloud, lists them, removes one.
 		const app = /^\/v1\/connectors(?:\/([^/]{1,300}))?$/.exec(url.pathname);

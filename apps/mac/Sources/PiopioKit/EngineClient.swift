@@ -53,11 +53,13 @@ public actor EngineClient {
         (providerEvents, providersContinuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
     }
 
+    #if os(macOS)
     /// Default Local Engine socket: `$PIOPIO_HOME/engine.sock` or `~/Library/Application Support/Piopio/engine.sock`.
     public static func defaultHome() -> URL {
         if let home = ProcessInfo.processInfo.environment["PIOPIO_HOME"] { return URL(fileURLWithPath: home) }
         return FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Piopio")
     }
+    #endif
 
     public func setReverseHandler(_ handler: @escaping ReverseRequestHandler) {
         reverseHandler = handler
@@ -220,6 +222,10 @@ public actor EngineClient {
                 } else if method == "cloud.operation" {
                     if let n = try? decoder.decode(NotificationEnvelope<CloudOperationNotification>.self, from: line) {
                         providersContinuation.yield(.cloudOperation(n.params.operation))
+                    }
+                } else if method == "phones.changed" {
+                    if let n = try? decoder.decode(NotificationEnvelope<PhonesChangedNotification>.self, from: line) {
+                        providersContinuation.yield(.phonesChanged(n.params))
                     }
                 } else if method == "budget.changed" {
                     let n = try? decoder.decode(NotificationEnvelope<BudgetChanged>.self, from: line)

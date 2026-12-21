@@ -14,12 +14,17 @@ extension EngineController {
 
     /// Answers a decision by its id, as a card inside a conversation does: it's read as it waits now and answered for
     /// that content, with what you edited (a plan's steps, an agent call's arguments). Throws when it's no longer
-    /// waiting or changed since: the card then shows the conversation as it is.
+    /// waiting or changed since: the card then shows the conversation as it is. `seen`: what the card showed it would
+    /// send; a yes is only for that (docs/spec/59 WC1).
     @discardableResult
-    func answerDecision(id: String, answer: String, note: String? = nil, plan: DecisionsAnswerParams.Plan? = nil, args: JSONValue? = nil) async throws -> DecisionAnswerResult {
+    func answerDecision(id: String, answer: String, note: String? = nil, plan: DecisionsAnswerParams.Plan? = nil, args: JSONValue? = nil, seen: [DecisionField]? = nil) async throws -> DecisionAnswerResult {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         guard let d = try await client.call("decisions.get", DecisionsGetParams(id: id), as: DecisionsGetResult.self).decision else {
             throw EngineError(code: "CONFLICT", message: "That was already answered.")
+        }
+        if answer != "deny", let seen, d.content.fields != seen {
+            await loadDecisions()
+            throw EngineError(code: "CONFLICT", message: "It changed since this card showed it, so nothing was sent. Review it on Home.")
         }
         let result = try await client.call("decisions.answer", DecisionsAnswerParams(decision: d.id, answer: answer, hash: d.hash, note: note, plan: plan, args: args), as: DecisionAnswerResult.self)
         await loadDecisions()
@@ -87,9 +92,6 @@ extension Decision {
     /// The answers a glance may give (a row, a notification): no words needed, safe without opening it.
     var quickAnswers: [DecisionAnswer] { answers.filter { $0.phone && $0.note != .required && ($0.needsOpen ?? []).isEmpty } }
 
-    /// Whether its whole content fits in a notification, so it may carry answer buttons (57 PP8).
-    var fitsNotification: Bool { content.body.count <= 180 }
-
     /// What a result means, when it isn't "taken".
     static func explain(_ r: DecisionAnswerResult) -> String? {
         switch r.result {
@@ -115,14 +117,20 @@ struct DecisionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView {
-                Self.plain(decision.content.body.isEmpty ? decision.line : decision.content.body, mono: decision.content.type == .evidence || decision.content.type == .command)
-                    .foregroundStyle(Color.dsFg)
-                    .lineSpacing(4)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 10)
+                Group {
+                    if let fields = decision.content.fields, decision.isReviewed {
+                        CallFieldsView(fields)
+                    } else {
+                        Self.plain(decision.content.body.isEmpty ? decision.line : decision.content.body, mono: decision.content.type == .evidence || decision.content.type == .command)
+                            .foregroundStyle(Color.dsFg)
+                            .lineSpacing(4)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
             }
-            .frame(maxHeight: 260)
+            .frame(maxHeight: decision.isReviewed ? 360 : 260)
             .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             if let writing {
                 TextField("", text: $note, prompt: Text(writing.id == "edit" || writing.id == "edit_brief" ? "The brief as you want it…" : "What should change…").foregroundStyle(Color.dsFg3), axis: .vertical)
@@ -137,6 +145,10 @@ struct DecisionCard: View {
                 if let opens = decision.opens(engine) {
                     Button("Open →") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
+                // Whose mailbox or calendar.
+                if let place = decision.content.where, decision.isReviewed {
+                    Text(verbatim: place).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
+                }
                 Spacer()
                 if let writing {
                     Button("Cancel") { self.writing = nil; note = "" }.buttonStyle(HomePillStyle())
@@ -147,7 +159,7 @@ struct DecisionCard: View {
                         Button(a.note == .required ? "\(a.label)…" : a.label) {
                             if a.note == .required { writing = a } else { answer(a) }
                         }
-                        .buttonStyle(HomePillStyle(primary: a.role == .allow))
+                        .buttonStyle(HomePillStyle(primary: a.role == .allow && a.id != "always"))
                     }
                 }
             }
@@ -170,8 +182,8 @@ struct DecisionCard: View {
         return out
     }
 
-    /// Refusing first, the rest, then going ahead (black, last).
-    private func order(_ a: DecisionAnswer) -> Int { a.role == .deny ? 0 : a.role == .other ? 1 : 2 }
+    /// Refusing first, the rest, always, then going ahead this once (the one black button, last).
+    private func order(_ a: DecisionAnswer) -> Int { a.role == .deny ? 0 : a.role == .other ? 1 : a.id == "always" ? 2 : 3 }
 
     private func answer(_ a: DecisionAnswer, note: String? = nil) {
         busy = true

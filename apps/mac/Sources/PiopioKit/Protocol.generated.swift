@@ -933,7 +933,9 @@ public struct ApprovalAsk: Codable, Sendable, Hashable {
     public var appId: String?
     /// Grey, under the quote: where it happens ("m.ruiz@outlook.com").
     public var context: String?
-    public init(question: String, done: String, notDone: String, verb: String, heading: String? = nil, text: String? = nil, rows: [Row]? = nil, appId: String? = nil, context: String? = nil) { self.question = question; self.done = done; self.notDone = notDone; self.verb = verb; self.heading = heading; self.text = text; self.rows = rows; self.appId = appId; self.context = context }
+    /// What would be sent or written, whole, field by field (docs/spec/59 WC1); gone from an agent's once it's answered.
+    public var fields: [DecisionField]?
+    public init(question: String, done: String, notDone: String, verb: String, heading: String? = nil, text: String? = nil, rows: [Row]? = nil, appId: String? = nil, context: String? = nil, fields: [DecisionField]? = nil) { self.question = question; self.done = done; self.notDone = notDone; self.verb = verb; self.heading = heading; self.text = text; self.rows = rows; self.appId = appId; self.context = context; self.fields = fields }
 }
 
 /// An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered.
@@ -2418,7 +2420,8 @@ public struct Decision: Codable, Sendable, Hashable, Identifiable {
         public var type: Kind
         public var body: String
         public var `where`: String?
-        public init(type: Kind, body: String, where: String? = nil) { self.type = type; self.body = body; self.`where` = `where` }
+        public var fields: [DecisionField]?
+        public init(type: Kind, body: String, where: String? = nil, fields: [DecisionField]? = nil) { self.type = type; self.body = body; self.`where` = `where`; self.fields = fields }
     }
     public var id: String
     public var source: Source
@@ -2471,6 +2474,32 @@ public struct DecisionAnswerResult: Codable, Sendable, Hashable {
     public var ref: Ref?
     public var askAlways: Bool?
     public init(result: Result, decision: Decision? = nil, ref: Ref? = nil, askAlways: Bool? = nil) { self.result = result; self.decision = decision; self.ref = ref; self.askAlways = askAlways }
+}
+
+public struct DecisionField: Codable, Sendable, Hashable, Identifiable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case line, text, people, when
+        public var description: String { rawValue }
+    }
+    public var id: String
+    public var label: String
+    public var kind: Kind
+    public var value: DecisionFieldValue
+    public var was: DecisionFieldValue?
+    public init(id: String, label: String, kind: Kind, value: DecisionFieldValue, was: DecisionFieldValue? = nil) { self.id = id; self.label = label; self.kind = kind; self.value = value; self.was = was }
+}
+
+public struct DecisionFieldValue: Codable, Sendable, Hashable {
+    public struct When: Codable, Sendable, Hashable {
+        public var start: String
+        public var end: String
+        public var allDay: Bool?
+        public init(start: String, end: String, allDay: Bool? = nil) { self.start = start; self.end = end; self.allDay = allDay }
+    }
+    public var text: String?
+    public var people: [String]?
+    public var when: When?
+    public init(text: String? = nil, people: [String]? = nil, when: When? = nil) { self.text = text; self.people = people; self.when = when }
 }
 
 /// The params of `decisions.answer`.
@@ -5390,6 +5419,47 @@ public struct PendingPrompt: Codable, Sendable, Hashable, Identifiable {
     public init(id: String, kind: Kind, title: String, message: String? = nil, detail: String? = nil, tool: String? = nil, callId: String? = nil, reason: String? = nil, rule: SuggestedRule? = nil, options: [String]? = nil, placeholder: String? = nil, steps: [String]? = nil, at: String) { self.id = id; self.kind = kind; self.title = title; self.message = message; self.detail = detail; self.tool = tool; self.callId = callId; self.reason = reason; self.rule = rule; self.options = options; self.placeholder = placeholder; self.steps = steps; self.at = at }
 }
 
+public struct PhoneInfo: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public var addedAt: String
+    public var lastSeen: String?
+    public var connected: Bool
+    public init(id: String, name: String, addedAt: String, lastSeen: String? = nil, connected: Bool) { self.id = id; self.name = name; self.addedAt = addedAt; self.lastSeen = lastSeen; self.connected = connected }
+}
+
+/// The notification of `phones.changed`.
+public struct PhonesChangedNotification: Codable, Sendable, Hashable {
+    public var phones: [PhoneInfo]
+    public var added: String?
+    public init(phones: [PhoneInfo], added: String? = nil) { self.phones = phones; self.added = added }
+}
+
+/// The result of `phones.list`.
+public struct PhonesListResult: Codable, Sendable, Hashable {
+    public var phones: [PhoneInfo]
+    public init(phones: [PhoneInfo]) { self.phones = phones }
+}
+
+/// The result of `phones.pair`.
+public struct PhonesPairResult: Codable, Sendable, Hashable {
+    public var code: String
+    public var expiresAt: String
+    public init(code: String, expiresAt: String) { self.code = code; self.expiresAt = expiresAt }
+}
+
+/// The params of `phones.remove`.
+public struct PhonesRemoveParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The result of `phones.remove`.
+public struct PhonesRemoveResult: Codable, Sendable, Hashable {
+    public var cloud: Bool
+    public init(cloud: Bool) { self.cloud = cloud }
+}
+
 /// A pi package (07-shared §6.1): what it brings, and what of it is on.
 public struct PiPackage: Codable, Sendable, Hashable {
     public struct Resources: Codable, Sendable, Hashable {
@@ -6380,6 +6450,14 @@ public struct SessionEventsNotification: Codable, Sendable, Hashable {
     public init(subscriptionId: String, seq: Int, events: [SessionEvent]) { self.subscriptionId = subscriptionId; self.seq = seq; self.events = events }
 }
 
+/// The notification of `session.live`.
+/// A conversation started, stopped or began waiting on you (`sessions.live`'s changes).
+public struct SessionLiveNotification: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public var status: SessionStatus
+    public init(ref: ContainerRef, status: SessionStatus) { self.ref = ref; self.status = status }
+}
+
 /// A chat or Build session on its way between a Mac and its server (docs/spec/33 PS3): its catalog entry without the
 /// machine's paths, and its files (base64): its pi session, earlier parts', a chat's folder and its attachments. A
 /// Build session's files go by git, on its branch.
@@ -6676,6 +6754,18 @@ public struct SessionsFromIssueParams: Codable, Sendable, Hashable {
 public struct SessionsFromIssueResult: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The result of `sessions.live`.
+/// What each conversation is doing now, for a list that shows it without opening them; the idle ones aren't here.
+public struct SessionsLiveResult: Codable, Sendable, Hashable {
+    public struct Live: Codable, Sendable, Hashable {
+        public var ref: ContainerRef
+        public var status: SessionStatus
+        public init(ref: ContainerRef, status: SessionStatus) { self.ref = ref; self.status = status }
+    }
+    public var live: [Live]
+    public init(live: [Live]) { self.live = live }
 }
 
 /// The params of `sessions.moveToCloud`.
@@ -8258,6 +8348,10 @@ public enum ProtocolTypes {
         "packages.setEnabled": PackageEnableParams.self,
         "packages.setResource": PackageResourceParams.self,
         "packages.update": PackagesUpdateParams.self,
+        "phones.cancelPair": Empty.self,
+        "phones.list": Empty.self,
+        "phones.pair": Empty.self,
+        "phones.remove": PhonesRemoveParams.self,
         "projects.add": ProjectsAddParams.self,
         "projects.configure": ProjectsConfigureParams.self,
         "projects.create": ProjectsCreateParams.self,
@@ -8300,6 +8394,7 @@ public enum ProtocolTypes {
         "sessions.fromIssue": SessionsFromIssueParams.self,
         "sessions.keep": RefParams.self,
         "sessions.list": ListSessionsParams.self,
+        "sessions.live": Empty.self,
         "sessions.moveToCloud": SessionsMoveToCloudParams.self,
         "sessions.moveToMac": SessionsMoveToMacParams.self,
         "sessions.navigate": NavigateParams.self,
@@ -8567,6 +8662,10 @@ public enum ProtocolTypes {
         "packages.setEnabled": Empty.self,
         "packages.setResource": Empty.self,
         "packages.update": Empty.self,
+        "phones.cancelPair": Empty.self,
+        "phones.list": PhonesListResult.self,
+        "phones.pair": PhonesPairResult.self,
+        "phones.remove": PhonesRemoveResult.self,
         "projects.add": ProjectsAddResult.self,
         "projects.configure": ProjectsAddResult.self,
         "projects.create": ProjectsAddResult.self,
@@ -8609,6 +8708,7 @@ public enum ProtocolTypes {
         "sessions.fromIssue": SessionsFromIssueResult.self,
         "sessions.keep": Empty.self,
         "sessions.list": ListSessionsResult.self,
+        "sessions.live": SessionsLiveResult.self,
         "sessions.moveToCloud": SessionSummary.self,
         "sessions.moveToMac": SessionSummary.self,
         "sessions.navigate": NavigateResult.self,
@@ -8692,11 +8792,13 @@ public enum ProtocolTypes {
         "inbox.changed": InboxChanged.self,
         "library.changed": Empty.self,
         "onboarding.found": OnboardingFoundNotification.self,
+        "phones.changed": PhonesChangedNotification.self,
         "projects.changed": ProjectsChanged.self,
         "providers.auth": ProviderAuthNotification.self,
         "providers.changed": Empty.self,
         "session.attention": SessionAttention.self,
         "session.events": SessionEventsNotification.self,
+        "session.live": SessionLiveNotification.self,
         "watchdog.changed": Empty.self,
         "work.changed": WorkChangedNotification.self,
     ]

@@ -5,11 +5,12 @@
  * agent's approvals). A write the user marked "Don't ask again" runs; sending and deleting always ask.
  */
 import type { ApprovalAsk } from "@piopio/protocol";
+import { type CallWords, CannotShow, emailFields, excerpt, gmailReadsDraft, gmailWords, isGmailMail, lineField, peopleField, textField, whole } from "@piopio/runtime";
 import { Type, type TSchema } from "typebox";
 import type { Account, ConnectorHub } from "./hub.js";
 import { callTitle, modelName, splitTools } from "./mcp-remote.js";
 import { effective, type Access } from "./permissions.js";
-import type { Calendar, CalendarEvent, Elicit, EventInput, Mailbox, McpToolInfo, ToolImage } from "./types.js";
+import type { Calendar, CalendarEvent, Elicit, EventInput, Mailbox, MailMessage, McpToolInfo, ToolImage } from "./types.js";
 
 export type { Access };
 
@@ -32,6 +33,15 @@ export type ConnectorTool = {
 	deferred?: boolean;
 	/** The app it belongs to, for tool search ("linear": its tools, its description). */
 	namespace?: { name: string; description: string };
+	/**
+	 * What the call would send or write, whole, without doing it (docs/spec/59 WC1): what an agent's approval shows. The
+	 * tool's own question shows the same. Throws when it can't be read.
+	 */
+	words?(args: Record<string, unknown>): Promise<CallWords>;
+	/** Whether the event it changes has guests now: agents then always ask (docs/spec/12 §1). */
+	guests?(args: Record<string, unknown>): Promise<boolean>;
+	/** What it would send is kept in the app and may change while it waits (a saved draft): read again before a yes counts. */
+	rereads?(args: Record<string, unknown>): boolean;
 	run(args: Record<string, unknown>, confirm: Confirm): Promise<{ text: string; isError?: boolean; images?: ToolImage[] }>;
 };
 
@@ -78,11 +88,14 @@ export function elicitWith(confirm: Confirm, connector: string, tool: string): E
 	};
 }
 
-/** The start of a text for a card's quote: one line, a few hundred characters at most. */
-const excerpt = (text: string) => {
-	const t = text.replace(/\s+/g, " ").trim();
-	return t.length > 280 ? `${t.slice(0, 279)}…` : t;
-};
+/** An agent's calls ask through its approvals, so the app's own question while reading for one is allowed, as when it runs. */
+const allowed: Confirm = async () => ({ approved: true });
+
+/** What the model reads of a long email; approving one shows it all. */
+const clipped = (body: string) => (body.length > 20_000 ? `${body.slice(0, 20_000)}\n[The rest of this email is left out: it has ${body.length} characters.]` : body);
+
+const sameContent = (a: ApprovalAsk, b: ApprovalAsk) => JSON.stringify(a.fields) === JSON.stringify(b.fields);
+const draftChanged = "The draft changed after the user was shown it, so it wasn't sent. Call this again to ask them with the draft as it is now.";
 
 /** Ids the model passes back: `<account>#<id in that app>`. */
 const globalId = (account: Account, id: string) => `${account.id}#${id}`;
@@ -161,6 +174,126 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 		...(args.all_day ? { allDay: true } : {}),
 		...(args.calendar_id ? { calendar: String(args.calendar_id) } : {}),
 	});
+
+	const eventPatch = (args: Record<string, unknown>): Partial<EventInput> => {
+		const patch: Partial<EventInput> = {};
+		for (const k of ["title", "start", "end", "location", "description"] as const) if (args[k] !== undefined) patch[k] = String(args[k]);
+		if (Array.isArray(args.attendees)) patch.attendees = args.attendees.map(String);
+		return patch;
+	};
+
+	// ── What each change shows before it's allowed (docs/spec/59 WC1): the whole of it, never an excerpt or an id ──
+
+	const newEventWords = (args: Record<string, unknown>): CallWords & { title: string } => {
+		const { account } = pickCalendar(args.account);
+		const input = eventInput(args);
+		const when = { start: input.start, end: input.end, allDay: Boolean(input.allDay) };
+		const people = input.attendees?.length ? input.attendees.join(", ") : "";
+		return {
+			title: `Create “${input.title}” · ${span(when)} in ${where(account)}${people ? ` and invite ${people}` : ""}`,
+			ask: {
+				question: people ? `Add **${input.title}** to ${app(account)} and invite **${people}**?` : `Add **${input.title}** to your **${app(account)}** calendar?`,
+				done: `Added **${input.title}** to ${app(account)}`,
+				notDone: `Didn't add **${input.title}**`,
+				verb: people ? "Add and invite" : "Add event",
+				heading: input.title,
+				text: [span(when), input.location].filter(Boolean).join(" · "),
+				context: account.label,
+				fields: whole([
+					lineField("title", "Title", input.title),
+					{ id: "when", label: "When", kind: "when", value: { when } },
+					...(input.location ? [lineField("location", "Where", input.location)] : []),
+					...(people ? [peopleField("attendees", "Invites", input.attendees!)] : []),
+					...(input.calendar ? [lineField("calendar", "Calendar", input.calendar)] : []),
+					...(input.description ? [textField("description", "Notes", input.description)] : []),
+				]),
+			},
+		};
+	};
+
+	const changedEventWords = (account: Account, before: CalendarEvent, patch: Partial<EventInput>): CallWords & { title: string } => {
+		const moved = patch.start !== undefined || patch.end !== undefined;
+		const was = { start: before.start, end: before.end, allDay: before.allDay };
+		const when = { start: patch.start ?? before.start, end: patch.end ?? before.end, allDay: before.allDay };
+		const newSpan = span(when);
+		return {
+			title: `Change “${before.title}”${moved ? ` from ${span(before)} to ${newSpan}` : patch.title ? ` to “${patch.title}”` : " (details)"} in ${where(account)}`,
+			ask: {
+				question: moved ? `Move **${before.title}** to **${newSpan}**?` : patch.title ? `Rename **${before.title}** to **${patch.title}**?` : `Change **${before.title}** in ${app(account)}?`,
+				done: moved ? `Moved **${before.title}** to ${newSpan}` : patch.title ? `Renamed **${before.title}** to **${patch.title}**` : `Changed **${before.title}**`,
+				notDone: moved ? `Didn't move **${before.title}**` : `Didn't change **${before.title}**`,
+				verb: moved ? "Move" : patch.title ? "Rename" : "Change",
+				heading: patch.title ?? before.title,
+				text: moved ? `Now ${span(before)}` : [newSpan, patch.location ?? before.location].filter(Boolean).join(" · "),
+				context: `${app(account)} · ${account.label}`,
+				// The event as it would be; `was` on what changes. The notes' old text isn't shown: an event read in a list has only its start.
+				fields: whole([
+					{ ...lineField("title", "Title", patch.title ?? before.title), ...(patch.title !== undefined ? { was: { text: before.title } } : {}) },
+					{ id: "when", label: "When", kind: "when", value: { when }, ...(moved ? { was: { when: was } } : {}) },
+					...((patch.location ?? before.location) !== undefined ? [{ ...lineField("location", "Where", patch.location ?? before.location ?? ""), ...(patch.location !== undefined ? { was: { text: before.location ?? "nowhere" } } : {}) }] : []),
+					...(patch.attendees ?? before.attendees ? [{ ...peopleField("attendees", "Invites", patch.attendees ?? before.attendees ?? []), ...(patch.attendees ? { was: { people: before.attendees ?? [] } } : {}) }] : []),
+					...(patch.description !== undefined ? [textField("description", "New notes", patch.description)] : []),
+				]),
+			},
+		};
+	};
+
+	const deletedEventWords = (account: Account, before: CalendarEvent): CallWords & { title: string } => ({
+		title: `Delete “${before.title}” · ${span(before)} from ${where(account)}`,
+		ask: {
+			question: `Delete **${before.title}** from ${app(account)}?`,
+			done: `Deleted **${before.title}**`,
+			notDone: `Didn't delete **${before.title}**`,
+			verb: "Delete",
+			heading: before.title,
+			text: span(before),
+			context: account.label,
+			fields: whole([
+				lineField("title", "Title", before.title),
+				{ id: "when", label: "When", kind: "when", value: { when: { start: before.start, end: before.end, allDay: before.allDay } } },
+				...(before.location ? [lineField("location", "Where", before.location)] : []),
+				...(before.attendees?.length ? [peopleField("attendees", "Invited", before.attendees)] : []),
+			]),
+		},
+	});
+
+	const draftWords = (args: Record<string, unknown>): CallWords & { title: string } => {
+		const { account } = mailboxOf(args.account);
+		const to = (args.to as unknown[]).map(String);
+		const who = to.join(", ");
+		const subject = String(args.subject);
+		const body = String(args.body ?? "");
+		return {
+			title: `Save a draft to ${who}: “${subject}” in ${where(account)}`,
+			ask: {
+				question: `Save a draft to **${who}** in **${app(account)}**?`,
+				done: `Saved a draft to **${who}** in ${app(account)}`,
+				notDone: `Didn't save the draft to **${who}**`,
+				verb: "Save draft",
+				heading: subject,
+				text: excerpt(body),
+				context: account.label,
+				fields: whole(emailFields({ to, ...(Array.isArray(args.cc) ? { cc: args.cc.map(String) } : {}), subject, body })),
+			},
+		};
+	};
+
+	const sentWords = (account: Account, draft: MailMessage): CallWords & { title: string } => {
+		const who = [...draft.to, ...(draft.cc ?? []), ...(draft.bcc ?? [])].join(", ") || "nobody";
+		return {
+			title: `Send “${draft.subject}” to ${who} from ${where(account)}`,
+			ask: {
+				question: `Send this email to **${who}**?`,
+				done: `Sent an email to **${who}**`,
+				notDone: `Didn't send the email to **${who}**`,
+				verb: "Send",
+				heading: draft.subject,
+				text: excerpt(draft.body ?? draft.preview),
+				context: account.label,
+				fields: whole(emailFields({ ...draft, body: draft.body ?? draft.preview })),
+			},
+		};
+	};
 
 	const tools: ConnectorTool[] = [
 		{
@@ -250,21 +383,12 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				all_day: Type.Optional(Type.Boolean()),
 			}),
 			access: (args) => (Array.isArray(args.attendees) && args.attendees.length ? "send" : "write"),
+			words: async (args) => newEventWords(args),
 			async run(args, confirm) {
 				const target = pickCalendar(args.account);
 				const input = eventInput(args);
-				const invite = input.attendees?.length ? ` and invite ${input.attendees.join(", ")}` : "";
-				const title = `Create “${input.title}” · ${span({ ...input, allDay: Boolean(input.allDay) })} in ${where(target.account)}${invite}`;
-				const people = input.attendees?.length ? input.attendees.join(", ") : "";
-				const declined = await gate(confirm, "calendar_create_event", target.account.connector, input.attendees?.length ? "send" : "write", title, args, {
-					question: people ? `Add **${input.title}** to ${app(target.account)} and invite **${people}**?` : `Add **${input.title}** to your **${app(target.account)}** calendar?`,
-					done: `Added **${input.title}** to ${app(target.account)}`,
-					notDone: `Didn't add **${input.title}**`,
-					verb: people ? "Add and invite" : "Add event",
-					heading: input.title,
-					text: [span({ ...input, allDay: Boolean(input.allDay) }), input.location].filter(Boolean).join(" · "),
-					context: target.account.label,
-				});
+				const { title, ask } = newEventWords(args);
+				const declined = await gate(confirm, "calendar_create_event", target.account.connector, input.attendees?.length ? "send" : "write", title, args, ask);
 				if (declined) return { text: declined };
 				const created = await target.calendar.create(input, elicitWith(confirm, target.account.connector, "calendar_create_event"));
 				return { text: `Created: ${eventLine(target.account, created)}` };
@@ -285,28 +409,25 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				attendees: Type.Optional(Type.Array(Type.String())),
 			}),
 			access: (args) => (Array.isArray(args.attendees) ? "send" : "write"),
+			words: async (args) => {
+				const { accountId, id } = parseId(args.id);
+				const { account, calendar } = calendarOf(accountId);
+				return changedEventWords(account, await calendar.get(id, elicitWith(allowed, account.connector, "calendar_update_event")), eventPatch(args));
+			},
+			guests: async (args) => {
+				const { accountId, id } = parseId(args.id);
+				const { account, calendar } = calendarOf(accountId);
+				return Boolean((await calendar.get(id, elicitWith(allowed, account.connector, "calendar_update_event"))).attendees?.length);
+			},
 			async run(args, confirm) {
 				const { accountId, id } = parseId(args.id);
 				const { account, calendar } = calendarOf(accountId);
 				if (hub.permission(account.connector, "calendar_update_event") === "off") return { text: offText("calendar_update_event", account.connector) };
 				const ask = elicitWith(confirm, account.connector, "calendar_update_event");
 				const before = await calendar.get(id, ask);
-				const patch: Partial<EventInput> = {};
-				for (const k of ["title", "start", "end", "location", "description"] as const) if (args[k] !== undefined) patch[k] = String(args[k]);
-				if (Array.isArray(args.attendees)) patch.attendees = args.attendees.map(String);
-				const moved = patch.start || patch.end ? ` from ${span(before)} to ${span({ start: patch.start ?? before.start, end: patch.end ?? before.end, allDay: before.allDay })}` : "";
-				const renamed = patch.title ? ` to “${patch.title}”` : "";
-				const title = `Change “${before.title}”${moved || renamed || " (details)"} in ${where(account)}`;
-				const newSpan = span({ start: patch.start ?? before.start, end: patch.end ?? before.end, allDay: before.allDay });
-				const declined = await gate(confirm, "calendar_update_event", account.connector, patch.attendees ? "send" : "write", title, args, {
-					question: moved ? `Move **${before.title}** to **${newSpan}**?` : patch.title ? `Rename **${before.title}** to **${patch.title}**?` : `Change **${before.title}** in ${app(account)}?`,
-					done: moved ? `Moved **${before.title}** to ${newSpan}` : patch.title ? `Renamed **${before.title}** to **${patch.title}**` : `Changed **${before.title}**`,
-					notDone: moved ? `Didn't move **${before.title}**` : `Didn't change **${before.title}**`,
-					verb: moved ? "Move" : patch.title ? "Rename" : "Change",
-					heading: patch.title ?? before.title,
-					text: moved ? `Now ${span(before)}` : [newSpan, patch.location ?? before.location].filter(Boolean).join(" · "),
-					context: `${app(account)} · ${account.label}`,
-				});
+				const patch = eventPatch(args);
+				const { title, ask: words } = changedEventWords(account, before, patch);
+				const declined = await gate(confirm, "calendar_update_event", account.connector, patch.attendees ? "send" : "write", title, args, words);
 				if (declined) return { text: declined };
 				const after = await calendar.update(id, patch, ask);
 				return { text: `Changed: ${eventLine(account, after)}` };
@@ -319,21 +440,19 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 			description: "Delete (cancel) an event. Always asks the user first.",
 			parameters: Type.Object({ id: Type.String({ description: "The event id from calendar_events." }) }),
 			access: () => "destructive",
+			words: async (args) => {
+				const { accountId, id } = parseId(args.id);
+				const { account, calendar } = calendarOf(accountId);
+				return deletedEventWords(account, await calendar.get(id, elicitWith(allowed, account.connector, "calendar_delete_event")));
+			},
 			async run(args, confirm) {
 				const { accountId, id } = parseId(args.id);
 				const { account, calendar } = calendarOf(accountId);
 				if (hub.permission(account.connector, "calendar_delete_event") === "off") return { text: offText("calendar_delete_event", account.connector) };
 				const ask = elicitWith(confirm, account.connector, "calendar_delete_event");
 				const before = await calendar.get(id, ask);
-				const declined = await gate(confirm, "calendar_delete_event", account.connector, "destructive", `Delete “${before.title}” · ${span(before)} from ${where(account)}`, args, {
-					question: `Delete **${before.title}** from ${app(account)}?`,
-					done: `Deleted **${before.title}**`,
-					notDone: `Didn't delete **${before.title}**`,
-					verb: "Delete",
-					heading: before.title,
-					text: span(before),
-					context: account.label,
-				});
+				const { title, ask: words } = deletedEventWords(account, before);
+				const declined = await gate(confirm, "calendar_delete_event", account.connector, "destructive", title, args, words);
 				if (declined) return { text: declined };
 				await calendar.remove(id, ask);
 				return { text: `Deleted “${before.title}” (${span(before)}).` };
@@ -368,7 +487,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				const ok = await readable(confirm, "mail_read", [{ account, name }], "Read an email");
 				if (typeof ok === "string") return { text: ok, isError: true };
 				const m = await mailbox.read(id);
-				return { text: `From: ${m.from}\nTo: ${m.to.join(", ")}\nDate: ${m.received}\nSubject: ${m.subject}\n\n${m.body ?? m.preview}` };
+				return { text: `From: ${m.from}\nTo: ${m.to.join(", ")}${m.cc?.length ? `\nCc: ${m.cc.join(", ")}` : ""}${m.attachments?.length ? `\nAttachments: ${m.attachments.join(", ")}` : ""}\nDate: ${m.received}\nSubject: ${m.subject}\n\n${clipped(m.body ?? m.preview)}` };
 			},
 		},
 		{
@@ -378,21 +497,13 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 			description: "Save an email draft in the user's mailbox (it isn't sent). Asks the user first.",
 			parameters: Type.Object({ to: Type.Array(Type.String()), subject: Type.String(), body: Type.String(), cc: Type.Optional(Type.Array(Type.String())), account: Type.Optional(Type.String()) }),
 			access: () => "write",
+			words: async (args) => draftWords(args),
 			async run(args, confirm) {
 				const { account, mailbox } = mailboxOf(args.account);
-				const to = (args.to as unknown[]).map(String);
-				const who = to.join(", ");
-				const declined = await gate(confirm, "mail_draft", account.connector, "write", `Save a draft to ${who}: “${String(args.subject)}” in ${where(account)}`, args, {
-					question: `Save a draft to **${who}** in **${app(account)}**?`,
-					done: `Saved a draft to **${who}** in ${app(account)}`,
-					notDone: `Didn't save the draft to **${who}**`,
-					verb: "Save draft",
-					heading: String(args.subject),
-					text: excerpt(String(args.body ?? "")),
-					context: account.label,
-				});
+				const { title, ask } = draftWords(args);
+				const declined = await gate(confirm, "mail_draft", account.connector, "write", title, args, ask);
 				if (declined) return { text: declined };
-				const draft = await mailbox.draft({ to, subject: String(args.subject), body: String(args.body), ...(Array.isArray(args.cc) ? { cc: args.cc.map(String) } : {}) });
+				const draft = await mailbox.draft({ to: (args.to as unknown[]).map(String), subject: String(args.subject), body: String(args.body), ...(Array.isArray(args.cc) ? { cc: args.cc.map(String) } : {}) });
 				return { text: `Draft saved: “${draft.subject}” [id: ${globalId(account, draft.id)}]. It isn't sent; mail_send sends it if the user wants.` };
 			},
 		},
@@ -403,21 +514,21 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 			description: "Send a draft made with mail_draft. Always asks the user first.",
 			parameters: Type.Object({ draft_id: Type.String() }),
 			access: () => "send",
+			words: async (args) => {
+				const { accountId, id } = parseId(args.draft_id);
+				const { account, mailbox } = mailboxOf(accountId);
+				return sentWords(account, await mailbox.read(id));
+			},
+			rereads: () => true,
 			async run(args, confirm) {
 				const { accountId, id } = parseId(args.draft_id);
 				const { account, mailbox } = mailboxOf(accountId);
 				const draft = await mailbox.read(id);
-				const who = draft.to.join(", ");
-				const declined = await gate(confirm, "mail_send", account.connector, "send", `Send “${draft.subject}” to ${who} from ${where(account)}`, args, {
-					question: `Send this email to **${who}**?`,
-					done: `Sent an email to **${who}**`,
-					notDone: `Didn't send the email to **${who}**`,
-					verb: "Send",
-					heading: draft.subject,
-					text: excerpt(draft.body ?? draft.preview),
-					context: account.label,
-				});
+				const { title, ask } = sentWords(account, draft);
+				const declined = await gate(confirm, "mail_send", account.connector, "send", title, args, ask);
 				if (declined) return { text: declined };
+				// It may have waited a while: what goes out is what was shown, or nothing.
+				if (!sameContent(ask, sentWords(account, await mailbox.read(id)).ask)) return { text: draftChanged, isError: true };
 				await mailbox.send(id);
 				return { text: `Sent “${draft.subject}” to ${draft.to.join(", ")}.` };
 			},
@@ -451,13 +562,20 @@ function mcpTools(hub: ConnectorHub, scope: "chat" | "agent", off: (connector: s
 			return accounts.find((a) => a.account.label.toLowerCase() === w || a.account.id.toLowerCase() === w) ?? accounts.find((a) => w && a.account.label.toLowerCase().includes(w));
 		};
 		const whichAccount = { text: `Say which ${def.name} account to use (the "account" argument): ${accounts.map((a) => a.account.label).join(", ")}.`, isError: true };
+		/** What one of Gmail's own mail tools would write or send; nothing for the rest, which show their arguments. */
+		const wordsOf = async (tool: McpToolInfo, account: (typeof accounts)[number], args: Record<string, unknown>, ask: Elicit): Promise<CallWords | undefined> =>
+			def.id === "gmail" && isGmailMail(tool.name) ? gmailWords(tool.name, args, account.account.label, (t, a) => account.call(t, a, ask)) : undefined;
 		/** Runs one of the server's tools: off refuses, asks first where it should, then calls the account's server. */
 		const runTool = async (tool: McpToolInfo, account: (typeof accounts)[number], args: Record<string, unknown>, confirm: Confirm) => {
 			const name = modelName(def, tool.name);
 			if (hub.permission(def.id, name) === "off") return { text: offText(name, def.id), isError: true };
-			const declined = await gate(confirm, name, def.id, tool.access, callTitle(def, tool, args), args);
+			// Read only when it's going to be asked: a write that runs without asking has nobody to show it to.
+			const asks = effective(hub.permission(def.id, name), tool.access) === "ask";
+			const words = asks ? await wordsOf(tool, account, args, elicitWith(confirm, def.id, name)) : undefined;
+			const declined = await gate(confirm, name, def.id, tool.access, words?.title ?? callTitle(def, tool, args), args, words?.ask);
 			if (declined) return { text: declined };
-			const result = await account.call(tool.name, args, elicitWith(confirm, def.id, name));
+			if (words && gmailReadsDraft(tool.name, args) && !sameContent(words.ask, (await wordsOf(tool, account, args, elicitWith(confirm, def.id, name)))!.ask)) return { text: draftChanged, isError: true };
+			const result = await account.call(tool.name, words?.args ?? args, elicitWith(confirm, def.id, name));
 			return { text: result.text, ...(result.isError ? { isError: true } : {}), ...(result.images ? { images: result.images } : {}) };
 		};
 
@@ -475,6 +593,18 @@ function mcpTools(hub: ConnectorHub, scope: "chat" | "agent", off: (connector: s
 				access: () => tool.access,
 				...(waits.has(tool.name) ? { deferred: true } : {}),
 				namespace,
+				...(def.id === "gmail" && isGmailMail(tool.name)
+					? {
+							words: async (raw) => {
+								const { account: wanted, ...args } = raw;
+								const account = pick(wanted);
+								if (!account) throw new CannotShow(whichAccount.text);
+								const words = (await wordsOf(tool, account, args, elicitWith(allowed, def.id, modelName(def, tool.name))))!;
+								return words.args && wanted !== undefined ? { ...words, args: { ...words.args, account: wanted } } : words;
+							},
+							rereads: (args) => gmailReadsDraft(tool.name, args),
+						}
+					: {}),
 				run: async (raw, confirm) => {
 					const { account: wanted, ...args } = raw;
 					const account = pick(wanted);

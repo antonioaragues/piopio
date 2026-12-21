@@ -5,7 +5,9 @@
  * and keeps Piopio's copy of the transcript (pi-shaped messages, as `TimelineBuilder` reads them) with Claude Code's
  * session id, so a reopened conversation shows its history and continues the same Claude Code session.
  */
-import { dirname } from "node:path";
+import { homedir } from "node:os";
+import { dirname, resolve, sep } from "node:path";
+import { readsOnly } from "@piopio/pi-extensions";
 import type { ApprovalMode, PromptResponse } from "@piopio/protocol";
 import { CLAUDE_CODE, CLAUDE_CODE_NAME, type AgentMessage, type AgentPermissionMode, type AgentQuery, type AgentUserMessage, type CanUseTool, type ClaudeCodeAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
@@ -30,10 +32,29 @@ export type ClaudeCodeOpenOptions = CodingAgentOptions & {
 	 * without it they do. Untrusted, only the user's own setup applies.
 	 */
 	projectTrusted?: () => boolean;
+	/** A task another agent handed it (docs/spec/60): it answers in its last message, so Read only isn't plan mode. */
+	handed?: boolean;
 };
 
 /** How one of Piopio's tools asks the user (a connector's change, acting on a site): through the composer tray. */
-export type ToolAsk = (request: { title: string; tool: string; callId: string }, signal: AbortSignal | undefined) => Promise<PromptResponse | undefined>;
+export type ToolAsk = (request: { title: string; tool: string; callId: string; detail?: string }, signal: AbortSignal | undefined) => Promise<PromptResponse | undefined>;
+
+/** Claude Code's tools that change files or may, and those of them that run a command. */
+const CHANGES: ReadonlySet<string> = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "Monitor"]);
+const COMMANDS: ReadonlySet<string> = new Set(["Bash", "Monitor"]);
+const READ_ONLY = "This conversation is read only: it can't change files or run commands that might, tests included. Read with cat, grep, ls or git diff, and say what you'd change instead.";
+
+/**
+ * Whether Read only refuses this call: an edit, or a command that does more than read (policy.ts `readsOnly`, as on
+ * Codex and Antigravity). Claude Code's plan mode doesn't refuse them itself: it runs `node x.js` in its sandbox and
+ * leaves the rest to the model. `plans`: plan mode's own plan file, in Claude Code's folder, may be written.
+ */
+export function readOnlyRefuses(tool: string, input: Record<string, unknown>, cwd: string, plans: boolean, home = homedir()): boolean {
+	if (!CHANGES.has(tool)) return false;
+	if (COMMANDS.has(tool)) return typeof input.command !== "string" || !readsOnly(input.command, cwd, home);
+	const folder = resolve(process.env.CLAUDE_CONFIG_DIR ?? `${home}/.claude`, "plans") + sep;
+	return !(plans && typeof input.file_path === "string" && resolve(cwd, input.file_path).startsWith(folder));
+}
 
 /** Piopio's approval modes as Claude Code's permission modes (CA4). */
 export function permissionMode(mode: ApprovalMode): AgentPermissionMode {
@@ -237,12 +258,13 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		const network = this.options.networkBlocking?.();
 		if (network) throw new EngineError("INVALID", network);
 		const query = await this.options.agent.queryFn();
-		const mode = this.options.chat ? "acceptEdits" : permissionMode(this.options.approvalMode());
+		const mode = this.options.chat ? "acceptEdits" : this.permissions(this.options.approvalMode());
 		this.querySandboxed = this.sandboxIn(this.currentMode());
 		const effort = effortFor(this.thinking);
 		const piopio = this.options.tools ? collectTools(this.options.tools(this.ask)) : undefined;
 		this.piopioTurn = piopio?.turn;
-		const append = piopio ? await piopio.prompt().catch(() => "") : "";
+		const tools = piopio ? await piopio.prompt().catch(() => "") : "";
+		const append = this.options.handed ? `${tools}\n\nAnother agent handed you this task and reads only your last message: put your whole answer in it.${this.options.approvalMode() === "read_only" ? ` ${READ_ONLY}` : ""}`.trim() : tools;
 		this.inbox = new Inbox();
 		this.stderr = "";
 		// A resumed session's first result carries its earlier turns' total, which its messages already count.
@@ -256,11 +278,12 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 				permissionMode: mode,
 				...(mode === "bypassPermissions" ? { allowDangerouslySkipPermissions: true } : {}),
 				canUseTool: this.canUseTool,
+				hooks: { PreToolUse: [{ hooks: [this.beforeTool] }] },
 				includePartialMessages: true,
 				thinking: { type: "adaptive", display: "summarized" },
 				...(effort ? { effort } : {}),
 				...(this.stored.sessionId ? { resume: this.stored.sessionId } : {}),
-				...(piopio?.tools.length ? { mcpServers: { [PIOPIO_MCP]: piopioServer(piopio.tools, (name, args) => this.callIdFor(name, args), () => this.turnAbort.signal) } } : {}),
+				...(piopio?.tools.length ? { mcpServers: { [PIOPIO_MCP]: piopioServer(this.keepingDetails(piopio.tools), (name, args) => this.callIdFor(name, args), () => this.turnAbort.signal) } } : {}),
 				// Claude Code's own system prompt, with what Piopio's tools add (connected apps, About me, visuals).
 				...(append ? { systemPrompt: { type: "preset", preset: "claude_code", append } } : {}),
 				// The user's own Claude Code setup applies: CLAUDE.md, their settings, MCP servers and skills (CA2). The
@@ -396,9 +419,10 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			const output = textOf(r.content);
 			const images = imagesOf(r.content);
 			const patch = tool.name === "edit" && !r.is_error ? editPatch(started?.input ?? {}) : undefined;
+			const details = patch ? { details: { patch } } : this.takeDetails(callId);
 			const piContent: PiContentBlock[] = [{ type: "text", text: output }, ...images];
-			this.stored.messages.push({ role: "toolResult", toolCallId: callId, toolName: tool.name, content: piContent, ...(patch ? { details: { patch } } : {}), isError: Boolean(r.is_error), timestamp: Date.now() });
-			this.builder.toolEnd(callId, output, Boolean(r.is_error), started ? Date.now() - started.at : undefined, { ...(patch ? { details: { patch } } : {}), content: piContent });
+			this.stored.messages.push({ role: "toolResult", toolCallId: callId, toolName: tool.name, content: piContent, ...details, isError: Boolean(r.is_error), timestamp: Date.now() });
+			this.builder.toolEnd(callId, output, Boolean(r.is_error), started ? Date.now() - started.at : undefined, { ...details, content: piContent });
 		}
 		this.save();
 		this.emit();
@@ -410,6 +434,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		if (!this.stopping && (m.subtype !== "success" || m.is_error === true)) {
 			const errors = Array.isArray(m.errors) ? (m.errors as string[]).join(" ") : "";
 			const text = errors || (typeof m.result === "string" ? m.result : "") || `${CLAUDE_CODE_NAME} couldn't finish.`;
+			this.turnError = text;
 			if (m.subtype !== "success") this.builder.system(`e${Date.now()}`, "error", `${CLAUDE_CODE_NAME}: ${text}`);
 		}
 		if (this.restart) {
@@ -455,6 +480,10 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			if (answer?.confirmed) return { behavior: "allow", updatedInput: input };
 			return { behavior: "deny", message: answer ? "The user wants to keep planning." : "The plan wasn't answered." };
 		}
+		// Read only never asks about a change: refused (as `beforeTool` does), or a command that only reads.
+		if (!this.options.chat && this.options.approvalMode() === "read_only" && CHANGES.has(tool)) {
+			return this.refused(tool, input) ? { behavior: "deny", message: READ_ONLY } : { behavior: "allow", updatedInput: input };
+		}
 		const { title, detail } = approvalTitle(tool, input);
 		const rule = ruleFor(tool, input, options.suggestions);
 		const tool_ = piopioTool(tool, input);
@@ -492,7 +521,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	}
 
 	/** One of Piopio's tools asks the user. */
-	private ask: ToolAsk = (request, signal) => this.broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId: request.callId }, signal);
+	private ask: ToolAsk = (request, signal) => this.broker.ask({ kind: "approval", title: request.title, tool: request.tool, callId: request.callId, ...(request.detail ? { detail: request.detail } : {}) }, signal);
 
 	/** Ends Claude Code's session; the next message starts it again, resumed (a new effort, docs/spec/31). */
 	private endQuery(): void {
@@ -516,8 +545,22 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		else this.endQuery();
 	}
 
+	private permissions(mode: ApprovalMode): AgentPermissionMode {
+		return this.options.handed && mode === "read_only" ? "default" : permissionMode(mode);
+	}
+
+	private refused(tool: string, input: Record<string, unknown>, cwd = this.options.cwd): boolean {
+		return !this.options.chat && this.options.approvalMode() === "read_only" && readOnlyRefuses(tool, input, cwd, !this.options.handed);
+	}
+
+	/** Before every tool, also those Claude Code wouldn't ask about: Read only's refusals. */
+	private beforeTool = async (event: { tool_name?: string; tool_input?: unknown; cwd?: string }): Promise<Record<string, unknown>> => {
+		if (!this.refused(event.tool_name ?? "", (event.tool_input ?? {}) as Record<string, unknown>, event.cwd)) return {};
+		return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: READ_ONLY } };
+	};
+
 	protected async setAgentMode(mode: ApprovalMode): Promise<void> {
-		await this.query?.setPermissionMode(permissionMode(mode)).catch(() => undefined);
+		await this.query?.setPermissionMode(this.permissions(mode)).catch(() => undefined);
 		// The sandbox is set when the session starts: it starts again (resumed) in or out of it.
 		if (this.query && this.sandboxIn(mode) !== this.querySandboxed) {
 			if (this.busy) this.restart = true;

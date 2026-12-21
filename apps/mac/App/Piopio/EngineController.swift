@@ -514,6 +514,9 @@ final class EngineController {
                 case .cloudAuth(let event):
                     // Signing in to Cloudflare: its page, in your browser.
                     if case .authUrl(let address, _) = event, let url = URL(string: address), url.scheme == "https", ContentLink.allows(url) { NSWorkspace.shared.open(url) }
+                case .phonesChanged(let change):
+                    self.phones = change.phones
+                    if let added = change.added { self.phoneAdded = added }
                 case .cloudOperation(let operation):
                     self.cloudOperation = operation
                     // It ended while Settings may be closed: what it made is read again (the cloud, its agents).
@@ -971,6 +974,23 @@ final class EngineController {
         if let result = try? await client.call("cloud.operation", Empty(), as: CloudOperationResult.self) { cloudOperation = result.operation }
         if let result = try? await client.call("cloud.signInOffered", Empty(), as: CloudSignInOfferedResult.self) { cloudSignInOffered = result.offered }
         return cloud
+    }
+
+    /// The phones paired with this Mac (docs/spec/57), and the one that paired last.
+    private(set) var phones: [PhoneInfo] = []
+    private(set) var phoneAdded: String?
+
+    func listPhones() async throws -> [PhoneInfo] {
+        phones = try await phoneCall("phones.list", Empty(), as: PhonesListResult.self).phones
+        return phones
+    }
+    func pairPhone() async throws -> PhonesPairResult { phoneAdded = nil; return try await phoneCall("phones.pair", Empty(), as: PhonesPairResult.self) }
+    func cancelPhonePairing() async { _ = try? await phoneCall("phones.cancelPair", Empty(), as: Empty.self) }
+    /// Whether your cloud heard too; this Mac refuses it either way.
+    func removePhone(_ id: String) async throws -> Bool { try await phoneCall("phones.remove", PhonesRemoveParams(id: id), as: PhonesRemoveResult.self).cloud }
+    private func phoneCall<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P, as: R.Type) async throws -> R {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call(method, params, as: R.self)
     }
 
     /// Whether this copy can sign in to Cloudflare in the browser (its OAuth client is registered).
@@ -1645,9 +1665,9 @@ final class EngineController {
 
     /// An approval card's answer, as its decision (docs/spec/57 PP6): an agent's (allowed as asked, or with the
     /// arguments you changed), or a connected app's change in a chat (docs/spec/12-connectors).
-    func decide(_ agent: ContainerRef, approvalId: String, approve: Bool, args: JSONValue? = nil, always: Bool = false, reason: String? = nil) async throws {
+    func decide(_ agent: ContainerRef, approvalId: String, approve: Bool, args: JSONValue? = nil, always: Bool = false, reason: String? = nil, seen: [DecisionField]? = nil) async throws {
         let id = agent.kind == .agent ? "agent:\(agent.id):\(approvalId)" : "conversation:\(agent.id):a:\(approvalId)"
-        try await answerDecision(id: id, answer: always ? "always" : approve ? "allow" : "deny", note: reason, args: approve ? args : nil)
+        try await answerDecision(id: id, answer: always ? "always" : approve ? "allow" : "deny", note: reason, args: approve ? args : nil, seen: seen)
         if agent.kind == .agent { await loadInbox() }
     }
 

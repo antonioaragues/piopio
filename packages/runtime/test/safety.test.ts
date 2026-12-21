@@ -1,5 +1,5 @@
 import { describe as group, expect, test } from "vitest";
-import { AGENT_TOOL_ACCESS, allowKey, alwaysLabel, matches, Safety, toolAccess } from "../src/agents/safety.js";
+import { AGENT_TOOL_ACCESS, allowKey, alwaysAsks, alwaysLabel, matches, Safety, toolAccess } from "../src/agents/safety.js";
 import { APPLE_TOOLS } from "../src/agents/apple.js";
 
 group("approval rules (06 §9 AS1)", () => {
@@ -29,6 +29,37 @@ group("approval rules (06 §9 AS1)", () => {
 		expect(alwaysLabel("http_request:POST:api.example.com:8443", def)).toBe("Always allow POST requests to api.example.com:8443 (http_request)");
 		expect(alwaysLabel("shortcuts_run:name:Lights off", def)).toBe("Always allow the shortcut “Lights off”");
 		expect(allowKey("schedule", { when: "x" })).toBe("schedule");
+	});
+
+	test("sending an email can't be always (12 §1)", () => {
+		const def = { contacts: [] } as unknown as Parameters<typeof alwaysLabel>[1];
+		for (const tool of ["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward"]) {
+			expect(alwaysLabel(allowKey(tool, {}), def)).toBe("");
+			// An argument it doesn't have can't make it another key.
+			expect(alwaysAsks(allowKey(tool, { method: "GET" }))).toBe(true);
+		}
+		expect(alwaysLabel("mail_draft", def)).toBe("Always allow mail_draft");
+		expect(alwaysAsks("send_message:to:maria")).toBe(false);
+	});
+
+	test("a yes remembered before that, or asked for by an old client, doesn't send the next email", async () => {
+		let state: Record<string, unknown> = { allowed: ["mail_send"] };
+		const safety = new Safety({
+			harness: { usage: async () => ({ models: {}, tools: {} }) },
+			context: {},
+			definition: () => ({ name: "Ada", contacts: [{ id: "owner", name: "Me", role: "owner" }], policies: { requireApproval: ["mail_send"] } }),
+			now: () => Date.parse("2026-12-21T12:00:00Z"),
+			read: async () => state,
+			write: async (change: (s: Record<string, unknown>) => void) => { const next = structuredClone(state); change(next); state = next; },
+			whose: async () => ({ contact: { id: "owner", name: "Me", role: "owner" } }),
+		} as never);
+		expect(await safety.allows("mail_send")).toBe(false);
+		await safety.beforeTool({ id: "c1", name: "mail_send", arguments: { draft_id: "d" } }, { conversationId: "conv", readSignal: async () => undefined } as never, {} as never);
+		const [asked] = state.approvals as { id: string; status: string; taskId?: string }[];
+		expect(asked).toMatchObject({ status: "pending" });
+		state = { approvals: [{ ...asked, taskId: undefined }] };
+		await safety.decide(asked!.id, { approve: true, always: true });
+		expect(state.allowed).toBeUndefined();
 	});
 });
 
@@ -110,5 +141,51 @@ group("what a contact can't make the agent do (06 §9 AS2)", () => {
 		for (const who of [{ contact: { id: "owner", name: "Antonio", role: "owner" } }, {}, { contact: { id: "maria", name: "María", role: "contact" }, peerId: "scout" }]) {
 			expect(await before(safetyFor(who), "browser_read"), JSON.stringify(who)).toBeUndefined();
 		}
+	});
+});
+
+group("events with guests always ask (12 §1)", () => {
+	const plan = { title: "Gym", start: "2026-12-23T18:00:00Z", end: "2026-12-23T19:00:00Z" };
+	const run = async (tool: string, args: Record<string, unknown>, o: { rule?: string; allowed?: string[]; guests?: () => Promise<boolean> }) => {
+		let state: Record<string, unknown> = { allowed: o.allowed ?? [] };
+		const safety = new Safety({
+			harness: { usage: async () => ({ models: {}, tools: {} }) },
+			context: {},
+			definition: () => ({ name: "Ada", contacts: [{ id: "owner", name: "Me", role: "owner" }], policies: { requireApproval: [o.rule ?? tool] } }),
+			now: () => Date.parse("2026-12-22T12:00:00Z"),
+			read: async () => state,
+			write: async (change: (s: Record<string, unknown>) => void) => { const next = structuredClone(state); change(next); state = next; },
+			whose: async () => ({ contact: { id: "owner", name: "Me", role: "owner" } }),
+			...(o.guests ? { guests: o.guests } : {}),
+		} as never);
+		await safety.beforeTool({ id: "c1", name: tool, arguments: args }, { conversationId: "conv", taskId: "t", readSignal: async () => undefined } as never, {} as never);
+		const key = (state.approvals as { key: string }[] | undefined)?.[0]?.key;
+		return key === undefined ? "ran" : alwaysLabel(key, { contacts: [] } as never) ? "asked, can be always" : "asked";
+	};
+	const [create, update] = ["calendar_create_event", "calendar_update_event"];
+	const [has, none] = [async () => true, async () => false];
+
+	test("a new event", async () => {
+		expect(await run(create, plan, {})).toBe("asked, can be always");
+		expect(await run(create, plan, { allowed: [create] })).toBe("ran");
+		expect(await run(create, { ...plan, attendees: ["ana@example.com"] }, { allowed: [create] })).toBe("asked");
+		// Google's own server, in the cloud.
+		expect(await run(create, { ...plan, attendees: [{ email: "ana@example.com" }] }, { allowed: [create] })).toBe("asked");
+	});
+
+	test("a change: who it names, who the event has already, and yes when that can't be read", async () => {
+		expect(await run(update, { id: "e" }, { allowed: [update], guests: none })).toBe("ran");
+		expect(await run(update, { id: "e" }, { allowed: [update], guests: has })).toBe("asked");
+		expect(await run(update, { id: "e", attendees: [] }, { allowed: [update], guests: has })).toBe("asked");
+		expect(await run(update, { id: "e", addedAttendees: [{ email: "ana@example.com" }] }, { allowed: [update], guests: none })).toBe("asked");
+		expect(await run(update, { id: "e" }, { allowed: [update] })).toBe("asked");
+		expect(await run(update, { id: "e" }, { allowed: [update], guests: async () => { throw new Error("offline"); } })).toBe("asked");
+	});
+
+	test("when events run without asking, only those with guests ask", async () => {
+		expect(await run(create, plan, { rule: `${create}:guests` })).toBe("ran");
+		expect(await run(create, { ...plan, attendees: ["ana@example.com"] }, { rule: `${create}:guests` })).toBe("asked");
+		expect(await run(update, { id: "e" }, { rule: `${update}:guests`, guests: none })).toBe("ran");
+		expect(await run(update, { id: "e" }, { rule: `${update}:guests`, guests: has })).toBe("asked");
 	});
 });

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import type { SessionEvent, Snapshot } from "@piopio/protocol";
+import type { Decision, SessionEvent, Snapshot } from "@piopio/protocol";
 import { afterEach, describe, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
@@ -2775,6 +2775,13 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		const day = new Date();
 		day.setHours(0, 0, 0, 0);
 		const at = (h: number) => new Date(day.getTime() + 86_400_000 + h * 3_600_000).toISOString();
+		/** A draft saved in Outlook, and what was sent. */
+		const person = (address: string, name?: string) => ({ emailAddress: { address, ...(name ? { name } : {}) } });
+		const drafts = {
+			gone: false,
+			sent: [] as unknown[],
+			d1: { id: "d1", isDraft: true, subject: "Offer", toRecipients: [person("ana@example.com", "Ana Ruiz")], ccRecipients: [person("luis@example.com")], bccRecipients: [person("eva@example.com")], attachments: [{ name: "offer.pdf" }], body: { content: `Hi Ana,\n\n${"The terms. ".repeat(600)}Regards` } },
+		};
 		const server = createServer((req, res) => {
 			let body = "";
 			req.on("data", (c) => (body += c));
@@ -2851,6 +2858,8 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 					return reply({ content: [{ type: "text", text: "No such tool." }], isError: true });
 				}
 				// Microsoft Graph
+				if (url.pathname === "/m/v1.0/me/messages/d1/send") return drafts.sent.push(structuredClone(drafts.d1)), void res.writeHead(202).end();
+				if (url.pathname === "/m/v1.0/me/messages/d1") return drafts.gone ? send(404, {}) : send(200, drafts.d1);
 				if (url.pathname === "/m/v1.0/me") return send(200, { id: "m456", mail: "me@outlook.com" });
 				if (url.pathname === "/m/v1.0/me/calendarView") return send(200, { value: [{ id: "o1", subject: "Team sync", start: { dateTime: at(11).slice(0, 19), timeZone: "UTC" }, end: { dateTime: at(12).slice(0, 19), timeZone: "UTC" } }] });
 				send(404, { error: url.pathname });
@@ -2859,6 +2868,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
 		const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 		return {
+			drafts,
 			calls,
 			tools,
 			at,
@@ -2944,6 +2954,98 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		expect(tool.output).toContain("Google Calendar (me@gmail.com)");
 		expect(tool.output).toContain("Team sync");
 		expect(tool.output).toContain("Outlook (me@outlook.com)");
+		apps.close();
+	}, 30_000);
+
+	test("an agent's email waits as the whole email: read from the mailbox, sent only as you saw it, and only a no when it can't be read (59 WC-0)", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "outlook");
+		const { ref } = await a.client.call("agents.create", { name: "Helper", owner: "Antonio", model: { provider: "faux", id: "faux-1" } });
+		await a.client.call("sessions.subscribe", { ref });
+		const ask = () => a.client.call("sessions.submit", { ref, input: { text: `call: mail_send | {"draft_id":"outlook:m456#d1"}` } });
+		const waiting = async (more = (_: Decision) => true) => {
+			for (let i = 0; i < 100; i++) {
+				const d = (await a.client.call("decisions.list", {})).decisions.find((x: Decision) => x.source.kind === "agent" && more(x));
+				if (d) return d;
+				await new Promise((r) => setTimeout(r, 100));
+			}
+			throw new Error("nothing waits");
+		};
+		await ask();
+		const d = await waiting();
+		expect(d.title).toBe("Send this email to Ana Ruiz <ana@example.com>, luis@example.com, eva@example.com?");
+		expect(d.content.fields!.map((f: { id: string }) => f.id)).toEqual(["to", "cc", "bcc", "subject", "attachments", "body"]);
+		expect(d.content.body).toContain("Cc: luis@example.com\nBcc: eva@example.com\nSubject: Offer\nAttachment: offer.pdf");
+		expect(d.content.body.endsWith("Regards")).toBe(true);
+		expect(d.answers.map((x: { label: string }) => x.label)).toEqual(["Deny", "Send"]);
+		// The agent's own card says the same.
+		const card = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.find((i) => i.kind === "approval") as { ask?: { verb: string; fields?: unknown[] } };
+		expect(card.ask).toMatchObject({ verb: "Send" });
+		expect(card.ask!.fields).toHaveLength(6);
+
+		// Changed in Outlook meanwhile: the yes isn't taken, and what waits now is what the list shows.
+		apps.drafts.d1.toRecipients = [{ emailAddress: { address: "someone@else.example" } }];
+		const changed = await a.client.call("decisions.answer", { decision: d.id, answer: "allow", hash: d.hash });
+		expect(changed).toMatchObject({ result: "changed", decision: { title: expect.stringContaining("someone@else.example") } });
+		expect((await waiting()).hash).toBe(changed.decision!.hash);
+		expect(apps.drafts.sent).toEqual([]);
+
+		// Not there any more: why, and only a no.
+		apps.drafts.gone = true;
+		const gone = await a.client.call("decisions.get", { id: d.id });
+		expect(gone.decision!.answers.map((x: { id: string }) => x.id)).toEqual(["deny"]);
+		expect(gone.decision!.content.body).toContain("can't read this now");
+		apps.drafts.gone = false;
+
+		const back = (await a.client.call("decisions.get", { id: d.id })).decision!;
+		expect(await a.client.call("decisions.answer", { decision: d.id, answer: "allow", hash: back.hash })).toMatchObject({ result: "taken" });
+		for (let i = 0; i < 100 && !apps.drafts.sent.length; i++) await new Promise((r) => setTimeout(r, 100));
+		expect(apps.drafts.sent).toMatchObject([{ toRecipients: [{ emailAddress: { address: "someone@else.example" } }] }]);
+
+		// A draft it can't read is never asked about: the agent is told why.
+		apps.drafts.gone = true;
+		await ask();
+		let refused: string | undefined;
+		for (let i = 0; i < 100 && !refused; i++) {
+			await new Promise((r) => setTimeout(r, 100));
+			refused = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((i) => (i.kind === "steps" ? i.tools : [])).find((t) => t.status === "error")?.output;
+		}
+		expect(refused).toContain("couldn't read what this would do");
+		apps.close();
+	}, 30_000);
+
+	test("an agent asks before an event with guests every time, even where events run without asking (12 §1)", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "google-calendar");
+		await a.client.call("connectors.configure", { connector: "google-calendar", permissions: { calendar_create_event: "runs", calendar_update_event: "runs" } });
+		const { ref } = await a.client.call("agents.create", { name: "Helper", owner: "Antonio", model: { provider: "faux", id: "faux-1" } });
+		await a.client.call("sessions.subscribe", { ref });
+		const submit = (tool: string, args: object) => a.client.call("sessions.submit", { ref, input: { text: `call: ${tool} | ${JSON.stringify(args)}` } });
+		const until = async <T>(read: () => Promise<T | undefined> | T | undefined): Promise<T> => {
+			for (let i = 0; i < 100; i++) {
+				const v = await read();
+				if (v) return v;
+				await new Promise((r) => setTimeout(r, 100));
+			}
+			throw new Error("never came");
+		};
+		const waiting = () => until(async () => (await a.client.call("decisions.list", {})).decisions.find((x: Decision) => x.source.kind === "agent"));
+		const changes = () => apps.tools.filter((t: { name: string }) => t.name === "create_event" || t.name === "update_event").map((t: { name: string }) => t.name);
+
+		await submit("calendar_create_event", { title: "Gym", start: apps.at(18), end: apps.at(19) });
+		await until(() => changes().length === 1);
+		expect((await a.client.call("decisions.list", {})).decisions).toEqual([]);
+
+		await submit("calendar_create_event", { title: "Lunch", start: apps.at(13), end: apps.at(14), attendees: ["ana@example.com"] });
+		const invite = await waiting();
+		expect(invite.answers.map((x: { label: string }) => x.label)).toEqual(["Deny", "Add and invite"]);
+		expect(changes()).toHaveLength(1);
+		await a.client.call("decisions.answer", { decision: invite.id, answer: "deny", hash: invite.hash });
+
+		// The dentist has a guest already, whom this change doesn't name.
+		await submit("calendar_update_event", { id: "google-calendar:g123#me@gmail.com|e1", title: "Dentist, moved" });
+		expect((await waiting()).answers.map((x: { id: string }) => x.id)).toEqual(["deny", "allow"]);
+		expect(changes()).toHaveLength(1);
 		apps.close();
 	}, 30_000);
 

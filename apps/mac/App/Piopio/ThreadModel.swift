@@ -457,11 +457,11 @@ final class ThreadModel {
         case .revealFile(let path):
             NotificationCenter.default.post(name: .revealInInspector, object: RevealTarget(sessionId: ref.id, path: path))
         case .decideApproval(let approvalId, let approve):
-            Task { do { try await engine?.decide(ref, approvalId: approvalId, approve: approve) } catch { report(error) } }
+            Task { do { try await engine?.decide(ref, approvalId: approvalId, approve: approve, seen: seen(approvalId)) } catch { report(error) } }
         case .allowAlways(let approvalId):
-            Task { do { try await engine?.decide(ref, approvalId: approvalId, approve: true, always: true) } catch { report(error) } }
+            Task { do { try await engine?.decide(ref, approvalId: approvalId, approve: true, always: true, seen: seen(approvalId)) } catch { report(error) } }
         case .approveAll(let approvalIds):
-            Task { for id in approvalIds { do { try await engine?.decide(ref, approvalId: id, approve: true) } catch { report(error) } } }
+            Task { for id in approvalIds { do { try await engine?.decide(ref, approvalId: id, approve: true, seen: seen(id)) } catch { report(error) } } }
         case .reviseApproval(let approvalId):
             revisingApproval = approvalId
         case .editApproval(let approvalId):
@@ -712,9 +712,14 @@ final class ThreadModel {
         await call("sessions.processStop", ProcessStopParams(ref: ref, id: id))
     }
 
+    /// What a waiting card shows it would send: its yes is only for that (docs/spec/59 WC1).
+    private func seen(_ approvalId: String) -> [DecisionField]? {
+        pendingApprovals.first { $0.approvalId == approvalId }?.ask?.fields
+    }
+
     /// Answers an asking card from the composer: ⌘↩ allows, typed words say no with them as the reason.
     func decide(_ approval: ApprovalItem, approve: Bool, reason: String? = nil) async {
-        do { try await engine?.decide(ref, approvalId: approval.approvalId, approve: approve, reason: reason) } catch { report(error) }
+        do { try await engine?.decide(ref, approvalId: approval.approvalId, approve: approve, reason: reason, seen: approval.ask?.fields) } catch { report(error) }
     }
 
     /// A new ask is announced to VoiceOver, since it waits in the transcript rather than where the focus is.

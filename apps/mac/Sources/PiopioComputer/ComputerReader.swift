@@ -32,7 +32,9 @@ public enum ComputerReaderError: Error, CustomStringConvertible {
         case .notTrusted: "Piopio doesn't have the Accessibility permission, so it can't read other apps. The user can allow it in System Settings › Privacy & Security › Accessibility (Settings › Tools › Computer use has a button)."
         // macOS 27.3 and later (spec 48 §2.1): the one permission became one per app. ThreadModel's BlockedPermission
         // keys on "hasn't allowed Piopio to control".
-        case .notAllowed(let name): "macOS hasn't allowed Piopio to control \(name) yet, so it can't read or use it. macOS is asking the user now; if they missed it, it's in System Settings › Privacy & Security › System & App Protection Override › Piopio › Choose Apps. Try again once they say it's allowed."
+        // U0b (2026-12-17): macOS shows a window only for an app set to Ask First ("Allow until tomorrow"); an app not
+        // in Piopio's list shows none, so the steps are spelled out.
+        case .notAllowed(let name): "macOS hasn't allowed Piopio to control \(name) yet, so it can't read or use it. If macOS is showing the user a question about Piopio and \(name), they answer it there. Otherwise they allow it in System Settings › Privacy & Security › System & App Protection Override: Piopio (or + › Recently Requested › Piopio) › Choose Apps › add \(name) › Always. Tell them this, and try again once they say it's allowed."
         case .notRunning(let name): "\(name) isn't running. Ask the user to open it."
         case .noWindow(let name): "\(name) has no window open."
         case .locked: "The Mac is locked, so nothing can be read now. It goes on when the user unlocks it."
@@ -93,7 +95,8 @@ public final class ComputerReader: @unchecked Sendable {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
 
-    /// macOS 27.3: asks the user to let Piopio control this one app (macOS's own prompt). Before 27.3, `requestTrust()`.
+    /// macOS 27.3: asks macOS about this one app. U0b (2026-12-17): it shows no window; it lists Piopio under
+    /// Recently Requested in the override's + menu, where the user adds it. Before 27.3, `requestTrust()`.
     public static func requestTrust(for bundleID: String) {
         guard let targetKey else { return requestTrust() }
         _ = AXIsProcessTrustedWithOptions([targetKey: bundleID, "AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -104,6 +107,12 @@ public final class ComputerReader: @unchecked Sendable {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         if (session["CGSSessionScreenIsLocked"] as? Bool) == true { return true }
         return (session[kCGSessionOnConsoleKey as String] as? Bool) == false
+    }
+
+    /// macOS 27.3: one real request to the app. For an app set to Ask First, this is what makes macOS ask "Allow
+    /// Piopio to control … temporarily?" (Allow until tomorrow): the trust check alone says no and asks nothing (U0b).
+    public func knock(_ app: ComputerTarget) {
+        _ = Self.attr(appElement(app), kAXWindowsAttribute)
     }
 
     // MARK: Apps

@@ -6,10 +6,10 @@
  * (docs/spec/41 MS3): the MCP server and its sign-in, its grants and tokens in this object's SQLite.
  */
 import { DurableObject } from "cloudflare:workers";
-import { BridgeCalls, type BridgeAnswer, type BridgeCall, type RemoteConnector } from "@piopio/runtime";
+import { BridgeCalls, PHONE_MESSAGE_BYTES, PhoneGateway, phoneNotify, type BridgeAnswer, type BridgeCall, type GatewayAnswer, type GatewayPhone, type RemoteConnector } from "@piopio/runtime";
 import { outsideOwns } from "@piopio/runtime/outside-agents";
 import { CLOUD_VERSION } from "./agent-do.js";
-import { sameSecret } from "./auth.js";
+import { bearer, sameSecret } from "./auth.js";
 import type { Env } from "./env.js";
 import { WorkerOutside } from "./outside/server.js";
 import { OutsideStore } from "./outside/store.js";
@@ -26,7 +26,12 @@ const APP_STATE = "appstate:";
 const APPS_VERSION = "apps:version";
 const WEBHOOK = "webhook:";
 
+const PHONE = "phone:";
+const PHONE_CODE = "phonecode";
+
 const BRIDGE_TAG = "bridge";
+/** Every phone's socket; each also has `phone:<id>` and `conn:<id of the socket>`. */
+const PHONE_TAG = "phones";
 
 export class RegistryDO extends DurableObject<Env> {
 	/** Calls sent to the Mac, waiting for its answer (in memory: a call keeps the object awake while it waits). */
@@ -47,6 +52,76 @@ export class RegistryDO extends DurableObject<Env> {
 		...(this.env.PIOPIO_TEST_ASK_WAIT_MS ? { askWaitMs: Number(this.env.PIOPIO_TEST_ASK_WAIT_MS) } : {}),
 	});
 
+	/** The phones' gateway (docs/spec/57 PP2): their tokens and the pairing code here, their requests to the Mac's bridge. */
+	private readonly phones = new PhoneGateway({
+		cloud: "Cloudflare",
+		store: {
+			phones: async () => [...(await this.ctx.storage.list<GatewayPhone>({ prefix: PHONE })).values()],
+			phone: (id) => this.ctx.storage.get<GatewayPhone>(`${PHONE}${id}`),
+			put: (phone) => this.ctx.storage.put(`${PHONE}${phone.id}`, phone),
+			remove: async (id) => void (await this.ctx.storage.delete(`${PHONE}${id}`)),
+			setCode: async (code) => void (await (code ? this.ctx.storage.put(PHONE_CODE, code) : this.ctx.storage.delete(PHONE_CODE))),
+			// One transaction, so two scans at once can't both have it.
+			takeCode: (hash) =>
+				this.ctx.storage.transaction(async (tx) => {
+					const code = await tx.get<{ hash: string; until: number }>(PHONE_CODE);
+					if (code?.hash !== hash) return undefined;
+					await tx.delete(PHONE_CODE);
+					return code;
+				}),
+		},
+		mac: () => {
+			const ws = this.ctx.getWebSockets(BRIDGE_TAG).at(-1);
+			return ws && { request: (method, params, timeoutMs) => this.calls.request((text) => ws.send(text), method, params, timeoutMs) };
+		},
+		drop: (phone) => {
+			for (const ws of this.ctx.getWebSockets(`${PHONE}${phone}`)) ws.close(4401, "This phone was removed.");
+		},
+	});
+
+	/** The Mac came or went: every open phone hears it, with the run of the engine to sign for. */
+	private async tellPhones(sockets = this.ctx.getWebSockets(PHONE_TAG)): Promise<void> {
+		if (!sockets.length) return;
+		const text = JSON.stringify({ method: "gateway.mac", params: await this.phones.macState() });
+		for (const ws of sockets) send(ws, text);
+	}
+
+	private tellMac(method: string, params: unknown): void {
+		const ws = this.ctx.getWebSockets(BRIDGE_TAG).at(-1);
+		if (ws) send(ws, JSON.stringify({ jsonrpc: "2.0", method, params }));
+	}
+
+	private async onPhones(request: Request, path: string): Promise<Response> {
+		const json = ({ status, body }: GatewayAnswer) => Response.json(body, { status });
+		// Pairing says a name, a key and a seal: nothing long.
+		const small = async () => {
+			const raw = await request.text();
+			try {
+				return raw.length <= 4096 ? JSON.parse(raw) : undefined;
+			} catch {
+				return undefined;
+			}
+		};
+		if (path.startsWith("/v1/phones")) return json(await this.phones.owner(request.method, path, request.method === "POST" ? await small() : undefined));
+		if (path === "/v1/phone/pair") return request.method === "POST" ? json(await this.phones.pair(await small())) : json({ status: 405, body: { error: "Method not allowed" } });
+		const phone = await this.phones.signIn(bearer(request));
+		if (!phone) return json({ status: 401, body: { error: "This phone isn't paired with this cloud." } });
+		const conn = crypto.randomUUID();
+		if (path === "/v1/phone/request") {
+			if (request.method !== "POST") return json({ status: 405, body: { error: "Method not allowed" } });
+			if (Number(request.headers.get("content-length") ?? 0) > PHONE_MESSAGE_BYTES) return json({ status: 413, body: { error: "Too large" } });
+			const answer = await this.phones.message(phone.id, conn, await request.text());
+			this.tellMac("phone.closed", { conn });
+			return answer === undefined ? json({ status: 400, body: { error: "That isn't a request." } }) : new Response(answer, { headers: { "content-type": "application/json" } });
+		}
+		if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
+		const pair = new WebSocketPair();
+		this.ctx.acceptWebSocket(pair[1], [PHONE_TAG, `${PHONE}${phone.id}`, `conn:${conn}`]);
+		pair[1].serializeAttachment({ phone: phone.id, conn });
+		this.ctx.waitUntil(this.tellPhones([pair[1]]));
+		return new Response(null, { status: 101, webSocket: pair[0] });
+	}
+
 	/**
 	 * The Mac Bridge (docs/spec/30 §5, K5): the owner's Mac keeps one outbound WebSocket here (no port open on the Mac),
 	 * hibernatable, with pings answered without waking the object. A newer one replaces the older (one Mac).
@@ -58,20 +133,46 @@ export class RegistryDO extends DurableObject<Env> {
 		const path = new URL(request.url).pathname;
 		if (path.startsWith("/v1/outside/")) return this.outside.owner(request);
 		if (outsideOwns(path)) return this.outside.handle(request);
+		if (path.startsWith("/v1/phone")) return this.onPhones(request, path);
 		if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
 		for (const old of this.ctx.getWebSockets(BRIDGE_TAG)) old.close(1000, "Another connection took over.");
 		const pair = new WebSocketPair();
 		this.ctx.acceptWebSocket(pair[1], [BRIDGE_TAG]);
 		this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+		this.ctx.waitUntil(this.tellPhones());
 		return new Response(null, { status: 101, webSocket: pair[0] });
 	}
 
-	async webSocketMessage(_ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-		if (typeof message === "string") this.calls.answer(message);
+	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		if (typeof message !== "string") return;
+		const phone = phoneOf(ws);
+		if (phone) {
+			const answer = await this.phones.message(phone.phone, phone.conn, message);
+			if (answer !== undefined) send(ws, answer);
+			return;
+		}
+		const forPhone = phoneNotify(message);
+		if (!forPhone) return this.calls.answer(message);
+		for (const to of this.ctx.getWebSockets(`conn:${forPhone.conn}`)) send(to, forPhone.message);
 	}
 
 	async webSocketClose(ws: WebSocket): Promise<void> {
+		await this.closed(ws);
 		ws.close();
+	}
+
+	async webSocketError(ws: WebSocket): Promise<void> {
+		await this.closed(ws);
+	}
+
+	private async closed(ws: WebSocket): Promise<void> {
+		const phone = phoneOf(ws);
+		if (phone) return this.tellMac("phone.closed", { conn: phone.conn });
+		// The Mac went, unless a newer connection already took over.
+		if (this.ctx.getWebSockets(BRIDGE_TAG).some((other) => other !== ws && other.readyState === WebSocket.OPEN)) return;
+		this.calls.dropAll();
+		const text = JSON.stringify({ method: "gateway.mac", params: { awake: false, cloud: "Cloudflare" } });
+		for (const to of this.ctx.getWebSockets(PHONE_TAG)) send(to, text);
 	}
 
 	/** Whether the owner's Mac is reachable now. */
@@ -157,6 +258,20 @@ export class RegistryDO extends DurableObject<Env> {
 	async list(): Promise<RegisteredAgent[]> {
 		const all = await this.ctx.storage.list<RegisteredAgent>({ prefix: PREFIX });
 		return [...all.values()].sort((a, b) => a.name.localeCompare(b.name));
+	}
+}
+
+/** Which phone a socket is, and its own name; undefined for the Mac's bridge. Kept with the socket while it hibernates. */
+function phoneOf(ws: WebSocket): { phone: string; conn: string } | undefined {
+	return ws.deserializeAttachment() ?? undefined;
+}
+
+/** To a socket that may be closing: then it's dropped. */
+function send(ws: WebSocket, text: string): void {
+	try {
+		ws.send(text);
+	} catch {
+		// It went.
 	}
 }
 

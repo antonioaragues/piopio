@@ -1,3 +1,4 @@
+#if os(macOS) // Only the Mac app has this; the phone (docs/spec/57) builds without it.
 import Foundation
 
 /// What `piopio-secrets` (apps/mac/App/SecretsHelper) answers: the engine runs it to read a secret when no app is
@@ -36,3 +37,4 @@ public enum SecretsHelper {
         }
     }
 }
+#endif

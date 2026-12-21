@@ -205,6 +205,7 @@ struct CloudPane: View {
                 target(.github, ServerGitHubRow(engine: engine, place: server ? "your server" : "your build machine", asksOnShow: server, status: $gitHub).padding(.horizontal, 14).padding(.vertical, 10))
             }
         }
+        PhonesCard(engine: engine).padding(.top, 22)
         if server {
             CardTitle("Your server").padding(.top, 22)
             ListCard {

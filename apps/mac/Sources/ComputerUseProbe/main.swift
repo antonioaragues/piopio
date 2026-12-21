@@ -217,7 +217,8 @@ func report(_ checks: [Check], json: String?) {
     if let gift = el("AXCheckBox", "Gift wrap") {
         AXUIElementPerformAction(gift, "AXPress" as CFString)
         settle()
-        checks.append(Check(name: "a checkbox in the background", pass: lastEvent().contains("Gift wrap on") && stillBehind(), detail: "\(lastEvent()), front: \(frontmost())"))
+        // The press toggles it: "off" is a pass too when an earlier run left it on (U0b's second run, 2026-12-17).
+        checks.append(Check(name: "a checkbox in the background", pass: lastEvent().contains("Gift wrap o") && stillBehind(), detail: "\(lastEvent()), front: \(frontmost())"))
     }
     // Pop-up: open its menu, choose L
     if let size = find(window, { str($0, "AXRole") == "AXPopUpButton" }) {

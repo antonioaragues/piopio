@@ -1,7 +1,7 @@
 # 57 · Piopio on your phone
 
-Status: draft 2026-12-17, not built. **PP4 (Piopio runs the push relay) confirmed by the user 2026-12-18;** the other
-decisions in §3 are proposed. The user also chose to work on factories (56) before this. Written after a review of what
+Status: **PP1–PP18 confirmed by the user 2026-12-21** (PP4 since 2026-12-18), with one change of order: the visible app
+first, over an example, then the gateway and pairing. Built so far: the end of this file. Written after a review of what
 existed for the phone: [30 §6](30-cloud-target.md) (2026-11-19), [52 §E](52-catching-up.md) (2026-12-12) and the canvas
 in [docs/design/phone/concepts](../design/phone/concepts/Main.dc.html) (2026-12-17). The three disagree on order, scope
 and what a notification shows, and none had protocol, security or test sections. This spec replaces 30 §6 and 52 §E;
@@ -38,7 +38,7 @@ cloud.
 | **Decision** | Anything that waits for you: an approval, a question, a plan, and later a factory's gate. One shape (PP6). |
 | **Push relay** | A small service run by Piopio that hands encrypted notifications to Apple (PP4). |
 
-## 3. Decisions (proposed 2026-12-17, to confirm)
+## 3. Decisions (confirmed 2026-12-21)
 
 ### Reaching things
 
@@ -104,18 +104,24 @@ false` keeps an answer on the Mac.
 
 ### 5.1 Pairing
 1. Settings › Cloud › Phones › **Add a phone** shows a QR code, good for five minutes and one scan. It holds your
-   cloud's address, a one-time code for your cloud, the Mac's public key, and **a secret your cloud never sees**.
+   cloud's address (and the hash of its certificate when it's your own server), a one-time code for your cloud, the
+   Mac's id and name, and **a secret your cloud never sees**.
 2. The phone makes its signing key in the Secure Enclave, and sends your cloud the one-time code and its public key with
    a seal (an HMAC) made with the secret.
-3. Your cloud gives the phone its device token, keeps only the token's hash, and relays the sealed key to the Mac.
-4. The Mac checks the seal, so a key swapped on the way is refused, and lists the phone.
+3. Your cloud relays the sealed key to the Mac. The Mac checks the seal, so a key swapped on the way is refused, and
+   lists the phone.
+4. The Mac's yes is sealed with the same secret, and the phone checks it, so your cloud can't say yes for the Mac. Your
+   cloud gives the phone its device token and keeps only the token's hash.
 
-The owner token never leaves the Mac (30 §6). The QR has room for a key-agreement key, so end-to-end encryption can be
-added later without pairing again (§11).
+The owner token never leaves the Mac (30 §6). Both ends keep what they need to derive a shared key from the QR's secret,
+so end-to-end encryption can be added later without pairing again (§11). The app reads the code only with its own
+scanner: a link opened from elsewhere never pairs.
 
 ### 5.2 Signed requests
-- Signed: the phone's id, the Mac's id, the method, a hash of the params, a counter and the time. The Mac refuses a bad
-  signature, a counter it has seen, and a request older than two minutes.
+- Signed: the phone's id, the Mac's id, the engine's run (a random id it makes at each start), a random nonce, the time,
+  and the whole call as sent (method and params). The Mac refuses a bad signature, a nonce it has seen, another run, and
+  a request older than two minutes. A nonce and the run replace the draft's counter: requests on the socket and by HTTPS
+  can arrive out of order, and nothing has to be written to disk for a restart to stay safe.
 - The Mac verifies, not the gateway. The gateway only checks the device token and PP5's list.
 - Cloud items need no signature: they run in your cloud, which already holds them.
 - **What this doesn't cover, said on the pairing screen:** your cloud can read what it relays. It can also show the
@@ -280,3 +286,69 @@ stay, for other clients: `sessions.respond`, which the `piopio` command line and
 `agents.decide`, which the Mac calls on your cloud for an agent hosted there. The phone, the
 relay and signed answers (PP1–PP5, PP7's signatures) aren't built.
 
+## What's built (2026-12-21): the app, over an example
+
+`apps/ios` is an iPhone app (iOS 26 or later, universal; an iPad runs the same screens) that talks to a made-up cloud
+on the phone itself. The next section is how it reaches a real one; the relay and notifications (PP4, PP8) aren't built.
+
+- **Where things are.** `PiopioPhoneKit` (in `apps/mac/Package.swift`, tested with `scripts/swift-test.sh`) has the
+  logic: `PhoneClient`, what a phone may ask, which the gateway's client will conform to; `PhoneStore`; Home's list
+  (PP9); and `DecisionCard`, the rules for offering a decision. `apps/ios/Piopio` has the screens. Build with
+  `scripts/build-phone.sh`.
+- **Screens:** the first run, Home's one list with search, a project, a conversation (streaming, the activity line and
+  its steps, Markdown, tables, code), the tray for a decision, queue, steer, Stop, a new chat, and the Mac asleep.
+- **Decisions:** the exact content as plain text, only the answers with `phone: true`, and the shown hash with each
+  answer. Home answers in place only when the row shows the whole content.
+- **The example** (`DemoClient`) uses the protocol's own types and events, so it's also the way in for App Review
+  (PP18). Launch arguments for captures: `-example YES`, `-open <id>`, `-macAsleep YES`.
+- **PP14 holds:** the transcript is SwiftUI. The words of the activity line moved from the Mac's transcript to PiopioKit
+  (`ToolWords`), so both say the same.
+- **PiopioKit on iOS:** it builds without the five files only the Mac needs. One of them looks up a private function
+  (`ProcessSandbox`), which App Review would refuse.
+
+**Found, for PP-1 (solved there in the phone's client, `Lenient`):** the generated Swift types throw on a `kind` they don't know, in a transcript item and in a decision,
+so one new kind from a newer Mac would fail a whole conversation or list. PP15's grey row needs the generator to give
+those types an `unknown` case, as `SessionEvent` has.
+
+**Not in the screens yet:** photos in a message, visuals, a session's whole diff, older pages, the last state kept on
+the phone (PP12) and Continue in the cloud (PP13).
+
+## What's built (2026-12-21): the way in (part of PP-1)
+
+A real iPhone client reaches your Mac through your cloud, on a Worker and on your own server alike.
+
+- **The gateway** is one implementation for both clouds (`packages/runtime/src/phones.ts`): `POST /v1/phone/pair`, the
+  phone's socket `GET /v1/phone/ws`, and one request without a socket, `POST /v1/phone/request`. It checks the device
+  token and PP5's table, and passes requests to the Mac over the Mac Bridge.
+- **The Mac** (`packages/engine/src/phones.ts`) checks the seal, the signature, the nonce, the run, the time and the
+  table again, as if the cloud were hostile. Each phone socket is a connection of its own to the engine. Paired phones
+  are in `phones.json`, readable by you only.
+- **PP5's table** is `PHONE_ACCESS` (`packages/protocol/src/phone.ts`). A new method doesn't compile without an entry.
+  `sessions.live` and `session.live` were added: what each conversation is doing now, for Home's Running.
+- **Settings › Cloud › Phones:** the paired phones, Add a Phone with its QR code, and Remove, which closes the phone's
+  socket at once. If your cloud doesn't answer then, the Mac refuses the phone anyway and tells your cloud later.
+  Disconnecting your cloud forgets its phones.
+- **The iPhone:** its scanner, a confirmation that says where the code leads, the key in the Secure Enclave, the pairing
+  in the Keychain (this device only), your server's certificate pinned, reconnection, the Mac asleep told apart from no
+  connection, versions that don't fit (PP15), and the way back to the first screen when the Mac removes it. An unknown
+  item is a grey row; an unknown decision says to answer it on the Mac.
+
+**Tests.** `packages/engine/test/phones.test.ts` and `packages/cloud/test/phones.test.ts` run one journey
+(`phone-journey.ts`) on each cloud, with the attacks: a key swapped while pairing, a spent or made-up code, a request
+altered, replayed, late, unsigned or for another Mac, and calls outside the table. `scripts/phone-e2e.sh` runs the
+app's own client and store against a real server and Mac engine.
+
+**Not built in PP-1 yet**
+- **With the Mac asleep, nothing in your cloud answers the phone.** Agents and chats there are reached through the Mac
+  for now, so a new chat starts on the Mac.
+- Paging and resume (§5.5), so a long conversation arrives whole each time it's opened.
+- "Allowed from iPhone" on the Mac's record of an answer (§7), Face ID to open (PP16), and TestFlight (PP18).
+- A cloud set up before this needs Update before a phone can pair.
+
+**Found on the way**
+- **Your own server's certificate, when it was set up on a Mac, couldn't be read by an iPhone:** macOS's openssl writes
+  the curve out in full, and Apple's TLS doesn't take that. New ones name the curve. An older server needs a new
+  certificate and to be connected again; Add a Phone says how.
+- **For App Review (PP18):** the app declares `NSAllowsArbitraryLoads`, because App Transport Security refuses a server's
+  own certificate on a named host before the app can check it against the one in the code. It only talks https, and
+  without a pinned certificate only to ones the system trusts.

@@ -23,6 +23,9 @@ export interface Runtime {
 	queueAfter?(messages: readonly { text: string; mode: "steer" | "followUp" }[]): Promise<void>;
 }
 
+/** A queued message without `note`, a report of a subagent's that was collected meanwhile (a burst of reports is one message). */
+export const withoutNote = (message: string, note: string): string => (message === note ? "" : message.replace(`${note}\n\n`, "").replace(`\n\n${note}`, ""));
+
 export class Emitter {
 	private listeners = new Set<(events: SessionEvent[]) => void>();
 

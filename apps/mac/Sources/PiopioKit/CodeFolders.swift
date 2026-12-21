@@ -1,3 +1,4 @@
+#if os(macOS) // Only the Mac app has this; the phone (docs/spec/57) builds without it.
 import Foundation
 
 /// Where your code is (docs/spec/54 §5): git repos directly inside the usual code folders (all of them, merged, newest
@@ -87,3 +88,4 @@ public enum CodeFolders {
         return (folders, count)
     }
 }
+#endif

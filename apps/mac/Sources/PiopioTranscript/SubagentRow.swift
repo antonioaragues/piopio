@@ -19,10 +19,20 @@ public struct SubagentInfo: Sendable, Hashable {
     public var costUsd: Double?
     /// The Watchdog's note while it looks stuck or repeats itself ("looks stuck: nothing new for 10 minutes").
     public var alert: String?
+    /// Who does it when it isn't Piopio's own subagent ("Codex", a custom one's name), and the plan it uses
+    /// ("ChatGPT Plus plan"), said when it's done (docs/spec/60 HW10).
+    public var agent: String?
+    public var plan: String?
 
-    public init(id: String, title: String, state: String, line: String? = nil, startedAt: Date? = nil, endedAt: Date? = nil, costUsd: Double? = nil, alert: String? = nil) {
+    public init(id: String, title: String, state: String, line: String? = nil, startedAt: Date? = nil, endedAt: Date? = nil, costUsd: Double? = nil, alert: String? = nil, agent: String? = nil, plan: String? = nil) {
         self.id = id; self.title = title; self.state = state; self.line = line
         self.startedAt = startedAt; self.endedAt = endedAt; self.costUsd = costUsd; self.alert = alert
+        self.agent = agent; self.plan = plan
+    }
+
+    /// "Codex · Review the export", or only the title for Piopio's own.
+    static func titled(_ title: String, by agent: String?) -> String {
+        agent.map { $0.isEmpty ? title : "\($0) · \(title)" } ?? title
     }
 
     /// The Watchdog's note shows while it works, in amber, in place of what it's doing.
@@ -36,7 +46,7 @@ public struct SubagentInfo: Sendable, Hashable {
         case "queued": return "queued · starts when one finishes"
         case "working" where alerting: return alert!
         case "working": return line.map { $0.isEmpty ? "working" : $0 } ?? "working"
-        case "done": return (["done", took, cost].compactMap { $0 }).joined(separator: " · ")
+        case "done": return (["done", took, cost ?? plan].compactMap { $0 }).joined(separator: " · ")
         case "failed": return (["failed", took].compactMap { $0 }).joined(separator: " · ")
         default: return "stopped"
         }
@@ -164,20 +174,22 @@ public struct SubagentGlyph: View {
 }
 
 extension ItemRenderer {
-    /// A Piopio `task` call as its subagent's row (docs/spec/37). Claude Code and Codex tasks keep their card (SB7).
+    /// A `task` call as its subagent's row (docs/spec/37, 60 HW10), whichever agent does it. One to a coding agent that
+    /// ended without a conversation keeps its card, which has the reason or the answer.
     static func isPiopioTask(_ t: ToolItem) -> Bool {
         guard t.tool == "task" else { return false }
-        let agent = t.args["agent"]?.stringValue ?? "piopio"
-        return agent == "piopio" || agent.isEmpty
+        guard TaskAgents.name(t) != nil else { return true }
+        if case .task(let id?, _, _)? = t.details, !id.isEmpty { return true }
+        return t.status == .running
     }
 
     func subagentRow(_ t: ToolItem) -> NSAttributedString {
-        let title = t.args["description"]?.stringValue ?? "Subagent"
+        let title = SubagentInfo.titled(t.args["description"]?.stringValue ?? "Subagent", by: TaskAgents.name(t))
         var sessionId: String?
         var status: ToolDetails.TaskStatus?
         if case .task(let id, let s, _)? = t.details { sessionId = id; status = s }
         if let id = sessionId, let s = subagents.first(where: { $0.id == id }) {
-            let model = SubagentRowModel(id: id, title: s.title.isEmpty ? title : s.title, state: s.state, status: s.status, open: openSubagent == id, alert: s.alerting)
+            let model = SubagentRowModel(id: id, title: s.title.isEmpty ? title : SubagentInfo.titled(s.title, by: s.agent), state: s.state, status: s.status, open: openSubagent == id, alert: s.alerting)
             return attachmentParagraph(SubagentRowAttachment(model: model), spacing: 4)
         }
         // Not in the sessions list (yet, or anymore): what the call itself knows.

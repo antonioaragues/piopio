@@ -17,8 +17,10 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 export const PIOPIO_MCP = "piopio";
 export const PIOPIO_MCP_PREFIX = `mcp__${PIOPIO_MCP}__`;
 
+const LOADED: ReadonlySet<string> = new Set(["task", "task_wait"]);
+
 type Content = { type: string; text?: string; data?: string; mimeType?: string };
-type ToolResult = { content?: Content[]; isError?: boolean };
+type ToolResult = { content?: Content[]; isError?: boolean; details?: unknown };
 /** A tool as an extension registers it (pi's `ToolDefinition`, the parts Piopio's tools use). */
 export type CapturedTool = {
 	name: string;
@@ -103,7 +105,9 @@ export function collectTools(factories: readonly ExtensionFactory[]): { tools: C
 export function piopioServer(tools: readonly CapturedTool[], callIdFor: (name: string, args: Record<string, unknown>) => string, signal: () => AbortSignal | undefined) {
 	const mcp = new McpServer({ name: PIOPIO_MCP, version: "1.0.0" }, { capabilities: { tools: {} } });
 	mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-		tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: { type: "object", ...(t.parameters as object) } as { type: "object" } })),
+		// Claude Code finds most tools by searching. Handing work on it must see: asked for Codex, it looked for its command
+		// line instead (docs/spec/60 §11).
+		tools: tools.map((t) => ({ ...(LOADED.has(t.name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}), name: t.name, description: t.description, inputSchema: { type: "object", ...(t.parameters as object) } as { type: "object" } })),
 	}));
 	mcp.server.setRequestHandler(CallToolRequestSchema, async (request) => {
 		const tool = tools.find((t) => t.name === request.params.name);

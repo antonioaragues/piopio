@@ -395,7 +395,8 @@ struct BuildSessionView: View {
         engine.buildSessions.filter { $0.parent?.id == summary.ref.id }.sorted { $0.createdAt < $1.createdAt }.map { s in
             SubagentInfo(id: s.ref.id, title: s.title, state: s.parent?.state?.rawValue ?? "working", line: s.parent?.line,
                          startedAt: s.parent?.startedAt.flatMap(ISODate.parse), endedAt: s.parent?.endedAt.flatMap(ISODate.parse), costUsd: s.parent?.costUsd,
-                         alert: s.parent?.alert)
+                         alert: s.parent?.alert, agent: s.parent?.agent,
+                         plan: engine.model(s.model).flatMap { $0.isAgent ? $0.billing : nil })
         }
     }
 
@@ -721,6 +722,8 @@ struct PromptCard: View {
 
     /// An edit's detail is a patch: how many lines it adds and removes.
     private var diffCounts: (added: Int, removed: Int)? {
+        // An email's or an event's content is text, though a list in it starts with "-".
+        if let tool = prompt.tool, ["mail_", "calendar_", "gmail_"].contains(where: tool.hasPrefix) { return nil }
         guard prompt.kind == .approval, let lines = prompt.detail?.components(separatedBy: "\n") else { return nil }
         let added = lines.filter { $0.hasPrefix("+") && !$0.hasPrefix("+++") }.count, removed = lines.filter { $0.hasPrefix("-") && !$0.hasPrefix("---") }.count
         return added + removed > 0 && lines.count > 1 ? (added, removed) : nil

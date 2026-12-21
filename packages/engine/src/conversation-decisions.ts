@@ -8,6 +8,7 @@
  */
 import { createHash } from "node:crypto";
 import type { ApprovalItem, ContainerRef, Decision, DecisionAnswer, PendingPrompt, PromptResponse } from "@piopio/protocol";
+import { fieldsText } from "@piopio/runtime";
 import type { AnswerEdits, DecisionSource } from "./decisions.js";
 import { EngineError } from "./models.js";
 import type { Waiting } from "./sessions/waiting.js";
@@ -70,20 +71,25 @@ export function promptDecision(w: Waiting, p: PendingPrompt): Decision {
 	}
 }
 
+/** The "always" answer's words: most say "Always allow …" themselves. */
+export const alwaysAnswer = (what: string) => (/^always\b/i.test(what) ? what : `Always: ${what}`);
+
 /**
  * An approval card's words as plain text (57 §7: drawn as text): its question, the quote's heading and text, its rows,
  * and where it happens; or the call's title and arguments when it has no card of its own.
  */
-export function approvalText(a: ApprovalItem): { title: string; body: string; line: string; verb: string } {
+/** `content`: all of it, never the card's quote, which is cut (docs/spec/59 WC1, WC2). */
+export function approvalText(a: Pick<ApprovalItem, "title" | "args" | "editedArgs" | "ask">): { title: string; content: Decision["content"]; line: string; verb: string } {
 	const ask = a.ask;
 	const plain = (t: string) => t.replaceAll("**", "");
 	if (!ask) {
 		const args = a.editedArgs ?? a.args;
 		const body = args && typeof args === "object" ? Object.entries(args as Record<string, unknown>).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n") : "";
-		return { title: a.title, body, line: firstLine(body || a.title), verb: "Allow" };
+		return { title: a.title, content: { type: "text", body }, line: firstLine(body || a.title), verb: "Allow" };
 	}
 	const body = [plain(ask.question), ask.heading, ask.text, ...(ask.rows ?? []).map((r) => `${r.label}: ${r.value}`), ask.context].filter(Boolean).join("\n");
-	return { title: plain(ask.question), body, line: firstLine(ask.heading ?? ask.text ?? ask.context ?? ""), verb: ask.verb };
+	const content: Decision["content"] = ask.fields ? { type: "text", body: fieldsText(ask.fields), ...(ask.context ? { where: ask.context } : {}), fields: ask.fields } : { type: "text", body };
+	return { title: plain(ask.question), content, line: firstLine(ask.heading ?? ask.text ?? ask.context ?? ""), verb: ask.verb };
 }
 
 /** A chat's card asking before a connected app changes something (`sessions.decide`). */
@@ -94,8 +100,8 @@ export function connectorDecision(w: Waiting, a: ApprovalItem): Decision {
 		{ id: "deny", label: "Deny", role: "deny", note: "optional", phone: true },
 		{ id: "allow", label: t.verb, role: "allow", phone: true },
 	];
-	if (a.always) answers.push({ id: "always", label: `Always: ${a.always}`, role: "allow", phone: false });
-	return make(w, id, "approval", t.title, t.line, { type: "text", body: t.body }, answers, a.at, a.expiresAt);
+	if (a.always) answers.push({ id: "always", label: alwaysAnswer(a.always), role: "allow", phone: false });
+	return make(w, id, "approval", t.title, t.line, t.content, answers, a.at, a.expiresAt);
 }
 
 /** The response a prompt's card would send for this answer; a plan approved with your edits carries them. */

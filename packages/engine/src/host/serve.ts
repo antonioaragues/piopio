@@ -11,6 +11,7 @@ import { enginePaths } from "../paths.js";
 import { Engine, ENGINE_VERSION } from "../server.js";
 import { FrontDoor } from "./front-door.js";
 import { FileSecretStore } from "./secret-store.js";
+import { PhoneHost } from "./phones.js";
 import { ServerState, showPairingCode } from "./server-state.js";
 import { serverTls } from "./tls.js";
 import { bindAddress, privateSteps, Tailnet } from "./tailnet.js";
@@ -84,7 +85,7 @@ if (browser) {
 else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
 const door: FrontDoor = new FrontDoor({
-	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket), outside: engine.outside },
+	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket), outside: engine.outside, ...(engine.serverBridge ? { phones: new PhoneHost(home, engine.serverBridge) } : {}) },
 	version,
 	ownerToken: () => state.ownerToken(),
 	// Update, Back up and Restore from the Mac (33 §18): each ends with the supervisor starting this server again.

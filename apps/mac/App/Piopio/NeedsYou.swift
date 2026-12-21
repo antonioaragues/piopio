@@ -251,7 +251,10 @@ struct WaitingItem: View {
                 Button("Open") { open() }.buttonStyle(HomePillStyle(primary: true))
             case .decision:
                 // Only what a glance may answer (no words needed); the rest is in the card, or on its page.
-                if let d = entry.decision {
+                if let d = entry.decision, d.isReviewed {
+                    // An email, an event, a message: read whole before a yes (docs/spec/59 WC3).
+                    if !isOpen { Button("Review") { withAnimation(.snappy(duration: 0.18)) { expanded = entry.id } }.buttonStyle(HomePillStyle(primary: true)) }
+                } else if let d = entry.decision {
                     let quick = d.quickAnswers.sorted { ($0.role == .allow ? 1 : 0) < ($1.role == .allow ? 1 : 0) }
                     ForEach(quick.prefix(2)) { a in
                         Button(a.label) { answerDecision(d, a) }.buttonStyle(HomePillStyle(primary: a.role == .allow))

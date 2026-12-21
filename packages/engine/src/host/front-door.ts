@@ -10,6 +10,7 @@
  *   `engine.hello`), one JSON-RPC message per text frame, as the Worker's.
  * - `GET /v1/bridge`: the owner's Mac's end of the Mac Bridge (owner only; 33 §3, the Worker's K5): hosted agents reach
  *   the Mac's Apple apps through it. Pairing again closes it at its next message.
+ * - `/v1/phones…` (owner only) and `/v1/phone/…` (a phone's token, or a pairing code): the phones' gateway (57 PP2).
  * - `POST /v1/update`, `GET /v1/backup`, `POST /v1/restore` (owner only; 33 §18): the Mac's server bundle installed,
  *   the data streamed out, a backup put back. Each ends with the server restarting.
  *
@@ -24,6 +25,7 @@ import { createServer as createTlsServer } from "node:https";
 import { Duplex, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { WebSocketServer, type WebSocket } from "ws";
+import { PHONE_MESSAGE_BYTES } from "@piopio/runtime";
 import type { BridgeSocket } from "../bridge.js";
 
 /** What the front door needs of the engine behind it. */
@@ -34,6 +36,8 @@ export interface HostedEngine {
 	hostedAgents(): { id: string; name: string; avatar?: string; deployedAt: string }[];
 	/** The owner's Mac's bridge socket (`GET /v1/bridge`). */
 	acceptBridge?(socket: BridgeSocket): void;
+	/** The phones' gateway (docs/spec/57 PP2; host/phones.ts). */
+	phones?: import("./phones.js").PhoneHost;
 	/**
 	 * Piopio as an MCP server for outside agents (docs/spec/41 MS3): while it's on, `/mcp` and its OAuth routes are
 	 * handed over as they come. They carry their own tokens (a client's grant), never the owner's.
@@ -239,6 +243,7 @@ export class FrontDoor {
 			if (request.method !== "GET") return this.fail(response, 405, "Method not allowed");
 			return this.json(response, 200, { agents: this.options.engine.hostedAgents() });
 		}
+		if (this.options.engine.phones && /^\/v1\/phones?(\/|$)/.test(url.pathname)) return this.phones(url.pathname, request, response, this.options.engine.phones);
 		if (url.pathname === "/v1/ws") return this.fail(response, 426, "Expected a WebSocket upgrade");
 		// Outside agents (41 MS3): before the owner's checks, since a client signs in with a grant of its own.
 		const outside = this.options.engine.outside;
@@ -250,6 +255,33 @@ export class FrontDoor {
 			return this.upkeep(url.pathname, request, response, upkeep);
 		}
 		return this.fail(response, 404, "Not found");
+	}
+
+	/** The phones (57 §5.1): the owner's routes with the owner's token; a phone's own with its token, or a pairing code. */
+	private async phones(path: string, request: IncomingMessage, response: ServerResponse, phones: import("./phones.js").PhoneHost): Promise<void> {
+		const body = async (limit: number) => (request.method === "POST" ? readBody(request, limit).catch(() => "") : "");
+		if (/^\/v1\/phones(\/|$)/.test(path)) {
+			const refused = this.refused(request);
+			if (refused) return this.fail(response, refused.status, refused.error);
+			const answer = await phones.gateway.owner(request.method ?? "GET", path, parsed(await body(4096)));
+			return this.json(response, answer.status, answer.body);
+		}
+		const address = this.address(request);
+		if (this.doorman.locked(address)) return this.fail(response, 429, "Too many bad tokens from this address. Try again later.");
+		if (path !== "/v1/phone/pair" && path !== "/v1/phone/request") return this.fail(response, 404, "Not found");
+		if (request.method !== "POST") return this.fail(response, 405, "Method not allowed");
+		if (path === "/v1/phone/pair") {
+			const answer = await phones.gateway.pair(parsed(await body(4096)));
+			if (answer.status === 401) this.doorman.failed(address);
+			return this.json(response, answer.status, answer.body);
+		}
+		const phone = await phones.gateway.signIn(bearer(request));
+		if (!phone) {
+			this.doorman.failed(address);
+			return this.fail(response, 401, "This phone isn't paired with this server.");
+		}
+		const answer = await phones.once(phone.id, await body(PHONE_MESSAGE_BYTES));
+		return answer === undefined ? this.fail(response, 400, "That isn't a request.") : this.json(response, 200, JSON.parse(answer));
 	}
 
 	/** Update, Back up, Restore: the answer, then the restart (whatever happened once the engine stopped). */
@@ -295,6 +327,17 @@ export class FrontDoor {
 		const reject = (status: number, error: string) => {
 			socket.end(`HTTP/1.1 ${status} ${status === 401 ? "Unauthorized" : status === 429 ? "Too Many Requests" : status === 503 ? "Service Unavailable" : "Bad Request"}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ error })}`);
 		};
+		const phones = this.options.engine.phones;
+		if (url.pathname === "/v1/phone/ws" && phones) {
+			const address = this.address(request);
+			if (this.doorman.locked(address)) return reject(429, "Too many bad tokens from this address. Try again later.");
+			void phones.gateway.signIn(bearer(request)).then((phone) => {
+				if (phone) return this.sockets.handleUpgrade(request, socket as never, head, (ws) => phones.accept(ws, phone.id));
+				this.doorman.failed(address);
+				reject(401, "This phone isn't paired with this server.");
+			});
+			return;
+		}
 		const bridge = url.pathname === "/v1/bridge" && this.options.engine.acceptBridge;
 		if (url.pathname !== "/v1/ws" && !bridge) return reject(404, "Not found");
 		const refused = this.refused(request);
@@ -336,6 +379,14 @@ export class FrontDoor {
 		if (status === 401) response.setHeader("WWW-Authenticate", 'Bearer realm="piopio-server"');
 		if (status === 429) response.setHeader("retry-after", "900");
 		this.json(response, status, { error });
+	}
+}
+
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
 	}
 }
 

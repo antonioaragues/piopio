@@ -89,6 +89,7 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 		"cloud.remove": async (_params, _call) => {
 			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
 			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} on your server. Move ${up.length === 1 ? "it" : "them"} to this Mac first, then remove it.`);
+			await engine.phones?.forgetAll();
 			await engine.cloud.removeServer();
 			return {} satisfies Result<"cloud.remove">;
 		},
@@ -117,6 +118,7 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 		"cloud.disconnect": async (_params, _call) => {
 			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
 			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} in your cloud. Move ${up.length === 1 ? "it" : "them"} to this Mac first.`);
+			await engine.phones?.forgetAll();
 			await engine.cloud.disconnect();
 			return {} satisfies Result<"cloud.disconnect">;
 		},

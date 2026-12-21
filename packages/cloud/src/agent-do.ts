@@ -15,7 +15,7 @@ import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { AppUnavailable, MAC_AWAY, OUTSIDE_PEER, type Envelope, placeExtension, type BridgeAnswer, approvalRules, browserCaller, durableBrowserExtension, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { AppUnavailable, MAC_AWAY, OUTSIDE_PEER, type Envelope, placeExtension, type BridgeAnswer, approvalRules, browserCaller, durableBrowserExtension, remoteAppWords, remoteEventGuests, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
 import { CloudTelegram } from "./telegram.js";
@@ -93,6 +93,8 @@ export class AgentDO extends DurableObject<Env> {
 				onOutbound: (to, text) => this.telegram.outbound(to, text),
 				// Approvals, undos and runs show in the conversation they belong to, as on the Mac.
 				onApproval: (approval) => routeTo.approval(this.viewHost, approval),
+				words: async (tool, args) => this.apps?.words(tool, args),
+				guests: async (tool, args) => (await this.apps?.guests(tool, args)) ?? true,
 				onUndo: (undo) => routeTo.undo(this.viewHost, undo),
 				onRun: (run) => routeTo.run(this.viewHost, run),
 				// It sets itself up (19 S2) up here too: the Mac reads the change and keeps it in the agent's folder.
@@ -172,7 +174,7 @@ export class AgentDO extends DurableObject<Env> {
 		) as unknown as Extension;
 	}
 	/** The cloud's connected apps (K4) as this agent last read them: their tools, and the approvals their changes need. */
-	private apps?: { version: number; extension: Extension; rules: string[] };
+	private apps?: { version: number; extension: Extension; rules: string[]; words: ReturnType<typeof remoteAppWords>; guests: ReturnType<typeof remoteEventGuests> };
 
 	/** Its definition with the apps' approvals: writes, sends and deletes in a connected app ask the owner first. */
 	private withApps(stored: StoredAgent): StoredAgent {
@@ -189,7 +191,7 @@ export class AgentDO extends DurableObject<Env> {
 		// Durable Object RPC types refuse a tool's `unknown` input schema: it's JSON, as stored.
 		const { apps } = (await registry.apps()) as unknown as { apps: RemoteConnector[] };
 		const states = { load: async (id: string) => (await registry.appState(id)) as never, save: (id: string, state: unknown) => registry.saveAppState(id, state) };
-		this.apps = { version, extension: remoteMcpExtension(apps, states), rules: approvalRules(apps) };
+		this.apps = { version, extension: remoteMcpExtension(apps, states), rules: approvalRules(apps), words: remoteAppWords(apps, states), guests: remoteEventGuests(apps, states) };
 		await this.host?.core.configureAll();
 	}
 
@@ -735,6 +737,7 @@ export class AgentDO extends DurableObject<Env> {
 								tool: a.tool,
 								title: a.title,
 								args: a.args,
+								...(a.ask ? { ask: a.ask } : {}),
 								status: a.status,
 								...(a.editedArgs ? { editedArgs: a.editedArgs } : {}),
 								...(a.reason ? { reason: a.reason } : {}),

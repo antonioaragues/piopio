@@ -3,15 +3,18 @@ import PackageDescription
 
 let package = Package(
     name: "Piopio",
-    platforms: [.macOS("27.0")],
+    platforms: [.macOS("27.0"), .iOS("26.0")],
     products: [
         .library(name: "PiopioKit", targets: ["PiopioKit"]),
+        .library(name: "PiopioPhoneKit", targets: ["PiopioPhoneKit"]),
         .library(name: "PiopioTranscript", targets: ["PiopioTranscript"]),
         .library(name: "PiopioComputer", targets: ["PiopioComputer"]),
         .executable(name: "piopio-cli", targets: ["piopio-cli"]),
     ],
     targets: [
         .target(name: "PiopioKit"),
+        // The phone app's logic (docs/spec/57), apart from its screens (apps/ios) so it's tested here on the Mac.
+        .target(name: "PiopioPhoneKit", dependencies: ["PiopioKit"]),
         .executableTarget(name: "piopio-cli", dependencies: ["PiopioKit"]),
         // The session transcript: a windowed TextKit 2 document (docs/spikes/s2).
         .target(name: "PiopioTranscript", dependencies: ["PiopioKit"], resources: [.copy("VisualLibraries")]),
@@ -23,6 +26,7 @@ let package = Package(
         // Computer use (docs/spec/23): reading other apps through Accessibility and ScreenCaptureKit.
         .target(name: "PiopioComputer"),
         .testTarget(name: "PiopioKitTests", dependencies: ["PiopioKit"]),
+        .testTarget(name: "PiopioPhoneKitTests", dependencies: ["PiopioPhoneKit"]),
         .testTarget(name: "PiopioTranscriptTests", dependencies: ["PiopioTranscript"]),
         .testTarget(name: "PiopioComputerTests", dependencies: ["PiopioComputer"]),
     ]

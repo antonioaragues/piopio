@@ -20,6 +20,27 @@ export const DecisionAnswer = named("DecisionAnswer", Type.Object({
 }));
 export type DecisionAnswer = Static<typeof DecisionAnswer>;
 
+/** One field's value, by its kind: `text` for a line or a text, `people`, or `when`. */
+export const DecisionFieldValue = named("DecisionFieldValue", Type.Object({
+	text: Type.Optional(Type.String()),
+	people: Type.Optional(Type.Array(Type.String())),
+	when: Type.Optional(Type.Object({ start: Type.String(), end: Type.String(), allDay: Type.Optional(Type.Boolean()) })),
+}));
+export type DecisionFieldValue = Static<typeof DecisionFieldValue>;
+
+/** A part of what a call would send or write (docs/spec/59 §4.1): an email's To, its subject, an event's time. */
+export const DecisionField = named("DecisionField", Type.Object({
+	/** "to", "subject", "body", "when". */
+	id: Type.String(),
+	/** "To". */
+	label: Type.String(),
+	kind: literals("line", "text", "people", "when"),
+	value: DecisionFieldValue,
+	/** What it is now, when the call changes it (an event moved). */
+	was: Type.Optional(DecisionFieldValue),
+}));
+export type DecisionField = Static<typeof DecisionField>;
+
 export const Decision = named("Decision", Type.Object({
 	/** "<source kind>:…": the source the answer goes back to. */
 	id: Type.String(),
@@ -35,7 +56,14 @@ export const Decision = named("Decision", Type.Object({
 	title: Type.String(),
 	/** The short line a notification may show. */
 	line: Type.String(),
-	content: Type.Object({ type: literals("command", "text", "steps", "choices", "evidence"), body: Type.String(), where: Type.Optional(Type.String()) }),
+	content: Type.Object({
+		type: literals("command", "text", "steps", "choices", "evidence"),
+		/** All of it, as plain text: what a screen that doesn't draw `fields` shows. */
+		body: Type.String(),
+		where: Type.Optional(Type.String()),
+		/** An email, an event or a message, field by field, whole (docs/spec/59 WC1, WC2). */
+		fields: Type.Optional(Type.Array(DecisionField)),
+	}),
 	/** Over the kind, the source, the content and the answers, as the Mac holds them: an answer is for exactly this. */
 	hash: Type.String(),
 	answers: Type.Array(DecisionAnswer),

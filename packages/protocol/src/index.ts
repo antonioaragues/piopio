@@ -7,11 +7,13 @@
 import { Type, type Static, type TSchema } from "typebox";
 import { literals, named } from "./schema-kit.js";
 import { FactoryDraft, factoryMethods, factoryNotifications } from "./factories.js";
-import { decisionMethods, decisionNotifications } from "./decisions.js";
+import { DecisionField, decisionMethods, decisionNotifications } from "./decisions.js";
+import { phoneMethods, phoneNotifications } from "./phone.js";
 
 // Factories (docs/spec/56) keep their types in their own file.
 export * from "./factories.js";
 export * from "./decisions.js";
+export * from "./phone.js";
 
 export const PROTOCOL_VERSION = "1.0";
 
@@ -391,6 +393,8 @@ export const ApprovalAsk = named("ApprovalAsk", Type.Object({
 	appId: Type.Optional(Type.String()),
 	/** Grey, under the quote: where it happens ("m.ruiz@outlook.com"). */
 	context: Type.Optional(Type.String()),
+	/** What would be sent or written, whole, field by field (docs/spec/59 WC1); gone from an agent's once it's answered. */
+	fields: Type.Optional(Type.Array(DecisionField)),
 }));
 export type ApprovalAsk = Static<typeof ApprovalAsk>;
 /** An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered. */
@@ -1835,6 +1839,7 @@ export const LiveInput = named(
 export const methods = {
 	...factoryMethods,
 	...decisionMethods,
+	...phoneMethods,
 	"engine.hello": {
 		params: Type.Object({
 			token: Type.String(),
@@ -1848,6 +1853,11 @@ export const methods = {
 	"engine.status": {
 		params: Type.Object({}),
 		result: Type.Object({ uptimeMs: Type.Number(), openSessions: Type.Integer(), subscriptions: Type.Integer(), runtime: Type.String(), memoryMB: Type.Number(), dataPath: Type.String(), piVersion: Type.Optional(Type.String({ description: "The pi the engine runs (pi-coding-agent's version); absent from engines that don't say." })) }),
+	},
+	/** What each conversation is doing now, for a list that shows it without opening them; the idle ones aren't here. */
+	"sessions.live": {
+		params: Type.Object({}),
+		result: Type.Object({ live: Type.Array(Type.Object({ ref: ContainerRef, status: SessionStatus })) }),
 	},
 	"sessions.list": {
 		params: Type.Object({ kind: Type.Optional(ContainerKind) }),
@@ -3366,8 +3376,11 @@ export type ReverseResult<M extends ReverseMethodName> = Static<(typeof reverseM
 export const notifications = {
 	...factoryNotifications,
 	...decisionNotifications,
+	...phoneNotifications,
 	"session.events": SessionEventsNotification,
 	"catalog.changed": CatalogChanged,
+	/** A conversation started, stopped or began waiting on you (`sessions.live`'s changes). */
+	"session.live": Type.Object({ ref: ContainerRef, status: SessionStatus }),
 	"projects.changed": ProjectsChanged,
 	/** A session needs you (it's waiting on a prompt) or told you something (notify_user). Sent to every client. */
 	"session.attention": Type.Object({ ref: ContainerRef, title: Type.String(), kind: literals("waiting", "notify"), message: Type.String() }),

@@ -1,4 +1,5 @@
 import AppKit
+import PiopioKit
 import ImageIO
 import Observation
 import SwiftUI
@@ -292,16 +293,6 @@ final class CardLayoutDelegate: NSObject, NSTextLayoutManagerDelegate {
 
 // MARK: Disclosure cards (tool calls, thinking)
 
-/// One piece of an activity line: "edited" + a file chip + "+13" in green (chat v3, 14a).
-public struct ActivityPart: Sendable, Hashable {
-    public var text: String
-    public var chip: String?
-    public var added: Int?
-    public var help: String?
-    /// "1 step failed".
-    public var warning = false
-}
-
 /// An image a step returned (a screenshot it read): the kept file, and what opens it.
 public struct CardImage: Sendable, Hashable {
     public var url: URL
@@ -491,38 +482,6 @@ extension DisclosureCard {
         let more = full > clamped + 1
         let text = showAll ? min(full, 360) : clamped
         return Self.collapsedHeight + text + (more ? 22 : 4)
-    }
-}
-
-/// One row of a unified diff.
-public struct DiffLine: Sendable, Hashable {
-    public enum Kind: Sendable { case added, removed, context, hunk }
-    public var kind: Kind
-    public var text: String
-
-    /// Parses a unified patch (file headers dropped). Returns the rows and the added/removed counts.
-    public static func parse(_ patch: String) -> (lines: [DiffLine], added: Int, removed: Int) {
-        var lines: [DiffLine] = []
-        var added = 0, removed = 0
-        for raw in patch.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(raw)
-            if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("\\") || line.hasPrefix("diff ") || line.hasPrefix("index ") { continue }
-            if line.hasPrefix("@@") {
-                lines.append(DiffLine(kind: .hunk, text: line))
-            } else if line.hasPrefix("+") {
-                added += 1
-                lines.append(DiffLine(kind: .added, text: String(line.dropFirst())))
-            } else if line.hasPrefix("-") {
-                removed += 1
-                lines.append(DiffLine(kind: .removed, text: String(line.dropFirst())))
-            } else if line.hasPrefix("… ") {
-                lines.append(DiffLine(kind: .hunk, text: line))
-            } else if !line.isEmpty || !lines.isEmpty {
-                lines.append(DiffLine(kind: .context, text: line.hasPrefix(" ") ? String(line.dropFirst()) : line))
-            }
-        }
-        while lines.last?.kind == .context && lines.last?.text.isEmpty == true { lines.removeLast() }
-        return (lines, added, removed)
     }
 }
 

@@ -105,7 +105,7 @@ public final class ApprovalCardModel: @unchecked Sendable {
     /// The icon of what it acts on: mail, calendar, a site, an app, a message.
     var symbol: String {
         let t = item.tool
-        if t.hasPrefix("mail_") { return "envelope" }
+        if t.hasPrefix("mail_") || t.hasPrefix("gmail_") { return "envelope" }
         if t.hasPrefix("calendar_") { return "calendar" }
         if t.hasPrefix("browser") || item.title.lowercased().contains("site") { return "globe" }
         if t == "make_app" { return "square.grid.2x2" }
@@ -214,6 +214,8 @@ struct ApprovalCardView: View {
     private var item: ApprovalItem { model.item }
     /// ⌘↩ answers this one (the first waiting).
     private var answersReturn: Bool { model.pending?.first?.approvalId == item.approvalId }
+    /// Everything it would send, over the card: the quote is only its start (docs/spec/59 §4.1).
+    @State private var showsAll = false
     private var alike: [ApprovalItem] { model.pending.map { $0.alike(item) } ?? [] }
 
     var body: some View {
@@ -280,6 +282,13 @@ struct ApprovalCardView: View {
         HStack(spacing: 4) {
             if let context = words.context, !context.isEmpty {
                 Text(context).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1).truncationMode(.middle)
+            }
+            if let fields = item.ask?.fields, !fields.isEmpty {
+                TextButton(title: "Show all", help: "Everything it would send or write") { showsAll = true }
+                    .popover(isPresented: $showsAll, arrowEdge: .bottom) {
+                        ScrollView { CallFieldsView(fields).padding(16) }
+                            .frame(width: 460).frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true)
+                    }
             }
             Spacer(minLength: 8)
             TextButton(title: "Not now", help: "Says no. To say why, or what to do instead, type it in the box below and press Return") {
