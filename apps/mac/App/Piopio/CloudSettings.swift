@@ -23,6 +23,14 @@ enum CloudConnectRoute: Identifiable, Hashable {
 /// rest), the always-on agents, what they can use, and your server's own rows.
 struct CloudPane: View {
     let engine: EngineController
+    /// The page's scroll view, so a box of the diagram can lead to its row.
+    let scroll: ScrollViewProxy
+    /// The apps signed in for agents there, and GitHub there: read by their rows, shown in the diagram too.
+    @State private var apps: [ConnectorsCloudAppsResult.App] = []
+    @State private var gitHub: GitHubStatus?
+    /// The row a box of the diagram just led to, marked for a moment.
+    @State private var lit: CloudDiagram.Row?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var connecting: CloudConnectRoute?
     /// The rented server Remove would delete, while its confirmation is up.
     @State private var removing: CloudStatus.Machine?
@@ -38,13 +46,20 @@ struct CloudPane: View {
             if let operation = engine.cloudOperation, operation.state != .done, connecting == nil {
                 CloudOperationCard(engine: engine, operation: operation).padding(.bottom, 22)
             }
-            if let cloud = engine.cloud, cloud.connected {
+            if let cloud {
+                CloudDiagramCard(cloud: cloud, here: demo ? CloudDiagramDemo.here : agents(in: .mac), moved: demo ? CloudDiagramDemo.there : agents(in: .cloud),
+                                 apps: demo ? CloudDiagramDemo.apps : apps.count, github: demo ? CloudDiagramDemo.gitHub : gitHub?.connected == true, open: show)
+                    .padding(.bottom, 22)
+            }
+            if let cloud, cloud.connected {
                 connected(cloud)
             } else {
                 doors
             }
         }
         .task(id: engine.status) { await engine.loadCloud() }
+        // Another place, or none: what the last one had says nothing about it.
+        .onChange(of: engine.cloud?.url) { apps = []; gitHub = nil }
         // The Mac Bridge comes and goes on its own (sleep, network): read again while this page shows.
         .task {
             while !Task.isCancelled {
@@ -67,6 +82,30 @@ struct CloudPane: View {
                 ? "Piopio stops it there and deletes it with its data; the machine itself stays as it is. This can't be undone. Move agents back to this Mac first."
                 : "Piopio deletes it at Hetzner, with everything on it, and its bill stops. This can't be undone. Move agents back to this Mac first.")
         }
+    }
+
+    // MARK: The diagram
+
+    private var demo: Bool { CloudDiagramDemo.name != nil }
+    private var cloud: CloudStatus? { CloudDiagramDemo.cloud ?? engine.cloud }
+
+    private enum Side { case mac, cloud }
+    private func agents(in side: Side) -> [CloudDiagram.Agent] {
+        engine.agents.filter { $0.agent?.draft != true && ($0.agent?.location == .cloud) == (side == .cloud) }
+            .map { CloudDiagram.Agent(id: $0.ref.id, name: $0.title, avatar: $0.agent?.avatar) }
+    }
+
+    private func show(_ row: CloudDiagram.Row) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo(row); lit = row }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if lit == row { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { lit = nil } }
+        }
+    }
+
+    /// Marks a row as one the diagram leads to.
+    private func target(_ row: CloudDiagram.Row, _ content: some View) -> some View {
+        content.background(lit == row ? Color.dsChip : .clear).id(row)
     }
 
     // MARK: Not connected: two doors
@@ -145,7 +184,7 @@ struct CloudPane: View {
 
     @ViewBuilder private func connected(_ cloud: CloudStatus) -> some View {
         let server = cloud.kind == .server
-        ListCard { statusRow(cloud) }
+        ListCard { target(.place, statusRow(cloud)) }
         if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
         else if let updated { Label(updated, systemImage: "checkmark").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
         if let e = cloud.error { Text(e).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
@@ -153,17 +192,17 @@ struct CloudPane: View {
         CardTitle("What they can use").padding(.top, 22)
         ListCard {
             if !server {
-                CloudAppsRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
+                target(.apps, CloudAppsRow(engine: engine, apps: $apps).padding(.horizontal, 14).padding(.vertical, 10))
             }
             // The Mac Bridge (docs/spec/30 §5, K5; 33 §3): agents there use this Mac's Apple apps while it's reachable.
             if let bridge = cloud.bridge {
                 if !server { RowDivider(inset: 14) }
-                bridgeRow(bridge, server: server)
+                target(.macApps, bridgeRow(bridge, server: server))
             }
             // GitHub there: the Worker's build machine (K7) or your server, for Build sessions that continue there.
             if server || Areas.shared.contains(.build) {
                 if !server || cloud.bridge != nil { RowDivider(inset: 14) }
-                ServerGitHubRow(engine: engine, place: server ? "your server" : "your build machine", asksOnShow: server).padding(.horizontal, 14).padding(.vertical, 10)
+                target(.github, ServerGitHubRow(engine: engine, place: server ? "your server" : "your build machine", asksOnShow: server, status: $gitHub).padding(.horizontal, 14).padding(.vertical, 10))
             }
         }
         if server {
@@ -383,7 +422,7 @@ struct CloudPane: View {
 /// any app; the tokens go to your Worker and nothing is kept on this Mac. Reading runs there; changes ask you first.
 private struct CloudAppsRow: View {
     let engine: EngineController
-    @State private var apps: [ConnectorsCloudAppsResult.App] = []
+    @Binding var apps: [ConnectorsCloudAppsResult.App]
     @State private var error: String?
 
     /// The apps the cloud reaches: MCP servers (Google Calendar's own), not GitHub's token or Outlook's Graph yet.
@@ -568,7 +607,7 @@ private struct ServerGitHubRow: View {
     var place = "your server"
     /// Reads the status when shown. Not for the build machine: asking starts its container, which is billed.
     var asksOnShow = true
-    @State private var status: GitHubStatus?
+    @Binding var status: GitHubStatus?
     @State private var copied = false
 
     private var login: GitHubSignIn? { engine.serverGitHubLogin }

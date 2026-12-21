@@ -115,6 +115,24 @@ use), and what you get (agents that answer and run with the Mac off). Then:
 > **As built (§13, 2026-11-19):** there is no info panel (21 §9). Keep it always on is a pill in the agent's header,
 > beside ⋯.
 
+### 3.4 What runs where, drawn (2026-12-21)
+
+Settings › Cloud opens with a diagram: this Mac and its agents, the one place connected (33 PS6) and its agents, and what
+they can use (OpenRouter, the apps and GitHub signed in there, and this Mac's Apple apps over the Mac Bridge). A line is
+green while it works, dashed while it waits, red when the place doesn't answer. A sentence under it says what that comes
+to. **With this Mac off** previews what keeps working and what waits, since a Mac that's off can't show it. A box leads
+to its row below. Before a cloud is connected, it shows this Mac and an empty place, above the two doors.
+
+- **It never claims what Piopio doesn't know.** Out of reach, the status lists no agents, so the diagram names the ones
+  this Mac moved there and says they *may* be working. A server without its model key promises nothing.
+- **It draws only what agents there can use**, from what the rows below already read. It never asks a Cloudflare build
+  machine about GitHub: that starts its container, which is billed.
+- **Built:** `CloudDiagram` (PiopioKit: states and wording, `CloudDiagramTests`) and `CloudDiagramCard`. Design:
+  [Diagram.html](../design/cloud/Diagram.html). Captures: `PIOPIO_DEMO_CLOUD_DIAGRAM=server|worker|down|setup|many|none`,
+  each also with `-off`, on `PIOPIO_DEMO_SETTINGS_SECTION=Cloud`.
+- **Several machines** (T3 Code's Environments map, where the idea comes from) stay out, as PS6 says: one always-on place
+  covers "keep going with my Mac off".
+
 ## 4. What a cloud agent or conversation can do
 
 One list of capabilities for every place. Each one says where it runs; the agent is told the same, so it never

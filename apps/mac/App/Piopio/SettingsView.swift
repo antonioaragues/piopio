@@ -44,7 +44,7 @@ struct SettingsView: View {
             .frame(maxHeight: .infinity, alignment: .top)
 
             // The pane in a content card over the window, as in the main window (docs/design/card-layout).
-            ScrollView {
+            ScrollViewReader { scroll in ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     switch page {
                     case .general: GeneralPane(engine: engine)
@@ -56,14 +56,14 @@ struct SettingsView: View {
                     case .skills: SkillsExtensionsPane(engine: engine)
                     case .permissions: PermissionsPane(engine: engine)
                     case .mac: MacPane(engine: engine)
-                    case .cloud: CloudPane(engine: engine)
+                    case .cloud: CloudPane(engine: engine, scroll: scroll)
                     }
                 }
                 .id(page)
                 .padding(.horizontal, 28)
                 .padding(.vertical, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            } }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentCard()
             .padding([.top, .bottom, .trailing], CardLayout.margin)

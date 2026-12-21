@@ -9,3 +9,7 @@
 - **D** · Settings › Cloud: account, Mac Bridge, new agents' default, what runs where, usage this month.
 - **E** · a cloud-browser sign-in hand-off and a connector approval in Needs you, and the hand-off in the phone app.
 - **F** · the Piopio app on the phone: Home with the Mac off (cloud items live, Mac items read-only), and notifications.
+
+`Diagram.html` (2026-12-21, built: spec 30 §3.4) puts one diagram at the top of Settings › Cloud: this Mac, the one place
+connected (33 PS6) with its agents, and what they can use. **With this Mac off** previews what keeps working, since a
+Mac that's off can't show it. Clicking a box marks its row below. The idea comes from T3 Code's Environments map.
