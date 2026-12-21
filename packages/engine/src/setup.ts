@@ -1,7 +1,8 @@
 /**
- * Overview › Setup (docs/spec/34 §6): one map of what you have and where each piece runs (You · Piopio · Uses), with
- * a dot where something needs you and dashes where something is unused, then the same facts as a table. Read from
- * what the engine already knows; drawn by the app.
+ * `stats.setup` (docs/spec/34 §6): one map of what you have and where each piece runs (You · Piopio · Uses), with a dot
+ * where something needs you and dashes where something is unused, then the same facts as a table. Read from what the
+ * engine already knows. Its page, Overview › Setup, was removed on 2026-12-21 (OV12) and nothing calls this now: it's
+ * kept because it finds what's broken (a rejected key, a signed-out connector).
  */
 import type { CloudStatus, ConnectorInfo, McpServerInfo, ProviderInfo, SetupNode, SetupResult } from "@piopio/protocol";
 

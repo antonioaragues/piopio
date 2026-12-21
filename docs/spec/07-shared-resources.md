@@ -51,7 +51,7 @@ configure a utility model:
 - **CO1** Every model call writes a ledger row (engine `catalog.db`; cloud: AgentDO, synced to the app when connected).
   **Since 34 §13 (built 2026-11-23):** the ledger is `usage.db` in the data folder, one row per request.
 - **CO2** Shown per message (hover), per session header, per project/space/agent, and a global **Usage** page (by day, mode, model). CSV export.
-  **Since 34 OV1 (decided 2026-11-22, built 2026-11-23):** the page is Overview, with tabs Spend, Setup and Activity (OV2). It has no sidebar row.
+  **Since 34 OV1 (decided 2026-11-22, built 2026-11-23):** the page is Overview, with tabs Spend and Activity (34 OV12; Setup was removed 2026-12-21). It has no sidebar row.
 - **CO3** Optional global monthly budget with alerts. Agents have their own hard caps (06-agents §9).
   **Since 34 OV3 (built 2026-11-23):** this is "Piopio this month", off until you set it. At 80% it notifies once; at 100% background work waits for your yes and your own conversations keep going with a notice.
 

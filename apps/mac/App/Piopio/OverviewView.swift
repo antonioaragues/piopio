@@ -3,9 +3,9 @@ import PiopioKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Overview (docs/spec/34): one page, three tabs (OV2). Spend is what Piopio costs, from the engine's usage ledger;
-/// Setup is the map of what you have and where it runs (OverviewSetup.swift); Activity is what got done, a year of
-/// days and Disk (OverviewActivity.swift). Piopio's estimate and a provider's bill are different scopes: they sit side
+/// Overview (docs/spec/34): one page, two tabs (OV12). Spend is what Piopio costs, from the engine's usage ledger;
+/// Activity is what got done, a year of days and Disk (OverviewActivity.swift). What runs where is Settings › Cloud's
+/// (CloudDiagramView.swift). Piopio's estimate and a provider's bill are different scopes: they sit side
 /// by side and are never added. Unknown prices are counted, never shown as $0; a plan is not free.
 struct OverviewPage: View {
     let engine: EngineController
@@ -14,7 +14,7 @@ struct OverviewPage: View {
     @Binding var item: SidebarItem
     @AppStorage("overviewRange") private var rangeRaw = SpendRange.month.rawValue
     @AppStorage("overviewGroupBy") private var groupRaw = SpendGroupBy.what.rawValue
-    /// Spend · Setup · Activity, remembered like the range; ⌘K's "Setup" and "Activity" set it before opening.
+    /// Spend · Activity, remembered like the range; ⌘K's "Spend" and "Activity" set it before opening.
     @AppStorage(OverviewTab.key) private var tabRaw = OverviewTab.spend.rawValue
     @State private var spend: SpendResult?
     @State private var budgets: [Budget] = []
@@ -37,13 +37,12 @@ struct OverviewPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 if agent == nil {
-                    NeutralSegmented(selection: $tabRaw, options: OverviewTab.allCases.map { ($0.rawValue, $0.title) })
-                        .frame(width: 270)
+                    NeutralSegmented(selection: Binding(get: { tab }, set: { tabRaw = $0.rawValue }), options: OverviewTab.allCases.map { ($0, $0.title) })
+                        .frame(width: 180)
                         .padding(.bottom, 20)
                 }
                 switch tab {
                 case .spend: spendTab
-                case .setup: OverviewSetupTab(engine: engine, item: $item)
                 case .activity: OverviewActivityTab(engine: engine, range: range, item: $item)
                 }
             }
@@ -799,14 +798,14 @@ private struct SpendItemsSheet: View {
     }
 }
 
-/// Overview's tabs (OV2). ⌘K's "Setup" and "Activity" write the key before opening the page.
+/// Overview's tabs (OV12). ⌘K's "Spend" and "Activity" write the key before opening the page. A saved tab that's gone
+/// ("setup", until 2026-12-21) reads as Spend.
 enum OverviewTab: String, CaseIterable {
-    case spend, setup, activity
+    case spend, activity
     static let key = "overviewTab"
     var title: String {
         switch self {
         case .spend: "Spend"
-        case .setup: "Setup"
         case .activity: "Activity"
         }
     }

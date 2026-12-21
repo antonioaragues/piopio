@@ -152,7 +152,7 @@ at its Permissions, General, and an agent's Setup (it shares the boxed rows).
   `SettingsLink` and `SettingsRouter`; `openSettings(.tools, .browser)` replaces every string and the
   `settingsSection` notification and default. A page takes its target when it appears (`router.take`). Targets built:
   a connector, GitHub, the browser, an MCP server, Skills/Subagents/Hooks/Packages, About me. Overview's setup map
-  links to a connector or server by id. PIOPIO_DEMO_SETTINGS_SECTION still takes the old page names.
+  linked to a connector or server by id (removed 2026-12-21, 34 OV12). PIOPIO_DEMO_SETTINGS_SECTION still takes the old page names.
 - **Permissions.** Build commands, then Runs without asking with four rows: Build sessions (Auto-edit and Full auto
   projects; no page to open), Connectors (capabilities set to Runs), Tools in conversations (global MCP servers on in
   chats) and Browser (allowed sites). **Agents** and **Computer use** rows wait: agents' approvals have no summary

@@ -45,6 +45,8 @@ across the cloud, and no picture of the setup.
 
 ## 3. The idea in one paragraph
 
+*(2026-12-21, OV12: Setup is gone; Overview is Spend and Activity.)*
+
 **Overview** is a page with three tabs, **Spend**, **Setup** and **Activity**, opened from the sidebar footer (the
 cost line that's there today) and from ⌘K. Spend is this month's money by day and by what spent it, with each
 provider's own bill beside Piopio's estimate and budgets as plain progress lines. Setup is one map of everything you
@@ -62,7 +64,7 @@ approvals, and how much disk it all takes. Every number is a link to the things 
   its tab. Your name is lit while Overview is open; Settings' gear is the footer's only icon. Mockups:
   [docs/design/overview-way-in/Sidebar-3.html](../design/overview-way-in/Sidebar-3.html), H + I (rounds 1 and 2 beside it).
 - **View › Overview, ⇧⌘O.**
-- **⌘K:** "Overview", "Spend", "Setup", "Activity".
+- **⌘K:** "Overview", "Spend", "Activity".
 - **Not a sidebar row.** It's a page you open a few times a week, not a place you work (OV1).
 - **No cost on the main screens** (OV8): not in the sidebar, not on Home. A conversation's own cost stays in its
   inspector, and an agent's month in its setup, since they're about that one thing.
@@ -126,7 +128,9 @@ on and one action: "Morning briefing spent $4.10 on Opus 5.5; Haiku 5.5 would ha
 "Cache reads saved about $6.20 this month" (information only), "Titles and memory use Sonnet; an on-device model
 would make them free (AQ7) · Use on-device". No suggestion without a number behind it.
 
-## 6. Setup
+## 6. Setup (removed 2026-12-21, OV12)
+
+Kept as the record of what it was. What runs where is now the diagram in Settings › Cloud (30 §3.4).
 
 ### 6.1 The map
 
@@ -246,7 +250,6 @@ and 33's PS0; the cloud half of OV4 needs K1's sync.
 
 - Sidebar footer: your name over what Piopio is doing; a click shows this month at a glance and opens Overview (OV11).
 - Spend: four numbers, a chart of days, a list by what, budgets, at most three suggestions.
-- Setup: a map you hover and click, then the same facts as a table.
 - Activity: a year of days, plain groups of numbers with comparisons, Disk at the end.
 - No colour except amber for a budget past 80% and the blue dot for something that needs you.
 
@@ -265,6 +268,7 @@ The user took every proposal.
 | OV7 | **Cheaper next time is on**, with at most three suggestions. Each shows the number it's based on and one action |
 | OV8 | (2026-11-24) **The way in is a chart button beside Settings** in the sidebar footer, and the sidebar shows no money. Replaces OV1's footer cost line; Overview still has no sidebar row |
 | OV11 | (2026-12-11) **The way in is you:** the chart button read as a second, unexplained icon. Your name in the footer carries a live line of counts (no money) and opens a glance at this month, with Open Overview and ⇧⌘O. The money shows only once you click. Replaces OV8's button |
+| OV12 | (2026-12-21) **Setup is removed; Overview is Spend and Activity.** Once Settings › Cloud drew what runs where (30 §3.4), Setup's map said the same thing in a place where nothing could be changed. Replaces OV2's three tabs. The engine's `stats.setup` stays for now with no page using it: it's what finds a rejected key, a signed-out connector or a cloud that doesn't answer. Nothing shows those in one place any more; each shows on its own Settings page |
 
 ## 12. Not verified
 
@@ -400,7 +404,7 @@ total. **Clean up unused worktrees** removes worktrees no session works in, only
 change (through `git worktree remove`, so the branch stays), and says what it freed. Browser data is the app's
 (WebKit gives no size): its row clears it with Settings' own action.
 
-**Setup** ([setup.ts](../../packages/engine/src/setup.ts), `stats.setup`): You (This Mac, each agent's Telegram) ·
+**Setup** (its page removed 2026-12-21, OV12) ([setup.ts](../../packages/engine/src/setup.ts), `stats.setup`): You (This Mac, each agent's Telegram) ·
 Piopio (This Mac with its projects, agents and automations; the cloud with its agents) · Uses (connected providers
 with the default model, coding agents, connectors, global MCP servers, memory). A dot and its reason for a rejected
 key, a cloud that doesn't answer, an agent out of budget or invalid, a signed-out coding agent, a connector account
