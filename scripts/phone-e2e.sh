@@ -3,6 +3,8 @@
 # that echoes. Extra arguments go to `swift test`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Built first: the stage lasts a minute, and a first build takes longer.
+scripts/swift-test.sh --filter "^$" "$@" >/dev/null
 stage=$(mktemp -d)
 (cd "${PIOPIO_ENGINE_DIR:-packages/engine}" && PIOPIO_PHONE_STAGE="$stage" npx vitest run test/phone-stage.test.ts >"$stage/log" 2>&1) &
 trap 'echo stop >"$stage/do"; wait; rm -rf "$stage"' EXIT
