@@ -21,6 +21,8 @@ export interface NetworkWaitHost {
 	address(id: string): Promise<string | undefined>;
 	/** Goes on from where it stopped. */
 	continue(id: string): Promise<void>;
+	/** How the log names it: “its title”. */
+	name(id: string): string;
 	log(line: string): void;
 }
 
@@ -51,6 +53,7 @@ export class NetworkWait {
 		const w = this.waiting.get(id) ?? { step: 0 };
 		clearTimeout(w.timer);
 		const ms = this.steps[Math.min(w.step, this.steps.length - 1)]!;
+		this.host.log(`${this.host.name(id)}: checking the model again in ${Math.round(ms / 1000)} s.`);
 		w.step++;
 		w.timer = setTimeout(() => void this.check(id), ms);
 		w.timer.unref?.();
@@ -75,6 +78,7 @@ export class NetworkWait {
 		clearTimeout(w.timer);
 		const since = this.host.offlineSince(id);
 		if (since === undefined || this.now() - since > this.giveUpMs) {
+			if (since !== undefined) this.host.log(`${this.host.name(id)}: no answer from the model for an hour; it stops checking and waits for Continue.`);
 			this.waiting.delete(id);
 			return;
 		}

@@ -12,7 +12,8 @@ import { afterEach, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { NetworkWait } from "../src/sessions/network-wait.js";
-import { stallGuard } from "../src/stall.js";
+import { cutModelRequests, noNetworkError, stallGuard } from "../src/stall.js";
+import { hasNetwork, NetworkSense } from "../src/network-sense.js";
 import { TestClient } from "./client.js";
 
 const encoder = new TextEncoder();
@@ -66,12 +67,67 @@ test("the caller's stop still stops the request", async () => {
 	expect(seen?.aborted).toBe(true);
 });
 
+test("no routable address on any interface is no network; link-local and loopback don't count", () => {
+	const iface = (family: "IPv4" | "IPv6", address: string, internal = false) => ({ family, address, internal, netmask: "", mac: "", cidr: null }) as never;
+	const off = { lo0: [iface("IPv4", "127.0.0.1", true), iface("IPv6", "::1", true)], utun0: [iface("IPv6", "fe80::d18")], awdl0: [iface("IPv6", "fe80::b8f")], en0: [iface("IPv4", "169.254.3.4")] };
+	expect(hasNetwork(off)).toBe(false);
+	expect(hasNetwork({ ...off, en0: [iface("IPv6", "fe80::10c"), iface("IPv4", "192.168.6.20")] })).toBe(true);
+	// A VPN's or a ULA address counts: a false "no network" would cut live requests.
+	expect(hasNetwork({ ...off, utun3: [iface("IPv6", "fdad:307f::1")] })).toBe(true);
+});
+
+test("network sense: down once after the grace, up once when it's back", () => {
+	let now = 0;
+	let up = true;
+	const said: string[] = [];
+	const sense = new NetworkSense({ down: () => said.push("down"), up: () => said.push("up") }, () => up, () => now, 2000, 5000);
+	sense.check();
+	up = false;
+	sense.check();
+	now = 4000;
+	sense.check();
+	expect(said).toEqual([]);
+	now = 5000;
+	sense.check();
+	now = 9000;
+	sense.check();
+	expect(said).toEqual(["down"]);
+	up = true;
+	sense.check();
+	sense.check();
+	expect(said).toEqual(["down", "up"]);
+	// A blip shorter than the grace says nothing.
+	up = false;
+	now = 10_000;
+	sense.check();
+	up = true;
+	now = 12_000;
+	sense.check();
+	expect(said).toEqual(["down", "up"]);
+});
+
+test("cutting the open model requests fails them at once, with words pi retries; finished ones aren't touched", async () => {
+	const slow = { firstMs: 10_000, betweenMs: 10_000 };
+	const waiting = stallGuard(pending, slow)("https://example.com/a", {}).catch((e: unknown) => e as Error);
+	const streaming = await stallGuard(async () => stream(["data: one\n\n"]), slow)("https://example.com/b", {});
+	const done = await stallGuard(async () => stream(["all"], true), slow)("https://example.com/c", {});
+	expect(await done.text()).toBe("all");
+	const reader = streaming.body!.getReader();
+	await reader.read();
+	expect(cutModelRequests()).toBe(2);
+	expect((await waiting).message).toBe("The network went away on this Mac: the request timed out.");
+	await expect(reader.read()).rejects.toThrow(/network went away/);
+	expect(cutModelRequests()).toBe(0);
+	expect(noNetworkError().message).toMatch(/timed? out/);
+	expect(describeModelError(noNetworkError().message).kind).toBe("network");
+});
+
 test("network wait: checks until the provider answers, then goes on; gives up after its hour; a wake checks now", async () => {
 	let now = 0;
 	let since: number | undefined = 0;
 	const went: string[] = [];
 	let up = false;
-	const wait = new NetworkWait({ offlineSince: () => since, address: async () => "https://openrouter.ai/api/v1", continue: async (id) => void went.push(id), log: () => {} }, async () => up, () => now);
+	const wait = new NetworkWait({ offlineSince: () => since, address: async () => "https://openrouter.ai/api/v1", continue: async (id) => void went.push(id), name: (id) => `“${id}”`, log: () => {} }, async () => up, () => now);
 	wait.steps = [20];
 	wait.wait("c1");
 	await new Promise((r) => setTimeout(r, 60));
@@ -115,12 +171,12 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<
 }
 
 /** An engine whose pi retries once, quickly; on `home` when given (a restart). */
-async function start(home = mkdtempSync(join(tmpdir(), "piopio-offline-"))): Promise<Ctx> {
+async function start(home = mkdtempSync(join(tmpdir(), "piopio-offline-")), log: (line: string) => void = () => {}): Promise<Ctx> {
 	const paths = enginePaths(home);
 	const piAgentDir = join(home, "pi-agent");
 	mkdirSync(piAgentDir, { recursive: true });
 	writeFileSync(join(piAgentDir, "settings.json"), JSON.stringify({ retry: { enabled: true, maxRetries: 1, baseDelayMs: 10 } }));
-	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir, trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, allowPrivateFetch: true, log: () => {} });
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir, trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, allowPrivateFetch: true, log });
 	await engine.listen();
 	const client = await TestClient.connect(paths.socket);
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0" });
@@ -134,7 +190,8 @@ const lines = (s: Snapshot) => s.items.flatMap((i) => (i.kind === "user" ? [`> $
 const dropped = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "fetch failed" });
 
 test("a turn whose retries ran out on the network waits for it, and goes on by itself when it's back", async () => {
-	const a = await start();
+	const logged: string[] = [];
+	const a = await start(undefined, (line) => logged.push(line));
 	let up = false;
 	let checks = 0;
 	a.engine.sessions.networkWait.probe = async () => (checks++, up);
@@ -153,6 +210,12 @@ test("a turn whose retries ran out on the network waits for it, and goes on by i
 	const s = await until(() => a.client.call("sessions.open", { ref }) as Promise<Snapshot>, (x) => x.state.status === "idle" && lines(x).includes("The README says hello."));
 	expect(lines(s).find((l) => l.startsWith("> [Continue] "))).toMatch(/model couldn't be reached during your last turn, and the retries ran out/);
 	expect((await summaryOf(a, ref.id))!.interrupted).toBeUndefined();
+	// The engine's log tells the story (§17).
+	const story = logged.filter((l) => l.startsWith("“Summarize the README”"));
+	expect(story[0]).toBe("“Summarize the README”: Retrying (attempt 1 of 1): Can't reach Faux. Check your internet connection.");
+	expect(story[1]).toBe("“Summarize the README” couldn't reach the model after the retries (network: fetch failed); it waits for it.");
+	expect(story).toContain("“Summarize the README”: checking the model again in 0 s.");
+	expect(story.at(-1)).toBe("“Summarize the README” continues: the model answers again.");
 }, 30_000);
 
 const rateLimited = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: '429: {"message":"Provider returned error","code":429,"metadata":{"raw":"some-model is temporarily rate-limited upstream. Please retry shortly."}}' });

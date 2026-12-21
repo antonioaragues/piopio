@@ -27,60 +27,107 @@ export function stalledError(ms: number, before: boolean): Error {
 	return new Error(`No data from the model for ${Math.round(ms / 1000)} s ${before ? "before it answered" : "in the middle of its answer"}: the request timed out.`);
 }
 
-/** `inner`, failing a request with `stalledError` once nothing arrives for `firstMs` before the first byte or `betweenMs` after. */
+/** The model requests open now, each with how to cut it (docs/spec/58 §18). */
+const open = new Set<(error: Error) => void>();
+
+/** The error a request cut for a lost network fails with: "network" and "timed out" (network kind, retryable). */
+export function noNetworkError(): Error {
+	return new Error("The network went away on this Mac: the request timed out.");
+}
+
+/** Cuts every open model request with `error`, so pi's retries start now; returns how many there were. */
+export function cutModelRequests(error: Error = noNetworkError()): number {
+	const cuts = [...open];
+	for (const cut of cuts) cut(error);
+	return cuts.length;
+}
+
+/**
+ * `inner`, failing a request with `stalledError` once nothing arrives for `firstMs` before the first byte or `betweenMs`
+ * after; `cutModelRequests` fails it at once.
+ */
 export function stallGuard(inner: typeof fetch, o: { firstMs?: number; betweenMs?: number } = {}): typeof fetch {
 	const firstMs = o.firstMs ?? STALL_FIRST_MS;
 	const betweenMs = o.betweenMs ?? STALL_BETWEEN_MS;
 	return async (input, init) => {
-		// Our own signal, so a stall stops the request; the caller's still stops it too.
+		// Our own signal, so a stall or a cut stops the request; the caller's still stops it too.
 		const controller = new AbortController();
 		const outer = init?.signal;
-		if (outer?.aborted) controller.abort(outer.reason);
-		else outer?.addEventListener("abort", () => controller.abort(outer.reason), { once: true });
+		let failed: Error | undefined;
+		let failHeaders: ((error: Error) => void) | undefined;
+		let out: ReadableStreamDefaultController<Uint8Array> | undefined;
+		let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+		const fail = (error: Error) => {
+			if (failed) return;
+			failed = error;
+			open.delete(fail);
+			controller.abort(error);
+			failHeaders?.(error);
+			if (out) {
+				try {
+					out.error(error);
+				} catch {
+					// Already closed.
+				}
+			}
+			void reader?.cancel(error).catch(() => undefined);
+		};
+		open.add(fail);
+		// The caller's stop ends it too, and it's no longer open.
+		const stopped = () => fail(outer?.reason instanceof Error ? outer.reason : new Error("The request was stopped."));
+		if (outer?.aborted) stopped();
+		else outer?.addEventListener("abort", stopped, { once: true });
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		const headersStalled = new Promise<never>((_, reject) => {
-			timer = setTimeout(() => {
-				const error = stalledError(firstMs, true);
-				controller.abort(error);
-				reject(error);
-			}, firstMs);
+		const headers = new Promise<never>((_, reject) => {
+			failHeaders = reject;
+			timer = setTimeout(() => fail(stalledError(firstMs, true)), firstMs);
 		});
 		let response: Response;
 		try {
-			response = await Promise.race([inner(input, { ...init, signal: controller.signal }), headersStalled]);
+			response = await Promise.race([inner(input, { ...init, signal: controller.signal }), headers]);
+		} catch (error) {
+			open.delete(fail);
+			throw failed ?? error;
 		} finally {
 			clearTimeout(timer);
+			failHeaders = undefined;
 		}
-		if (!response.body) return response;
-		const reader = response.body.getReader();
+		if (!response.body) {
+			open.delete(fail);
+			return response;
+		}
+		reader = response.body.getReader();
 		let got = false;
 		const body = new ReadableStream<Uint8Array>({
-			async pull(out) {
+			start(controllerOut) {
+				out = controllerOut;
+			},
+			async pull(c) {
 				const ms = got ? betweenMs : firstMs;
 				let wait: ReturnType<typeof setTimeout> | undefined;
 				const stalled = new Promise<"stalled">((resolve) => (wait = setTimeout(() => resolve("stalled"), ms)));
 				try {
-					const next = await Promise.race([reader.read(), stalled]);
-					if (next === "stalled") {
-						const error = stalledError(ms, !got);
-						out.error(error);
-						controller.abort(error);
-						void reader.cancel(error).catch(() => undefined);
-						return;
-					}
-					if (next.done) out.close();
-					else {
+					const next = await Promise.race([reader!.read(), stalled]);
+					if (failed) return;
+					if (next === "stalled") return fail(stalledError(ms, !got));
+					if (next.done) {
+						open.delete(fail);
+						c.close();
+					} else {
 						got = true;
-						out.enqueue(next.value);
+						c.enqueue(next.value);
 					}
 				} catch (error) {
-					out.error(error);
+					if (failed) return;
+					open.delete(fail);
+					c.error(error);
 				} finally {
 					clearTimeout(wait);
 				}
 			},
 			cancel(reason) {
-				return reader.cancel(reason);
+				open.delete(fail);
+				return reader!.cancel(reason);
 			},
 		});
 		return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });

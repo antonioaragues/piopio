@@ -411,3 +411,46 @@ Checked in the Debug app:
 - The notice with Continue, Always Continue and ✕.
 - Always Continue went on, and Settings › This Mac then read *Continue on their own*.
 
+## 17. The engine's log (2026-12-20)
+
+The first real trial left only "started", "stopped" and "started" in `engine.log`. What happened had to be read from
+the conversation's own file. Now the engine writes one line per step, with the conversation's title:
+
+```
+After the stop (Piopio quit): 1 conversation was cut. After a restart: Ask.
+“Run the tests” asks before continuing.            (or: goes on by itself / waits for a person: <why>)
+“Run the tests” continues (Continue), then 1 queued.
+“Run the tests”: Not now (1 queued back to the composer).
+After a restart is now Continue on their own (Always Continue).
+“…”: Retrying (attempt 1 of 3): Can't reach OpenRouter. Check your internet connection.
+“…” couldn't reach the model after the retries (network: fetch failed); it waits for it.
+“…”: checking the model again in 30 s.
+“…” continues: the model answers again.
+“…”: no answer from the model for an hour; it stops checking and waits for Continue.
+```
+
+`picking-up.test.ts` and `connections.test.ts` check these lines.
+
+## 18. Noticing the network go away (2026-12-21)
+
+**From the second real trial.** With the Wi-Fi turned off while a request was open, nothing happened for 70 seconds,
+until macOS gave up on the socket (`Request timed out.: read ETIMEDOUT`). pi then retried, and the Wi-Fi was back by
+then. The retry line read well (§15), but for those 70 seconds the conversation only looked busy.
+
+**Now** the engine looks at the Mac's interfaces every 2 s (`network-sense.ts`). No routable address on any of them
+(loopback and link-local don't count; a VPN's or a ULA address does) for 5 s means the network went away. It then
+**cuts every open model request** (`cutModelRequests`, through the stall guard's list of open requests). Each fails with
+"The network went away on this Mac: the request timed out.", which is the network kind and words pi retries. The
+retries fail at once without a network, so the conversation goes Offline about 15 s after the Wi-Fi went off, instead
+of 70 s or more. When an address is back, the Offline conversations check for the model at once (`networkWait.woke()`),
+and the conversation goes on. The log says "The network went away: cut 1 model request so its retries start now." and
+"The network is back."
+
+It's in the engine, so it holds with the app closed and on a server, and it needs no protocol change. It's strict on
+purpose: a false "no network" would cut live requests, so any routable address counts. A caller's own stop now also
+takes its request off the open list.
+
+**Tests.** `connections.test.ts`: interfaces with and without a network, a blip shorter than the grace, down and up
+once each, and cutting open requests (a waiting one and a streaming one fail with the network words; a finished one
+isn't touched).
+

@@ -365,8 +365,9 @@ export class Sessions {
 			},
 			continue: async (id) => {
 				const entry = this.entries.get(id);
-				if (entry?.interrupted?.reason === "offline") await this.continueAfterStop(entry.ref);
+				if (entry?.interrupted?.reason === "offline") await this.continueAfterStop(entry.ref, { by: "network" });
 			},
+			name: (id) => named(this.entries.get(id)),
 			log: (line) => this.log(line),
 		});
 		// Temporary chats past their 24 hours go, checked now and every ten minutes (docs/spec/14 M4).
@@ -429,19 +430,27 @@ export class Sessions {
 		const cut = [...this.entries.values()].filter((e) => e.interrupted).sort((a, b) => Number(child(b)) - Number(child(a)));
 		// Your own conversations ask first unless After a restart says Continue (§16); work nobody watches goes on.
 		const ask = this.afterRestart() === "ask";
+		// The engine's log says what the restart found and what each does (docs/spec/58 §17).
+		if (cut.length) {
+			const how = cut.some((e) => e.interrupted!.reason === "crash") ? "Piopio stopped unexpectedly" : "Piopio quit";
+			this.log(`After the stop (${how}): ${cut.length === 1 ? "1 conversation was" : `${cut.length} conversations were`} cut. After a restart: ${ask ? "Ask" : "Continue on their own"}.`);
+		}
 		let started = 0;
 		for (const entry of cut) {
 			// Offline for over an hour (PU10): it stopped checking, and waits for your Continue.
 			if (entry.interrupted!.reason === "offline" && Date.now() - Date.parse(entry.interrupted!.at) > GIVE_UP_MS) {
+				this.log(`${named(entry)} waited for the model over an hour: it asks before continuing.`);
 				this.ask(entry);
 				continue;
 			}
 			const why = staysAfterStop(entry.interrupted!);
 			if (why) {
+				this.log(`${named(entry)} waits for a person: ${why}.`);
 				this.waitsAfterStop(entry, why);
 				continue;
 			}
 			if (ask && this.yours(entry)) {
+				this.log(`${named(entry)} asks before continuing.`);
 				this.ask(entry);
 				continue;
 			}
@@ -489,6 +498,7 @@ export class Sessions {
 	/** Always Continue (§16): After a restart becomes Continue, and this one goes on. */
 	async alwaysContinue(ref: ContainerRef): Promise<void> {
 		this.chat?.settings.set({ afterRestart: "continue" });
+		this.log("After a restart is now Continue on their own (Always Continue).");
 		await this.continueAfterStop(ref);
 	}
 
@@ -496,7 +506,7 @@ export class Sessions {
 	 * Continue (docs/spec/58 PU3): the turn goes on from the cut, with a note on what got no result; then what was
 	 * queued. `auto`: it goes on by itself at startup, and counts toward PU5's once.
 	 */
-	async continueAfterStop(ref: ContainerRef, options: { auto?: boolean } = {}): Promise<void> {
+	async continueAfterStop(ref: ContainerRef, options: { auto?: boolean; by?: "network" } = {}): Promise<void> {
 		const entry = this.entry(ref);
 		const cut = entry.interrupted;
 		if (!cut) throw new EngineError("INVALID", "This conversation wasn't interrupted.");
@@ -511,6 +521,7 @@ export class Sessions {
 			entry.interruptedQueue = rest;
 			if (first) await runtime.submit(first.text, { whenBusy: "reject" });
 		}
+		this.log(`${named(entry)} ${options.auto ? "goes on by itself" : options.by === "network" ? "continues: the model answers again" : "continues (Continue)"}${entry.interruptedQueue?.length ? `, then ${entry.interruptedQueue.length} queued` : ""}.`);
 		await this.resumeQueued(entry, runtime);
 		this.touch(ref);
 	}
@@ -520,6 +531,7 @@ export class Sessions {
 		const entry = this.entry(ref);
 		const queued = (entry.interruptedQueue ?? []).map((q) => q.text);
 		if (!entry.interrupted && queued.length === 0) return [];
+		this.log(`${named(entry)}: Not now${queued.length ? ` (${queued.length} queued back to the composer)` : ""}.`);
 		delete entry.interrupted;
 		delete entry.interruptedQueue;
 		this.asking.delete(ref.id);
@@ -544,6 +556,9 @@ export class Sessions {
 		const now = new Date().toISOString();
 		const since = this.offlineSince.get(entry.ref.id) ?? now;
 		this.offlineSince.set(entry.ref.id, since);
+		const last = [...runtime.snapshot().items].reverse().find((i) => i.kind === "assistant");
+		const why = last?.kind === "assistant" ? `${last.errorKind ?? "error"}: ${(last.errorDetail ?? last.error ?? "").split("\n")[0]!.slice(0, 160)}` : "an error";
+		this.log(`${named(entry)} couldn't reach the model after the retries (${why}); it waits for it.`);
 		entry.interrupted = { at: since, reason: "offline", startedAt: now, running: true };
 		this.save();
 		this.changed(entry);
@@ -2151,6 +2166,8 @@ export class Sessions {
 				this.marks.observe(entry.ref.id, events);
 				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
 				if (events.some((e) => e.type === "state" && e.state.status === "idle") && !entry.interrupted) this.turnEnded(entry, runtime);
+				// pi's retries, in the engine's log too (docs/spec/58 §17).
+				for (const e of events) if (e.type === "item.added" && e.item.kind === "system" && e.item.text.startsWith("Retrying (attempt ")) this.log(`${named(entry)}: ${e.item.text}`);
 			}
 			// A rejected sign-in or key marks its provider "Needs attention" in Settings › Models (docs/spec/10 FR1).
 			for (const e of events) {
@@ -3150,4 +3167,10 @@ function networkFailure(items: readonly TimelineItem[]): boolean {
 		if (item.kind === "assistant") return item.status === "error" && (item.errorKind === "network" || item.errorKind === "provider" || item.errorKind === "rate_limit");
 	}
 	return false;
+}
+
+/** A conversation in the engine's log: its title, short and quoted. */
+function named(entry: CatalogEntry | undefined): string {
+	const title = entry?.title ?? "A conversation";
+	return `“${title.length > 60 ? `${title.slice(0, 59)}…` : title}”`;
 }

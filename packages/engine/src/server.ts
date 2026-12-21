@@ -59,6 +59,8 @@ import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from
 import { WorkRunner } from "./work/runner.js";
 import { Watchdog, type WatchdogOptions } from "./watchdog.js";
 import { WakeWatch } from "./wake.js";
+import { NetworkSense } from "./network-sense.js";
+import { cutModelRequests } from "./stall.js";
 import { GitHub, type GitHubOptions } from "./github.js";
 
 /** Set by the release bundle (scripts/bundle.mjs); "dev" when running from tsc output. */
@@ -172,6 +174,20 @@ export class Engine {
 	readonly watchdog: Watchdog;
 	/** Notices the Mac waking from sleep (wake.ts): what runs on timers or open connections catches up. */
 	readonly wake = new WakeWatch();
+	/**
+	 * The network going away (docs/spec/58 §18): open model requests are cut, so pi's retries and the wait for the model
+	 * start in seconds, not when macOS gives up on the socket; back, Offline conversations check at once.
+	 */
+	readonly network = new NetworkSense({
+		down: () => {
+			const cut = cutModelRequests();
+			this.log(`The network went away${cut ? `: cut ${cut === 1 ? "1 model request" : `${cut} model requests`} so ${cut === 1 ? "its" : "their"} retries start now` : ""}.`);
+		},
+		up: () => {
+			this.log("The network is back.");
+			this.sessions.networkWait.woke();
+		},
+	});
 	readonly github: GitHub;
 	private prTimer?: NodeJS.Timeout;
 	readonly app = new AppServices();
@@ -725,6 +741,7 @@ export class Engine {
 			this.cloud?.woke();
 		});
 		this.wake.start();
+		this.network.start();
 		void this.sessions.agents.startAgents(this.log);
 		// MCP apps (Linear): their servers' current tools, for conversations started from now on.
 		void this.connectors.refreshMcpTools().catch(() => undefined);
@@ -855,6 +872,7 @@ export class Engine {
 		// First: what's running now stays marked as cut (closing conversations below stops their turns), and the stop was clean (docs/spec/58 PU1).
 		this.sessions.marks.stopping();
 		this.wake.stop();
+		this.network.stop();
 		this.bridge.stop();
 		this.serverBridge?.close();
 		clearInterval(this.cloudTick);

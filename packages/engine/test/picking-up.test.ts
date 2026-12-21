@@ -20,9 +20,9 @@ const open: Ctx[] = [];
 type Answer = ReturnType<typeof fauxAssistantMessage>;
 
 /** An engine on `home`; `answers` are the scripted model's, set before it starts (a cut turn goes on as it starts). */
-async function start(home: string, answers: Answer[] = []): Promise<Ctx> {
+async function start(home: string, answers: Answer[] = [], log: (line: string) => void = () => {}): Promise<Ctx> {
 	const paths = enginePaths(home);
-	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, allowPrivateFetch: true, log: () => {} });
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, allowPrivateFetch: true, log });
 	engine.hub.faux!.setResponses(answers);
 	await engine.listen();
 	const client = await TestClient.connect(paths.socket);
@@ -91,7 +91,8 @@ const noteOf = (s: Snapshot) => lines(s).find((l) => l.startsWith("> [Continue] 
 test("by default your conversation asks after a restart; Always Continue sets it to go on by itself from then on", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
 	const ref = await cutTurn(home, "ask");
-	const b = await start(home, [fauxAssistantMessage("Should not run by itself.")]);
+	const logged: string[] = [];
+	const b = await start(home, [fauxAssistantMessage("Should not run by itself.")], (line) => logged.push(line));
 	type D = { id: string; hash: string; title: string; line: string; answers: { id: string; phone: boolean }[] };
 	const asked = await until(async () => ((await b.client.call("decisions.list", {})) as { decisions: D[] }).decisions.find((d) => d.id === `interrupted:${ref.id}`), (d) => Boolean(d));
 	expect(asked!.title).toBe("Continue where it left off?");
@@ -104,6 +105,13 @@ test("by default your conversation asks after a restart; Always Continue sets it
 	await settledWith(b, ref, "Changelog updated.");
 	expect(((await b.client.call("settings.get", {})) as { afterRestart?: string }).afterRestart).toBe("continue");
 	await until(async () => ((await b.client.call("decisions.list", {})) as { decisions: D[] }).decisions.some((d) => d.id === asked!.id), (there) => !there);
+	// The engine's log tells the story (§17).
+	expect(logged.filter((l) => /After the stop|asks before|After a restart is now|continues/.test(l))).toEqual([
+		"After the stop (Piopio quit): 1 conversation was cut. After a restart: Ask.",
+		"“Run the tests” asks before continuing.",
+		"After a restart is now Continue on their own (Always Continue).",
+		"“Run the tests” continues (Continue), then 1 queued.",
+	]);
 }, 30_000);
 
 test("a turn cut by a stop goes on by itself at the next start, with what was queued after it", async () => {
