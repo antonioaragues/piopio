@@ -137,6 +137,7 @@ struct FactoryLineView: View {
         case .ship: [FactoryWords.pr(job), FactoryWords.ci(job), FactoryWords.proved(job), job.baseMoved.map { "base moved \($0.commits)" }].compactMap { $0 }.joined(separator: " · ")
         case .clarify: job.gate?.question ?? ""
         case .split: job.gate?.parts?.joined(separator: " · ") ?? ""
+        case .reproduce: job.evidence.first { $0.requirement == "reproduction" }?.why ?? ""
         default: job.gate?.title ?? ""
         }
         return [what, job.gate.flatMap(FactoryWords.waited)].compactMap { $0 }.joined(separator: " · ")

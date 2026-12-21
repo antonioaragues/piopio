@@ -149,7 +149,7 @@ struct FactoryJobPage: View {
 
     /// "48 min · 96 turns · $1.62 of $3 · you 6 min".
     private func spend(_ job: FactoryJob) -> String {
-        let work = "\(FactoryWords.minutes(job.workMs)) min · \(job.turns) turns · \(FactoryWords.usd(job.usd)) of \(FactoryWords.usd(job.limits.perJobUsd))"
+        let work = "\(FactoryWords.minutes(job.workMs)) min · \(job.turns) \(job.turns == 1 ? "turn" : "turns") · \(FactoryWords.usd(job.usd)) of \(FactoryWords.usd(job.limits.perJobUsd))"
         return FactoryYou.words(job.youMs).map { "\(work) · you \($0)" } ?? work
     }
 
