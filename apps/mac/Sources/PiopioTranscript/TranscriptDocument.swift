@@ -35,6 +35,11 @@ public final class TranscriptDocument {
     public let pendingApprovals = PendingApprovals()
     /// Called when that list changes.
     public var onPendingApprovals: (([ApprovalItem]) -> Void)?
+    /// The conversation waits out a model it can't reach (chats and Build, docs/spec/58 §19): such failures draw quietly.
+    public var waitsForModel: Bool {
+        get { renderer.waitsForModel }
+        set { renderer.waitsForModel = newValue }
+    }
     /// Who wrote this conversation's first message, when it isn't you: a subagent's is Piopio's brief.
     public var briefFrom: String? {
         get { renderer.briefFrom }

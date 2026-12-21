@@ -8,22 +8,22 @@ enum InterruptionText {
     /// How long Offline keeps checking (the engine's GIVE_UP_MS).
     static let offlineChecksFor: TimeInterval = 60 * 60
 
-    /// The question (docs/spec/58 §16): "Continue where it left off?", or the model Piopio couldn't reach.
-    static func title(_ cut: Interruption) -> String {
-        cut.reason == .offline ? "Piopio couldn't reach the model" : "Continue where it left off?"
+    /// The question (docs/spec/58 §16): "Continue where it left off?", or what it waits for: "Waiting for OpenRouter".
+    static func title(_ cut: Interruption, provider: String? = nil) -> String {
+        cut.reason == .offline ? "Waiting for \(provider ?? "the model")" : "Continue where it left off?"
     }
 
-    /// The notice's button: Offline goes on by itself, so its button is for now.
-    static func continueTitle(_ cut: Interruption) -> String { cut.reason == .offline ? "Continue Now" : "Continue" }
+    /// The notice's button: Offline goes on by itself, so its button tries now.
+    static func continueTitle(_ cut: Interruption) -> String { cut.reason == .offline ? "Try Now" : "Continue" }
 
     /// "it quit at 14:32 · “npm test” got no result · 1 queued message kept". One that didn't go on by itself (PU5) says
     /// why: "“git push” may already have happened", "stopped again after going on by itself".
     static func detail(_ cut: Interruption) -> String {
         if cut.reason == .offline {
-            // "since 14:32 · Piopio goes on when it answers", until it stops checking.
+            // "since 14:32 · goes on when it's back", until it stops checking (§19).
             let since = date(cut.at)
             let checking = since.map { Date().timeIntervalSince($0) < offlineChecksFor } ?? true
-            return "since\(since.map { " \(short($0))" } ?? " a moment ago") · \(checking ? "Piopio goes on when it answers" : "Piopio stopped checking")"
+            return "since\(since.map { " \(short($0))" } ?? " a moment ago") · \(checking ? "goes on when it's back" : "stopped checking")"
         }
         var parts = [when(cut)]
         if (cut.continued ?? 0) > 0 { parts.append("stopped again after going on by itself") }

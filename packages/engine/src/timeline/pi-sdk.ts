@@ -19,6 +19,8 @@ type AnyEvent = { type: string; [key: string]: unknown };
  */
 export class SdkEventMapper {
 	private nextIndex: number;
+	/** The turn's one retry line, counting on in place (docs/spec/58 §19). */
+	private retryLine?: string;
 	constructor(
 		private readonly builder: TimelineBuilder,
 		startIndex: number,
@@ -111,15 +113,26 @@ export class SdkEventMapper {
 					if (failed.error) why = failed.error;
 				}
 				const of = typeof event.maxAttempts === "number" ? ` of ${event.maxAttempts}` : "";
-				b.system(`sys:${Date.now()}`, "warn", `Retrying (attempt ${String(event.attempt)}${of}): ${why}`);
+				const text = `Retrying (${String(event.attempt)}${of}): ${why}`;
+				// One line per turn that counts on, not one per attempt.
+				if (this.retryLine && b.currentItems.some((i) => i.id === this.retryLine)) b.update(this.retryLine, (i) => ({ ...i, text }) as typeof i);
+				else {
+					this.retryLine = `retry:${Date.now()}`;
+					b.system(this.retryLine, "warn", text);
+				}
 				break;
 			}
 			case "auto_retry_end": {
-				// The last attempt's failure is its own answer, with its card: a line would say it twice.
+				// The retries are over: their line goes. An answer came, or the last attempt's failure says it alone, with
+				// how often it was tried (a reload shows it as pi kept it).
+				if (this.retryLine) b.remove(this.retryLine);
+				this.retryLine = undefined;
+				if (event.success !== false) break;
 				const last = [...b.currentItems].reverse().find((i) => i.kind === "assistant");
-				if (event.success === false && !(last?.kind === "assistant" && last.status === "error")) {
-					b.system(`sys:${Date.now()}`, "error", describeModelError(String(event.finalError ?? "Request failed")).message);
-				}
+				if (last?.kind === "assistant" && last.status === "error") {
+					const n = Number(event.attempt) || 0;
+					if (n > 0) b.update(last.id, (i) => ({ ...i, error: `${(i as typeof last).error ?? "The model request failed."} Retried ${n === 1 ? "once" : `${n} times`}.` }) as typeof i);
+				} else b.system(`sys:${Date.now()}`, "error", describeModelError(String(event.finalError ?? "Request failed")).message);
 				break;
 			}
 		}

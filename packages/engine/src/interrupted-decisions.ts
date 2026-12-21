@@ -46,7 +46,7 @@ export function interruptedDecisions(host: InterruptedHost): DecisionSource {
 				const answers: DecisionAnswer[] = [
 					{ id: "not_now", label: "Not Now", role: "deny", phone: !cut.queued },
 					...(always ? [{ id: "always", label: "Always Continue", role: "other" as const, phone: false }] : []),
-					{ id: "continue", label: offline ? "Continue Now" : "Continue", role: "allow", phone: true },
+					{ id: "continue", label: offline ? "Try Now" : "Continue", role: "allow", phone: true },
 				];
 				const content: Decision["content"] = { type: "text", body: interruptionLine(cut) };
 				return {

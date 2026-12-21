@@ -15,6 +15,9 @@ nonisolated struct ItemRenderer: Sendable {
     /// Build sessions (docs/design chat v3): Edit and Retry rewind the conversation, Fork makes a new session, and
     /// your messages offer "Rewind to here".
     var build = false
+    /// The conversation waits out a model it can't reach and goes on by itself (docs/spec/58 PU10, §19): such a failed
+    /// answer is a quiet line, and the composer's notice holds the actions.
+    var waitsForModel = false
     /// The project folder: paths inside it show relative, as chips (the full path in their tooltip).
     var root: String?
     /// Where the conversation's files are kept (`<home>/attachments/<id>`), for images its steps returned.
@@ -720,6 +723,14 @@ nonisolated struct ItemRenderer: Sendable {
     private func statusCard(_ a: AssistantItem) -> NSAttributedString {
         switch a.status {
         case .error:
+            if waitsForModel, let kind = a.errorKind, [.network, .provider, .rateLimit].contains(kind) {
+                let quiet = NSMutableAttributedString(string: a.error ?? "The model request failed.", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3])
+                if a.errorDetail != nil {
+                    quiet.append(NSAttributedString(string: " · ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
+                    quiet.append(NSAttributedString(string: "Details", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg2, .link: TranscriptAction.showErrorDetail(itemId: a.id).url]))
+                }
+                return line(quiet, paragraph(spacing: 14, before: 6))
+            }
             let auth = a.errorKind == .auth
             var actions: [(String, TranscriptAction, PillStyle)] = []
             if auth {

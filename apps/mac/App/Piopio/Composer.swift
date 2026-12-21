@@ -142,6 +142,17 @@ struct Composer: View {
         }
         // A turn the last stop cut (docs/spec/58 PU2, §16): continue where it left off, always do so after a restart
         // (where the setting is what held it: its decision offers it), or not now (✕). Before "no answer", which it covers.
+        // Waiting for the model (PU10, §19): one notice says it and holds the actions; the transcript only records it.
+        // Try Now, Use Another Model where another could answer (the provider failed, not the network), and ✕ for Not now.
+        if let cut = thread.interruption, cut.reason == .offline, !thread.isRunning, !thread.isSubmitting {
+            let provider = thread.state?.model.flatMap { m in engine.providers.first { $0.id == m.provider }?.name }
+            return ComposerNotice(
+                id: "offline", tone: .info, symbol: "wifi.exclamationmark",
+                title: InterruptionText.title(cut, provider: provider), detail: InterruptionText.detail(cut),
+                primary: .init(title: InterruptionText.continueTitle(cut)) { Task { await thread.continueAfterStop() } },
+                secondary: thread.lastFailure != .network ? .init(title: "Use Another Model") { thread.showModelPicker = true } : nil,
+                dismiss: { Task { await thread.dismissInterruption() } })
+        }
         if let cut = thread.interruption, !thread.isRunning, !thread.isSubmitting {
             let always = engine.decisions.first { $0.id == "interrupted:\(thread.ref.id)" }?.answers.contains { $0.id == "always" } == true
             return ComposerNotice(

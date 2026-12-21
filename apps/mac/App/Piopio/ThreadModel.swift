@@ -88,6 +88,8 @@ final class ThreadModel {
         self.engine = engine
         self.notifies = notifies
         restoreDraft()
+        // Chats and Build wait out a model they can't reach (docs/spec/58 §19); agents don't.
+        document.waitsForModel = ref.kind == .build || ref.kind == .thread
         document.onFollowingChange = { [weak self] following in self?.isFollowing = following }
         document.onAction = { [weak self] action in self?.handle(action) }
         document.onPendingApprovals = { [weak self] waiting in self?.approvalsChanged(waiting) }
@@ -129,6 +131,16 @@ final class ThreadModel {
     var interruption: Interruption? {
         guard let engine else { return nil }
         return (ref.kind == .build ? engine.buildSessions : engine.threads).first { $0.ref.id == ref.id }?.interrupted
+    }
+
+    /// Why the last answer failed, when it did: Offline's notice offers another model only where one could help (§19).
+    var lastFailure: ErrorKind? {
+        _ = revision
+        for item in document.items.reversed() {
+            if case .assistant(let a) = item { return a.status == .error ? a.errorKind : nil }
+            if case .user = item { return nil }
+        }
+        return nil
     }
 
     /// Goes on from where the stop cut it, then sends what was queued (PU3).

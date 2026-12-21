@@ -454,3 +454,31 @@ takes its request off the open list.
 once each, and cutting open requests (a waiting one and a streaming one fail with the network words; a finished one
 isn't touched).
 
+## 19. One message, not five (2026-12-21)
+
+**From the third real trial.** With the Wi-Fi off, the conversation said the same thing five times: three "Retrying
+(attempt n of 3)" lines, a failure card with Retry and Use another model, and the notice, with Continue Now, Not Now
+and ✕. The card's buttons competed with the notice's, and Not Now and ✕ did the same thing.
+
+**Now:**
+
+- **One retry line per turn, counting on in place:** "Retrying (2 of 3): Can't reach OpenRouter." (`TimelineBuilder.update`,
+  `SdkEventMapper.retryLine`). It goes when the retries end. If an answer came, the transcript keeps nothing of it (the
+  engine's log does). If they ran out, the failed answer says it alone: "… Retried 3 times."
+- **While it waits for the model, that failed answer is a quiet grey line with Details**, with no Retry or Use another
+  model (`ItemRenderer.waitsForModel`, on in chats and Build). This applies to network, provider and rate-limit failures,
+  the ones Piopio waits out. A rejected key, credits or a context that's too long keep their card.
+- **The notice holds the actions:** "**Waiting for OpenRouter** · since 22:20 · goes on when it's back" (after the
+  hour: "stopped checking"), with **Try Now** and ✕ (Not now). **Use Another Model** appears only when the provider
+  failed, not the network: with no network, no other model would answer either. Home's decision says Try Now too.
+- **Waiting when Piopio restarts:** a conversation still within its hour keeps waiting and checking, and goes on when
+  the model answers, so "goes on when it's back" stays true. Before, a restart treated it like any cut conversation.
+
+**Tests.**
+
+- `connections.test.ts`: three retries are one line that counts on, and it's gone once the answer comes. A rate limit
+  that outlasts the retries leaves one failed answer, "… Retried once.", and no lines. Waiting through a restart goes
+  on when the model answers.
+- `WaitingForModelTests.swift`: network, provider and rate-limit failures render as a quiet line with Details. A
+  rejected key keeps its card, and so does a conversation that doesn't wait (an agent's).
+

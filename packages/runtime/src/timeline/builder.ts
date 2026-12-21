@@ -430,6 +430,15 @@ export class TimelineBuilder {
 		if (emit) this.pending.push({ type: "item.added", item: structuredClone(item), before: beforeId! });
 	}
 
+	/** Changes an item in place: the retry line counting on, the failed answer saying how often it was tried (58 §19). */
+	update(id: string, change: (item: TimelineItem) => TimelineItem): void {
+		const at = this.index.get(id);
+		if (at === undefined) return;
+		const item = change(this.items[at]!);
+		this.items[at] = item;
+		this.pending.push({ type: "item.updated", item: structuredClone(item) });
+	}
+
 	/** Takes an item out: an attempt pi retried, which it drops from the conversation too (docs/spec/58). */
 	remove(id: string): TimelineItem | undefined {
 		const at = this.index.get(id);

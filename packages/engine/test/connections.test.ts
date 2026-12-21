@@ -171,12 +171,13 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<
 }
 
 /** An engine whose pi retries once, quickly; on `home` when given (a restart). */
-async function start(home = mkdtempSync(join(tmpdir(), "piopio-offline-")), log: (line: string) => void = () => {}): Promise<Ctx> {
+async function start(home = mkdtempSync(join(tmpdir(), "piopio-offline-")), log: (line: string) => void = () => {}, maxRetries = 1, before?: (engine: Engine) => void): Promise<Ctx> {
 	const paths = enginePaths(home);
 	const piAgentDir = join(home, "pi-agent");
 	mkdirSync(piAgentDir, { recursive: true });
-	writeFileSync(join(piAgentDir, "settings.json"), JSON.stringify({ retry: { enabled: true, maxRetries: 1, baseDelayMs: 10 } }));
+	writeFileSync(join(piAgentDir, "settings.json"), JSON.stringify({ retry: { enabled: true, maxRetries, baseDelayMs: 10 } }));
 	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir, trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, allowPrivateFetch: true, log });
+	before?.(engine);
 	await engine.listen();
 	const client = await TestClient.connect(paths.socket);
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0" });
@@ -212,7 +213,7 @@ test("a turn whose retries ran out on the network waits for it, and goes on by i
 	expect((await summaryOf(a, ref.id))!.interrupted).toBeUndefined();
 	// The engine's log tells the story (§17).
 	const story = logged.filter((l) => l.startsWith("“Summarize the README”"));
-	expect(story[0]).toBe("“Summarize the README”: Retrying (attempt 1 of 1): Can't reach Faux. Check your internet connection.");
+	expect(story[0]).toBe("“Summarize the README”: Retrying (1 of 1): Can't reach Faux. Check your internet connection.");
 	expect(story[1]).toBe("“Summarize the README” couldn't reach the model after the retries (network: fetch failed); it waits for it.");
 	expect(story).toContain("“Summarize the README”: checking the model again in 0 s.");
 	expect(story.at(-1)).toBe("“Summarize the README” continues: the model answers again.");
@@ -220,7 +221,7 @@ test("a turn whose retries ran out on the network waits for it, and goes on by i
 
 const rateLimited = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: '429: {"message":"Provider returned error","code":429,"metadata":{"raw":"some-model is temporarily rate-limited upstream. Please retry shortly."}}' });
 
-test("an attempt pi retries leaves the transcript: one readable line, then the answer, with the same items after a restart", async () => {
+test("an attempt pi retries leaves the transcript, and its line goes once the answer comes; the same items after a restart", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-offline-"));
 	const a = await start(home);
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-offline-project-")));
@@ -229,7 +230,8 @@ test("an attempt pi retries leaves the transcript: one readable line, then the a
 	await a.client.call("sessions.submit", { ref, input: { text: "What is this project?" } });
 	const s = await until(() => a.client.call("sessions.open", { ref }) as Promise<Snapshot>, (x) => x.state.status === "idle" && lines(x).includes("It's a Mac app."));
 	expect(s.items.some((i) => i.kind === "assistant" && i.status === "error")).toBe(false);
-	expect(s.items.flatMap((i) => (i.kind === "system" ? [i.text] : []))).toEqual(["Retrying (attempt 1 of 1): The provider is rate limiting requests. Try again in a moment."]);
+	// The retry line counted on while it retried (§19); with the answer here, it's gone.
+	expect(s.items.flatMap((i) => (i.kind === "system" ? [i.text] : []))).toEqual([]);
 	expect((await summaryOf(a, ref.id))!.interrupted).toBeUndefined();
 	// The answer's id is its place among the conversation's messages, as a reload numbers them.
 	const ids = (x: Snapshot) => x.items.filter((i) => i.kind === "user" || i.kind === "assistant").map((i) => i.id);
@@ -241,6 +243,19 @@ test("an attempt pi retries leaves the transcript: one readable line, then the a
 	expect(ids((await b.client.call("sessions.open", { ref })) as Snapshot)).toEqual(live);
 }, 30_000);
 
+test("three retries are one line that counts on, not three", async () => {
+	const logged: string[] = [];
+	const a = await start(undefined, (line) => logged.push(line), 3);
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-offline-project-")));
+	const { ref } = (await a.client.call("sessions.create", { kind: "build", cwd: folder })) as { ref: ContainerRef };
+	a.engine.hub.faux!.setResponses([dropped(), dropped(), dropped(), fauxAssistantMessage("Here it is.")]);
+	await a.client.call("sessions.submit", { ref, input: { text: "Hello" } });
+	await until(() => a.client.call("sessions.open", { ref }) as Promise<Snapshot>, (x) => x.state.status === "idle" && lines(x).includes("Here it is."));
+	// The engine logged each count of the same line; the transcript keeps none of it once the answer came.
+	expect(logged.filter((l) => l.includes("Retrying (")).map((l) => l.replace(/^“Hello”: /, "").slice(0, 16))).toEqual(["Retrying (1 of 3", "Retrying (2 of 3", "Retrying (3 of 3"]);
+	expect(((await a.client.call("sessions.open", { ref })) as Snapshot).items.filter((i) => i.kind === "system")).toEqual([]);
+}, 30_000);
+
 test("a rate limit that outlasts the retries waits too, like a lost connection", async () => {
 	const a = await start();
 	a.engine.sessions.networkWait.probe = async () => false;
@@ -250,9 +265,35 @@ test("a rate limit that outlasts the retries waits too, like a lost connection",
 	await a.client.call("sessions.submit", { ref, input: { text: "Hello" } });
 	expect((await until(() => summaryOf(a, ref.id), (x) => Boolean(x?.interrupted)))!.interrupted!.reason).toBe("offline");
 	const s = (await a.client.call("sessions.open", { ref })) as Snapshot;
-	// The last attempt's card says it; no second line for the same failure.
-	expect(s.items.filter((i) => i.kind === "system" && i.level === "error")).toEqual([]);
-	expect(s.items.filter((i) => i.kind === "assistant" && i.status === "error")).toHaveLength(1);
+	// The last attempt's failure says it alone, with how often it was tried; no retry line, no second line.
+	expect(s.items.filter((i) => i.kind === "system")).toEqual([]);
+	const failed = s.items.filter((i) => i.kind === "assistant" && i.status === "error");
+	expect(failed).toHaveLength(1);
+	expect(failed[0]!.kind === "assistant" && failed[0]!.error).toBe("The provider is rate limiting requests. Try again in a moment. Retried once.");
+}, 30_000);
+
+test("waiting for the model when Piopio restarts, it keeps waiting, and goes on when the model answers", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-offline-"));
+	const a = await start(home);
+	a.engine.sessions.networkWait.probe = async () => false;
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-offline-project-")));
+	const { ref } = (await a.client.call("sessions.create", { kind: "build", cwd: folder })) as { ref: ContainerRef };
+	a.engine.hub.faux!.setResponses([dropped(), dropped()]);
+	await a.client.call("sessions.submit", { ref, input: { text: "Summarize the README" } });
+	await until(() => summaryOf(a, ref.id), (s) => s?.interrupted?.reason === "offline");
+	a.client.close();
+	await a.engine.stop();
+	open.splice(open.indexOf(a), 1);
+	const logged: string[] = [];
+	const b = await start(home, (line) => logged.push(line), 1, (engine) => {
+		engine.sessions.networkWait.steps = [30];
+		engine.sessions.networkWait.probe = async () => true;
+		engine.hub.faux!.setResponses([fauxAssistantMessage("The README says hello.")]);
+	});
+	await until(() => b.client.call("sessions.open", { ref }) as Promise<Snapshot>, (x) => x.state.status === "idle" && lines(x).includes("The README says hello."));
+	expect(logged).toContain("“Summarize the README” keeps waiting for the model.");
+	expect(logged).toContain("“Summarize the README” continues: the model answers again.");
+	expect((await summaryOf(b, ref.id))!.interrupted).toBeUndefined();
 }, 30_000);
 
 test("a failure the network can't fix (a rejected key) isn't Offline", async () => {

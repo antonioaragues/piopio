@@ -443,6 +443,13 @@ export class Sessions {
 				this.ask(entry);
 				continue;
 			}
+			// Waiting for the model when the engine stopped (PU10): it keeps waiting, and goes on when the model answers.
+			// The stop didn't cut a turn, so there's nothing to ask; the notice's "goes on when it's back" stays true.
+			if (entry.interrupted!.reason === "offline") {
+				this.log(`${named(entry)} keeps waiting for the model.`);
+				this.networkWait.wait(entry.ref.id);
+				continue;
+			}
 			const why = staysAfterStop(entry.interrupted!);
 			if (why) {
 				this.log(`${named(entry)} waits for a person: ${why}.`);
@@ -2167,7 +2174,7 @@ export class Sessions {
 				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
 				if (events.some((e) => e.type === "state" && e.state.status === "idle") && !entry.interrupted) this.turnEnded(entry, runtime);
 				// pi's retries, in the engine's log too (docs/spec/58 §17).
-				for (const e of events) if (e.type === "item.added" && e.item.kind === "system" && e.item.text.startsWith("Retrying (attempt ")) this.log(`${named(entry)}: ${e.item.text}`);
+				for (const e of events) if ((e.type === "item.added" || e.type === "item.updated") && e.item.kind === "system" && e.item.text.startsWith("Retrying (")) this.log(`${named(entry)}: ${e.item.text}`);
 			}
 			// A rejected sign-in or key marks its provider "Needs attention" in Settings › Models (docs/spec/10 FR1).
 			for (const e of events) {
