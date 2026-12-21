@@ -38,7 +38,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { startedText, type ProcessManager } from "./background.js";
-import { credentials, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under, underIgnoringCase } from "./paths.js";
+import { credentials, expandToolPath, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under, underIgnoringCase } from "./paths.js";
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 export const OUTSIDE_PROJECT = "outside_project";
@@ -411,9 +411,9 @@ export function confinesWrite(path: string, cwd: string, options: { extra?: read
 	return !subpaths.some((p) => underIgnoringCase(target, p)) && !literals.some((l) => l.toLowerCase() === target.toLowerCase());
 }
 
-/** Where a write to `path` from `cwd` really lands: `~/` expanded, symlinks resolved. */
+/** Where a write to `path` from `cwd` really lands: `~` and `file://` expanded, symlinks resolved. */
 export function writeTarget(path: string, cwd: string, home = homedir()): string {
-	return physical(resolve(cwd, path.startsWith("~/") ? join(home, path.slice(2)) : path));
+	return physical(resolve(cwd, expandToolPath(path, home)));
 }
 
 /** Runs `args` under `profile`, with `input` on stdin; a refusal by the sandbox is an error that says so. */

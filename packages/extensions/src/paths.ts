@@ -10,6 +10,8 @@
  *   read of it reaches them). Don't keep a list of your own: add the location to `CREDENTIALS`.
  * - Files in a project that make code run in a later session are `PROJECT_CONTROL`: the agent's writes to them ask, and
  *   sandboxed commands can't write them.
+ * - A tool call's path is what the model wrote, not a place: pi opens `file://` URLs and other spellings of a name. Take
+ *   the places from `openedPaths` and hold every one to the rule, never `resolve(cwd, path)`.
  * - Read a project's own file that Piopio puts in front of a model by itself (NOTES.md, a playbook) with
  *   `readProjectFile`: a repository can ship `NOTES.md -> ~/.aws/credentials`, and a plain read sends that file to
  *   the model provider with nobody asked (security audit 2026-12-11, H-4).
@@ -17,6 +19,7 @@
 import { closeSync, fstatSync, lstatSync, openSync, readlinkSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * The physical location of `path`: symlinks resolved, including a dangling last link (writing through it creates
@@ -57,6 +60,58 @@ export function physical(path: string): string {
 /** `path` from `base` as written: `..` kept for `physical` to resolve where it really leads. */
 export function unresolved(base: string, path: string): string {
 	return isAbsolute(path) ? path : `${base}${sep}${path}`;
+}
+
+/** A tool's `path` as pi reads it: `~` and `file://` URLs expanded, otherwise as written (`..` kept). */
+export function expandToolPath(path: string, home = homedir()): string {
+	if (path === "~" || path.startsWith("~/")) return `${home}${path.slice(1)}`;
+	if (!path.startsWith("file://")) return path;
+	try {
+		return fileURLToPath(path);
+	} catch {
+		return path; // pi refuses it too
+	}
+}
+
+/** The spellings pi's file tools try for a name, in order: as written, then the ones macOS gives names a model types. */
+function spellings(path: string): string[] {
+	const decomposed = path.normalize("NFD");
+	return [path, path.replace(/ (AM|PM)\./gi, "\u202F$1."), decomposed, path.replace(/'/g, "\u2019"), decomposed.replace(/'/g, "\u2019")];
+}
+
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/** Something is at `path` (a dangling link too). One that can't be looked at counts: better asked about than missed. */
+function mayExist(path: string): boolean {
+	try {
+		return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+	} catch {
+		return true;
+	}
+}
+
+/**
+ * Every place pi's file tools may open for a tool call's `path`, absolute: what a check must hold to its rule, each one.
+ * The path as written, with and without a leading `@` (pi stripped it until 1.11), and the first other spelling that
+ * names something, also with plain spaces for Unicode ones (which pi 1.10 opens even when the name as written is there).
+ * Only the first, as pi does: macOS finds a file by either form of an accent, and both would never match one rule. Each both with its `..` kept, for `physical`, and resolved by name first, as pi does.
+ * paths.test.ts runs pi's own `read` against this.
+ */
+export function openedPaths(path: string, cwd: string, home = homedir()): string[] {
+	const places = new Set<string>();
+	for (const written of path.startsWith("@") ? [path, path.slice(1)] : [path]) {
+		const expanded = expandToolPath(written, home);
+		const add = (spelling: string) => {
+			const raw = unresolved(cwd, spelling);
+			places.add(raw).add(resolve(raw));
+		};
+		add(expanded);
+		for (const name of new Set([expanded, expanded.replace(UNICODE_SPACES, " ")])) {
+			const found = spellings(name).find((s) => mayExist(resolve(unresolved(cwd, s))));
+			if (found !== undefined) add(found);
+		}
+	}
+	return [...places];
 }
 
 /**

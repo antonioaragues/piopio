@@ -15,7 +15,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { credentialAt, credentialBelow, credentials, physical, projectControlAt, under, unresolved, type PathContext } from "./paths.js";
+import { credentialAt, credentialBelow, credentials, openedPaths, physical, projectControlAt, under, unresolved, type PathContext } from "./paths.js";
 
 export type ApprovalMode = "read_only" | "ask" | "auto_edit" | "full_auto";
 export type RuleKind = "command" | "tool" | "path";
@@ -42,20 +42,20 @@ const READ_ONLY_TOOLS = new Set(["simulator_devices", "simulator_screenshot", "s
 
 export function decide(mode: ApprovalMode, tool: string, input: Record<string, unknown>, cwd: string, rules: readonly Rule[], home = homedir(), readOnlyTool: (tool: string) => boolean = () => false): Decision {
 	if (USER_TOOLS.has(tool)) return { action: "allow" };
-	// As written (`..` kept), so `physical` follows each symlink before going up: `link/../x` is beside where link leads.
-	const raw = typeof input.path === "string" ? unresolved(cwd, expandHome(input.path, home)) : undefined;
-	const logical = raw && resolve(raw);
+	// Every place pi may open for this path; any one of them is enough to ask.
+	const places = typeof input.path === "string" ? openedPaths(input.path, cwd, home) : [];
 	// Where the file really is: symlinks inside the project can point anywhere (a cloned repo can ship them).
-	const path = raw && physical(raw);
-	const viaLink = Boolean(logical && path !== logical);
+	const viaLink = (raw: string) => physical(raw) !== resolve(raw);
 	const context: PathContext = { home, cwd };
-	const credential = raw ? credentialAt(raw, context) : undefined;
-	const secret = credential && `Touches ${credential.label}`;
+	const secret = first(places, (raw) => {
+		const credential = credentialAt(raw, context);
+		return credential && `Touches ${credential.label}${viaLink(raw) ? " (through a symlink)" : ""}`;
+	});
 
 	if (READ_TOOLS.has(tool)) {
-		if (secret) return { action: "ask", reason: viaLink ? `${secret} (through a symlink)` : secret };
+		if (secret) return { action: "ask", reason: secret };
 		// grep, find and ls go through a folder: one that holds credentials (~, ~/.config) reaches them.
-		const below = raw && tool !== "read" ? credentialBelow(raw, context) : undefined;
+		const below = tool !== "read" ? first(places, (raw) => credentialBelow(raw, context)) : undefined;
 		return below ? { action: "ask", reason: `Searches a folder that holds ${below.label}` } : { action: "allow" };
 	}
 
@@ -78,13 +78,16 @@ export function decide(mode: ApprovalMode, tool: string, input: Record<string, u
 	}
 
 	if (WRITE_TOOLS.has(tool)) {
-		if (secret) return { action: "ask", reason: viaLink ? `${secret} (through a symlink)` : secret };
+		if (secret) return { action: "ask", reason: secret };
 		// The project's agent setup runs code in later sessions, outside the sandbox: never changed without the user.
-		const control = raw && projectControlAt(raw, cwd);
+		const control = first(places, (raw) => projectControlAt(raw, cwd));
 		if (control) return { action: "ask", reason: `Changes ${control}, which runs in later sessions` };
-		if (path && !under(path, physical(resolve(cwd)))) {
-			if (rules.some((r) => r.kind === "path" && pathMatches(r.pattern, path))) return { action: "allow" };
-			return { action: "ask", reason: viaLink ? "Writes outside the project (through a symlink)" : "Writes outside the project", rule: { kind: "path", pattern: pathRule(path, home, context) } };
+		const project = physical(resolve(cwd));
+		const outside = places.map((raw) => ({ raw, path: physical(raw) })).filter(({ path }) => !under(path, project));
+		if (outside.length) {
+			const unruled = outside.find(({ path }) => !rules.some((r) => r.kind === "path" && pathMatches(r.pattern, path)));
+			if (!unruled) return { action: "allow" };
+			return { action: "ask", reason: viaLink(unruled.raw) ? "Writes outside the project (through a symlink)" : "Writes outside the project", rule: { kind: "path", pattern: pathRule(unruled.path, home, context) } };
 		}
 		if (mode === "ask") return { action: "ask" };
 		return { action: "allow" };
@@ -219,6 +222,15 @@ function parentOf(path: string): string {
 
 function expandHome(path: string, home: string): string {
 	return path === "~" ? home : path.startsWith("~/") ? `${home}${path.slice(1)}` : path;
+}
+
+/** The first answer `ask` gives for one of `items`. */
+function first<T, R>(items: readonly T[], ask: (item: T) => R | undefined): R | undefined {
+	for (const item of items) {
+		const answer = ask(item);
+		if (answer !== undefined) return answer;
+	}
+	return undefined;
 }
 
 /** Parse a deliberately small shell subset. Anything requiring shell evaluation asks again.

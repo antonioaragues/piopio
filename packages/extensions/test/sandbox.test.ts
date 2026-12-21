@@ -337,6 +337,8 @@ test("edit and write go through the profile where commands may write, and not wh
 	expect(confinesWrite(join(project, "README.md"), project)).toBe(true);
 	// Outside every root: the approval asked first, and the user's yes writes it as before.
 	expect(confinesWrite("/etc/hosts", project)).toBe(false);
+	expect(confinesWrite("file:///etc/hosts", project)).toBe(false);
+	expect(confinesWrite(`file://${project}/a.ts`, project)).toBe(true);
 	// The project's agent setup: asked about, never written by a command.
 	expect(confinesWrite(".pi/settings.json", project)).toBe(false);
 	expect(confinesWrite(".claude/settings.json", project)).toBe(false);

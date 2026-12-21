@@ -21,13 +21,12 @@ import {
 	type AgentSession,
 	type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
-import { backgroundExtension, diagnosticsExtension, ProcessManager, readProjectFile, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
+import { backgroundExtension, diagnosticsExtension, openedPaths, ProcessManager, readProjectFile, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
 import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
 import { approvalsExtension, checkpointsExtension, goalExtension, type GoalBridge, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
 import type { ApprovalAsk, ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { CheckpointStore } from "../checkpoints.js";
 import { EngineError, type ModelHub } from "../models.js";
@@ -1613,9 +1612,9 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 	];
 }
 
-/** Where a chat's tool call points: `~/` expanded, relative to the chat's folder, symlinks resolved as far as they exist. */
-function chatPath(cwd: string, raw: string): string {
-	const logical = resolve(cwd, raw.startsWith("~/") ? join(homedir(), raw.slice(2)) : raw);
+/** Where `path` (absolute, or in the chat's folder) really is: symlinks resolved as far as they exist. */
+function chatPath(cwd: string, path: string): string {
+	const logical = resolve(cwd, path);
 	// A new file doesn't exist yet: resolve its nearest existing folder (the chat's folder, under a /var → /private/var link).
 	for (let dir = logical, rest = ""; ; rest = rest ? join(basename(dir), rest) : basename(dir), dir = dirname(dir)) {
 		if (existsSync(dir)) return rest ? join(realpathSync(dir), rest) : realpathSync(dir);
@@ -1649,7 +1648,7 @@ function chatFilesOnly(cwd: string): ExtensionFactory {
 			if (event.toolName !== "write" && event.toolName !== "edit") return undefined;
 			const raw = String((event.input as { path?: unknown }).path ?? "");
 			const own = chatPath(cwd, ".");
-			return raw && insideDir(chatPath(cwd, raw), own)
+			return raw && openedPaths(raw, cwd).every((p) => insideDir(chatPath(cwd, p), own))
 				? undefined
 				: { block: true, reason: "In a conversation without a project, files go in this conversation's own folder: use a plain file name, like report.md." };
 		});
@@ -1662,9 +1661,10 @@ function skillsOnlyRead(cwd: string, dirs: () => readonly string[]): ExtensionFa
 		pi.on("tool_call", (event) => {
 			if (event.toolName !== "read") return undefined;
 			const raw = String((event.input as { path?: unknown }).path ?? "");
-			const path = resolve(cwd, raw.startsWith("~/") ? join(homedir(), raw.slice(2)) : raw);
-			if (raw && insideDir(chatPath(cwd, raw), chatPath(cwd, "."))) return undefined;
-			return dirs().some((d) => path === d || path.startsWith(`${d}/`)) ? undefined : { block: true, reason: "In a conversation without a project, read opens a skill's files, the files you made here and the files the user sent only." };
+			const own = chatPath(cwd, ".");
+			// Each place pi may open for this path (`file://`, other spellings), not only the one it reads like.
+			const allowed = (p: string) => insideDir(chatPath(cwd, p), own) || dirs().some((d) => insideDir(resolve(p), d));
+			return raw && openedPaths(raw, cwd).every(allowed) ? undefined : { block: true, reason: "In a conversation without a project, read opens a skill's files, the files you made here and the files the user sent only." };
 		});
 	};
 }

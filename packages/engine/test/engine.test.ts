@@ -331,18 +331,21 @@ describe("milestone 1.3", () => {
 		const user = sent.items.find((i) => i.kind === "user");
 		const stored = user?.kind === "user" ? user.attachments?.[0]?.stored : undefined;
 		expect(stored).toMatch(/^[0-9a-f]{12}\/grades\.txt$/);
+		// Nor does a path pi opens but reads like one in the folder (`file://`, a leading `@`) lead out (2026-12-22).
+		const secret = join(realpathSync(mkdtempSync(join(tmpdir(), "piopio-secret-"))), "key.txt");
+		writeFileSync(secret, "SECRET");
 		// What the 2026-12-17 run tried: the stored name, then the same under the chat's folder. Another chat's copy stays out.
-		const script = [stored!, join(a.home, "scratch", ref.id, stored!), join(a.home, "attachments", other.ref.id, stored!)].map((path) => `call: read | ${JSON.stringify({ path })}`);
+		const script = [stored!, join(a.home, "scratch", ref.id, stored!), join(a.home, "attachments", other.ref.id, stored!), `file://${secret}`, `@${secret}`].map((path) => `call: read | ${JSON.stringify({ path })}`);
 		await a.client.call("sessions.submit", { ref, input: { text: script.join("\n") } });
 		let tools: { tool: string; status: string; output?: string }[] = [];
-		for (let i = 0; i < 200 && tools.filter((t) => t.status === "done" || t.status === "error").length < 3; i++) {
+		for (let i = 0; i < 200 && tools.filter((t) => t.status === "done" || t.status === "error").length < 5; i++) {
 			await new Promise((r) => setTimeout(r, 50));
 			tools = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((x) => (x.kind === "tool" ? [x as never] : []));
 		}
-		expect(tools.map((t) => [t.tool, t.status])).toEqual([["read", "done"], ["read", "done"], ["read", "error"]]);
+		expect(tools.map((t) => [t.tool, t.status])).toEqual([["read", "done"], ["read", "done"], ["read", "error"], ["read", "error"], ["read", "error"]]);
 		expect(tools[0]!.output).toContain("Final year: 1999");
 		expect(tools[1]!.output).toContain("Final year: 1999");
-		expect(tools[2]!.output).toContain("files the user sent");
+		for (const refused of tools.slice(2)) expect(refused.output).toContain("files the user sent");
 		await settled(a, ref);
 	}, 20_000);
 
@@ -377,16 +380,17 @@ describe("milestone 1.3", () => {
 			`call: present_files | ${JSON.stringify({ files: [{ path: "zaragoza.md", description: "The year in Zaragoza" }] })}`,
 			`write: ${outside} | nope`,
 			"write: ../escape.md | nope",
+			`write: file://${outside} | nope`,
 		];
 		await a.client.call("sessions.submit", { ref, input: { text: script.join("\n") } });
 		let tools: { tool: string; status: string; output?: string; details?: unknown }[] = [];
-		for (let i = 0; i < 200 && tools.filter((t) => t.status === "done" || t.status === "error").length < 4; i++) {
+		for (let i = 0; i < 200 && tools.filter((t) => t.status === "done" || t.status === "error").length < 5; i++) {
 			await new Promise((r) => setTimeout(r, 50));
 			tools = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((x) => (x.kind === "tool" ? [x as never] : []));
 		}
 		const folder = join(a.home, "scratch", ref.id);
 		expect(readFileSync(join(folder, "zaragoza.md"), "utf8")).toBe("# Zaragoza\nA warm year.");
-		expect(tools.map((t) => [t.tool, t.status])).toEqual([["write", "done"], ["present_files", "done"], ["write", "error"], ["write", "error"]]);
+		expect(tools.map((t) => [t.tool, t.status])).toEqual([["write", "done"], ["present_files", "done"], ["write", "error"], ["write", "error"], ["write", "error"]]);
 		expect(tools[1]!.details).toMatchObject({ type: "files", files: [{ name: "zaragoza.md", path: join(folder, "zaragoza.md"), description: "The year in Zaragoza", size: 23 }] });
 		expect(tools[2]!.output).toContain("this conversation's own folder");
 		expect(existsSync(outside)).toBe(false);
@@ -401,7 +405,7 @@ describe("milestone 1.3", () => {
 		expect(readFileSync(copy, "utf8")).toBe("# Zaragoza\nA warm year.");
 		const card = ((await a.client.call("sessions.open", { ref: branch.ref })) as Snapshot).items.find((x) => x.kind === "tool" && x.tool === "present_files");
 		expect(card).toMatchObject({ details: { type: "files", files: [{ path: copy }] } });
-	});
+	}, 20_000);
 
 	test("images need a vision model", async () => {
 		const a = await start();

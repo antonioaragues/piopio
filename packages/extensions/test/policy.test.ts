@@ -24,6 +24,21 @@ group("modes (docs/spec/05-build §6)", () => {
 		expect(run("full_auto", "write", { path: "/work/other/x.txt" }, [{ kind: "path", pattern: "/work/other/**" }])).toBe("allow");
 		expect(run("auto_edit", "edit", { path: "../other/x.txt" })).toBe("ask");
 	});
+	test("a write is judged by where pi puts it, however its path is spelled", () => {
+		for (const path of ["file:///work/other/x.txt", "@/work/other/x.txt", "@file:///work/other/x.txt", "file:///work/app/../other/x.txt"])
+			expect(decide("full_auto", "write", { path }, cwd, [], home), path).toEqual({ action: "ask", reason: "Writes outside the project", rule: { kind: "path", pattern: "/work/other/**" } });
+		expect(run("full_auto", "write", { path: "file:///work/other/x.txt" }, [{ kind: "path", pattern: "/work/other/**" }])).toBe("allow");
+		expect(decide("full_auto", "edit", { path: "file:///work/app/.pi/settings.json" }, cwd, [], home)).toMatchObject({ action: "ask", reason: expect.stringContaining(".pi/settings.json") });
+		// Ordinary names keep running: a scoped package's folder, accents, apostrophes, a URL into the project.
+		for (const path of ["@types/global.d.ts", "docs/it's café 9 AM.md", "会議\u3000メモ.md", "file:///work/app/a.ts"]) expect(run("auto_edit", "write", { path }), path).toBe("allow");
+		expect(run("full_auto", "write", { path: "/work/it's café/x.txt" }, [{ kind: "path", pattern: "/work/it's café/**" }])).toBe("allow");
+	});
+	test("an always-allow rule covers a file with an accent in its path that is already there", () => {
+		const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "pio-accent-"))), "caf\u00E9");
+		mkdirSync(dir);
+		writeFileSync(join(dir, "x.txt"), "x");
+		expect(run("full_auto", "write", { path: join(dir, "x.txt") }, [{ kind: "path", pattern: `${dir}/**` }])).toBe("allow");
+	});
 	test("bash asks in auto-edit unless every part of the command matches a rule", () => {
 		expect(decide("auto_edit", "bash", { command: "pnpm vitest run engine" }, cwd, [], home)).toEqual({ action: "ask", rule: { kind: "command", pattern: "pnpm vitest" } });
 		const rules: Rule[] = [{ kind: "command", pattern: "pnpm vitest" }, { kind: "command", pattern: "git status" }];
