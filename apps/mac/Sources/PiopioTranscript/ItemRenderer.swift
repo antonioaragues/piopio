@@ -47,6 +47,8 @@ nonisolated struct ItemRenderer: Sendable {
     var automations: Set<String>?
     /// Automations undone from their card here: once gone they read "Undone … Redo" rather than "Removed".
     var undoneAutomations: Set<String> = []
+    /// The factories that exist now, and whether each is still a draft (docs/spec/56 §5.4); nil until the app says.
+    var factories: [String: Bool]?
 
     /// Answers 14 (docs/design/card-layout); Quick Chat keeps the compact 13.5.
     private var bodySize: CGFloat { compact ? DS.transcriptSize : 14 }
@@ -166,6 +168,10 @@ nonisolated struct ItemRenderer: Sendable {
             // Piopio made or changed an automation (docs/spec/27 §4): its card, Open in Automations, and Undo for a new one.
             guard case .automation(let summary, _)? = t.details else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
             return automationCard(summary, undoId: nil, changed: t.tool == "change_automation")
+        case .tool(let t) where t.tool == "make_factory" && t.status == .done:
+            // Piopio made a factory's draft (docs/spec/56 §5.4): its card, Review Draft and Undo.
+            guard case .factory(let draft)? = t.details else { return attachmentParagraph(DisclosureAttachment(card: Self.toolCard(t, root: root))) }
+            return factoryDraftCard(draft)
         case .tool(let t) where t.tool == "side_propose" && t.status == .done:
             return sideProposal(t)
         case .tool(let t) where t.tool == "propose_plan":

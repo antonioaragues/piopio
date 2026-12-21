@@ -12,12 +12,15 @@ struct FactoryPage: View {
     @State private var missing = false
     @State private var error: String?
     @State private var confirmStop = false
+    @State private var confirmDiscard = false
 
     var body: some View {
         VStack(spacing: 0) {
             if let f = detail?.factory {
                 PageHeader(f.name, subtitle: FactoryWords.subtitle(f)) {
-                    if f.state == .stopped {
+                    if f.state == .draft {
+                        Button("Discard Draft") { confirmDiscard = true }.buttonStyle(PillStyle(kind: .toolbar))
+                    } else if f.state == .stopped {
                         Button("Resume") { act { try await engine.resumeFactory(f.id) } }.buttonStyle(PillStyle(kind: .toolbar))
                     } else {
                         Button("Stop the Line") { confirmStop = true }.buttonStyle(PillStyle(kind: .toolbar))
@@ -29,7 +32,11 @@ struct FactoryPage: View {
                         if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
                         switch tab {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .setup: FactorySetupView(engine: engine, factory: f, tab: $tab)
+                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], tab: $tab) { left in
+                            // Selected issues GitHub couldn't give in full: they didn't start.
+                            error = left.isEmpty ? nil : "It's on. Not started: \(left.map { "#\($0.number) (\($0.why))" }.joined(separator: ", ")). Add them to the queue if you want them now."
+                            tab = .line
+                        }
                         }
                     }
                     .padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 40)
@@ -50,6 +57,15 @@ struct FactoryPage: View {
         .task(id: engine.factoriesGeneration) { await load() }
         // Captures: PIOPIO_DEMO_FACTORY_TAB=setup opens on Setup.
         .onAppear { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "setup" { tab = .setup } }
+        .confirmationDialog("Discard this draft?", isPresented: $confirmDiscard) {
+            Button("Discard Draft", role: .destructive) {
+                Task {
+                    do { try await engine.discardFactory(id); item = .factories } catch { self.error = error.localizedDescription }
+                }
+            }
+        } message: {
+            Text("Its settings are deleted. Nothing ran, so there's nothing else to undo.")
+        }
         .confirmationDialog("Stop the line?", isPresented: $confirmStop) {
             Button("Stop the Line", role: .destructive) { act { try await engine.stopFactory(id) } }
         } message: {
@@ -58,7 +74,9 @@ struct FactoryPage: View {
     }
 
     private func load() async {
-        guard let got = await engine.factory(id) else { missing = true; return }
+        guard let got = await engine.factory(id) else { missing = true; detail = nil; return }
+        // A draft opens on Setup: there's nothing on its line.
+        if detail == nil, got.factory.state == .draft { tab = .setup }
         detail = got
     }
 
@@ -138,7 +156,7 @@ struct FactoriesPage: View {
                 Text(FactoryWords.subtitle(f)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             Spacer()
-            Text(f.state == .stopped ? "Stopped" : [f.waiting > 0 ? "\(f.waiting) need you" : nil, f.working > 0 ? "\(f.working) working" : nil, f.queued > 0 ? "\(f.queued) queued" : nil].compactMap { $0 }.joined(separator: " · ").ifEmpty("Quiet"))
+            Text(f.state == .draft ? "Draft" : f.state == .stopped ? "Stopped" : [f.waiting > 0 ? "\(f.waiting) need you" : nil, f.working > 0 ? "\(f.working) working" : nil, f.queued > 0 ? "\(f.queued) queued" : nil].compactMap { $0 }.joined(separator: " · ").ifEmpty("Quiet"))
                 .font(.system(size: 12.5)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg2)
             Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
         }
@@ -151,8 +169,8 @@ private extension String {
     func ifEmpty(_ other: String) -> String { isEmpty ? other : self }
 }
 
-/// New factory (SF24): a git project you trust and a playbook, Piopio's own or a copy of yours. Drafts and making one
-/// by asking come later in FA-0b.
+/// New factory (SF19, SF24): a git project and a playbook, Piopio's own or a copy of yours. It makes a draft, which its
+/// Setup turns on.
 struct NewFactorySheet: View {
     let engine: EngineController
     let done: (Factory?) -> Void
@@ -166,7 +184,7 @@ struct NewFactorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("New factory").font(.system(size: 15, weight: .semibold))
-            Text("Supervised, on this Mac: a brief you approve before anything changes, then a draft pull request you merge. It starts with an empty queue, so nothing runs until you add a change.")
+            Text("Supervised, on this Mac: a brief you approve before anything changes, then a draft pull request you merge. This makes a draft: nothing runs until you've looked at its setup and activated it.")
                 .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             if projects.isEmpty {
                 Text("Factories work in a git project. Add one first.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
@@ -185,7 +203,7 @@ struct NewFactorySheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 if let p = projects.first(where: { $0.id == project }), p.trust != .trusted {
-                    Text("\(p.name) isn't trusted yet: a factory runs its scripts and checks with nobody asked. Trust it in the project's settings first.")
+                    Text("\(p.name) isn't trusted yet: a factory runs its scripts and checks with nobody asked. Trust it in the project's settings before you activate it.")
                         .font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -193,8 +211,8 @@ struct NewFactorySheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                Button(making ? "Making…" : "Make Factory") { make() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
-                    .disabled(making || project.isEmpty || projects.first { $0.id == project }?.trust != .trusted)
+                Button(making ? "Making…" : "Make Draft") { make() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+                    .disabled(making || project.isEmpty)
             }
         }
         .padding(20)

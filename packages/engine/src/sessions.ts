@@ -73,6 +73,7 @@ import type { BoardBridge } from "./work/extension.js";
 import type { Watchdog } from "./watchdog.js";
 import type { GitHub } from "./github.js";
 import { agentBridge, automationsExtension } from "./automations/tools.js";
+import type { FactoryMaker } from "./factories/tools.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
 import type { SessionEvent } from "@piopio/protocol";
@@ -302,6 +303,8 @@ export class Sessions {
 	hookUrl?: (agentId: string, triggerId: string) => string;
 	/** Automations (docs/spec/27), set by the engine: agents and Piopio make them by asking. */
 	automations?: Automations;
+	/** What make_factory needs (docs/spec/56 §5.4); nothing on a server, which has no factories. */
+	factoryMaker?: Omit<FactoryMaker, "project">;
 	/** What an agent's schedules became (27 §6): lines for the migration report. Set by the engine. */
 	onAutomationsMigrated?: (lines: string[]) => void;
 	/** The engine's log, set by the engine. */
@@ -1644,11 +1647,19 @@ export class Sessions {
 		return {
 			service: this.automations!,
 			agents: () => this.agents.agentList().map((a) => ({ id: a.id, name: a.name, telegram: Boolean(a.definition.channels?.telegram) })),
-			project: () => {
-				const p = entry.cwd || entry.projectPath ? this.policy.projectFor(entry.projectPath ?? entry.cwd!) : undefined;
-				return p ? { id: p.id, name: basename(p.path) } : undefined;
-			},
+			project: () => this.projectOf(entry),
 		};
+	}
+
+	private projectOf(entry: CatalogEntry): { id: string; name: string } | undefined {
+		const p = entry.cwd || entry.projectPath ? this.policy.projectFor(entry.projectPath ?? entry.cwd!) : undefined;
+		return p ? { id: p.id, name: basename(p.path) } : undefined;
+	}
+
+	/** Making a factory's draft by asking (docs/spec/56 §5.4): in your own conversations, never in a factory's station. */
+	private factoriesBridge(entry: CatalogEntry): { factories?: FactoryMaker } {
+		if (!this.factoryMaker || entry.parent || entry.helper || entry.factory) return {};
+		return { factories: { ...this.factoryMaker, project: () => this.projectOf(entry) } };
 	}
 
 	/** A conversation with Piopio in this project (not a helper's or a subagent's), or an error saying why not. */
@@ -2398,6 +2409,7 @@ export class Sessions {
 			// Side conversations (docs/spec/24): your own conversations, not a helper's or a subagent's.
 			...(!entry.parent && !entry.helper ? { side: this.children.sideBridge(entry) } : {}),
 			...(!entry.parent && !entry.helper && this.automations ? { automations: this.automationsBridge(entry) } : {}),
+			...this.factoriesBridge(entry),
 			// Your agents, from your conversations (not a helper's task or a subagent): ask_agent and @Name.
 			...(!entry.parent && !entry.helper ? { consult: { bridge: this.agents.consultBridge(), from: () => entry.title } } : {}),
 			// Piopio's offers: in a project conversation with Piopio, not a helper's.
@@ -2854,6 +2866,7 @@ export class Sessions {
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			// No side conversations in a chat (2026-12-12, docs/spec/24): Build sessions only.
 			...(this.automations ? { automations: this.automationsBridge(entry) } : {}),
+			...this.factoriesBridge(entry),
 			...(this.connectors ? { connectors: this.connectors } : {}),
 			// Global MCP servers that aren't on for chats (Settings › Tools) are refused, as are those turned off here.
 			toolsOff: () => [...(entry.toolsOff ?? []), ...(this.chat?.mcpOff() ?? []).map((name) => `mcp:${name}`)],

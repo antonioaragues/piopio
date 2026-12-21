@@ -322,11 +322,13 @@ export class Engine {
 			openPullRequests: (repo) => this.github.openPullRequests(repo),
 			project: (id) => {
 				try {
-					return { path: this.projects.get(id).path };
+					const p = this.projects.get(id);
+					return { name: p.name, path: p.path, trusted: p.trust === "trusted" };
 				} catch {
 					return undefined;
 				}
 			},
+			signedIn: async () => Boolean(await this.github.token()),
 			kick: (factory) => void this.factoryRunner.kick(factory),
 			log: (line) => this.log(line),
 		});
@@ -553,6 +555,7 @@ export class Engine {
 			heldChanged: () => this.hub.budget.heldChanged(),
 		});
 		this.sessions.automations = this.automations;
+		if (!this.hosting) this.sessions.factoryMaker = { factories: this.factories, intake: this.factoryIntake, projects: () => this.projects.list().filter((p) => !p.missing).map((p) => ({ id: p.id, name: p.name })) };
 		// Piopio this month (docs/spec/34 OV3): it holds automations past 100%, and says each level once.
 		this.hub.budget.heldRuns = () => this.automations.heldRuns();
 		this.hub.budget.releaseAll = () => void this.automations.release().catch((error) => this.log(`Held runs: ${(error as Error).message}`));

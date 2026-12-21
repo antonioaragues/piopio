@@ -11,11 +11,15 @@
  * - Comments from the repository's people come with the issue; outsiders' are left out and counted. The item is
  *   frozen when its job is made: a later edit marks the job "changed since it started", and Re-queue takes the new text.
  *
+ * **Preview matches** (SF20) runs the same reading and the same filter and keeps nothing; **Activate** (SF19) reads once
+ * more, makes that the backlog, and takes only the issues you selected.
+ *
  * Reading is code through the GitHub client, never a model's tool call.
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { Issue, LabeledIssue } from "../github.js";
-import { FINISHED, type Factory, type Intake, type IntakeEntry, type IssueRef, type Job } from "./model.js";
+import { EngineError } from "../models.js";
+import { FINISHED, type Factory, type Intake, type IntakeEntry, type IssueRef, type Job, type Match, type Missing, type Preview } from "./model.js";
 import type { Factories } from "./service.js";
 
 export type IntakeHost = {
@@ -24,7 +28,9 @@ export type IntakeHost = {
 	issuesLabeled(repo: string, label: string): Promise<LabeledIssue[]>;
 	issue(repo: string, number: number): Promise<Issue>;
 	openPullRequests(repo: string): Promise<{ number: number; title: string; body: string; head: string }[]>;
-	project(id: string): { path: string } | undefined;
+	project(id: string): { name: string; path: string; trusted: boolean } | undefined;
+	/** Whether you're signed in to GitHub: shipping needs it, whatever the sources. No request is made. */
+	signedIn(): Promise<boolean>;
 	/** The line may have room for what came in. */
 	kick(factory: string): void;
 	log(line: string): void;
@@ -34,16 +40,22 @@ export type IntakeHost = {
 /** An item's text may be this long (the queue's own limit). */
 const MAX_TEXT = 20_000;
 
-const norm = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+type OpenPr = { number: number; title: string; body: string; head: string };
+
+const BACKLOG = "Matched when the source was turned on: it starts only when you pick it";
+const backlogEntry = (i: LabeledIssue, at: string): IntakeEntry => ({ number: i.number, title: i.title, url: i.url, author: i.author, trusted: i.trusted, state: "backlog", why: BACKLOG, seenAt: at, updatedAt: at });
+
+const norm = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** Whether an open pull request says it fixes issue `n` ("Fixes #12"), or is a factory's branch for it. */
-export function fixedBy(n: number, prs: { number: number; title: string; body: string; head: string }[]): number | undefined {
+export function fixedBy(n: number, prs: OpenPr[]): number | undefined {
 	const says = new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+#${n}\\b`, "i");
 	return prs.find((p) => says.test(p.body) || says.test(p.title) || p.head.startsWith(`factory/${n}-`))?.number;
 }
 
 export class FactoryIntake {
 	private readonly scanning = new Map<string, Promise<void>>();
+	private readonly activating = new Set<string>();
 
 	constructor(
 		private readonly factories: Factories,
@@ -77,6 +89,121 @@ export class FactoryIntake {
 		return intake && intake.label === f.sources?.github?.label ? intake : undefined;
 	}
 
+	/** What a draft still needs before it can be activated (SF19, SF36, 56 §7). Reads nothing from GitHub. */
+	async missing(factoryId: string): Promise<Missing[]> {
+		const f = this.factories.get(factoryId);
+		const project = this.host.project(f.project);
+		if (!project) return [{ what: "project", text: "Its project is gone from Piopio. Add the folder again, or discard the draft." }];
+		const out: Missing[] = [];
+		if (!project.trusted) out.push({ what: "trust", text: `${project.name} isn't trusted: a factory runs its scripts and checks with nobody asked. Trust it in the project's settings.` });
+		try {
+			this.factories.playbooks.get(f.playbook);
+		} catch {
+			out.push({ what: "playbook", text: "Its playbook isn't in your skills library any more." });
+		}
+		try {
+			await this.host.repoOf(project.path);
+		} catch (error) {
+			out.push({ what: "origin", text: `${(error as Error).message} A factory ships through pull requests, and works with GitHub for now.` });
+		}
+		if (!(await this.host.signedIn())) out.push({ what: "github", text: "You aren't signed in to GitHub: a factory opens its pull requests there. Sign in from Settings." });
+		return out;
+	}
+
+	/**
+	 * Preview matches (SF20): every open issue the source would take, with this label or the factory's, each with what
+	 * would happen to it. Costs nothing and keeps nothing; a GitHub that can't be read is said in `error`.
+	 */
+	async preview(factoryId: string, label?: string): Promise<Preview> {
+		const f = this.factories.get(factoryId);
+		const wanted = label?.trim() || f.sources?.github?.label;
+		if (!wanted) return { matches: [], lookedAt: this.iso() };
+		try {
+			const { issues, prs } = await this.look(f, wanted);
+			return { label: wanted, matches: this.matches(f, wanted, issues, prs), lookedAt: this.iso() };
+		} catch (error) {
+			return { label: wanted, matches: [], lookedAt: this.iso(), error: (error as Error).message };
+		}
+	}
+
+	/** What would happen to a text you paste (SF20, for a source that matches nothing yet): the code filter's answer. */
+	sample(factoryId: string, text: string): Pick<Match, "title" | "status" | "why"> {
+		const [first = "", ...rest] = text.trim().split("\n");
+		const title = first.replace(/^#+\s*/, "").trim();
+		if (!title) throw new EngineError("INVALID", "Paste an issue: its title on the first line, then its text.");
+		const why = this.filter(factoryId, { number: 0, title, body: rest.join("\n").trim() }, []);
+		return { title, status: why ? "skipped" : "eligible", ...(why ? { why } : {}) };
+	}
+
+	/**
+	 * Activate (SF19): checks what the line needs, reads the source once more, and turns the factory on. Everything that
+	 * matches at that moment is the backlog; only the issues you selected start. If one of them changed its answer since
+	 * you saw it (closed, or a pull request fixes it now), nothing is turned on and you look again. `left`: selected
+	 * issues GitHub couldn't give in full after that; they stay in the backlog, to pick later.
+	 */
+	async activate(factoryId: string, selected: number[] = []): Promise<{ factory: Factory; left: { number: number; why: string }[] }> {
+		if (this.activating.has(factoryId)) throw new EngineError("INVALID", "It's being activated already.");
+		this.activating.add(factoryId);
+		try {
+			const f = this.factories.get(factoryId);
+			if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
+			const missing = await this.missing(factoryId);
+			if (missing.length) throw new EngineError("INVALID", missing.map((m) => m.text).join(" "));
+			const label = f.sources?.github?.label;
+			const wanted = [...new Set(selected)];
+			if (!label) {
+				if (wanted.length) throw new EngineError("INVALID", "This factory doesn't take GitHub issues.");
+				return { factory: this.factories.activate(factoryId), left: [] };
+			}
+			const { repo, issues, prs } = await this.look(f, label);
+			const matches = new Map(this.matches(f, label, issues, prs).map((m) => [m.number, m]));
+			for (const n of wanted) {
+				const m = matches.get(n);
+				if (!m) throw new EngineError("INVALID", `#${n} isn't open with the label ${label} any more. Look at the matches again.`);
+				if (m.status === "skipped") throw new EngineError("INVALID", `#${n} would be skipped now: ${m.why}. Look at the matches again.`);
+			}
+			// The draft may have been edited while GitHub answered: what you saw isn't what would be turned on.
+			const asSeen = ({ baseCheck: _b, updatedAt: _u, ...rest }: Factory) => JSON.stringify(rest);
+			if (asSeen(this.factories.get(factoryId)) !== asSeen(f)) throw new EngineError("INVALID", "The draft changed while it was being activated. Look at it again.");
+			const at = this.iso();
+			const factory = this.factories.activate(factoryId, issues.map((i) => backlogEntry(i, at)));
+			const left: { number: number; why: string }[] = [];
+			for (const n of wanted) {
+				const issue = issues.find((i) => i.number === n)!;
+				try {
+					this.save(factoryId, this.intake(factoryId)!, [await this.take(factory, repo, issue)], {});
+				} catch (error) {
+					left.push({ number: n, why: (error as Error).message });
+				}
+			}
+			if (wanted.length > left.length) this.host.kick(factoryId);
+			return { factory: this.factories.get(factoryId), left };
+		} finally {
+			this.activating.delete(factoryId);
+		}
+	}
+
+	/** Every open issue with the label and every open pull request, now. */
+	private async look(f: Factory, label: string): Promise<{ repo: string; issues: LabeledIssue[]; prs: OpenPr[] }> {
+		const repo = await this.repo(f);
+		const [issues, prs] = await Promise.all([this.host.issuesLabeled(repo, label), this.host.openPullRequests(repo)]);
+		return { repo, issues, prs };
+	}
+
+	/** What the source would do with each issue, in GitHub's order: of two with one title, the first is taken. */
+	private matches(f: Factory, label: string, issues: LabeledIssue[], prs: OpenPr[]): Match[] {
+		const seen = new Map((this.intake(f.id)?.label === label ? this.intake(f.id)!.entries : []).map((e) => [e.number, e]));
+		const earlier = new Map<string, number>();
+		return issues.map((i): Match => {
+			const entry = seen.get(i.number);
+			const twin = earlier.get(norm(i.title));
+			const why =
+				entry?.state === "taken" ? "Taken already" : entry?.state === "declined" ? (entry.why ?? "Declined") : entry?.state === "asked" ? (entry.why ?? "Asked on the issue") : (this.filter(f.id, i, prs) ?? (twin ? `A duplicate of #${twin}` : undefined));
+			if (!why) earlier.set(norm(i.title), i.number);
+			return { number: i.number, title: i.title, url: i.url, author: i.author, status: why ? "skipped" : i.trusted ? "eligible" : "needs_acceptance", ...(why ? { why } : {}), updatedAt: i.updatedAt };
+		});
+	}
+
 	/** You pick an issue from the backlog, or one that was skipped: it's taken now, as a new one would be. */
 	async pick(factoryId: string, number: number): Promise<IntakeEntry> {
 		const f = this.factories.get(factoryId);
@@ -106,11 +233,10 @@ export class FactoryIntake {
 		let intake = this.factories.store.intake(factoryId);
 		if (!intake || intake.label !== source.label) intake = { label: source.label, since: source.since, primed: false, entries: [] };
 		let issues: LabeledIssue[];
-		let prs: { number: number; title: string; body: string; head: string }[];
+		let prs: OpenPr[];
 		let repo: string;
 		try {
-			repo = await this.repo(f);
-			[issues, prs] = await Promise.all([this.host.issuesLabeled(repo, source.label), this.host.openPullRequests(repo)]);
+			({ repo, issues, prs } = await this.look(f, source.label));
 		} catch (error) {
 			// A failed sign-in or a GitHub that doesn't answer is said plainly where the intake is shown.
 			this.factories.store.setIntake(factoryId, { ...intake, error: (error as Error).message, lookedAt: this.iso() });
@@ -120,7 +246,7 @@ export class FactoryIntake {
 		const at = this.iso();
 		// The first look after turning it on: what matches is the backlog, and nothing starts (SF19).
 		if (!intake.primed) {
-			const entries = issues.map((i): IntakeEntry => ({ number: i.number, title: i.title, url: i.url, author: i.author, trusted: i.trusted, state: "backlog", why: "Matched when the source was turned on: it starts only when you pick it", seenAt: at, updatedAt: at }));
+			const entries = issues.map((i) => backlogEntry(i, at));
 			this.factories.store.setIntake(factoryId, { label: source.label, since: source.since, primed: true, lookedAt: at, entries });
 			this.factories.announce(factoryId);
 			return;
@@ -169,7 +295,7 @@ export class FactoryIntake {
 	}
 
 	/** Why the code filter leaves an issue out (SF6), or nothing. Costs no model. */
-	private filter(factoryId: string, issue: LabeledIssue, prs: { number: number; title: string; body: string; head: string }[]): string | undefined {
+	private filter(factoryId: string, issue: Pick<LabeledIssue, "number" | "title" | "body">, prs: OpenPr[]): string | undefined {
 		const pr = fixedBy(issue.number, prs);
 		if (pr) return `An open pull request already fixes it: #${pr}`;
 		if (issue.title.length > 300 || issue.body.length > MAX_TEXT) return "Too long for one job: split it into smaller issues";

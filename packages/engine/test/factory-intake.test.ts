@@ -29,11 +29,12 @@ function setup() {
 			return { ...i, thread: i.thread ?? [] };
 		},
 		openPullRequests: async () => prs,
-		project: (id) => (id === "p1" ? { path: join(home, "shop") } : undefined),
+		project: (id) => (id === "p1" ? { name: "shop", path: join(home, "shop"), trusted: true } : undefined),
+		signedIn: async () => true,
 		kick: (f) => kicked.push(f),
 		log: () => {},
 	});
-	const factory = factories.create({ project: "p1" });
+	const factory = factories.activate(factories.create({ project: "p1" }).id);
 	const issue = (n: number, o: Partial<LabeledIssue & { thread: Issue["thread"] }> = {}) => {
 		const i = { number: n, title: `Issue ${n}`, author: "ana", url: `https://github.com/o/shop/issues/${n}`, labels: ["factory"], comments: 0, updatedAt: "2026-12-20T10:00:00Z", body: `Make ${n} work.`, trusted: true, ...o };
 		issues.push(i);
@@ -92,6 +93,11 @@ test("the code filter skips, at no cost: an open PR that fixes it, a duplicate, 
 		5: ["skipped", "A duplicate of “Dark mode for Settings” in the queue"],
 		6: ["skipped", "Too long for one job: split it into smaller issues"],
 	});
+	// Titles in any script are compared by their own letters.
+	s.issue(10, { title: "ダークモードの色" });
+	s.issue(11, { title: "領収書の日付" });
+	await s.intake.scan(s.factory.id);
+	expect(s.factories.queue(s.factory.id).map((i) => i.issue?.number)).toEqual([undefined, 10, 11]);
 	// The pull request closed: on the next look the issue is taken.
 	s.prs.length = 0;
 	await s.intake.scan(s.factory.id);

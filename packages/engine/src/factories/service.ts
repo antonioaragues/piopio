@@ -4,7 +4,9 @@
  * stations is the runner's.
  *
  * Rules kept here, so no caller has to remember them:
- * - A factory needs a git project you trust (56 §7): its jobs run that project's scripts and checks.
+ * - A new factory is a draft (SF19): it takes no items, reads no source and runs nothing until you activate it, which
+ *   `FactoryIntake.activate` does once it read what matches; the state only changes here (`activate`).
+ * - An active factory needs a git project you trust (56 §7): its jobs run that project's scripts and checks.
  * - Changes apply to new jobs; a job keeps the snapshot it was made with (SF1). Tighter limits and Stop reach every
  *   job at once (`effectiveLimits`, `stop`).
  * - The line starts a job only while it's active, under its jobs at once, and while fewer than `waitingForYou` jobs
@@ -16,7 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IssueRef, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
 import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -81,17 +83,24 @@ export class Factories {
 		return f;
 	}
 
-	private projectFor(id: string): FactoryProject {
+	/** The project, as a draft needs it: there, and a git repository. */
+	private gitProject(id: string): FactoryProject {
 		const p = this.host.project(id);
 		if (!p) throw new EngineError("NOT_FOUND", `No project ${id}.`);
 		if (!p.git) throw new EngineError("INVALID", `${p.name} isn't a git repository: a factory's jobs each work in their own worktree and branch.`);
+		return p;
+	}
+
+	/** The project, as a running line needs it: trusted too. */
+	private projectFor(id: string): FactoryProject {
+		const p = this.gitProject(id);
 		if (!p.trusted) throw new EngineError("INVALID", `Trust ${p.name} first: a factory runs its scripts and checks.`);
 		return p;
 	}
 
-	/** A new factory on `project`, with Issue to PR unless you pick another playbook (SF2), Supervised, on this Mac. */
+	/** A new draft on `project` (SF19), with Issue to PR unless you pick another playbook (SF2), Supervised, on this Mac. */
 	create(input: { project: string; playbook?: string; name?: string }): Factory {
-		const project = this.projectFor(input.project);
+		const project = this.gitProject(input.project);
 		const playbook = this.playbooks.get(input.playbook ?? ISSUE_TO_PR.ref);
 		const at = this.now();
 		const factory: Factory = {
@@ -99,8 +108,7 @@ export class Factories {
 			project: project.id,
 			name: input.name?.trim() || factoryName(playbook.name, project.name),
 			playbook: playbook.ref,
-			// FA-0a has no drafts (they come with FA-0b, SF19): its only source is your queue, which starts nothing by itself.
-			state: "active",
+			state: "draft",
 			preset: "supervised",
 			place: "mac",
 			limits: { ...DEFAULT_LIMITS },
@@ -111,6 +119,32 @@ export class Factories {
 		this.store.put(factory);
 		this.host.changed(factory.id);
 		return factory;
+	}
+
+	/**
+	 * Turns a draft on (SF19). `backlog`: what its GitHub source matches at this moment, which starts only when you pick
+	 * it; everything after it is new. The caller (`FactoryIntake.activate`) read it and checked what the line needs.
+	 */
+	activate(id: string, backlog: IntakeEntry[] = []): Factory {
+		const f = this.get(id);
+		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
+		this.projectFor(f.project);
+		const at = this.now();
+		const github = f.sources?.github;
+		// The intake first: were Piopio to quit in between, it's still a draft, and activating it again reads anew.
+		if (github) this.store.setIntake(id, { label: github.label, since: at, primed: true, lookedAt: at, entries: backlog });
+		const next: Factory = { ...f, state: "active", ...(github ? { sources: { ...f.sources, github: { ...github, since: at } } } : {}), updatedAt: at };
+		this.store.put(next);
+		this.host.changed(id);
+		return next;
+	}
+
+	/** Discards a draft (SF19): nothing ran, so there's nothing else to undo. A factory that's been on is stopped instead. */
+	discard(id: string): void {
+		const f = this.get(id);
+		if (f.state !== "draft") throw new EngineError("INVALID", "Only a draft can be discarded: stop the line instead.");
+		this.store.remove(id);
+		this.host.changed(id);
 	}
 
 	/** Changes for new jobs ("new jobs get your changes"); tighter limits reach every job (SF1). */
@@ -132,7 +166,8 @@ export class Factories {
 				// Turning it on, or a new label, starts a fresh intake: what matches now is the backlog (SF19).
 				const same = f.sources?.github?.label === label;
 				next.sources = { ...others, github: same ? f.sources!.github! : { label, since: this.now() } };
-				if (!same) this.store.setIntake(id, { label, since: next.sources.github!.since, primed: false, entries: [] });
+				// A draft's intake is made when it's activated.
+				if (!same && f.state !== "draft") this.store.setIntake(id, { label, since: next.sources.github!.since, primed: false, entries: [] });
 			}
 		}
 		if (change.bind) {
@@ -169,6 +204,7 @@ export class Factories {
 	stop(id: string, why = "Stopped by you."): Factory {
 		const f = this.get(id);
 		if (f.state === "stopped") return f;
+		if (f.state === "draft") throw new EngineError("INVALID", "It's a draft: nothing runs until you activate it.");
 		const next: Factory = { ...f, state: "stopped", stoppedWhy: why, stoppedAt: this.now(), updatedAt: this.now() };
 		this.store.put(next);
 		this.host.stopped?.(id);
@@ -229,7 +265,8 @@ export class Factories {
 	}
 
 	addItem(id: string, input: NewItem): QueueItem {
-		this.get(id);
+		// Nothing waits in a draft, so turning it on never starts more than what you select then (SF19).
+		if (this.get(id).state === "draft") throw new EngineError("INVALID", "It's a draft: activate it first, then add to its queue.");
 		const title = input.title.replace(/\s+/g, " ").trim();
 		if (!title) throw new EngineError("INVALID", "An item needs a title: what should be different when it's done.");
 		const body = (input.body ?? "").trim();
@@ -300,7 +337,7 @@ export class Factories {
 	whyNotStart(id: string): string | undefined {
 		const f = this.get(id);
 		if (f.state === "stopped") return f.stoppedWhy ?? "The line is stopped.";
-		if (f.state === "draft") return "It's a draft.";
+		if (f.state === "draft") return "It's a draft: nothing runs until you activate it.";
 		// The check on the base first: a base whose check gives no useful result doesn't start a factory (SF30).
 		if (!f.baseCheck) return "Checking the base first.";
 		if (f.baseCheck.result === "unavailable") return `The project's check gives no useful result on the base${f.baseCheck.why ? `: ${f.baseCheck.why}` : ""}. Fix it, then Run Again in Setup.`;

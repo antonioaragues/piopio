@@ -2833,6 +2833,25 @@ public struct ExtraCostSummary: Codable, Sendable, Hashable {
     public init(scope: String, knownUsd: Double, unknownCalls: Int, calls: Int, breakdown: [Breakdown]) { self.scope = scope; self.knownUsd = knownUsd; self.unknownCalls = unknownCalls; self.calls = calls; self.breakdown = breakdown }
 }
 
+/// The params of `factories.activate`.
+public struct FactoriesActivateParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var issues: [Int]?
+    public init(id: String, issues: [Int]? = nil) { self.id = id; self.issues = issues }
+}
+
+/// The result of `factories.activate`.
+public struct FactoriesActivateResult: Codable, Sendable, Hashable {
+    public struct Left: Codable, Sendable, Hashable {
+        public var number: Int
+        public var why: String
+        public init(number: Int, why: String) { self.number = number; self.why = why }
+    }
+    public var factory: Factory
+    public var left: [Left]
+    public init(factory: Factory, left: [Left]) { self.factory = factory; self.left = left }
+}
+
 /// The params of `factories.cancel`.
 public struct FactoriesCancelParams: Codable, Sendable, Hashable {
     public var job: String
@@ -2885,6 +2904,12 @@ public struct FactoriesDiffResult: Codable, Sendable, Hashable {
     public init(diff: String) { self.diff = diff }
 }
 
+/// The params of `factories.discard`.
+public struct FactoriesDiscardParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
 /// The params of `factories.file`.
 public struct FactoriesFileParams: Codable, Sendable, Hashable {
     public var job: String
@@ -2925,7 +2950,8 @@ public struct FactoriesGetResult: Codable, Sendable, Hashable {
     public var factory: Factory
     public var queue: [FactoryItem]
     public var jobs: [FactoryJob]
-    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob]) { self.factory = factory; self.queue = queue; self.jobs = jobs }
+    public var missing: [FactoryMissing]?
+    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing }
 }
 
 /// The params of `factories.intake`.
@@ -3051,6 +3077,34 @@ public struct FactoriesNotCoveredParams: Codable, Sendable, Hashable, Identifiab
 public struct FactoriesNotCoveredResult: Codable, Sendable, Hashable {
     public var factory: Factory
     public init(factory: Factory) { self.factory = factory }
+}
+
+/// The params of `factories.preview`.
+public struct FactoriesPreviewParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var label: String?
+    public var sample: String?
+    public init(id: String, label: String? = nil, sample: String? = nil) { self.id = id; self.label = label; self.sample = sample }
+}
+
+/// The result of `factories.preview`.
+public struct FactoriesPreviewResult: Codable, Sendable, Hashable {
+    public struct Sample: Codable, Sendable, Hashable {
+        public enum Status: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case eligible, needsAcceptance = "needs_acceptance", skipped
+            public var description: String { rawValue }
+        }
+        public var title: String
+        public var status: Status
+        public var why: String?
+        public init(title: String, status: Status, why: String? = nil) { self.title = title; self.status = status; self.why = why }
+    }
+    public var label: String?
+    public var matches: [FactoryMatch]
+    public var lookedAt: String
+    public var error: String?
+    public var sample: Sample?
+    public init(label: String? = nil, matches: [FactoryMatch], lookedAt: String, error: String? = nil, sample: Sample? = nil) { self.label = label; self.matches = matches; self.lookedAt = lookedAt; self.error = error; self.sample = sample }
 }
 
 /// The params of `factories.requeue`.
@@ -3224,6 +3278,20 @@ public enum FactoryCapability: String, Codable, Sendable, Hashable, CaseIterable
 public struct FactoryChangedNotification: Codable, Sendable, Hashable {
     public var factory: String
     public init(factory: String) { self.factory = factory }
+}
+
+public struct FactoryDraft: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public var project: String
+    public var playbook: String
+    public var stations: [String]
+    public var label: String?
+    public var matches: Int?
+    public var atOnce: Int
+    public var perJobUsd: Double
+    public var perDayUsd: Double
+    public init(id: String, name: String, project: String, playbook: String, stations: [String], label: String? = nil, matches: Int? = nil, atOnce: Int, perJobUsd: Double, perDayUsd: Double) { self.id = id; self.name = name; self.project = project; self.playbook = playbook; self.stations = stations; self.label = label; self.matches = matches; self.atOnce = atOnce; self.perJobUsd = perJobUsd; self.perDayUsd = perDayUsd }
 }
 
 public struct FactoryEvidence: Codable, Sendable, Hashable {
@@ -3474,6 +3542,31 @@ public struct FactoryLimits: Codable, Sendable, Hashable {
     public var returns: Int
     public var outputCap: Int
     public init(atOnce: Int, perJobUsd: Double, perDayUsd: Double, jobMinutes: Int, jobTurns: Int, waitingForYou: Int, rounds: Int, returns: Int, outputCap: Int) { self.atOnce = atOnce; self.perJobUsd = perJobUsd; self.perDayUsd = perDayUsd; self.jobMinutes = jobMinutes; self.jobTurns = jobTurns; self.waitingForYou = waitingForYou; self.rounds = rounds; self.returns = returns; self.outputCap = outputCap }
+}
+
+public struct FactoryMatch: Codable, Sendable, Hashable {
+    public enum Status: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case eligible, needsAcceptance = "needs_acceptance", skipped
+        public var description: String { rawValue }
+    }
+    public var number: Int
+    public var title: String
+    public var url: String
+    public var author: String
+    public var status: Status
+    public var why: String?
+    public var updatedAt: String
+    public init(number: Int, title: String, url: String, author: String, status: Status, why: String? = nil, updatedAt: String) { self.number = number; self.title = title; self.url = url; self.author = author; self.status = status; self.why = why; self.updatedAt = updatedAt }
+}
+
+public struct FactoryMissing: Codable, Sendable, Hashable {
+    public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case project, trust, origin, github, playbook
+        public var description: String { rawValue }
+    }
+    public var what: What
+    public var text: String
+    public init(what: What, text: String) { self.what = what; self.text = text }
 }
 
 public struct FactoryPlaybook: Codable, Sendable, Hashable {
@@ -7464,7 +7557,9 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     case agent(agent: Agent, joined: Bool? = nil, status: AgentStatus? = nil)
     /// Piopio made or changed an automation (docs/spec/27 §4): its card, with Open in Automations and Undo.
     case automation(automation: AutomationSummary, changed: Bool? = nil)
-    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed }
+    /// Piopio made a factory's draft (docs/spec/56 §5.4): its card, with Review Draft and Undo.
+    case factory(FactoryDraft)
+    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed, factory }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let tag = try c.decode(String.self, forKey: .type)
@@ -7481,6 +7576,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         case "plan": self = .plan(summary: try c.decode(String.self, forKey: .summary), steps: try c.decode([String].self, forKey: .steps), files: try c.decodeIfPresent([String].self, forKey: .files), risks: try c.decodeIfPresent([String].self, forKey: .risks), outcome: try c.decodeIfPresent(Outcome.self, forKey: .outcome), edited: try c.decodeIfPresent(Bool.self, forKey: .edited), note: try c.decodeIfPresent(String.self, forKey: .note))
         case "agent": self = .agent(agent: try c.decode(Agent.self, forKey: .agent), joined: try c.decodeIfPresent(Bool.self, forKey: .joined), status: try c.decodeIfPresent(AgentStatus.self, forKey: .status))
         case "automation": self = .automation(automation: try c.decode(AutomationSummary.self, forKey: .automation), changed: try c.decodeIfPresent(Bool.self, forKey: .changed))
+        case "factory": self = .factory(try c.decode(FactoryDraft.self, forKey: .factory))
         default: throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown type \(tag)")
         }
     }
@@ -7498,6 +7594,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         case .plan(let summary, let steps, let files, let risks, let outcome, let edited, let note): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("plan", forKey: .type); try c.encode(summary, forKey: .summary); try c.encode(steps, forKey: .steps); try c.encodeIfPresent(files, forKey: .files); try c.encodeIfPresent(risks, forKey: .risks); try c.encodeIfPresent(outcome, forKey: .outcome); try c.encodeIfPresent(edited, forKey: .edited); try c.encodeIfPresent(note, forKey: .note)
         case .agent(let agent, let joined, let status): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("agent", forKey: .type); try c.encode(agent, forKey: .agent); try c.encodeIfPresent(joined, forKey: .joined); try c.encodeIfPresent(status, forKey: .status)
         case .automation(let automation, let changed): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("automation", forKey: .type); try c.encode(automation, forKey: .automation); try c.encodeIfPresent(changed, forKey: .changed)
+        case .factory(let factory): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("factory", forKey: .type); try c.encode(factory, forKey: .factory)
         }
     }
 }
@@ -8060,10 +8157,12 @@ public enum ProtocolTypes {
         "engine.hello": HelloParams.self,
         "engine.shutdown": Empty.self,
         "engine.status": Empty.self,
+        "factories.activate": FactoriesActivateParams.self,
         "factories.cancel": FactoriesCancelParams.self,
         "factories.checkBase": FactoriesCheckBaseParams.self,
         "factories.create": FactoriesCreateParams.self,
         "factories.diff": FactoriesDiffParams.self,
+        "factories.discard": FactoriesDiscardParams.self,
         "factories.file": FactoriesFileParams.self,
         "factories.gate": FactoriesGateParams.self,
         "factories.get": FactoriesGetParams.self,
@@ -8076,6 +8175,7 @@ public enum ProtocolTypes {
         "factories.jobs": FactoriesJobsParams.self,
         "factories.list": FactoriesListParams.self,
         "factories.notCovered": FactoriesNotCoveredParams.self,
+        "factories.preview": FactoriesPreviewParams.self,
         "factories.requeue": FactoriesRequeueParams.self,
         "factories.resume": FactoriesResumeParams.self,
         "factories.seen": FactoriesSeenParams.self,
@@ -8366,10 +8466,12 @@ public enum ProtocolTypes {
         "engine.hello": HelloResult.self,
         "engine.shutdown": Empty.self,
         "engine.status": EngineStatusResult.self,
+        "factories.activate": FactoriesActivateResult.self,
         "factories.cancel": FactoriesCancelResult.self,
         "factories.checkBase": FactoriesCheckBaseResult.self,
         "factories.create": FactoriesCreateResult.self,
         "factories.diff": FactoriesDiffResult.self,
+        "factories.discard": Empty.self,
         "factories.file": FactoriesFileResult.self,
         "factories.gate": FactoriesGateResult.self,
         "factories.get": FactoriesGetResult.self,
@@ -8382,6 +8484,7 @@ public enum ProtocolTypes {
         "factories.jobs": FactoriesJobsResult.self,
         "factories.list": FactoriesListResult.self,
         "factories.notCovered": FactoriesNotCoveredResult.self,
+        "factories.preview": FactoriesPreviewResult.self,
         "factories.requeue": FactoriesRequeueResult.self,
         "factories.resume": FactoriesResumeResult.self,
         "factories.seen": Empty.self,

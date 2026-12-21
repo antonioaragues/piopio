@@ -276,7 +276,10 @@ export class GitHub {
 	async repoOf(cwd: string): Promise<Repo> {
 		const url = (await git(cwd, ["config", "--get", "remote.origin.url"]).catch(() => "")).trim();
 		const repo = parseRepo(url);
-		if (!repo) throw new EngineError("INVALID", url ? "Its origin isn't a GitHub repository." : "This repository has no origin on GitHub.");
+		if (!repo) {
+			const host = /^(?:[a-z+]+:\/\/)?(?:[^@/]*@)?([^:/]+\.[^:/]+)[:/]/i.exec(url)?.[1];
+			throw new EngineError("INVALID", !url ? "This repository has no origin on GitHub." : host ? `This repository is on ${host}, not on GitHub.` : "Its origin isn't a GitHub repository.");
+		}
 		return repo;
 	}
 

@@ -37,6 +37,23 @@ extension EngineController {
         return made
     }
 
+    /// What matches its GitHub source now, with `label` or its own; or what the rules say of a pasted issue (SF20).
+    func previewFactory(_ id: String, label: String? = nil, sample: String? = nil) async throws -> FactoriesPreviewResult {
+        try await connected().call("factories.preview", FactoriesPreviewParams(id: id, label: label, sample: sample), as: FactoriesPreviewResult.self)
+    }
+
+    /// Turns a draft on (SF19); of what matches already, only `issues` start. Returns those that couldn't be read.
+    func activateFactory(_ id: String, issues: [Int]) async throws -> [FactoriesActivateResult.Left] {
+        let left = try await connected().call("factories.activate", FactoriesActivateParams(id: id, issues: issues), as: FactoriesActivateResult.self).left
+        await loadFactories()
+        return left
+    }
+
+    func discardFactory(_ id: String) async throws {
+        _ = try await connected().call("factories.discard", FactoriesDiscardParams(id: id), as: Empty.self)
+        await loadFactories()
+    }
+
     @discardableResult
     func updateFactory(_ params: FactoriesUpdateParams) async throws -> Factory {
         let changed = try await connected().call("factories.update", params, as: FactoriesUpdateResult.self).factory

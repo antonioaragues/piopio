@@ -171,3 +171,20 @@ test("the list's line for a tool is its description's first sentence", () => {
 	expect(firstSentence("Remove an automation, by id.")).toBe("Remove an automation, by id.");
 	expect(firstSentence("No full stop")).toBe("No full stop");
 });
+
+test("make_factory, called in a chat: its card's draft is on the timeline, on its own, and nothing runs (56 §5.4)", async () => {
+	const a = await start();
+	const ref = await build(a);
+	const folder = (a.engine.sessions as unknown as { cwdOf(ref: unknown): string }).cwdOf(ref);
+	const { execFileSync } = await import("node:child_process");
+	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: folder });
+	await a.client.call("projects.add", { path: folder });
+	await turn(a, ref, "Hello");
+	await turn(a, ref, `CALL tool_search {"query":"make_factory"}`);
+	await turn(a, ref, `CALL make_factory {"playbook":"Bug fixer","name":"Bugs"}`);
+	const { items } = (await a.client.call("sessions.open", { ref, fold: true })) as { items: { kind: string; tool?: string; details?: { type: string; factory?: { id: string; name: string } } }[] };
+	const made = items.find((i) => i.tool === "make_factory");
+	expect(made?.details).toMatchObject({ type: "factory", factory: { name: "Bugs", playbook: "Bug fixer" } });
+	expect(a.engine.factories.get(made!.details!.factory!.id).state).toBe("draft");
+	expect(a.engine.factories.jobs(made!.details!.factory!.id)).toEqual([]);
+}, 60_000);

@@ -926,6 +926,68 @@
 											"type": "boolean"
 										}
 									}
+								},
+								{
+									"type": "object",
+									"required": [
+										"type",
+										"factory"
+									],
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "factory"
+										},
+										"factory": {
+											"type": "object",
+											"required": [
+												"id",
+												"name",
+												"project",
+												"playbook",
+												"stations",
+												"atOnce",
+												"perJobUsd",
+												"perDayUsd"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												},
+												"project": {
+													"type": "string"
+												},
+												"playbook": {
+													"type": "string"
+												},
+												"stations": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												},
+												"label": {
+													"type": "string"
+												},
+												"matches": {
+													"type": "integer"
+												},
+												"atOnce": {
+													"type": "integer"
+												},
+												"perJobUsd": {
+													"type": "number"
+												},
+												"perDayUsd": {
+													"type": "number"
+												}
+											},
+											"title": "FactoryDraft"
+										}
+									}
 								}
 							],
 							"title": "ToolDetails"
@@ -1750,6 +1812,68 @@
 													},
 													"changed": {
 														"type": "boolean"
+													}
+												}
+											},
+											{
+												"type": "object",
+												"required": [
+													"type",
+													"factory"
+												],
+												"properties": {
+													"type": {
+														"type": "string",
+														"const": "factory"
+													},
+													"factory": {
+														"type": "object",
+														"required": [
+															"id",
+															"name",
+															"project",
+															"playbook",
+															"stations",
+															"atOnce",
+															"perJobUsd",
+															"perDayUsd"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															},
+															"project": {
+																"type": "string"
+															},
+															"playbook": {
+																"type": "string"
+															},
+															"stations": {
+																"type": "array",
+																"items": {
+																	"type": "string"
+																}
+															},
+															"label": {
+																"type": "string"
+															},
+															"matches": {
+																"type": "integer"
+															},
+															"atOnce": {
+																"type": "integer"
+															},
+															"perJobUsd": {
+																"type": "number"
+															},
+															"perDayUsd": {
+																"type": "number"
+															}
+														},
+														"title": "FactoryDraft"
 													}
 												}
 											}
@@ -3615,6 +3739,68 @@
 															"type": "boolean"
 														}
 													}
+												},
+												{
+													"type": "object",
+													"required": [
+														"type",
+														"factory"
+													],
+													"properties": {
+														"type": {
+															"type": "string",
+															"const": "factory"
+														},
+														"factory": {
+															"type": "object",
+															"required": [
+																"id",
+																"name",
+																"project",
+																"playbook",
+																"stations",
+																"atOnce",
+																"perJobUsd",
+																"perDayUsd"
+															],
+															"properties": {
+																"id": {
+																	"type": "string"
+																},
+																"name": {
+																	"type": "string"
+																},
+																"project": {
+																	"type": "string"
+																},
+																"playbook": {
+																	"type": "string"
+																},
+																"stations": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"label": {
+																	"type": "string"
+																},
+																"matches": {
+																	"type": "integer"
+																},
+																"atOnce": {
+																	"type": "integer"
+																},
+																"perJobUsd": {
+																	"type": "number"
+																},
+																"perDayUsd": {
+																	"type": "number"
+																}
+															},
+															"title": "FactoryDraft"
+														}
+													}
 												}
 											],
 											"title": "ToolDetails"
@@ -4439,6 +4625,68 @@
 																	},
 																	"changed": {
 																		"type": "boolean"
+																	}
+																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
 																	}
 																}
 															}
@@ -5826,6 +6074,68 @@
 															"type": "boolean"
 														}
 													}
+												},
+												{
+													"type": "object",
+													"required": [
+														"type",
+														"factory"
+													],
+													"properties": {
+														"type": {
+															"type": "string",
+															"const": "factory"
+														},
+														"factory": {
+															"type": "object",
+															"required": [
+																"id",
+																"name",
+																"project",
+																"playbook",
+																"stations",
+																"atOnce",
+																"perJobUsd",
+																"perDayUsd"
+															],
+															"properties": {
+																"id": {
+																	"type": "string"
+																},
+																"name": {
+																	"type": "string"
+																},
+																"project": {
+																	"type": "string"
+																},
+																"playbook": {
+																	"type": "string"
+																},
+																"stations": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"label": {
+																	"type": "string"
+																},
+																"matches": {
+																	"type": "integer"
+																},
+																"atOnce": {
+																	"type": "integer"
+																},
+																"perJobUsd": {
+																	"type": "number"
+																},
+																"perDayUsd": {
+																	"type": "number"
+																}
+															},
+															"title": "FactoryDraft"
+														}
+													}
 												}
 											],
 											"title": "ToolDetails"
@@ -6650,6 +6960,68 @@
 																	},
 																	"changed": {
 																		"type": "boolean"
+																	}
+																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
 																	}
 																}
 															}
@@ -8017,6 +8389,68 @@
 															"type": "boolean"
 														}
 													}
+												},
+												{
+													"type": "object",
+													"required": [
+														"type",
+														"factory"
+													],
+													"properties": {
+														"type": {
+															"type": "string",
+															"const": "factory"
+														},
+														"factory": {
+															"type": "object",
+															"required": [
+																"id",
+																"name",
+																"project",
+																"playbook",
+																"stations",
+																"atOnce",
+																"perJobUsd",
+																"perDayUsd"
+															],
+															"properties": {
+																"id": {
+																	"type": "string"
+																},
+																"name": {
+																	"type": "string"
+																},
+																"project": {
+																	"type": "string"
+																},
+																"playbook": {
+																	"type": "string"
+																},
+																"stations": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"label": {
+																	"type": "string"
+																},
+																"matches": {
+																	"type": "integer"
+																},
+																"atOnce": {
+																	"type": "integer"
+																},
+																"perJobUsd": {
+																	"type": "number"
+																},
+																"perDayUsd": {
+																	"type": "number"
+																}
+															},
+															"title": "FactoryDraft"
+														}
+													}
 												}
 											],
 											"title": "ToolDetails"
@@ -8841,6 +9275,68 @@
 																	},
 																	"changed": {
 																		"type": "boolean"
+																	}
+																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
 																	}
 																}
 															}
@@ -10762,6 +11258,68 @@
 																		"type": "boolean"
 																	}
 																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
+																	}
+																}
 															}
 														],
 														"title": "ToolDetails"
@@ -11586,6 +12144,68 @@
 																				},
 																				"changed": {
 																					"type": "boolean"
+																				}
+																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
 																				}
 																			}
 																		}
@@ -13490,6 +14110,68 @@
 														"type": "boolean"
 													}
 												}
+											},
+											{
+												"type": "object",
+												"required": [
+													"type",
+													"factory"
+												],
+												"properties": {
+													"type": {
+														"type": "string",
+														"const": "factory"
+													},
+													"factory": {
+														"type": "object",
+														"required": [
+															"id",
+															"name",
+															"project",
+															"playbook",
+															"stations",
+															"atOnce",
+															"perJobUsd",
+															"perDayUsd"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															},
+															"project": {
+																"type": "string"
+															},
+															"playbook": {
+																"type": "string"
+															},
+															"stations": {
+																"type": "array",
+																"items": {
+																	"type": "string"
+																}
+															},
+															"label": {
+																"type": "string"
+															},
+															"matches": {
+																"type": "integer"
+															},
+															"atOnce": {
+																"type": "integer"
+															},
+															"perJobUsd": {
+																"type": "number"
+															},
+															"perDayUsd": {
+																"type": "number"
+															}
+														},
+														"title": "FactoryDraft"
+													}
+												}
 											}
 										],
 										"title": "ToolDetails"
@@ -14314,6 +14996,68 @@
 																},
 																"changed": {
 																	"type": "boolean"
+																}
+															}
+														},
+														{
+															"type": "object",
+															"required": [
+																"type",
+																"factory"
+															],
+															"properties": {
+																"type": {
+																	"type": "string",
+																	"const": "factory"
+																},
+																"factory": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"name",
+																		"project",
+																		"playbook",
+																		"stations",
+																		"atOnce",
+																		"perJobUsd",
+																		"perDayUsd"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"name": {
+																			"type": "string"
+																		},
+																		"project": {
+																			"type": "string"
+																		},
+																		"playbook": {
+																			"type": "string"
+																		},
+																		"stations": {
+																			"type": "array",
+																			"items": {
+																				"type": "string"
+																			}
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"matches": {
+																			"type": "integer"
+																		},
+																		"atOnce": {
+																			"type": "integer"
+																		},
+																		"perJobUsd": {
+																			"type": "number"
+																		},
+																		"perDayUsd": {
+																			"type": "number"
+																		}
+																	},
+																	"title": "FactoryDraft"
 																}
 															}
 														}
@@ -17031,6 +17775,68 @@
 																		"type": "boolean"
 																	}
 																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
+																	}
+																}
 															}
 														],
 														"title": "ToolDetails"
@@ -17855,6 +18661,68 @@
 																				},
 																				"changed": {
 																					"type": "boolean"
+																				}
+																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
 																				}
 																			}
 																		}
@@ -19242,6 +20110,68 @@
 																		"type": "boolean"
 																	}
 																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
+																	}
+																}
 															}
 														],
 														"title": "ToolDetails"
@@ -20066,6 +20996,68 @@
 																				},
 																				"changed": {
 																					"type": "boolean"
+																				}
+																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
 																				}
 																			}
 																		}
@@ -21433,6 +22425,68 @@
 																		"type": "boolean"
 																	}
 																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
+																	}
+																}
 															}
 														],
 														"title": "ToolDetails"
@@ -22257,6 +23311,68 @@
 																				},
 																				"changed": {
 																					"type": "boolean"
+																				}
+																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
 																				}
 																			}
 																		}
@@ -24178,6 +25294,68 @@
 																					"type": "boolean"
 																				}
 																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
+																				}
+																			}
 																		}
 																	],
 																	"title": "ToolDetails"
@@ -25002,6 +26180,68 @@
 																							},
 																							"changed": {
 																								"type": "boolean"
+																							}
+																						}
+																					},
+																					{
+																						"type": "object",
+																						"required": [
+																							"type",
+																							"factory"
+																						],
+																						"properties": {
+																							"type": {
+																								"type": "string",
+																								"const": "factory"
+																							},
+																							"factory": {
+																								"type": "object",
+																								"required": [
+																									"id",
+																									"name",
+																									"project",
+																									"playbook",
+																									"stations",
+																									"atOnce",
+																									"perJobUsd",
+																									"perDayUsd"
+																								],
+																								"properties": {
+																									"id": {
+																										"type": "string"
+																									},
+																									"name": {
+																										"type": "string"
+																									},
+																									"project": {
+																										"type": "string"
+																									},
+																									"playbook": {
+																										"type": "string"
+																									},
+																									"stations": {
+																										"type": "array",
+																										"items": {
+																											"type": "string"
+																										}
+																									},
+																									"label": {
+																										"type": "string"
+																									},
+																									"matches": {
+																										"type": "integer"
+																									},
+																									"atOnce": {
+																										"type": "integer"
+																									},
+																									"perJobUsd": {
+																										"type": "number"
+																									},
+																									"perDayUsd": {
+																										"type": "number"
+																									}
+																								},
+																								"title": "FactoryDraft"
 																							}
 																						}
 																					}
@@ -28999,6 +30239,46 @@
 						},
 						"title": "FactoryJob"
 					}
+				},
+				"missing": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"what",
+							"text"
+						],
+						"properties": {
+							"what": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "project"
+									},
+									{
+										"type": "string",
+										"const": "trust"
+									},
+									{
+										"type": "string",
+										"const": "origin"
+									},
+									{
+										"type": "string",
+										"const": "github"
+									},
+									{
+										"type": "string",
+										"const": "playbook"
+									}
+								]
+							},
+							"text": {
+								"type": "string"
+							}
+						},
+						"title": "FactoryMissing"
+					}
 				}
 			}
 		},
@@ -29924,6 +31204,576 @@
 					"title": "Factory"
 				}
 			}
+		},
+		"factories.preview.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"sample": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.preview.result": {
+			"type": "object",
+			"required": [
+				"matches",
+				"lookedAt"
+			],
+			"properties": {
+				"label": {
+					"type": "string"
+				},
+				"matches": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"number",
+							"title",
+							"url",
+							"author",
+							"status",
+							"updatedAt"
+						],
+						"properties": {
+							"number": {
+								"type": "integer"
+							},
+							"title": {
+								"type": "string"
+							},
+							"url": {
+								"type": "string"
+							},
+							"author": {
+								"type": "string"
+							},
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "eligible"
+									},
+									{
+										"type": "string",
+										"const": "needs_acceptance"
+									},
+									{
+										"type": "string",
+										"const": "skipped"
+									}
+								]
+							},
+							"why": {
+								"type": "string"
+							},
+							"updatedAt": {
+								"type": "string"
+							}
+						},
+						"title": "FactoryMatch"
+					}
+				},
+				"lookedAt": {
+					"type": "string"
+				},
+				"error": {
+					"type": "string"
+				},
+				"sample": {
+					"type": "object",
+					"required": [
+						"title",
+						"status"
+					],
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"status": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "eligible"
+								},
+								{
+									"type": "string",
+									"const": "needs_acceptance"
+								},
+								{
+									"type": "string",
+									"const": "skipped"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
+				}
+			}
+		},
+		"factories.activate.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"issues": {
+					"type": "array",
+					"items": {
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"factories.activate.result": {
+			"type": "object",
+			"required": [
+				"factory",
+				"left"
+			],
+			"properties": {
+				"factory": {
+					"type": "object",
+					"required": [
+						"id",
+						"project",
+						"projectName",
+						"name",
+						"playbook",
+						"state",
+						"preset",
+						"place",
+						"limits",
+						"checkingBase",
+						"waiting",
+						"working",
+						"queued",
+						"spentTodayUsd",
+						"nextResetAt",
+						"createdAt",
+						"updatedAt"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"project": {
+							"type": "string"
+						},
+						"projectName": {
+							"type": "string"
+						},
+						"name": {
+							"type": "string"
+						},
+						"playbook": {
+							"type": "object",
+							"required": [
+								"ref",
+								"name",
+								"description",
+								"builtIn",
+								"stations"
+							],
+							"properties": {
+								"ref": {
+									"type": "string",
+									"description": "builtin:<name>, or the library skill's name"
+								},
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"builtIn": {
+									"type": "boolean"
+								},
+								"label": {
+									"type": "string"
+								},
+								"stations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"name",
+											"kind",
+											"does",
+											"instructions",
+											"allows",
+											"code"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "triage"
+													},
+													{
+														"type": "string",
+														"const": "research"
+													},
+													{
+														"type": "string",
+														"const": "specify"
+													},
+													{
+														"type": "string",
+														"const": "design"
+													},
+													{
+														"type": "string",
+														"const": "implement"
+													},
+													{
+														"type": "string",
+														"const": "check"
+													},
+													{
+														"type": "string",
+														"const": "review"
+													},
+													{
+														"type": "string",
+														"const": "ship"
+													}
+												],
+												"title": "FactoryStationKind"
+											},
+											"does": {
+												"type": "string",
+												"description": "A few words for Setup's row: “Writes the brief”"
+											},
+											"instructions": {
+												"type": "string"
+											},
+											"gate": {
+												"type": "boolean",
+												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
+											},
+											"allows": {
+												"type": "array",
+												"items": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "read"
+														},
+														{
+															"type": "string",
+															"const": "edit"
+														},
+														{
+															"type": "string",
+															"const": "bash"
+														},
+														{
+															"type": "string",
+															"const": "push"
+														}
+													],
+													"title": "FactoryCapability"
+												}
+											},
+											"code": {
+												"type": "boolean"
+											},
+											"runtime": {
+												"type": "string",
+												"description": "A model id or a coding agent; none: the project's Build role"
+											},
+											"outputCap": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryStation"
+									}
+								}
+							},
+							"title": "FactoryPlaybook"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "draft"
+								},
+								{
+									"type": "string",
+									"const": "active"
+								},
+								{
+									"type": "string",
+									"const": "stopped"
+								}
+							]
+						},
+						"stoppedWhy": {
+							"type": "string"
+						},
+						"stoppedAt": {
+							"type": "string"
+						},
+						"preset": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "hands_off"
+								},
+								{
+									"type": "string",
+									"const": "lights_out"
+								}
+							]
+						},
+						"place": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "mac"
+								}
+							]
+						},
+						"limits": {
+							"type": "object",
+							"required": [
+								"atOnce",
+								"perJobUsd",
+								"perDayUsd",
+								"jobMinutes",
+								"jobTurns",
+								"waitingForYou",
+								"rounds",
+								"returns",
+								"outputCap"
+							],
+							"properties": {
+								"atOnce": {
+									"type": "integer"
+								},
+								"perJobUsd": {
+									"type": "number"
+								},
+								"perDayUsd": {
+									"type": "number"
+								},
+								"jobMinutes": {
+									"type": "integer"
+								},
+								"jobTurns": {
+									"type": "integer"
+								},
+								"waitingForYou": {
+									"type": "integer"
+								},
+								"rounds": {
+									"type": "integer"
+								},
+								"returns": {
+									"type": "integer"
+								},
+								"outputCap": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLimits"
+						},
+						"keepAwake": {
+							"type": "boolean"
+						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
+						"baseCheck": {
+							"type": "object",
+							"required": [
+								"commit",
+								"at",
+								"command",
+								"result",
+								"notCovered"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								},
+								"command": {
+									"type": "string"
+								},
+								"result": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "passed"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
+										}
+									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
+								},
+								"notCovered": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"test",
+											"why"
+										],
+										"properties": {
+											"test": {
+												"type": "string"
+											},
+											"why": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "base"
+													},
+													{
+														"type": "string",
+														"const": "sandbox"
+													}
+												]
+											},
+											"note": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
+						},
+						"waiting": {
+							"type": "integer"
+						},
+						"working": {
+							"type": "integer"
+						},
+						"queued": {
+							"type": "integer"
+						},
+						"whyNotStart": {
+							"type": "string"
+						},
+						"spentTodayUsd": {
+							"type": "number"
+						},
+						"nextResetAt": {
+							"type": "number"
+						},
+						"createdAt": {
+							"type": "string"
+						},
+						"updatedAt": {
+							"type": "string"
+						}
+					},
+					"title": "Factory"
+				},
+				"left": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"number",
+							"why"
+						],
+						"properties": {
+							"number": {
+								"type": "integer"
+							},
+							"why": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"factories.discard.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.discard.result": {
+			"type": "object",
+			"properties": {}
 		},
 		"factories.stop.params": {
 			"type": "object",
@@ -40063,6 +41913,68 @@
 														"type": "boolean"
 													}
 												}
+											},
+											{
+												"type": "object",
+												"required": [
+													"type",
+													"factory"
+												],
+												"properties": {
+													"type": {
+														"type": "string",
+														"const": "factory"
+													},
+													"factory": {
+														"type": "object",
+														"required": [
+															"id",
+															"name",
+															"project",
+															"playbook",
+															"stations",
+															"atOnce",
+															"perJobUsd",
+															"perDayUsd"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															},
+															"project": {
+																"type": "string"
+															},
+															"playbook": {
+																"type": "string"
+															},
+															"stations": {
+																"type": "array",
+																"items": {
+																	"type": "string"
+																}
+															},
+															"label": {
+																"type": "string"
+															},
+															"matches": {
+																"type": "integer"
+															},
+															"atOnce": {
+																"type": "integer"
+															},
+															"perJobUsd": {
+																"type": "number"
+															},
+															"perDayUsd": {
+																"type": "number"
+															}
+														},
+														"title": "FactoryDraft"
+													}
+												}
 											}
 										],
 										"title": "ToolDetails"
@@ -40887,6 +42799,68 @@
 																},
 																"changed": {
 																	"type": "boolean"
+																}
+															}
+														},
+														{
+															"type": "object",
+															"required": [
+																"type",
+																"factory"
+															],
+															"properties": {
+																"type": {
+																	"type": "string",
+																	"const": "factory"
+																},
+																"factory": {
+																	"type": "object",
+																	"required": [
+																		"id",
+																		"name",
+																		"project",
+																		"playbook",
+																		"stations",
+																		"atOnce",
+																		"perJobUsd",
+																		"perDayUsd"
+																	],
+																	"properties": {
+																		"id": {
+																			"type": "string"
+																		},
+																		"name": {
+																			"type": "string"
+																		},
+																		"project": {
+																			"type": "string"
+																		},
+																		"playbook": {
+																			"type": "string"
+																		},
+																		"stations": {
+																			"type": "array",
+																			"items": {
+																				"type": "string"
+																			}
+																		},
+																		"label": {
+																			"type": "string"
+																		},
+																		"matches": {
+																			"type": "integer"
+																		},
+																		"atOnce": {
+																			"type": "integer"
+																		},
+																		"perJobUsd": {
+																			"type": "number"
+																		},
+																		"perDayUsd": {
+																			"type": "number"
+																		}
+																	},
+																	"title": "FactoryDraft"
 																}
 															}
 														}
@@ -42840,6 +44814,68 @@
 																"type": "boolean"
 															}
 														}
+													},
+													{
+														"type": "object",
+														"required": [
+															"type",
+															"factory"
+														],
+														"properties": {
+															"type": {
+																"type": "string",
+																"const": "factory"
+															},
+															"factory": {
+																"type": "object",
+																"required": [
+																	"id",
+																	"name",
+																	"project",
+																	"playbook",
+																	"stations",
+																	"atOnce",
+																	"perJobUsd",
+																	"perDayUsd"
+																],
+																"properties": {
+																	"id": {
+																		"type": "string"
+																	},
+																	"name": {
+																		"type": "string"
+																	},
+																	"project": {
+																		"type": "string"
+																	},
+																	"playbook": {
+																		"type": "string"
+																	},
+																	"stations": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"label": {
+																		"type": "string"
+																	},
+																	"matches": {
+																		"type": "integer"
+																	},
+																	"atOnce": {
+																		"type": "integer"
+																	},
+																	"perJobUsd": {
+																		"type": "number"
+																	},
+																	"perDayUsd": {
+																		"type": "number"
+																	}
+																},
+																"title": "FactoryDraft"
+															}
+														}
 													}
 												],
 												"title": "ToolDetails"
@@ -43664,6 +45700,68 @@
 																		},
 																		"changed": {
 																			"type": "boolean"
+																		}
+																	}
+																},
+																{
+																	"type": "object",
+																	"required": [
+																		"type",
+																		"factory"
+																	],
+																	"properties": {
+																		"type": {
+																			"type": "string",
+																			"const": "factory"
+																		},
+																		"factory": {
+																			"type": "object",
+																			"required": [
+																				"id",
+																				"name",
+																				"project",
+																				"playbook",
+																				"stations",
+																				"atOnce",
+																				"perJobUsd",
+																				"perDayUsd"
+																			],
+																			"properties": {
+																				"id": {
+																					"type": "string"
+																				},
+																				"name": {
+																					"type": "string"
+																				},
+																				"project": {
+																					"type": "string"
+																				},
+																				"playbook": {
+																					"type": "string"
+																				},
+																				"stations": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"label": {
+																					"type": "string"
+																				},
+																				"matches": {
+																					"type": "integer"
+																				},
+																				"atOnce": {
+																					"type": "integer"
+																				},
+																				"perJobUsd": {
+																					"type": "number"
+																				},
+																				"perDayUsd": {
+																					"type": "number"
+																				}
+																			},
+																			"title": "FactoryDraft"
 																		}
 																	}
 																}
@@ -73346,6 +75444,68 @@
 																		"type": "boolean"
 																	}
 																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
+																	}
+																}
 															}
 														],
 														"title": "ToolDetails"
@@ -74170,6 +76330,68 @@
 																				},
 																				"changed": {
 																					"type": "boolean"
+																				}
+																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
 																				}
 																			}
 																		}
@@ -75557,6 +77779,68 @@
 																		"type": "boolean"
 																	}
 																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
+																	}
+																}
 															}
 														],
 														"title": "ToolDetails"
@@ -76381,6 +78665,68 @@
 																				},
 																				"changed": {
 																					"type": "boolean"
+																				}
+																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
 																				}
 																			}
 																		}
@@ -77748,6 +80094,68 @@
 																		"type": "boolean"
 																	}
 																}
+															},
+															{
+																"type": "object",
+																"required": [
+																	"type",
+																	"factory"
+																],
+																"properties": {
+																	"type": {
+																		"type": "string",
+																		"const": "factory"
+																	},
+																	"factory": {
+																		"type": "object",
+																		"required": [
+																			"id",
+																			"name",
+																			"project",
+																			"playbook",
+																			"stations",
+																			"atOnce",
+																			"perJobUsd",
+																			"perDayUsd"
+																		],
+																		"properties": {
+																			"id": {
+																				"type": "string"
+																			},
+																			"name": {
+																				"type": "string"
+																			},
+																			"project": {
+																				"type": "string"
+																			},
+																			"playbook": {
+																				"type": "string"
+																			},
+																			"stations": {
+																				"type": "array",
+																				"items": {
+																					"type": "string"
+																				}
+																			},
+																			"label": {
+																				"type": "string"
+																			},
+																			"matches": {
+																				"type": "integer"
+																			},
+																			"atOnce": {
+																				"type": "integer"
+																			},
+																			"perJobUsd": {
+																				"type": "number"
+																			},
+																			"perDayUsd": {
+																				"type": "number"
+																			}
+																		},
+																		"title": "FactoryDraft"
+																	}
+																}
 															}
 														],
 														"title": "ToolDetails"
@@ -78572,6 +80980,68 @@
 																				},
 																				"changed": {
 																					"type": "boolean"
+																				}
+																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
 																				}
 																			}
 																		}
@@ -80493,6 +82963,68 @@
 																					"type": "boolean"
 																				}
 																			}
+																		},
+																		{
+																			"type": "object",
+																			"required": [
+																				"type",
+																				"factory"
+																			],
+																			"properties": {
+																				"type": {
+																					"type": "string",
+																					"const": "factory"
+																				},
+																				"factory": {
+																					"type": "object",
+																					"required": [
+																						"id",
+																						"name",
+																						"project",
+																						"playbook",
+																						"stations",
+																						"atOnce",
+																						"perJobUsd",
+																						"perDayUsd"
+																					],
+																					"properties": {
+																						"id": {
+																							"type": "string"
+																						},
+																						"name": {
+																							"type": "string"
+																						},
+																						"project": {
+																							"type": "string"
+																						},
+																						"playbook": {
+																							"type": "string"
+																						},
+																						"stations": {
+																							"type": "array",
+																							"items": {
+																								"type": "string"
+																							}
+																						},
+																						"label": {
+																							"type": "string"
+																						},
+																						"matches": {
+																							"type": "integer"
+																						},
+																						"atOnce": {
+																							"type": "integer"
+																						},
+																						"perJobUsd": {
+																							"type": "number"
+																						},
+																						"perDayUsd": {
+																							"type": "number"
+																						}
+																					},
+																					"title": "FactoryDraft"
+																				}
+																			}
 																		}
 																	],
 																	"title": "ToolDetails"
@@ -81317,6 +83849,68 @@
 																							},
 																							"changed": {
 																								"type": "boolean"
+																							}
+																						}
+																					},
+																					{
+																						"type": "object",
+																						"required": [
+																							"type",
+																							"factory"
+																						],
+																						"properties": {
+																							"type": {
+																								"type": "string",
+																								"const": "factory"
+																							},
+																							"factory": {
+																								"type": "object",
+																								"required": [
+																									"id",
+																									"name",
+																									"project",
+																									"playbook",
+																									"stations",
+																									"atOnce",
+																									"perJobUsd",
+																									"perDayUsd"
+																								],
+																								"properties": {
+																									"id": {
+																										"type": "string"
+																									},
+																									"name": {
+																										"type": "string"
+																									},
+																									"project": {
+																										"type": "string"
+																									},
+																									"playbook": {
+																										"type": "string"
+																									},
+																									"stations": {
+																										"type": "array",
+																										"items": {
+																											"type": "string"
+																										}
+																									},
+																									"label": {
+																										"type": "string"
+																									},
+																									"matches": {
+																										"type": "integer"
+																									},
+																									"atOnce": {
+																										"type": "integer"
+																									},
+																									"perJobUsd": {
+																										"type": "number"
+																									},
+																									"perDayUsd": {
+																										"type": "number"
+																									}
+																								},
+																								"title": "FactoryDraft"
 																							}
 																						}
 																					}

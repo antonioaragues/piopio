@@ -672,3 +672,23 @@ FA-0b doesn't wait for it.
     reproduces the bug, that's listed with the changed tests.
   - **A new test on the base** (SF9) runs there with the job's test files over the base's code. Before, a new file's test
     failed on the base only because the file was missing, which proved nothing.
+- **Drafts, Preview and Activate** (SF16, SF19, SF20, SF36; `intake.ts` `missing`, `preview`, `activate`):
+  - New factory, and asking for one, make a **draft**. It takes no items, its source isn't read, and the check on the
+    base doesn't run. It can be made on a project you don't trust yet; it can't be activated on one. **Discard draft**
+    deletes it. A factory that has been on can't go back to a draft, only stop.
+  - **What's missing** is worked out by the engine and shown in Setup, with Activate disabled: the project isn't trusted,
+    its origin isn't on GitHub (it names the host), you aren't signed in to GitHub, the playbook is gone. This holds for
+    a factory that only uses its queue too, since every job ships as a pull request.
+  - **Preview matches** (`factories.preview`) reads the open issues with the label, saved or as you're typing it, and
+    the open pull requests, and runs the intake's own code filter. It keeps nothing. Of two issues with one title the
+    first is eligible and the other a duplicate. A GitHub that can't be read is said, never shown as an empty list.
+    With no matches you can paste an issue and see what the rules say of it.
+  - **Activate** (`factories.activate`) shows the stations, what the line may do, its sources and its limits, then what
+    matches now, with nothing selected and what your selection may cost at most. The engine reads GitHub again: if an
+    issue you selected no longer matches, or the draft changed meanwhile, nothing is turned on. Everything that matches
+    at that moment is written as the backlog **before** the factory is on, so a quit in between leaves a draft. Then only
+    the selected issues are taken, an outsider's to its Accept gate, and the check on the base runs. A selected issue
+    GitHub can't give in full stays in the backlog, and the page says which.
+  - **By asking** (§5.4): `make_factory`, in your conversations with Piopio, never in a factory's station. It waits for
+    tool_search. It asks nothing first, since a draft runs nothing. The card has **Review Draft** and **Undo**, and follows
+    the factory: once it's on it opens it, once it's discarded it says so. **Try one issue…** joins it with SF21.

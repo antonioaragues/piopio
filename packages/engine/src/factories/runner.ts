@@ -163,7 +163,7 @@ export class FactoryRunner {
 	 */
 	recover(): void {
 		for (const id of this.host.leftoverJobs?.() ?? []) this.countLeftover(id);
-		for (const f of this.factories.list()) if (!f.baseCheck) void this.checkBase(f.id);
+		for (const f of this.factories.list()) if (!f.baseCheck && f.state !== "draft") void this.checkBase(f.id);
 		for (const f of this.factories.list()) {
 			for (const job of this.factories.jobs(f.id)) {
 				if (job.status !== "working") continue;

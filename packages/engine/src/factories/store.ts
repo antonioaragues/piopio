@@ -9,7 +9,7 @@
  * Every write is atomic and every read goes through readJsonFile (atomic.ts), so a crash mid-write leaves the last
  * good copy. Jobs are read once at start and kept in memory; each change writes its job.json.
  */
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import type { Factory, Intake, Job, QueueItem } from "./model.js";
@@ -66,6 +66,14 @@ export class FactoryStore {
 		this.factories = i < 0 ? [...this.factories, factory] : this.factories.map((f, j) => (j === i ? factory : f));
 		mkdirSync(this.home, { recursive: true });
 		writeFileAtomic(this.file, `${JSON.stringify({ factories: this.factories }, null, "\t")}\n`);
+	}
+
+	/** Forgets a factory and its folder: a draft's, which has no jobs. */
+	remove(id: string): void {
+		this.factories = this.factories.filter((f) => f.id !== id);
+		this.queues.delete(id);
+		writeFileAtomic(this.file, `${JSON.stringify({ factories: this.factories }, null, "\t")}\n`);
+		rmSync(this.dir(id), { recursive: true, force: true });
 	}
 
 	// ── The queue ──

@@ -13,7 +13,7 @@ import { promptSection, type PromptEvent } from "./prompt-sections.js";
 const TOOL_SEARCH = "tool_search";
 
 /** Piopio's tools that wait for tool_search. The browser's are apart: browser_open loads them. */
-export const DEFERRED_TOOLS = ["make_app", "make_image", "list_automations", "change_automation", "cancel_automation"] as const;
+export const DEFERRED_TOOLS = ["make_app", "make_image", "list_automations", "change_automation", "cancel_automation", "make_factory"] as const;
 
 /** A tool's description up to its first sentence: what the index says about it. */
 export function firstSentence(description: string): string {

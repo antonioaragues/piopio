@@ -175,7 +175,7 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 			defineTool({
 				name: "change_automation",
 				label: "Change automation",
-				description: "Change an automation, by id: its time or event, prompt, name, who runs it, result, approval, budget, or pause it (enabled false) and resume it.",
+				description: "Change, pause or resume an automation, by id. What can change: its time or event, prompt, name, who runs it, result, approval, budget; enabled false pauses it.",
 				promptSnippet: "change_automation: change or pause an automation",
 				// Most turns only make one (automate): the rest wait for tool_search (tools/deferred.ts).
 				exposure: "deferred",

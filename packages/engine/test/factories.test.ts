@@ -23,19 +23,26 @@ function setup(project: Partial<FactoryProject> = {}) {
 	return { home, p, host, changed, ended, factories: new Factories(host) };
 }
 
+/** A factory that's on: a draft, activated. */
+const made = (factories: Factories) => factories.activate(factories.create({ project: "p1" }).id);
+
 test("a factory needs a git project you trust, and starts Supervised, on this Mac, with the confirmed limits", () => {
 	expect(() => setup({ git: false }).factories.create({ project: "p1" })).toThrow(/isn't a git repository/);
-	expect(() => setup({ trusted: false }).factories.create({ project: "p1" })).toThrow(/Trust shop first/);
 	const { factories, changed } = setup();
 	const f = factories.create({ project: "p1" });
-	expect(f).toMatchObject({ name: "Issue to PR in shop", playbook: "builtin:issue-to-pr", state: "active", preset: "supervised", place: "mac" });
+	expect(f).toMatchObject({ name: "Issue to PR in shop", playbook: "builtin:issue-to-pr", state: "draft", preset: "supervised", place: "mac" });
 	expect(f.limits).toEqual({ atOnce: 2, perJobUsd: 3, perDayUsd: 15, jobMinutes: 90, jobTurns: 150, waitingForYou: 3, rounds: 8, returns: 2, outputCap: 16_000 });
 	expect(changed).toEqual([f.id]);
+	// A draft can wait for the project to be trusted; running its scripts can't (56 §7).
+	const untrusted = setup({ trusted: false }).factories;
+	const draft = untrusted.create({ project: "p1" });
+	expect(() => untrusted.activate(draft.id)).toThrow(/Trust shop first/);
+	expect(untrusted.get(draft.id).state).toBe("draft");
 });
 
 test("the queue keeps its order, and an item from a spec names its file and phase", () => {
 	const { factories } = setup();
-	const f = factories.create({ project: "p1" });
+	const f = made(factories);
 	const a = factories.addItem(f.id, { title: "  Dark mode for   receipts " });
 	const b = factories.addItem(f.id, { title: "56 FA-0a", spec: { file: "docs/spec/56-factories.md", phase: "FA-0a" } });
 	expect(a).toMatchObject({ title: "Dark mode for receipts", source: "queue", body: "" });
@@ -50,7 +57,7 @@ test("the queue keeps its order, and an item from a spec names its file and phas
 
 test("a job keeps the configuration it was made with; only tighter limits reach it (SF1)", () => {
 	const { factories } = setup();
-	const f = factories.create({ project: "p1" });
+	const f = made(factories);
 	const item = factories.addItem(f.id, { title: "Fix the login button" });
 	const job = factories.take(f.id, item.id);
 	expect(factories.queue(f.id)).toEqual([]);
@@ -68,7 +75,7 @@ test("a job keeps the configuration it was made with; only tighter limits reach 
 
 test("limits stay in range: two jobs at once at most, and a job can't spend more than the day", () => {
 	const { factories } = setup();
-	const f = factories.create({ project: "p1" });
+	const f = made(factories);
 	expect(() => factories.update(f.id, { limits: { atOnce: 3 } })).toThrow(/one or two jobs at once/);
 	expect(factories.update(f.id, { limits: { atOnce: 1 } }).limits.atOnce).toBe(1);
 	expect(() => factories.update(f.id, { limits: { perJobUsd: 20 } })).toThrow(/more than the line spends in a day/);
@@ -79,7 +86,7 @@ test("limits stay in range: two jobs at once at most, and a job can't spend more
 
 test("the line starts nothing while stopped, while a job works, or once three wait for you (SF16, SF17, SF27)", () => {
 	const { factories } = setup();
-	const f = factories.create({ project: "p1" });
+	const f = made(factories);
 	// Before the check on the base, nothing starts (SF30).
 	expect(factories.whyNotStart(f.id)).toBe("Checking the base first.");
 	factories.setBaseCheck(f.id, { commit: "abc", at: new Date().toISOString(), command: "", result: "none", notCovered: [] });
@@ -117,7 +124,7 @@ test("the line starts nothing while stopped, while a job works, or once three wa
 
 test("Resume checks trust again (SF16)", () => {
 	const s = setup();
-	const f = s.factories.create({ project: "p1" });
+	const f = made(s.factories);
 	s.factories.stop(f.id);
 	s.p.trusted = false;
 	expect(() => s.factories.resume(f.id)).toThrow(/Trust shop first/);
@@ -126,7 +133,7 @@ test("Resume checks trust again (SF16)", () => {
 
 test("Cancel keeps the evidence and ends the job; Re-queue puts a fresh item first, linked to it (SF16, SF22)", () => {
 	const { factories, ended } = setup();
-	const f = factories.create({ project: "p1" });
+	const f = made(factories);
 	factories.addItem(f.id, { title: "Later" });
 	const item = factories.addItem(f.id, { title: "Now" });
 	const job = factories.take(f.id, item.id);
@@ -144,7 +151,7 @@ test("Cancel keeps the evidence and ends the job; Re-queue puts a fresh item fir
 
 test("editing a built-in playbook's instructions copies it to your library; the built-in one doesn't change (SF2)", () => {
 	const { factories, home } = setup();
-	const f = factories.create({ project: "p1" });
+	const f = made(factories);
 	const after = factories.update(f.id, { instructions: { station: "review", text: "Check the receipts' totals too." } });
 	expect(after.playbook).toBe("issue-to-pr-shop");
 	const copy = factories.playbooks.get(after.playbook);
@@ -181,7 +188,7 @@ test("a line that breaks SF3's rules is refused, and a hand-edited one that does
 
 test("factories, queues and jobs are read back after a restart", () => {
 	const s = setup();
-	const f = s.factories.create({ project: "p1" });
+	const f = made(s.factories);
 	const item = s.factories.addItem(f.id, { title: "One" });
 	s.factories.addItem(f.id, { title: "Two" });
 	const job = s.factories.take(f.id, item.id);
@@ -202,7 +209,7 @@ afterEach(async () => {
 	}
 });
 
-test("factories.* through the protocol: create on a trusted git project, add to the queue, factory.changed", async () => {
+test("factories.* through the protocol: a draft on a git project, turned on, add to the queue, factory.changed", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-factories-engine-"));
 	const paths = enginePaths(home);
 	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), teamsDir: join(home, "Teams"), hooksPort: 0, log: () => {} });
@@ -216,7 +223,6 @@ test("factories.* through the protocol: create on a trusted git project, add to 
 	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
 	execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"], { cwd: repo });
 	const { project } = (await client.call("projects.add", { path: repo })) as { project: { id: string } };
-	await expect(client.call("factories.create", { project: project.id })).rejects.toThrow(/Trust shop first/);
 	await client.call("projects.configure", { id: project.id, trust: true });
 
 	const { factory } = (await client.call("factories.create", { project: project.id })) as { factory: { id: string; projectName: string; playbook: { stations: { id: string; allows: string[]; code: boolean; gate?: boolean }[] }; waiting: number } };
@@ -229,7 +235,9 @@ test("factories.* through the protocol: create on a trusted git project, add to 
 		["ship", "push", true, true],
 	]);
 	// The check on the base runs first (this project has no check: it's quick), then the line takes items.
-	for (let i = 0; i < 100 && !engine.factories.get(factory.id).baseCheck; i++) await new Promise((r) => setTimeout(r, 50));
+	// On without its GitHub checks: this repository has no origin on purpose, so nothing can leave the Mac.
+	engine.factories.activate(factory.id);
+	await engine.factoryRunner.checkBase(factory.id);
 	expect(engine.factories.get(factory.id).baseCheck).toMatchObject({ result: "none" });
 	await client.call("factories.items.add", { factory: factory.id, title: "Dark mode for receipts" });
 	expect(client.notifications.some((n) => n.method === "factory.changed" && n.params.factory === factory.id)).toBe(true);
@@ -278,7 +286,9 @@ test("through the real engine: a station is a Build session nobody watches, Impl
 	engine.hub.faux!.setResponses(Array.from({ length: 40 }, () => answer));
 
 	const { factory } = (await client.call("factories.create", { project: project.id })) as { factory: { id: string } };
-	for (let i = 0; i < 100 && !engine.factories.get(factory.id).baseCheck; i++) await new Promise((r) => setTimeout(r, 50));
+	// On without its GitHub checks: this repository has no origin on purpose, so nothing can leave the Mac.
+	engine.factories.activate(factory.id);
+	await engine.factoryRunner.checkBase(factory.id);
 	await client.call("factories.items.add", { factory: factory.id, title: "Add the feature" });
 	const until = async (ok: (job: Job) => boolean) => {
 		for (let i = 0; i < 300; i++) {
@@ -344,7 +354,9 @@ test("Bug fixer through the real engine: Fix works in the worktree Reproduce mad
 
 	const { factory } = (await client.call("factories.create", { project: project.id, playbook: "builtin:bug-fixer" })) as { factory: { id: string; playbook: { label?: string } } };
 	expect(factory.playbook.label).toBe("bug");
-	for (let i = 0; i < 100 && !engine.factories.get(factory.id).baseCheck; i++) await new Promise((r) => setTimeout(r, 50));
+	// On without its GitHub checks: this repository has no origin on purpose, so nothing can leave the Mac.
+	engine.factories.activate(factory.id);
+	await engine.factoryRunner.checkBase(factory.id);
 	await client.call("factories.items.add", { factory: factory.id, title: "Empty cart shows 1" });
 	const until = async (ok: (job: Job) => boolean) => {
 		for (let i = 0; i < 300; i++) {
@@ -375,7 +387,7 @@ test("Bug fixer through the real engine: Fix works in the worktree Reproduce mad
 
 test("your minutes on a job: what the app reports, at most two minutes a report, and nothing once the job ended", () => {
 	const { factories } = setup();
-	const f = factories.create({ project: "p1" });
+	const f = made(factories);
 	const job = factories.take(f.id, factories.addItem(f.id, { title: "One" }).id);
 	factories.addYouMs(job.id, 30_000);
 	factories.addYouMs(job.id, 10 * 60_000);

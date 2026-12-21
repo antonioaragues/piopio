@@ -425,3 +425,21 @@ private func pngFile(width: Int, height: Int) -> String {
     #expect(ItemRenderer.glyph("simulator_screenshot") == "iphone")
     #expect(ItemRenderer.glyph("simulator_build") == "hammer")
 }
+
+/// A factory's draft made by asking (docs/spec/56 §5.4): Review Draft and Undo while it's a draft; on, or gone, after.
+@MainActor @Test func aFactorysDraftCardFollowsTheFactory() throws {
+    let draft = FactoryDraft(id: "f1", name: "Bugs", project: "shop", playbook: "Bug fixer", stations: ["Triage", "Fix", "Ship"], label: "bug", matches: 7, atOnce: 2, perJobUsd: 3, perDayUsd: 15)
+    var renderer = ItemRenderer()
+    // Until the app says which factories exist, it reads as it was made.
+    #expect(renderer.factoryDraftState("f1") == .draft)
+    renderer.factories = ["f1": true]
+    #expect(renderer.factoryDraftState("f1") == .draft)
+    renderer.factories = ["f1": false]
+    #expect(renderer.factoryDraftState("f1") == .on)
+    renderer.factories = [:]
+    #expect(renderer.factoryDraftState("f1") == .gone)
+    let model = FactoryDraftCardModel(draft: draft, state: .draft)
+    #expect(model.takes == "GitHub issues labeled bug, and its queue · 7 matched when it was made")
+    #expect(model.limits == "2 at once · $3 a job, $15 a day")
+    for action in [TranscriptAction.openFactory(id: "f1"), .discardFactory(id: "f1")] { #expect(TranscriptAction(url: action.url) == action) }
+}

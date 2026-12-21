@@ -101,7 +101,7 @@ export const LIMIT_RANGE: Record<keyof Limits, { min: number; max: number }> = {
 /** Per station, what runs it (within what its kind allows): a model id or a coding agent ("claude-code"); none = the project's Build role. */
 export type Binding = { station: string; runtime?: string; outputCap?: number };
 
-/** `draft`, `active` or `stopped` (SF16). FA-0a makes factories active; drafts and activation come with FA-0b (SF19). */
+/** `draft` (set up, nothing runs and no source is read, SF19), `active`, or `stopped` (SF16). */
 export type FactoryState = "draft" | "active" | "stopped";
 /** Supervised in FA-0a: Specify and Ship ask, and their gates can't be lowered (SF15). */
 export type Preset = "supervised" | "hands_off" | "lights_out";
@@ -186,6 +186,17 @@ export type QueueItem = {
  */
 export type IntakeEntry = { number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined" | "asked"; why?: string; job?: string; seenAt: string; updatedAt: string };
 export type Intake = { label: string; since: string; primed: boolean; lookedAt?: string; error?: string; entries: IntakeEntry[] };
+
+/**
+ * What Preview matches says of an issue (SF20), from its metadata and the code filter, with no model: `eligible`, it'd go
+ * in the queue; `needs_acceptance`, it's from outside the repository and waits for your Accept; `skipped`, with why.
+ */
+export type Match = { number: number; title: string; url: string; author: string; status: "eligible" | "needs_acceptance" | "skipped"; why?: string; updatedAt: string };
+/** `error`: GitHub couldn't be read, so `matches` says nothing about what's there. */
+export type Preview = { label?: string; matches: Match[]; lookedAt: string; error?: string };
+
+/** Something a draft needs before it can be activated (SF19), said in words; `what` says where it's fixed. */
+export type Missing = { what: "project" | "trust" | "origin" | "github" | "playbook"; text: string };
 
 /**
  * One write to the remote (SF14): its intent, then its result. `ready` and `merge` are Merge's two (SF12); `comment` is

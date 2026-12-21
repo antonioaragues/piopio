@@ -491,6 +491,17 @@ public final class TranscriptDocument {
         }
     }
 
+    /// The factories that exist now, and whether each is still a draft (docs/spec/56 §5.4): a draft's card is drawn again
+    /// once it's on, or discarded.
+    public func setFactories(_ drafts: [String: Bool]) {
+        guard drafts != renderer.factories else { return }
+        renderer.factories = drafts
+        guard !loading else { return }
+        for id in documentIDs {
+            if let item = items.last(where: { $0.id == id }), case .tool(let t) = item, t.tool == "make_factory" { replace(item) }
+        }
+    }
+
     /// When a turn goes on, its earlier text loses its action row (and the space it took).
     private func refreshMidTurn() {
         let next = Self.midTurn(items)
@@ -963,6 +974,7 @@ public final class TranscriptDocument {
             (value as? MadeImagesAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? UserImagesAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? AutomationCardAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
+            (value as? FactoryDraftCardAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? SideOfferAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             if let ask = (value as? ApprovalCardAttachment)?.model {
                 ask.onAction = { [weak self] action in self?.handle(action) }

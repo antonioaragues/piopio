@@ -243,14 +243,43 @@ export const FactoryIntake = named("FactoryIntake", Type.Object({
 	entries: Type.Array(FactoryIntakeEntry),
 }));
 
+/** What Preview matches says of an issue (SF20): it'd go in the queue, it'd wait for your Accept, or it's skipped, with why. */
+export const FactoryMatch = named("FactoryMatch", Type.Object({
+	number: Type.Integer(),
+	title: Type.String(),
+	url: Type.String(),
+	author: Type.String(),
+	status: literals("eligible", "needs_acceptance", "skipped"),
+	why: Type.Optional(Type.String()),
+	updatedAt: Type.String(),
+}));
+
+/** Something a draft needs before it can be activated (SF19). `what`: where it's fixed. */
+export const FactoryMissing = named("FactoryMissing", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook"), text: Type.String() }));
+
+/** A draft made by asking (§5.4), as its card shows it when it was made. `matches`: the issues it'd take then. */
+export const FactoryDraft = named("FactoryDraft", Type.Object({
+	id: Type.String(),
+	name: Type.String(),
+	project: Type.String(),
+	playbook: Type.String(),
+	stations: Type.Array(Type.String()),
+	label: Type.Optional(Type.String()),
+	matches: Type.Optional(Type.Integer()),
+	atOnce: Type.Integer(),
+	perJobUsd: Type.Number(),
+	perDayUsd: Type.Number(),
+}));
+export type FactoryDraft = Static<typeof FactoryDraft>;
+
 const id = Type.Object({ id: Type.String() });
 
 export const factoryMethods = {
 	/** Every factory (or one project's), and the playbooks a new one can use. */
 	"factories.list": { params: Type.Object({ project: Type.Optional(Type.String()) }), result: Type.Object({ factories: Type.Array(Factory), playbooks: Type.Array(FactoryPlaybook) }) },
-	/** One factory with its queue, in the order jobs will start, and its jobs. */
-	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob) }) },
-	/** A new factory on a git project you trust: Issue to PR unless another playbook, Supervised, on this Mac. */
+	/** One factory with its queue, in the order jobs will start, and its jobs. `missing`: what a draft needs before Activate. */
+	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)) }) },
+	/** A new draft on a git project (SF19), which runs and reads nothing until it's activated: Issue to PR unless another playbook, Supervised, on this Mac. */
 	"factories.create": {
 		params: Type.Object({ project: Type.String(), playbook: Type.Optional(Type.String()), name: Type.Optional(Type.String()) }),
 		result: Type.Object({ factory: Factory }),
@@ -269,6 +298,32 @@ export const factoryMethods = {
 		}),
 		result: Type.Object({ factory: Factory }),
 	},
+	/**
+	 * Preview matches (SF20): every open issue the source would take, with its label or the one you're typing (`label`),
+	 * from metadata and the code filter. No model, and nothing is kept. `error`: GitHub couldn't be read. `sample`: a
+	 * pasted issue (its title, then its text) and what the filter says of it.
+	 */
+	"factories.preview": {
+		params: Type.Object({ id: Type.String(), label: Type.Optional(Type.String()), sample: Type.Optional(Type.String()) }),
+		result: Type.Object({
+			label: Type.Optional(Type.String()),
+			matches: Type.Array(FactoryMatch),
+			lookedAt: Type.String(),
+			error: Type.Optional(Type.String()),
+			sample: Type.Optional(Type.Object({ title: Type.String(), status: literals("eligible", "needs_acceptance", "skipped"), why: Type.Optional(Type.String()) })),
+		}),
+	},
+	/**
+	 * Activate (SF19): a draft starts taking what matches from now on. What matches already is the backlog; of it, only
+	 * `issues` start. Refused, with nothing turned on, when something is missing or a selected issue no longer matches.
+	 * `left`: selected issues that couldn't be read in full; they stay in the backlog.
+	 */
+	"factories.activate": {
+		params: Type.Object({ id: Type.String(), issues: Type.Optional(Type.Array(Type.Integer())) }),
+		result: Type.Object({ factory: Factory, left: Type.Array(Type.Object({ number: Type.Integer(), why: Type.String() })) }),
+	},
+	/** Discards a draft. A factory that's been on can't be: stop it. */
+	"factories.discard": { params: id, result: Type.Object({}) },
 	/** Stop the line (SF16): no new job and no write to the remote; work in flight pauses at its next safe boundary. */
 	"factories.stop": { params: Type.Object({ id: Type.String(), why: Type.Optional(Type.String()) }), result: Type.Object({ factory: Factory }) },
 	/** Resume, after checking the project's trust again. */

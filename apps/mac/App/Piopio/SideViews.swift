@@ -102,6 +102,10 @@ struct SideOffers: ViewModifier {
             .onChange(of: proposals) { _, now in document.setSides(sides, openProposals: now) }
             // Automation cards (docs/spec/27): one that's gone reads "Removed".
             .onChange(of: engine.automationsGeneration, initial: true) { _, _ in document.setAutomations(Set(engine.automations.map(\.id))) }
+            // A factory's draft card (docs/spec/56 §5.4): on once it's activated, gone once it's discarded.
+            .onChange(of: engine.factoriesGeneration, initial: true) { _, read in
+                if read > 0 { document.setFactories(Dictionary(uniqueKeysWithValues: engine.factories.map { ($0.id, $0.state == .draft) })) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .transcriptOffer)) { note in
                 guard note.object as? String == ref.id, let kind = note.userInfo?["kind"] as? String, kind.hasPrefix("side-"),
                       let id = note.userInfo?["call"] as? String else { return }

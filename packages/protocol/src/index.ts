@@ -6,7 +6,7 @@
  */
 import { Type, type Static, type TSchema } from "typebox";
 import { literals, named } from "./schema-kit.js";
-import { factoryMethods, factoryNotifications } from "./factories.js";
+import { FactoryDraft, factoryMethods, factoryNotifications } from "./factories.js";
 import { decisionMethods, decisionNotifications } from "./decisions.js";
 
 // Factories (docs/spec/56) keep their types in their own file.
@@ -227,6 +227,8 @@ export const ToolDetails = named("ToolDetails", Type.Union([
 	}),
 	/** Piopio made or changed an automation (docs/spec/27 §4): its card, with Open in Automations and Undo. */
 	Type.Object({ type: Type.Literal("automation"), automation: AutomationSummary, changed: Type.Optional(Type.Boolean()) }),
+	/** Piopio made a factory's draft (docs/spec/56 §5.4): its card, with Review Draft and Undo. */
+	Type.Object({ type: Type.Literal("factory"), factory: FactoryDraft }),
 ]));
 export type ToolDetails = Static<typeof ToolDetails>;
 

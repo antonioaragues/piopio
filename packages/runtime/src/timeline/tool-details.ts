@@ -55,6 +55,10 @@ export function endDetails(tool: string, args: unknown, result: PiToolResult | u
 		const d = (result?.details ?? {}) as { automation?: Extract<ToolDetails, { type: "automation" }>["automation"]; changed?: boolean };
 		return !isError && d.automation ? { type: "automation", automation: d.automation, ...(d.changed ? { changed: true } : {}) } : undefined;
 	}
+	if (tool === "make_factory") {
+		const d = (result?.details ?? {}) as { factory?: Extract<ToolDetails, { type: "factory" }>["factory"] };
+		return !isError && d.factory ? { type: "factory", factory: d.factory } : undefined;
+	}
 	if (tool === "propose_learnings") {
 		// The /learn card (docs/spec/14 M5): what it proposes; where it stands comes with the session (`learned`).
 		const d = result?.details as Extract<ToolDetails, { type: "learn" }> | undefined;

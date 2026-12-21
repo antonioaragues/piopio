@@ -42,6 +42,7 @@ import { buildPromptExtension } from "../tools/build-prompt.js";
 import { boardExtension, type BoardBridge } from "../work/extension.js";
 import { NOTE_PREFIX, sideExtension, type SideBridge } from "../tools/side.js";
 import { automationsExtension, type PiopioAutomationsBridge } from "../automations/tools.js";
+import { factoriesExtension, type FactoryMaker } from "../factories/tools.js";
 import { consultExtension, type ConsultBridge } from "../consult.js";
 import { offersExtension, type OffersBridge } from "../offers.js";
 import { guardsExtension } from "../tools/guards.js";
@@ -182,6 +183,8 @@ export type BuildOpenOptions = {
 	side?: SideBridge;
 	/** Automations (docs/spec/27 AU4): Piopio makes them by asking, in your conversations. */
 	automations?: PiopioAutomationsBridge;
+	/** make_factory (docs/spec/56 §5.4): a factory's draft, by asking. */
+	factories?: FactoryMaker;
 	/** /goal's count of its subagents' spending since it was set (roadmap HL8). */
 	goal?: GoalBridge;
 	/** While it's an automation's run: its budget and spending, told as it runs down (roadmap HL1). */
@@ -411,6 +414,7 @@ export class BuildRuntime implements Runtime {
 				...(o.learn ? [learnSdkExtension(o.learn)] : []),
 				...(o.side ? [sideExtension(o.side)] : []),
 				...(o.automations ? [automationsExtension(o.automations)] : []),
+				...(o.factories ? [factoriesExtension(o.factories)] : []),
 				planExtension(
 					{
 					initial: o.plan.initial,
@@ -1598,6 +1602,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		...(o.learn ? [learnSdkExtension(o.learn)] : []),
 		// No side conversations in a chat (2026-12-12): a coding pattern, and its rules cost every request.
 		...(o.automations ? [automationsExtension(o.automations)] : []),
+		...(o.factories ? [factoriesExtension(o.factories)] : []),
 		// /goal: it keeps going on its own until the goal is met (docs/spec/32 CM4), bounded as in Build.
 		goalExtension(o.goal),
 		...(o.chat!.extensions ?? []),

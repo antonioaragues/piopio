@@ -33,14 +33,16 @@ struct FactoryLineView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             FactoryTitleRow(factory: factory, tab: $tab) {
-                Text(FactoryWords.today(factory)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                Text(factory.state == .draft ? "" : FactoryWords.today(factory)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
             if factory.state == .stopped { stopped }
             if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
-            if !waiting.isEmpty { needsYou }
-            workingSection
-            queueSection
-            if !finished.isEmpty { finishedSection }
+            if factory.state == .draft { draft } else {
+                if !waiting.isEmpty { needsYou }
+                workingSection
+                queueSection
+                if !finished.isEmpty { finishedSection }
+            }
         }
         .task(id: waiting.map { $0.id + ($0.gate?.id ?? "") }) { await loadBriefs() }
         .sheet(item: $editing) { job in
@@ -49,6 +51,22 @@ struct FactoryLineView: View {
                 if let text { answer(job, "edit", text: text) }
             }
         }
+    }
+
+    // MARK: Draft (SF19)
+
+    private var draft: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "pencil.and.list.clipboard").font(.system(size: 16)).foregroundStyle(Color.dsFg3)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("It's a draft").font(.system(size: 13.5, weight: .semibold))
+                Text("Nothing runs, and it reads no issues, until you activate it from Setup.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            }
+            Spacer()
+            Button("Review Setup") { tab = .setup }.buttonStyle(PillStyle(kind: .primary))
+        }
+        .padding(16)
+        .settingsRows()
     }
 
     // MARK: Stopped

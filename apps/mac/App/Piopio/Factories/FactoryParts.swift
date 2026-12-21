@@ -41,7 +41,7 @@ enum FactoryWords {
 
     /// "piopio · This Mac, while it's awake · Supervised".
     static func subtitle(_ f: Factory) -> String {
-        "\(f.projectName) · \(place(f)) · \(preset(f.preset))"
+        f.state == .draft ? "\(f.projectName) · Draft, nothing runs" : "\(f.projectName) · \(place(f)) · \(preset(f.preset))"
     }
 
     static func preset(_ p: Factory.Preset) -> String {

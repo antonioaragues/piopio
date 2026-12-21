@@ -9,7 +9,13 @@ import SwiftUI
 struct FactorySetupView: View {
     let engine: EngineController
     let factory: Factory
+    /// What a draft needs before Activate (SF19): said here, and Activate stays disabled.
+    let missing: [FactoryMissing]
     @Binding var tab: FactoryTab
+    /// The draft was turned on: the selected issues that couldn't start.
+    let activated: ([FactoriesActivateResult.Left]) -> Void
+    @State private var activating = false
+    @State private var previewing = false
     @State private var limits = LimitsDraft()
     /// GitHub issues as a source (SF4 a): on or off, and the label they carry.
     @State private var issuesOn = false
@@ -64,9 +70,17 @@ struct FactorySetupView: View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 18) {
                 FactoryTitleRow(factory: factory, tab: $tab) {
-                    if changed { Text("New jobs get your changes").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
-                    Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary)).disabled(!changed || saving)
-                        .keyboardShortcut("s", modifiers: .command)
+                    if factory.state == .draft {
+                        Button(saving ? "Saving…" : "Save Draft") { save() }.buttonStyle(PillStyle(kind: .toolbar)).disabled(!changed || saving)
+                            .keyboardShortcut("s", modifiers: .command)
+                        Button("Activate…") { if changed { save { activating = true } } else { activating = true } }
+                            .buttonStyle(PillStyle(kind: .primary)).disabled(saving || !missing.isEmpty)
+                            .help(missing.isEmpty ? "See what it will do and what it may cost, then turn it on" : missing.map(\.text).joined(separator: "\n"))
+                    } else {
+                        if changed { Text("New jobs get your changes").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                        Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary)).disabled(!changed || saving)
+                            .keyboardShortcut("s", modifiers: .command)
+                    }
                 }
                 sentence { row in
                     withAnimation { proxy.scrollTo(row, anchor: .center) }
@@ -74,6 +88,7 @@ struct FactorySetupView: View {
                     Task { try? await Task.sleep(for: .seconds(1.2)); if lit == row { lit = nil } }
                 }
                 if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+                if factory.state == .draft, !missing.isEmpty { missingBox }
                 // Two columns where the page is wide enough; one on narrow windows (§5.2).
                 Group {
                     if width >= 900 {
@@ -90,6 +105,18 @@ struct FactorySetupView: View {
         }
         .onAppear(perform: reset)
         .onChange(of: factory) { _, _ in if !changed { reset() } }
+        .sheet(isPresented: $previewing) { FactoryPreviewSheet(engine: engine, factory: factory, label: wantedLabel) { previewing = false } }
+        .sheet(isPresented: $activating) {
+            FactoryActivateSheet(engine: engine, factory: factory) { left in
+                activating = false
+                if let left { activated(left) }
+            }
+        }
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate or preview opens that sheet.
+        .onAppear {
+            guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
+            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true }
+        }
         .sheet(item: $editing) { station in
             FactoryInstructionsSheet(engine: engine, factory: factory, station: station) { editing = nil }
         }
@@ -101,6 +128,31 @@ struct FactorySetupView: View {
         runtimes = Self.runtimes(factory)
         issuesOn = factory.sources?.github != nil
         label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
+    }
+
+    // MARK: What's missing (SF19, SF36)
+
+    private var missingBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Before you can activate it").font(.system(size: 13.5, weight: .semibold))
+            VStack(spacing: 0) {
+                ForEach(Array(missing.enumerated()), id: \.offset) { i, m in
+                    if i > 0 { Divider() }
+                    row(mark: "!", Self.missingTitle(m.what), m.text)
+                }
+            }
+            .settingsRows()
+        }
+    }
+
+    private static func missingTitle(_ what: FactoryMissing.What) -> String {
+        switch what {
+        case .project: "The project is gone"
+        case .trust: "Trust the project"
+        case .origin: "It needs a repository on GitHub"
+        case .github: "Sign in to GitHub"
+        case .playbook: "The playbook is gone"
+        }
     }
 
     // MARK: The sentence
@@ -222,7 +274,7 @@ struct FactorySetupView: View {
                 if factory.checkingBase {
                     ProgressView().controlSize(.mini)
                     Text("Running…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
-                } else {
+                } else if factory.state != .draft {
                     Button("Run Again") { act { try await engine.checkFactoryBase(factory.id) } }.buttonStyle(.link).font(.system(size: 13))
                         .help("Run the project's check once on the base commit, in its own worktree and the sandbox")
                 }
@@ -239,7 +291,7 @@ struct FactorySetupView: View {
                         markRow
                     }
                 } else {
-                    row(mark: "—", factory.checkingBase ? "Running the project's check on the base…" : "Not run yet", "The line starts its first job after it: what fails on the base isn't blamed on a job.")
+                    row(mark: "—", factory.checkingBase ? "Running the project's check on the base…" : factory.state == .draft ? "Runs when you activate it" : "Not run yet", "The line starts its first job after it: what fails on the base isn't blamed on a job.")
                 }
             }
             .settingsRows()
@@ -315,7 +367,14 @@ struct FactorySetupView: View {
 
     private var sourcesBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Where work comes from").font(.system(size: 13.5, weight: .semibold))
+            HStack {
+                Text("Where work comes from").font(.system(size: 13.5, weight: .semibold))
+                Spacer()
+                if issuesOn, !wantedLabel.isEmpty {
+                    Button("Preview Matches") { previewing = true }.buttonStyle(.link).font(.system(size: 13))
+                        .help("The open issues it would take now, and what it would do with each. Free: no model reads them")
+                }
+            }
             VStack(spacing: 0) {
                 limitRow("The queue", note: "what you type, send from a conversation, or a spec's phase") { Text("Always").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize() }
                 Divider()
@@ -329,7 +388,7 @@ struct FactorySetupView: View {
             .settingsRows()
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "sources" ? Color.accentColor : .clear, lineWidth: 1.5))
             .id("sources")
-            if issuesOn && factory.sources?.github == nil {
+            if issuesOn && factory.sources?.github == nil && factory.state != .draft {
                 Text("Issues that match now are only listed: each starts when you pick it. Only new ones start by themselves.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
@@ -428,14 +487,15 @@ struct FactorySetupView: View {
 
     // MARK: Save
 
+    private var wantedLabel: String { label.trimmingCharacters(in: .whitespaces) }
+
     /// The source's change, if any: on with a label, off, or as it was.
     private var githubChange: Nullable<FactoriesUpdateParams.Github>? {
-        let wanted = label.trimmingCharacters(in: .whitespaces)
         if !issuesOn { return factory.sources?.github == nil ? nil : .null }
-        return factory.sources?.github?.label == wanted ? nil : .value(.init(label: wanted))
+        return factory.sources?.github?.label == wantedLabel ? nil : .value(.init(label: wantedLabel))
     }
 
-    private func save() {
+    private func save(then: (() -> Void)? = nil) {
         func number(_ s: String) -> Double? { Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) }
         guard let perJob = number(limits.perJobUsd), let perDay = number(limits.perDayUsd), let minutes = number(limits.jobMinutes), let turns = number(limits.jobTurns), let waiting = number(limits.waitingForYou), let cap = number(limits.outputCap) else {
             error = "Each limit is a number."
@@ -454,6 +514,7 @@ struct FactorySetupView: View {
                     github: githubChange
                 ))
                 error = nil
+                then?()
             } catch { self.error = error.localizedDescription }
         }
     }

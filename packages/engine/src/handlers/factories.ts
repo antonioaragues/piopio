@@ -20,20 +20,34 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
 			const factory = f().get(p.id);
-			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j)) } satisfies Result<"factories.get">;
+			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j)), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
 		},
 		"factories.create": async (params, _call) => {
 			const p = params as Params<"factories.create">;
-			const made = f().create(p);
-			// The check on the base runs once now; the line starts after it (SF30).
-			void engine.factoryRunner.checkBase(made.id);
-			return { factory: factoryView(engine, f().get(made.id)) } satisfies Result<"factories.create">;
+			// A draft (SF19): nothing runs, not even the check on the base.
+			return { factory: factoryView(engine, f().create(p)) } satisfies Result<"factories.create">;
+		},
+		"factories.preview": async (params, _call) => {
+			const p = params as Params<"factories.preview">;
+			if (p.sample !== undefined) return { matches: [], lookedAt: new Date().toISOString(), sample: engine.factoryIntake.sample(p.id, p.sample) } satisfies Result<"factories.preview">;
+			return (await engine.factoryIntake.preview(p.id, p.label)) satisfies Result<"factories.preview">;
+		},
+		"factories.activate": async (params, _call) => {
+			const p = params as Params<"factories.activate">;
+			const { left } = await engine.factoryIntake.activate(p.id, p.issues);
+			// The check on the base runs now, on the base as it is; the line starts after it (SF30).
+			void engine.factoryRunner.checkBase(p.id);
+			return { factory: factoryView(engine, f().get(p.id)), left } satisfies Result<"factories.activate">;
+		},
+		"factories.discard": async (params, _call) => {
+			f().discard((params as Params<"factories.discard">).id);
+			return {} satisfies Result<"factories.discard">;
 		},
 		"factories.update": async (params, _call) => {
 			const { id, ...change } = params as Params<"factories.update">;
 			const factory = f().update(id, change);
 			// A source just turned on is read now: what matches is the backlog (SF19).
-			if (change.github) void engine.factoryIntake.scan(id).catch(() => undefined);
+			if (change.github && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
 			return { factory: factoryView(engine, factory) } satisfies Result<"factories.update">;
 		},
 		"factories.stop": async (params, _call) => {
@@ -90,6 +104,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.checkBase": async (params, _call) => {
 			const p = params as Params<"factories.checkBase">;
 			const factory = f().get(p.id);
+			if (factory.state === "draft") throw new EngineError("INVALID", "It's a draft: the check runs when you activate it.");
 			void engine.factoryRunner.checkBase(factory.id);
 			return { factory: factoryView(engine, f().get(p.id)) } satisfies Result<"factories.checkBase">;
 		},

@@ -145,7 +145,7 @@ export function setup(script: Script = {}) {
 		log: () => {},
 	};
 	const runner = new FactoryRunner(factories, host);
-	const factory = factories.create({ project: "p1", ...(script.playbook ? { playbook: script.playbook } : {}) });
+	const factory = factories.activate(factories.create({ project: "p1", ...(script.playbook ? { playbook: script.playbook } : {}) }).id);
 	const refusals = new Map<string, string>();
 	host.refusal = (job) => {
 		const why = refusals.get(job);
