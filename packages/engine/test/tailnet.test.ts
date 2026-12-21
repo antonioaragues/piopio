@@ -23,7 +23,7 @@ echo "tailscale $*" >> "${log}"
 shift 2
 case "$1" in
   status) [ -f "${dir}/daemon" ] && exit 0; exit 1;;
-  up) key=$(echo "$2" | sed 's/^--auth-key=file://'); echo "key $(cat "$key") mode $(stat -f %Lp "$key")" >> "${log}"; touch "${dir}/up"; exit 0;;
+  up) key=$(echo "$2" | sed 's/^--auth-key=file://'); echo "key $(cat "$key") mode $(stat -c %a "$key" 2>/dev/null || stat -f %Lp "$key")" >> "${log}"; touch "${dir}/up"; exit 0;;
   ip) [ -f "${dir}/up" ] && echo 100.64.0.7 && exit 0; exit 1;;
 esac
 exit 1

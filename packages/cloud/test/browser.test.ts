@@ -39,9 +39,13 @@ beforeAll(async () => {
 	await new Promise<void>((r) => page.listen(0, "127.0.0.1", () => r()));
 	const pagePort = (page.address() as { port: number }).port;
 	const profile = mkdtempSync(join(tmpdir(), "piopio-k6-chrome-"));
-	chrome = spawn(chromium, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--host-resolver-rules=MAP shop.example.test 127.0.0.1:${pagePort}`, "about:blank"], { stdio: "ignore" });
+	chrome = spawn(chromium, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--host-resolver-rules=MAP shop.example.test 127.0.0.1:${pagePort}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+	let said = "";
+	chrome.stderr!.on("data", (b: Buffer) => (said = (said + b.toString()).slice(-2_000)));
 	const portFile = join(profile, "DevToolsActivePort");
-	for (let i = 0; i < 100 && !existsSync(portFile); i++) await new Promise((r) => setTimeout(r, 100));
+	// Its first start is slow on a busy CI machine: up to 40 s, or until it stops.
+	for (let i = 0; i < 400 && !existsSync(portFile) && chrome.exitCode === null && chrome.signalCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+	if (!existsSync(portFile)) throw new Error(`${chromium} didn't open its DevTools port (exit ${chrome.exitCode ?? chrome.signalCode ?? "none, still running"}): ${said || "it said nothing"}`);
 	cdpPort = readFileSync(portFile, "utf8").split("\n")[0]!.trim();
 	mf = new Miniflare(
 		convertV4MiniflareOptions({

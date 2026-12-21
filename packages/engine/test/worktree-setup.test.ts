@@ -85,7 +85,7 @@ describe("PJ1: Setup and Archive", () => {
 	test("Setup runs in the new worktree after the clones, and says how it went", async () => {
 		const main = repo();
 		const path = join(temp("wt"), "tree");
-		const outcome = await setUpWorktree({ repo: main, branch: "piopio/setup", base: "main", path }, host({ setup: "ls node_modules > seen.txt && echo ready" }));
+		const outcome = await setUpWorktree({ repo: main, branch: "piopio/setup", base: "main", path }, host({ setup: "ls node_modules > seen.txt 2>/dev/null; echo ready" }));
 		expect(outcome).toMatchObject({ ok: true, exit: 0, lastLines: "ready", timedOut: false });
 		expect(outcome.ms).toBeGreaterThanOrEqual(0);
 		expect(sh(path, "branch", "--show-current")).toBe("piopio/setup");
@@ -225,8 +225,9 @@ describe("a Build conversation in a worktree", () => {
 		const a = await start();
 		const main = repo();
 		const { project } = await a.client.call("projects.add", { path: main });
-		// Slow enough that the first message has to wait.
-		await a.client.call("projects.configure", { id: project.id, trust: true, setup: "sleep 1; test -d node_modules/left-pad || exit 9; echo run >> setup-runs.txt; echo set up" });
+		// Slow enough that the first message has to wait. Clones are APFS's: elsewhere Setup finds no node_modules.
+		const cloned = process.platform === "darwin" ? "test -d node_modules/left-pad || exit 9; " : "";
+		await a.client.call("projects.configure", { id: project.id, trust: true, setup: `sleep 1; ${cloned}echo run >> setup-runs.txt; echo set up` });
 		const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: main, workOn: { kind: "worktree", branch: "piopio/with-setup" } });
 		const sub = await a.client.call("sessions.subscribe", { ref });
 		const { disposition } = await a.client.call("sessions.submit", { ref, input: { text: "hello after setup" } });

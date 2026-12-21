@@ -115,6 +115,8 @@ const CHECK_TIMEOUT_MS = 20 * 60_000;
 const CI_GRACE_MS = 5 * 60_000;
 /** The output of a command kept for the next round or a return (the full output is in the job's folder). */
 const FAILED_TAIL = 4_000;
+/** Linux's `sh` (dash) asked to run a file that isn't there: it exits 2, as a failing test may; macOS's exits 127. */
+const NO_SCRIPT = /^(?:\S*\/)?(?:da|a)?sh: (?:\d+: )?can(?:no|')t open /im;
 const TEST_FILE = /(^|\/)(tests?|__tests__|spec|Tests)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|Tests?\.swift$/;
 
 /** Why the job stops here, if its limits say so (SF17, SF28). */
@@ -1114,7 +1116,7 @@ export class FactoryRunner {
 					? `it ran past ${CHECK_TIMEOUT_MS / 60_000} minutes`
 					: last.exit === 0
 						? "it failed once and passed when run again"
-						: last.exit === null || last.exit === 126 || last.exit === 127
+						: last.exit === null || last.exit === 126 || last.exit === 127 || (last.exit === 2 && NO_SCRIPT.test(last.output))
 							? "the command didn't run"
 							: !named && NO_TESTS.test(last.output)
 								? "it found no test to run"

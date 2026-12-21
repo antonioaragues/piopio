@@ -113,6 +113,14 @@ test("Reproduce says it can't: you decide at once, and Edit the Brief gives it a
 	expect(job.evidence.find((e) => e.requirement === "reproduction")).toMatchObject({ result: "passed", command: "sh test/other.test.sh" });
 });
 
+test("a test file that isn't there reproduces nothing, though Linux's sh exits 2 for it", async () => {
+	// dash is Linux's `sh`; macOS has it too, under its own name.
+	const s = bugFixer({ brief: BRIEF.replace("`sh test/", "`dash test/"), says: ["Can't reproduce: the total is 0 here"], implement: [() => {}] });
+	const job = await s.answer(await s.issue(), "approve");
+	expect(job.gate).toMatchObject({ kind: "reproduce", title: "Couldn't reproduce it · the total is 0 here" });
+	expect(job.evidence.find((e) => e.requirement === "reproduction")).toMatchObject({ result: "unverified", exit: 2 });
+});
+
 test("Reproduce changes tests only: anything else is sent back once, and then the reproduction isn't proved", async () => {
 	const both = (c: string) => (writeTest(c), writeFileSync(join(c, "helper.sh"), "true\n"));
 	const undone = bugFixer({ implement: [both, (c) => execFileSync("rm", [join(c, "helper.sh")]), fix] });
