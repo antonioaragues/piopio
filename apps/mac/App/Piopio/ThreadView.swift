@@ -81,6 +81,7 @@ struct ThreadView: View {
                     .transition(.opacity)
             }
             if let next = summary.continuedIn { continuedBanner(next) }
+            if let move = summary.move { CloudMoveStrip(engine: engine, summary: summary, move: move) }
             if let side = summary.side { SideStartedBar(engine: engine, side: side) }
             if let startedBy = summary.startedBy { OutsideStartedBar(startedBy: startedBy) }
             ZStack(alignment: .bottom) {
@@ -143,6 +144,7 @@ struct ThreadView: View {
                         .help("It stays with your other chats instead of being deleted")
                     Divider()
                 }
+                CloudMoveButton(engine: engine, summary: summary)
                 ExportMenuItems(engine: engine, ref: summary.ref)
                 Divider()
                 Button("Cost…") { showCosts = true }

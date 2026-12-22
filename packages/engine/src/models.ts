@@ -766,7 +766,7 @@ function scriptedTools(text: string): { name: string; args: Record<string, unkno
 
 export class EngineError extends Error {
 	constructor(
-		readonly code: "NOT_FOUND" | "BUSY" | "AUTH" | "INVALID" | "CONFLICT" | "MODEL_ERROR" | "INTERNAL" | "ENGINE_UNAVAILABLE",
+		readonly code: "NOT_FOUND" | "BUSY" | "AUTH" | "INVALID" | "CONFLICT" | "SECRETS" | "MODEL_ERROR" | "INTERNAL" | "ENGINE_UNAVAILABLE",
 		message: string,
 	) {
 		super(message);

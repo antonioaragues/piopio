@@ -56,7 +56,7 @@ export const ComputerSettings = named(
 export type ComputerSettings = Static<typeof ComputerSettings>;
 export type ContainerRef = Static<typeof ContainerRef>;
 
-export const ErrorCode = named("ErrorCode", literals("NOT_FOUND", "BUSY", "AUTH", "ENGINE_UNAVAILABLE", "MODEL_ERROR", "INVALID", "CONFLICT", "QUOTA", "INTERNAL"));
+export const ErrorCode = named("ErrorCode", literals("NOT_FOUND", "BUSY", "AUTH", "ENGINE_UNAVAILABLE", "MODEL_ERROR", "INVALID", "CONFLICT", "SECRETS", "QUOTA", "INTERNAL"));
 export type ErrorCode = Static<typeof ErrorCode>;
 
 export const Usage = named("Usage", Type.Object({
@@ -830,9 +830,9 @@ export type CarriedConversation = Static<typeof CarriedConversation>;
 /**
  * A chat or Build session on its way between a Mac and its server (docs/spec/33 PS3): its catalog entry without the
  * machine's paths, and its files (base64): its pi session, earlier parts', a chat's folder and its attachments. A
- * Build session's files go by git, on its branch.
+ * Build session's files go by git, on its branch; `kept` are the ones coming back that look like secrets, which don't.
  */
-export const SessionPack = named("SessionPack", Type.Object({ entry: Type.Record(Type.String(), Type.Unknown()), files: Type.Array(Type.Object({ role: literals("session", "segment", "folder", "attachment"), name: Type.String(), index: Type.Optional(Type.Integer()), data: Type.String() })) }));
+export const SessionPack = named("SessionPack", Type.Object({ entry: Type.Record(Type.String(), Type.Unknown()), files: Type.Array(Type.Object({ role: literals("session", "segment", "folder", "attachment", "kept"), name: Type.String(), index: Type.Optional(Type.Integer()), data: Type.String() })) }));
 export type SessionPack = Static<typeof SessionPack>;
 
 /**
@@ -977,7 +977,17 @@ export const Interruption = named("Interruption", Type.Object({
 }));
 export type Interruption = Static<typeof Interruption>;
 
+/**
+ * A conversation on its way to your cloud (docs/spec/55 §4.4): `waiting` for its answer to end, `moving`, or `failed`
+ * (`problem` says why; it stays until it's dismissed or moved). `next`: what it's asked once it's there; after a
+ * failure, what wasn't sent.
+ */
+export const CloudMove = named("CloudMove", Type.Object({ state: literals("waiting", "moving", "failed"), problem: Type.Optional(Type.String()), next: Type.Optional(Type.String()) }));
+export type CloudMove = Static<typeof CloudMove>;
+
 export const SessionSummary = named("SessionSummary", Type.Object({
+	/** It's on its way to your cloud, or a move there failed. */
+	move: Type.Optional(CloudMove),
 	/** A turn the last stop cut (docs/spec/58): the conversation is Interrupted. */
 	interrupted: Type.Optional(Interruption),
 	/** Where it runs when it isn't this Mac: on your server (docs/spec/33 PS3), which the Mac's engine relays to. */
@@ -2050,11 +2060,40 @@ export const methods = {
 	/**
 	 * Moves a chat or Build session to your server (docs/spec/33 PS3): its history and attachments go there (a chat's
 	 * folder too; a Build session's work by git, pushed to its branch on GitHub), and this Mac relays to it from then on
-	 * (`location: "cloud"`). Refused while it runs, and for what only runs here (a coding agent, an app, a temporary chat).
+	 * (`location: "cloud"`). Refused for what only runs here (a coding agent, an app, a temporary chat), and while it
+	 * runs, unless `whenIdle`: then it answers at once and moves when the answer ends (`SessionSummary.move`). `next` is
+	 * sent to it there. Changed files that look like secrets never go to GitHub; ones already in a commit that isn't
+	 * there yet refuse the move (`SECRETS`) unless each is in `pushSecrets`.
 	 */
-	"sessions.moveToCloud": { params: Type.Object({ ref: ContainerRef }), result: SessionSummary },
-	/** Brings a chat or Build session back from your server, with what it did there (a Build session's in a worktree). Refused while it runs. */
-	"sessions.moveToMac": { params: Type.Object({ ref: ContainerRef }), result: SessionSummary },
+	"sessions.moveToCloud": { params: Type.Object({ ref: ContainerRef, next: Type.Optional(Type.String()), whenIdle: Type.Optional(Type.Boolean()), pushSecrets: Type.Optional(Type.Array(Type.String())) }), result: SessionSummary },
+	/** Takes back a move that waits for the answer to end, or dismisses one that failed. */
+	"sessions.cancelMove": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({}) },
+	/**
+	 * Before `sessions.moveToCloud` (docs/spec/55 §4.4): what goes and what doesn't, and for a Build session where its
+	 * work is pushed. Nothing moves. `busy`: it's answering, so it would move when that ends.
+	 */
+	"sessions.moveReview": {
+		params: Type.Object({ ref: ContainerRef }),
+		result: Type.Object({
+			busy: Type.Boolean(),
+			checks: Type.Array(MoveCheck),
+			git: Type.Optional(Type.Object({
+				repo: Type.String(),
+				/** Who can read it; absent when GitHub didn't say. */
+				visibility: Type.Optional(literals("public", "private")),
+				branch: Type.String(),
+				/** Uncommitted files that go, at most 200 (`count`: all of them). */
+				files: Type.Array(Type.String()),
+				count: Type.Integer(),
+				/** Uncommitted files that look like secrets: they stay on this Mac. */
+				kept: Type.Array(Type.String()),
+				/** Files that look like secrets in commits GitHub doesn't have: pushing publishes them. */
+				committed: Type.Array(Type.String()),
+			})),
+		}),
+	},
+	/** Brings a chat or Build session back from your server, with what it did there (a Build session's in a worktree). Refused while it runs, and (`SECRETS`) when a commit made there has a file that looks like a secret, unless `pushCommitted`. */
+	"sessions.moveToMac": { params: Type.Object({ ref: ContainerRef, pushCommitted: Type.Optional(Type.Boolean()) }), result: SessionSummary },
 	/** On a server: takes in a chat a Mac moves here (its pack, from `sessions.moveToCloud`). */
 	"sessions.adopt": { params: Type.Object({ pack: SessionPack }), result: Type.Object({ ref: ContainerRef }) },
 	/**
@@ -2080,7 +2119,7 @@ export const methods = {
 	 * On a server: a chat or Build session packed to go back to the Mac (it stays here until `sessions.retire`). A Build
 	 * session's work is pushed to its branch first (`git`).
 	 */
-	"sessions.pack": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({ pack: SessionPack, git: Type.Optional(Type.Object({ repo: Type.String(), branch: Type.String(), base: Type.String() })) }) },
+	"sessions.pack": { params: Type.Object({ ref: ContainerRef, pushCommitted: Type.Optional(Type.Boolean()) }), result: Type.Object({ pack: SessionPack, git: Type.Optional(Type.Object({ repo: Type.String(), branch: Type.String(), base: Type.String() })) }) },
 	/** On a server: forgets a chat that went back to the Mac, with its files. */
 	"sessions.retire": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({}) },
 	/** Threads: deletes the history. Build sessions: moves the pi session file to the Trash. */
@@ -3223,6 +3262,7 @@ export const SLOW_CALL_TIMEOUT_MS = 30 * 60_000;
 export const SLOW_METHODS = [
 	"sessions.moveToCloud",
 	"sessions.moveToMac",
+	"sessions.moveReview",
 	"cloud.private",
 	"server.private",
 	"sessions.adopt",

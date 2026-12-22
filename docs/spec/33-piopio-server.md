@@ -350,7 +350,8 @@ image published (as Rent one).
 
 ## 16. PS3 as built (2026-12-13): chats and Build sessions on your server
 
-**What you do:** with a server paired, a chat's or Build session's menu in the sidebar has **Move to Your Server**;
+**What you do:** with a server paired, a chat's or Build session's menu in the sidebar has **Move to Your Server**
+*(2026-12-22: **Continue on Your Server…**, with a sheet first and secrets kept off GitHub: 55 §4.4)*;
 once there it has a `cloud` glyph and **Bring Back to This Mac**. Settings › Cloud's card has **GitHub on your
 server**: Sign In… by device code, as on the Mac (nothing is copied off this Mac's Keychain, 30 CT2). Build sessions
 there fetch, push and open pull requests with it.

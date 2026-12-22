@@ -47,6 +47,7 @@
 			"sessions.adoptBuild",
 			"sessions.export",
 			"sessions.fromIssue",
+			"sessions.moveReview",
 			"sessions.moveToCloud",
 			"sessions.moveToMac",
 			"sessions.pack",
@@ -16728,6 +16729,37 @@
 				"updatedAt"
 			],
 			"properties": {
+				"move": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "waiting"
+								},
+								{
+									"type": "string",
+									"const": "moving"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								}
+							]
+						},
+						"problem": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						}
+					},
+					"title": "CloudMove"
+				},
 				"interrupted": {
 					"type": "object",
 					"required": [
@@ -28435,6 +28467,37 @@
 							"updatedAt"
 						],
 						"properties": {
+							"move": {
+								"type": "object",
+								"required": [
+									"state"
+								],
+								"properties": {
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting"
+											},
+											{
+												"type": "string",
+												"const": "moving"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										]
+									},
+									"problem": {
+										"type": "string"
+									},
+									"next": {
+										"type": "string"
+									}
+								},
+								"title": "CloudMove"
+							},
 							"interrupted": {
 								"type": "object",
 								"required": [
@@ -41146,6 +41209,37 @@
 							"updatedAt"
 						],
 						"properties": {
+							"move": {
+								"type": "object",
+								"required": [
+									"state"
+								],
+								"properties": {
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting"
+											},
+											{
+												"type": "string",
+												"const": "moving"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										]
+									},
+									"problem": {
+										"type": "string"
+									},
+									"next": {
+										"type": "string"
+									}
+								},
+								"title": "CloudMove"
+							},
 							"interrupted": {
 								"type": "object",
 								"required": [
@@ -50202,6 +50296,18 @@
 						}
 					},
 					"title": "ContainerRef"
+				},
+				"next": {
+					"type": "string"
+				},
+				"whenIdle": {
+					"type": "boolean"
+				},
+				"pushSecrets": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
 				}
 			}
 		},
@@ -50214,6 +50320,37 @@
 				"updatedAt"
 			],
 			"properties": {
+				"move": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "waiting"
+								},
+								{
+									"type": "string",
+									"const": "moving"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								}
+							]
+						},
+						"problem": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						}
+					},
+					"title": "CloudMove"
+				},
 				"interrupted": {
 					"type": "object",
 					"required": [
@@ -51037,7 +51174,7 @@
 			},
 			"title": "SessionSummary"
 		},
-		"sessions.moveToMac.params": {
+		"sessions.cancelMove.params": {
 			"type": "object",
 			"required": [
 				"ref"
@@ -51078,6 +51215,198 @@
 				}
 			}
 		},
+		"sessions.cancelMove.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"sessions.moveReview.params": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"sessions.moveReview.result": {
+			"type": "object",
+			"required": [
+				"busy",
+				"checks"
+			],
+			"properties": {
+				"busy": {
+					"type": "boolean"
+				},
+				"checks": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"status",
+							"text"
+						],
+						"properties": {
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "ready"
+									},
+									{
+										"type": "string",
+										"const": "setup"
+									},
+									{
+										"type": "string",
+										"const": "mac"
+									},
+									{
+										"type": "string",
+										"const": "limited"
+									}
+								]
+							},
+							"text": {
+								"type": "string"
+							},
+							"connect": {
+								"type": "string"
+							}
+						},
+						"title": "MoveCheck"
+					}
+				},
+				"git": {
+					"type": "object",
+					"required": [
+						"repo",
+						"branch",
+						"files",
+						"count",
+						"kept",
+						"committed"
+					],
+					"properties": {
+						"repo": {
+							"type": "string"
+						},
+						"visibility": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "public"
+								},
+								{
+									"type": "string",
+									"const": "private"
+								}
+							]
+						},
+						"branch": {
+							"type": "string"
+						},
+						"files": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"count": {
+							"type": "integer"
+						},
+						"kept": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"committed": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"sessions.moveToMac.params": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"pushCommitted": {
+					"type": "boolean"
+				}
+			}
+		},
 		"sessions.moveToMac.result": {
 			"type": "object",
 			"required": [
@@ -51087,6 +51416,37 @@
 				"updatedAt"
 			],
 			"properties": {
+				"move": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "waiting"
+								},
+								{
+									"type": "string",
+									"const": "moving"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								}
+							]
+						},
+						"problem": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						}
+					},
+					"title": "CloudMove"
+				},
 				"interrupted": {
 					"type": "object",
 					"required": [
@@ -51956,6 +52316,10 @@
 											{
 												"type": "string",
 												"const": "attachment"
+											},
+											{
+												"type": "string",
+												"const": "kept"
 											}
 										]
 									},
@@ -52066,6 +52430,10 @@
 											{
 												"type": "string",
 												"const": "attachment"
+											},
+											{
+												"type": "string",
+												"const": "kept"
 											}
 										]
 									},
@@ -52205,6 +52573,37 @@
 				"updatedAt"
 			],
 			"properties": {
+				"move": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "waiting"
+								},
+								{
+									"type": "string",
+									"const": "moving"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								}
+							]
+						},
+						"problem": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						}
+					},
+					"title": "CloudMove"
+				},
 				"interrupted": {
 					"type": "object",
 					"required": [
@@ -53175,6 +53574,9 @@
 						}
 					},
 					"title": "ContainerRef"
+				},
+				"pushCommitted": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -53224,6 +53626,10 @@
 											{
 												"type": "string",
 												"const": "attachment"
+											},
+											{
+												"type": "string",
+												"const": "kept"
 											}
 										]
 									},
@@ -88277,6 +88683,37 @@
 							"updatedAt"
 						],
 						"properties": {
+							"move": {
+								"type": "object",
+								"required": [
+									"state"
+								],
+								"properties": {
+									"state": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting"
+											},
+											{
+												"type": "string",
+												"const": "moving"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										]
+									},
+									"problem": {
+										"type": "string"
+									},
+									"next": {
+										"type": "string"
+									}
+								},
+								"title": "CloudMove"
+							},
 							"interrupted": {
 								"type": "object",
 								"required": [

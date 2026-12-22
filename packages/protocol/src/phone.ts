@@ -103,7 +103,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"sessions.adoptBuild": "no", "sessions.agentDraft": "no", "sessions.commands": "no", "sessions.compact": "no", "sessions.configure": "no",
 	"sessions.continue": "no", "sessions.continueIn": "no", "sessions.delete": "no", "sessions.dismissInterruption": "no", "sessions.edit": "no",
 	"sessions.export": "no", "sessions.finish": "no", "sessions.fork": "no", "sessions.fromIssue": "no", "sessions.keep": "no",
-	"sessions.moveToCloud": "no", "sessions.moveToMac": "no", "sessions.navigate": "no", "sessions.pack": "no", "sessions.pr.address": "no",
+	"sessions.cancelMove": "no", "sessions.moveReview": "no", "sessions.moveToCloud": "no", "sessions.moveToMac": "no", "sessions.navigate": "no", "sessions.pack": "no", "sessions.pr.address": "no",
 	"sessions.pr.create": "no", "sessions.pr.draft": "no", "sessions.pr.get": "no", "sessions.processOutput": "no", "sessions.processStop": "no",
 	"sessions.regenerate": "no", "sessions.rename": "no", "sessions.respond": "no", "sessions.restore": "no", "sessions.retire": "no",
 	"sessions.review": "no", "sessions.reviewFinding": "no", "sessions.rewind": "no", "sessions.side.start": "no", "sessions.startFromRepo": "no",

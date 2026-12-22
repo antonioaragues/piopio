@@ -1,6 +1,7 @@
 # 55 · Move to the cloud: one step, everything that can go, and plain words for what can't
 
-Status: draft 2026-12-14, from a question by the user; the decisions in §3 are proposed, none confirmed; not built.
+Status: draft 2026-12-14, from a question by the user; the decisions in §3 are proposed, none confirmed; not built,
+except §4.4 (one conversation at a time), built 2026-12-22 on the user's go-ahead.
 It builds on 30 (the cloud target, K1–K7 as built), 33 (Piopio Server, PS0–PS3 as built), 31 (coding agents), 10
 (providers and sign-ins), 12 (connectors) and 48 (computer use in the cloud). It changes none of their decisions
 except where §3 says so.
@@ -112,6 +113,35 @@ you say so.
 The chip (18 CF7) keeps `This Mac` / `Cloud`. Its menu adds one line under Cloud from the plan for this conversation:
 "Your server · Claude Code there · no computer use". A conversation already in the cloud says in its toolbar subtitle
 what it lacks there, once ("runs on your server · your Mac's apps while it's on").
+
+### 4.4 Continue in Your Cloud, one conversation (built 2026-12-22)
+
+From a comparison with Claude's "Continue in cloud", which refuses uncommitted work, starts a new session from a
+summary and archives the local one. Piopio keeps the same conversation, whole, with its uncommitted work, and brings
+it back; what it lacked was saying what goes, and going on by itself.
+
+- **Where:** **Continue in Your Cloud…** (**Continue on Your Server…** with a server) in the sidebar's menu and the
+  conversation's ··· menu. With no cloud it's still there, and opens Settings › Cloud.
+- **The sheet** (`CloudMove.swift`, `sessions.moveReview`): what goes and what doesn't, in agents' statuses; for a
+  Build session the repository, who can read it, the branch, the uncommitted files, and the ones that stay. Nothing is
+  pushed until you say so.
+- **What should it do next?** Optional, sent to it once it's there, so it works with the Mac off.
+- **Move When It Finishes:** while it answers, the move waits (`whenIdle`, `SessionSummary.move`), with a strip in the
+  conversation and Don't Move. If the answer is cut, the move fails or Piopio stops, it stays here and the strip says
+  why, with the message that wasn't sent.
+- **Secrets stay off GitHub.** Changed files whose *name* says they hold secrets (`looksSecret`: `.env`, keys,
+  `.tfvars`… and not `.env.example`) are left out of the pushed commit, both ways. Going up they stay on the Mac (kept
+  in `<data>/kept/<session>` when the worktree goes to the Trash, put back when it returns); coming back they travel in
+  the pack, straight to the Mac, and one that differs from the Mac's lands beside it as `<name>.from-cloud`. One
+  already in a commit GitHub doesn't have refuses the move (`SECRETS`) until you agree to that file. A secret inside an
+  ordinary file isn't found.
+- **Its model:** one the cloud doesn't have gives way to the cloud's there, and comes back with it unless you chose
+  another there.
+- **Not here yet:** conversations a coding agent ran (MV5, MV6), one move for several (MV1), and Set it up buttons in
+  this sheet. A server older than this pushes as before when a session comes back: Update it first.
+
+**Shows it works:** `remote-build.test.ts` (what's pushed and kept) and `server.test.ts`, "Continue in Your Cloud…",
+both engines real, against bare repositories. Not tried against a real server or GitHub repository yet.
 
 ## 5. Models and plans
 

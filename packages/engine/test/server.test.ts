@@ -17,6 +17,7 @@ import { privateSteps, Tailnet } from "../src/host/tailnet.js";
 import { serverTls } from "../src/host/tls.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
+import { modelThere } from "../src/sessions/move-review.js";
 import { TestClient } from "./client.js";
 
 let server: Engine;
@@ -614,6 +615,124 @@ test("a Build session continues on the server on its branch, and comes back to a
 		else process.env.GIT_CONFIG_GLOBAL = before;
 	}
 }, 90_000);
+
+test("Continue in Your Cloud: reviewed first, secrets kept off GitHub, moved when it finishes and sent on its way", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "piopio-gh-")));
+	const config = join(root, "gitconfig");
+	writeFileSync(config, `[url "file://${root}/remotes/"]\n\tinsteadOf = https://github.com/\n[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n`);
+	const before = process.env.GIT_CONFIG_GLOBAL;
+	process.env.GIT_CONFIG_GLOBAL = config;
+	try {
+		mkdirSync(join(root, "remotes/acme"), { recursive: true });
+		const origin = join(root, "remotes/acme/secrets.git");
+		sh(root, "init", "-q", "--bare", origin);
+		const project = join(root, "secrets");
+		sh(root, "clone", "-q", "https://github.com/acme/secrets.git", project);
+		writeFileSync(join(project, "README.md"), "Hello\n");
+		sh(project, "add", "-A");
+		sh(project, "commit", "-q", "-m", "First");
+		sh(project, "push", "-q", "origin", "main");
+		await client.call("projects.add", { path: project });
+		const { ref } = await client.call<{ ref: { kind: "build"; id: string } }>("sessions.create", { kind: "build", cwd: project, model: { provider: "faux", id: "faux-1" }, workOn: { kind: "worktree", branch: "feature/keys" } });
+		type Entry = { cwd?: string; model?: { id: string }; move?: { state: string; next?: string; problem?: string } };
+		const entryOf = (e: Engine) => (e.sessions as unknown as { entries: Map<string, Entry> }).entries.get(ref.id)!;
+		const listed = async () => (await client.call<{ sessions: (Entry & { ref: { id: string }; location?: string })[] }>("sessions.list", { kind: "build" })).sessions.find((s) => s.ref.id === ref.id)!;
+		const cwd = entryOf(mac).cwd!;
+		writeFileSync(join(cwd, "notes.md"), "Notes\n");
+		writeFileSync(join(cwd, ".env"), "TOKEN=mac\n");
+		const { code } = state.newCode();
+		await client.call("cloud.pair", { url, code });
+
+		type Review = { busy: boolean; checks: { status: string; text: string }[]; git: Record<string, unknown> };
+		const review = await client.call<Review>("sessions.moveReview", { ref });
+		expect(review.busy).toBe(false);
+		expect(review.git).toMatchObject({ repo: "acme/secrets", branch: "feature/keys", files: ["notes.md"], count: 1, kept: [".env"], committed: [] });
+		expect(review.checks).toContainEqual({ status: "ready", text: "Its model, faux-1" });
+		// Nothing was pushed, and nothing here changed.
+		expect(sh(origin, "branch", "--list")).toBe("* main");
+		expect(sh(cwd, "status", "--porcelain").split("\n").map((l) => l.trim())).toEqual(["?? .env", "?? notes.md"]);
+
+		// A key in a commit GitHub doesn't have: refused by name, and only what you agreed to goes.
+		writeFileSync(join(cwd, "test.pem"), "a fixture\n");
+		sh(cwd, "add", "test.pem");
+		sh(cwd, "commit", "-q", "-m", "A fixture");
+		expect((await client.call<Review>("sessions.moveReview", { ref })).git.committed).toEqual(["test.pem"]);
+		await expect(client.call("sessions.moveToCloud", { ref, pushSecrets: ["other.pem"] })).rejects.toMatchObject({ data: { code: "SECRETS" }, message: expect.stringContaining("test.pem") });
+		expect(sh(origin, "branch", "--list")).toBe("* main");
+		expect((await listed()).move).toBeUndefined();
+
+		// While it answers: refused, unless it may wait; a wait can be taken back.
+		const long = "Take your time with this one. ".repeat(12);
+		const status = async () => (await client.call<{ state: { status: string } }>("sessions.open", { ref })).state.status;
+		await client.call("sessions.submit", { ref, input: { text: long }, whenBusy: "followUp" });
+		await until(status, (s) => s === "running");
+		await expect(client.call("sessions.moveToCloud", { ref, pushSecrets: ["test.pem"] })).rejects.toThrow(/is answering/);
+		expect((await client.call<Entry>("sessions.moveToCloud", { ref, whenIdle: true, next: "Never sent" })).move).toEqual({ state: "waiting", next: "Never sent" });
+		await client.call("sessions.cancelMove", { ref });
+		expect((await listed()).move).toBeUndefined();
+		// What wasn't agreed to is refused when its turn comes too, and says so on the conversation.
+		await client.call("sessions.moveToCloud", { ref, whenIdle: true, next: "Go on" });
+		const failed = await until(listed, (s) => s.move?.state === "failed", 40_000);
+		expect(failed.move).toMatchObject({ next: "Go on", problem: expect.stringContaining("test.pem") });
+		expect(failed.location).toBeUndefined();
+
+		await client.call("sessions.submit", { ref, input: { text: long }, whenBusy: "followUp" });
+		await until(status, (s) => s === "running");
+		await client.call("sessions.moveToCloud", { ref, whenIdle: true, next: "Now on the server", pushSecrets: ["test.pem"] });
+		await until(listed, (s) => s.location === "cloud" && !s.move, 40_000);
+		// The message ran there, after the whole conversation.
+		const there = async () => text((await server.sessions.runtime(ref)).snapshot().items as never[]);
+		await until(there, (s) => /Take your time[\s\S]*Now on the server/.test(s), 20_000);
+		await until(async () => (await server.sessions.runtime(ref)).snapshot().state.status, (s) => s === "idle", 20_000);
+		// The work and the agreed key are on GitHub; the .env is in no commit there, and not on the server.
+		expect(sh(origin, "ls-tree", "-r", "--name-only", "feature/keys").split("\n")).toEqual(["README.md", "notes.md", "test.pem"]);
+		expect(sh(origin, "log", "--all", "--format=%h", "--", ".env")).toBe("");
+		const cloud = entryOf(server).cwd!;
+		expect(existsSync(join(cloud, ".env"))).toBe(false);
+
+		// Back: secrets made there come straight here, not by GitHub, and this Mac's own keeps its name.
+		writeFileSync(join(cloud, ".env"), "TOKEN=server\n");
+		mkdirSync(join(cloud, "api"));
+		writeFileSync(join(cloud, "api/.env"), "TOKEN=api\n");
+		writeFileSync(join(cloud, "id_rsa"), "made there\n");
+		sh(cloud, "add", "id_rsa");
+		sh(cloud, "commit", "-q", "-m", "Oops");
+		await expect(client.call("sessions.moveToMac", { ref })).rejects.toMatchObject({ data: { code: "SECRETS" }, message: expect.stringContaining("id_rsa") });
+		expect((await listed()).location).toBe("cloud");
+		await client.call("sessions.moveToMac", { ref, pushCommitted: true });
+		const home = entryOf(mac).cwd!;
+		expect(readFileSync(join(home, ".env"), "utf8")).toBe("TOKEN=mac\n");
+		expect(readFileSync(join(home, ".env.from-cloud"), "utf8")).toBe("TOKEN=server\n");
+		expect(readFileSync(join(home, "api/.env"), "utf8")).toBe("TOKEN=api\n");
+		expect(sh(origin, "log", "--all", "--format=%h", "--", ".env", "api/.env")).toBe("");
+		expect(readdirSync(join(enginePaths(mac.options.paths.home).home, "kept"))).toEqual([]);
+		await client.call("cloud.disconnect");
+	} finally {
+		if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+		else process.env.GIT_CONFIG_GLOBAL = before;
+	}
+}, 180_000);
+
+test("a conversation on a model the cloud doesn't have uses the cloud's there, and gets its own back", async () => {
+	expect(modelThere({ provider: "anthropic", id: "claude-x" }, ["faux/faux-1"])).toEqual({ model: { provider: "faux", id: "faux-1" }, changed: true });
+	expect(modelThere({ provider: "openrouter", id: "acme/big" }, ["faux/faux-1"])?.changed).toBe(false);
+	const { code } = state.newCode();
+	await client.call("cloud.pair", { url, code });
+	const { ref } = await client.call<{ ref: { kind: "thread"; id: string } }>("sessions.create", { kind: "thread", model: { provider: "faux", id: "faux-1" } });
+	const entry = (e: Engine) => (e.sessions as unknown as { entries: Map<string, { model?: { provider: string; id: string } }> }).entries.get(ref.id)!;
+	entry(mac).model = { provider: "anthropic", id: "claude-x" };
+	const review = await client.call<{ checks: { status: string; text: string }[] }>("sessions.moveReview", { ref });
+	expect(review.checks).toContainEqual({ status: "limited", text: "Its model (claude-x) isn't in your cloud, so it uses faux-1 there. It gets claude-x back on this Mac." });
+	await client.call("sessions.moveToCloud", { ref, next: "Hello there" });
+	expect(entry(server).model).toEqual({ provider: "faux", id: "faux-1" });
+	await until(async () => text((await server.sessions.runtime(ref)).snapshot().items as never[]), (s) => /Hello there[\s\S]*(Echo|faux)/i.test(s), 15_000);
+	await until(async () => (await server.sessions.runtime(ref)).snapshot().state.status, (s) => s === "idle", 15_000);
+	await client.call("sessions.moveToMac", { ref });
+	expect(entry(mac).model).toEqual({ provider: "anthropic", id: "claude-x" });
+	await client.call("cloud.disconnect");
+}, 60_000);
 
 test("sessions started on the server from the project's repository run side by side, on one clone, from GitHub's branch (PAR10)", async () => {
 	const { execFileSync } = await import("node:child_process");

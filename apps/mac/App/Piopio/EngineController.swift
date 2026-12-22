@@ -1078,15 +1078,33 @@ final class EngineController {
     /// A Piopio Server is connected: chats and Build sessions can move there (docs/spec/33 PS3).
     var cloudIsServer: Bool { cloud?.connected == true && cloud?.kind == .server }
 
-    /// Moves a chat or Build session to your server, or brings it back. The reason it couldn't, if it couldn't.
-    func moveSession(_ ref: ContainerRef, toServer: Bool) async -> String? {
-        guard let client else { return "Piopio's engine isn't running." }
-        do {
-            if toServer { _ = try await client.call("sessions.moveToCloud", SessionsMoveToCloudParams(ref: ref), as: SessionSummary.self) }
-            else { _ = try await client.call("sessions.moveToMac", SessionsMoveToMacParams(ref: ref), as: SessionSummary.self) }
-            try? await refreshCatalog()
-            return nil
-        } catch { return (error as? EngineError)?.message ?? error.localizedDescription }
+    /// Moves a chat or Build session to your cloud (docs/spec/55 §4.4), now or when its answer ends.
+    func moveToCloud(_ ref: ContainerRef, next: String?, whenIdle: Bool, pushSecrets: [String]) async throws {
+        _ = try await cloudCall("sessions.moveToCloud", SessionsMoveToCloudParams(ref: ref, next: next, whenIdle: whenIdle ? true : nil, pushSecrets: pushSecrets.isEmpty ? nil : pushSecrets), as: SessionSummary.self)
+        try? await refreshCatalog()
+    }
+
+    /// `pushCommitted`: you agreed that files that look like secrets, in commits made there, go to GitHub.
+    func moveToMac(_ ref: ContainerRef, pushCommitted: Bool = false) async throws {
+        _ = try await cloudCall("sessions.moveToMac", SessionsMoveToMacParams(ref: ref, pushCommitted: pushCommitted ? true : nil), as: SessionSummary.self)
+        try? await refreshCatalog()
+    }
+
+    func sessionMoveReview(_ ref: ContainerRef) async throws -> SessionMoveReview {
+        try await cloudCall("sessions.moveReview", RefParams(ref: ref), as: SessionMoveReview.self)
+    }
+
+    func cancelMove(_ ref: ContainerRef) async {
+        _ = try? await cloudCall("sessions.cancelMove", SessionsCancelMoveParams(ref: ref), as: Empty.self)
+        try? await refreshCatalog()
+    }
+
+    /// The conversation whose Continue in Your Cloud sheet is open (CloudMoveHost).
+    var cloudMoveQuestion: CloudMoveQuestion?
+
+    private func cloudCall<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P, as: R.Type) async throws -> R {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Piopio's engine isn't running.") }
+        return try await client.call(method, params, as: R.self)
     }
 
     /// A Build session that starts on your server from the project's GitHub repository (roadmap PAR10).

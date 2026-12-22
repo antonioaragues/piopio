@@ -595,5 +595,6 @@ private struct ProjectSettingsHost: ViewModifier {
             .sheet(item: $sheet) { s in
                 ProjectSettingsSheet(engine: engine, sheet: s, item: $item) { sheet = nil }
             }
+            .modifier(CloudMoveHost(engine: engine))
     }
 }

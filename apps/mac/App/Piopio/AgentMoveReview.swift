@@ -26,13 +26,13 @@ struct MoveReviewSheet: View {
                 let attention = checks.filter { $0.status != .ready }
                 if !ready.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(ready, id: \.self) { check in row(check) }
+                        ForEach(ready, id: \.self) { check in MoveCheckRow(engine: engine, check: check) }
                     }
                 }
                 if !attention.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(toCloud ? "Needs your attention" : "Good to know").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2)
-                        ForEach(attention, id: \.self) { check in row(check) }
+                        ForEach(attention, id: \.self) { check in MoveCheckRow(engine: engine, check: check) }
                     }
                 }
                 if let login = engine.cloudAppLogin, let failure = login.error {
@@ -69,7 +69,23 @@ struct MoveReviewSheet: View {
         return "On your server"
     }
 
-    private func row(_ check: MoveCheck) -> some View {
+    private func load() async {
+        do {
+            checks = try await engine.moveReview(ref, to: toCloud ? .cloud : .local)
+            error = nil
+        } catch {
+            self.error = (error as? EngineError)?.message ?? error.localizedDescription
+        }
+    }
+}
+
+/// One part of a move and how it fares there, for agents and for conversations (CloudMoveSheet), with Connect for an app
+/// your cloud lacks.
+struct MoveCheckRow: View {
+    let engine: EngineController
+    let check: MoveCheck
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: icon(check.status)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tint(check.status)).frame(width: 14)
             Text(check.text).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
@@ -94,14 +110,5 @@ struct MoveReviewSheet: View {
 
     private func tint(_ status: MoveCheck.Status) -> Color {
         status == .setup ? Color.dsWarn : Color.dsFg2
-    }
-
-    private func load() async {
-        do {
-            checks = try await engine.moveReview(ref, to: toCloud ? .cloud : .local)
-            error = nil
-        } catch {
-            self.error = (error as? EngineError)?.message ?? error.localizedDescription
-        }
     }
 }

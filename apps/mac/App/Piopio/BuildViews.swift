@@ -133,6 +133,7 @@ struct BuildSessionView: View {
                 if !reviewing, let side = summary.side { SideStartedBar(engine: engine, side: side) }
                 if !reviewing, let startedBy = summary.startedBy { OutsideStartedBar(startedBy: startedBy) }
                 if !reviewing, let parent = summary.parent { SideStartedBar(engine: engine, subagentOf: parent.id) }
+                if !reviewing, let move = summary.move { CloudMoveStrip(engine: engine, summary: summary, move: move) }
                 if let notice = git?.notice {
                     Text(notice.text).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .lineLimit(2).padding(.horizontal, 24).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading)
@@ -527,6 +528,7 @@ struct BuildSessionView: View {
                     }
                 }
                 Divider()
+                CloudMoveButton(engine: engine, summary: summary)
                 ExportMenuItems(engine: engine, ref: summary.ref)
                 Divider()
                 Button("Turn into an Agent…") { run { try await engine.turnIntoAgent(summary.ref) } }

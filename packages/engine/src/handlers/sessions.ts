@@ -93,6 +93,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			const p = params as Params<"sessions.submit">;
 			// A subagent still queued: your words join its brief; it starts in its turn (docs/spec/37).
 			if (engine.sessions.children.addToQueuedBrief(p.ref, p.input.text)) return { accepted: true, disposition: "queued" } satisfies Result<"sessions.submit">;
+			engine.sessions.notMoving(p.ref);
 			const runtime = await engine.sessions.runtime(p.ref);
 			const isFirst = runtime.snapshot().items.length === 0;
 			// An app's conversation: the page's changes from now on are this request's, for Undo (docs/spec/35 §15).
@@ -160,11 +161,16 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 		},
 		"sessions.moveToCloud": async (params, _call) => {
 			const p = params as Params<"sessions.moveToCloud">;
-			return (await engine.sessions.moveToCloud(p.ref)) satisfies Result<"sessions.moveToCloud">;
+			return (await engine.sessions.moveToCloud(p.ref, { ...(p.next !== undefined ? { next: p.next } : {}), ...(p.whenIdle ? { whenIdle: true } : {}), ...(p.pushSecrets ? { pushSecrets: p.pushSecrets } : {}) })) satisfies Result<"sessions.moveToCloud">;
+		},
+		"sessions.moveReview": async (params, _call) => (await engine.sessions.moveReview((params as Params<"sessions.moveReview">).ref)) satisfies Result<"sessions.moveReview">,
+		"sessions.cancelMove": async (params, _call) => {
+			engine.sessions.cancelMove((params as Params<"sessions.cancelMove">).ref);
+			return {};
 		},
 		"sessions.moveToMac": async (params, _call) => {
 			const p = params as Params<"sessions.moveToMac">;
-			return (await engine.sessions.moveToMac(p.ref)) satisfies Result<"sessions.moveToMac">;
+			return (await engine.sessions.moveToMac(p.ref, p.pushCommitted)) satisfies Result<"sessions.moveToMac">;
 		},
 		// A server's side of a move (docs/spec/33 PS3); on a Mac they're refused.
 		"sessions.adopt": async (params, _call) => {
@@ -190,7 +196,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 		"sessions.pack": async (params, _call) => {
 			const p = params as Params<"sessions.pack">;
 			serverOnly(engine);
-			return (await engine.sessions.packForMac(p.ref)) satisfies Result<"sessions.pack">;
+			return (await engine.sessions.packForMac(p.ref, p.pushCommitted)) satisfies Result<"sessions.pack">;
 		},
 		"sessions.retire": async (params, _call) => {
 			const p = params as Params<"sessions.retire">;

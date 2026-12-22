@@ -66,8 +66,10 @@ export type CatalogEntry = SessionSummary & {
 		movedAt: string;
 		/** A Build session: the project on this Mac it comes back to, and the branch its work travels on. */
 		build?: { project: string; branch: string; base: string };
-		/** A chat in the Worker runs on the Worker's model (K2): its own, restored when it comes back. */
+		/** It runs on another model there (a Worker's chat on the Worker's, K2): its own, restored when it comes back. */
 		model?: ModelRef;
+		/** The one it was given there, when it can be changed there: its own comes back only if this is still it. */
+		modelThere?: ModelRef;
 	};
 	/** A side conversation (docs/spec/24): its brief while queued, and who drove its last turn (a turn you drove doesn't wake its parent). */
 	sideBrief?: string;

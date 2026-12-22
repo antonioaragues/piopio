@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { listSubagents, matchModel, type Subagent } from "./custom-subagents.js";
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
-import type { ApprovalAsk, ApprovalMode, ApprovalRule, ContainerRef, ModelRef, PromptResponse, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
+import type { ApprovalAsk, ApprovalMode, ApprovalRule, ContainerRef, ModelRef, PromptResponse, Result, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
 import { EngineError, type ModelHub } from "./models.js";
 import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
@@ -79,8 +79,9 @@ import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
 import type { SessionEvent } from "@piopio/protocol";
 import { CloudAgentView, type CloudLink } from "./cloud.js";
-import { snapshotCommit, workBranch } from "./sessions/remote-build.js";
-import { chatFiles, LOCAL_FOR_REMOTE, mirror, packRef, packSession, unpackSession, type SessionPack } from "./sessions/remote.js";
+import { committedSecrets, copyKept, filesUnder, snapshotCommit, workBranch } from "./sessions/remote-build.js";
+import { modelThere, sessionChecks } from "./sessions/move-review.js";
+import { cannotMove, chatFiles, LOCAL_FOR_REMOTE, mirror, packRef, packSession, unpackSession, type SessionPack } from "./sessions/remote.js";
 import type { SecretBroker } from "./secrets.js";
 import { portsServedIn } from "./ports.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
@@ -130,6 +131,9 @@ export type ApprovalPolicy = {
 };
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 20)}`;
+
+/** `pushSecrets`: files that look like secrets in commits GitHub doesn't have yet, which you agreed to push. */
+type MoveOptions = { next?: string; pushSecrets?: string[] };
 
 export type CatalogListener = (change: { upserted: SessionSummary[]; removed: ContainerRef[] }) => void;
 
@@ -420,6 +424,11 @@ export class Sessions {
 				// (docs/spec/58 PU8: `continueCut`, then working again); one still queued stays queued, and starts after (§14).
 				if (e.side?.state === "working") e.side.state = "stopped";
 				if (e.parent?.state === "working") e.parent.state = "stopped";
+				// A move to your cloud the stop cut: it's there already, or it stayed here (docs/spec/55 §4.4).
+				if (e.move && e.move.state !== "failed") {
+					if (e.remote && !e.move.next) delete e.move;
+					else e.move = { ...e.move, state: "failed", problem: e.remote ? "It moved, but Piopio stopped before sending your message." : "Piopio stopped before it moved, so it stayed on this Mac." };
+				}
 				// Temporary chats (docs/spec/14 M4) stay out of search and the Library, and their titles out of the ledger and
 				// search's list of conversations, where engines before 2026-11-25 put them (re-audit V6).
 				if (e.temporary) {
@@ -1312,13 +1321,16 @@ export class Sessions {
 	 */
 	async delete(ref: ContainerRef): Promise<void> {
 		const entry = this.entry(ref);
+		this.notMoving(ref);
 		// On your server: deleted there, then forgotten here (it has no files here).
 		if (entry.remote) {
 			await this.remote(ref).call("sessions.delete", { ref }).catch((error: unknown) => {
 				if (!(error instanceof EngineError && error.code === "NOT_FOUND")) throw error;
 			});
 			await this.closeRemoteView(ref.id);
+			rmSync(this.keptDir(ref.id), { recursive: true, force: true });
 		}
+		this.waitingMoves.delete(ref.id);
 		const runtime = this.open.get(ref.id);
 		this.open.delete(ref.id);
 		if (runtime) await (await runtime.catch(() => undefined))?.close();
@@ -2218,6 +2230,7 @@ export class Sessions {
 				this.marks.observe(entry.ref.id, events);
 				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
 				if (events.some((e) => e.type === "state" && e.state.status === "idle") && !entry.interrupted) this.turnEnded(entry, runtime);
+				if (entry.move?.state === "waiting" && events.some((e) => e.type === "state" && e.state.status === "idle")) void this.moveWaiting(entry);
 				// pi's retries, in the engine's log too (docs/spec/58 §17).
 				for (const e of events) if ((e.type === "item.added" || e.type === "item.updated") && e.item.kind === "system" && e.item.text.startsWith("Retrying (")) this.log(`${named(entry)}: ${e.item.text}`);
 			}
@@ -2635,13 +2648,124 @@ export class Sessions {
 		if (status === "running" || status === "waiting_approval") throw new EngineError("BUSY", `“${title}” is answering. Move it once it's done.`);
 	}
 
-	/** Moves a chat to your server (docs/spec/33 PS3): it goes there, its files here go to the Trash. */
-	async moveToCloud(ref: ContainerRef): Promise<SessionSummary> {
-		const entry = this.entry(ref);
+	/** Why a conversation can't move to the cloud connected now, thrown. */
+	private checkMoves(entry: CatalogEntry): void {
 		if (entry.remote) throw new EngineError("INVALID", `“${entry.title}” is in your cloud already.`);
-		const server = this.remote(ref);
-		if (this.onWorker && ref.kind === "thread" && entry.segments?.length) throw new EngineError("INVALID", "This chat changed who runs it partway, so it moves to your own server, not to Cloudflare.");
+		const why = cannotMove(entry);
+		if (why) throw new EngineError("INVALID", why);
+		this.remote(entry.ref);
+		if (this.onWorker && entry.ref.kind === "thread" && entry.segments?.length) throw new EngineError("INVALID", "This chat changed who runs it partway, so it moves to your own server, not to Cloudflare.");
+	}
+
+	private async answering(ref: ContainerRef): Promise<boolean> {
+		const status = (await this.open.get(ref.id)?.catch(() => undefined))?.snapshot().state.status;
+		return status === "running" || status === "waiting_approval";
+	}
+
+	/** Before it moves (docs/spec/55 §4.4): what goes and what doesn't. Nothing moves, and nothing is pushed. */
+	async moveReview(ref: ContainerRef): Promise<Result<"sessions.moveReview">> {
+		const entry = this.entry(ref);
+		this.checkMoves(entry);
+		const build = ref.kind === "build";
+		const folder = this.chatFolder(entry);
+		const files = chatFiles({ ...entry, sessionFile: undefined, segments: undefined } as CatalogEntry, folder, this.paths.home).some((d) => filesUnder(d).length > 0);
+		// A Worker's build machine isn't started to be asked: the move asks it.
+		const offered = this.onWorker ? undefined : (await this.cloud!.serverHello()).capabilities.models;
+		const gitHub = build && !this.onWorker ? await this.server().call<{ connected: boolean; via?: string }>("github.status", {}).then((s) => s.connected || Boolean(s.via), () => undefined) : undefined;
+		const checks = sessionChecks(entry, { worker: this.onWorker, files, ...(offered ? { offered } : {}), ...(gitHub !== undefined ? { gitHub } : {}) });
+		const busy = await this.answering(ref);
+		if (!build) return { busy, checks };
+		const { cwd, repo, branch } = await this.pushTarget(entry);
+		const [work, committed, visibility] = await Promise.all([snapshotCommit(cwd, "Review", this.paths.home), committedSecrets(cwd), this.github!.visibility(repo)]);
+		return { busy, checks, git: { repo, branch, ...(visibility ? { visibility } : {}), files: work.files.slice(0, 200), count: work.files.length, kept: work.kept, committed } };
+	}
+
+	/** Moves that wait for an answer to end: what was agreed to when they were asked for. A stop ends them (the constructor says so on each). */
+	private readonly waitingMoves = new Map<string, MoveOptions>();
+
+	/**
+	 * Moves a chat or Build session to your cloud (docs/spec/33 PS3, 55 §4.4). `whenIdle`: while it answers, the move
+	 * waits for that to end instead of refusing. `next` is sent to it there.
+	 */
+	async moveToCloud(ref: ContainerRef, options: MoveOptions & { whenIdle?: boolean } = {}): Promise<SessionSummary> {
+		const { whenIdle, ...move } = options;
+		const entry = this.entry(ref);
+		this.notMoving(ref);
+		this.checkMoves(entry);
+		const next = move.next?.trim() || undefined;
+		if (whenIdle && (await this.answering(ref))) {
+			this.waitingMoves.set(ref.id, move);
+			this.setMove(entry, { state: "waiting", ...(next ? { next } : {}) });
+			// It may have ended between the question and the mark.
+			void this.moveWaiting(entry);
+			return summary(entry);
+		}
+		this.waitingMoves.delete(ref.id);
 		await this.idle(ref, entry.title);
+		this.notMoving(ref);
+		this.setMove(entry, { state: "moving", ...(next ? { next } : {}) });
+		try {
+			await this.carryUp(entry, move.pushSecrets ?? []);
+		} catch (error) {
+			this.setMove(entry, undefined);
+			throw error;
+		}
+		this.setMove(entry, undefined);
+		if (next) {
+			try {
+				const runtime = await this.runtime(ref);
+				const first = runtime.snapshot().items.length === 0;
+				await runtime.submit(next, { whenBusy: "followUp" });
+				this.touch(ref, first ? next : undefined);
+			} catch (error) {
+				this.setMove(entry, { state: "failed", next, problem: `It moved, but your message didn't reach it: ${(error as Error).message}` });
+			}
+		}
+		return summary(this.entries.get(ref.id) ?? entry);
+	}
+
+	/** An answer ended: a move that waited for it goes now. One that was cut, or can't go, says why and stays here. */
+	private async moveWaiting(entry: CatalogEntry): Promise<void> {
+		// A queued message starts right after an idle: only a rest is the end.
+		await new Promise((r) => setTimeout(r, 300));
+		const move = this.waitingMoves.get(entry.ref.id);
+		if (!move || entry.move?.state !== "waiting" || this.entries.get(entry.ref.id) !== entry || (await this.answering(entry.ref))) return;
+		this.waitingMoves.delete(entry.ref.id);
+		const next = entry.move.next;
+		const failed = (problem: string) => this.setMove(entry, { state: "failed", problem, ...(next ? { next } : {}) });
+		if (entry.interrupted) return failed("Its answer was cut, so it stayed on this Mac.");
+		await this.moveToCloud(entry.ref, move).catch((error: unknown) => {
+			this.log(`${named(entry)} didn't move when it finished: ${(error as Error).message}`);
+			failed((error as Error).message);
+		});
+	}
+
+	/** Takes back a move that waits, or dismisses one that failed. One under way finishes. */
+	cancelMove(ref: ContainerRef): void {
+		const entry = this.entry(ref);
+		this.notMoving(ref);
+		this.waitingMoves.delete(ref.id);
+		if (entry.move) this.setMove(entry, undefined);
+	}
+
+	/** Refuses while it's being carried to your cloud: what's said here then would be left behind. */
+	notMoving(ref: ContainerRef): void {
+		const entry = this.entries.get(ref.id);
+		if (entry?.move?.state === "moving") throw new EngineError("BUSY", `“${entry.title}” is moving to your cloud. Try again in a moment.`);
+	}
+
+	private setMove(entry: CatalogEntry, move: CatalogEntry["move"]): void {
+		if (move) entry.move = move;
+		else delete entry.move;
+		if (!this.entries.has(entry.ref.id)) return;
+		this.save();
+		this.changed(entry);
+	}
+
+	/** The move itself: it goes there, its files here go to the Trash. */
+	private async carryUp(entry: CatalogEntry, pushSecrets: string[]): Promise<void> {
+		const ref = entry.ref;
+		const server = this.remote(ref);
 		const folder = this.chatFolder(entry);
 		// A chat in the Worker runs in its own object (K2); a Build session there, on its build machine (K7), as on a server.
 		const worker = this.onWorker && ref.kind === "thread";
@@ -2653,8 +2777,22 @@ export class Sessions {
 			if (pack.files.reduce((n, f) => n + f.data.length, 0) > 24 * 1024 * 1024) throw new EngineError("INVALID", `“${entry.title}” is too long for Cloudflare (over 18 MB of history). Your own server takes it.`);
 		}
 		// A Build session's cloud must be there before its work is pushed (a Worker's build machine, ready).
-		if (ref.kind === "build") await server.call("sessions.list", { kind: "build" });
-		const build = ref.kind === "build" ? await this.pushForServer(entry) : undefined;
+		if (ref.kind === "build") {
+			await server.call("sessions.list", { kind: "build" });
+			// And able to fetch it: signed in to GitHub.
+			const gitHub = await server.call<{ connected: boolean; via?: string }>("github.status", {}).catch(() => undefined);
+			if (gitHub && !gitHub.connected && !gitHub.via) throw new EngineError("AUTH", "Your server isn't signed in to GitHub, so it can't fetch this project. Sign it in from Settings › Cloud, then move the session again.");
+		}
+		// Its own model, or the cloud's when it isn't there.
+		const model = worker ? undefined : modelThere(entry.model, (await this.cloud!.serverHello()).capabilities.models);
+		if (model?.changed) pack.entry.model = model.model;
+		const build = ref.kind === "build" ? await this.pushForServer(entry, (f) => pushSecrets.includes(f)) : undefined;
+		// What stayed out of the push, for when it comes back: its worktree goes. Before the server has it, so a copy that
+		// fails stops the move.
+		if (build && entry.worktree && !entry.worktree.finished) {
+			rmSync(this.keptDir(ref.id), { recursive: true, force: true });
+			copyKept(build.top, build.kept, this.keptDir(ref.id));
+		}
 		if (build) await server.call("sessions.adoptBuild", { pack, repo: build.repo, branch: build.branch, base: build.base });
 		else await server.call("sessions.adopt", { pack });
 		const runtime = this.open.get(ref.id);
@@ -2670,23 +2808,50 @@ export class Sessions {
 		}
 		for (const field of ["sessionFile", "file", "agentFile", "cwd", "onDisk", "projectPath", "worktree"] as const) delete entry[field];
 		if (entry.segments) entry.segments = entry.segments.map(({ sessionFile: _s, agentFile: _a, ...rest }) => rest);
-		entry.remote = { movedAt: new Date().toISOString(), ...(build ? { build: { project: build.project, branch: build.branch, base: build.base } } : {}), ...(worker && entry.model ? { model: entry.model } : {}) };
+		entry.remote = { movedAt: new Date().toISOString(), ...(build ? { build: { project: build.project, branch: build.branch, base: build.base } } : {}), ...((worker || model?.changed) && entry.model ? { model: entry.model } : {}), ...(model?.changed ? { modelThere: model.model } : {}) };
 		this.save();
 		this.watchServer();
 		// What the server made of it (a Build session's folder there), here before the move answers.
 		await this.syncRemote([ref.id]).catch(() => this.changed(entry));
-		return summary(this.entries.get(ref.id) ?? entry);
+	}
+
+	/** Files that stayed on this Mac when a Build session's worktree went, because they look like secrets. */
+	private keptDir(id: string): string {
+		return join(this.paths.home, "kept", id);
+	}
+
+	/**
+	 * A Build session's kept files, back in its worktree. The Mac's own keep their names; one made there with the same
+	 * name and something else inside stays beside it.
+	 */
+	private restoreKept(id: string, cwd: string): void {
+		const from = this.keptDir(id);
+		const files = filesUnder(from);
+		try {
+			for (const file of files) {
+				const there = join(cwd, file);
+				if (existsSync(there) && !readFileSync(there).equals(readFileSync(join(from, file)))) renameSync(there, `${there}.from-cloud`);
+			}
+			copyKept(from, files, cwd);
+			rmSync(from, { recursive: true, force: true });
+		} catch (error) {
+			// The conversation comes back all the same; the files stay where they were kept.
+			this.log(`Kept files didn't go back to ${cwd}; they're in ${from} (${(error as Error).message})`);
+		}
 	}
 
 	/** Brings a chat back from your server, with what it did there; then the server forgets it. */
-	async moveToMac(ref: ContainerRef): Promise<SessionSummary> {
+	async moveToMac(ref: ContainerRef, pushCommitted = false): Promise<SessionSummary> {
 		const entry = this.entry(ref);
 		if (!entry.remote) throw new EngineError("INVALID", `“${entry.title}” is on this Mac already.`);
 		const server = this.remote(ref);
-		const { pack, git: work } = await server.call<{ pack: SessionPack; git?: { repo: string; branch: string; base: string } }>("sessions.pack", { ref });
+		const { pack, git: work } = await server.call<{ pack: SessionPack; git?: { repo: string; branch: string; base: string } }>("sessions.pack", { ref, ...(pushCommitted ? { pushCommitted } : {}) });
 		await this.closeRemoteView(ref.id);
 		const back = ref.kind === "build" ? await this.fetchFromServer(entry, pack, work) : unpackSession(pack, { sessionsDir: this.paths.chatsDir, folder: this.scratch(ref.id), home: this.paths.home });
-		if (entry.remote.model) back.model = entry.remote.model;
+		// Its own model again, unless another was chosen there.
+		const given = entry.remote.modelThere;
+		if (entry.remote.model && (!given || (back.model?.provider === given.provider && back.model.id === given.id))) back.model = entry.remote.model;
+		if (ref.kind === "build" && back.cwd) this.restoreKept(ref.id, back.cwd);
 		this.entries.set(ref.id, back);
 		this.save();
 		this.changed(back);
@@ -2707,33 +2872,43 @@ export class Sessions {
 	}
 
 	/** On a server: a conversation packed to go back to its Mac (it stays until `sessions.retire`); a Build session's work pushed first. */
-	async packForMac(ref: ContainerRef): Promise<{ pack: SessionPack; git?: { repo: string; branch: string; base: string } }> {
+	async packForMac(ref: ContainerRef, pushCommitted = false): Promise<{ pack: SessionPack; git?: { repo: string; branch: string; base: string } }> {
 		const entry = this.entry(ref);
 		await this.idle(ref, entry.title);
 		const folder = this.chatFolder(entry);
-		const pack = packSession(entry, { ...(folder ? { folder } : {}), home: this.paths.home });
-		if (ref.kind !== "build") return { pack };
-		const pushed = await this.pushForServer(entry);
+		if (ref.kind !== "build") return { pack: packSession(entry, { ...(folder ? { folder } : {}), home: this.paths.home }) };
+		const pushed = await this.pushForServer(entry, () => pushCommitted);
+		// What GitHub doesn't get goes straight to the Mac: here it's deleted once it's back.
+		const pack = packSession(entry, { home: this.paths.home, kept: { from: pushed.top, files: pushed.kept } });
 		return { pack, git: { repo: pushed.repo, branch: pushed.branch, base: pushed.base } };
 	}
 
 	/**
 	 * A Build session's work, pushed to its branch on GitHub so the other side can fetch it: its commits and what's
 	 * uncommitted, as one commit made beside the folder (sessions/remote-build.ts). Needs a GitHub origin and a sign-in.
+	 * Changed files that look like secrets stay out (`kept`, relative to `top`); ones in its commits refuse the push,
+	 * unless `agreed` to each.
 	 */
-	private async pushForServer(entry: CatalogEntry): Promise<{ repo: string; branch: string; base: string; project: string }> {
+	private async pushForServer(entry: CatalogEntry, agreed: (file: string) => boolean): Promise<{ repo: string; branch: string; base: string; project: string; kept: string[]; top: string }> {
+		const { cwd, project, repo, branch } = await this.pushTarget(entry);
+		const refused = (await committedSecrets(cwd)).filter((f) => !agreed(f));
+		if (refused.length) throw new EngineError("SECRETS", `${refused.slice(0, 5).join(", ")}${refused.length > 5 ? ` and ${refused.length - 5} more` : ""} ${refused.length === 1 ? "looks like a secret and is" : "look like secrets and are"} in a commit GitHub doesn't have yet. Moving “${entry.title}” would put ${refused.length === 1 ? "it" : "them"} in ${repo}.`);
+		const base = entry.worktree?.base ?? (await gitStatus(project)).branch ?? "main";
+		const { commit, kept } = await snapshotCommit(cwd, `Work in progress from “${entry.title}”, moved by Piopio`, this.paths.home);
+		await this.github!.git(cwd, ["push", "--quiet", "--", "origin", `${commit}:refs/heads/${branch}`]).catch((error: unknown) => {
+			throw new EngineError("CONFLICT", `Piopio couldn't push the work to ${branch} on GitHub (${String((error as Error).message).split("\n")[0]}).`);
+		});
+		return { repo, branch, base, project, kept, top: (await runGit(cwd, ["rev-parse", "--show-toplevel"])).trim() };
+	}
+
+	/** Where a Build session's work is pushed. */
+	private async pushTarget(entry: CatalogEntry): Promise<{ cwd: string; project: string; repo: string; branch: string }> {
 		const github = this.github;
 		const cwd = entry.cwd;
 		if (!github || !cwd || !existsSync(cwd)) throw new EngineError("INVALID", `“${entry.title}” has no folder here to move.`);
 		const project = entry.projectPath ?? cwd;
 		const repo = await github.repoOf(project);
-		const branch = workBranch(entry);
-		const base = entry.worktree?.base ?? (await gitStatus(project)).branch ?? "main";
-		const commit = await snapshotCommit(cwd, `Work in progress from “${entry.title}”, moved by Piopio`, this.paths.home);
-		await github.git(cwd, ["push", "--quiet", "--", "origin", `${commit}:refs/heads/${branch}`]).catch((error: unknown) => {
-			throw new EngineError("CONFLICT", `Piopio couldn't push the work to ${branch} on GitHub (${String((error as Error).message).split("\n")[0]}).`);
-		});
-		return { repo: `${repo.owner}/${repo.name}`, branch, base, project };
+		return { cwd, project, repo: `${repo.owner}/${repo.name}`, branch: workBranch(entry) };
 	}
 
 	/** Coming back: the branch fetched into a worktree of its own in the project on this Mac, and the conversation in it. */

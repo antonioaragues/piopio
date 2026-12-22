@@ -445,33 +445,13 @@ struct MainSidebar: View {
             Button("Rename…") { newTitle = s.title; renaming = s }
             pinButton(.session(s.ref.id))
             Divider()
-            serverMoveButton(s)
+            CloudMoveButton(engine: engine, summary: s)
             ExportMenuItems(engine: engine, ref: s.ref)
             Divider()
             Button("Move to Trash", role: .destructive) {
                 if selected { item = .home }
                 Task { await engine.delete(s.ref) }
             }
-        }
-    }
-
-    /// Move to Your Server (docs/spec/33 PS3) or, for a chat, Move to Your Cloud (Cloudflare, 30 K2), and Bring Back to
-    /// This Mac; why not, if it can't.
-    @ViewBuilder private func serverMoveButton(_ s: SessionSummary) -> some View {
-        let worker = engine.cloud?.connected == true && !engine.cloudIsServer
-        // A Worker takes chats (K2) and, on its build machine, Build sessions (K7).
-        if engine.cloudIsServer || worker || s.location == .cloud {
-            let up = s.location != .cloud
-            Button(up ? (worker ? "Move to Your Cloud" : "Move to Your Server") : "Bring Back to This Mac") {
-                Task {
-                    guard let problem = await engine.moveSession(s.ref, toServer: up) else { return }
-                    let alert = NSAlert()
-                    alert.messageText = up ? "“\(s.title)” didn't move" : "“\(s.title)” didn't come back"
-                    alert.informativeText = problem
-                    alert.runModal()
-                }
-            }
-            .help(up ? (s.ref.kind == .build ? (worker ? "Its work goes to its branch on GitHub, and it carries on on your build machine in Cloudflare with your Mac off." : "Its work goes to its branch on GitHub, and it carries on on your server with your Mac off.") : worker ? "It carries on in your Cloudflare account with your Mac off. Its files stay here." : "It carries on on your server with your Mac off.") : "It comes back with what it did there.")
         }
     }
 
@@ -731,7 +711,7 @@ struct MainSidebar: View {
             pinButton(.chat(thread.ref.id))
             Divider()
             ContinueInMenu(engine: engine, ref: thread.ref) { Text("Continue in") }
-            serverMoveButton(thread)
+            CloudMoveButton(engine: engine, summary: thread)
             ExportMenuItems(engine: engine, ref: thread.ref)
             Divider()
             Button("Delete", role: .destructive) {

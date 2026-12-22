@@ -782,6 +782,12 @@ export class CloudLink {
 		return this.agent(this.serverSocket()).call<T>(method, params);
 	}
 
+	/** What your server, or a Worker's build machine, said it has (`engine.hello`). */
+	async serverHello(): Promise<Result<"engine.hello">> {
+		if (this.config()?.kind !== "server") await this.ensureBox();
+		return this.agent(this.serverSocket()).hello();
+	}
+
 	/** Where a server's own methods go: your server, or a Worker's build machine. */
 	private serverSocket(): string {
 		return this.config()?.kind === "server" ? SERVER_SOCKET : BOX_SOCKET;
@@ -1273,7 +1279,7 @@ export class AgentSocket {
 		clearTimeout(waiter.timer);
 		if (message.error) {
 			const code = message.error.data?.code;
-			waiter.reject(new EngineError(code === "BUSY" || code === "AUTH" || code === "NOT_FOUND" || code === "INVALID" || code === "CONFLICT" ? code : "INTERNAL", message.error.message));
+			waiter.reject(new EngineError(code === "BUSY" || code === "AUTH" || code === "NOT_FOUND" || code === "INVALID" || code === "CONFLICT" || code === "SECRETS" ? code : "INTERNAL", message.error.message));
 		} else waiter.resolve(message.result);
 	}
 

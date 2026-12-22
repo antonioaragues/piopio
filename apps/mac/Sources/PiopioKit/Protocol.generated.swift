@@ -1707,6 +1707,20 @@ public struct CloudMemory: Codable, Sendable, Hashable {
     public init(partition: String, text: String, kind: String, createdBy: CreatedBy, at: String, tags: [String]? = nil, pinned: Bool? = nil) { self.partition = partition; self.text = text; self.kind = kind; self.createdBy = createdBy; self.at = at; self.tags = tags; self.pinned = pinned }
 }
 
+/// A conversation on its way to your cloud (docs/spec/55 §4.4): `waiting` for its answer to end, `moving`, or `failed`
+/// (`problem` says why; it stays until it's dismissed or moved). `next`: what it's asked once it's there; after a
+/// failure, what wasn't sent.
+public struct CloudMove: Codable, Sendable, Hashable {
+    public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case waiting, moving, failed
+        public var description: String { rawValue }
+    }
+    public var state: State
+    public var problem: String?
+    public var next: String?
+    public init(state: State, problem: String? = nil, next: String? = nil) { self.state = state; self.problem = problem; self.next = next }
+}
+
 /// Setting up your cloud as it goes (docs/spec/30 §3.3, 33 §4): kept by the engine, so it goes on with Settings closed
 /// or the app quit, and is still known after the engine stopped halfway (`interrupted`). `steps` in order; `left` is what
 /// it made that may still be there (a rented machine, an install over SSH) after it failed, was cancelled or interrupted:
@@ -6102,7 +6116,7 @@ public struct ReadFileResult: Codable, Sendable, Hashable {
     public init(content: String, size: Int, truncated: Bool, binary: Bool) { self.content = content; self.size = size; self.truncated = truncated; self.binary = binary }
 }
 
-/// The params of `sessions.keep`, `sessions.open`, `sessions.abort`, `sessions.continue`, `sessions.dismissInterruption`, `sessions.delete`, `sessions.agentDraft`, `sessions.commands`, `sessions.tree`, `sessions.compact`, `agents.get`, `agents.conversations`, `sessions.pr.draft`, `sessions.pr.get`, `agents.runs`, `agents.memory` and `agents.files`.
+/// The params of `sessions.keep`, `sessions.open`, `sessions.abort`, `sessions.continue`, `sessions.dismissInterruption`, `sessions.moveReview`, `sessions.delete`, `sessions.agentDraft`, `sessions.commands`, `sessions.tree`, `sessions.compact`, `agents.get`, `agents.conversations`, `sessions.pr.draft`, `sessions.pr.get`, `agents.runs`, `agents.memory` and `agents.files`.
 public struct RefParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public init(ref: ContainerRef) { self.ref = ref }
@@ -6485,13 +6499,41 @@ public struct SessionLiveNotification: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, status: SessionStatus) { self.ref = ref; self.status = status }
 }
 
+/// The result of `sessions.moveReview`.
+/// Before `sessions.moveToCloud` (docs/spec/55 §4.4): what goes and what doesn't, and for a Build session where its
+/// work is pushed. Nothing moves. `busy`: it's answering, so it would move when that ends.
+public struct SessionMoveReview: Codable, Sendable, Hashable {
+    public struct Git: Codable, Sendable, Hashable {
+        public enum Visibility: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case `public`, `private`
+            public var description: String { rawValue }
+        }
+        public var repo: String
+        /// Who can read it; absent when GitHub didn't say.
+        public var visibility: Visibility?
+        public var branch: String
+        /// Uncommitted files that go, at most 200 (`count`: all of them).
+        public var files: [String]
+        public var count: Int
+        /// Uncommitted files that look like secrets: they stay on this Mac.
+        public var kept: [String]
+        /// Files that look like secrets in commits GitHub doesn't have: pushing publishes them.
+        public var committed: [String]
+        public init(repo: String, visibility: Visibility? = nil, branch: String, files: [String], count: Int, kept: [String], committed: [String]) { self.repo = repo; self.visibility = visibility; self.branch = branch; self.files = files; self.count = count; self.kept = kept; self.committed = committed }
+    }
+    public var busy: Bool
+    public var checks: [MoveCheck]
+    public var git: Git?
+    public init(busy: Bool, checks: [MoveCheck], git: Git? = nil) { self.busy = busy; self.checks = checks; self.git = git }
+}
+
 /// A chat or Build session on its way between a Mac and its server (docs/spec/33 PS3): its catalog entry without the
 /// machine's paths, and its files (base64): its pi session, earlier parts', a chat's folder and its attachments. A
-/// Build session's files go by git, on its branch.
+/// Build session's files go by git, on its branch; `kept` are the ones coming back that look like secrets, which don't.
 public struct SessionPack: Codable, Sendable, Hashable {
     public struct File: Codable, Sendable, Hashable {
         public enum Role: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case session, segment, folder, attachment
+            case session, segment, folder, attachment, kept
             public var description: String { rawValue }
         }
         public var role: Role
@@ -6682,6 +6724,8 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var checks: PrChecks?
         public init(repo: String, number: Int, url: String, title: String, head: String, base: String, state: PrState, checks: PrChecks? = nil) { self.repo = repo; self.number = number; self.url = url; self.title = title; self.head = head; self.base = base; self.state = state; self.checks = checks }
     }
+    /// It's on its way to your cloud, or a move there failed.
+    public var move: CloudMove?
     /// A turn the last stop cut (docs/spec/58): the conversation is Interrupted.
     public var interrupted: Interruption?
     /// Where it runs when it isn't this Mac: on your server (docs/spec/33 PS3), which the Mac's engine relays to.
@@ -6730,7 +6774,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// Tools turned off in this conversation only (docs/design/session-panel, step 3): "connector:<id>" for a connected
     /// app, "mcp:<server>" for an MCP server. Settings decides what's on; this can only take things away.
     public var toolsOff: [String]?
-    public init(interrupted: Interruption? = nil, location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.interrupted = interrupted; self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
+    public init(move: CloudMove? = nil, interrupted: Interruption? = nil, location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.move = move; self.interrupted = interrupted; self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
 }
 
 /// The params of `sessions.adoptBuild`.
@@ -6762,6 +6806,13 @@ public struct SessionsAdoptParams: Codable, Sendable, Hashable {
 /// The result of `sessions.adopt`.
 /// On a server: takes in a chat a Mac moves here (its pack, from `sessions.moveToCloud`).
 public struct SessionsAdoptResult: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The params of `sessions.cancelMove`.
+/// Takes back a move that waits for the answer to end, or dismisses one that failed.
+public struct SessionsCancelMoveParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public init(ref: ContainerRef) { self.ref = ref }
 }
@@ -6798,17 +6849,24 @@ public struct SessionsLiveResult: Codable, Sendable, Hashable {
 /// The params of `sessions.moveToCloud`.
 /// Moves a chat or Build session to your server (docs/spec/33 PS3): its history and attachments go there (a chat's
 /// folder too; a Build session's work by git, pushed to its branch on GitHub), and this Mac relays to it from then on
-/// (`location: "cloud"`). Refused while it runs, and for what only runs here (a coding agent, an app, a temporary chat).
+/// (`location: "cloud"`). Refused for what only runs here (a coding agent, an app, a temporary chat), and while it
+/// runs, unless `whenIdle`: then it answers at once and moves when the answer ends (`SessionSummary.move`). `next` is
+/// sent to it there. Changed files that look like secrets never go to GitHub; ones already in a commit that isn't
+/// there yet refuse the move (`SECRETS`) unless each is in `pushSecrets`.
 public struct SessionsMoveToCloudParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
-    public init(ref: ContainerRef) { self.ref = ref }
+    public var next: String?
+    public var whenIdle: Bool?
+    public var pushSecrets: [String]?
+    public init(ref: ContainerRef, next: String? = nil, whenIdle: Bool? = nil, pushSecrets: [String]? = nil) { self.ref = ref; self.next = next; self.whenIdle = whenIdle; self.pushSecrets = pushSecrets }
 }
 
 /// The params of `sessions.moveToMac`.
-/// Brings a chat or Build session back from your server, with what it did there (a Build session's in a worktree). Refused while it runs.
+/// Brings a chat or Build session back from your server, with what it did there (a Build session's in a worktree). Refused while it runs, and (`SECRETS`) when a commit made there has a file that looks like a secret, unless `pushCommitted`.
 public struct SessionsMoveToMacParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
-    public init(ref: ContainerRef) { self.ref = ref }
+    public var pushCommitted: Bool?
+    public init(ref: ContainerRef, pushCommitted: Bool? = nil) { self.ref = ref; self.pushCommitted = pushCommitted }
 }
 
 /// The params of `sessions.pack`.
@@ -6816,7 +6874,8 @@ public struct SessionsMoveToMacParams: Codable, Sendable, Hashable {
 /// session's work is pushed to its branch first (`git`).
 public struct SessionsPackParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
-    public init(ref: ContainerRef) { self.ref = ref }
+    public var pushCommitted: Bool?
+    public init(ref: ContainerRef, pushCommitted: Bool? = nil) { self.ref = ref; self.pushCommitted = pushCommitted }
 }
 
 /// The result of `sessions.pack`.
@@ -8404,6 +8463,7 @@ public enum ProtocolTypes {
         "sessions.adopt": SessionsAdoptParams.self,
         "sessions.adoptBuild": SessionsAdoptBuildParams.self,
         "sessions.agentDraft": RefParams.self,
+        "sessions.cancelMove": SessionsCancelMoveParams.self,
         "sessions.changes": ChangesParams.self,
         "sessions.commands": RefParams.self,
         "sessions.compact": RefParams.self,
@@ -8422,6 +8482,7 @@ public enum ProtocolTypes {
         "sessions.keep": RefParams.self,
         "sessions.list": ListSessionsParams.self,
         "sessions.live": Empty.self,
+        "sessions.moveReview": RefParams.self,
         "sessions.moveToCloud": SessionsMoveToCloudParams.self,
         "sessions.moveToMac": SessionsMoveToMacParams.self,
         "sessions.navigate": NavigateParams.self,
@@ -8718,6 +8779,7 @@ public enum ProtocolTypes {
         "sessions.adopt": SessionsAdoptResult.self,
         "sessions.adoptBuild": SessionsAdoptBuildResult.self,
         "sessions.agentDraft": AgentDraftResult.self,
+        "sessions.cancelMove": Empty.self,
         "sessions.changes": ChangesResult.self,
         "sessions.commands": CommandsResult.self,
         "sessions.compact": Empty.self,
@@ -8736,6 +8798,7 @@ public enum ProtocolTypes {
         "sessions.keep": Empty.self,
         "sessions.list": ListSessionsResult.self,
         "sessions.live": SessionsLiveResult.self,
+        "sessions.moveReview": SessionMoveReview.self,
         "sessions.moveToCloud": SessionSummary.self,
         "sessions.moveToMac": SessionSummary.self,
         "sessions.navigate": NavigateResult.self,

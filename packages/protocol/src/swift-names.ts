@@ -36,6 +36,7 @@ export const swiftNames: {
 		"agents.memory": { params: "RefParams", result: "AgentMemoryResult" },
 		"agents.move": { params: "AgentMoveParams", result: "AgentMoveResult" },
 		"agents.moveReview": { params: "AgentMoveParams", result: "AgentMoveReview" },
+		"sessions.moveReview": { params: "RefParams", result: "SessionMoveReview" },
 		"agents.pause": { params: "AgentPauseParams" },
 		"agents.runNow": { params: "AgentRunNowParams", result: "AgentRunNowResult" },
 		"agents.runs": { params: "RefParams", result: "AgentRunsResult" },

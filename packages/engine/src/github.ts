@@ -343,6 +343,12 @@ export class GitHub {
 		if (answer.errors?.length) throw new EngineError("INVALID", `GitHub didn't mark #${number} ready: ${answer.errors.map((e) => e.message).filter(Boolean).join("; ")}`);
 	}
 
+	/** Whether anyone can read a repository; nothing when GitHub doesn't say. */
+	async visibility(repo: string): Promise<"public" | "private" | undefined> {
+		const r = await this.request<{ private?: boolean }>(`/repos/${repo}`).catch(() => undefined);
+		return typeof r?.private === "boolean" ? (r.private ? "private" : "public") : undefined;
+	}
+
 	/** The merge methods a repository allows, in the order a factory picks from: squash, then a merge commit, then rebase. */
 	async mergeMethods(repo: string): Promise<MergeMethod[]> {
 		const r = await this.request<{ allow_squash_merge?: boolean; allow_merge_commit?: boolean; allow_rebase_merge?: boolean }>(`/repos/${repo}`);

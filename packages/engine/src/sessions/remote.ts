@@ -9,7 +9,7 @@
  * server's catalog notifications keep its title and state current (`mirror`), and the engine forwards the app's calls
  * for it (`forwardsTo`), except opening and subscribing, which go through a `CloudAgentView` like a cloud agent's.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { ContainerRef, SessionSummary } from "@piopio/protocol";
 import { isCodingAgent } from "../coding-agents.js";
@@ -20,17 +20,17 @@ import type { CatalogEntry } from "./catalog-entry.js";
 /** What a chat is when it moves: its catalog entry without this machine's paths, and its files. */
 export type SessionPack = {
 	entry: Record<string, unknown>;
-	files: { role: "session" | "segment" | "folder" | "attachment"; name: string; index?: number; data: string }[];
+	files: { role: "session" | "segment" | "folder" | "attachment" | "kept"; name: string; index?: number; data: string }[];
 };
 
 /** A move carries at most this much (the server's socket takes 64 MB per message, base64 is a third bigger). */
 export const MAX_PACK_BYTES = 40 * 1024 * 1024;
 
 /** Methods the Mac answers itself for a chat on the server; every other one with its `ref` goes to the server. */
-export const LOCAL_FOR_REMOTE = new Set(["sessions.open", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "sessions.list", "sessions.delete", "sessions.export", "sessions.moveToServer", "sessions.moveToMac"]);
+export const LOCAL_FOR_REMOTE = new Set(["sessions.open", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "sessions.list", "sessions.delete", "sessions.export", "sessions.moveToCloud", "sessions.moveToMac", "sessions.moveReview", "sessions.cancelMove"]);
 
 /** Fields a pack never carries: this machine's paths and its own bookkeeping. */
-const LOCAL_FIELDS = ["sessionFile", "file", "agentFile", "cwd", "projectPath", "worktree", "onDisk", "restoredFromSessionFile", "cloud", "hosted", "remote", "branches"];
+const LOCAL_FIELDS = ["sessionFile", "file", "agentFile", "cwd", "projectPath", "worktree", "onDisk", "restoredFromSessionFile", "cloud", "hosted", "remote", "branches", "move"];
 
 /** Why a chat can't move, or nothing. */
 export function cannotMove(entry: CatalogEntry): string | undefined {
@@ -53,8 +53,8 @@ function walk(dir: string, base = dir): string[] {
 	});
 }
 
-/** A chat's or Build session's entry and files, ready to move. `folder`: a chat's own folder (Build's files go by git). */
-export function packSession(entry: CatalogEntry, where: { folder?: string; home: string }): SessionPack {
+/** A chat's or Build session's entry and files, ready to move. `folder`: a chat's own folder (Build's files go by git), `kept` the ones in `from` that don't (they look like secrets). */
+export function packSession(entry: CatalogEntry, where: { folder?: string; home: string; kept?: { from: string; files: string[] } }): SessionPack {
 	const why = cannotMove(entry);
 	if (why) throw new EngineError("INVALID", why);
 	const files: SessionPack["files"] = [];
@@ -71,6 +71,8 @@ export function packSession(entry: CatalogEntry, where: { folder?: string; home:
 	if (where.folder) for (const name of walk(where.folder)) add("folder", name, join(where.folder, name));
 	const attachments = attachmentsDir(where.home, entry.ref.id);
 	for (const name of walk(attachments)) add("attachment", name, join(attachments, name));
+	// Never through a link: it could name any file of this machine.
+	for (const name of where.kept?.files ?? []) if (lstatSync(join(where.kept!.from, name)).isFile()) add("kept", name, join(where.kept!.from, name));
 	const copy: Record<string, unknown> = structuredClone(entry);
 	for (const field of LOCAL_FIELDS) delete copy[field];
 	if (Array.isArray(copy.segments)) copy.segments = (copy.segments as Record<string, unknown>[]).map(({ sessionFile: _s, agentFile: _a, ...rest }) => rest);
@@ -126,6 +128,14 @@ export function unpackSession(pack: SessionPack, where: { sessionsDir: string; f
 			writeFileSync(path, rehome(data, where.folder), { mode: 0o600 });
 			if (file.role === "session") result.sessionFile = path;
 			else if (file.index !== undefined && segments[file.index]) segments[file.index]!.sessionFile = path;
+		} else if (file.role === "kept") {
+			if (ref.kind !== "build") continue;
+			const path = inside(where.folder, file.name);
+			if (existsSync(path)) continue;
+			mkdirSync(dirname(path), { recursive: true });
+			// A folder of the branch may be a link to somewhere else.
+			if (!`${realpathSync(dirname(path))}${sep}`.startsWith(realpathSync(where.folder) + sep)) continue;
+			writeFileSync(path, data, { mode: 0o600, flag: "wx" });
 		} else {
 			if (file.role === "folder" && ref.kind !== "thread") continue;
 			const path = inside(file.role === "folder" ? where.folder : attachments, file.name);
@@ -144,7 +154,7 @@ export function chatFiles(entry: CatalogEntry, folder: string | undefined, home:
 
 /** What the server says about a chat, copied onto the Mac's entry for it (its paths and the move stay the Mac's). */
 export function mirror(entry: CatalogEntry, summary: SessionSummary): void {
-	const keep = { ref: entry.ref, remote: entry.remote };
+	const keep = { ref: entry.ref, remote: entry.remote, ...(entry.move ? { move: entry.move } : {}) };
 	// A chat's folder is the server's own business; a Build session's is how its git calls find it (forwardsTo).
 	const { cwd, ...rest } = summary as SessionSummary & { cwd?: string };
 	if (entry.ref.kind === "build" && cwd) (rest as Record<string, unknown>).cwd = cwd;

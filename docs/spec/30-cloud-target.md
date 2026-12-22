@@ -478,7 +478,8 @@ approval is not (the test model can't call a tool), only that `agents.decide` re
 
 ## 14. K2 as built (2026-12-13): chats in your Cloudflare account
 
-**What you do:** with Cloudflare connected, a chat's menu in the sidebar has **Move to Your Cloud**; it then has a
+**What you do:** with Cloudflare connected, a chat's menu in the sidebar has **Move to Your Cloud**
+*(2026-12-22: **Continue in Your Cloud…**, with a sheet first: 55 §4.4)*; it then has a
 `cloud` glyph and **Bring Back to This Mac**, as a chat on your own server does (33 §16). It keeps answering with the
 Mac off. Build sessions stay on the Mac or go to a server: Cloudflare has no machine to run them (K7).
 
