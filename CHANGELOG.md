@@ -62,6 +62,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - After a long conversation is summarised, Piopio can still look up what was said before the summary.
 - Automations see their budget as they run, and say when their setup is broken.
 - An agent in your cloud has a browser you can watch and take over, and it stays signed in between sessions.
+- Removing or disconnecting your cloud checks first for agents and conversations still there, and says how to bring them
+  back to your Mac.
 - Settings has fewer pages, with text that says what each setting does.
 - An answered permission card is a small box that says what you decided, with Change to revisit it.
 - Text in an app that looks like a key or a token is hidden before the model sees it.
