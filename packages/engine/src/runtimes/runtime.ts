@@ -1,7 +1,13 @@
 import type { Attachment, ContainerRef, ModelRef, SessionEvent, Snapshot } from "@piopio/protocol";
 
 export type WhenBusy = "followUp" | "steer" | "reject";
-export type SubmitOptions = { whenBusy: WhenBusy; requestId?: string; attachments?: Attachment[] };
+export type SubmitOptions = {
+	whenBusy: WhenBusy;
+	requestId?: string;
+	attachments?: Attachment[];
+	/** What the agent reads with the message and you don't see: who you named with @ in it (consult.ts). */
+	note?: string;
+};
 
 /** One open session, whatever harness backs it. */
 export interface Runtime {

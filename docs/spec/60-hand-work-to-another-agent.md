@@ -1,6 +1,6 @@
 # 60 · Hand work to another agent: Claude Code plans, Codex builds, one conversation
 
-Status: HW1–HW12 confirmed by the user 2026-12-21 as proposed. HW-0 built the same day (§11), HW-1 on 2026-12-22 (§12); HW-2 isn't. It
+Status: HW1–HW12 confirmed by the user 2026-12-21 as proposed. HW-0 built the same day (§11), HW-1 (§12) and HW-2 (§13) on 2026-12-22. It
 comes from the user's question about what T3 Code and Orca do that people praise ("they let you orchestrate Codex,
 Claude and Antigravity").
 
@@ -244,3 +244,29 @@ Orca (stablyai/orca: `docs/site/content/docs/cli/orchestration.mdx`, `skills/orc
 - **Piopio's own agent gets `task_send` and `task_merge` once it has started a task,** not before, as with the side
   conversations' tools. With that and shorter wording, a Build request's fixed part is back under its 41,000 characters
   (40,975 on this Mac); HW-0's text had pushed it to 41,097.
+
+## 13. HW-2 as built (2026-12-22)
+
+- **The menu:** typing `@` in Build's composer shows **Hand work to** first, then your agents, files and conversations,
+  each under its name. It lists the agents installed here except the one running the conversation, each with its plan. A
+  signed-out one is grey, last, and picking it opens Settings › Models. A task's own conversation has no group (HW9).
+- **What's written is `@codex`,** plain text, so typing it works the same without the menu: on Home in a project, or on
+  the phone.
+- **The note** (`handNote` in `consult.ts`) says whose work it is and how to hand it over, and that a mention that asks
+  nothing needs nothing. You don't see it. It goes with the message (`SubmitOptions.note`).
+- **Only your own words count.** The note is made where the app sends your message (`sessions.submit`). A report, a pull
+  request's comment ("@codex review" is common there) or another program doesn't make one, and neither does what you
+  quote: a code block, a line that starts with `>`, or a name in backticks.
+- **Your agents reach a coding agent the same way.** `@Rita` had no note on Claude Code, Codex or Antigravity: only
+  Piopio's own agent got it.
+- **Reserved names:** in Build, one of your agents called Codex is written `@agent:Codex`, which the menu does. In a chat
+  `@Codex` is still yours.
+- **One not installed** is said so, and its part isn't given to another.
+- **Sent while Piopio's own agent works,** a message goes without the note: pi would run it as a turn of its own. The
+  words still name who. On a coding agent the note waits with its message.
+- **At its plan's limit, Codex says so as an answer and then fails with "Internal error".** The lead only heard the
+  second, and tried twice. Now it hears the limit and when it resets (HW10).
+- **The trial, 2026-12-22, with the real agents:** a bare "@… is there a bug in csv.js?" or "@… add a parseRow export"
+  started one task on the one named, reading or changing as asked, in both directions between Claude Code and
+  Antigravity. "Who is @codex?" started nothing. From both to Codex the task started, but Codex was at its plan's limit,
+  so its answer, and Codex as the lead, weren't seen. The menu was seen in the app; picking a row there wasn't tried.

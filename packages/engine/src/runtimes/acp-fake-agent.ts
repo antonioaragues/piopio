@@ -178,6 +178,11 @@ async function prompt(sessionId: string, blocks: any[]) {
 	}
 	if (s.cancelled) return { stopReason: "cancelled" };
 	const q = text.trim();
+	// At its plan's limit, Codex says so as an answer and then fails.
+	if (q.startsWith("limit!")) {
+		update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "You've hit your usage limit. Try again at 1:58 PM.\n\n" } });
+		throw new Error("Internal error");
+	}
 	const answer = q === "instructions?" ? `Instructions: ${s.instructions || "none"}` : q === "effort?" ? `Effort: ${setting(s, thinkingId)}` : q === "mode?" ? `Mode: ${setting(s, "mode")}` : q === "model?" ? `Model: ${setting(s, "model")}` : q === "process?" ? `Process: ${process.pid}` : `Echo: ${[...resources, text].join("\n")}`;
 	update(sessionId, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Thinking it over." } });
 	for (const piece of answer.match(/.{1,12}/gs) ?? []) update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: piece } });

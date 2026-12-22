@@ -102,8 +102,11 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			engine.sessions.youWrote(p.ref);
 			// What waits on Home that it's about goes first, as its files do (docs/spec/59 §4.5).
 			const attachments = [...(p.input.about?.length ? await engine.sessions.attachWaiting(p.ref, p.input.about) : []), ...(p.input.attachments ?? [])];
+			// Only here: a report, a pull request's comment or another program saying "@codex" isn't you.
+			const note = engine.sessions.mentionNote(p.ref, p.input.text);
 			const { disposition } = await runtime.submit(p.input.text, {
 				whenBusy: p.whenBusy ?? "followUp",
+				...(note ? { note } : {}),
 				...(p.clientRequestId ? { requestId: p.clientRequestId } : {}),
 				...(attachments.length ? { attachments: keepAttachments(engine.options.paths.home, p.ref.id, attachments) } : {}),
 			});

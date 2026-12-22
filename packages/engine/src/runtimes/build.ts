@@ -43,7 +43,7 @@ import { boardExtension, type BoardBridge } from "../work/extension.js";
 import { NOTE_PREFIX, sideExtension, type SideBridge } from "../tools/side.js";
 import { automationsExtension, type PiopioAutomationsBridge } from "../automations/tools.js";
 import { factoriesExtension, type FactoryMaker } from "../factories/tools.js";
-import { consultExtension, type ConsultBridge } from "../consult.js";
+import { consultExtension, MENTION_ENTRY, type ConsultBridge } from "../consult.js";
 import { offersExtension, type OffersBridge } from "../offers.js";
 import { guardsExtension } from "../tools/guards.js";
 import { attachmentReadExtension } from "../tools/attachment-read.js";
@@ -183,7 +183,7 @@ export type BuildOpenOptions = {
 	/** A review by an agent (05-build "Review by an agent"): this session reports its findings with report_findings. */
 	codeReview?: ReviewBridge;
 	/** Your agents, asked from this conversation with ask_agent or @Name (docs/spec/21 D6). */
-	consult?: { bridge: ConsultBridge; from: () => string };
+	consult?: { bridge: ConsultBridge; from: () => string; reserved?: boolean };
 	/** Piopio's offers in a project: parallel work for divisible work, an agent or a routine for repeated work. */
 	offers?: OffersBridge;
 	/** Side conversations (docs/spec/24): your conversations, not a helper's or a subagent's. */
@@ -343,7 +343,8 @@ export class BuildRuntime implements Runtime {
 				guardsExtension(),
 				...(o.board ? [boardExtension(o.board)] : []),
 				...(o.codeReview ? [codeReviewExtension(o.codeReview)] : []),
-				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from)] : []),
+				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from, o.consult.reserved)] : []),
+				handNoteExtension(() => runtime),
 				...(o.offers ? [offersExtension(o.offers)] : []),
 				// Full access runs commands as before; otherwise they write only inside the project.
 				sandboxExtension(
@@ -896,9 +897,11 @@ export class BuildRuntime implements Runtime {
 		input = this.withSetupNote(input);
 		if (this.session.isStreaming) {
 			if (options.whenBusy === "reject") throw new EngineError("BUSY", "The session is busy.");
+			// Without its note: pi would run a hidden message in the queue as a turn of its own. The words say who it's for.
 			await this.queue(input, options.whenBusy === "steer" ? "steer" : "followUp");
 			return { disposition: "queued" as const };
 		}
+		if (options.note) this.notes.set(text, options.note);
 		// pi refuses a prompt while a compaction runs (the Compact button, or an extension's): it waits for it instead.
 		if (this.session.isCompacting || this.waiting.length > 0) {
 			if (options.whenBusy === "reject") throw new EngineError("BUSY", "The session is compacting.");
@@ -1043,6 +1046,17 @@ export class BuildRuntime implements Runtime {
 		this.start(first);
 		// The run just started takes the rest as follow-ups, as if they had been sent while it ran.
 		for (const input of rest) void this.queue(input, "followUp");
+	}
+
+	/** Who you named with @ in messages that haven't started yet, by their words (`SubmitOptions.note`). */
+	private readonly notes = new Map<string, string>();
+	takeNote(prompt: string): string | undefined {
+		for (const [words, note] of this.notes) {
+			if (!prompt.includes(words)) continue;
+			this.notes.delete(words);
+			return note;
+		}
+		return undefined;
 	}
 
 	private start(input: Input): void {
@@ -1480,6 +1494,16 @@ export function notesExtension(cwd: string): ExtensionFactory {
 			const shown = notes.length > MAX_NOTES ? `${notes.slice(0, MAX_NOTES)}\n\n[… the rest is in ${NOTES_FILE}]` : notes;
 			promptSection(event as unknown as PromptEvent, "project-notes", `This project keeps shared notes in ${NOTES_FILE}, read by every conversation here. When something comes up that later conversations will need (a decision, a number, a date, a preference), add it to ${NOTES_FILE} as one short line, if you can edit files. The notes now:\n\n${shown}`);
 			return undefined;
+		});
+	};
+}
+
+/** The coding agents you named with @ in the message that starts the run (docs/spec/60 HW3): kept with it, not shown. */
+function handNoteExtension(runtime: () => BuildRuntime | undefined): ExtensionFactory {
+	return (pi) => {
+		pi.on("before_agent_start", (event) => {
+			const content = event.messageType === "user" ? runtime()?.takeNote(event.prompt) : undefined;
+			return content ? { message: { customType: MENTION_ENTRY, display: false, content } } : undefined;
 		});
 	};
 }

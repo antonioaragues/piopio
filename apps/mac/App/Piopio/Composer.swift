@@ -927,9 +927,12 @@ enum Suggestion: Hashable, Identifiable {
     case command(SessionCommand)
     /// One of your agents, brought in for this message (docs/spec/21 D6).
     case agent(id: String, name: String)
+    /// Codex, Claude Code or Antigravity, to do a piece of this conversation's work (docs/spec/60 HW3).
+    case handTo(TaskAgents.Choice)
 
     var id: String {
         switch self {
+        case .handTo(let a): "hand:\(a.id)"
         case .agent(let id, _): "agent:\(id)"
         case .file(let f): "file:\(f.path)"
         case .conversation(let id, _): "conversation:\(id)"
@@ -1058,7 +1061,9 @@ extension Composer {
             .filter { $0.ref.id != thread.ref.id && ($0.projectPath ?? $0.cwd) == project && $0.title.localizedCaseInsensitiveContains(query) }
             .prefix(4)
             .map { Suggestion.conversation(id: $0.ref.id, title: $0.title) }
-        // Your agents first: `@Rita` brings her in for this message.
+        // The coding agents this one can hand work to, first: `@codex`. Not from a task's own conversation (one level).
+        let hand = here?.parent != nil ? [] : TaskAgents.choices(query, providers: engine.providers, running: thread.state?.model?.provider ?? here?.model?.provider).map(Suggestion.handTo)
+        // Then your agents: `@Rita` brings her in for this message.
         let agents = engine.agents
             .filter { $0.agent?.draft != true && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }
             .prefix(4)
@@ -1066,7 +1071,7 @@ extension Composer {
         Task {
             let files = await thread.files(matching: query)
             guard mentionQuery == query else { return } // typing moved on
-            suggestions = Array((agents + files.map(Suggestion.file) + conversations).prefix(12))
+            suggestions = Array((hand + agents + files.map(Suggestion.file) + conversations).prefix(12))
             highlighted = 0
         }
     }
@@ -1085,7 +1090,12 @@ extension Composer {
         switch suggestion {
         case .agent(_, let name):
             if let query = mentionQuery { text.removeLast(query.count + 1) }
-            text += "@\(name) "
+            // `@codex` is the coding agent: one of yours called Codex is written in full.
+            text += isBuild && TaskAgents.isReserved(name) ? "@agent:\(name) " : "@\(name) "
+        case .handTo(let a):
+            guard a.signedIn else { openSettings(.models); break }
+            if let query = mentionQuery { text.removeLast(query.count + 1) }
+            text += "@\(a.id) "
         case .file(let f):
             if let query = mentionQuery { text.removeLast(query.count + 1) }
             text += "@\(f.path)\(f.kind == .folder ? "/" : "") "
@@ -1105,12 +1115,15 @@ extension Composer {
         suggestions = []
     }
 
-    /// A command's group in the menu; nil for mentions.
+    /// A row's group in the menu.
     private func group(_ s: Suggestion) -> String? {
         switch s {
         case .builtIn: "Piopio"
         case .command(let c): c.kind == .skill ? "Skills" : "Templates and commands"
-        default: nil
+        case .handTo: "Hand work to"
+        case .agent: "Your agents"
+        case .file: "Files"
+        case .conversation: "Conversations"
         }
     }
 
@@ -1118,7 +1131,7 @@ extension Composer {
     /// keep the highlighted one in view.
     var suggestionList: some View {
         let groups = Set(suggestions.compactMap(group))
-        let labelled = groups.count > 1
+        let labelled = groups.count > 1 || groups.contains("Hand work to")
         let rows = suggestions.count, labels = labelled ? groups.count : 0
         let height = min(CGFloat(rows) * 31 + CGFloat(labels) * 24, 8.5 * 31)
         return ScrollViewReader { proxy in
@@ -1150,6 +1163,7 @@ extension Composer {
                 icon(suggestion).frame(width: 16)
                 switch suggestion {
                 case .file: Text(title(suggestion)).font(.system(size: 12.5, design: .monospaced)).lineLimit(1).truncationMode(.head)
+                case .handTo(let a) where !a.signedIn: Text(title(suggestion)).font(.system(size: 13)).foregroundStyle(Color.dsFg3).lineLimit(1).fixedSize()
                 default: Text(title(suggestion)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).fixedSize()
                 }
                 Text(subtitle(suggestion)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
@@ -1176,6 +1190,7 @@ extension Composer {
         case .builtIn(let c): c.name
         case .command(let c): Self.label(c)
         case .agent(_, let name): "@\(name)"
+        case .handTo(let a): "@\(a.id)"
         }
     }
 
@@ -1183,6 +1198,7 @@ extension Composer {
         switch s {
         case .file: ""
         case .agent: "Your agent · joins for this message"
+        case .handTo(let a): a.signedIn ? [a.name, a.plan].compactMap { $0 }.joined(separator: " · ") : "\(a.name) · Sign in…"
         case .conversation: isBuild ? "Conversation in this project, read as background" : "Another chat, sent along as background"
         case .builtIn(let c): c.summary
         case .command(let c): c.description.isEmpty ? (c.kind == .skill ? "Skill" : c.kind == .template ? "Prompt template" : "Extension command") : c.description
@@ -1194,6 +1210,7 @@ extension Composer {
         case .file(let f): f.kind == .folder ? "folder" : "doc"
         case .conversation: "bubble.left.and.text.bubble.right"
         case .agent: "person.crop.circle"
+        case .handTo: "apple.terminal"
         case .builtIn(let c): c.icon
         case .command(let c): Self.icon(c)
         }

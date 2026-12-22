@@ -927,6 +927,8 @@ struct AskBox: View {
             text = String(t.dropFirst(p.name.count + 2))
             return
         }
+        // In a project `@codex` hands work to Codex, whoever runs it (docs/spec/60 HW3): it stays in the message.
+        if case .project = target, let word = rest.split(separator: " ").first, TaskAgents.isReserved(String(word)) { return }
         if areas.contains(.agents), let a = engine.agents.sorted(by: { $0.title.count > $1.title.count }).first(where: { rest.hasPrefix($0.title.lowercased() + " ") }) {
             target = .agent(a.ref.id)
             text = String(t.dropFirst(a.title.count + 2))

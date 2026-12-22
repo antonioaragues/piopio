@@ -41,7 +41,7 @@ import type { Apps, MakeContext } from "./apps.js";
 import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
 import { sideExtension } from "./tools/side.js";
-import { consultExtension, otherAgentsSection } from "./consult.js";
+import { broughtInNote, consultExtension, handedTo, handNote, otherAgentsSection } from "./consult.js";
 import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
@@ -311,6 +311,22 @@ export class Sessions {
 	/** The coding agents a task can go to. One that's signed out is offered: starting it says how to sign in. */
 	private externalAgents(): ExternalAgent[] {
 		return EXTERNAL_AGENTS.filter((agent) => this.findExternal(agent));
+	}
+
+	/**
+	 * What the agent reads with a message of yours that names others with @, and you don't see (docs/spec/60 HW3): the
+	 * coding agents it hands work to, in Build. Piopio's own agent hears of your agents from consultExtension; a coding
+	 * agent, here.
+	 */
+	mentionNote(ref: ContainerRef, text: string): string | undefined {
+		const entry = this.entries.get(ref.id);
+		if (!text.includes("@") || !entry || ref.kind === "agent" || entry.parent || entry.helper || entry.factory) return undefined;
+		const build = ref.kind === "build";
+		const own = this.agents.consultBridge().agents();
+		const runs = entry.model?.provider;
+		const hand = build ? handNote(handedTo(text, own).filter((a) => a !== externalAgentOf(runs)), this.externalAgents()) : undefined;
+		const joined = isCodingAgent(runs) ? broughtInNote(text, own, build) : undefined;
+		return [joined, hand].filter(Boolean).join("\n\n") || undefined;
 	}
 
 	/** The subagents a conversation can start, whoever runs it (docs/spec/17 §3, 60 HW1). */
@@ -2499,7 +2515,7 @@ export class Sessions {
 			...(!entry.parent && !entry.helper && this.automations ? { automations: this.automationsBridge(entry) } : {}),
 			...this.factoriesBridge(entry),
 			// Your agents, from your conversations (not a helper's task or a subagent): ask_agent and @Name.
-			...(!entry.parent && !entry.helper ? { consult: { bridge: this.agents.consultBridge(), from: () => entry.title } } : {}),
+			...(!entry.parent && !entry.helper ? { consult: { bridge: this.agents.consultBridge(), from: () => entry.title, reserved: true } } : {}),
 			// Piopio's offers: in a project conversation with Piopio, not a helper's.
 			...(!entry.parent && !entry.helper && this.policy.projectFor(entry.projectPath ?? entry.cwd!) ? { offers: { canOfferParallel: () => !!this.work && !this.work.parallelAt(entry.projectPath ?? entry.cwd!) } } : {}),
 			onAttention: (kind, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind, message }),
@@ -3074,7 +3090,7 @@ export class Sessions {
 			...(entry.reviewFor ? [codeReviewExtension(this.reviewBridge(entry))] : []),
 			...(recall.aboutMe || recall.notes ? [recallExtension(recall)] : []),
 			...(own && entry.about?.length ? [waitingExtension(this.about.bridge(entry))] : []),
-			...(own ? [consultExtension(this.agents.consultBridge(), () => entry.title)] : []),
+			...(own ? [consultExtension(this.agents.consultBridge(), () => entry.title, entry.ref.kind === "build")] : []),
 			// Side conversations: Build sessions only (2026-12-12).
 			...(own && entry.ref.kind === "build" ? [sideExtension(this.children.sideBridge(entry), { handoff: false })] : []),
 			// The other agents (docs/spec/60 HW1): its own model's subagents are its own.
