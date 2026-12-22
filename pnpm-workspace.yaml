@@ -10,15 +10,16 @@ allowBuilds:
   esbuild: true
   workerd: true
 
-# agents 0.36.0 (packages/cloud's PiHarness) declares pi ~1.9.0; pi 1.10.0 adds to pi-durable (pending namespaces,
-# pi.tool 5) without changing what the harness calls. Drop this once an agents release declares ~1.10.
+# agents 0.37.1 (packages/cloud's PiHarness) declares pi ~1.9 or ~1.10; pi 1.11.0 adds to pi-durable without changing
+# what the harness calls (abort now also returns the messages it withdrew). Drop this, and the two "agents>" overrides
+# below, once an agents release declares ~1.11.
 peerDependencyRules:
   allowedVersions:
-    "agents>@earendil-works/chord": "1.10.0"
-    "agents>@earendil-works/pi-ai": "1.10.0"
-    "agents>@earendil-works/pi-durable": "1.10.0"
-    "agents>@earendil-works/pi-schema": "1.10.0"
-    "agents>@earendil-works/pi-telemetry": "1.10.0"
+    "agents>@earendil-works/chord": "1.11.0"
+    "agents>@earendil-works/pi-ai": "1.11.0"
+    "agents>@earendil-works/pi-durable": "1.11.0"
+    "agents>@earendil-works/pi-schema": "1.11.0"
+    "agents>@earendil-works/pi-telemetry": "1.11.0"
 
 # Fixed releases of transitive dependencies, until the packages that bring them in (pi-ai's @google/genai and the MCP
 # SDK, pi-coding-agent, node-html-parser) update. Each override lifts only the affected versions, and stays in the
@@ -31,20 +32,22 @@ overrides:
   "hono@>=4.0.0 <4.13.16": ^4.13.24
   "@hono/node-server@>=2.0.0 <2.1.6": ^2.1.11
   "fast-uri@>=3.0.0 <3.1.9": ^3.1.9
-  "minimatch@>=11.0.6 <11.0.10": ^11.0.12
   "css-what@<8.1.0": ^8.1.0
   "semver@>=7.0.0 <7.8.6": ^7.8.6
   # Development only: miniflare (packages/cloud's local Workers runtime) pins undici exactly.
   "miniflare>undici": ^7.30.5
+  # The peers of agents nothing else here depends on directly: without these pnpm installs a second copy, at 1.10.
+  "agents>@earendil-works/pi-schema": 1.11.0
+  "agents>@earendil-works/pi-telemetry": 1.11.0
 
 minimumReleaseAgeExclude:
-  - '@earendil-works/chord@1.10.0'
-  - '@earendil-works/pi-agent-core@1.10.0'
-  - '@earendil-works/pi-ai@1.10.0'
-  - '@earendil-works/pi-codemode@1.10.0'
-  - '@earendil-works/pi-coding-agent@1.10.0'
-  - '@earendil-works/pi-durable@1.10.0'
-  - '@earendil-works/pi-mcp@1.10.0'
-  - '@earendil-works/pi-schema@1.10.0'
-  - '@earendil-works/pi-telemetry@1.10.0'
-  - '@earendil-works/pi-tui@1.10.0'
+  - '@earendil-works/chord@1.11.0'
+  - '@earendil-works/pi-agent-core@1.11.0'
+  - '@earendil-works/pi-ai@1.11.0'
+  - '@earendil-works/pi-codemode@1.11.0'
+  - '@earendil-works/pi-coding-agent@1.11.0'
+  - '@earendil-works/pi-durable@1.11.0'
+  - '@earendil-works/pi-mcp@1.11.0'
+  - '@earendil-works/pi-schema@1.11.0'
+  - '@earendil-works/pi-telemetry@1.11.0'
+  - '@earendil-works/pi-tui@1.11.0'
