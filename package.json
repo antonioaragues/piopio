@@ -12,7 +12,9 @@
     "test": "pnpm -r test",
     "test:swift": "scripts/swift-test.sh",
     "schema": "pnpm --filter @piopio/protocol build && pnpm --filter @piopio/protocol schema",
-    "demo:s1": "scripts/s1-demo.sh"
+    "demo:s1": "scripts/s1-demo.sh",
+    "web": "node apps/web/build.mjs",
+    "web:deploy": "node apps/web/build.mjs --release && pnpm --filter @piopio/cloud exec wrangler deploy -c ../../apps/web/wrangler.jsonc"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

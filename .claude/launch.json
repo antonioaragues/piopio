@@ -24,6 +24,23 @@
         "docs/design"
       ],
       "port": 4811
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "corepack",
+      "runtimeArgs": [
+        "pnpm",
+        "--filter",
+        "@piopio/cloud",
+        "exec",
+        "wrangler",
+        "dev",
+        "-c",
+        "../../apps/web/wrangler.jsonc",
+        "--port",
+        "4820"
+      ],
+      "port": 4820
     }
   ]
 }

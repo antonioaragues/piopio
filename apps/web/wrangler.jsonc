@@ -1,0 +1,9 @@
+{
+	// The website: static files only, no Worker code, so requests are free. Deploying: docs/setup.md, section 16.
+	"$schema": "../../packages/cloud/node_modules/wrangler/config-schema.json",
+	"name": "piopio-web",
+	"compatibility_date": "2026-10-16",
+	"assets": { "directory": "./dist", "not_found_handling": "404-page" },
+	"routes": [{ "pattern": "piopio.app", "custom_domain": true }],
+	"workers_dev": false
+}

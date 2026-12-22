@@ -1,0 +1,125 @@
+<!--{"title": "Piopio: all your AI agents in one Mac app", "description": "Run Claude Code and Codex on your projects, and agents of your own for everything else, in a native Mac app. Free and open source.", "script": "/home.js"}-->
+<section class="wrap hero">
+<h1>All your AI agents in one Mac app.</h1>
+<p>Run Claude Code and Codex on your projects, and agents of your own for everything else. On your Mac, on your own server and, soon, from your iPhone.</p>
+<div class="get"><a class="button" href="/download">Download for Mac</a><span>Free and open source, for macOS 27</span></div>
+<div class="asks">
+<img class="chick" src="/img/piopio.svg" alt="Piopio, a round yellow chick, standing on the message box" width="76" height="76">
+<div class="ask" aria-live="polite">
+<div class="body" data-ask="build">
+<p>Add coupon codes to the cart: SPRING10 for 10% off, and WELCOME15 for 15% off orders over €40. Codes should be case-insensitive. Add tests.</p>
+<div><span class="where">storefront</span><span>Claude Code<svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5v-11M4.5 8L9 3.5 13.5 8"/></svg></span></div>
+</div>
+<div class="body" data-ask="app" hidden>
+<p>Here’s our shared spending file (Ana adds to it too). Make me an app that shows where the money goes each month and keeps itself up to date.</p>
+<div><span class="where">No project</span><span>Sonnet 5.5<svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5v-11M4.5 8L9 3.5 13.5 8"/></svg></span></div>
+</div>
+<div class="body" data-ask="chart" hidden>
+<p>Attached is my Strava export. How’s my running going this year compared with 2025?</p>
+<div><span class="where">No project</span><span>Sonnet 5.5<svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5v-11M4.5 8L9 3.5 13.5 8"/></svg></span></div>
+</div>
+<div class="body" data-ask="agent" hidden>
+<p>Keep an eye on Brightly’s cut and tell me if it changes again.</p>
+<div><span class="where">Rita, always on</span><span>Sonnet 5.5<svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5v-11M4.5 8L9 3.5 13.5 8"/></svg></span></div>
+</div>
+</div>
+</div>
+<div class="choices" role="group" aria-label="Choose a request to see its result" hidden>
+<button type="button" value="build" aria-pressed="true">Write code</button>
+<button type="button" value="app" aria-pressed="false">Make an app</button>
+<button type="button" value="chart" aria-pressed="false">Understand my data</button>
+<button type="button" value="agent" aria-pressed="false">Keep watch</button>
+</div>
+</section>
+<figure class="shots">
+<div class="shot build" data-ask="build"><picture><source media="(prefers-color-scheme: dark)" srcset="/img/build-dark.webp"><img src="/img/build.webp" alt="Piopio showing a coding session: coupon support written, tests passing and the list of changed files" width="2264" height="1450"></picture></div>
+<div class="shot app" data-ask="app" hidden><picture><source media="(prefers-color-scheme: dark)" srcset="/img/app-dark.webp"><img src="/img/app.webp" alt="A household spending app inside a conversation, with monthly bars and categories" width="2264" height="1450" loading="lazy"></picture></div>
+<div class="shot chart" data-ask="chart" hidden><picture><source media="(prefers-color-scheme: dark)" srcset="/img/chart-dark.webp"><img src="/img/chart.webp" alt="A chart of kilometres by month with a written summary" width="2264" height="1450" loading="lazy"></picture></div>
+<div class="shot agent" data-ask="agent" hidden><picture><source media="(prefers-color-scheme: dark)" srcset="/img/agent-dark.webp"><img src="/img/agent.webp" alt="An agent named Rita reporting competitor prices and agreeing to check them every morning" width="2264" height="1450" loading="lazy"></picture></div>
+</figure>
+
+<section class="wrap section">
+<h2>Your Mac, your server, your iPhone</h2>
+<p class="lead">Hand the work to your server, close the laptop and follow it from your phone.</p>
+<div class="trio places">
+<article>
+<div class="art"><div class="card window"><div class="title"><svg class="lights" aria-hidden="true" viewBox="0 0 42 10"><circle cx="5" cy="5" r="5" fill="#ec6a5e"/><circle cx="21" cy="5" r="5" fill="#f4bf4f"/><circle cx="37" cy="5" r="5" fill="#61c554"/></svg>storefront</div><div class="talk"><p class="bubble">Upgrade the payments library and fix what breaks.</p><p>Three files use the old API. I’ll update them and run every test.</p><div class="split"><span class="muted">Leaving?</span><span class="fake">Continue in your cloud</span></div></div></div></div>
+<h3>Start on your Mac</h3>
+<p>The full app: your projects, files and Mac apps, with everything running on your own machine.</p>
+</article>
+<article>
+<div class="art"><div class="server"><div class="split"><b>Piopio Server</b><span>home-server</span></div><div class="split"><span class="on">Payments library</span><span>Running tests</span></div><div class="split"><span class="on">Rita</span><span>Checks prices at 8:00</span></div><div class="split"><span class="on">Daily briefing</span><span>Sent at 7:30</span></div><div class="split"><span class="off">Your Mac</span><span>Asleep</span></div></div></div>
+<h3>Leave it on your server</h3>
+<p>Piopio Server runs on a Linux box, a home server or another Mac, over SSH or with one command. Or use your Cloudflare account and run no machine at all.</p>
+</article>
+<article>
+<div class="art"><div class="phone"><div><b>Payments library</b><br><span class="muted">storefront, on your server</span></div><p>All 214 tests pass. One step left before I finish.</p><div class="card"><b>Run a command?</b><code>git push origin payments-v4</code><div class="split"><span class="fake plain">Deny</span><span class="fake">Allow</span></div></div></div></div>
+<h3>Answer from your iPhone <span class="soon">Soon</span></h3>
+<p>See what’s waiting, read the exact command and decide. Pair it by scanning a code on your Mac. It connects through your server or your Cloudflare account.</p>
+</article>
+</div>
+</section>
+
+<section class="wrap section">
+<h2>For code, and for everything else</h2>
+<ul class="tries">
+<li><p>Every weekday at 8, send me my first meeting and the weather on Telegram.</p><p>That sentence becomes an agent with a schedule. It reads your Mac’s calendar and writes to you, with Piopio’s window closed.</p></li>
+<li><p>Check these three shops each morning and tell me when the price drops.</p><p>It opens the pages on its own, remembers yesterday’s prices and writes only when one changes.</p></li>
+<li><p>Look through this repo I just cloned.</p><p>Commands run in the macOS sandbox. A project you haven’t trusted asks before it reaches a new site.</p></li>
+<li><p>Draw three logo ideas for the shop.</p><p>The pictures arrive in the conversation as files you can drag out, each with what it cost.</p></li>
+<li><p>Remind me to call the plumber on Friday.</p><p>It goes into Reminders, with Undo beside it.</p></li>
+</ul>
+</section>
+
+<section class="wrap section">
+<h2>Made for the Mac, in Swift</h2>
+<p class="lead">It’s a real Mac app, and it works with the parts of macOS you already trust.</p>
+<div class="trio native">
+<article>
+<div class="art"><p class="bubble">Move the dentist to Thursday at 5.</p><div class="card split"><span><b>Dentist</b><br><span class="muted">Calendar, Thursday 17:00</span></span><span class="undo">Undo</span></div><div class="chips"><span>Reminders</span><span>Notes</span><span>Contacts</span><span>Music</span><span>Shortcuts</span></div></div>
+<h3>It uses your Mac’s apps</h3>
+<p>Calendar, Reminders, Notes, Contacts, Music and the Shortcuts you allow. Changes come with Undo.</p>
+</article>
+<article>
+<div class="art"><div class="keys"><kbd>⌥</kbd><kbd>Space</kbd></div><div class="card quick"><p><b>How many grams in a cup of flour?</b></p><p>About 120 grams, spooned and levelled.</p></div></div>
+<h3>It’s there over any app</h3>
+<p>Press Option-Space, ask, and go back to what you were doing. Open it in Piopio if it grows into more.</p>
+</article>
+<article>
+<div class="art"><div class="card asking"><span><b>Let it reach registry.npmjs.org?</b><br><span class="muted">npm install, in the sandbox</span></span><div class="split"><span class="fake plain">Deny</span><span class="fake">Allow</span></div></div><div class="card split"><b>OpenRouter key</b><span class="muted">In your Keychain</span></div></div>
+<h3>macOS keeps it in bounds</h3>
+<p>Commands run in the system sandbox, keys live in the Keychain, and it asks before it acts.</p>
+</article>
+</div>
+</section>
+
+<section class="wrap section sides">
+<div><h2>Use the plans you already pay for</h2><p class="lead">Pick a model for each conversation: a coding agent on your subscription, an API key, or a model that runs on your Mac. Overview shows what each one costs.</p></div>
+<dl class="plans">
+<div><dt>Claude Code</dt><dd>Your Claude plan</dd></div>
+<div><dt>Codex</dt><dd>Your ChatGPT plan</dd></div>
+<div><dt>Antigravity</dt><dd>Your Google sign-in</dd></div>
+<div><dt>OpenRouter</dt><dd>One key, many models</dd></div>
+<div><dt>Ollama, LM Studio</dt><dd>On your Mac, free</dd></div>
+</dl>
+</section>
+
+<section class="wrap section">
+<div class="panel sides mcp">
+<div><h2>Connect it both ways with MCP</h2><p class="lead">Give Piopio the tools your work already lives in. Then let your other AI apps use Piopio: your projects, your memory and your agents.</p></div>
+<div class="lists"><div class="card"><h3>Piopio uses</h3><ul><li>Linear</li><li>Notion</li><li>GitHub</li><li>Sentry</li><li>Any MCP server</li></ul></div><div class="card"><h3>These use Piopio</h3><ul><li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Claude Desktop</li><li>Any MCP client</li></ul></div></div>
+</div>
+</section>
+
+<section class="wrap section">
+<h2>What stays, and what leaves</h2>
+<div class="row">
+<div class="card pad"><h3>Stays on your Mac</h3><p>Conversations, memory and files. Keys and sign-ins, in the Keychain. Piopio has no account and no telemetry.</p></div>
+<div class="card pad"><h3>Leaves when you use it</h3><p>What a remote model needs to answer goes to its provider. Web searches, connected services and your own cloud get what you send them. With a local model, the conversation stays here.</p></div>
+</div>
+<p class="lead"><a class="link" href="/privacy">Read the privacy policy</a></p>
+</section>
+
+<section class="end">
+<div class="wrap"><div><h2>What will you ask first?</h2><p>Free and open source. For Apple silicon Macs with macOS 27.</p></div><a class="button" href="/download">Download for Mac</a></div>
+</section>

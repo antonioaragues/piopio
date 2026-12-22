@@ -20,6 +20,7 @@ remembered. Details that already have their own page are linked rather than repe
 | Notarization | **Set 2026-12-11** (`piopio-notary` in the login keychain, checked with `notarytool history`) | [9](#9-releases) |
 | Sparkle updates (key and feed URL) | **Set 2026-12-11**: key in the login keychain, feed on GitHub Releases (defaults in `scripts/release.sh`) | [9](#9-releases) |
 | Self-hosted CI runner for the Swift jobs | See [ci.md](ci.md) | [10](#10-ci) |
+| Website (piopio.app) | **Built** 2026-12-22 in `apps/web`, not deployed: needs `site.json` filled in and the domain on Cloudflare | [16](#16-the-website) |
 | Server image on ghcr.io (Rent one, SSH on Linux, the one command) | **Published** 2026-12-14 (`latest`, amd64 + arm64), **public**: pulled signed out and answered. Releases publish their own | [15](#15-the-server-image) |
 | Cloudflare OAuth client (Continue with Cloudflare) | **Registered 2026-12-13, private**; its Client ID built in (`CLOUDFLARE_CLIENT_ID`). **Tried 2026-12-13** with the owner's account: signed in, deployed, connected. Refresh not checked yet; not public yet | [14](#14-cloudflare-oauth-client) |
 
@@ -467,3 +468,34 @@ To check from any machine, signed out:
 docker pull ghcr.io/antonioaragues/piopio-server:latest
 ```
 
+## 16. The website
+
+`apps/web` is piopio.app: static pages served by a Cloudflare Worker with no code of its own, so requests are free. It
+isn't in the pnpm workspace and has no dependencies; it borrows wrangler from `packages/cloud`.
+
+- `pages/`: one file per page. Its title and description are in the comment at the top; `build.mjs` adds the header and footer.
+- `static/`: styles, the home page's script, pictures, and `_headers` (the security headers).
+- `site.json`: the legal name, contact email and date the privacy policy shows.
+- The download button offers the newest version **with a date** in `CHANGELOG.md`, so deploy after each release.
+
+**Build and look at it** (`http://localhost:4820`):
+```bash
+corepack pnpm web
+```
+```bash
+corepack pnpm --filter @piopio/cloud exec wrangler dev -c ../../apps/web/wrangler.jsonc --port 4820
+```
+The build stops on a link to a page, file or section that doesn't exist.
+
+**Before the first deploy:**
+1. Fill in `site.json` (`privacyDate` as `2027-01-15`). `web:deploy` refuses to run without it.
+2. Add piopio.app to your Cloudflare account (free plan) and point the domain to the nameservers it gives you, at the
+   company you bought it from. Wait until Cloudflare says it's active.
+3. Sign in: `corepack pnpm --filter @piopio/cloud exec wrangler login`.
+
+**Deploy.** The first time also creates the domain's DNS record and certificate:
+```bash
+corepack pnpm web:deploy
+```
+
+Then verify the domain in Google Search Console and go on with Google's review ([7.4](#74-googles-review-pending)).

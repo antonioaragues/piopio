@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Piopio docs: your first conversation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pw{--bg:#fcfcfa;--side:#f3f3f0;--card:#fff;--ink:#1f1f1e;--mut:#64645f;--line:#e4e4df;--bub:#ececE8;--btn:#1f1f1e;--btnt:#fff;--blue:#1f62d0;--ok:#2f7d46}
+.pw.dark{--bg:#1a1a19;--side:#232322;--card:#2b2b29;--ink:#f3f3ef;--mut:#aeaea7;--line:#3a3a37;--bub:#363633;--btn:#f3f3ef;--btnt:#1a1a19;--blue:#7fb0ff;--ok:#7fc795}
+.pw a{color:inherit;text-decoration:none}.pw a:hover{text-decoration:underline;text-underline-offset:4px}
+.pw a.btn:hover{text-decoration:none;opacity:.86}
+.pw :focus-visible{outline:3px solid #2f6fde;outline-offset:3px}
+.pw button{font:inherit;letter-spacing:inherit;cursor:pointer}
+@keyframes hopa{40%{transform:translateY(-14px) rotate(-5deg)}}
+@keyframes hopb{40%{transform:translateY(-14px) rotate(5deg)}}
+.hop0{animation:hopa .42s ease-out}.hop1{animation:hopb .42s ease-out}
+@media (prefers-reduced-motion:reduce){.hop0,.hop1{animation:none}}
+@media (max-width:640px){.pw .art{height:auto!important}.pw .shot{width:610px!important;max-width:none;margin-left:-187px}.pw .s-build{margin-left:-113px}.pw .s-agent{width:516px!important;margin-left:-108px}}
+</style>
+</helmet>
+<div class="{{mode}}" style="font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5;min-height:100%">
+<header style="width:100%;max-width:1080px;margin:0 auto;padding:0 24px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:16px;padding-bottom:16px">
+<a href="Main.dc.html" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:18px;font-weight:700;letter-spacing:-0.02em"><img src="/_blob/3f064a645bed784f1921ffb9145a3c33" alt="" style="width:30px;height:30px">Piopio</a>
+<nav aria-label="Main" style="display:flex;align-items:center;gap:clamp(16px,3vw,28px);font-size:15px"><a href="Docs.dc.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-weight:600">Docs</a><a href="https://github.com/antonioaragues/piopio" style="display:inline-flex;align-items:center;min-height:44px;color:var(--mut);font-weight:400">GitHub</a><a href="Download.dc.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--mut);font-weight:400">Download</a></nav>
+</header><div id="top" style="width:100%;max-width:1080px;margin:0 auto;padding:0 24px;box-sizing:border-box;padding-top:40px;padding-bottom:96px;display:flex;flex-wrap:wrap-reverse;align-items:flex-end;gap:56px 72px">
+<nav aria-label="Docs" style="flex:1 1 200px;max-width:100%;display:flex;flex-direction:column;gap:22px;font-size:15px"><div><h2 style="margin:0 0 4px;font-size:14px;font-weight:600;color:var(--mut)">Start here</h2><ul style="list-style:none;margin:0;padding:0"><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;background:var(--bub);font-weight:600">Your first conversation</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Connect a model</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">What it can touch</a></li></ul></div><div><h2 style="margin:0 0 4px;font-size:14px;font-weight:600;color:var(--mut)">Use it</h2><ul style="list-style:none;margin:0;padding:0"><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Projects and code</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Agents</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Automations</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Apps and Library</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Quick Chat</a></li></ul></div><div><h2 style="margin:0 0 4px;font-size:14px;font-weight:600;color:var(--mut)">Connect it</h2><ul style="list-style:none;margin:0;padding:0"><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Mac apps</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Google, Microsoft and more</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Telegram</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">MCP servers</a></li></ul></div><div><h2 style="margin:0 0 4px;font-size:14px;font-weight:600;color:var(--mut)">Beyond your Mac</h2><ul style="list-style:none;margin:0;padding:0"><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Piopio Server</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Cloudflare</a></li><li><a href="#top" style="display:flex;align-items:center;min-height:36px;padding:0 12px;margin:0 -12px;border-radius:8px;">Your iPhone</a></li></ul></div></nav>
+<main style="flex:999 1 560px;min-width:0"><article style="max-width:640px"><h1 style="margin:0 0 16px;font-size:clamp(34px,4vw,44px);line-height:1.08;letter-spacing:-0.035em;font-weight:700">Your first conversation</h1><p style="margin:0 0 14px;font-size:17px;line-height:1.6;text-wrap:pretty;color:var(--mut);font-size:19px">Connect a model, ask for something and decide what Piopio may touch.</p>
+<h2 style="margin:44px 0 10px;font-size:23px;letter-spacing:-0.02em;line-height:1.25;font-weight:650">Connect a model</h2><p style="margin:0 0 14px;font-size:17px;line-height:1.6;text-wrap:pretty">The first time you open Piopio, it looks for what’s already on your Mac: Claude Code, Codex, Antigravity, Ollama and LM Studio. Choose one and it checks the connection with a real reply.</p><p style="margin:0 0 14px;font-size:17px;line-height:1.6;text-wrap:pretty">If it finds nothing, paste an OpenRouter key. It goes into your Keychain.</p>
+<h2 style="margin:44px 0 10px;font-size:23px;letter-spacing:-0.02em;line-height:1.25;font-weight:650">Ask</h2><p style="margin:0 0 14px;font-size:17px;line-height:1.6;text-wrap:pretty">Type in the box on Home. A conversation outside a project can’t see or change your files, so attach the ones it needs.</p><div style="background:var(--bub);border-radius:14px;padding:14px 18px;margin:20px 0;width:fit-content;max-width:100%;box-sizing:border-box">Here’s our electricity bill. How does it compare with last year’s?</div>
+<h2 style="margin:44px 0 10px;font-size:23px;letter-spacing:-0.02em;line-height:1.25;font-weight:650">Work in a folder</h2><p style="margin:0 0 14px;font-size:17px;line-height:1.6;text-wrap:pretty">To let it read and change files, make a project from a folder. Until you trust that folder, Piopio asks before it reaches a new site from there.</p>
+<h2 style="margin:44px 0 10px;font-size:23px;letter-spacing:-0.02em;line-height:1.25;font-weight:650">Ask from any app</h2><p style="margin:0 0 14px;font-size:17px;line-height:1.6;text-wrap:pretty">Press Option-Space for Quick Chat. It opens over what you’re doing, and you can move the conversation into Piopio.</p>
+<p style="margin:44px 0 0;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:16px"><span style="color:var(--mut)">Next</span><a href="#top" style="color:var(--blue);display:inline-flex;align-items:center;min-height:44px">Connect a model</a></p></article></main></div><footer style="width:100%;max-width:1080px;margin:0 auto;padding:0 24px;box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 28px;padding-top:28px;padding-bottom:36px;font-size:14px;color:var(--mut)">
+<span style="display:inline-flex;align-items:center;min-height:44px">Piopio is open source under the MIT license.</span>
+<nav aria-label="Footer" style="display:flex;gap:24px"><a href="Docs.dc.html" style="display:inline-flex;align-items:center;min-height:44px">Docs</a><a href="Privacy.dc.html" style="display:inline-flex;align-items:center;min-height:44px">Privacy</a><a href="https://github.com/antonioaragues/piopio" style="display:inline-flex;align-items:center;min-height:44px">GitHub</a></nav></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "$preview": {"width": 1280, "height": 1180}}'>
+class Component extends DCLogic {
+
+renderVals() {
+return { mode: this.props.dark ? "pw dark" : "pw" };
+}
+}
+</script>
+</body>
+</html>
