@@ -80,6 +80,52 @@ test("a hook written before its input could go unread is still a hook, and is br
 	refreshHooks(join(dir, "nowhere"));
 });
 
+test("a hook on a command stops it wherever it is in the line, and not where it's only text", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const stopper = async (command: string) => {
+		const path = writeHook(dir, { when: "before", tools: ["bash"], command, stop: "Not here." });
+		let handler: (event: unknown, ctx: unknown) => Promise<{ block?: boolean } | undefined>;
+		((await import(path)) as { default: (pi: unknown) => void }).default({ on: (_: string, h: never) => (handler = h) });
+		return async (line: string) => Boolean((await handler({ toolName: "bash", input: { command: line } }, { cwd: dir }))?.block);
+	};
+	const rm = await stopper("rm *");
+	for (const line of [
+		"rm a", "  rm a", "ls -l a && rm a && ls", "cd b; rm a", "false || rm a", "ls\nrm a", "ls & rm a", "ls | xargs rm -f", "ls | xargs -0 rm",
+		"(rm a)", "{ rm a; }", "if true; then rm a; fi", "for f in *; do rm $f; done", 'echo "$(rm a)"', "echo `rm a`", 'echo "a $(ls "b c" && rm a) d"',
+		"sudo rm a", "X=1 Y='a b' rm a", "env X=1 rm a", "/bin/rm a", "\\rm a", "rm \\\n  a", "rm  'a\nb'", "ls # it's a list\nrm a", "ls >/dev/null 2>&1 && rm a", "rm {a,b}",
+	]) expect(await rm(line), line).toBe(true);
+	for (const line of [
+		"ls", "git rm a", "npm run rm a", "echo 'a && rm b'", 'git commit -m "tidy; rm the old page"', "echo a\\; rm b", "ls # && rm a", "confirm a", "ls 2>&1", "rmdir a", "echo '$(rm a)'",
+	]) expect(await rm(line), line).toBe(false);
+	const push = await stopper("git push --force*");
+	expect(await push('git commit -m "a\nb" && git push --force origin main 2>&1 | tail -3')).toBe(true);
+	expect(await push("git push && echo --force")).toBe(false);
+	// A pattern that names more than one command, or a path, matches as before.
+	expect(await (await stopper("cd * && make*"))("cd b && make all")).toBe(true);
+	expect(await (await stopper("./scripts/deploy*"))("npm test && ./scripts/deploy.sh prod")).toBe(true);
+	const long = `${"a=b ".repeat(20_000)}${"echo 'x' && ".repeat(20_000)}ls`;
+	const started = Date.now();
+	expect(await rm(long)).toBe(false);
+	expect(Date.now() - started).toBeLessThan(2_000);
+});
+
+test("a hook that tried the whole line only is still a hook, and is brought up to date", () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const spec: HookSpec = { when: "before", tools: ["bash"], command: "rm *", stop: "Use git rm." };
+	const now = hookSource(spec);
+	const from = now.indexOf("\n/** The commands in a line"), to = now.indexOf("\n/** Runs the command in");
+	const old = (now.slice(0, from) + now.slice(to)).replace("commandMatches(command)", "glob(HOOK.command, true).test(command.trim())");
+	expect(old).not.toContain("commandsIn");
+	const older = old.replace('\t\tchild.stdin.on("error", () => {});\n', "");
+	const mine = old.replace("60_000", "5_000");
+	for (const [name, source] of [["old", old], ["older", older], ["mine", mine]] as const) writeFileSync(join(dir, `hook-${name}.ts`), source);
+	expect([old, older, mine].map((s) => readHook(s))).toEqual([spec, spec, undefined]);
+	refreshHooks(dir);
+	expect(["old", "older", "mine"].map((n) => readFileSync(join(dir, `hook-${n}.ts`), "utf8"))).toEqual([now, now, mine]);
+	// A hook without a command keeps its file as it was.
+	expect(hookSource({ when: "after", tools: ["edit"], files: "*.ts", run: "true" })).not.toContain("commandsIn");
+});
+
 test("a hook whose command doesn't read its input runs after a big write, and the engine goes on", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
 	const path = writeHook(dir, { when: "after", tools: ["write"], run: "echo seen; exit 3" });

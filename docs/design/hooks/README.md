@@ -18,6 +18,10 @@
   exiting 2), after (`tool_result`: a failure is appended to the result for the model), on finish
   (`agent_before_settle`: a failing check sends its output and asks for one more turn, three times per message, only
   when the answer changed matching files). Commands get `$FILE`, `$COMMAND` and the call as JSON on stdin, 60 s at most.
+  A command pattern is tried on the whole line and on each command in it (2026-12-22): `rm *` stops `cd b && rm -r out`,
+  `sudo rm x`, `$(rm x)` and `xargs rm`, not text in quotes. It reads the text, so `bash -c "rm x"` or a script gets past
+  it; the sandbox is what keeps commands from places. Your own hooks are brought up to date when a Build session opens; a
+  project's stay as saved, since they're files in its repository, until they're saved again.
 - **Methods:** `hooks.list` (with a project's Claude Code hooks to import), `hooks.save`, `hooks.toggle`,
   `hooks.delete` (to the Trash), `hooks.try` (once, on a file the glob matches), `hooks.importClaude`.
 - **App:** Settings › Extensions › Your hooks, above Your skills; a project's hooks in its page under Settings ›

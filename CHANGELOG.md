@@ -50,6 +50,10 @@ menus, then checks the result before it answers. It asks before using each app, 
   automations) load when a request needs them. Answers start sooner on local models and cost less.
 - Side conversations are for Build sessions now; chats stay one conversation.
 
+### Fixes
+
+- A hook on a command, like `rm *`, now stops it anywhere in the line: `cd build && rm -r out` used to get past it.
+
 ## 0.1.1 · 2026-12-12
 
 # Tighter security

@@ -75,6 +75,53 @@ export function hookName(h: HookSpec): string {
  */
 const INPUT_UNREAD = `\t\tchild.stdin.on("error", () => {});\n`;
 
+/**
+ * A hook on `rm *` also stops the `rm` in `cd build && rm -r out`: the pattern is tried on the whole line and on each
+ * command in it. Files written before this (2026-12-22) tried the whole line only; only hooks with a command have it.
+ * It reads the command's text, as the deny-list does, so it stops mistakes and not a way around it (`bash -c "rm x"`, a
+ * script): keeping commands from places is the sandbox's job.
+ */
+const EACH_COMMAND = String.raw`
+/** The commands in a line: split at && || ; | & and new lines outside quotes, with what $( ) and backticks run. */
+function commandsIn(line: string): string[] {
+	const out: string[] = [];
+	const outer: { quote: string; end: string }[] = [];
+	let part = "", quote = "";
+	const cut = () => { out.push(part); part = ""; };
+	for (let i = 0; i < line.length; i++) {
+		const c = line[i]!, next = line[i + 1];
+		if (quote === "'") { part += c; if (c === "'") quote = ""; continue; }
+		if (c === "\\") { i++; if (next !== "\n") part += c + (next ?? ""); continue; }
+		if (c === outer.at(-1)?.end && (c !== ")" || !quote)) { cut(); quote = outer.pop()!.quote; continue; }
+		if (c === "\x60" || (c === "$" && next === "(")) { cut(); outer.push({ quote, end: c === "$" ? ")" : c }); quote = ""; if (c === "$") i++; continue; }
+		if (quote) { part += c; if (c === quote) quote = ""; continue; }
+		if (c === "'" || c === '"') { quote = c; part += c; continue; }
+		if (c === "#" && /(^|\s)$/.test(part)) { while (i + 1 < line.length && line[i + 1] !== "\n") i++; continue; }
+		if (c === "&" && (line[i - 1] === ">" || next === ">")) { part += c; continue; }
+		if (";|&\n()".includes(c)) cut(); else part += c;
+	}
+	cut();
+	return out.map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean);
+}
+/** What can come before the program: X=1, sudo, env, xargs, then… and their options. */
+const BEFORE = /^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"'])*|(?:[!{]|if|then|elif|else|while|until|do|sudo|env|command|builtin|exec|nohup|time|xargs)(?: -\S+)*) /;
+function commandMatches(line: string): boolean {
+	const pattern = glob(HOOK.command!, true);
+	if (pattern.test(line.trim())) return true;
+	return commandsIn(line).some((command) => {
+		// xargs adds what comes after: "xargs rm" is "rm …".
+		const ends = /(^| )xargs /.test(command) ? ["", " "] : [""];
+		for (let c = command; ; c = c.replace(BEFORE, "")) {
+			// As written, and by the program's name alone: /bin/rm and \rm are rm.
+			if (ends.some((end) => pattern.test(c + end) || pattern.test(c.replace(/^\\?(?:[^\s"']*\/)?/, "") + end))) return true;
+			if (!BEFORE.test(c)) return false;
+		}
+	});
+}
+`;
+const WHOLE_LINE = "glob(HOOK.command, true).test(command.trim())";
+const ANY_COMMAND = "commandMatches(command)";
+
 /** The extension file for a hook: self-contained, so the pi CLI runs it without Piopio. */
 export function hookSource(h: HookSpec): string {
 	const spec = lineJson({ when: h.when, ...(h.tools ? { tools: h.tools } : {}), ...(h.files ? { files: h.files } : {}), ...(h.command ? { command: h.command } : {}), ...(h.run ? { run: h.run } : {}), ...(h.stop ? { stop: h.stop } : {}) });
@@ -95,7 +142,7 @@ function glob(pattern: string, anything = false): RegExp {
 }
 const fileMatches = (path: string) => !HOOK.files || glob(HOOK.files).test(HOOK.files.includes("/") ? path : path.split("/").pop() ?? path);
 const toolMatches = (name: string) => !HOOK.tools?.length || HOOK.tools.includes("any") || HOOK.tools.includes(name);
-
+${h.command ? EACH_COMMAND : ""}
 /** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
 function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
 \treturn new Promise((done) => {
@@ -115,7 +162,7 @@ function target(toolName: string, input: Record<string, unknown>): { ok: boolean
 \tif (!toolMatches(toolName)) return { ok: false, env: {} };
 \tif (toolName === "bash") {
 \t\tconst command = String(input.command ?? "");
-\t\treturn { ok: !HOOK.command || glob(HOOK.command, true).test(command.trim()), env: { COMMAND: command } };
+\t\treturn { ok: !HOOK.command || ${h.command ? ANY_COMMAND : WHOLE_LINE}, env: { COMMAND: command } };
 \t}
 \tconst file = String(input.path ?? input.file_path ?? "");
 \treturn { ok: !file ? !HOOK.files : fileMatches(file), env: file ? { FILE: file } : {} };
@@ -177,7 +224,9 @@ export function readHook(source: string): HookSpec | undefined {
 	try {
 		const spec = JSON.parse(line.slice(MARK.length)) as HookSpec;
 		const now = hookSource(spec);
-		return source === now || source === now.replace(INPUT_UNREAD, "") ? spec : undefined;
+		// As Piopio wrote it before each change to the code, so an older file is still Piopio's.
+		const wholeLine = now.replace(EACH_COMMAND, "").replace(ANY_COMMAND, WHOLE_LINE);
+		return [now, wholeLine, wholeLine.replace(INPUT_UNREAD, "")].includes(source) ? spec : undefined;
 	} catch {
 		return undefined;
 	}
