@@ -9,6 +9,8 @@ export function describeModelError(raw: string | undefined, provider = "openrout
 	const text = raw ?? "";
 	const status = Number(/^\s*(\d{3})\b/.exec(text)?.[1] ?? NaN);
 	const lower = text.toLowerCase();
+	// pi's words when a provider has no key or sign-in: nothing was sent.
+	if (/provider is not configured/.test(lower)) return { kind: "auth", message: `${name} isn't connected. Connect it in Settings › Models, or pick a model from another provider.` };
 	if (status === 401 || status === 403 || /invalid api key|authentication|unauthori[sz]ed|user not found/.test(lower)) {
 		return { kind: "auth", message: provider === "openrouter" ? "OpenRouter rejected the API key. Update it in Settings." : `${name} didn't accept the sign-in or key. Reconnect it in Settings › Models.` };
 	}

@@ -276,7 +276,7 @@ export class AgentCore {
 			abort: async (_task, runtime, taskContext) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), taskContext),
 		});
 		// Runs and messages from other agents: submitted and followed to their end by a durable task (settled.ts).
-		this.settledTask = defineSettledTask((kind, ref, status) => (kind === "run" ? this.proactive.settled(ref, status) : this.peers.answered(ref)));
+		this.settledTask = defineSettledTask((kind, ref, status, why) => (kind === "run" ? this.proactive.settled(ref, status) : this.peers.answered(ref, why)));
 		const submitWatched = (conversationId: ConversationId, kind: WatchKind, ref: string, draft: object, change: (state: AgentState) => void) =>
 			harness.commit(async (tx) => {
 				change((await tx.doc(AgentStateDoc)) as never);

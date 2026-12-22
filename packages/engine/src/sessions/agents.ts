@@ -762,7 +762,7 @@ export class Agents {
 	}
 
 	/** Answers your conversations wait for (docs/spec/21 D6), by request id. */
-	private readonly consulting = new Map<string, (reply: string) => void>();
+	private readonly consulting = new Map<string, (reply: Envelope) => void>();
 
 	/** Your agents, asked from a conversation: each answers in its conversation with Piopio. */
 	consultBridge(): ConsultBridge {
@@ -792,13 +792,16 @@ export class Agents {
 					at: new Date().toISOString(),
 				};
 				let timer: ReturnType<typeof setTimeout> | undefined;
-				const answer = new Promise<string | undefined>((resolve) => {
+				const answer = new Promise<Envelope | undefined>((resolve) => {
 					this.consulting.set(requestId, resolve);
 					timer = setTimeout(() => resolve(undefined), this.host.askTimeoutMs() ?? 10 * 60_000);
 				});
 				try {
 					await (await this.host.agent({ kind: "agent", id: agentId })).core.peers.receive(envelope);
-					return await answer;
+					const reply = await answer;
+					// Why it couldn't answer, for whoever asked: a failed call, not an answer.
+					if (reply?.failed) throw new EngineError("MODEL_ERROR", reply.text);
+					return reply?.text;
 				} finally {
 					clearTimeout(timer);
 					this.consulting.delete(requestId);
@@ -826,7 +829,7 @@ export class Agents {
 			deliver: async (to: string, envelope: Envelope) => {
 				// An answer to one of your conversations (consultBridge).
 				if (to === "piopio" && envelope.mode === "reply") {
-					this.consulting.get(envelope.requestId ?? "")?.(envelope.text);
+					this.consulting.get(envelope.requestId ?? "")?.(envelope);
 					return;
 				}
 				if (this.host.get(to)?.ref.kind !== "agent") throw new Error("No such agent.");

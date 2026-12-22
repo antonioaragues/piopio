@@ -106,7 +106,7 @@ export class AgentDO extends DurableObject<Env> {
 				peers: {
 					directory: async () => [],
 					deliver: async (to, envelope) => {
-						if (envelope.mode === "reply" && to.startsWith(OUTSIDE_PEER)) return void this.outsideAsks.get(envelope.requestId ?? "")?.(envelope.text);
+						if (envelope.mode === "reply" && to.startsWith(OUTSIDE_PEER)) return void this.outsideAsks.get(envelope.requestId ?? "")?.(envelope);
 						throw new Error("No other agents here.");
 					},
 					traceCost: async () => 0,
@@ -144,7 +144,7 @@ export class AgentDO extends DurableObject<Env> {
 
 	private piRegistry?: ReturnType<typeof createRegistry>;
 	/** Outside agents' questions waiting for their answer (askOutside), by request id. */
-	private readonly outsideAsks = new Map<string, (answer: string) => void>();
+	private readonly outsideAsks = new Map<string, (answer: Envelope) => void>();
 	/** Its browser (K6): Browser Run, or none on a Worker deployed without the binding. */
 	private readonly browser = cloudBrowser(this.env, this.ctx.storage);
 
@@ -426,7 +426,8 @@ export class AgentDO extends DurableObject<Env> {
 	 * An outside agent's question (`ask_agent`), in the grant's own conversation with this agent (`agent:outside:<grant>`):
 	 * it comes as a message from that client, like another agent's, so the agent knows it isn't the owner's words (41 §8)
 	 * and its memory there is the shared part only. The answer, or none when it takes longer than `waitMs` (it lands in
-	 * that conversation, where read_conversation finds it); `problem` when the agent can't take it (paused, out of budget).
+	 * that conversation, where read_conversation finds it); `problem` when the agent can't take it (paused, out of budget) or
+	 * couldn't answer (its model failed), with what that cost.
 	 */
 	async askOutside(input: { grantId: string; client: string; message: string; waitMs: number }): Promise<{ answer?: string; costUsd?: number; problem?: string }> {
 		const core = (await this.agent()).core;
@@ -444,7 +445,7 @@ export class AgentDO extends DurableObject<Env> {
 			at: new Date().toISOString(),
 		};
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		const answered = new Promise<string | undefined>((resolve) => {
+		const answered = new Promise<Envelope | undefined>((resolve) => {
 			this.outsideAsks.set(id, resolve);
 			timer = setTimeout(() => resolve(undefined), input.waitMs);
 		});
@@ -457,7 +458,7 @@ export class AgentDO extends DurableObject<Env> {
 			const answer = await answered;
 			if (answer === undefined) return {};
 			const costUsd = (await core.peers.logs()).find((l) => l.id === id && l.side === "in")?.costUsd;
-			return { answer, ...(costUsd ? { costUsd } : {}) };
+			return { ...(answer.failed ? { problem: answer.text } : { answer: answer.text }), ...(costUsd ? { costUsd } : {}) };
 		} finally {
 			clearTimeout(timer);
 			this.outsideAsks.delete(id);

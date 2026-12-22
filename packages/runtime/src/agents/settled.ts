@@ -18,8 +18,11 @@ type State = { phase: "submit" } | { phase: "settled" };
 
 const KEY = "settled";
 
-/** `report` gets the submission's status ("done", or why it went unanswered); it may run again after a crash. */
-export function defineSettledTask(report: (kind: WatchKind, ref: string, status: string) => Promise<void>, log: (line: string) => void = () => {}) {
+/** Why a submission went unanswered, in pi-durable's words ("model_error", "no_model", "aborted"…). */
+export type Unanswered = { reason: string; detail?: string };
+
+/** `report` gets the submission's status ("done" or "unanswered", and then why); it may run again after a crash. */
+export function defineSettledTask(report: (kind: WatchKind, ref: string, status: string, why?: Unanswered) => Promise<void>, log: (line: string) => void = () => {}) {
 	return defineTask<WatchInput, State, null>({
 		name: "piopio.settled",
 		version: 1,
@@ -37,7 +40,9 @@ export function defineSettledTask(report: (kind: WatchKind, ref: string, status:
 			settled: async (task, runtime, context) => {
 				const state = await runtime.readSignal(SubmissionSettled, KEY, context);
 				const status = state?.kind === "value" ? state.value.status : "unanswered";
-				await report(task.input.kind, task.input.ref, status).catch((error: unknown) => log(`${task.input.kind} ${task.input.ref}: ${(error as Error).message}`));
+				const record = state?.kind === "value" ? (state.value as { reason?: string; detail?: unknown }) : undefined;
+				const why = record?.reason ? { reason: record.reason, ...(typeof record.detail === "string" ? { detail: record.detail } : {}) } : undefined;
+				await report(task.input.kind, task.input.ref, status, why).catch((error: unknown) => log(`${task.input.kind} ${task.input.ref}: ${(error as Error).message}`));
 				await runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 			},
 		},

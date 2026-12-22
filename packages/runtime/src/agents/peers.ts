@@ -15,7 +15,9 @@
 import type { Context } from "@earendil-works/chord/context";
 import { Type } from "typebox";
 import { defineSignal, defineTool, type ConversationId, type Harness } from "@earendil-works/pi-durable";
+import { describeModelError } from "../timeline/errors.js";
 import type { AgentDefinition } from "./definition.js";
+import type { Unanswered } from "./settled.js";
 
 export const AGENT_ENTRY = "piopio.agent-msg";
 /** The sender of what the owner's conversations ask an agent (`@Name`, ask_agent): Piopio, for the owner. */
@@ -40,6 +42,8 @@ export type Envelope = {
 	/** An ask's id; a reply carries the ask's. */
 	requestId?: string;
 	at: string;
+	/** A reply that says why there's no answer (`text` has the reason), not an answer. */
+	failed?: true;
 };
 
 /** One message, as either side logged it (the trace view). */
@@ -118,6 +122,14 @@ export interface PeerHost {
 const MAX_HOPS = 4;
 const MAX_LOG = 500;
 const HOUR = 3600_000;
+
+/** Why a message went unanswered, for a person. */
+function whyUnanswered({ reason, detail }: Unanswered): string {
+	if (reason === "no_model") return "Its model isn't available: its provider may not be connected.";
+	if (reason === "aborted") return "It was stopped before it finished.";
+	if (reason === "interrupted" || reason === "restart_limit") return "It was cut off before it finished.";
+	return `It ended before it finished${detail ? `: ${detail.split("\n")[0]!.slice(0, 300)}` : ` (${reason})`}.`;
+}
 
 export class Peers {
 	readonly tools;
@@ -236,7 +248,7 @@ export class Peers {
 		if (!ask) return;
 		// The answer is kept in the log, where the woken call reads it: a signal's value lives in the task record, so it
 		// only carries the wake.
-		await this.patchLog(ask.envelopeId, "out", { status: "replied", reply: envelope.text });
+		await this.patchLog(ask.envelopeId, "out", envelope.failed ? { status: "failed", error: envelope.text } : { status: "replied", reply: envelope.text });
 		await this.host.write((s) => void (s.asks = (s.asks ?? []).filter((a) => a.requestId !== ask.requestId)));
 		if (ask.taskId) {
 			// pi-durable keeps a signal that arrives before the call sleeps on it, and refuses one for a call that's over.
@@ -249,7 +261,7 @@ export class Peers {
 		await conversation.submit(
 			{
 				type: "input",
-				content: `(${envelope.from.name} answered your earlier question “${ask.question.slice(0, 200)}”:)\n${envelope.text}`,
+				content: `(${envelope.from.name} ${envelope.failed ? "couldn't answer" : "answered"} your earlier question “${ask.question.slice(0, 200)}”:)\n${envelope.text}`,
 				entry: { kind: AGENT_ENTRY, data: { ...envelope, late: true } },
 				whenBusy: "followUp",
 				requestId: `late:${envelope.id}`,
@@ -292,24 +304,30 @@ export class Peers {
 	 * A message was answered (its watcher says so): the answer goes back (asks), and the cost is logged. May run again
 	 * after a crash: the answer goes back before the message is marked done, and the asker takes a reply only once.
 	 */
-	async answered(envelopeId: string): Promise<void> {
+	async answered(envelopeId: string, unanswered?: Unanswered): Promise<void> {
 		const serving = (await this.host.read()).serving?.find((s) => s.envelopeId === envelopeId);
 		if (!serving || serving.done) return;
-		const { answer, costUsd } = await this.answerOf(serving.conversationId, envelopeId);
+		const { answer, error, costUsd } = await this.answerOf(serving.conversationId, envelopeId);
+		// The conversation's own error first (it names the provider); then why pi-durable says it went unanswered.
+		const why = error ?? (unanswered ? whyUnanswered(unanswered) : answer ? undefined : "It finished without writing an answer.");
+		const problem = why ? `${this.def.name} couldn't answer. ${why}${answer ? `\n\nWhat it wrote before that:\n${answer}` : ""}` : undefined;
 		const done = () =>
 			this.host.write((s) => {
 				const x = s.serving?.find((y) => y.envelopeId === envelopeId);
 				if (x) x.done = true;
 				s.serving = (s.serving ?? []).filter((y) => !y.done);
 			});
-		await this.patchLog(envelopeId, "in", { status: serving.mode === "ask" ? (answer ? "replied" : "no_reply") : "sent", ...(answer ? { reply: answer } : {}), costUsd });
+		// A notice needs no answer: only an error is worth keeping with it.
+		const failed = serving.mode === "ask" ? problem : (error ?? (unanswered && problem));
+		await this.patchLog(envelopeId, "in", { status: failed ? "failed" : serving.mode === "ask" ? "replied" : "sent", ...(answer ? { reply: answer } : {}), ...(failed ? { error: failed } : {}), costUsd });
 		if (serving.mode !== "ask") return done();
 		const reply: Envelope = {
 			id: this.id("amsg"),
 			mode: "reply",
 			from: this.me,
 			to: serving.from,
-			text: answer || "(No answer.)",
+			text: problem ?? answer,
+			...(problem ? { failed: true as const } : {}),
 			traceId: serving.traceId,
 			hop: serving.hop,
 			parent: envelopeId,
@@ -320,24 +338,27 @@ export class Peers {
 		await done();
 	}
 
-	/** The last answer after a message in a conversation, and what producing it cost. */
-	private async answerOf(conversationId: string, envelopeId: string): Promise<{ answer: string; costUsd: number }> {
+	/** The last answer after a message in a conversation, what producing it cost, and the error it ended in, if any. */
+	private async answerOf(conversationId: string, envelopeId: string): Promise<{ answer: string; error?: string; costUsd: number }> {
 		const conversation = await this.host.harness.conversation(Number(conversationId) as never, this.host.context);
 		if (!conversation) return { answer: "", costUsd: 0 };
 		// The active transcript, as the model sees it.
-		const entries = (await conversation.context(this.host.context)).entries as unknown as readonly { kind: string; data?: { id?: string }; model?: { role: string; content?: unknown; usage?: { cost?: { total?: number } } }[] }[];
+		const entries = (await conversation.context(this.host.context)).entries as unknown as readonly { kind: string; data?: { id?: string }; model?: { role: string; content?: unknown; usage?: { cost?: { total?: number } }; stopReason?: string; errorMessage?: string; provider?: string }[] }[];
 		const start = entries.findIndex((e) => e.kind === AGENT_ENTRY && e.data?.id === envelopeId);
 		let answer = "";
+		let error: string | undefined;
 		let costUsd = 0;
 		for (const e of entries.slice(start + 1)) {
 			if (e.kind === AGENT_ENTRY || e.kind === "piopio.user") break;
 			const m = e.model?.[0];
 			if (m?.role !== "assistant") continue;
 			costUsd += m.usage?.cost?.total ?? 0;
+			// The last response decides: an attempt that failed and was tried again with success isn't an error.
+			error = m.stopReason === "error" ? describeModelError(m.errorMessage, m.provider).message : undefined;
 			const text = Array.isArray(m.content) ? (m.content as { type: string; text?: string }[]).filter((b) => b.type === "text").map((b) => b.text ?? "").join("") : "";
 			if (text.trim()) answer = text.trim();
 		}
-		return { answer, costUsd };
+		return { answer, ...(error ? { error } : {}), costUsd };
 	}
 
 	/** Messages left being answered by an engine from before they had a watcher: followed in memory, as they were. */
@@ -382,7 +403,10 @@ export class Peers {
 				// Woken: by the answer (kept in the log), or by the timeout.
 				const { to, envelopeId, traceId, requestId } = parked;
 				const woke = await api.readSignal(AgentReplied, requestId, context);
-				const reply = woke?.kind === "value" ? (await self.host.read()).peerLog?.find((e) => e.id === envelopeId && e.side === "out")?.reply : undefined;
+				const logged = woke?.kind === "value" ? (await self.host.read()).peerLog?.find((e) => e.id === envelopeId && e.side === "out") : undefined;
+				// It couldn't answer: the reason, as a failed call, so it isn't taken for the answer.
+				if (logged?.status === "failed" && logged.error) return { output: [{ type: "text", text: logged.error }], details: { to, envelopeId, traceId, mode: "ask", status: "failed" } as never, isError: true };
+				const reply = logged?.reply;
 				const details = { to, envelopeId, traceId, mode: "ask", ...(reply !== undefined ? { reply, status: "replied" } : { status: "no_reply" }) };
 				return { output: [{ type: "text", text: reply !== undefined ? reply : `No answer from ${to.name} yet. When it answers, it comes back to this conversation.` }], details: details as never };
 			},

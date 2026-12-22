@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { Snapshot } from "@piopio/protocol";
 import { afterEach, expect, test } from "vitest";
 import { mentioned } from "../src/consult.js";
@@ -52,6 +53,52 @@ test("@mentions find your agents by name, longest first, and not inside a longer
 	expect(mentioned("@Ritas list", agents)).toEqual([]);
 	expect(mentioned("no mention", agents)).toEqual([]);
 });
+
+test("an agent that can't answer says why: to a conversation, to another agent, and in the trace", async () => {
+	const a = await start();
+	const faux = { provider: "faux", id: "faux-1" };
+	const make = async (name: string) => (await a.client.call("agents.create", { name, owner: "Antonio", instructions: `You are ${name}.`, model: faux })).ref as { kind: "agent"; id: string };
+	const rita = await make("Rita"), scout = await make("Scout");
+	const got = await a.client.call("agents.get", { ref: scout });
+	await a.client.call("agents.save", { ref: scout, definition: { ...got.definition, tools: { builtin: ["memory"], agents: [rita.id] } }, instructions: got.instructions });
+	const ask = fauxAssistantMessage([fauxToolCall("ask_agent", { agent: "Rita", message: "Is this safe?" })], { stopReason: "toolUse" });
+	const refused = fauxAssistantMessage("", { stopReason: "error", errorMessage: "401 invalid api key" });
+	const why = "Rita couldn't answer. Faux didn't accept the sign-in or key. Reconnect it in Settings › Models.";
+
+	// Your conversation: a failed call with the reason, not "(No answer.)" as if it were one.
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-d6-w-")));
+	await a.client.call("projects.add", { path: folder });
+	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: "full_auto" });
+	a.engine.hub.faux!.setResponses([ask, refused, fauxAssistantMessage("Rita can't answer now.")]);
+	await a.client.call("sessions.submit", { ref, input: { text: "Ask Rita" } });
+	const settled = (xs: Snapshot["items"]) => xs.at(-1)?.kind === "assistant" && (xs.at(-1) as { status?: string }).status === "done" && JSON.stringify(xs).includes("can't answer now");
+	const xs = await until(() => a.client.call("sessions.open", { ref }).then((s: Snapshot) => s.items), settled);
+	const call = xs.find((i) => i.kind === "tool" && i.tool === "ask_agent");
+	expect(call).toMatchObject({ status: "error", output: why, details: { status: "failed" } });
+
+	// Another agent: the same, and the trace keeps the reason.
+	a.engine.hub.faux!.setResponses([ask, refused, fauxAssistantMessage("Rita can't answer now.")]);
+	await a.client.call("sessions.submit", { ref: scout, input: { text: "Ask Rita" } });
+	const ys = await until(() => a.client.call("sessions.open", { ref: scout }).then((s: Snapshot) => s.items), settled);
+	const message = ys.find((i) => i.kind === "agent_msg") as Extract<Snapshot["items"][number], { kind: "agent_msg" }>;
+	expect(message).toMatchObject({ direction: "out", status: "failed", reply: why });
+	const trace = await a.client.call("agents.trace", { traceId: message.traceId! });
+	expect(trace.hops).toEqual([expect.objectContaining({ status: "failed", error: why })]);
+
+	// The provider has no key (nothing is sent): what to do about it, not "(No answer.)".
+	await a.client.call("agents.create", { name: "Nina", owner: "Antonio", instructions: "You are Nina.", model: { provider: "openrouter", id: "anthropic/claude-haiku-5.5" } });
+	const { ref: other } = await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: "full_auto" });
+	a.engine.hub.faux!.setResponses([fauxAssistantMessage([fauxToolCall("ask_agent", { agent: "Nina", message: "Is this safe?" })], { stopReason: "toolUse" }), fauxAssistantMessage("Nina can't answer now.")]);
+	await a.client.call("sessions.submit", { ref: other, input: { text: "Ask Nina" } });
+	const ns = await until(() => a.client.call("sessions.open", { ref: other }).then((s: Snapshot) => s.items), settled);
+	expect(ns.find((i) => i.kind === "tool" && i.tool === "ask_agent")).toMatchObject({ status: "error", output: "Nina couldn't answer. OpenRouter isn't connected. Connect it in Settings › Models, or pick a model from another provider." });
+
+	// An answer with no words says so too.
+	a.engine.hub.faux!.setResponses([ask, fauxAssistantMessage(""), fauxAssistantMessage("Rita can't answer now, again.")]);
+	await a.client.call("sessions.submit", { ref: scout, input: { text: "Ask Rita again" } });
+	const zs = await until(() => a.client.call("sessions.open", { ref: scout }).then((s: Snapshot) => s.items), (x) => JSON.stringify(x.at(-1)).includes("now, again"));
+	expect(zs.filter((i) => i.kind === "agent_msg").at(-1)).toMatchObject({ status: "failed", reply: "Rita couldn't answer. It finished without writing an answer." });
+}, 60_000);
 
 test("a conversation asks one of your agents: it answers in its conversation with Piopio, and the call says whether @ brought it in", async () => {
 	const a = await start();

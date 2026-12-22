@@ -53,6 +53,7 @@ menus, then checks the result before it answers. It asks before using each app, 
 ### Fixes
 
 - A hook on a command, like `rm *`, now stops it anywhere in the line: `cd build && rm -r out` used to get past it.
+- When an agent can't answer another agent or a conversation, it says why, like a provider that isn't connected. It used to come back as “(No answer.)”.
 
 ## 0.1.1 · 2026-12-12
 

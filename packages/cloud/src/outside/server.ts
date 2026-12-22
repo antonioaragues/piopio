@@ -424,8 +424,9 @@ export class WorkerOutside {
 					if (limit !== undefined && this.store.spent(g.id) >= limit) throw new Refusal(`QUOTA: this client's questions spent $${this.store.spent(g.id).toFixed(2)} of its $${limit.toFixed(2)} this month. The user can raise it in Piopio's Settings › Permissions › Outside agents.`);
 					const id = conversationId(found.id);
 					const asked = await this.host.ask(found.id, { grantId: g.id, client: g.client, message, waitMs: this.host.askWaitMs ?? ASK_WAIT_MS });
-					if (asked.problem) throw new Refusal(asked.problem);
+					// Before the refusal: an answer that failed may have cost something too.
 					if (asked.costUsd) this.store.addSpend(g.id, asked.costUsd);
+					if (asked.problem) throw new Refusal(asked.problem);
 					if (asked.answer === undefined) return { agent: found.name, status: "working", conversation_id: id, note: `${found.name} is still working on it. Read its answer in a minute with read_conversation (id ${id}, last_answer_only), rather than asking again.` };
 					return { agent: found.name, answer: asked.answer, conversation_id: id };
 				},
