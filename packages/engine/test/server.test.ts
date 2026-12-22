@@ -275,6 +275,10 @@ test("pair, move an agent up, talk to it, its memory and own changes, bring it b
 	expect(server.hosted.list()).toEqual([expect.objectContaining({ id: ref.id, name: "Helper" })]);
 	expect((await client.call<{ agents: { id: string }[] }>("cloud.status")).agents.map((a) => a.id)).toEqual([ref.id]);
 	expect(server.automations!.list().filter((a) => a.runsAs === ref.id).map((a) => a.cron)).toEqual(["0 8 * * 1-5"]);
+	// It has no time zone of its own, so it took this Mac's (a server is in UTC); its definition here still has none.
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	expect(server.sessions.agents.agentDefinition(ref.id).definition.timezone).toBe(zone);
+	expect(mac.sessions.agents.agentDefinition(ref.id).definition).not.toHaveProperty("timezone");
 	expect((await server.memory.builtin.recall([`${ref.id}/owner`], "Bilbao")).map((h) => h.text)).toContain("Ana lives in Bilbao");
 	expect(mac.memory.builtin.banks().filter((b) => b.bank.startsWith(ref.id))).toEqual([]);
 
@@ -309,14 +313,24 @@ test("pair, move an agent up, talk to it, its memory and own changes, bring it b
 	await expect(client.call("agents.save", { ref, definition: { ...renamed.definition, description: "From the Mac" }, instructions: renamed.instructions })).rejects.toThrow(/changed itself in your cloud since/);
 	const fresh = await client.call<{ definition: Record<string, unknown>; instructions: string }>("agents.get", { ref });
 	expect(fresh.definition.description).toBe("Keeps Ana on time");
+	expect(fresh.definition).not.toHaveProperty("timezone");
 	expect(await client.call("agents.save", { ref, definition: { ...fresh.definition, name: "Helper" }, instructions: fresh.instructions })).toMatchObject({ saved: true });
 	expect(server.sessions.agents.agentDefinition(ref.id).definition.name).toBe("Helper");
+	expect(server.sessions.agents.agentDefinition(ref.id).definition.timezone).toBe(zone);
+	// One set in its Setup is its own; cleared, it follows this Mac again.
+	const own = await client.call<{ definition: Record<string, unknown>; instructions: string }>("agents.get", { ref });
+	await client.call("agents.save", { ref, definition: { ...own.definition, timezone: "Asia/Tokyo" }, instructions: own.instructions });
+	expect(server.sessions.agents.agentDefinition(ref.id).definition.timezone).toBe("Asia/Tokyo");
+	expect(mac.sessions.agents.agentDefinition(ref.id).definition.timezone).toBe("Asia/Tokyo");
+	await client.call("agents.save", { ref, definition: own.definition, instructions: own.instructions });
+	expect(server.sessions.agents.agentDefinition(ref.id).definition.timezone).toBe(zone);
 
 	// Back: memory and the automation come home; nothing of it stays on the server.
 	const down = await client.call<{ lines: string[] }>("agents.move", { ref, to: "local" });
 	expect(down.lines[0]).toBe("Helper runs on this Mac again: it stops while your Mac sleeps or is off.");
 	expect(down.lines).toEqual(expect.arrayContaining(["Automations: 1 run on this Mac again.", "Its model is claude-sonnet-5-5 again, the one it used on this Mac."]));
 	expect(mac.sessions.agents.agentDefinition(ref.id).definition.models.default).toBe(macModel);
+	expect(mac.sessions.agents.agentDefinition(ref.id).definition).not.toHaveProperty("timezone");
 	// What was said up there is in its chat here, between a note that it went and one that it's back (30 §3.2).
 	expect(down.lines).toContain("Its conversations up there are in its chat here, after a note that says where they happened.");
 	const home = (await client.call<{ items: { kind: string; text?: string; parts?: { text: string }[] }[] }>("sessions.open", { ref })).items;

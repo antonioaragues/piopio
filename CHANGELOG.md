@@ -75,6 +75,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - A hook on a command, like `rm *`, now stops it anywhere in the line: `cd build && rm -r out` used to get past it.
 - When an agent can't answer another agent or a conversation, it says why, like a provider that isn't connected. It used to come back as “(No answer.)”.
 - A big write the sandbox refuses fails alone; it used to stop everything that was running.
+- Agents made from a template, like Daily briefing, run at the hour they say in your time zone. They ran in Madrid's. If you made one outside Spain, set its time again in Automations.
+- An agent that moves to your cloud keeps your Mac's time zone for its quiet hours and reminders. It used UTC there.
 
 ## 0.1.1 · 2026-12-12
 

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cronError, newDefinition, offSwitchesNote, partitionsFor, switchesChangedNote, TEMPLATES, validate } from "../src/index.js";
 
 describe("agent definitions", () => {
@@ -8,6 +8,37 @@ describe("agent definitions", () => {
 			expect(validate(definition, { unsupported: true })).toEqual([]);
 			expect(instructions).toContain("Antonio");
 		}
+	});
+
+	describe("a template's schedule is in the person's time zone", () => {
+		const TZ = process.env.TZ;
+		afterEach(() => {
+			if (TZ === undefined) delete process.env.TZ;
+			else process.env.TZ = TZ;
+		});
+		const make = (template: string, extra: { schedule?: string | null; timezone?: string } = {}) => newDefinition({ id: "agt_1", slug: "a", name: "A", owner: "Ana", model: "m", template, ...extra }).definition.schedules;
+		const scheduled = TEMPLATES.filter((t) => t.definition.schedules?.length);
+
+		for (const zone of ["America/New_York", "Asia/Tokyo"]) {
+			test(`the system's, ${zone}, with its own schedule or another one`, () => {
+				process.env.TZ = zone;
+				expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+				expect(scheduled.map((t) => t.id)).toEqual(["daily-briefing", "habit-coach", "research-watcher"]);
+				for (const t of scheduled) {
+					expect(make(t.id)).toEqual(t.definition.schedules!.map((s) => ({ ...s, tz: zone })));
+					expect(make(t.id, { schedule: "30 7 * * *" })?.[0]).toMatchObject({ cron: "30 7 * * *", tz: zone });
+				}
+				expect(make("daily-briefing", { schedule: null })).toBeUndefined();
+			});
+		}
+
+		test("the one given, over the system's (a cloud's is UTC)", () => {
+			process.env.TZ = "UTC";
+			for (const t of scheduled) {
+				expect(make(t.id, { timezone: "America/New_York" })?.map((s) => s.tz)).toEqual(["America/New_York"]);
+				expect(make(t.id, { timezone: "America/New_York", schedule: "30 7 * * *" })?.map((s) => s.tz)).toEqual(["America/New_York"]);
+			}
+		});
 	});
 
 	test("planned fields that nothing runs yet load, but a save refuses them", () => {

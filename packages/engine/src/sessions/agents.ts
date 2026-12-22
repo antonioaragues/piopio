@@ -16,7 +16,7 @@ import { describeAgentChange } from "../agent-change.js";
 import { alwaysLabel, applySelfChange, carriedNotes, type SelfChange, type AgentMemoryMethod, CLOUD_MEMORY, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
 import { exportTranscript } from "../export.js";
 import type { ConsultBridge } from "../consult.js";
-import { type Automation } from "../automations/model.js";
+import { systemZone, type Automation } from "../automations/model.js";
 import { CloudAgentView, type CloudLink } from "../cloud.js";
 import { TelegramChannels as TelegramSecrets } from "../channels/manager.js";
 import type { CatalogEntry } from "./catalog-entry.js";
@@ -52,6 +52,23 @@ export interface AgentsHost {
 	watchers(): Sessions["watchers"];
 	secrets(): Sessions["secrets"];
 	cloud(): Sessions["cloud"];
+}
+
+/**
+ * An agent's definition as your cloud gets it. One with no time zone of its own follows the machine's, and up there
+ * that's UTC: its quiet hours, daily limits and new reminders would shift. So it goes with this Mac's, `filled`.
+ */
+function withZone(definition: AgentDefinition): { definition: AgentDefinition; filled?: string } {
+	if (definition.timezone) return { definition };
+	const filled = systemZone();
+	return { definition: { ...definition, timezone: filled }, filled };
+}
+
+/** The other way: the zone `withZone` filled in goes, so here it follows this Mac's again. */
+function withoutZone(definition: AgentDefinition, filled: string | undefined): AgentDefinition {
+	if (!filled || definition.timezone !== filled) return definition;
+	const { timezone: _filled, ...rest } = definition;
+	return rest;
 }
 
 /** An agent packed to go elsewhere (`packAgent`): what `agents.deploy` sends, with what stays behind. */
@@ -179,8 +196,9 @@ export class Agents {
 			// and is kept here once the cloud took it. Refused when the agent changed itself up there since this Mac's
 			// copy: that change is read in, and nothing of this edit is saved.
 			let revision: number | undefined;
+			const zoned = withZone(def);
 			try {
-				revision = (await this.cloudLink().call(ref.id, "agents.deploy", { ref: { kind: "agent", id: ref.id }, definition: def, instructions, ...(entry.cloud.revision !== undefined ? { baseRevision: entry.cloud.revision } : {}) })).revision;
+				revision = (await this.cloudLink().call(ref.id, "agents.deploy", { ref: { kind: "agent", id: ref.id }, definition: zoned.definition, instructions, ...(entry.cloud.revision !== undefined ? { baseRevision: entry.cloud.revision } : {}) })).revision;
 			} catch (error) {
 				if (error instanceof EngineError && error.code === "CONFLICT") await this.pullCloudDefinition(ref.id).catch(() => undefined);
 				throw error;
@@ -190,7 +208,8 @@ export class Agents {
 			entry.title = def.name;
 			this.setAgentInfo(entry, def);
 			entry.updatedAt = new Date().toISOString();
-			if (revision !== undefined) entry.cloud = { ...entry.cloud, revision };
+			const { timezone: _before, ...cloud } = entry.cloud;
+			entry.cloud = { ...cloud, ...(revision !== undefined ? { revision } : {}), ...(zoned.filled ? { timezone: zoned.filled } : {}) };
 			this.host.save();
 			this.host.changed(entry);
 			return { errors: [], saved };
@@ -390,7 +409,7 @@ export class Agents {
 		if (!entry?.cloud) return false;
 		const up = await this.cloudLink().call(id, "agents.definition", { ref: { kind: "agent", id } });
 		if (up.revision <= (entry.cloud.revision ?? 0)) return false;
-		const def = up.definition as AgentDefinition;
+		const def = withoutZone(up.definition as AgentDefinition, entry.cloud.timezone);
 		// Its shape only: its model may be one only the cloud reaches, as the move up already saved it.
 		const errors = validate(def);
 		if (errors.length) throw new EngineError("INVALID", `its definition up there doesn't validate here: ${errors[0]!.message}`);
@@ -648,11 +667,12 @@ export class Agents {
 		// Its automations at a time, memory and Telegram bot go with it; what watches something here stays, off.
 		const pack = await this.packAgent(id);
 		pack.definition.models.default = def.models.default;
+		const zoned = withZone(pack.definition);
 		lines.push(...pack.lines);
 		const { memory, reminders, parked } = pack;
 		const token = pack.telegram?.token;
 
-		const deployed = await cloud.call(id, "agents.deploy", { ref, definition: pack.definition, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}) });
+		const deployed = await cloud.call(id, "agents.deploy", { ref, definition: zoned.definition, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}) });
 		lines.push(...deployed.lines.filter((l) => !l.startsWith("Reminders:")));
 
 		// Up there now: nothing of it runs here.
@@ -666,7 +686,7 @@ export class Agents {
 		}
 		// The model it had here, to have again when it comes back (the folder says the one it uses up there).
 		const model = def.models.default !== definition.models.default ? { mac: definition.models.default, cloud: def.models.default } : undefined;
-		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}), ...(deployed.revision !== undefined ? { revision: deployed.revision } : {}), ...(model ? { model } : {}) };
+		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}), ...(deployed.revision !== undefined ? { revision: deployed.revision } : {}), ...(model ? { model } : {}), ...(zoned.filled ? { timezone: zoned.filled } : {}) };
 		this.setAgentInfo(entry, this.agentDefinition(id).definition);
 		this.host.save();
 		this.host.changed(entry);
@@ -702,12 +722,12 @@ export class Agents {
 		// parked here while it was up there.
 		// Its own model again, unless someone chose another one for it while it was up there.
 		const model = entry.cloud?.model;
-		const arrived = exported.definition as AgentDefinition;
+		const arrived = withoutZone(exported.definition as AgentDefinition, entry.cloud?.timezone);
 		if (model && arrived.models?.default === model.cloud) {
 			arrived.models = { ...arrived.models, default: model.mac };
 			lines.push(`Its model is ${modelOf(model.mac).modelId} again, the one it used on this Mac.`);
 		}
-		const unpacked = await this.unpackAgent(id, exported, "Moved back from the cloud", entry.cloud?.parked ?? []);
+		const unpacked = await this.unpackAgent(id, { ...exported, definition: arrived }, "Moved back from the cloud", entry.cloud?.parked ?? []);
 		lines.push(...unpacked.lines);
 		const next = unpacked.definition;
 

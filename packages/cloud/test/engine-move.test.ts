@@ -82,6 +82,10 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	expect((await client.call<{ automations: { runsAs: string }[] }>("automations.list", {})).automations.filter((a) => a.runsAs === ref.id)).toEqual([]);
 	expect(engine.memory.builtin.banks().filter((b) => b.bank.startsWith(ref.id))).toEqual([]);
 	await expect(client.call("agents.move", { ref, to: "cloud" })).rejects.toThrow(/already runs in your cloud/);
+	// The Worker's own time zone is UTC: the agent took this Mac's, which its definition here doesn't keep.
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const there = async () => ((await engine.sessions.cloud!.call(ref.id, "agents.definition", { ref })).definition as { timezone?: string }).timezone;
+	expect(await there()).toBe(zone);
 
 	// Its conversation, through this engine: the snapshot and answers come from the cloud.
 	const people = await client.call<{ people: { contactId: string; name: string }[] }>("agents.conversations", { ref });
@@ -122,6 +126,7 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	await client.call("agents.pause", { ref, paused: false }); // reads its status, as the minute tick does
 	const renamed = await client.call<{ definition: { name: string }; history: { message: string }[] }>("agents.get", { ref });
 	expect(renamed.definition.name).toBe("Ayudante");
+	expect(renamed.definition).not.toHaveProperty("timezone");
 	expect(renamed.history[0]?.message).toBe("In your cloud: Change its name or line");
 	// An edit made on the Mac from before its latest change of its own is refused, and that change is read in.
 	await client.call("sessions.submit", { ref: mine, input: { text: '/call set_up {"description":"Keeps Ana on time"}' } });
@@ -150,6 +155,7 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	expect((await client.call("cloud.status")).agents).toEqual([]);
 	const def = await client.call<{ folder: string; definition: { schedules?: unknown } }>("agents.get", { ref });
 	expect(def.definition).not.toHaveProperty("schedules");
+	expect(def.definition).not.toHaveProperty("timezone");
 	// What was said up there, between a note that it went and one that it's back; no copy as text any more.
 	expect(existsSync(join(def.folder, "cloud-conversations"))).toBe(false);
 	const chat = (await client.call<{ items: { kind: string; text?: string; parts?: { text: string }[] }[] }>("sessions.open", { ref })).items;

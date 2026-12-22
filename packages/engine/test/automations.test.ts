@@ -182,6 +182,23 @@ test("a template's schedule is an automation the agent runs, not part of its def
 	expect(await list(client, { runsAs: ref.id })).toEqual([expect.objectContaining({ on: "time", cron: "30 7 * * 1-5", label: "Every weekday at 07:30", result: "chat", fresh: true })]);
 }, 30_000);
 
+test("a template's automation is in the Mac's time zone, with its own schedule or another one", async () => {
+	const before = process.env.TZ;
+	process.env.TZ = "America/New_York";
+	try {
+		const { client, home } = await start();
+		const model = { provider: "faux", id: "faux-1" };
+		await client.call("agents.create", { name: "Mornings", template: "daily-briefing", owner: "Ana", model });
+		await client.call("agents.create", { name: "Early", template: "daily-briefing", owner: "Ana", schedule: "30 7 * * 1-5", model });
+		await stop();
+		const { automations } = JSON.parse(readFileSync(join(home, "automations.json"), "utf8")) as { automations: { cron: string; tz: string }[] };
+		expect(automations.map((a) => [a.cron, a.tz]).sort()).toEqual([["0 8 * * 1-5", "America/New_York"], ["30 7 * * 1-5", "America/New_York"]]);
+	} finally {
+		if (before === undefined) delete process.env.TZ;
+		else process.env.TZ = before;
+	}
+}, 30_000);
+
 test("a time automation missed while the engine was off runs once when it's back", async () => {
 	const first = await start();
 	const { automation } = (await first.client.call("automations.add", { runsAs: "piopio", when: "0 9 * * 1", prompt: "Write the weekly brief" })) as { automation: A };

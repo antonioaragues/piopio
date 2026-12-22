@@ -4,13 +4,16 @@
  */
 import type { AgentDefinition } from "./definition.js";
 
+/** A template's schedule has no time zone: `newDefinition` gives it the person's. */
+type TemplateSchedule = Omit<NonNullable<AgentDefinition["schedules"]>[number], "tz"> & { tz?: never };
+
 export type AgentTemplate = {
 	id: string;
 	name: string;
 	avatar: string;
 	description: string;
 	instructions: string;
-	definition: Pick<AgentDefinition, "tools"> & Partial<Pick<AgentDefinition, "schedules" | "heartbeat" | "policies" | "thinking">>;
+	definition: Pick<AgentDefinition, "tools"> & Partial<Pick<AgentDefinition, "heartbeat" | "policies" | "thinking">> & { schedules?: TemplateSchedule[] };
 };
 
 export const TEMPLATES: AgentTemplate[] = [
@@ -28,7 +31,7 @@ export const TEMPLATES: AgentTemplate[] = [
 		avatar: "symbol:sun.max",
 		description: "A short morning summary of what's ahead",
 		instructions: "Every morning you write {owner} a short briefing: what's planned today, what was left open yesterday, and anything worth knowing (weather, news they follow). Five bullet points at most.",
-		definition: { tools: { builtin: ["web_search", "web_fetch", "memory", "schedule", "send_message", "files"] }, schedules: [{ id: "morning", cron: "0 8 * * 1-5", tz: "Europe/Madrid", prompt: "Write today's briefing.", deliverTo: "owner" }] },
+		definition: { tools: { builtin: ["web_search", "web_fetch", "memory", "schedule", "send_message", "files"] }, schedules: [{ id: "morning", cron: "0 8 * * 1-5", prompt: "Write today's briefing.", deliverTo: "owner" }] },
 	},
 	{
 		id: "habit-coach",
@@ -36,7 +39,7 @@ export const TEMPLATES: AgentTemplate[] = [
 		avatar: "symbol:figure.run",
 		description: "Checks in on your habits and keeps you honest",
 		instructions: "You coach {owner} on the habits they choose. Check in kindly, keep a log in memory, notice streaks and slips, and suggest one small next step. Never lecture.",
-		definition: { tools: { builtin: ["memory", "schedule", "send_message", "files"] }, schedules: [{ id: "evening-check", cron: "0 21 * * *", tz: "Europe/Madrid", prompt: "Check in on today's habits.", deliverTo: "owner" }] },
+		definition: { tools: { builtin: ["memory", "schedule", "send_message", "files"] }, schedules: [{ id: "evening-check", cron: "0 21 * * *", prompt: "Check in on today's habits.", deliverTo: "owner" }] },
 	},
 	{
 		id: "family-helper",
@@ -52,7 +55,7 @@ export const TEMPLATES: AgentTemplate[] = [
 		avatar: "symbol:binoculars",
 		description: "Follows a subject and reports what's new",
 		instructions: "You follow the subjects {owner} asks about. Search for what's new, keep notes in memory so you don't repeat yourself, and report only what's genuinely new, with links.",
-		definition: { tools: { builtin: ["web_search", "web_fetch", "memory", "schedule", "send_message", "files"] }, schedules: [{ id: "weekly", cron: "0 9 * * 1", tz: "Europe/Madrid", prompt: "Look for what's new on the subjects you follow and report it.", deliverTo: "owner" }] },
+		definition: { tools: { builtin: ["web_search", "web_fetch", "memory", "schedule", "send_message", "files"] }, schedules: [{ id: "weekly", cron: "0 9 * * 1", prompt: "Look for what's new on the subjects you follow and report it.", deliverTo: "owner" }] },
 	},
 ];
 
@@ -61,17 +64,20 @@ const SCHEDULED_PROMPT = "It's your scheduled time. Do what your instructions as
 
 /**
  * A new definition: from a template (or from scratch), for `owner`. `instructions` replaces the template's (the
- * start page's text); `schedule` is a cron that replaces the template's first schedule, or null for none.
+ * start page's text); `schedule` is a cron that replaces the template's first schedule, or null for none. Schedules
+ * are in `timezone`, else the system's: pass it where the system isn't the person's (a Worker or a server is in UTC).
  */
 export function newDefinition(options: { id: string; slug: string; name: string; owner: string; model: string; template?: string; avatar?: string; instructions?: string; schedule?: string | null; timezone?: string; interview?: boolean }): { definition: AgentDefinition; instructions: string } {
 	const t = TEMPLATES.find((x) => x.id === options.template);
 	const first = t?.definition.schedules?.[0];
-	const schedules =
+	const planned: TemplateSchedule[] =
 		options.schedule === undefined
-			? t?.definition.schedules
+			? (t?.definition.schedules ?? [])
 			: options.schedule === null
-				? undefined
-				: [{ id: first?.id ?? "scheduled", cron: options.schedule, tz: options.timezone ?? first?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone, prompt: first?.prompt ?? SCHEDULED_PROMPT, deliverTo: "owner" }, ...(t?.definition.schedules?.slice(1) ?? [])];
+				? []
+				: [{ id: first?.id ?? "scheduled", cron: options.schedule, prompt: first?.prompt ?? SCHEDULED_PROMPT, deliverTo: "owner" }, ...(t?.definition.schedules?.slice(1) ?? [])];
+	const tz = options.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const schedules = planned.map((s) => ({ ...s, tz }));
 	const definition: AgentDefinition = {
 		version: 1,
 		id: options.id,
@@ -84,7 +90,7 @@ export function newDefinition(options: { id: string; slug: string; name: string;
 		// Every agent can set its own routines and message you (docs/spec/19 S3): proactive by asking, from the start.
 		tools: t?.definition.tools ?? { builtin: ["web_search", "web_fetch", "memory", "schedule", "send_message", "files"] },
 		contacts: [{ id: "owner", name: options.owner, role: "owner", preferred: "inapp" }],
-		...(schedules?.length ? { schedules } : {}),
+		...(schedules.length ? { schedules } : {}),
 		...(t?.definition.policies ? { policies: t.definition.policies } : {}),
 	};
 	const body = options.instructions?.trim() || t?.instructions || (options.interview ? "You were just created. You'll learn your job from {owner}." : "You are {owner}'s agent.");

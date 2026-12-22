@@ -55,9 +55,10 @@ export type CatalogEntry = SessionSummary & {
 	 * Agents in your cloud (docs/spec/30 K1): when it went up, and its automations that need this Mac (a folder, an
 	 * email, a URL), kept here off until it comes back. `revision`: the cloud's definition revision this Mac's copy is
 	 * at; a newer one there is a change the agent made itself, read into its folder (`pullCloudDefinition`). `model`:
-	 * the cloud couldn't reach its own model, so it uses another there; the Mac's comes back with it.
+	 * the cloud couldn't reach its own model, so it uses another there; the Mac's comes back with it. `timezone`: it has
+	 * none of its own, so it went up with this Mac's, which its definition here doesn't keep.
 	 */
-	cloud?: { deployedAt: string; parked?: Automation[]; revision?: number; model?: { mac: string; cloud: string } };
+	cloud?: { deployedAt: string; parked?: Automation[]; revision?: number; model?: { mac: string; cloud: string }; timezone?: string };
 	/**
 	 * On a Piopio Server (docs/spec/33): an agent it hosts for a Mac. `revision` counts its definition's changes, and
 	 * `changedBy` says whose the last one was (the Mac's, or the agent's own here, which the Mac reads in).
