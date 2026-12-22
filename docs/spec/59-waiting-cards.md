@@ -299,6 +299,8 @@ forwarding an email, and one remembered from before no longer counts (`alwaysAsk
 calendar's setting lets events run without asking. If Piopio can't tell whether an event has guests, it asks. Events
 without guests keep "Always allow".
 
+**And deleting an event** (decided 2026-12-22), with guests or without.
+
 **Seen in the app** (a fake Outlook, light and dark): an agent's draft and an agent's message on Home. Not seen: Show all
 in a chat, and a real notification.
 

@@ -31,9 +31,9 @@ group("approval rules (06 §9 AS1)", () => {
 		expect(allowKey("schedule", { when: "x" })).toBe("schedule");
 	});
 
-	test("sending an email can't be always (12 §1)", () => {
+	test("sending an email or deleting an event can't be always (12 §1)", () => {
 		const def = { contacts: [] } as unknown as Parameters<typeof alwaysLabel>[1];
-		for (const tool of ["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward"]) {
+		for (const tool of ["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward", "calendar_delete_event"]) {
 			expect(alwaysLabel(allowKey(tool, {}), def)).toBe("");
 			// An argument it doesn't have can't make it another key.
 			expect(alwaysAsks(allowKey(tool, { method: "GET" }))).toBe(true);
@@ -42,19 +42,19 @@ group("approval rules (06 §9 AS1)", () => {
 		expect(alwaysAsks("send_message:to:maria")).toBe(false);
 	});
 
-	test("a yes remembered before that, or asked for by an old client, doesn't send the next email", async () => {
-		let state: Record<string, unknown> = { allowed: ["mail_send"] };
+	test.each(["mail_send", "calendar_delete_event"])("a yes remembered before that, or asked for by an old client, doesn't cover the next %s", async (tool) => {
+		let state: Record<string, unknown> = { allowed: [tool] };
 		const safety = new Safety({
 			harness: { usage: async () => ({ models: {}, tools: {} }) },
 			context: {},
-			definition: () => ({ name: "Ada", contacts: [{ id: "owner", name: "Me", role: "owner" }], policies: { requireApproval: ["mail_send"] } }),
+			definition: () => ({ name: "Ada", contacts: [{ id: "owner", name: "Me", role: "owner" }], policies: { requireApproval: [tool] } }),
 			now: () => Date.parse("2026-12-21T12:00:00Z"),
 			read: async () => state,
 			write: async (change: (s: Record<string, unknown>) => void) => { const next = structuredClone(state); change(next); state = next; },
 			whose: async () => ({ contact: { id: "owner", name: "Me", role: "owner" } }),
 		} as never);
-		expect(await safety.allows("mail_send")).toBe(false);
-		await safety.beforeTool({ id: "c1", name: "mail_send", arguments: { draft_id: "d" } }, { conversationId: "conv", readSignal: async () => undefined } as never, {} as never);
+		expect(await safety.allows(tool)).toBe(false);
+		await safety.beforeTool({ id: "c1", name: tool, arguments: { draft_id: "d" } }, { conversationId: "conv", readSignal: async () => undefined } as never, {} as never);
 		const [asked] = state.approvals as { id: string; status: string; taskId?: string }[];
 		expect(asked).toMatchObject({ status: "pending" });
 		state = { approvals: [{ ...asked, taskId: undefined }] };

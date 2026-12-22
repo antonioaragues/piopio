@@ -655,8 +655,8 @@ function hostOf(url: unknown): string | undefined {
 	}
 }
 
-/** Sending an email asks every time (docs/spec/12 §1): Outlook's tool, and Gmail's as agents know them. */
-const SENDS_EMAIL: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward"]);
+/** Sending an email (Outlook's tool, and Gmail's as agents know them) or deleting an event asks every time (docs/spec/12 §1). */
+const EVERY_TIME: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward", "calendar_delete_event"]);
 
 /** Creating or changing an event: with guests it's an invitation, which counts as sending (docs/spec/12 §1). */
 export const EVENT_CHANGES: ReadonlySet<string> = new Set(["calendar_create_event", "calendar_update_event"]);
@@ -666,7 +666,7 @@ export const GUESTS = ":guests";
 /** Whether this allow key can't be remembered, whatever an earlier version remembered. */
 export const alwaysAsks = (key: string): boolean => {
 	const tool = key.split(":")[0]!;
-	return SENDS_EMAIL.has(tool) || (EVENT_CHANGES.has(tool) && key.endsWith(GUESTS));
+	return EVERY_TIME.has(tool) || (EVENT_CHANGES.has(tool) && key.endsWith(GUESTS));
 };
 
 const remembers = (state: SafetyState, key: string): boolean => !alwaysAsks(key) && (state.allowed?.includes(key) ?? false);
