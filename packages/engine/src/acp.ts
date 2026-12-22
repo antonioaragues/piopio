@@ -62,6 +62,8 @@ export class AcpConnection {
 			this.pending.clear();
 			this.onExit?.(message);
 		};
+		// A message to an agent that just ended: "exit" says so to whoever waits.
+		this.child.stdin.on("error", () => {});
 		this.child.on("error", (e) => end(e.message));
 		this.child.on("exit", (code) => end(code ? `It stopped (exit ${code}). ${this.stderr.trim().split("\n").at(-1) ?? ""}`.trim() : "It stopped."));
 	}

@@ -416,17 +416,23 @@ export function writeTarget(path: string, cwd: string, home = homedir()): string
 	return physical(resolve(cwd, expandToolPath(path, home)));
 }
 
-/** Runs `args` under `profile`, with `input` on stdin; a refusal by the sandbox is an error that says so. */
+/**
+ * Runs `args` under `profile`, with `input` on stdin; a refusal by the sandbox is an error that says so. A command that
+ * ends before reading it all (a refused write of a big file) breaks the pipe: that's this write's failure, never an
+ * uncaught error, which would end the engine.
+ */
 function inProfile(profile: string, args: readonly string[], input: string | undefined, path: string): Promise<void> {
 	return new Promise((done, fail) => {
 		const child = spawn(SANDBOX_EXEC, ["-p", profile, ...args], { stdio: ["pipe", "ignore", "pipe"] });
 		let stderr = "";
+		let unread = false;
+		child.stdin.on("error", () => (unread = Boolean(input)));
 		child.stderr.setEncoding("utf8").on("data", (d: string) => (stderr += d));
 		child.on("error", fail);
 		child.on("close", (code) => {
-			if (code === 0) return done();
+			if (code === 0 && !unread) return done();
 			if (/Operation not permitted/.test(stderr)) return fail(new Error(`Piopio's sandbox stopped writing ${path}: it leads outside the folders this session may write to (through a symlink, or a folder that changed). Write inside the project, or tell the user what you need.`));
-			fail(new Error(stderr.trim() || `Couldn't write ${path} (exit ${code}).`));
+			fail(new Error(stderr.trim() || `Couldn't write ${path} (${unread ? "it stopped before the end" : `exit ${code}`}).`));
 		});
 		child.stdin.end(input ?? "");
 	});

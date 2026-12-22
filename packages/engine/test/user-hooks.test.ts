@@ -6,7 +6,7 @@ import ts from "typescript";
 import { afterEach, describe, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
-import { claudeHooks, globMatch, hookName, hookSentence, hookSource, listHooks, readHook, toggleHook, writeHook, type HookSpec } from "../src/user-hooks.js";
+import { claudeHooks, globMatch, hookName, hookSentence, hookSource, listHooks, readHook, refreshHooks, toggleHook, writeHook, type HookSpec } from "../src/user-hooks.js";
 import { TestClient } from "./client.js";
 
 describe("your hooks as pi extensions (PAR6)", () => {
@@ -63,6 +63,31 @@ describe("your hooks as pi extensions (PAR6)", () => {
 			{ when: "end", run: "npm test" },
 		]);
 	});
+});
+
+test("a hook written before its input could go unread is still a hook, and is brought up to date; a hand-changed one isn't", () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const spec: HookSpec = { when: "after", tools: ["write"], run: "true" };
+	const line = '\t\tchild.stdin.on("error", () => {});\n';
+	expect(hookSource(spec)).toContain(line);
+	const old = hookSource(spec).replace(line, "");
+	writeFileSync(join(dir, "hook-old.ts.off"), old);
+	writeFileSync(join(dir, "hook-mine.ts"), old.replace("60_000", "5_000"));
+	expect(readHook(old)).toEqual(spec);
+	refreshHooks(dir);
+	expect(readFileSync(join(dir, "hook-old.ts.off"), "utf8")).toBe(hookSource(spec));
+	expect(readFileSync(join(dir, "hook-mine.ts"), "utf8")).toBe(old.replace("60_000", "5_000"));
+	refreshHooks(join(dir, "nowhere"));
+});
+
+test("a hook whose command doesn't read its input runs after a big write, and the engine goes on", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const path = writeHook(dir, { when: "after", tools: ["write"], run: "echo seen; exit 3" });
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<{ content: { text: string }[] } | undefined>>();
+	((await import(path)) as { default: (pi: unknown) => void }).default({ on: (name: string, handler: never) => handlers.set(name, handler) });
+	// More than a pipe holds; an uncaught EPIPE fails the run.
+	const result = await handlers.get("tool_result")!({ toolName: "write", input: { path: "a.txt", content: "x".repeat(4_000_000) }, content: [] }, { cwd: dir });
+	expect(result?.content[0]?.text).toMatch(/failed \(exit 3\):\nseen/);
 });
 
 // Re-audit 2026-11-25 (V3): a line break in a hook's command (one imported from a repository's .claude/settings.json)

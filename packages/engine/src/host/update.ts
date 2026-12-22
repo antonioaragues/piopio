@@ -64,6 +64,8 @@ export async function installUpdate(home: string, body: Readable, version: strin
 			}
 		});
 		body.on("error", reject);
+		// tar stops reading at the first thing it can't: its exit, below, says what.
+		tar.stdin.on("error", () => {});
 		body.pipe(tar.stdin);
 		tar.on("error", reject);
 		tar.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`Unpacking the update failed: ${err.trim() || code}`))));

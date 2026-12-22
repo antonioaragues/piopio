@@ -60,6 +60,7 @@ import { deferredToolsExtension } from "../tools/deferred.js";
 import { projectCommandLine } from "../project-commands.js";
 import { SETUP_TIMEOUT_MS, setupNote as noteForSetup, type SetupOutcome } from "../worktree-setup.js";
 import { piTrust } from "../project-trust.js";
+import { refreshHooks } from "../user-hooks.js";
 
 type Input = SdkInput;
 
@@ -247,6 +248,7 @@ export class BuildRuntime implements Runtime {
 		let runtime: BuildRuntime | undefined;
 		let planHandle: PlanHandle | undefined;
 		const agentDir = o.piAgentDir ?? getAgentDir();
+		refreshHooks(join(agentDir, "extensions"));
 		const settingsManager = SettingsManager.create(o.cwd, agentDir);
 		// A filtered network's proxy (docs/spec/39), the session's own, started the first time a command needs it. With
 		// the network off it's the same proxy refusing every site without asking, so the agent hears what was refused.

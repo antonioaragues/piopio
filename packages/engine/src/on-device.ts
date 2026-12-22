@@ -55,6 +55,8 @@ export class OnDeviceModel {
 					reject(new Error(error ? `Apple's on-device model couldn't start: ${error.message}` : "Apple's on-device model answered something unexpected."));
 				}
 			});
+			// A helper that ends before reading it answers through its exit, above.
+			child.stdin?.on("error", () => {});
 			child.stdin?.end(input ?? "");
 		});
 	}

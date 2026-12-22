@@ -105,6 +105,8 @@ async function tryHook(engine: Engine, spec: HookSpec, project?: string): Promis
 			clearTimeout(timer);
 			done({ code: 1, output: String(e), ms: Date.now() - started });
 		});
+		// A command that ends without reading it: its own exit says how it went.
+		child.stdin.on("error", () => {});
 		child.stdin.end(JSON.stringify({ try: true, ...(file ? { file } : {}) }));
 	});
 }

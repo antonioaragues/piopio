@@ -69,6 +69,12 @@ export function hookName(h: HookSpec): string {
 	return `hook-${slug}-${h.when === "end" ? "on-finish" : h.when}`;
 }
 
+/**
+ * A command that doesn't read its input is fine: with a big one the pipe breaks, and uncaught that ended the engine.
+ * Files written before 2026-12-22 lack this line; `readHook` still knows them and `refreshHooks` adds it.
+ */
+const INPUT_UNREAD = `\t\tchild.stdin.on("error", () => {});\n`;
+
 /** The extension file for a hook: self-contained, so the pi CLI runs it without Piopio. */
 export function hookSource(h: HookSpec): string {
 	const spec = lineJson({ when: h.when, ...(h.tools ? { tools: h.tools } : {}), ...(h.files ? { files: h.files } : {}), ...(h.command ? { command: h.command } : {}), ...(h.run ? { run: h.run } : {}), ...(h.stop ? { stop: h.stop } : {}) });
@@ -101,7 +107,7 @@ function run(cwd: string, env: Record<string, string>, input: unknown): Promise<
 \t\tconst timer = setTimeout(() => { child.kill("SIGKILL"); output += "\\n(stopped after 60 s)"; }, 60_000);
 \t\tchild.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
 \t\tchild.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
-\t\tchild.stdin.end(JSON.stringify(input));
+${INPUT_UNREAD}\t\tchild.stdin.end(JSON.stringify(input));
 \t});
 }
 
@@ -170,7 +176,25 @@ export function readHook(source: string): HookSpec | undefined {
 	if (!line) return undefined;
 	try {
 		const spec = JSON.parse(line.slice(MARK.length)) as HookSpec;
-		return hookSource(spec) === source ? spec : undefined;
+		const now = hookSource(spec);
+		return source === now || source === now.replace(INPUT_UNREAD, "") ? spec : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Brings Piopio's own hooks in `dir` to today's code; one changed by hand stays as it is. Never fails. */
+export function refreshHooks(dir: string): void {
+	for (const h of attempt(() => listHooks(dir)) ?? []) {
+		attempt(() => {
+			if (h.spec && readFileSync(h.path, "utf8") !== hookSource(h.spec)) writeFileAtomic(h.path, hookSource(h.spec));
+		});
+	}
+}
+
+function attempt<T>(f: () => T): T | undefined {
+	try {
+		return f();
 	} catch {
 		return undefined;
 	}

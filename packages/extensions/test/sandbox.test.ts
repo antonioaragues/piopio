@@ -359,6 +359,19 @@ describe.skipIf(process.platform !== "darwin")("edit and write in the sandbox (P
 		expect(existsSync(join(outside, "b.txt"))).toBe(false);
 	});
 
+	test("a refused write of a big file is an error of that write alone: what the shell never read doesn't end the engine", async () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-files-")));
+		const outside = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-elsewhere-")));
+		symlinkSync(outside, join(project, "out"));
+		const ops = confinedFileOps(seatbeltProfile([project], []));
+		// More than a pipe holds: the shell stops at the refusal with most of it unread. An uncaught EPIPE fails the run.
+		const big = "x".repeat(4_000_000);
+		await expect(ops.writeFile(join(project, "out", "big.txt"), big)).rejects.toThrow(/Piopio's sandbox stopped writing/);
+		expect(existsSync(join(outside, "big.txt"))).toBe(false);
+		await ops.writeFile(join(project, "big.txt"), big);
+		expect(readFileSync(join(project, "big.txt"), "utf8").length).toBe(big.length);
+	});
+
 	test("the write and edit tools write inside the project through the sandbox, with pi's own results", async () => {
 		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-sandbox-files-")));
 		const tools = new Map<string, ToolDefinition>();
