@@ -441,5 +441,5 @@ private func pngFile(width: Int, height: Int) -> String {
     let model = FactoryDraftCardModel(draft: draft, state: .draft)
     #expect(model.takes == "GitHub issues labeled bug, and its queue · 7 matched when it was made")
     #expect(model.limits == "2 at once · $3 a job, $15 a day")
-    for action in [TranscriptAction.openFactory(id: "f1"), .discardFactory(id: "f1")] { #expect(TranscriptAction(url: action.url) == action) }
+    for action in [TranscriptAction.openFactory(id: "f1"), .tryFactory(id: "f1"), .discardFactory(id: "f1")] { #expect(TranscriptAction(url: action.url) == action) }
 }

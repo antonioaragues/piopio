@@ -307,6 +307,9 @@ While the Mac is online, the Local Engine keeps a WebSocket open to the Cloud En
 > **Since 21 (D2 and D3 built 2026-11-11):** the sidebar is 21 §8's, with no Inbox row: Home's "Waiting on you" lists
 > what waits. The agent page has two tabs, Chat · Setup (21 §9). Each tool is Off · Asks · Allowed, in place of
 > UI1's one approval mode and its badge (21 AD6).
+>
+> **Since 18 §24 (built 2026-12-22):** agents are two-line contacts in the sidebar (CF36). The page is the chat under one
+> slim line, with a details panel beside it in place of the tabs (CF38, CF39); the full setup opens from the panel.
 
 - Sidebar: **Inbox** (count badge) at the top, then **Pinned** agents and the rest (status dot: live/paused/error; local/cloud badge; unread; last activity time), and Archived. Each agent has an **avatar** (generated or chosen).
 - Agent page tabs: **Chat** (owner conversation) · **Conversations** (per person/agent, read-only except owner) · **Runs** (schedule/trigger/heartbeat log with outcomes and cost) · **Memory** · **Definition** (form/JSON/instructions editor + history) · **Channels** (setup wizards, health) · **Costs**.

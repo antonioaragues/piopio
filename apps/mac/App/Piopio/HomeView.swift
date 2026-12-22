@@ -77,7 +77,8 @@ struct HomeView: View {
                 openedFirst = true
             }
         }
-        .onDisappear { lastVisit = ISO8601DateFormatter().string(from: .now) }
+        .onAppear { engine.leftHome(false) }
+        .onDisappear { lastVisit = ISO8601DateFormatter().string(from: .now); engine.leftHome(true) }
     }
 
     /// Opens and scrolls to the row a notification pointed at, once it's there.
@@ -161,7 +162,7 @@ struct HomeView: View {
     private var tabs: [Tab] {
         Tab.allCases.filter { t in
             switch t {
-            case .waiting: waitingCount > 0
+            case .waiting: waitingCount > 0 || !engine.answered.isEmpty
             case .away: hasAway
             case .today: hasToday
             }
@@ -202,11 +203,36 @@ struct HomeView: View {
         }
     }
 
+    /// What waits, and what you answered this visit where its row was (docs/spec/59 §2.3).
+    private enum Row: Identifiable {
+        case waiting(NeedsYouEntry), answered(AnsweredLine)
+        var id: String {
+            switch self {
+            case .waiting(let e): e.id
+            case .answered(let l): "answered:\(l.id)"
+            }
+        }
+        var at: String {
+            switch self {
+            case .waiting(let e): e.at
+            case .answered(let l): l.decision.at
+            }
+        }
+    }
+
+    private func rows(_ entries: [NeedsYouEntry]) -> [Row] {
+        let waiting = Set(engine.decisions.map(\.id))
+        return (entries.map(Row.waiting) + engine.answered.filter { !waiting.contains($0.id) }.map(Row.answered)).sorted { $0.at > $1.at }
+    }
+
     @ViewBuilder private var waiting: some View {
         let entries = Array(engine.needsYou.reversed())
         let ready = readyToMerge
-        ForEach(showAll ? entries : Array(entries.prefix(Self.shown))) { entry in
-            WaitingItem(engine: engine, entry: entry, item: $item, expanded: $expanded).id(entry.id)
+        ForEach(rows(showAll ? entries : Array(entries.prefix(Self.shown)))) { row in
+            switch row {
+            case .waiting(let entry): WaitingItem(engine: engine, entry: entry, item: $item, expanded: $expanded).id(entry.id)
+            case .answered(let line): AnsweredRow(engine: engine, line: line, item: $item)
+            }
         }
         if entries.count > Self.shown {
             Button(showAll ? "Show fewer" : "Show \(entries.count - Self.shown) more") { withAnimation(.snappy(duration: 0.18)) { showAll.toggle() } }
@@ -348,7 +374,7 @@ private struct HomeTabs: View {
         if tabs.count == 1, let only = tabs.first {
             HStack(spacing: 6) {
                 Text(only.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg2)
-                if only == .waiting {
+                if only == .waiting, count > 0 {
                     Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(StatusTone.badge, in: Capsule())
@@ -368,7 +394,7 @@ private struct HomeTabs: View {
                 Button { withAnimation(.snappy(duration: 0.18)) { select(t) } } label: {
                     HStack(spacing: 6) {
                         Text(t.title)
-                        if t == .waiting {
+                        if t == .waiting, count > 0 {
                             Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                                 .padding(.horizontal, 6).padding(.vertical, 1)
                                 .background(StatusTone.badge, in: Capsule())

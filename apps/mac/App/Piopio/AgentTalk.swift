@@ -125,16 +125,7 @@ struct AgentIdentityCard: View {
 
     /// What it may use on its own, and what asks you first.
     private var uses: (allowed: [String], asks: [String]) {
-        let rules = def.policies?.requireApproval ?? []
-        func asks(_ names: [String]) -> Bool { rules.contains { r in r == "*" || names.contains { r == $0 || r.hasPrefix($0 + ":") || r.hasPrefix($0) } } }
-        var allowed: [String] = [], asking: [String] = []
-        let tools = Set(def.tools.builtin)
-        func add(_ title: String, _ names: [String]) { if asks(names) { asking.append(title) } else { allowed.append(title) } }
-        if tools.contains("web_search") || tools.contains("web_fetch") { add("Web", ["web_search", "web_fetch"]) }
-        if tools.contains("memory") { add("Memory", ["memory"]) }
-        if tools.contains("send_message") { add("Messages", ["send_message"]) }
-        for app in def.tools.apple ?? [] { add(app.capitalized, ["apple_\(app)_"]) }
-        return (allowed, asking)
+        let all = def.uses
+        return (all.filter { !$0.asks }.map(\.title), all.filter(\.asks).map(\.title))
     }
 }
-

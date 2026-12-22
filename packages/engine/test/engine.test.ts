@@ -2782,7 +2782,7 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		/** A draft saved in Outlook, and what was sent. */
 		const person = (address: string, name?: string) => ({ emailAddress: { address, ...(name ? { name } : {}) } });
 		const drafts = {
-			gone: false,
+			gone: false, refuses: false,
 			sent: [] as unknown[],
 			d1: { id: "d1", isDraft: true, subject: "Offer", toRecipients: [person("ana@example.com", "Ana Ruiz")], ccRecipients: [person("luis@example.com")], bccRecipients: [person("eva@example.com")], attachments: [{ name: "offer.pdf" }], body: { content: `Hi Ana,\n\n${"The terms. ".repeat(600)}Regards` } },
 		};
@@ -2863,6 +2863,11 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 				}
 				// Microsoft Graph
 				if (url.pathname === "/m/v1.0/me/messages/d1/send") return drafts.sent.push(structuredClone(drafts.d1)), void res.writeHead(202).end();
+				if (url.pathname === "/m/v1.0/me/messages/d1" && req.method === "PATCH") {
+					if (drafts.refuses) return send(403, {});
+					Object.assign(drafts.d1, JSON.parse(body));
+					return send(200, drafts.d1);
+				}
 				if (url.pathname === "/m/v1.0/me/messages/d1") return drafts.gone ? send(404, {}) : send(200, drafts.d1);
 				if (url.pathname === "/m/v1.0/me") return send(200, { id: "m456", mail: "me@outlook.com" });
 				if (url.pathname === "/m/v1.0/me/calendarView") return send(200, { value: [{ id: "o1", subject: "Team sync", start: { dateTime: at(11).slice(0, 19), timeZone: "UTC" }, end: { dateTime: at(12).slice(0, 19), timeZone: "UTC" } }] });
@@ -3015,6 +3020,69 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 			refused = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((i) => (i.kind === "steps" ? i.tools : [])).find((t) => t.status === "error")?.output;
 		}
 		expect(refused).toContain("couldn't read what this would do");
+		apps.close();
+	}, 30_000);
+
+	test("an agent's email is corrected on Home and sent that way: the line follows Outlook, and the agent is told (59 WC-1)", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "outlook");
+		Object.assign(apps.drafts.d1, { isDraft: true, body: { contentType: "text", content: "Hi Anna" } });
+		const { ref } = await a.client.call("agents.create", { name: "Helper", owner: "Antonio", model: { provider: "faux", id: "faux-1" } });
+		await a.client.call("sessions.subscribe", { ref });
+		const progress = () => a.client.notifications.filter((n) => n.method === "decisions.finished").map((n) => n.params.progress);
+		const ask = async (): Promise<Decision> => {
+			await a.client.call("sessions.submit", { ref, input: { text: `call: mail_send | {"draft_id":"outlook:m456#d1"}` } });
+			for (let i = 0; i < 100; i++) {
+				const d = (await a.client.call("decisions.list", {})).decisions.find((x: Decision) => x.source.kind === "agent");
+				if (d) return d;
+				await new Promise((r) => setTimeout(r, 100));
+			}
+			throw new Error("nothing waits");
+		};
+		const fix = async (d: Decision) => (await a.client.call("decisions.revise", { decision: d.id, hash: d.hash, fields: [{ id: "body", value: { text: "Hi Ana" } }, { id: "cc", value: { people: [] } }] })).decision!;
+
+		const revised = await fix(await ask());
+		expect(revised.title).toBe("Send this email to Ana Ruiz <ana@example.com>, eva@example.com?");
+		// Nothing is written in Outlook until the yes.
+		expect(apps.drafts.d1.body.content).toBe("Hi Anna");
+		// Outlook doesn't take it: nothing goes out, and it still waits as corrected.
+		apps.drafts.refuses = true;
+		await expect(a.client.call("decisions.answer", { decision: revised.id, answer: "allow", hash: revised.hash })).rejects.toThrow(/change the draft/);
+		expect(apps.drafts.sent).toEqual([]);
+		expect((await a.client.call("decisions.get", { id: revised.id })).decision!.hash).toBe(revised.hash);
+		apps.drafts.refuses = false;
+
+		const yes = await a.client.call("decisions.answer", { decision: revised.id, answer: "allow", hash: revised.hash });
+		expect(yes.result).toBe("taken");
+		await until(() => yes.progress!.state === "done" || progress().length > 0);
+		expect(progress().at(-1) ?? yes.progress).toEqual({ state: "done", line: "Sent an email to Ana Ruiz <ana@example.com>, eva@example.com" });
+		expect(apps.drafts.sent).toMatchObject([{ body: { content: "Hi Ana" }, ccRecipients: [] }]);
+		const told = async () => ((await a.client.call("sessions.open", { ref })) as Snapshot).items.flatMap((i) => (i.kind === "steps" ? i.tools : [])).map((t) => t.output ?? "").join("\n");
+		await expect.poll(told, { timeout: 5_000 }).toContain("The user changed “Cc” and “Text” before allowing this");
+		const card = ((await a.client.call("sessions.open", { ref })) as Snapshot).items.find((i) => i.kind === "approval") as { ask?: { done: string }; editedArgs?: unknown };
+		expect(card.ask!.done).toBe("Sent an email to **Ana Ruiz <ana@example.com>, eva@example.com**");
+		expect(card.editedArgs).toBeDefined();
+		apps.close();
+	}, 30_000);
+
+	test("a chat's draft runs with what was changed on Home, and the line follows it (59 WC-1)", async () => {
+		const { a, apps } = await withApps();
+		await connect(a, "outlook");
+		Object.assign(apps.drafts.d1, { isDraft: true, body: { contentType: "text", content: "Hi Anna" } });
+		const { ref } = await a.client.call("sessions.create", { kind: "thread" });
+		await a.client.call("sessions.subscribe", { ref });
+		await a.client.call("sessions.submit", { ref, input: { text: `call: mail_send | {"draft_id":"outlook:m456#d1"}` } });
+		let d: Decision | undefined;
+		for (let i = 0; i < 100 && !d; i++) {
+			d = (await a.client.call("decisions.list", {})).decisions[0];
+			if (!d) await new Promise((r) => setTimeout(r, 100));
+		}
+		const revised = (await a.client.call("decisions.revise", { decision: d!.id, hash: d!.hash, fields: [{ id: "subject", value: { text: "Our offer" } }] })).decision!;
+		const yes = await a.client.call("decisions.answer", { decision: revised.id, answer: "allow", hash: revised.hash });
+		const ended = () => a.client.notifications.find((n) => n.method === "decisions.finished")?.params.progress;
+		await until(() => yes.progress!.state === "done" || Boolean(ended()));
+		expect((ended() ?? yes.progress).state).toBe("done");
+		expect(apps.drafts.sent).toMatchObject([{ subject: "Our offer" }]);
 		apps.close();
 	}, 30_000);
 

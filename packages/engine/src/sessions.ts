@@ -31,6 +31,8 @@ import { codeReviewExtension, MAX_DIFF, reviewPrompt as codeReviewPrompt, type R
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { codingBrowserExtension } from "./tools/browser-tools.js";
 import { codingConnectorsExtension } from "./connectors/extension.js";
+import type { Revised } from "./connectors/revised.js";
+import type { Outcome } from "./decisions.js";
 import { codingVisualsExtension } from "./tools/visuals.js";
 import { appConversationExtension, codingAppsExtension } from "./tools/apps-tool.js";
 import { imagesExtension, type ImagesBridge } from "./tools/images-tool.js";
@@ -68,13 +70,15 @@ import type { HistoryBridge, HistoryHit } from "./tools/history.js";
 import type { TelegramChannels } from "./channels/manager.js";
 import type { AgentWatchers } from "./watchers.js";
 import { projectCommandLine } from "./project-commands.js";
-import { mergeAndTearDown, needsSetup, runSetup, tearDownWorktree, type ProjectScripts, type WorktreeHost } from "./worktree-setup.js";
+import { mergeAndTearDown, needsSetup, runSetup, setupNote, tearDownWorktree, type ProjectScripts, type WorktreeHost } from "./worktree-setup.js";
 import { runCommand, type WorkHost, type WorkRunner } from "./work/runner.js";
 import type { BoardBridge } from "./work/extension.js";
+import { restoreGitLink } from "./task-changes.js";
 import type { Watchdog } from "./watchdog.js";
 import type { GitHub } from "./github.js";
 import { agentBridge, automationsExtension } from "./automations/tools.js";
 import type { FactoryMaker } from "./factories/tools.js";
+import { trialNetwork, TRIAL_TOOLS } from "./factories/trial.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
 import type { SessionEvent } from "@piopio/protocol";
@@ -211,6 +215,15 @@ export class Sessions {
 		subagentNamed: (place, name) => this.subagentsAt(place).find((a) => a.name === name),
 		modelNamed: async (text, near) => matchModel(text, await this.hub.listModels().catch(() => []), near?.provider),
 		projectNamed: (name) => this.projectNamed?.(name),
+		setUp: async (child, signal) => {
+			if (!child.setupPending || !child.projectPath || !child.cwd) return undefined;
+			const host = this.worktreeHost();
+			const note = needsSetup(child.projectPath, child.cwd, host) ? setupNote(await runSetup(child.projectPath, child.cwd, host, { signal }), host.scripts(child.projectPath).setup) : undefined;
+			delete child.setupPending;
+			this.save();
+			return note;
+		},
+		finish: (ref, action, by) => this.finish(ref, action, by),
 		copyHistory: (parent, child, beforeCall) => this.copyHistory(parent, child, beforeCall),
 	});
 
@@ -307,6 +320,9 @@ export class Sessions {
 		return {
 			start: (task: TaskInput) => this.children.startTask(entry.ref, task),
 			stop: (id: string) => this.children.stopTask(entry.ref, id),
+			send: (id: string, message: string) => this.children.sendTask(entry.ref, id, message),
+			merge: (id: string) => this.children.mergeTask(entry.ref, id),
+			any: () => [...this.entries.values()].some((e) => e.parent?.id === entry.ref.id),
 			credits: (task: TaskInput) => this.children.credits(entry.ref, task),
 		};
 	}
@@ -319,6 +335,8 @@ export class Sessions {
 	agentAskTimeoutMs?: number;
 	/** Tests: a scripted utility model for learned facts, a short quiet time, and a hook when learning ends. */
 	agentLearn?: Pick<AgentOpenOptions, "learn" | "learnQuietMs" | "onLearned">;
+	/** A call the user allowed ended: its decision's id, and how (docs/spec/59 WC14). */
+	onCallEnded?: (decision: string, outcome: Outcome, reason?: string) => void;
 	/** The Inbox changed (badges), with the approval an agent just asked for (notifications). */
 	onInbox?: (change: { count: number; approval?: { agent: ContainerRef; agentName: string; approvalId: string; title: string } }) => void;
 	/** Agents on Telegram from this Mac (channels/manager.ts), set by the engine. */
@@ -1384,6 +1402,8 @@ export class Sessions {
 
 	/** A factory station's request guard (docs/spec/56 SF17), set by the engine: caps and reserves its model requests. */
 	factoryGuard?: (entry: CatalogEntry) => ExtensionFactory | undefined;
+	/** How a trial's commands run (docs/spec/56 SF21), set by the engine: for its worktree's Archive. */
+	trialHost?: (repo: string) => Promise<WorktreeHost>;
 
 	/**
 	 * Side offers not answered yet and proposals not expired, by conversation (docs/spec/24 §1): decisions read them
@@ -1501,9 +1521,10 @@ export class Sessions {
 
 	/**
 	 * Ends a worktree session: merges its branch into the base (in the project's checkout) or discards both.
-	 * The worktree is removed; the session goes on in the project folder.
+	 * The worktree is removed; the session goes on in the project folder. A task's changes go into the folder of the
+	 * conversation that asked, whatever branch it's on (docs/spec/60 HW7). Returns what happened, in words.
 	 */
-	async finish(ref: ContainerRef, action: "merge" | "discard"): Promise<void> {
+	async finish(ref: ContainerRef, action: "merge" | "discard", by: "you" | "lead" = "you"): Promise<string> {
 		const entry = this.entry(ref);
 		if (!entry.worktree || !entry.projectPath) throw new EngineError("INVALID", "This session doesn't have a worktree.");
 		if (entry.worktree.finished) throw new EngineError("INVALID", `This worktree was already ${entry.worktree.finished}.`);
@@ -1512,21 +1533,37 @@ export class Sessions {
 			const r = await runtime.catch(() => undefined);
 			if (r?.snapshot().state.status === "running") throw new EngineError("BUSY", "Stop the agent first.");
 		}
+		if (entry.taskWork && this.children.taskBusy(entry)) throw new EngineError("BUSY", "It's still working: stop it first.");
 		// The project's Archive runs first, with 2 minutes to finish (docs/spec/52 PJ1, PJ8): after the merge, before the removal.
 		const r = runtime && (await runtime.catch(() => undefined));
 		const inner = r && innerOf(r);
 		const run = inner instanceof BuildRuntime && inner.backgroundCommands ? { processes: inner.backgroundCommands } : {};
-		const host = this.worktreeHost(inner instanceof BuildRuntime ? inner.projectCommand : undefined);
+		const host = entry.factory?.trial && this.trialHost ? await this.trialHost(entry.projectPath) : this.worktreeHost(inner instanceof BuildRuntime ? inner.projectCommand : undefined);
 		const params = { repo: entry.projectPath, path: entry.cwd!, branch: entry.worktree.branch, base: entry.worktree.base };
-		const archive = action === "merge" ? await mergeAndTearDown(params, host, run) : await tearDownWorktree({ ...params, force: true }, host, run);
+		const landed = entry.taskWork && action === "merge" ? await this.children.land(entry) : undefined;
+		if (entry.taskWork) restoreGitLink(entry.cwd!, entry.taskWork);
+		const archive = action === "merge" && !entry.taskWork ? await mergeAndTearDown(params, host, run) : await tearDownWorktree({ ...params, force: true }, host, run);
 		if (!archive.ok && archive.skipped !== "untrusted") this.log(`Archive in ${entry.cwd}: ${archive.timedOut ? "stopped after 2 minutes" : `exited ${archive.exit}`}`);
 		this.open.delete(ref.id);
 		if (runtime) await (await runtime.catch(() => undefined))?.close();
 		entry.worktree = { ...entry.worktree, finished: action === "merge" ? "merged" : "discarded" };
 		entry.cwd = entry.projectPath;
+		// A task's agent is in the project's folder now, where others write: it only reads there (HW5).
+		if (entry.taskWork) entry.approvalMode = "read_only";
 		entry.updatedAt = new Date().toISOString();
 		this.save();
 		this.changed(entry);
+		const files = landed ? `${landed.files.length === 1 ? "1 file" : `${landed.files.length} files`} (${landed.files.slice(0, 20).join(", ")}${landed.files.length > 20 ? "…" : ""})` : "";
+		const said =
+			action === "discard"
+				? `Its changes were discarded, with ${entry.worktree.branch}.`
+				: landed?.as === "commit"
+					? `Merged into this folder as one commit: ${files}.`
+					: landed?.as === "uncommitted"
+						? `Merged into this folder's files and left uncommitted, because it changed files with uncommitted changes here: ${files}.`
+						: "Merged: there was nothing new to bring in.";
+		if (entry.taskWork && by === "you") await this.children.finishedByYou(entry, said).catch(() => undefined);
+		return said;
 	}
 
 	// ── Turn into an agent (docs/spec/18 phase 3) ────────────────────────────
@@ -2029,7 +2066,7 @@ export class Sessions {
 	connectors?: ConnectorHub;
 
 	/** The user's answer to a connector approval in a chat. */
-	async decide(ref: ContainerRef, approvalId: string, decision: { approve: boolean; always?: boolean; reason?: string }) {
+	async decide(ref: ContainerRef, approvalId: string, decision: { approve: boolean; revised?: Revised; always?: boolean; reason?: string }) {
 		const runtime = innerOf(await this.runtime(ref));
 		if (!(runtime instanceof BuildRuntime) || ref.kind !== "thread") throw new EngineError("INVALID", "Only chats ask this way.");
 		return runtime.decide(approvalId, decision);
@@ -2317,6 +2354,7 @@ export class Sessions {
 				...(this.agentAskTimeoutMs ? { askTimeoutMs: this.agentAskTimeoutMs } : {}),
 				...(this.agentLearn ? this.agentLearn : {}),
 				onStatus: () => void this.agents.agentStatus(entry),
+				onEnded: (approval, outcome, reason) => this.onCallEnded?.(`agent:${id}:${approval.id}`, outcome, reason),
 				onApproval: (approval) => {
 					void (async () => {
 						const run = opened ? await opened.core.proactive.runOf(approval.conversationId) : undefined;
@@ -2373,8 +2411,11 @@ export class Sessions {
 		}
 		if (isCodingAgent(model.provider)) return this.openCodingAgent(entry, model);
 		if (entry.ref.kind === "thread") return this.openChat(entry, model);
+		// A factory's trial (docs/spec/56 SF21): confined whatever the project and Settings say (factories/trial.ts).
+		const trial = entry.factory?.trial === true;
 		const runtime = await BuildRuntime.open({
 			ref: entry.ref,
+			...(trial ? { signedOut: true, onlyTools: TRIAL_TOOLS } : {}),
 			hub: this.hub,
 			cwd: entry.cwd!,
 			model,
@@ -2382,7 +2423,10 @@ export class Sessions {
 			...(entry.sessionFile ? { sessionFile: entry.sessionFile } : {}),
 			...this.piOverrides,
 			approvals: {
-				mode: () => this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!)),
+				mode: () => {
+					const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
+					return trial && mode === "full_auto" ? "auto_edit" : mode;
+				},
 				// Linked folders that can be edited (18 §18) are written to as the project's own folder is: without asking in
 				// Auto-edit and Full auto; Ask still asks, and Read only can't.
 				rules: () => {
@@ -2396,7 +2440,10 @@ export class Sessions {
 			// A project you haven't trusted yet: its commands reach only the sites allowed; one whose network you turned off,
 			// only this Mac (docs/spec/39). A chat's own folder isn't a project, so its network stays open.
 			network: {
-				mode: () => this.policy.networkFor?.(this.placeOf(entry)) ?? "open",
+				mode: () => {
+					const mode = this.policy.networkFor?.(this.placeOf(entry)) ?? "open";
+					return trial ? trialNetwork(mode) : mode;
+				},
 				rules: () => this.policy.rulesFor(this.placeOf(entry)).filter((r) => r.kind === "host").map((r) => r.pattern),
 				addRule: (pattern: string) => this.policy.addRule(this.placeOf(entry), { kind: "host", pattern }),
 			},
@@ -2413,14 +2460,14 @@ export class Sessions {
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
-			sandbox: () => this.chat?.settings.get().build?.sandbox !== false,
+			sandbox: () => trial || this.chat?.settings.get().build?.sandbox !== false,
 			// A factory's station (docs/spec/56): nobody watches it, so nothing it asks waits for a person.
 			...(entry.factory
 				? {
 						...((guard) => (guard ? { requestGuard: guard } : {}))(this.factoryGuard?.(entry)),
 						unattended: (request: PromptRequest) => {
 							const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
-							const confined = this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto" && process.platform === "darwin" && !sandboxUnavailable();
+							const confined = (trial || (this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto")) && process.platform === "darwin" && !sandboxUnavailable();
 							return unattendedAnswer(request, { kind: entry.factory!.kind, confined });
 						},
 					}
@@ -3086,6 +3133,7 @@ export class Sessions {
 				...((this.aboutMeSdk && !entry.temporary) || entry.app ? { extensions: [...(this.aboutMeSdk && !entry.temporary ? [this.aboutMeSdk] : []), ...(entry.app && this.apps ? [appConversationExtension(this.apps, entry.app)] : [])] } : {}),
 			},
 		});
+		runtime.onCallEnded = (approval, outcome, reason) => this.onCallEnded?.(`conversation:${entry.ref.id}:a:${approval}`, outcome, reason);
 		if (runtime.sessionFile && runtime.sessionFile !== entry.sessionFile) {
 			entry.sessionFile = runtime.sessionFile;
 			this.save();
@@ -3204,6 +3252,8 @@ export class Sessions {
 							named: () => this.namedAgents(entry),
 							foreign: true,
 							confirm: async (title, callId, signal) => (await decision({ title, tool: "task" }, callId, signal, false)).approved,
+							// Piopio's own agent asks by its policy; a coding agent calls Piopio's tools without asking.
+							mergeAsks: () => this.modeAt(entry.projectPath ?? entry.cwd!, entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!)) === "ask",
 						}),
 					]
 				: []),
@@ -3306,7 +3356,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, taskWork: _tw, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

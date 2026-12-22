@@ -59,7 +59,7 @@ export function gitCommand(cwd: string, args: readonly string[]): { command: str
 	return { command: SANDBOX_EXEC, args: ["-p", sandboxProfile(cwd), "git", ...full] };
 }
 
-export async function git(cwd: string, args: string[], options: { stdin?: string; timeoutMs?: number; env?: Record<string, string> } = {}): Promise<string> {
+export async function git(cwd: string, args: string[], options: { stdin?: string; timeoutMs?: number; env?: Record<string, string>; /** An exit code that's an answer, not a failure (`merge-tree`'s 1: conflicts). */ allow?: number } = {}): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const { command, args: argv } = gitCommand(cwd, args);
 		const child = spawn(command, argv, {
@@ -77,7 +77,7 @@ export async function git(cwd: string, args: string[], options: { stdin?: string
 		});
 		child.on("close", (code) => {
 			clearTimeout(timer);
-			if (code === 0) resolve(out);
+			if (code === 0 || (code !== null && code === options.allow)) resolve(out);
 			else reject(new EngineError("INVALID", friendly(args[0] ?? "git", (err || out).trim(), code)));
 		});
 		// git can exit before reading its input; the write then fails with EPIPE, and an unhandled 'error' on the stream

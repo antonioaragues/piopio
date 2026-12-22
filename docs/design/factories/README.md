@@ -19,7 +19,7 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 >   aside for factory jobs.
 > - **Re-verify on request (SF13).** When the base moves, Merge is disabled until you ask to update and re-check.
 > - **The trial (SF21).** A filtered network and no push URL; its evidence carries the job straight to Ship when
->   nothing changed.
+>   nothing changed, so §3's "starts a fresh job" no longer holds: the trial's own job joins the line.
 > - **Reservations per model request (SF17),** capped, settled at the real cost, with free models apart from unknown
 >   prices, and the monthly budget.
 > - **Outsiders' comments left out and a snapshot per job (SF1, SF5);** no version history in FA-0.

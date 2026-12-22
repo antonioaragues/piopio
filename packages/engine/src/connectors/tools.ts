@@ -4,12 +4,13 @@
  * something asks first, through whatever the conversation uses to ask (a chat's approval card, Build's prompt, an
  * agent's approvals). A write the user marked "Don't ask again" runs; sending and deleting always ask.
  */
-import type { ApprovalAsk } from "@piopio/protocol";
-import { type CallWords, CannotShow, emailFields, excerpt, gmailReadsDraft, gmailWords, isGmailMail, lineField, peopleField, textField, whole } from "@piopio/runtime";
+import type { ApprovalAsk, DecisionFieldEdit } from "@piopio/protocol";
+import { addressOf, type CallWords, CannotShow, changesNote, editable, emailFields, excerpt, gmailReadsDraft, gmailWords, isGmailMail, lineField, peopleField, sameValues, textField, whenText, whole } from "@piopio/runtime";
 import { Type, type TSchema } from "typebox";
 import type { Account, ConnectorHub } from "./hub.js";
 import { callTitle, modelName, splitTools } from "./mcp-remote.js";
 import { effective, type Access } from "./permissions.js";
+import type { Revised } from "./revised.js";
 import type { Calendar, CalendarEvent, Elicit, EventInput, Mailbox, MailMessage, McpToolInfo, ToolImage } from "./types.js";
 
 export type { Access };
@@ -19,7 +20,7 @@ export type { Access };
  * (Build's prompt, an agent's approval); `ask` is the same as a chat's card says it (docs/design/approvals).
  * `alwaysLabel`: what "always" means when it isn't Piopio that remembers (an app's server, as Google's).
  */
-export type Confirm = (request: { tool: string; title: string; args: Record<string, unknown>; access: Access; connector: string; canAllowAlways: boolean; alwaysLabel?: string; ask?: ApprovalAsk }) => Promise<{ approved: boolean; always?: boolean; reason?: string }>;
+export type Confirm = (request: { tool: string; title: string; args: Record<string, unknown>; access: Access; connector: string; canAllowAlways: boolean; alwaysLabel?: string; ask?: ApprovalAsk }) => Promise<{ approved: boolean; revised?: Revised; always?: boolean; reason?: string }>;
 
 export type ConnectorTool = {
 	name: string;
@@ -42,8 +43,43 @@ export type ConnectorTool = {
 	guests?(args: Record<string, unknown>): Promise<boolean>;
 	/** What it would send is kept in the app and may change while it waits (a saved draft): read again before a yes counts. */
 	rereads?(args: Record<string, unknown>): boolean;
+	/** Puts the user's changes in what it sends, when that's kept in the app: a saved draft. Returns the card as it reads there now. */
+	revise?(args: Record<string, unknown>, edits: readonly DecisionFieldEdit[]): Promise<ApprovalAsk>;
 	run(args: Record<string, unknown>, confirm: Confirm): Promise<{ text: string; isError?: boolean; images?: ToolImage[] }>;
 };
+
+/** Allowed with changes: what's running stops before doing anything, and runs again with them (`withChanges`). */
+class AllowedChanged extends Error {
+	constructor(readonly revised: Revised) {
+		super("Allowed with changes.");
+	}
+}
+
+/**
+ * The tool, able to go ahead with what the user changed on its card (docs/spec/59 §4.2). It runs from the top with the
+ * changes, and what it would do has to read as the user left it: otherwise it asks again.
+ */
+function withChanges(tool: ConnectorTool): ConnectorTool {
+	const run: ConnectorTool["run"] = async (args, confirm) => {
+		try {
+			return await tool.run(args, confirm);
+		} catch (error) {
+			if (!(error instanceof AllowedChanged)) throw error;
+			const { args: changed, ask, shown } = error.revised;
+			// The account a call names is picked before it's shown.
+			const next = changed ? { ...(args.account !== undefined ? { account: args.account } : {}), ...changed } : args;
+			let allowed = false;
+			const r = await run(next, async (request) => {
+				if (allowed || !request.ask?.fields || !sameValues(request.ask.fields, shown)) return confirm(request);
+				allowed = true;
+				return { approved: true };
+			});
+			const note = allowed && !r.isError ? changesNote(ask) : undefined;
+			return note ? { ...r, text: `${r.text}\n\n${note}` } : r;
+		}
+	};
+	return { ...tool, run };
+}
 
 /** A tool's answer as content blocks, for either runtime: its text (when it has any), then its images. */
 export function resultContent(r: { text: string; images?: ToolImage[] }): ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[] {
@@ -94,8 +130,12 @@ const allowed: Confirm = async () => ({ approved: true });
 /** What the model reads of a long email; approving one shows it all. */
 const clipped = (body: string) => (body.length > 20_000 ? `${body.slice(0, 20_000)}\n[The rest of this email is left out: it has ${body.length} characters.]` : body);
 
-const sameContent = (a: ApprovalAsk, b: ApprovalAsk) => JSON.stringify(a.fields) === JSON.stringify(b.fields);
+const sameContent = (a: ApprovalAsk, b: ApprovalAsk) => sameValues(a.fields, b.fields);
 const draftChanged = "The draft changed after the user was shown it, so it wasn't sent. Call this again to ask them with the draft as it is now.";
+
+/** What the user can change before allowing it (docs/spec/59 WC4). */
+const EMAIL_FIELDS = ["to", "cc", "bcc", "subject", "body"];
+const EVENT_FIELDS = ["title", "when", "location", "attendees", "description"];
 
 /** Ids the model passes back: `<account>#<id in that app>`. */
 const globalId = (account: Account, id: string) => `${account.id}#${id}`;
@@ -146,6 +186,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 		if (permission === "runs") return undefined;
 		const answer = await confirm({ tool, title, args, access, connector, canAllowAlways: access === "write" || access === "read", ...(ask ? { ask } : {}) });
 		if (answer.always && answer.approved) await hub.allow(connector, tool);
+		if (answer.approved && answer.revised) throw new AllowedChanged(answer.revised);
 		return answer.approved ? undefined : `The user declined: ${title}${answer.reason ? ` (${answer.reason})` : ""}. Nothing was changed. Don't try again unless asked.`;
 	};
 
@@ -199,14 +240,14 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				heading: input.title,
 				text: [span(when), input.location].filter(Boolean).join(" · "),
 				context: account.label,
-				fields: whole([
+				fields: whole(editable([
 					lineField("title", "Title", input.title),
 					{ id: "when", label: "When", kind: "when", value: { when } },
 					...(input.location ? [lineField("location", "Where", input.location)] : []),
 					...(people ? [peopleField("attendees", "Invites", input.attendees!)] : []),
 					...(input.calendar ? [lineField("calendar", "Calendar", input.calendar)] : []),
 					...(input.description ? [textField("description", "Notes", input.description)] : []),
-				]),
+				], EVENT_FIELDS)),
 			},
 		};
 	};
@@ -215,25 +256,25 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 		const moved = patch.start !== undefined || patch.end !== undefined;
 		const was = { start: before.start, end: before.end, allDay: before.allDay };
 		const when = { start: patch.start ?? before.start, end: patch.end ?? before.end, allDay: before.allDay };
-		const newSpan = span(when);
+		const newSpan = whenText(when);
 		return {
 			title: `Change “${before.title}”${moved ? ` from ${span(before)} to ${newSpan}` : patch.title ? ` to “${patch.title}”` : " (details)"} in ${where(account)}`,
 			ask: {
 				question: moved ? `Move **${before.title}** to **${newSpan}**?` : patch.title ? `Rename **${before.title}** to **${patch.title}**?` : `Change **${before.title}** in ${app(account)}?`,
-				done: moved ? `Moved **${before.title}** to ${newSpan}` : patch.title ? `Renamed **${before.title}** to **${patch.title}**` : `Changed **${before.title}**`,
+				done: moved ? `Moved **${before.title}** to **${newSpan}**` : patch.title ? `Renamed **${before.title}** to **${patch.title}**` : `Changed **${before.title}**`,
 				notDone: moved ? `Didn't move **${before.title}**` : `Didn't change **${before.title}**`,
 				verb: moved ? "Move" : patch.title ? "Rename" : "Change",
 				heading: patch.title ?? before.title,
 				text: moved ? `Now ${span(before)}` : [newSpan, patch.location ?? before.location].filter(Boolean).join(" · "),
 				context: `${app(account)} · ${account.label}`,
 				// The event as it would be; `was` on what changes. The notes' old text isn't shown: an event read in a list has only its start.
-				fields: whole([
+				fields: whole(editable([
 					{ ...lineField("title", "Title", patch.title ?? before.title), ...(patch.title !== undefined ? { was: { text: before.title } } : {}) },
 					{ id: "when", label: "When", kind: "when", value: { when }, ...(moved ? { was: { when: was } } : {}) },
 					...((patch.location ?? before.location) !== undefined ? [{ ...lineField("location", "Where", patch.location ?? before.location ?? ""), ...(patch.location !== undefined ? { was: { text: before.location ?? "nowhere" } } : {}) }] : []),
 					...(patch.attendees ?? before.attendees ? [{ ...peopleField("attendees", "Invites", patch.attendees ?? before.attendees ?? []), ...(patch.attendees ? { was: { people: before.attendees ?? [] } } : {}) }] : []),
 					...(patch.description !== undefined ? [textField("description", "New notes", patch.description)] : []),
-				]),
+				], EVENT_FIELDS)),
 			},
 		};
 	};
@@ -273,7 +314,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				heading: subject,
 				text: excerpt(body),
 				context: account.label,
-				fields: whole(emailFields({ to, ...(Array.isArray(args.cc) ? { cc: args.cc.map(String) } : {}), subject, body })),
+				fields: whole(editable(emailFields({ to, ...(Array.isArray(args.cc) ? { cc: args.cc.map(String) } : {}), subject, body }), EMAIL_FIELDS)),
 			},
 		};
 	};
@@ -290,7 +331,9 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				heading: draft.subject,
 				text: excerpt(draft.body ?? draft.preview),
 				context: account.label,
-				fields: whole(emailFields({ ...draft, body: draft.body ?? draft.preview })),
+				// Its text only when it's plain: written back as text, one with formatting or a signature would lose it.
+				fields: whole(editable(emailFields({ ...draft, body: draft.body ?? draft.preview }), draft.plain ? EMAIL_FIELDS : EMAIL_FIELDS.filter((f) => f !== "body"))),
+				...(draft.plain ? {} : { locked: `Its text has formatting: change it in ${app(account)}.` }),
 			},
 		};
 	};
@@ -520,6 +563,16 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				return sentWords(account, await mailbox.read(id));
 			},
 			rereads: () => true,
+			async revise(args, edits) {
+				const { accountId, id } = parseId(args.draft_id);
+				const { account, mailbox } = mailboxOf(accountId);
+				await mailbox.update(id, Object.fromEntries(edits.map((e) => [e.id, e.value.people ?? e.value.text ?? ""])));
+				// What it kept is what goes out: an address or a line it changed on its own isn't what the user wrote.
+				const { ask } = sentWords(account, await mailbox.read(id));
+				const loose = (v?: { text?: string; people?: string[] }) => (v?.people ? v.people.map((p) => addressOf(p).toLowerCase()).sort().join() : (v?.text ?? "").replace(/\s+/g, " ").trim());
+				if (edits.some((e) => loose(ask.fields!.find((f) => f.id === e.id)?.value) !== loose(e.value))) throw new Error(`${app(account)} didn't keep your changes as you wrote them, so nothing was sent.`);
+				return ask;
+			},
 			async run(args, confirm) {
 				const { accountId, id } = parseId(args.draft_id);
 				const { account, mailbox } = mailboxOf(accountId);
@@ -534,7 +587,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 			},
 		},
 	];
-	return [...tools, ...mcpTools(hub, scope, off, gate, offText)];
+	return [...tools, ...mcpTools(hub, scope, off, gate, offText)].map(withChanges);
 }
 
 type Gate = (confirm: Confirm, tool: string, connector: string, access: Access, title: string, args: Record<string, unknown>, ask?: ApprovalAsk) => Promise<string | undefined>;
@@ -572,7 +625,7 @@ function mcpTools(hub: ConnectorHub, scope: "chat" | "agent", off: (connector: s
 			// Read only when it's going to be asked: a write that runs without asking has nobody to show it to.
 			const asks = effective(hub.permission(def.id, name), tool.access) === "ask";
 			const words = asks ? await wordsOf(tool, account, args, elicitWith(confirm, def.id, name)) : undefined;
-			const declined = await gate(confirm, name, def.id, tool.access, words?.title ?? callTitle(def, tool, args), args, words?.ask);
+			const declined = await gate(confirm, name, def.id, tool.access, words?.title ?? callTitle(def, tool, args), words?.args ?? args, words?.ask);
 			if (declined) return { text: declined };
 			if (words && gmailReadsDraft(tool.name, args) && !sameContent(words.ask, (await wordsOf(tool, account, args, elicitWith(confirm, def.id, name)))!.ask)) return { text: draftChanged, isError: true };
 			const result = await account.call(tool.name, words?.args ?? args, elicitWith(confirm, def.id, name));

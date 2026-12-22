@@ -8,7 +8,8 @@
  */
 import { createHash } from "node:crypto";
 import type { ApprovalItem, ContainerRef, Decision, DecisionAnswer, PendingPrompt, PromptResponse } from "@piopio/protocol";
-import { fieldsText } from "@piopio/runtime";
+import { approvalText, firstLine } from "./approval-text.js";
+import type { ApplyRevision, Revised } from "./connectors/revised.js";
 import type { AnswerEdits, DecisionSource } from "./decisions.js";
 import { EngineError } from "./models.js";
 import type { Waiting } from "./sessions/waiting.js";
@@ -16,12 +17,9 @@ import type { Waiting } from "./sessions/waiting.js";
 export type ConversationHost = {
 	waiting(): Waiting[];
 	respond(ref: ContainerRef, promptId: string, response: PromptResponse): Promise<void>;
-	decide(ref: ContainerRef, approvalId: string, decision: { approve: boolean; always?: boolean; reason?: string }): Promise<unknown>;
-};
-
-const firstLine = (text: string, n = 140) => {
-	const line = text.split("\n").find((l) => l.trim())?.trim() ?? "";
-	return line.length > n ? `${line.slice(0, n - 1)}…` : line;
+	decide(ref: ContainerRef, approvalId: string, decision: { approve: boolean; revised?: Revised; always?: boolean; reason?: string }): Promise<unknown>;
+	/** What the user changed, ready for the call: its new arguments, or the draft already changed (59 §4.2, §4.3). */
+	apply?: ApplyRevision;
 };
 
 function hashOf(parts: unknown): string {
@@ -74,24 +72,6 @@ export function promptDecision(w: Waiting, p: PendingPrompt): Decision {
 /** The "always" answer's words: most say "Always allow …" themselves. */
 export const alwaysAnswer = (what: string) => (/^always\b/i.test(what) ? what : `Always: ${what}`);
 
-/**
- * An approval card's words as plain text (57 §7: drawn as text): its question, the quote's heading and text, its rows,
- * and where it happens; or the call's title and arguments when it has no card of its own.
- */
-/** `content`: all of it, never the card's quote, which is cut (docs/spec/59 WC1, WC2). */
-export function approvalText(a: Pick<ApprovalItem, "title" | "args" | "editedArgs" | "ask">): { title: string; content: Decision["content"]; line: string; verb: string } {
-	const ask = a.ask;
-	const plain = (t: string) => t.replaceAll("**", "");
-	if (!ask) {
-		const args = a.editedArgs ?? a.args;
-		const body = args && typeof args === "object" ? Object.entries(args as Record<string, unknown>).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n") : "";
-		return { title: a.title, content: { type: "text", body }, line: firstLine(body || a.title), verb: "Allow" };
-	}
-	const body = [plain(ask.question), ask.heading, ask.text, ...(ask.rows ?? []).map((r) => `${r.label}: ${r.value}`), ask.context].filter(Boolean).join("\n");
-	const content: Decision["content"] = ask.fields ? { type: "text", body: fieldsText(ask.fields), ...(ask.context ? { where: ask.context } : {}), fields: ask.fields } : { type: "text", body };
-	return { title: plain(ask.question), content, line: firstLine(ask.heading ?? ask.text ?? ask.context ?? ""), verb: ask.verb };
-}
-
 /** A chat's card asking before a connected app changes something (`sessions.decide`). */
 export function connectorDecision(w: Waiting, a: ApprovalItem): Decision {
 	const id = `conversation:${w.ref.id}:a:${a.approvalId}`;
@@ -130,14 +110,22 @@ export function conversationDecisions(host: ConversationHost): DecisionSource {
 		if (!w) throw new EngineError("NOT_FOUND", "That conversation isn't waiting any more.");
 		return w;
 	};
+	const card = (id: string) => {
+		const [, ref, type, approval] = id.split(":");
+		return type === "a" ? host.waiting().find((w) => w.ref.id === ref)?.approvals.find((a) => a.approvalId === approval) : undefined;
+	};
 	return {
 		kind: "conversation",
+		ask: (id) => card(id)?.ask,
+		reports: () => true,
 		list: () => host.waiting().flatMap((w) => [...w.prompts.map((p) => promptDecision(w, p)), ...w.approvals.map((a) => connectorDecision(w, a))]),
 		answer: async (decision, answer, note, edits) => {
 			const w = find(decision);
 			const [, , type, id] = decision.id.split(":");
 			if (type === "a") {
-				await host.decide(w.ref, id!, { approve: answer !== "deny", ...(answer === "always" ? { always: true } : {}), ...(note ? { reason: note } : {}) });
+				const asked = card(decision.id);
+				const revised = edits.revised && asked ? await host.apply!(asked.tool, (asked.args ?? {}) as Record<string, unknown>, edits.revised) : undefined;
+				await host.decide(w.ref, id!, { approve: answer !== "deny", ...(revised ? { revised } : {}), ...(answer === "always" ? { always: true } : {}), ...(note ? { reason: note } : {}) });
 				return;
 			}
 			const prompt = w.prompts.find((p) => p.id === id);

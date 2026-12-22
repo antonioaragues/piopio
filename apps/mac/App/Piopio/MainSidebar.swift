@@ -2,18 +2,26 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// The one sidebar (docs/design/grey 9a): a 52pt top bar (traffic lights, toggle), Search ⌘K beside New (a round +), Home and Automations,
-/// then Pinned · Agents · Projects · Conversations (docs/spec/18 §21), and a footer with you (the way into Overview) and Settings.
-/// Rows are plain: a 16pt outline glyph, the name, and status only as a blue dot (needs you) or a grey ring (running).
-/// Long lists show only what's live: a project's sessions that are running, waiting on you or touched in the last
-/// 3 days (the rest fold into "N earlier sessions"), and a few of each section ("N more ›" opens the full index).
-/// Section headers collapse; pins and collapsed sections persist.
+/// The one sidebar (docs/spec/18 §24). Its top never scrolls: the traffic lights and toggle, Search ⌘K beside New (a
+/// round +), and the pages in one line (Home, Automations, Factories, Library). Under it, Pinned · Agents · Projects ·
+/// Conversations scroll, and the heading of the one you're in stays in view with its +. The footer has you (the way
+/// into Overview) and Settings.
+/// Rows are plain: a 16pt outline glyph, the name, and status only as a blue dot (needs you) or a grey ring (running);
+/// an agent's has its face and its last message.
+/// Long lists show only what's live: three agents, the conversations of the project you're in (running, waiting on
+/// you or touched in the last 3 days; the rest fold into "N earlier"), and a few of each section ("N more ›" opens the
+/// full index). Whatever is hidden and needs you leaves its blue dot on the row that hides it.
+/// Section headers collapse; pins, collapsed sections and unfolded projects persist.
 struct MainSidebar: View {
     let engine: EngineController
     @Binding var item: SidebarItem
     @AppStorage("collapsedSections") private var collapsedRaw = ""
-    /// Projects whose sessions are folded away (ids, one per line). Clicking a project row folds or unfolds it.
-    @AppStorage("collapsedProjects") private var collapsedProjectsRaw = ""
+    /// Which projects show their conversations (`ProjectFolds`): the one you're in, and those you unfolded.
+    @AppStorage("projectFolds") private var foldsRaw = ProjectFolds().raw
+    /// The last line of your chat with each agent, when, and the `updatedAt` it was read at.
+    @State private var previews: [String: AgentPreview] = [:]
+    /// The lists are scrolled: a hairline separates them from the fixed top.
+    @State private var scrolled = false
     @AppStorage("pinnedItems") private var pinnedRaw = ""
     @State private var showingEarlier: Set<String> = []
     @State private var renaming: SessionSummary?
@@ -25,7 +33,7 @@ struct MainSidebar: View {
     @Environment(\.sidebarControl) private var control
 
     /// How many of each section show before "N more ›".
-    private static let caps: [SidebarSection: Int] = [.agents: 5, .projects: 4, .chats: 6]
+    private static let caps: [SidebarSection: Int] = [.agents: 3, .projects: 4, .chats: 6]
     /// A session counts as live this long after its last activity.
     private static let liveWindow: TimeInterval = 3 * 86_400
 
@@ -43,20 +51,17 @@ struct MainSidebar: View {
             .frame(height: Shell.barHeight)
             .contentShape(Rectangle())
             .gesture(WindowDragGesture())
-            // Search, Home (it holds what waits on you, docs/spec/21 D2) and Automations, then Pinned, your agents
-            // (docs/spec/18 §21), Projects and Conversations; all of it scrolls.
+            // Search, New and the pages stay put while the lists scroll (docs/spec/18 §24).
+            VStack(spacing: 8) {
+                searchRow
+                SidebarPages(engine: engine, item: $item)
+            }
+            .padding(.horizontal, 8).padding(.bottom, 8)
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5).opacity(scrolled ? 1 : 0) }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    searchRow
-                    navRow(.home, "Home", symbol: "house", count: engine.needsYouCount)
+                LazyVStack(alignment: .leading, spacing: 1, pinnedViews: .sectionHeaders) {
                     // After an update, until you're done with it (docs/design/updates ③④).
                     if let version = WhatsNew.shared.rowVersion { WhatsNewRow(version: version, item: $item) }
-                    // Automations (docs/spec/27 AU10): what starts on its own, for Piopio and every agent.
-                    automationsRow
-                    // Factories (docs/spec/56 SF24): once one exists; its count is the decisions waiting for you.
-                    if !engine.factories.isEmpty { factoriesRow }
-                    // The Library (docs/spec/35 §4.4): what Piopio made, with your pins under it.
-                    libraryRows
                     pinnedSection
                     if areas.showsAgents { agentsSection }
                     if areas.showsProjects { projectsSection }
@@ -65,12 +70,14 @@ struct MainSidebar: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 10)
             }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in scrolled = now }
             // No line above the footer (docs/design/card-layout): the sidebar is the window itself.
             footer
         }
-        .onChange(of: item) { _, _ in
-            if let id = openProjectId, collapsedProjects.contains(id) { setProject(id, collapsed: false) }
-        }
+        .onChange(of: item, initial: true) { _, _ in enterOpenProject() }
+        // At launch the catalog arrives after the item.
+        .onChange(of: engine.projects.isEmpty) { _, _ in enterOpenProject() }
+        .task(id: engine.agents.map(\.updatedAt)) { await loadPreviews() }
         // Naming a new project shows Projects, even when its section was folded.
         .onChange(of: naming.active) { _, on in
             if on, collapsed.contains(SidebarSection.projects.rawValue) { toggle(.projects) }
@@ -91,14 +98,13 @@ struct MainSidebar: View {
 
     // MARK: Search and footer
 
-    /// Search ⌘K (opens the search and command box, 10b) as a pill, and New beside it: a round black + whose menu
-    /// starts a conversation, an agent or a project.
+    /// Search ⌘K (opens the search and command box, 10b), and New beside it: a black + whose menu starts a
+    /// conversation, an agent or a project. Both take the pages' height and corners (docs/spec/18 §24, CF41).
     private var searchRow: some View {
-        HStack(spacing: 8) {
-            SearchPill()
+        HStack(spacing: 6) {
+            SearchButton()
             ComposeButton()
         }
-        .padding(.bottom, 6)
     }
 
     /// You (your name over what Piopio is doing; a click opens this month at a glance and the way into Overview,
@@ -121,12 +127,20 @@ struct MainSidebar: View {
     // MARK: Sections
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
-    private var collapsedProjects: Set<String> { Set(collapsedProjectsRaw.split(separator: "\n").map(String.init)) }
+    private var folds: ProjectFolds { ProjectFolds(raw: foldsRaw) }
 
-    private func setProject(_ id: String, collapsed fold: Bool) {
-        var c = collapsedProjects
-        if fold { c.insert(id) } else { c.remove(id) }
-        collapsedProjectsRaw = c.sorted().joined(separator: "\n")
+    private func toggleProject(_ id: String) {
+        var f = folds
+        f.toggle(id)
+        foldsRaw = f.raw
+    }
+
+    /// Opening something in a project unfolds it, and folds the one you come from.
+    private func enterOpenProject() {
+        guard let id = openProjectId, folds.current != id else { return }
+        var f = folds
+        f.enter(id)
+        foldsRaw = f.raw
     }
     private var pinned: [String] { pinnedRaw.split(separator: "\n").map(String.init) }
 
@@ -171,13 +185,16 @@ struct MainSidebar: View {
         }
         .padding(.leading, 8)
         .padding(.trailing, 4)
-        .padding(.top, 16)
+        .padding(.top, 12)
         .padding(.bottom, 4)
+        // It stays under the fixed top while its section scrolls: opaque, so the rows pass behind it.
+        .background(Color.dsSide)
     }
 
     /// "··· 3 more projects ›": a row of its own, its glyph in the icons' column, so it reads as one more of the section
     /// and not as part of the row above (a project's nested conversations start at about the names' indent).
-    private func more(_ text: String, _ target: SidebarItem) -> some View {
+    /// `waiting`: one of the hidden ones needs you.
+    private func more(_ text: String, _ target: SidebarItem, waiting: Bool = false) -> some View {
         Button { item = target } label: {
             HStack(spacing: 10) {
                 Image(systemName: "ellipsis").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg3).frame(width: 18)
@@ -187,6 +204,7 @@ struct MainSidebar: View {
                 }
                 .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
                 Spacer(minLength: 0)
+                if waiting { SidebarDot(status: .waiting) }
             }
             .rowChrome(selected: false, height: 28)
         }
@@ -196,11 +214,16 @@ struct MainSidebar: View {
     @ViewBuilder private var pinnedSection: some View {
         // Pins from hidden areas are kept, and come back with their area.
         let items = pinned.map(SidebarItem.init(raw:)).filter { exists($0) && areas.shows($0, engine: engine) }
-        if !items.isEmpty {
-            header(.pinned, total: items.count, shown: items.count, add: nil)
-            if !collapsed.contains(SidebarSection.pinned.rawValue) {
-                ForEach(items, id: \.raw) { pinnedRow($0) }
-            }
+        // The Library's pins (docs/spec/35 §4.4) are here too, since the Library is an icon.
+        let library = Array(engine.pinnedLibrary.prefix(5))
+        if !items.isEmpty || !library.isEmpty {
+            Section {
+                if !collapsed.contains(SidebarSection.pinned.rawValue) {
+                    ForEach(items, id: \.raw) { pinnedRow($0) }
+                    ForEach(library) { libraryPinRow($0) }
+                        .animation(.easeOut(duration: 0.22), value: engine.libraryPins)
+                }
+            } header: { header(.pinned, total: items.count, shown: items.count, add: nil) }
         }
     }
 
@@ -237,22 +260,35 @@ struct MainSidebar: View {
 
     @ViewBuilder private var projectsSection: some View {
         let projects = sortedProjects
-        let cap = Self.caps[.projects]!
         let pinnedHere = Set(pinned)
-        let shown = Array(projects.prefix(cap))
-        // + is a menu (docs/spec/18 §17): a new folder, one you have, or one this Mac already has.
-        header(.projects, total: projects.count, shown: shown.count, add: nil, addMenu: AnyView(ProjectsAddMenu(recent: recentFolders)))
-        if !collapsed.contains(SidebarSection.projects.rawValue) {
-            draftRow(.project)
-            if naming.active {
-                NewProjectRow(error: naming.error, busy: naming.busy, commit: createProject, cancel: { naming.cancel() })
+        // The project you're in shows even when four others are more recent.
+        let (shown, hidden) = Shortlist.pick(projects, limit: Self.caps[.projects]!) { $0.id == openProjectId }
+        Section {
+            if !collapsed.contains(SidebarSection.projects.rawValue) {
+                draftRow(.project)
+                if naming.active {
+                    NewProjectRow(error: naming.error, busy: naming.busy, commit: createProject, cancel: { naming.cancel() })
+                }
+                ForEach(shown) { project in
+                    if !pinnedHere.contains(SidebarItem.project(project.id).raw) { projectRow(project) }
+                    projectSessions(project)
+                }
+                if !hidden.isEmpty {
+                    more("\(hidden.count) more project\(hidden.count == 1 ? "" : "s")", .index(.projects), waiting: hidden.contains { glance($0).waiting })
+                }
             }
-            ForEach(shown) { project in
-                if !pinnedHere.contains(SidebarItem.project(project.id).raw) { projectRow(project) }
-                projectSessions(project)
-            }
-            if projects.count > cap { more("\(projects.count - cap) more project\(projects.count - cap == 1 ? "" : "s")", .index(.projects)) }
+        } header: {
+            // + is a menu (docs/spec/18 §17): a new folder, one you have, or one this Mac already has.
+            header(.projects, total: projects.count, shown: shown.count, add: nil, addMenu: AnyView(ProjectsAddMenu(recent: recentFolders)))
         }
+    }
+
+    /// What a folded project says of its conversations: how many are live, and whether one runs or needs you.
+    private func glance(_ project: ProjectInfo) -> (live: Int, running: Bool, waiting: Bool) {
+        let live = split(engine.sessions(in: project).filter { $0.listed && areas.showsSession(chatProfile: $0.profile == .chat) }).0
+        let status = live.map(dotStatus)
+        let blocked = engine.work(in: project)?.tasks.contains { $0.state == .blocked } == true
+        return (live.count, status.contains(.running), blocked || status.contains(.waiting))
     }
 
     /// Makes ~/Piopio/<name> (with its AGENTS.md and NOTES.md) and opens its New conversation; or, when a conversation
@@ -301,7 +337,7 @@ struct MainSidebar: View {
         // No draft row: the project's row is marked while its new conversation page is open. Its board is the first
         // row once it has one (docs/spec/18 §19, 26 §5).
         let work = engine.work(in: project).flatMap { $0.way.parallel || !$0.tasks.isEmpty ? $0 : nil }
-        if !collapsedProjects.contains(project.id), !all.isEmpty || work != nil {
+        if folds.isOpen(project.id), !all.isEmpty || work != nil {
             VStack(alignment: .leading, spacing: 1) {
                 if let work { boardRow(project, work) }
                 // Side conversations sit one level under the conversation they came from (docs/spec/24 §6).
@@ -350,7 +386,7 @@ struct MainSidebar: View {
     /// Live sessions (running, waiting on you, or recent; those that need you first) and the rest.
     private func split(_ sessions: [SessionSummary]) -> ([SessionSummary], [SessionSummary]) {
         let now = Date()
-        let urgent = { (s: SessionSummary) in self.engine.liveStatus[s.ref.id] == .waitingApproval || self.engine.liveStatus[s.ref.id] == .running }
+        let urgent = { (s: SessionSummary) in [.waiting, .running].contains(self.dotStatus(s)) }
         let recent = { (s: SessionSummary) in now.timeIntervalSince(Self.date(s.updatedAt)) < Self.liveWindow }
         let live = sessions.filter { urgent($0) || recent($0) || item == .session($0.ref.id) || item == .chat($0.ref.id) }
             .sorted { (urgent($0) ? 0 : 1, $1.updatedAt) < (urgent($1) ? 0 : 1, $0.updatedAt) }
@@ -364,14 +400,14 @@ struct MainSidebar: View {
 
     private func projectRow(_ project: ProjectInfo) -> some View {
         let plus: ProjectRow.Plus? = startsSessions(project) ? .session : nil
-        let folded = collapsedProjects.contains(project.id)
+        let folded = !folds.isOpen(project.id)
         let work = engine.work(in: project)
         let hasContent = !engine.sessions(in: project).filter { $0.listed }.isEmpty || work.map { $0.way.parallel || !$0.tasks.isEmpty } == true
         let working = work?.tasks.filter { [.doing, .review, .integrating].contains($0.state) }.count ?? 0
         // The row folds or unfolds its conversations (docs/spec/18 §19); with nothing to show, it starts one there.
-        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, working: working, factories: engine.factories.filter { $0.project == project.id && $0.state != .draft }.count,
+        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, glance: hasContent && folded ? glance(project) : nil, working: working, factories: engine.factories.filter { $0.project == project.id && $0.state != .draft }.count,
                           toggle: {
-                              if hasContent { withAnimation(.easeOut(duration: 0.15)) { setProject(project.id, collapsed: !folded) } }
+                              if hasContent { withAnimation(.easeOut(duration: 0.15)) { toggleProject(project.id) } }
                               else if plus != nil { NotificationCenter.default.post(name: .newBuildSession, object: project.id) }
                           },
                           link: { urls in linkFolders(urls, to: project) },
@@ -487,89 +523,22 @@ struct MainSidebar: View {
         Binding(get: { item.engineId }, set: { id in item = id.flatMap(engine.item(for:)) ?? .home })
     }
 
-    // MARK: Automations
-
-    /// Automations (docs/spec/27 AU10): one row that opens the list. It stays selected on one of them, and shows how
-    /// many there are; a ring while one runs.
-    private var automationsRow: some View {
-        let selected: Bool = switch item {
-        case .automations, .automation: true
-        default: false
-        }
-        let running = engine.automations.contains { $0.lastStatus == .running }
-        return Button { item = .automations(nil) } label: {
-            HStack(spacing: 10) {
-                RowGlyph(symbol: "clock.arrow.circlepath")
-                Text("Automations").font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Spacer()
-                if running { SidebarDot(status: .running).help("An automation is running") }
-                else if !engine.automations.isEmpty { Text("\(engine.automations.count)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
-            }
-            .rowChrome(selected: selected)
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// Factories (docs/spec/56 SF24): one row, the decisions waiting across every factory as its count. It
-    /// opens All factories.
-    private var factoriesRow: some View {
-        let selected: Bool = switch item {
-        case .factories, .factory, .factoryJob: true
-        default: false
-        }
-        let waiting = engine.factoriesWaiting
-        let working = engine.factories.contains { $0.working > 0 }
-        return Button { item = .factories } label: {
-            HStack(spacing: 10) {
-                RowGlyph(symbol: "shippingbox")
-                Text("Factories").font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Spacer()
-                if waiting > 0 {
-                    HStack(spacing: 5) {
-                        StatusDot(status: .waiting)
-                        Text("\(waiting)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
-                    }
-                    .help(waiting == 1 ? "A decision waits for you" : "\(waiting) decisions wait for you")
-                } else if working { SidebarDot(status: .running).help("A job is working") }
-            }
-            .rowChrome(selected: selected)
-        }
-        .buttonStyle(.plain)
-    }
-
     /// The Library pin a dragged pin is over (it lights up where the dragged one lands).
     @State private var pinDropTarget: String?
 
     // MARK: Library
-
-    /// The Library (docs/spec/35 §4.4): its row, and the five most recent pins under it. A pin opens the item itself.
-    @ViewBuilder private var libraryRows: some View {
-        Button { item = .library } label: {
-            HStack(spacing: 10) {
-                RowGlyph(symbol: "books.vertical")
-                Text("Library").font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Spacer()
-            }
-            .rowChrome(selected: { if case .app = item { return true }; return item == .library }())
-        }
-        .buttonStyle(.plain)
-        ForEach(engine.pinnedLibrary.prefix(5)) { pin in
-            libraryPinRow(pin)
-        }
-        .animation(.easeOut(duration: 0.22), value: engine.libraryPins)
-    }
 
     private func libraryPinRow(_ pin: LibraryEntry) -> some View {
         Group {
             Button {
                 LibraryOpen.open(pin, engine: engine) { item = $0 } missing: { engine.focusLibrary(pin.id) }
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: pin.kind.symbol).font(.system(size: 11)).foregroundStyle(Color.dsFg3).frame(width: 14)
+                HStack(spacing: 10) {
+                    RowGlyph(symbol: pin.kind.symbol)
                     Text(pin.name).font(.system(size: 13)).foregroundStyle(pin.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
                 }
-                .rowChrome(selected: false, leading: 30, height: 28)
+                .rowChrome(selected: false)
             }
             .buttonStyle(.plain)
             .help(pin.missing == true ? "\(pin.name): the file isn't where it was" : pin.name)
@@ -594,40 +563,64 @@ struct MainSidebar: View {
 
     // MARK: Agents
 
-    /// Agents (docs/spec/18 §21): your agents under their own heading, by latest activity, with a + for a new one. The
-    /// heading folds the section; "N more ›" opens the Agents page with all of them.
+    /// Agents (docs/spec/18 §21, §24): your agents by their last message, with a + for a new one. Three show, and always
+    /// the one you're in, those working and those that wrote to you; "N more ›" opens the Agents page with all of them.
     @ViewBuilder private var agentsSection: some View {
-        let agents = engine.agents.sorted { $0.updatedAt > $1.updatedAt }
-        let cap = Self.caps[.agents]!
         let pinnedHere = Set(pinned)
-        let shown = Array(agents.prefix(cap))
-        header(.agents, total: agents.count, shown: shown.count, add: { item = .start(.agent) }, addHelp: "New agent (⌥⌘N)")
-        if !collapsed.contains(SidebarSection.agents.rawValue) {
-            draftRow(.agent)
-            ForEach(shown, id: \.ref.id) { agent in
-                if !pinnedHere.contains(SidebarItem.agent(agent.ref.id).raw) { agentRow(agent) }
+        let agents = engine.agents.filter { !pinnedHere.contains(SidebarItem.agent($0.ref.id).raw) }.sorted { lastTalk($0) > lastTalk($1) }
+        let (shown, hidden) = Shortlist.pick(agents, limit: Self.caps[.agents]!) { a in
+            item == .agent(a.ref.id) || engine.liveStatus[a.ref.key] == .running || (a.agent?.status?.inbox ?? 0) > 0
+        }
+        Section {
+            if !collapsed.contains(SidebarSection.agents.rawValue) {
+                draftRow(.agent)
+                ForEach(shown, id: \.ref.id) { agentRow($0) }
+                if !hidden.isEmpty { more("\(hidden.count) more", .index(.agents)) }
             }
-            if agents.count > cap { more("\(agents.count - cap) more", .index(.agents)) }
+        } header: {
+            header(.agents, total: agents.count, shown: shown.count, add: { item = .start(.agent) }, addHelp: "New agent (⌥⌘N)")
         }
     }
 
+    private func lastTalk(_ agent: SessionSummary) -> String { previews[agent.ref.id]?.at ?? agent.updatedAt }
+
+    /// Reads the last line of the chats that changed since they were last read.
+    private func loadPreviews() async {
+        for agent in engine.agents where previews[agent.ref.id]?.readAt != agent.updatedAt {
+            let owner = await engine.agentPeople(agent.ref).first { $0.role == .owner }
+            if Task.isCancelled { return }
+            previews[agent.ref.id] = AgentPreview(text: owner?.preview.map(PreviewLine.plain) ?? "", at: owner?.lastAt, readAt: agent.updatedAt)
+        }
+    }
+
+    /// An agent as a contact (docs/spec/18 §24): its face (a ring around it while it works), its name and when you last
+    /// talked, and under them its last message or what it's doing.
     private func agentRow(_ agent: SessionSummary) -> some View {
         let selected = item == .agent(agent.ref.id)
-        let status = agent.agent?.status
+        let running = engine.liveStatus[agent.ref.key] == .running
+        let unread = (agent.agent?.status?.inbox ?? 0) > 0
         return Button { item = .agent(agent.ref.id) } label: {
             HStack(spacing: 10) {
-                SidebarAvatar(id: agent.ref.id, name: agent.title, glyph: agent.agent?.avatar).frame(width: 18)
-                Text(agent.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                if agent.agent?.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
-                Spacer(minLength: 4)
-                if engine.liveStatus[agent.ref.key] == .running { SidebarDot(status: .running) }
-                // Unread (design 1a): a blue dot when it wrote to you.
-                else if let inbox = status?.inbox, inbox > 0 { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you") }
-                else if agent.agent?.draft == true { Text("Draft").font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
-                else if status?.paused == true { Text("Paused").font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
+                AgentFace(summary: agent, size: 30, running: running)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(agent.title).font(.system(size: 13, weight: unread ? .semibold : .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                        if agent.agent?.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
+                        Spacer(minLength: 4)
+                        if agent.agent?.draft != true {
+                            Text(running ? "now" : Self.shortTime(lastTalk(agent))).font(.system(size: 11)).foregroundStyle(Color.dsFg3).monospacedDigit().fixedSize()
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Text(agentStatus(agent)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                        Spacer(minLength: 0)
+                        // Unread (design 1a): a blue dot when it wrote to you.
+                        if unread { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
+                    }
+                }
             }
             .help(Self.agentLine(agent))
-            .rowChrome(selected: selected)
+            .rowChrome(selected: selected, height: 44)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -648,6 +641,24 @@ struct MainSidebar: View {
                 Task { await engine.delete(agent.ref) }
             }
         }
+    }
+
+    /// What it's doing now, else the last line of your chat, else what it's for.
+    private func agentStatus(_ a: SessionSummary) -> String {
+        if engine.liveStatus[a.ref.key] == .running { return "Working…" }
+        if a.agent?.draft == true { return "Learning its job" }
+        if a.agent?.status?.paused == true { return "Paused" }
+        if let text = previews[a.ref.id]?.text, !text.isEmpty { return text }
+        return a.agent?.description ?? "No messages yet"
+    }
+
+    /// "8:02" today, "Yesterday", "Thu" this week, "12 Nov" before.
+    static func shortTime(_ iso: String) -> String {
+        let d = date(iso), cal = Calendar.current
+        if cal.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        if Date().timeIntervalSince(d) < 6 * 86_400 { return d.formatted(.dateTime.weekday(.abbreviated)) }
+        return d.formatted(.dateTime.day().month(.abbreviated))
     }
 
     /// "Next run tomorrow 7:00", "Paused", or what it does.
@@ -674,13 +685,16 @@ struct MainSidebar: View {
     @ViewBuilder private var chatsSection: some View {
         let threads = engine.threads
         let cap = Self.caps[.chats]!
-        // + opens the same New conversation page as ⌘N and the compose button, without scrolling back up (CF32).
-        header(.chats, total: threads.count, shown: min(cap, threads.count),
-               add: { NotificationCenter.default.post(name: .newChat, object: nil) }, addHelp: "New conversation (⌘N)")
-        if !collapsed.contains(SidebarSection.chats.rawValue) {
-            draftRow(.chat)
-            ForEach(Self.nested(Array(threads.prefix(cap))), id: \.0.ref.id) { t, depth in chatRow(t).padding(.leading, CGFloat(depth) * 14) }
-            if threads.count > cap { more("\(threads.count - cap) earlier", .index(.chats)) }
+        Section {
+            if !collapsed.contains(SidebarSection.chats.rawValue) {
+                draftRow(.chat)
+                ForEach(Self.nested(Array(threads.prefix(cap))), id: \.0.ref.id) { t, depth in chatRow(t).padding(.leading, CGFloat(depth) * 14) }
+                if threads.count > cap { more("\(threads.count - cap) earlier", .index(.chats), waiting: threads.dropFirst(cap).contains { dotStatus($0) == .waiting }) }
+            }
+        } header: {
+            // + opens the same New conversation page as ⌘N and the compose button, without scrolling back up (CF32).
+            header(.chats, total: threads.count, shown: min(cap, threads.count),
+                   add: { NotificationCenter.default.post(name: .newChat, object: nil) }, addHelp: "New conversation (⌘N)")
         }
     }
 
@@ -749,21 +763,83 @@ struct MainSidebar: View {
             }
         }
     }
+}
 
-    // MARK: Home and Needs you
+/// The last line of your chat with an agent.
+private struct AgentPreview {
+    let text: String
+    let at: String?
+    let readAt: String
+}
 
-    private func navRow(_ target: SidebarItem, _ title: String, symbol: String, count: Int = 0) -> some View {
-        let selected = item == target
+/// The pages in one line under Search (docs/spec/18 §24): Home (it holds what waits on you, docs/spec/21 D2), Automations
+/// (docs/spec/27 AU10), Factories once one exists (docs/spec/56 SF24) and the Library (docs/spec/35 §4.4). The page you're
+/// on shows its name, and Home does when you're on none of them; the others are icons, named on hover.
+struct SidebarPages: View {
+    /// The height of the sidebar's fixed lines: the pages, and Search and New over them.
+    static let height: CGFloat = 30
+
+    let engine: EngineController
+    @Binding var item: SidebarItem
+
+    private enum Page: CaseIterable { case home, automations, factories, library }
+
+    private var current: Page? {
+        switch item {
+        case .home: .home
+        case .automations, .automation: .automations
+        case .factories, .factory, .factoryJob: .factories
+        case .library, .app: .library
+        default: nil
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Page.allCases.filter { $0 != .factories || !engine.factories.isEmpty }, id: \.self) { button($0) }
+        }
+    }
+
+    private func button(_ page: Page) -> some View {
+        let named = page == (current ?? .home)
+        let (title, symbol, target): (String, String, SidebarItem) = switch page {
+        case .home: ("Home", "house", .home)
+        case .automations: ("Automations", "clock.arrow.circlepath", .automations(nil))
+        case .factories: ("Factories", "shippingbox", .factories)
+        case .library: ("Library", "books.vertical", .library)
+        }
+        let waiting = page == .home ? engine.needsYouCount : page == .factories ? engine.factoriesWaiting : 0
+        let running = page == .automations ? engine.automations.contains { $0.lastStatus == .running }
+            : page == .factories && engine.factories.contains { $0.working > 0 }
+        let state = waiting > 0 ? "\(waiting) waiting for you" : running ? "running now" : ""
         return Button { item = target } label: {
             HStack(spacing: 10) {
                 RowGlyph(symbol: symbol)
-                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Spacer()
-                if count > 0 { Text("\(count)").font(.system(size: 12)).foregroundStyle(Color.dsFg2).monospacedDigit() }
+                    .overlay(alignment: .topTrailing) {
+                        if !named, waiting > 0 { badge(waiting).offset(x: 9, y: -6) }
+                        else if !named, running { RunningRing().scaleEffect(0.8).offset(x: 6, y: -4) }
+                    }
+                if named {
+                    Text(title).font(.system(size: 13, weight: page == current ? .medium : .regular)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if waiting > 0 { Text("\(waiting)").font(.system(size: 12)).foregroundStyle(Color.dsFg2).monospacedDigit() }
+                    else if running { RunningRing() }
+                }
             }
-            .rowChrome(selected: selected)
+            .frame(maxWidth: named ? .infinity : nil)
+            .rowChrome(selected: page == current, height: Self.height)
         }
         .buttonStyle(.plain)
+        .help(state.isEmpty ? title : "\(title): \(state)")
+        .accessibilityLabel(title)
+        .accessibilityValue(state)
+        .accessibilityAddTraits(page == current ? .isSelected : [])
+    }
+
+    private func badge(_ n: Int) -> some View {
+        Text("\(n)").font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundStyle(Color.white)
+            .padding(.horizontal, 3.5).frame(minWidth: 14, minHeight: 14)
+            .background(Color.accentColor, in: Capsule())
     }
 }
 
@@ -777,22 +853,22 @@ struct RowGlyph: View {
 
 /// New (docs/spec/18 §21): a menu of New Conversation (the New conversation page, with no project) and New Agent (its
 /// start page). With Agents off it's a plain button for a new conversation. Projects are made from the Projects +.
-/// The sidebar's Search: a pill on the window's field grey that opens the search and command box (⌘K).
-private struct SearchPill: View {
+/// The sidebar's Search: a row on the window's field grey, shaped like the pages under it, that opens the search and command box (⌘K).
+private struct SearchButton: View {
     @State private var hovering = false
 
     var body: some View {
         Button { NotificationCenter.default.post(name: .showPalette, object: nil) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg2)
+            HStack(spacing: 10) {
+                RowGlyph(symbol: "magnifyingglass")
                 Text("Search").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 Spacer(minLength: 4)
                 Text("⌘K").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .background(hovering ? Color.dsChip : Color.dsField, in: Capsule())
-            .contentShape(Capsule())
+            .padding(.horizontal, 8)
+            .frame(height: SidebarPages.height)
+            .background(hovering ? Color.dsChip : Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -800,7 +876,7 @@ private struct SearchPill: View {
     }
 }
 
-/// New: a round black + (the sidebar's one black action). Its menu holds what you can start, by the areas that are on
+/// New: a black + (the sidebar's one black action). Its menu holds what you can start, by the areas that are on
 /// (the same as File › New); with neither Agents nor Chat on, it starts a conversation straight away.
 struct ComposeButton: View {
     private var areas: AreaSet { Areas.shared.set }
@@ -852,7 +928,7 @@ struct ComposeButton: View {
     }
 }
 
-/// A 32pt black circle with a white glyph (inverted in dark mode).
+/// A black square with a row's corners and a white glyph (inverted in dark mode).
 private struct NewButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { NewButtonBody(configuration: configuration) }
 
@@ -863,9 +939,10 @@ private struct NewButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.dsInvFg)
-                .frame(width: 32, height: 32)
-                .background(Color.dsInv.opacity(configuration.isPressed ? 0.75 : hovering ? 0.88 : 1), in: Circle())
-                .contentShape(Circle())
+                .frame(width: SidebarPages.height, height: SidebarPages.height)
+                .background(Color.dsInv.opacity(configuration.isPressed ? 0.75 : hovering ? 0.88 : 1),
+                            in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+                .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }
     }
@@ -928,6 +1005,8 @@ private struct ProjectRow: View {
     let plus: Plus?
     /// Whether its sessions are folded away; nil when it has none.
     let folded: Bool?
+    /// While it's folded: its live conversations, and whether one runs or needs you.
+    var glance: (live: Int, running: Bool, waiting: Bool)?
     /// Its board's tasks in progress (a dot, in place of the branch).
     var working = 0
     /// Factories that work here (docs/spec/56 §5.1): a small glyph after the name.
@@ -968,12 +1047,21 @@ private struct ProjectRow: View {
                         Text("missing").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                     } else if let linked {
                         Text(linked).font(.system(size: 11)).foregroundStyle(Color.accentColor).lineLimit(1).transition(.opacity)
+                    } else if let glance, !showsPlus || glance.waiting {
+                        HStack(spacing: 6) {
+                            if glance.waiting { SidebarDot(status: .waiting).help("A conversation here needs you") }
+                            else if glance.running || working > 0 { SidebarDot(status: .running) }
+                            if !showsPlus, glance.live > 0 {
+                                Text("\(glance.live) open").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).help("Running, waiting on you, or used in the last 3 days")
+                            }
+                        }
                     } else if !showsPlus, working > 0 {
                         SidebarDot(status: .running).help("\(working) task\(working == 1 ? "" : "s") in progress")
                     } else if !showsPlus, let branch = project.branch {
                         Text(branch).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg3).lineLimit(1)
                     }
-                    if plus != nil { Color.clear.frame(width: settings == nil ? 22 : 50, height: 1) }
+                    // Room for the settings and the +, only while they show: "2 open" sits at the edge.
+                    if showsPlus { Color.clear.frame(width: settings == nil ? 22 : 50, height: 1) }
                 }
                 .rowChrome(selected: selected)
             }

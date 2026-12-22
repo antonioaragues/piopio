@@ -14,6 +14,9 @@
  * **Preview matches** (SF20) runs the same reading and the same filter and keeps nothing; **Activate** (SF19) reads once
  * more, makes that the backlog, and takes only the issues you selected.
  *
+ * **Try one issue** (SF21) takes one eligible issue, or a text you paste, for a trial: the issue isn't used up, so the
+ * intake doesn't hear of it until you activate with that trial.
+ *
  * What you do from the Intake screen is here too: **pick** (Undo, for what was skipped or declined), **remove**, which
  * records a queued issue as declined so it can be undone, and **requeue**, which takes an issue's current text (SF22).
  *
@@ -38,6 +41,10 @@ export type IntakeHost = {
 	kick(factory: string): void;
 	/** Cancel job: stops it if it's working, and keeps its evidence. */
 	cancel(job: string, why: string): Promise<unknown>;
+	/** Its finished trial, and what changed since; and the trial made one of the line's jobs (the runner's, SF21). */
+	finishedTrial(factory: string): Job;
+	changedSinceTrial(job: Job, item?: Pick<QueueItem, "title" | "body">): Promise<string[]>;
+	carry(job: string, item?: QueueItem): Promise<Job>;
 	log(line: string): void;
 	now?: () => number;
 };
@@ -144,9 +151,10 @@ export class FactoryIntake {
 	 * Activate (SF19): checks what the line needs, reads the source once more, and turns the factory on. Everything that
 	 * matches at that moment is the backlog; only the issues you selected start. If one of them changed its answer since
 	 * you saw it (closed, or a pull request fixes it now), nothing is turned on and you look again. `left`: selected
-	 * issues GitHub couldn't give in full after that; they stay in the backlog, to pick later.
+	 * issues GitHub couldn't give in full after that; they stay in the backlog, to pick later. `trial`: its finished trial
+	 * joins the line too (SF21), and its issue is taken with it; it's held to the same: still open, still eligible.
 	 */
-	async activate(factoryId: string, selected: number[] = []): Promise<{ factory: Factory; left: { number: number; why: string }[] }> {
+	async activate(factoryId: string, selected: number[] = [], o: { trial?: boolean } = {}): Promise<{ factory: Factory; left: { number: number; why: string }[]; carried?: Job }> {
 		if (this.activating.has(factoryId)) throw new EngineError("INVALID", "It's being activated already.");
 		this.activating.add(factoryId);
 		try {
@@ -155,14 +163,32 @@ export class FactoryIntake {
 			const missing = await this.missing(factoryId);
 			if (missing.length) throw new EngineError("INVALID", missing.map((m) => m.text).join(" "));
 			const label = f.sources?.github?.label;
-			const wanted = [...new Set(selected)];
+			const trial = o.trial ? this.host.finishedTrial(factoryId) : undefined;
+			const tried = trial?.item.issue;
+			// Its issue goes with it, so it isn't started a second time.
+			const wanted = [...new Set(selected)].filter((n) => n !== tried?.number);
+			// The issue as GitHub has it now, read before anything's turned on: whether it changed decides if it's checked again.
+			const now = trial && tried ? { ...trial.item, ...this.itemOf(tried.repo, await this.host.issue(tried.repo, tried.number)) } : undefined;
+			if (trial) await this.host.changedSinceTrial(trial, now);
+			const left: { number: number; why: string }[] = [];
+			// It's on by then: a trial that can't join stays a trial, and says why (number 0 when it had no issue).
+			const join = async (): Promise<{ carried?: Job }> => {
+				if (!trial) return {};
+				try {
+					return { carried: await this.host.carry(trial.id, now) };
+				} catch (error) {
+					left.push({ number: tried?.number ?? 0, why: (error as Error).message });
+					return {};
+				}
+			};
 			if (!label) {
 				if (wanted.length) throw new EngineError("INVALID", "This factory doesn't take GitHub issues.");
-				return { factory: this.factories.activate(factoryId), left: [] };
+				const factory = this.factories.activate(factoryId);
+				return { factory, left, ...(await join()) };
 			}
 			const { repo, issues, prs } = await this.look(f, label);
 			const matches = new Map(this.matches(f, label, issues, prs).map((m) => [m.number, m]));
-			for (const n of wanted) {
+			for (const n of [...wanted, ...(tried ? [tried.number] : [])]) {
 				const m = matches.get(n);
 				if (!m) throw new EngineError("INVALID", `#${n} isn't open with the label ${label} any more. Look at the matches again.`);
 				if (m.status === "skipped") throw new EngineError("INVALID", `#${n} would be skipped now: ${m.why}. Look at the matches again.`);
@@ -172,7 +198,9 @@ export class FactoryIntake {
 			if (asSeen(this.factories.get(factoryId)) !== asSeen(f)) throw new EngineError("INVALID", "The draft changed while it was being activated. Look at it again.");
 			const at = this.iso();
 			const factory = this.factories.activate(factoryId, issues.map((i) => backlogEntry(i, at)));
-			const left: { number: number; why: string }[] = [];
+			// Before the others, so it's in hand when they're taken.
+			const { carried } = await join();
+			if (carried && tried) this.mark(factoryId, tried.number, { state: "taken" }, carried.id);
 			for (const n of wanted) {
 				const issue = issues.find((i) => i.number === n)!;
 				try {
@@ -182,10 +210,45 @@ export class FactoryIntake {
 				}
 			}
 			if (wanted.length > left.length) this.host.kick(factoryId);
-			return { factory: this.factories.get(factoryId), left };
+			return { factory: this.factories.get(factoryId), left, ...(carried ? { carried } : {}) };
 		} finally {
 			this.activating.delete(factoryId);
 		}
+	}
+
+	/**
+	 * Try one issue (SF21): a trial of `issue`, open with the draft's label and eligible as Preview says, or of a text you
+	 * paste. Nothing is taken: no queue, no intake. An outsider's issue waits for your Accept, as in the line (SF5).
+	 */
+	async trial(factoryId: string, what: { issue?: number; text?: string }): Promise<Job> {
+		const f = this.factories.get(factoryId);
+		if (what.issue === undefined) {
+			const [first = "", ...rest] = (what.text ?? "").trim().split("\n");
+			return this.start(this.factories.takeTrial(factoryId, { title: first.replace(/^#+\s*/, ""), body: rest.join("\n") }));
+		}
+		const label = f.sources?.github?.label;
+		if (!label) throw new EngineError("INVALID", "This draft doesn't take GitHub issues: paste one instead.");
+		const { repo, issues, prs } = await this.look(f, label);
+		const match = this.matches(f, label, issues, prs).find((m) => m.number === what.issue);
+		if (!match) throw new EngineError("INVALID", `#${what.issue} isn't open with the label ${label} any more. Look at the matches again.`);
+		if (match.status === "skipped") throw new EngineError("INVALID", `#${what.issue} would be skipped: ${match.why}.`);
+		const issue = issues.find((i) => i.number === what.issue)!;
+		const full = await this.host.issue(repo, issue.number);
+		const job = this.factories.takeTrial(factoryId, this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }));
+		return this.start(issue.trusted ? job : this.waitForAccept(job));
+	}
+
+	private start(job: Job): Job {
+		this.host.kick(job.factory);
+		return this.factories.job(job.id);
+	}
+
+	/** What changed since the finished trial (SF21), its issue read again if GitHub answers: what Activate says before you do. */
+	async changed(factoryId: string): Promise<string[]> {
+		const trial = this.host.finishedTrial(factoryId);
+		const i = trial.item.issue;
+		const now = i && (await this.host.issue(i.repo, i.number).catch(() => undefined));
+		return this.host.changedSinceTrial(trial, now && this.itemOf(i.repo, now));
 	}
 
 	/** Every open issue with the label and every open pull request, now. */
@@ -419,8 +482,12 @@ export class FactoryIntake {
 
 	/** An outsider's item as a job that waits for your Accept. */
 	private askAccept(factoryId: string, item: QueueItem): Job {
+		return this.waitForAccept(this.factories.take(factoryId, item.id));
+	}
+
+	private waitForAccept(job: Job): Job {
+		const item = job.item;
 		const issue = item.issue!;
-		const job = this.factories.take(factoryId, item.id);
 		const first = job.config.playbook.stations[0]!;
 		const title = `#${issue.number} from someone outside the repository (${issue.author})`;
 		return this.factories.saveJob({ ...job, status: "waiting_accept", gate: { id: `g-${randomUUID().slice(0, 8)}`, station: first.id, kind: "accept", title, hash: createHash("sha256").update(`accept\n${issue.number}\n${item.body}`).digest("hex").slice(0, 16), answers: ["accept", "decline"], at: this.iso() } });

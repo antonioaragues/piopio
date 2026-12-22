@@ -29,6 +29,10 @@ final class EngineController {
     private(set) var decisions: [Decision] = []
 
     func setDecisions(_ list: [Decision]) { decisions = list }
+    /// Answered on Home, each with what became of it (docs/spec/59 WC14, WC15): Home's, for this visit.
+    var answered: [AnsweredLine] = []
+    /// Results that came before their line did.
+    var earlyResults: [String: DecisionProgress] = [:]
 
     /// The playbooks a new factory can use (Issue to PR, and your copies).
     private(set) var factoryPlaybooks: [FactoryPlaybook] = []
@@ -534,6 +538,8 @@ final class EngineController {
                     let looking = NSApp.isActive ? self.selectedThreadId : nil
                     Notifier.shared.decisions(added: change.added.filter { !($0.source.kind == .conversation && $0.source.ref == looking) }, gone: change.gone)
                     if let r = change.reminded { Notifier.shared.reminder(r.decisions, days: r.days) }
+                case .decisionFinished(let end):
+                    self.finish(end.id, end.progress)
                 case .libraryChanged:
                     await self.loadLibrary()
                 case .appData(let app):

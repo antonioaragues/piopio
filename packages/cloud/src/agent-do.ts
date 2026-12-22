@@ -627,7 +627,7 @@ export class AgentDO extends DurableObject<Env> {
 				const p = params as Params<"agents.decide">;
 				this.ownAgent(p.ref);
 				try {
-					const a = await (await this.agent()).core.safety.decide(p.approvalId, { approve: p.approve, ...(p.args && typeof p.args === "object" ? { args: p.args as never } : {}), ...(p.always ? { always: true } : {}), ...(p.reason ? { reason: p.reason } : {}) });
+					const a = await (await this.agent()).core.safety.decide(p.approvalId, { approve: p.approve, ...(p.args && typeof p.args === "object" ? { args: p.args as never } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(p.always ? { always: true } : {}), ...(p.reason ? { reason: p.reason } : {}) });
 					return { status: a.status } satisfies Result<"agents.decide">;
 				} catch (error) {
 					throw new RpcError("INVALID", (error as Error).message);

@@ -203,6 +203,10 @@ public actor EngineClient {
                     if let n = try? decoder.decode(NotificationEnvelope<DecisionsChangedNotification>.self, from: line) {
                         providersContinuation.yield(.decisionsChanged(n.params))
                     }
+                } else if method == "decisions.finished" {
+                    if let n = try? decoder.decode(NotificationEnvelope<DecisionsFinishedNotification>.self, from: line) {
+                        providersContinuation.yield(.decisionFinished(n.params))
+                    }
                 } else if method == "factory.changed" {
                     if let n = try? decoder.decode(NotificationEnvelope<FactoryChangedNotification>.self, from: line) {
                         providersContinuation.yield(.factoryChanged(n.params.factory))

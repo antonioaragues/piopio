@@ -43,10 +43,53 @@ extension EngineController {
         return result
     }
 
+    /// Changes what waits, or takes it back to what was asked (nil): docs/spec/59 WC6, WC7. Returns it as it waits now.
+    func revise(_ d: Decision, _ edits: [DecisionFieldEdit]?) async throws -> Decision {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        let result = try await client.call("decisions.revise", DecisionsReviseParams(decision: d.id, hash: d.hash, fields: edits), as: DecisionAnswerResult.self)
+        if let now = result.decision { setDecisions(decisions.map { $0.id == now.id ? now : $0 }) } else { await loadDecisions() }
+        if let why = Decision.explain(result) { throw EngineError(code: "CONFLICT", message: why) }
+        return result.decision ?? d
+    }
+
+    /// Answered on Home: its row becomes the line that follows what happens with it (59 §2.3).
+    func follow(_ d: Decision, _ result: DecisionAnswerResult) {
+        guard result.result == .taken, let progress = result.progress else { return }
+        answered.removeAll { $0.id == d.id }
+        answered.append(AnsweredLine(decision: d, progress: earlyResults.removeValue(forKey: d.id) ?? progress))
+    }
+
+    /// A call you allowed ended.
+    func finish(_ id: String, _ progress: DecisionProgress) {
+        guard let i = answered.firstIndex(where: { $0.id == id }) else {
+            if earlyResults.count > 50 { earlyResults = [:] }
+            earlyResults[id] = progress
+            return
+        }
+        answered[i].progress = progress
+        if answered[i].left, progress.state != .failed { answered.remove(at: i) }
+        else { AccessibilityNotification.Announcement(progress.line).post() }
+    }
+
+    /// You left Home, or came back: finished lines go, failures stay, and what's still on its way is kept to say if it fails.
+    func leftHome(_ left: Bool) {
+        if left { answered.removeAll { ![.doing, .failed].contains($0.progress.state) } }
+        for i in answered.indices { answered[i].left = left }
+    }
+
     /// Always Continue changed After a restart in the engine (docs/spec/58 §16): Settings shows it at once.
     private func settingsAfter(_ d: Decision, answer: String) async {
         if answer == "always", d.id.hasPrefix("interrupted:") { await loadSettings() }
     }
+}
+
+/// Something you answered on Home, and what became of it.
+struct AnsweredLine: Identifiable {
+    let decision: Decision
+    var progress: DecisionProgress
+    /// You've left Home since.
+    var left = false
+    var id: String { decision.id }
 }
 
 /// A conversation's prompt card answers with a PromptResponse; its decision takes the matching answer (the engine's
@@ -113,12 +156,21 @@ struct DecisionCard: View {
     @State private var note = ""
     @State private var busy = false
     @State private var error: String?
+    /// What you changed and isn't saved yet, by field.
+    @State private var edits: [String: DecisionFieldValue] = [:]
+    /// Saves go one after another, and an answer after them.
+    @State private var saving: Task<Decision?, Never>?
+    @State private var saves = 0
+
+    private var canEdit: Bool { decision.content.fields?.contains { $0.editable == true } ?? false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView {
                 Group {
-                    if let fields = decision.content.fields, decision.isReviewed {
+                    if let fields = decision.content.fields, canEdit {
+                        CallFieldsEditor(fields, edits: $edits) { save() }
+                    } else if let fields = decision.content.fields, decision.isReviewed {
                         CallFieldsView(fields)
                     } else {
                         Self.plain(decision.content.body.isEmpty ? decision.line : decision.content.body, mono: decision.content.type == .evidence || decision.content.type == .command)
@@ -131,7 +183,9 @@ struct DecisionCard: View {
                 .padding(.horizontal, 12).padding(.vertical, 10)
             }
             .frame(maxHeight: decision.isReviewed ? 360 : 260)
-            .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(canEdit ? Color.dsWin : Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(canEdit ? Color.dsLine : .clear, lineWidth: 1))
+            if let locked = decision.content.locked { Text(locked).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             if let writing {
                 TextField("", text: $note, prompt: Text(writing.id == "edit" || writing.id == "edit_brief" ? "The brief as you want it…" : "What should change…").foregroundStyle(Color.dsFg3), axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(2...8)
@@ -148,6 +202,13 @@ struct DecisionCard: View {
                 // Whose mailbox or calendar.
                 if let place = decision.content.where, decision.isReviewed {
                     Text(verbatim: place).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
+                }
+                if decision.content.revision != nil {
+                    HStack(spacing: 4) {
+                        Text("Edited by you ·").foregroundStyle(Color.dsFg3)
+                        Button("Undo") { undo() }.buttonStyle(.plain).foregroundStyle(Color.accentColor).help("Go back to what was asked")
+                    }
+                    .font(.system(size: 12)).fixedSize()
                 }
                 Spacer()
                 if let writing {
@@ -190,10 +251,52 @@ struct DecisionCard: View {
         Task {
             defer { busy = false }
             do {
-                let r = try await engine.answerDecision(decision, answer: a.id, note: note)
+                // What you typed goes first, so the answer is for it (59 §4.2); a no saves nothing.
+                var now = await saving?.value ?? decision
+                if a.role == .allow, let pending = pending(now) { now = try await engine.revise(now, pending); edits = [:] }
+                let r = try await engine.answerDecision(now, answer: a.id, note: note)
                 error = Decision.explain(r)
+                engine.follow(now, r)
                 if r.result == .taken { writing = nil; self.note = "" }
             } catch { self.error = error.localizedDescription }
+        }
+    }
+    /// The unsaved edits that change something.
+    private func pending(_ d: Decision) -> [DecisionFieldEdit]? {
+        let changed = edits.filter { id, value in d.content.fields?.first { $0.id == id }?.value != value }
+        return changed.isEmpty ? nil : changed.map { DecisionFieldEdit(id: $0.key, value: $0.value) }
+    }
+
+    /// A field was left: what it says now is what waits.
+    private func save() {
+        guard !busy else { return }
+        let before = saving
+        saves += 1
+        let mine = saves
+        saving = Task {
+            // Once the last one ends, the card's own decision is the one it shows.
+            defer { if saves == mine { saving = nil } }
+            let now = await before?.value ?? decision
+            guard let changed = pending(now) else { return now }
+            do {
+                let saved = try await engine.revise(now, changed)
+                error = nil
+                // Not what you typed while it was being saved.
+                for e in changed where edits[e.id] == e.value { edits[e.id] = nil }
+                return saved
+            } catch {
+                self.error = error.localizedDescription
+                return nil
+            }
+        }
+    }
+
+    private func undo() {
+        busy = true
+        Task {
+            defer { busy = false }
+            let now = await saving?.value ?? decision
+            do { _ = try await engine.revise(now, nil); edits = [:]; error = nil } catch { self.error = error.localizedDescription }
         }
     }
 }

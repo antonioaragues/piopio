@@ -324,7 +324,11 @@ struct WaitingItem: View {
         busy = true
         Task {
             defer { busy = false }
-            do { error = Decision.explain(try await engine.answerDecision(d, answer: a.id)) } catch { self.error = error.localizedDescription }
+            do {
+                let r = try await engine.answerDecision(d, answer: a.id)
+                error = Decision.explain(r)
+                engine.follow(d, r)
+            } catch { self.error = error.localizedDescription }
         }
     }
 
@@ -421,6 +425,45 @@ struct WaitingItem: View {
             busy = false
         }
     }
+}
+
+/// What you answered, in one line that follows what happens with it (docs/spec/59 §2.3).
+struct AnsweredRow: View {
+    let engine: EngineController
+    let line: AnsweredLine
+    @Binding var item: SidebarItem
+
+    var body: some View {
+        HStack(spacing: 12) {
+            tile.frame(width: 28, height: 28)
+            Text(line.progress.line).font(.system(size: 13)).foregroundStyle(line.progress.state == .failed ? Color.dsWarn : Color.dsFg2)
+                .lineLimit(line.progress.state == .failed ? 3 : 1).truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 12)
+            if let opens = line.decision.opens(engine) {
+                Button("Open") { dismiss(); item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+            }
+            if line.progress.state == .failed { Button("Dismiss") { dismiss() }.buttonStyle(HomePillStyle()) }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+    }
+
+    @ViewBuilder private var tile: some View {
+        switch line.progress.state {
+        case .doing: ProgressView().controlSize(.small)
+        case .done: glyph("checkmark", StatusTone.ready.dot)
+        case .failed: glyph("exclamationmark", Color.dsWarn)
+        case .unknown, .declined: glyph("minus", Color.dsFg3)
+        }
+    }
+
+    private func glyph(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name).font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+            .frame(width: 28, height: 28).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    private func dismiss() { engine.answered.removeAll { $0.id == line.id } }
 }
 
 extension NeedsYouEntry {

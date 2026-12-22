@@ -1,5 +1,6 @@
 /** Build runtime: one pi-coding-agent SDK session, persisted as a pi CLI-compatible JSONL file. */
 import { codingConnectorsExtension } from "../connectors/extension.js";
+import type { Revised } from "../connectors/revised.js";
 import { codingBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
 import { codingComputerExtension, DEFAULT_STEPS, type ComputerCall } from "../tools/computer-tools.js";
 import { simulatorExtension } from "../tools/simulator-tools.js";
@@ -157,6 +158,9 @@ export type BuildOpenOptions = {
 	learn?: LearnBridge;
 	/** Shell commands run in macOS's sandbox (piopio-sandbox); read on every command. Default on. */
 	sandbox?: () => boolean;
+	/** A factory's trial (docs/spec/56 SF21): its commands have none of your sign-ins, and these are the only tools it has. */
+	signedOut?: boolean;
+	onlyTools?: readonly string[];
 	/** A factory's station (docs/spec/56 SF17): caps and reserves each model request (factories/request-guard.ts). */
 	requestGuard?: ExtensionFactory;
 	/** A factory's station (docs/spec/56): what it asks is answered at once, by factories/unattended.ts, never by a person. */
@@ -169,8 +173,8 @@ export type BuildOpenOptions = {
 	subagent?: { name: string; instructions: string; tools?: string[] };
 	/** Runs `task` subagents as child sessions; absent for the children themselves (one level deep). */
 	runTask?: SubagentBridge["run"];
-	/** Non-blocking `task`, `task_wait` and `task_stop` (docs/spec/17 §3). */
-	tasks?: Required<Pick<SubagentBridge, "start" | "wait" | "stop" | "credits">>;
+	/** Non-blocking `task`, `task_wait`, `task_stop`, `task_send` and `task_merge` (docs/spec/17 §3). */
+	tasks?: Required<Pick<SubagentBridge, "start" | "wait" | "stop" | "send" | "merge" | "any" | "credits">>;
 	/** The board's tools: Piopio's in a project with parallel work on, or a reviewer helper's verdict (docs/spec/26). */
 	board?: BoardBridge;
 	/** A review by an agent (05-build "Review by an agent"): this session reports its findings with report_findings. */
@@ -276,8 +280,11 @@ export class BuildRuntime implements Runtime {
 				},
 			});
 			filterPort = await filter.start();
-			return { port: filterPort, refusedSince: (at) => filter!.refusedSince(at), ...(mode === "off" ? { off: true } : {}) };
+			return { port: filterPort, refusedSince: (at) => filter!.refusedSince(at), ...(mode === "off" ? { off: true } : {}), ...(o.signedOut ? { trial: true } : {}) };
 		};
+		/** A command of the project's (its check, Setup, a simulator build), confined as the session's own are. */
+		const projectCommand = (command: string, cwd: string) =>
+			projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), ...(o.signedOut ? { signedOut: true } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
 		// Started now when it's filtered or off, so the check after edits (which can't wait) finds it running.
 		if (networkMode() !== "open") await network().catch(() => undefined);
 		const resourceLoader = new DefaultResourceLoader({
@@ -326,8 +333,7 @@ export class BuildRuntime implements Runtime {
 							simulatorExtension({
 								cwd: o.cwd,
 								shell: () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh",
-								wrap: (command, cwd) =>
-									projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" }),
+								wrap: projectCommand,
 							}),
 						]
 					: []),
@@ -343,6 +349,7 @@ export class BuildRuntime implements Runtime {
 						// Linked folders that can be edited are writable like the project's own (18 §18).
 						extraRoots: () => (o.folders?.() ?? []).filter((f) => f.edit).map((f) => f.path),
 						network,
+						...(o.signedOut ? { signedOut: true } : {}),
 					},
 					{ shellPath: () => settingsManager.getShellPath(), processes: () => processes },
 				),
@@ -443,8 +450,7 @@ export class BuildRuntime implements Runtime {
 								command: o.checkCommand,
 								shell: () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh",
 								// Filtered (or off) like the session's commands: through its proxy, or nowhere outside this Mac.
-								wrap: (command, cwd) =>
-									projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" }),
+								wrap: projectCommand,
 							}),
 						]
 					: []),
@@ -465,6 +471,7 @@ export class BuildRuntime implements Runtime {
 		// One rule for the whole engine (project-trust.ts `piTrust`).
 		const projectTrusted = () => piTrust(o.trustPath ?? o.cwd, agentDir) === true;
 		await resourceLoader.reload({ resolveProjectTrust: async () => projectTrusted() });
+		const only = o.onlyTools ?? o.subagent?.tools;
 		const { session } = await createAgentSession({
 			cwd: o.cwd,
 			agentDir,
@@ -474,8 +481,8 @@ export class BuildRuntime implements Runtime {
 			settingsManager,
 			resourceLoader,
 			...(o.thinking ? { thinkingLevel: o.thinking as never } : {}),
-			// A custom subagent's tools (PAR12): pi's allowlist. applyMode keeps to it too.
-			...(o.subagent?.tools?.length ? { tools: o.subagent.tools } : {}),
+			// A custom subagent's tools (PAR12), or a factory trial's: pi's allowlist. applyMode keeps to it too.
+			...(only?.length ? { tools: [...only] } : {}),
 		});
 		// The extension holds plan mode (in the session's entries); until it has loaded, what the session starts as.
 		const plan: PlanHandle = { active: () => planHandle?.active() ?? o.plan.initial(), setActive: (on) => planHandle?.setActive(on) };
@@ -483,12 +490,12 @@ export class BuildRuntime implements Runtime {
 		runtime.closeNetwork = () => filter?.close();
 		if (!o.chat) runtime.useProcesses(processes);
 		// The project's own scripts (docs/spec/52 PJ1) run as its check does: confined, behind the session's network.
-		runtime.projectCommand = (command, cwd) => projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
+		runtime.projectCommand = projectCommand;
 		runtime.shellPath = () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh";
 		if (o.keepImages) runtime.builder.keepImages = o.keepImages;
 		runtime.connectors = o.connectors;
 		runtime.toolsOff = o.toolsOff;
-		if (o.subagent?.tools?.length) runtime.allowedTools = toolMatcher(o.subagent.tools);
+		if (only?.length) runtime.allowedTools = toolMatcher(only);
 		if (o.thinking) runtime.thinkingChosen = o.thinking;
 		if (o.history) runtime.history = o.history;
 		broker.onAdded = (prompt) => o.onAttention?.("waiting", prompt.detail ? `${prompt.title}: ${prompt.detail}` : prompt.title);
@@ -532,7 +539,19 @@ export class BuildRuntime implements Runtime {
 
 	// ── A chat's cards (ChatProfile) ────────────────────────────────────────
 
-	private readonly approvals = new Map<string, { item: ApprovalItem; resolve: (answer: { approved: boolean; always?: boolean; reason?: string }) => void }>();
+	private readonly approvals = new Map<string, { item: ApprovalItem; callId: string; resolve: (answer: { approved: boolean; revised?: Revised; always?: boolean; reason?: string }) => void }>();
+	/** The cards each running call was allowed on, and whether a later one of its questions was refused. */
+	private readonly allowedCalls = new Map<string, { ids: string[]; refused?: boolean }>();
+	/** A call the user allowed ended (docs/spec/59 WC14): its card's id, and how. */
+	onCallEnded?: (approvalId: string, outcome: "done" | "failed", reason?: string) => void;
+
+	private callEnded(callId: string, failed: boolean, result: unknown): void {
+		const call = this.allowedCalls.get(callId);
+		if (!call) return;
+		this.allowedCalls.delete(callId);
+		const text = ((result as { content?: { type: string; text?: string }[] } | undefined)?.content ?? []).map((c) => c.text ?? "").join(" ");
+		for (const id of call.ids) this.onCallEnded?.(id, failed || call.refused ? "failed" : "done", failed || call.refused ? text : undefined);
+	}
 
 	/** The folders of the skills pi found, which a chat's `read` may open. */
 	skillDirs(): string[] {
@@ -543,7 +562,7 @@ export class BuildRuntime implements Runtime {
 	 * A card in the transcript until answered, or the turn stops (docs/design/approvals, design 2): the sentence and
 	 * quote of `ask`, Not now and the action's verb, and "don't ask again" in the button's menu when `always` says what.
 	 */
-	approvalCard(_callId: string, signal: AbortSignal | undefined, request: { tool: string; title: string; args: Record<string, unknown>; always: string; ask?: ApprovalAsk }): Promise<{ approved: boolean; always?: boolean; reason?: string }> {
+	approvalCard(callId: string, signal: AbortSignal | undefined, request: { tool: string; title: string; args: Record<string, unknown>; always: string; ask?: ApprovalAsk }): Promise<{ approved: boolean; revised?: Revised; always?: boolean; reason?: string }> {
 		const id = `conn_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 		const item: ApprovalItem = {
 			kind: "approval",
@@ -560,7 +579,7 @@ export class BuildRuntime implements Runtime {
 			...(request.ask ? { ask: request.ask } : {}),
 		};
 		return new Promise((resolve) => {
-			this.approvals.set(id, { item, resolve });
+			this.approvals.set(id, { item, callId, resolve });
 			this.builder.insert(item);
 			this.emitter.emit(this.builder.flush());
 			signal?.addEventListener(
@@ -584,10 +603,18 @@ export class BuildRuntime implements Runtime {
 	}
 
 	/** The user's answer to a card (`sessions.decide`). */
-	async decide(approvalId: string, decision: { approve: boolean; always?: boolean; reason?: string }): Promise<ApprovalItem["status"]> {
+	async decide(approvalId: string, decision: { approve: boolean; revised?: Revised; always?: boolean; reason?: string }): Promise<ApprovalItem["status"]> {
 		const pending = this.approvals.get(approvalId);
 		if (!pending) throw new EngineError("NOT_FOUND", "That request was already answered or has gone.");
-		pending.resolve({ approved: decision.approve, ...(decision.always ? { always: true } : {}), ...(decision.reason ? { reason: decision.reason } : {}) });
+		const revised = decision.approve ? decision.revised : undefined;
+		if (revised) {
+			pending.item.ask = revised.ask;
+			pending.item.editedArgs = revised.args ?? pending.item.args;
+		}
+		const call = this.allowedCalls.get(pending.callId) ?? { ids: [] };
+		if (decision.approve) this.allowedCalls.set(pending.callId, { ...call, ids: [...call.ids, approvalId] });
+		else if (call.ids.length) call.refused = true;
+		pending.resolve({ approved: decision.approve, ...(revised ? { revised } : {}), ...(decision.always ? { always: true } : {}), ...(decision.reason ? { reason: decision.reason } : {}) });
 		this.settle(approvalId, decision.approve ? "approved" : "denied", decision.reason);
 		return decision.approve ? "approved" : "denied";
 	}
@@ -736,6 +763,7 @@ export class BuildRuntime implements Runtime {
 			record?.(event);
 			if (event.type === "message_end" && event.message.role === "assistant") this.logRequest(event.message);
 			this.mapper.apply(event as never);
+			if (event.type === "tool_execution_end") this.callEnded(event.toolCallId, event.isError, event.result);
 			if (event.type === "message_end" && event.message.role === "assistant") this.keepThought(event.message as unknown as PiMessage);
 			if (event.type === "message_end" || event.type === "agent_settled" || (event.type === "message_start" && event.message.role === "assistant")) {
 				this.builder.setState(this.context());

@@ -17,6 +17,7 @@ import { defineSignal, type ConversationId, type Harness, type HookApi, type Jso
 import type { ApprovalAsk } from "@piopio/protocol";
 import { Type } from "typebox";
 import { CannotShow, messageWords, type CallWords } from "./call-words.js";
+import { changesNote } from "./revisions.js";
 import { contactFor, type AgentDefinition, type Contact } from "./definition.js";
 
 /**
@@ -149,6 +150,8 @@ export type Approval = {
 	decidedAt?: string;
 	/** Approved with these arguments instead. */
 	editedArgs?: JsonObject;
+	/** What the owner changed before allowing it, for the call's result (59 WC8). */
+	changes?: string;
 	reason?: string;
 };
 
@@ -239,6 +242,8 @@ export interface SafetyHost {
 	/** Whether the event this call changes already has guests (AgentCoreOptions.guests). */
 	guests?(tool: string, args: JsonObject): Promise<boolean>;
 	onApproval?(approval: Approval): void;
+	/** An approved call ended: `unknown` when a restart cut it. */
+	onEnded?(approval: Approval, outcome: "done" | "failed" | "unknown", reason?: string): void;
 	onUndo?(undo: UndoRecord): void;
 	onStatus?(): void;
 	/** Paid requests outside the harness this month ("YYYY-MM", UTC): web search, the utility model (USD). */
@@ -430,7 +435,8 @@ export class Safety {
 		const { rule, args } = call;
 		const state = await this.host.read();
 		let approval = state.approvals?.find((a) => a.conversationId === String(conversationId) && a.callId === call.callId);
-		const key = approval?.key ?? ((await this.withGuests(call.tool, args)) ? `${call.key}${GUESTS}` : call.key);
+		const deletes = this.def.policies?.requireApproval?.includes(`${call.tool}${DELETES}`);
+		const key = approval?.key ?? (deletes ? `${call.key}${DELETES}` : (await this.withGuests(call.tool, args)) ? `${call.key}${GUESTS}` : call.key);
 		if (remembers(state, key)) return undefined;
 		// Its rule is only for events with guests: the owner lets the others run.
 		if (EVENT_CHANGES.has(call.tool) && rule.endsWith(GUESTS) && !key.endsWith(GUESTS)) return undefined;
@@ -482,22 +488,43 @@ export class Safety {
 		}
 	}
 
-	/** The owner's answer. `args` approves with changes; `always` stops asking for this kind of call. */
-	async decide(approvalId: string, decision: { approve: boolean; args?: JsonObject; always?: boolean; reason?: string }): Promise<Approval> {
+	/**
+	 * An approved call ended: tells the host, for the line that follows it (59 WC14), and returns what the agent is told
+	 * about the owner's changes.
+	 */
+	async ended(conversationId: ConversationId | string, callId: string, result: { isError?: boolean; output?: readonly { type: string; text?: string }[] }, cut: boolean): Promise<string | undefined> {
+		const a = (await this.host.read()).approvals?.find((x) => x.conversationId === String(conversationId) && x.callId === callId);
+		if (a?.status !== "approved") return undefined;
+		const reason = result.isError ? (result.output ?? []).map((o) => o.text ?? "").join(" ") : undefined;
+		this.host.onEnded?.(a, cut ? "unknown" : result.isError ? "failed" : "done", reason);
+		return result.isError ? undefined : a.changes;
+	}
+
+	/** The owner's answer. `args` approves with changes, and `ask` is the card with them; `always` stops asking for this kind of call. */
+	async decide(approvalId: string, decision: { approve: boolean; args?: JsonObject; ask?: ApprovalAsk; always?: boolean; reason?: string }): Promise<Approval> {
 		const current = (await this.host.read()).approvals?.find((a) => a.id === approvalId);
 		if (!current) throw new Error(`No approval ${approvalId}.`);
 		if (current.status !== "pending") throw new Error(`That request was already ${current.status}.`);
 		if (decision.approve && decision.always && !alwaysAsks(current.key)) await this.host.write((s) => void (s.allowed = [...new Set([...(s.allowed ?? []), current.key])]));
 		const status = decision.approve ? "approved" : "denied";
-		if (!current.taskId) return this.settle(approvalId, status, decision.args, decision.reason);
+		const ask = decision.approve ? decision.ask : undefined;
+		// A draft's changes are in the draft: its call goes as it was, and still counts as changed.
+		const args = decision.args ?? (ask ? (current.editedArgs ?? current.args) : undefined);
+		if (!current.taskId) return this.settle(approvalId, status, args, decision.reason, undefined, ask);
 		// A parked call: the decision and the signal that wakes it go in one commit. A call that's gone (stopped
 		// meanwhile) can't be answered.
 		let gone = false;
-		const settled = await this.settle(approvalId, status, decision.args, decision.reason, (apply) =>
-			this.host.deliver(current.taskId!, approvalId, (s, result) => {
-				gone = result !== "delivered" && result !== "duplicate";
-				apply(s, gone ? "cancelled" : status);
-			}),
+		const settled = await this.settle(
+			approvalId,
+			status,
+			args,
+			decision.reason,
+			(apply) =>
+				this.host.deliver(current.taskId!, approvalId, (s, result) => {
+					gone = result !== "delivered" && result !== "duplicate";
+					apply(s, gone ? "cancelled" : status);
+				}),
+			ask,
 		);
 		if (gone) throw new Error("That request is no longer waiting: the call was stopped.");
 		return settled;
@@ -509,7 +536,7 @@ export class Safety {
 		for (const a of pending) await this.settle(a.id, "cancelled");
 	}
 
-	private async settle(id: string, status: ApprovalStatus, args?: JsonObject, reason?: string, commit?: (apply: (s: SafetyState, status: ApprovalStatus) => void) => Promise<unknown>): Promise<Approval> {
+	private async settle(id: string, status: ApprovalStatus, args?: JsonObject, reason?: string, commit?: (apply: (s: SafetyState, status: ApprovalStatus) => void) => Promise<unknown>, ask?: ApprovalAsk): Promise<Approval> {
 		let settled: Approval | undefined;
 		const apply = (s: SafetyState, as: ApprovalStatus) => {
 			const a = s.approvals?.find((x) => x.id === id);
@@ -519,6 +546,11 @@ export class Safety {
 				a.decidedAt = this.iso();
 				if (args && as !== "cancelled") a.editedArgs = args;
 				if (reason && as !== "cancelled") a.reason = reason;
+				if (ask && as !== "cancelled") {
+					a.ask = { ...ask };
+					const changes = changesNote(ask);
+					if (changes) a.changes = changes;
+				}
 				// The content was for deciding: the record keeps its words and the call's arguments, not a whole email twice.
 				if (a.ask) delete a.ask.fields;
 			}
@@ -655,18 +687,20 @@ function hostOf(url: unknown): string | undefined {
 	}
 }
 
-/** Sending an email asks every time (docs/spec/12 §1): Outlook's tool, and Gmail's as agents know them. */
-const SENDS_EMAIL: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward"]);
+/** Sending an email (Outlook's tool, and Gmail's as agents know them) or deleting an event asks every time (docs/spec/12 §1). */
+const EVERY_TIME: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward", "calendar_delete_event"]);
 
 /** Creating or changing an event: with guests it's an invitation, which counts as sending (docs/spec/12 §1). */
 export const EVENT_CHANGES: ReadonlySet<string> = new Set(["calendar_create_event", "calendar_update_event"]);
 /** Ends the key, and the `requireApproval` rule, of a calendar call that reaches other people. */
 export const GUESTS = ":guests";
+/** Ends the key, and the `requireApproval` rule, of a connected app's tool that deletes (its access is "destructive"). */
+export const DELETES = ":deletes";
 
 /** Whether this allow key can't be remembered, whatever an earlier version remembered. */
 export const alwaysAsks = (key: string): boolean => {
 	const tool = key.split(":")[0]!;
-	return SENDS_EMAIL.has(tool) || (EVENT_CHANGES.has(tool) && key.endsWith(GUESTS));
+	return EVERY_TIME.has(tool) || key.endsWith(DELETES) || (EVENT_CHANGES.has(tool) && key.endsWith(GUESTS));
 };
 
 const remembers = (state: SafetyState, key: string): boolean => !alwaysAsks(key) && (state.allowed?.includes(key) ?? false);

@@ -316,7 +316,22 @@ struct BuildSessionView: View {
         .sheet(isPresented: $workingOnIssue) { WorkOnIssueSheet(engine: engine, cwd: summary.projectPath ?? summary.cwd ?? "") }
         .onReceive(NotificationCenter.default.publisher(for: .transcriptOffer)) { note in
             guard note.object as? String == summary.ref.id, let kind = note.userInfo?["kind"] as? String, let call = note.userInfo?["call"] as? String else { return }
-            if kind == SubagentActionKind.open { openSubagent(call) } else { takeOffer(kind, call: call) }
+            switch kind {
+            case SubagentActionKind.open: openSubagent(call)
+            case SubagentActionKind.merge: finishTask(call, .merge)
+            // What it did is lost with it: asked first.
+            case SubagentActionKind.discard: discardingTask = call
+            default: takeOffer(kind, call: call)
+            }
+        }
+        .alert("Discard its changes?", isPresented: Binding(get: { discardingTask != nil }, set: { if !$0 { discardingTask = nil } })) {
+            Button("Discard", role: .destructive) { if let id = discardingTask { finishTask(id, .discard) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removes its worktree and branch, with everything it changed. This can't be undone.")
+        }
+        .alert(taskError ?? "", isPresented: Binding(get: { taskError != nil }, set: { if !$0 { taskError = nil } })) {
+            Button("OK", role: .cancel) {}
         }
     }
 
@@ -397,7 +412,18 @@ struct BuildSessionView: View {
             SubagentInfo(id: s.ref.id, title: s.title, state: s.parent?.state?.rawValue ?? "working", line: s.parent?.line,
                          startedAt: s.parent?.startedAt.flatMap(ISODate.parse), endedAt: s.parent?.endedAt.flatMap(ISODate.parse), costUsd: s.parent?.costUsd,
                          alert: s.parent?.alert, agent: s.parent?.agent,
-                         plan: engine.model(s.model).flatMap { $0.isAgent ? $0.billing : nil })
+                         plan: engine.model(s.model).flatMap { $0.isAgent ? $0.billing : nil },
+                         changes: s.worktree != nil, files: s.parent?.files, finished: s.worktree?.finished?.rawValue)
+        }
+    }
+
+    /// Merge or Discard on the row of a task that changed files (docs/spec/60 HW7).
+    private func finishTask(_ id: String, _ action: FinishParams.Action) {
+        guard let task = engine.buildSessions.first(where: { $0.ref.id == id }) else { return }
+        // Its conversation goes on in another folder, so what's open beside is read again.
+        if subagentOpen == id { subagentOpen = nil }
+        Task { @MainActor in
+            do { try await engine.finish(task.ref, action) } catch { taskError = (error as? EngineError)?.message ?? error.localizedDescription }
         }
     }
 
@@ -410,6 +436,9 @@ struct BuildSessionView: View {
         }
         withAnimation(.easeOut(duration: 0.15)) { subagentOpen = subagentOpen == id ? nil : id }
     }
+
+    @State private var discardingTask: String?
+    @State private var taskError: String?
 
     @MainActor private static var demoSubagentOpened = false
 

@@ -200,6 +200,21 @@ export type Preview = { label?: string; matches: Match[]; lookedAt: string; erro
 export type Missing = { what: "project" | "trust" | "origin" | "github" | "playbook"; text: string };
 
 /**
+ * What a trial needs before it starts, and what it will do (SF21). `needs`: what stops it, each with where it's fixed
+ * (`sandbox`: Piopio's can't start here; `runtime`: a station's model can't be used). `notes`: what it can't show, which
+ * doesn't stop it. `mostUsd`: the most it can spend, the job's cap or what's left of the day's.
+ */
+export type TrialPlan = {
+	needs: { what: Missing["what"] | "sandbox" | "runtime" | "budget"; text: string }[];
+	notes: string[];
+	check?: string;
+	setup?: string;
+	mostUsd: number;
+	minutes: number;
+	models: { station: string; model: string }[];
+};
+
+/**
  * One write to the remote (SF14): its intent, then its result. `ready` and `merge` are Merge's two (SF12); `comment` is
  * the question you post on an issue (SF6), found again by its op's id in a hidden marker.
  */
@@ -241,6 +256,8 @@ export type StepResult = {
 	usd?: number;
 	turns?: number;
 	ms?: number;
+	/** It was done in the job's trial (SF21): its conversation stays confined, so the job's later work starts another. */
+	trial?: true;
 };
 
 /** What a check showed for one requirement, on one commit (SF9). Recorded by the engine, never by a model. */
@@ -277,9 +294,9 @@ export type Gate = {
 	/**
 	 * `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have
 	 * happened (SF14); `clarify` and `split`: Triage or Specify needs an answer, or found more than one job (SF6);
-	 * `reproduce`: no test that fails before the fix (SF8).
+	 * `reproduce`: no test that fails before the fix (SF8); `trial`: a trial's end, its local preview (SF21).
 	 */
-	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce";
+	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce" | "trial";
 	/** What the gate is about, in one line: "The brief is ready · 4 requirements". At Ship it offers `merge`, or
 	 * `update_merge` once the base moved (SF13). */
 	title: string;
@@ -300,6 +317,13 @@ export type Job = {
 	factory: string;
 	/** The factory's configuration and playbook when the job was made (SF1). */
 	config: { factory: Omit<Factory, "baseCheck">; playbook: Playbook };
+	/**
+	 * A trial (SF21): a real run of one item with no way to publish, which ends at a local preview. It isn't one of the
+	 * line's jobs (`Factories.trials`, not `jobs`) until you activate with it (`carried`).
+	 */
+	trial?: true;
+	/** It began as a trial: when it joined the line, the commit its evidence was made on, and why it was checked again, if it was. */
+	carried?: { at: string; head: string; again?: string[] };
 	item: QueueItem;
 	status: JobStatus;
 	/** The station it's at (or ended at). */

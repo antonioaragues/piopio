@@ -98,9 +98,11 @@ export function describe(tool: string, input: Record<string, unknown>): { title:
 		case "simulator_open_url":
 			return { title: "Open a link in the simulator", detail: String(input.url ?? "") };
 		case "task": {
-			const agent = input.agent === "claude" ? "Claude Code" : input.agent === "codex" ? "Codex" : undefined;
+			const agent = input.agent === "claude" ? "Claude Code" : input.agent === "codex" ? "Codex" : input.agent === "antigravity" ? "Antigravity" : undefined;
 			return { title: agent ? `Hand a task to ${agent}` : "Start a subagent", detail: String(input.description ?? input.prompt ?? "").slice(0, 200) };
 		}
+		case "task_merge":
+			return { title: "Merge a task's changes", detail: String(input.id ?? "") };
 		default:
 			return { title: `Use ${tool}`, detail: JSON.stringify(input).slice(0, 200) };
 	}

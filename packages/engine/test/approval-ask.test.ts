@@ -1,3 +1,4 @@
+import { withConnectorApprovals } from "../src/runtimes/agent.js";
 import { expect, test } from "vitest";
 import type { ConnectorHub } from "../src/connectors/hub.js";
 import { type Confirm, connectorTools } from "../src/connectors/tools.js";
@@ -37,10 +38,10 @@ test("a draft asks with who it's for and where, quotes the subject and body, and
 	expect(asked[0]!.title).toBe(`Save a draft to ana.garcia@northwind-partners.com: “${subject}” in Outlook (m.ruiz@outlook.com)`);
 	const { fields, ...words } = asked[0]!.ask!;
 	expect(fields).toEqual([
-		{ id: "to", label: "To", kind: "people", value: { people: ["ana.garcia@northwind-partners.com"] } },
-		{ id: "cc", label: "Cc", kind: "people", value: { people: ["luis@example.com"] } },
-		{ id: "subject", label: "Subject", kind: "line", value: { text: subject } },
-		{ id: "body", label: "Text", kind: "text", value: { text: "Hi Ana,\n\nThe Q4 numbers are ready." } },
+		{ id: "to", label: "To", kind: "people", value: { people: ["ana.garcia@northwind-partners.com"] }, editable: true },
+		{ id: "cc", label: "Cc", kind: "people", value: { people: ["luis@example.com"] }, editable: true },
+		{ id: "subject", label: "Subject", kind: "line", value: { text: subject }, editable: true },
+		{ id: "body", label: "Text", kind: "text", value: { text: "Hi Ana,\n\nThe Q4 numbers are ready." }, editable: true },
 	]);
 	expect(words).toEqual({
 		question: "Save a draft to **ana.garcia@northwind-partners.com** in **Outlook**?",
@@ -87,4 +88,18 @@ test("too long to show whole isn't asked", async () => {
 	let asked = false;
 	await expect(tools.find((t) => t.name === "mail_draft")!.run({ to: ["a@b.c"], subject: "S", body: "x".repeat(100_001) }, async () => ((asked = true), { approved: true }))).rejects.toThrow("too long to show whole");
 	expect(asked).toBe(false);
+});
+
+test("an agent's rules say which of the apps' tools delete, unless they're off (12 §1)", () => {
+	const groups = [
+		{ access: "destructive", permission: "ask", tools: ["linear_delete_comment"] },
+		{ access: "destructive", permission: "off", tools: ["linear_archive_project"] },
+		{ access: "send", permission: "ask", tools: ["gmail_reply"] },
+		{ access: "write", permission: "runs", tools: ["linear_save_issue", "calendar_create_event"] },
+	];
+	const hub = { accounts: () => [{}], definitions: [{ id: "linear" }], capabilities: () => groups };
+	const rules = withConnectorApprovals({ policies: { requireApproval: ["remember"] } } as never, hub as never).policies!.requireApproval!;
+	expect(rules).toContain("linear_delete_comment:deletes");
+	expect(rules.filter((r) => /archive|save_issue/.test(r))).toEqual([]);
+	expect(rules).toEqual(expect.arrayContaining(["remember", "gmail_reply", "calendar_create_event:guests"]));
 });

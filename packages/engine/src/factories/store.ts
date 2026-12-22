@@ -68,8 +68,9 @@ export class FactoryStore {
 		writeFileAtomic(this.file, `${JSON.stringify({ factories: this.factories }, null, "\t")}\n`);
 	}
 
-	/** Forgets a factory and its folder: a draft's, which has no jobs. */
+	/** Forgets a factory and its folder: a draft's, whose only jobs are its trials, ended by now. */
 	remove(id: string): void {
+		for (const job of this.jobsOf(id)) this.jobs.delete(job.id);
 		this.factories = this.factories.filter((f) => f.id !== id);
 		this.queues.delete(id);
 		writeFileAtomic(this.file, `${JSON.stringify({ factories: this.factories }, null, "\t")}\n`);

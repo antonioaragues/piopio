@@ -10,6 +10,7 @@
 import type { ApprovalAsk, DecisionField } from "@piopio/protocol";
 import { HTMLElement, NodeType, parse, type Node } from "node-html-parser";
 import { contactFor, type Contact } from "./definition.js";
+import { editable } from "./revisions.js";
 
 /** `title`: the whole action in one line, for Build's prompt and lists; without it the caller's own stands. */
 /** `args`: the call with what the app would have filled in by itself written out (who a reply goes to), to run instead. */
@@ -66,7 +67,8 @@ export function messageWords(args: Record<string, unknown>, contacts: readonly C
 			notDone: `Didn't send the message to **${who}**`,
 			verb: "Send",
 			text: excerpt(text),
-			fields: [peopleField("to", "To", [who]), ...rest.map(([k, v]) => lineField(k, k, str(v))), textField("text", "Text", text)],
+			// To is one of the agent's contacts: only the text can change.
+			fields: editable([peopleField("to", "To", [who]), ...rest.map(([k, v]) => lineField(k, k, str(v))), textField("text", "Text", text)], ["text"]),
 		},
 	};
 }
@@ -96,6 +98,11 @@ export async function gmailWords(tool: string, args: Record<string, unknown>, ac
 	if (args.includeSignature === true) extra.push(lineField("signature", "Signature", "Yours, added by Gmail"));
 	for (const [k, v] of Object.entries(args)) if (!KNOWN.has(k) && v !== undefined && v !== null) extra.push(lineField(k, k, str(v)));
 
+	// The text only when it's plain: written back as text, an HTML email would lose its look. A saved draft isn't in the
+	// call's arguments, so nothing of it is; a reply's and a forward's subject is Gmail's.
+	const saved = gmailReadsDraft(tool, args);
+	const changeable = saved ? [] : ["to", "cc", "bcc", ...(tool === "reply" || tool === "forward" ? [] : ["subject"]), ...(html ? [] : ["body"])];
+	const locked = saved ? "It's a draft saved in Gmail: change it there." : html ? "Its text has formatting, so it can't be changed here." : undefined;
 	const words = (verb: string, what: { ask: string; done: string; not: string; title: string }, m: Email): CallWords => ({
 		title: `${what.title}${m.subject ? `: “${m.subject}”` : ""} in Gmail (${account})`,
 		ask: {
@@ -106,7 +113,8 @@ export async function gmailWords(tool: string, args: Record<string, unknown>, ac
 			...(m.subject ? { heading: m.subject } : {}),
 			text: excerpt(m.body),
 			context: account,
-			fields: whole([...emailFields(m), ...extra]),
+			fields: whole(editable([...emailFields(m), ...extra], changeable)),
+			...(locked ? { locked } : {}),
 		},
 	});
 	const sending = (m: Email) => words("Send", { ask: `Send this email to **${everyone(m)}**`, done: `Sent an email to **${everyone(m)}**`, not: `Didn't send the email to **${everyone(m)}**`, title: `Send to ${everyone(m)}` }, m);

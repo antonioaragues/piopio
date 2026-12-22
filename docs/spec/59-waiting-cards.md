@@ -1,6 +1,6 @@
 # 59 · Waiting cards: fix it, ask about it, see it done
 
-Status: confirmed 2026-12-21, with §9's proposals. WC-0 is built (§10); WC-1 and WC-2 aren't. Mockup, clickable, light and
+Status: confirmed 2026-12-21, with §9's proposals. WC-0 (§10) and WC-1 (§11) are built; WC-2 isn't. Mockup, clickable, light and
 dark: [docs/design/home/Waiting-cards.html](../design/home/Waiting-cards.html).
 
 It comes from a video the user shared of another app's home page, where each inbox item is finished work you can
@@ -299,8 +299,50 @@ forwarding an email, and one remembered from before no longer counts (`alwaysAsk
 calendar's setting lets events run without asking. If Piopio can't tell whether an event has guests, it asks. Events
 without guests keep "Always allow".
 
+**And deleting, in any connected app** (decided 2026-12-22): an event, with guests or without, and every tool whose access is
+"destructive". That includes archiving, trashing, removing and merging.
+
 **Seen in the app** (a fake Outlook, light and dark): an agent's draft and an agent's message on Home. Not seen: Show all
 in a chat, and a real notification.
 
 **Not checked:** a real Outlook or Gmail account (§7, "By hand"). The tests use fakes, and how Gmail's server lays out a
 draft's answer comes from its description, not from a real answer.
+
+## 11. WC-1, as built (2026-12-22)
+
+**Fixing it**
+
+- The engine marks each field you can change (`editable`), and says in `locked` why one can't be. On Home those are text
+  fields and date pickers in place. A change is saved when you leave the field, or when you press the button.
+- `decisions.revise` works as §4.2 says. `engine/src/revisions.ts` keeps the changes; `runtime/src/agents/revisions.ts`
+  checks the values, rewrites the card's sentence, and puts them back in the call. The card then says "Edited by you · Undo".
+- **What can change:** an email's To, Cc, Bcc, Subject and text; an event's title, time, place, guests and notes; the text
+  of an agent's message. A field that isn't on the card can't be added (a Cc to an email without one).
+- **An Outlook draft** is changed in Outlook only after your yes, read again, and sent only if it kept what you wrote. If
+  Outlook refuses, nothing is sent, the card stays with your changes and says why.
+- **A chat's call** starts again with your changes. If what it would do then doesn't read as you left it, it asks again.
+- **If the draft changes in the app** after you edited it, your edit is dropped and the card shows the new draft.
+
+**Seeing it done**
+
+- `decisions.answer` returns `progress`, and `decisions.finished` brings the end of it: done, failed with the reason, or
+  unknown after 2 minutes. A result that comes later still replaces "unknown".
+- The row becomes that line, where it was. Finished lines go when you leave Home; failures stay until you open or
+  dismiss them, and one that's still on its way when you leave comes back only if it fails.
+- The agent or the chat gets your changes with the call's result, field by field (WC8).
+
+**Different from the plan**
+
+- A formatted Outlook draft keeps only its **text** fixed; its recipients and subject can change, since that loses nothing.
+- **Fixed, with a line saying so:** a draft saved in Gmail, and the text of a Gmail email written as HTML.
+- An agent's message keeps its **To**: it's one of the agent's contacts.
+- The line's link opens the conversation or the agent, not the sent email: the apps don't give a link to it.
+- For an agent **in your cloud**, the line says it was allowed and that Piopio can't tell yet whether it was done.
+- **Build's own prompt** shows the whole email, but it can't be changed there or on Home.
+- The chat's and the agent's own cards don't have the editor. If you changed it on Home, they say so instead of sending the old one.
+
+**Seen in the app** (a fake Outlook, 2026-12-22): an agent's draft on Home with its text changed, "Edited by you · Undo",
+then a click on Send and the "Sent…" line (dark), and the failure line when Outlook refuses the send (light). The change
+itself was put in by a test hook, not typed. Not seen: the "Sending…" line, Undo pressed, an event's date pickers.
+
+**Not checked:** a real Outlook or Gmail account, including whether Outlook keeps a changed draft's text exactly.

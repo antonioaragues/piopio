@@ -11,6 +11,8 @@ drawings and where it differs on purpose.
 | A job's page | `FactoryJobPage.swift` | `D-Ship`: the breadcrumb and spend in the bar, the origin line, the timeline (done ✓ with a link, the current one in full, the rest grey); the Ship card in §5.3's order |
 | Setup | `FactorySetup.swift` | `D-Setup`: the sentence whose values scroll to their row, the line with each kind's chips (`edit` and `push` dark), the check on the base, Limits, Where it runs, Always asks; two columns from 900 points |
 | Factories, New factory | `FactoryPage.swift` | Spec 56 §5.1's empty state; a list when there are several (All factories is FA-0b) |
+| Try one issue | `FactoryTrialViews.swift` | Spec 56 SF21, with no drawing of its own: the start sheet (an eligible issue or a pasted text, what runs, what it may spend, what it can't do), and Setup's row for the trial there is |
+| A trial's page, and activating with it | `FactoryJobPage.swift`, `FactoryActivate.swift` | The job's page with a local preview in place of the pull request, Discard Trial and Activate…; the Activate sheet's "Ship what the trial made", which says what changed since and what runs again |
 
 **Deliberate differences**
 

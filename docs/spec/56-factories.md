@@ -1,6 +1,6 @@
 # 56 · Factories: a project that takes work in and ships it
 
-Status: draft 2026-12-17; FA-0a is built and FA-0b is being built (§16 says what is there); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
+Status: draft 2026-12-17; FA-0a and FA-0b are built (§16 says what is there), and FA-0b is waiting for its five real items (§11); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
 says which); the rest is proposed. Trackers and code hosts (SF31–SF36) were added on 2026-12-19, proposed. Written from a conversation
 with the user ("could you propose a spec for a section to build software factories? how would that be inside
 Piopio?"), merged the same day with the design proposal in
@@ -380,7 +380,7 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
 - **Only Ship writes to the remote**, through recorded intents, and Stop blocks it at once.
 - **Never:** push to the default branch, force-push, deploy, publish a package, read the scenarios from an Implement
   session, send a paid request without a reservation, or spend past the job's, the day's or the month's limit.
-- **A trial publishes nothing:** no publishing tools, no credentials, a filtered network, no push URL.
+- **A trial publishes nothing:** an allowlist of tools with no publishing ones, no credentials in reach, a filtered network, no push address, and the engine's own writes refused.
 - **Untrusted projects** stay behind the network filter (39); a factory can't be activated on one.
 - **Every tracker's text is outside text**, and each tracker has its own rule for who's one of yours (SF33); when it
   can't tell, the item is outside. A tracker is written to only when you turned writing back on, only by code, and
@@ -691,7 +691,7 @@ FA-0b doesn't wait for it.
     GitHub can't give in full stays in the backlog, and the page says which.
   - **By asking** (§5.4): `make_factory`, in your conversations with Piopio, never in a factory's station. It waits for
     tool_search. It asks nothing first, since a draft runs nothing. The card has **Review Draft** and **Undo**, and follows
-    the factory: once it's on it opens it, once it's discarded it says so. **Try one issue…** joins it with SF21.
+    the factory: once it's on it opens it, once it's discarded it says so. **Try one issue…** is there too (SF21, below).
 - **All factories, Intake and History** (SF24, SF22, §5.1, §5.2; `FactoriesList.swift`, `FactoryIntakePage.swift`,
   `FactoryHistory.swift`): the Factories row always opens All factories, and a factory's page has its four tabs. New ›
   Factory, ⌘K and a project's settings open the New factory sheet, the last with the project chosen.
@@ -706,3 +706,32 @@ FA-0b doesn't wait for it.
     confirm. An outsider's issue goes back to its Accept gate, unless its text is the one you had accepted.
   - **History** lists by week how each job ended. Who merged comes from the pull request when it wasn't Piopio
     (`mergedBy`). Escapes (SF25) and the figures on top come with FA-4.
+- **Try one issue** (SF21; `trial.ts`, `runner.ts`, `intake.ts`, extensions `sandbox.ts` `signedOut`): a draft's Setup and
+  the chat's card start one, on an eligible issue or a text you paste.
+  - **It's a job marked as a trial**, on the same stations, budget and gates, but not one of the line's jobs: it takes no
+    place, no queued item and no intake entry, and it isn't in the Line, History or the counts. What it spends counts in
+    the day. One at a time, on a draft. It runs the check on the base itself when it's missing, before it spends anything. When the day's budget is spent it
+    waits for you, with **Go on**, since a draft has no line to stop.
+  - **Before it starts** (`factories.trial.plan`, checked again on start): the project, its trust, the playbook, Piopio's
+    sandbox, each station's model (a sign-in, a known price) and the day's budget. GitHub isn't needed for a pasted text.
+    A project with no check is said, and doesn't stop it.
+  - **What keeps it from publishing**, whatever the project's trust, its approval mode or the sandbox setting say: its
+    conversations have only an allowlist of tools (files, commands, web search); the network is filtered, or off where the
+    project's is off, and a site that isn't allowed is refused without asking; commands run **signed out**, with no secrets
+    in their environment, no credential files, no Keychain and no ssh-agent; and `runner.write` refuses a trial, so the
+    engine's own GitHub sign-in isn't used either. Its gates don't offer Post, Split, Re-queue or Merge. Setup, Archive
+    and every check run the same way, and so does the engine's own commit of what Implement left. Where the sandbox can't
+    start, a trial doesn't.
+  - **No git hook runs for a factory's own git calls** (its commits, merges and pushes), a trial's or not: a job's agent
+    can edit a project's hooks, and they'd have run outside the sandbox with your sign-ins. Check says what they'd say.
+  - **`no_push` is set for each command, not written in the repository's settings** as SF21 says: a worktree shares its
+    repository's configuration, so writing it there would have stopped your own pushes. It covers every address, not
+    only origin's.
+  - **It ends at a local preview**: the Ship card with no pull request, with **Send back**, **Discard trial** and
+    **Activate**. When the draft changes after it, it reads "Tested an earlier draft".
+  - **Activating with it** is a choice of its own on the Activate sheet, off unless you come from the trial, and it says
+    first what will happen. The same job joins the line, its spending counted once. With nothing changed (the base, the
+    commit, the setup, the issue, the brief, a clean worktree) it goes straight to Ship. Otherwise it takes the base in and
+    runs Check again, and Review too unless only the base or the issue changed and the job's own diff came out the same.
+    The trial's conversations stay confined for good; work that comes back to Implement starts another.
+  - **Try with Piopio's sandboxed Build instead** has no use yet: a station can't be bound to a coding agent at all.

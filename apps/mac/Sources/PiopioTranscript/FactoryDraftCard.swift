@@ -3,7 +3,7 @@ import PiopioKit
 import SwiftUI
 
 // A factory's draft made by asking (docs/spec/56 §5.4): what it takes, its stations, its limits and where it runs, with
-// Review Draft and Undo. Nothing runs from here: turning it on is on its page (SF19). Once it's on, the card opens it;
+// Review Draft, Try one issue and Undo. Nothing runs from here: a trial (SF21) and turning it on are on its page (SF19). Once it's on, the card opens it;
 // once it's gone, one line says so.
 
 public final class FactoryDraftCardModel: @unchecked Sendable {
@@ -87,7 +87,7 @@ struct FactoryDraftCardView: View {
     private func color(_ c: NSColor) -> Color { Color(nsColor: c) }
 
     private var gone: some View {
-        (Text("Discarded. ") + Text("Nothing ran in \(d.name).").foregroundColor(color(DS.fg2)))
+        (Text("Discarded. ") + Text("\(d.name) is gone.").foregroundColor(color(DS.fg2)))
             .font(.system(size: 12.5)).foregroundStyle(color(DS.fg)).lineLimit(1)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(color(DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -129,6 +129,14 @@ struct FactoryDraftCardView: View {
                 }
                 .buttonStyle(.plain)
                 if model.state == .draft {
+                    Button { act(.tryFactory(id: d.id)) } label: {
+                        Text("Try One Issue…").font(.system(size: 12.5, weight: .medium)).foregroundStyle(color(DS.fg))
+                            .padding(.horizontal, 12).frame(height: 28)
+                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous).strokeBorder(color(DS.fg).opacity(0.14)))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("A real run of one issue on this Mac, which publishes nothing")
                     Button { act(.discardFactory(id: d.id)) } label: {
                         Text("Undo").font(.system(size: 12.5, weight: .medium)).foregroundStyle(color(DS.fg))
                             .padding(.horizontal, 12).frame(height: 28)
@@ -136,7 +144,7 @@ struct FactoryDraftCardView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Discard the draft: nothing ran")
+                    .help("Discard the draft, and its trial if it has one")
                 }
                 Spacer(minLength: 0)
             }

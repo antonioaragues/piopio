@@ -53,14 +53,20 @@ export interface SandboxBridge {
 	 * through the hosts allowed and asks about others. Undefined: the network is open. Read on every command.
 	 */
 	network?(): Promise<FilteredNetwork | undefined>;
+	/**
+	 * Its commands have none of your sign-ins (a factory's trial, docs/spec/56 SF21): `signedOutRules` and
+	 * `signedOut`'s environment, for every command. Undefined: as usual.
+	 */
+	signedOut?: boolean;
 }
 
 /**
  * A filtered network: the proxy's port (none when it couldn't start: then nothing outside this Mac is reachable), and
  * the hosts it refused since a moment, to tell the agent what stopped a command. `off`: the user turned the project's
- * network off, so the proxy refuses every site.
+ * network off, so the proxy refuses every site. `trial`: it's filtered because this is a factory's trial, though the
+ * project is trusted.
  */
-export type FilteredNetwork = { port?: number; refusedSince(at: number): string[]; off?: boolean };
+export type FilteredNetwork = { port?: number; refusedSince(at: number): string[]; off?: boolean; trial?: boolean };
 
 /** The variables tools read their proxy from; Node's fetch reads them only with NODE_USE_ENV_PROXY. */
 export function proxyEnv(port: number): Record<string, string> {
@@ -316,10 +322,66 @@ export function sandboxProtected(cwd: string): { subpaths: string[]; literals: s
 	return { subpaths, literals: PROJECT_CONTROL_DIRS.map((dir) => join(root, dir)) };
 }
 
-/** The profile for a command run in `cwd`: the roots it may write, what it can't read, what in the project it can't change. */
-export function sandboxProfile(cwd: string, options: { extra?: readonly string[]; filtered?: boolean; home?: string; piopioHome?: string; tmp?: string } = {}): string {
-	return seatbeltProfile(sandboxRoots(cwd, options), sandboxHidden(options), undefined, options.filtered ?? false, sandboxProtected(cwd), containerSockets(options.home));
+/**
+ * The profile for a command run in `cwd`: the roots it may write, what it can't read, what in the project it can't
+ * change. `signedOut`: none of your sign-ins either, not even those tools need at work (`signedOutRules`).
+ */
+export function sandboxProfile(cwd: string, options: { extra?: readonly string[]; filtered?: boolean; signedOut?: boolean; home?: string; piopioHome?: string; tmp?: string } = {}): string {
+	const profile = seatbeltProfile(sandboxRoots(cwd, options), sandboxHidden(options), undefined, options.filtered ?? false, sandboxProtected(cwd), containerSockets(options.home));
+	return options.signedOut ? `${profile}\n${signedOutRules(options)}` : profile;
 }
+
+/**
+ * The credentials every other command may read because tools need them at work (paths.ts `CREDENTIALS`, "readable"),
+ * and a signed-out one may not: ~/.npmrc's token publishes a package, and the registry is a site a filtered network
+ * reaches. ~/.ssh stays readable (its configuration; its private keys are hidden from every command, and ssh-agent from
+ * a filtered one), and so does ~/.gnupg, which signs commits and sends nothing.
+ */
+const READABLE_SIGNED_OUT = [".ssh", ".gnupg"];
+
+/**
+ * What a signed-out command can't do besides what every confined one can't (a factory's trial, docs/spec/56 SF21):
+ * read those credentials, or ask macOS for a password or a key (the Keychain's services: git's own credential helper
+ * reads GitHub's token through them, not through `security`). Certificates still verify: that's trustd's work.
+ */
+function signedOutRules(options: { home?: string; piopioHome?: string }): string {
+	const home = options.home ?? homedir();
+	const keep = READABLE_SIGNED_OUT.map((at) => physical(join(home, at)));
+	const paths = credentials(options).filter((c) => c.commands === "readable" && !keep.includes(c.path)).map((c) => c.path);
+	return [`(deny file-read-data ${paths.map((p) => `(subpath ${sbpl(p)})`).join(" ")})`, '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))'].join("\n");
+}
+
+/** Where a signed-out command's `git push` goes: nowhere. */
+export const NO_PUSH = "no_push";
+
+/**
+ * `command` with no sign-ins in its environment, for the inside of a signed-out sandbox: the variables that carry a
+ * token, a password or a key are unset (those your shell's startup set too, since it ran first), and git, by its own
+ * environment (`GIT_CONFIG_*`), has no push address, no credential helper and nobody to ask. Nothing is written to the
+ * repository: its worktrees share one configuration, so a push address put there would be your checkout's too. The
+ * address is emptied first, so one the repository sets isn't pushed to as well. Commits aren't signed: the key that
+ * signs is one of your sign-ins. Node doesn't look for certificates in the Keychain, where it'd crash on the refusal
+ * (seen 2026-12-22 with NODE_USE_SYSTEM_CA=1).
+ */
+export function signedOut(command: string): string {
+	const git: [string, string][] = [
+		["remote.origin.pushurl", ""],
+		["remote.origin.pushurl", NO_PUSH],
+		// And any address given in full, or of another remote.
+		[`url.${NO_PUSH}/.pushInsteadOf`, ""],
+		["credential.helper", ""],
+		["commit.gpgsign", "false"],
+		["tag.gpgsign", "false"],
+	];
+	const config = git.map(([k, v], i) => `GIT_CONFIG_KEY_${i}=${shellQuote(k)}; GIT_CONFIG_VALUE_${i}=${shellQuote(v)}; export GIT_CONFIG_KEY_${i} GIT_CONFIG_VALUE_${i}`).join("\n");
+	return `for v in $(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p' | grep -iE '${SECRET_NAME.source}'); do unset "$v"; done
+${config}
+GIT_CONFIG_COUNT=${git.length}; GIT_TERMINAL_PROMPT=0; GIT_ASKPASS=/usr/bin/false; SSH_ASKPASS=/usr/bin/false; npm_config_userconfig=/dev/null; NODE_USE_SYSTEM_CA=0; export GIT_CONFIG_COUNT GIT_TERMINAL_PROMPT GIT_ASKPASS SSH_ASKPASS npm_config_userconfig NODE_USE_SYSTEM_CA
+${command}`;
+}
+
+/** The names of variables that carry a sign-in: GITHUB_TOKEN, NPM_TOKEN, AWS_SECRET_ACCESS_KEY, SSH_AUTH_SOCK… */
+export const SECRET_NAME = /token|secret|passw|credential|api_?key|access_?key|private_?key|_auth$|^ssh_auth_sock$/i;
 
 /** The private keys in ~/.ssh, whatever they're named: the files that start like one. */
 function sshPrivateKeys(home: string): string[] {
@@ -556,8 +618,9 @@ export function sandboxHint(output: string): string | undefined {
 }
 
 /** What stopped a command in a filtered project, or one whose network is off: the hosts the filter didn't let through. */
-export function networkHint(hosts: readonly string[], off = false): string {
+export function networkHint(hosts: readonly string[], off = false, trial = false): string {
 	if (off) return `\n\n[This command couldn't reach ${hosts.join(", ")}: the user turned this project's network off, so its commands reach only this Mac (localhost). Don't look for another way to reach the internet: work offline, or tell the user if the work needs the network (they can turn it on in Settings › Approvals).]`;
+	if (trial) return `\n\n[This command couldn't reach ${hosts.join(", ")}: this is a factory's trial, whose commands reach only package registries, GitHub and the sites the project already allows. Don't look for another way to reach them: say in your final answer what needed them.]`;
 	return `\n\n[Piopio's network filter kept this command from reaching ${hosts.join(", ")}. This project isn't trusted yet, so its commands reach only package registries, GitHub and the sites the user allowed; the user was asked about these and said no, or the run stopped. Don't look for another way to reach them: tell the user if the work needs them (they can allow the site, or trust the project in Settings › Approvals).]`;
 }
 
@@ -571,8 +634,8 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 		// The network as the next command gets it, read just before it starts (the spawn hook can't wait).
 		let network: FilteredNetwork | undefined;
 		const line = (command: string, at: string) => {
-			const profile = sandboxProfile(at, { extra: bridge.extraRoots?.() ?? [], filtered: network !== undefined });
-			return confine(command, profile, shell(), sandboxShims(), { ...sandboxCacheEnv(), ...(network?.port ? proxyEnv(network.port) : {}) });
+			const profile = sandboxProfile(at, { extra: bridge.extraRoots?.() ?? [], filtered: network !== undefined, ...(bridge.signedOut ? { signedOut: true } : {}) });
+			return confine(bridge.signedOut ? signedOut(command) : command, profile, shell(), sandboxShims(), { ...sandboxCacheEnv(), ...(network?.port ? proxyEnv(network.port) : {}) });
 		};
 		// A proxy that can't start still filters: nothing outside this Mac, rather than everything.
 		const readNetwork = async () => (network = bridge.network ? await bridge.network().catch((): FilteredNetwork => ({ refusedSince: () => [] })) : undefined);
@@ -596,6 +659,8 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 			promptGuidelines: [...(plain.promptGuidelines ?? []), SANDBOX_GUIDELINE, "Include a short description of the task in each bash call, in the user's language. Piopio uses it as the activity label."],
 			async execute(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: never, ctx: never) {
 				const { [OUTSIDE_PROJECT]: outside, description, background, ...input } = params as { command: string; timeout?: number; outside_project?: boolean; description?: string; background?: boolean };
+				// Signed out means confined, always: not outside the project on anyone's yes, not where there's no sandbox.
+				if (bridge.signedOut && (outside || sandboxUnavailable())) return { content: [{ type: "text", text: outside ? "Nothing ran: this is a factory's trial, whose commands stay in the sandbox. Work inside the project, and say in your final answer what needed more." : `Nothing ran: Piopio's sandbox can't start here (${sandboxUnavailable()}), and a factory's trial runs only in it.` }], details: {}, isError: true } as never;
 				// A command that keeps running (05-build §9 TM4): the same confinement, started and left running.
 				if (background && options.processes) {
 					const confineIt = !outside && bridge.enabled() && !(process.platform !== "darwin" && sandboxUnavailable());
@@ -627,7 +692,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 				const content = (result as { content?: Content }).content;
 				const text = content?.map((c) => c.text ?? "").join("") ?? "";
 				const refused = net?.refusedSince(startedAt) ?? [];
-				const hint = refused.length ? networkHint(refused, net?.off) : (result as { isError?: boolean }).isError ? sandboxHint(text) : undefined;
+				const hint = refused.length ? networkHint(refused, net?.off, net?.trial) : (result as { isError?: boolean }).isError ? sandboxHint(text) : undefined;
 				if (hint) return { ...result, content: [...(content ?? []), { type: "text", text: hint }] } as never;
 				return result;
 			},

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { describe, expect, test } from "vitest";
 import { under } from "../src/paths.js";
-import { confinedFileOps, confinesWrite, confine, pinnedFileOps, sandboxCacheEnv, LOCAL_REFUSED_PORTS, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile } from "../src/sandbox.js";
+import { confinedFileOps, confinesWrite, confine, pinnedFileOps, sandboxCacheEnv, LOCAL_REFUSED_PORTS, networkHint, proxyEnv, sandboxExtension, sandboxHidden, sandboxHint, sandboxProfile, sandboxRoots, sandboxShims, seatbeltProfile, signedOut } from "../src/sandbox.js";
 
 // The wrappers go in Piopio's data folder: a scratch one here, never the user's.
 process.env.PIOPIO_HOME = realpathSync(mkdtempSync(join(tmpdir(), "pio-home-")));
@@ -452,3 +452,67 @@ describe.skipIf(process.platform !== "darwin")("edit and write in the sandbox (P
 	});
 });
 
+
+// docs/spec/56 SF21: a factory's trial publishes nothing. Each of these gets through in the ordinary sandbox.
+describe.skipIf(process.platform !== "darwin")("a signed-out command", () => {
+	const made = () => {
+		const home = realpathSync(mkdtempSync(join(tmpdir(), "pio-out-")));
+		const project = join(home, "shop");
+		const origin = join(home, "origin.git");
+		const git = (...args: string[]) => spawnSync("git", args, { cwd: project, encoding: "utf8" });
+		spawnSync("git", ["init", "-q", "--bare", origin]);
+		mkdirSync(project);
+		git("init", "-q", "-b", "main");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "first");
+		git("remote", "add", "origin", origin);
+		const run = (command: string, out: boolean, env: Record<string, string> = {}) =>
+			spawnSync("/bin/sh", ["-c", confine(out ? signedOut(command) : command, sandboxProfile(project, { home, signedOut: out }), "/bin/sh")], { cwd: project, encoding: "utf8", env: { ...process.env, ...env } });
+		return { home, project, origin, git, run };
+	};
+	const heads = (origin: string) => spawnSync("git", ["-C", origin, "for-each-ref"], { encoding: "utf8" }).stdout;
+
+	test("can't push to origin, even where the repository sets a push address of its own; nothing is written to its configuration", () => {
+		const { origin, git, run } = made();
+		const before = git("config", "--local", "--list").stdout;
+		const r = run("git push origin main", true);
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain("no_push");
+		expect(heads(origin)).toBe("");
+		expect(git("config", "--local", "--list").stdout).toBe(before);
+		git("config", "remote.origin.pushurl", origin);
+		expect(run("git push origin main", true).status).not.toBe(0);
+		expect(heads(origin)).toBe("");
+		// Fetching still works, and so does an ordinary command's push.
+		expect(run("git ls-remote origin", true).status).toBe(0);
+		expect(run("git push -q origin main", false).status).toBe(0);
+		expect(heads(origin)).toContain("refs/heads/main");
+	});
+
+	test("can't read a registry's token, and has no token, key or agent in its environment; the rest of it stays", () => {
+		const { home, run } = made();
+		writeFileSync(join(home, ".npmrc"), "//registry.npmjs.org/:_authToken=abc\n");
+		const env = { GITHUB_TOKEN: "abc", NPM_TOKEN: "abc", AWS_SECRET_ACCESS_KEY: "abc", SOME_API_KEY: "abc", SSH_AUTH_SOCK: "/tmp/none", KEPT: "yes" };
+		const show = `cat ${home}/.npmrc; env | grep -c abc; echo "sock=$SSH_AUTH_SOCK kept=$KEPT"`;
+		expect(run(show, false, env).stdout).toContain("_authToken=abc");
+		const r = run(show, true, env);
+		expect(r.stdout.trim().split("\n")).toEqual(["0", "sock= kept=yes"]);
+		expect(r.stderr).toContain("Operation not permitted");
+	});
+
+	test("commits without signing, and asks nobody for a password", () => {
+		const { git, run } = made();
+		git("config", "commit.gpgsign", "true");
+		git("config", "gpg.program", "/usr/bin/false");
+		expect(run("git -c user.name=t -c user.email=t@t commit -q --allow-empty -m second", true).status).toBe(0);
+		expect(run("git config credential.helper; echo helper=$?", true).stdout).toMatch(/helper=[01]/);
+		expect(sandboxProfile("/tmp", { signedOut: true })).toContain('(deny mach-lookup (global-name "com.apple.SecurityServer")');
+	});
+});
+
+test("a signed-out session runs nothing outside its sandbox, whoever says yes", async () => {
+	let tool: ToolDefinition | undefined;
+	sandboxExtension({ enabled: () => true, signedOut: true })({ on() {}, registerTool(d: ToolDefinition) { if (d.name === "bash") tool = d; } } as never);
+	const r = (await tool!.execute("x", { command: "echo ran", outside_project: true }, undefined, undefined, undefined as never)) as { isError?: boolean; content: { text: string }[] };
+	expect(r.isError).toBe(true);
+	expect(r.content[0]!.text).toContain("trial");
+});

@@ -14,6 +14,7 @@ export function decisionsHandlers(engine: Engine): Handlers<"decisions"> {
 			const decision = await engine.decisions.get(p.id);
 			return (decision ? { decision } : {}) satisfies Result<"decisions.get">;
 		},
+		"decisions.revise": async (params, _call) => (await engine.decisions.revise(params as Params<"decisions.revise">)) satisfies Result<"decisions.revise">,
 		"decisions.answer": async (params, _call) => {
 			const p = params as Params<"decisions.answer">;
 			return (await engine.decisions.answer(p)) satisfies Result<"decisions.answer">;

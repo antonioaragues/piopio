@@ -113,9 +113,10 @@ public struct AgentDecideParams: Codable, Sendable, Hashable {
     public var approvalId: String
     public var approve: Bool
     public var args: JSONValue?
+    public var ask: ApprovalAsk?
     public var always: Bool?
     public var reason: String?
-    public init(ref: ContainerRef, approvalId: String, approve: Bool, args: JSONValue? = nil, always: Bool? = nil, reason: String? = nil) { self.ref = ref; self.approvalId = approvalId; self.approve = approve; self.args = args; self.always = always; self.reason = reason }
+    public init(ref: ContainerRef, approvalId: String, approve: Bool, args: JSONValue? = nil, ask: ApprovalAsk? = nil, always: Bool? = nil, reason: String? = nil) { self.ref = ref; self.approvalId = approvalId; self.approve = approve; self.args = args; self.ask = ask; self.always = always; self.reason = reason }
 }
 
 /// The result of `sessions.agentDraft`.
@@ -935,7 +936,9 @@ public struct ApprovalAsk: Codable, Sendable, Hashable {
     public var context: String?
     /// What would be sent or written, whole, field by field (docs/spec/59 WC1); gone from an agent's once it's answered.
     public var fields: [DecisionField]?
-    public init(question: String, done: String, notDone: String, verb: String, heading: String? = nil, text: String? = nil, rows: [Row]? = nil, appId: String? = nil, context: String? = nil, fields: [DecisionField]? = nil) { self.question = question; self.done = done; self.notDone = notDone; self.verb = verb; self.heading = heading; self.text = text; self.rows = rows; self.appId = appId; self.context = context; self.fields = fields }
+    /// Why part of it can't be changed before allowing it (docs/spec/59 WC4).
+    public var locked: String?
+    public init(question: String, done: String, notDone: String, verb: String, heading: String? = nil, text: String? = nil, rows: [Row]? = nil, appId: String? = nil, context: String? = nil, fields: [DecisionField]? = nil, locked: String? = nil) { self.question = question; self.done = done; self.notDone = notDone; self.verb = verb; self.heading = heading; self.text = text; self.rows = rows; self.appId = appId; self.context = context; self.fields = fields; self.locked = locked }
 }
 
 /// An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered.
@@ -2431,11 +2434,22 @@ public struct Decision: Codable, Sendable, Hashable, Identifiable {
             case command, text, steps, choices, evidence
             public var description: String { rawValue }
         }
+        public struct Revision: Codable, Sendable, Hashable {
+            public enum By: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+                case you, piopio
+                public var description: String { rawValue }
+            }
+            public var by: By
+            public var at: String
+            public init(by: By, at: String) { self.by = by; self.at = at }
+        }
         public var type: Kind
         public var body: String
         public var `where`: String?
         public var fields: [DecisionField]?
-        public init(type: Kind, body: String, where: String? = nil, fields: [DecisionField]? = nil) { self.type = type; self.body = body; self.`where` = `where`; self.fields = fields }
+        public var locked: String?
+        public var revision: Revision?
+        public init(type: Kind, body: String, where: String? = nil, fields: [DecisionField]? = nil, locked: String? = nil, revision: Revision? = nil) { self.type = type; self.body = body; self.`where` = `where`; self.fields = fields; self.locked = locked; self.revision = revision }
     }
     public var id: String
     public var source: Source
@@ -2487,7 +2501,8 @@ public struct DecisionAnswerResult: Codable, Sendable, Hashable {
     public var decision: Decision?
     public var ref: Ref?
     public var askAlways: Bool?
-    public init(result: Result, decision: Decision? = nil, ref: Ref? = nil, askAlways: Bool? = nil) { self.result = result; self.decision = decision; self.ref = ref; self.askAlways = askAlways }
+    public var progress: DecisionProgress?
+    public init(result: Result, decision: Decision? = nil, ref: Ref? = nil, askAlways: Bool? = nil, progress: DecisionProgress? = nil) { self.result = result; self.decision = decision; self.ref = ref; self.askAlways = askAlways; self.progress = progress }
 }
 
 public struct DecisionField: Codable, Sendable, Hashable, Identifiable {
@@ -2495,12 +2510,25 @@ public struct DecisionField: Codable, Sendable, Hashable, Identifiable {
         case line, text, people, when
         public var description: String { rawValue }
     }
+    public enum ChangedBy: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case you, piopio
+        public var description: String { rawValue }
+    }
     public var id: String
     public var label: String
     public var kind: Kind
     public var value: DecisionFieldValue
     public var was: DecisionFieldValue?
-    public init(id: String, label: String, kind: Kind, value: DecisionFieldValue, was: DecisionFieldValue? = nil) { self.id = id; self.label = label; self.kind = kind; self.value = value; self.was = was }
+    public var editable: Bool?
+    public var changedBy: ChangedBy?
+    public var asked: DecisionFieldValue?
+    public init(id: String, label: String, kind: Kind, value: DecisionFieldValue, was: DecisionFieldValue? = nil, editable: Bool? = nil, changedBy: ChangedBy? = nil, asked: DecisionFieldValue? = nil) { self.id = id; self.label = label; self.kind = kind; self.value = value; self.was = was; self.editable = editable; self.changedBy = changedBy; self.asked = asked }
+}
+
+public struct DecisionFieldEdit: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var value: DecisionFieldValue
+    public init(id: String, value: DecisionFieldValue) { self.id = id; self.value = value }
 }
 
 public struct DecisionFieldValue: Codable, Sendable, Hashable {
@@ -2514,6 +2542,16 @@ public struct DecisionFieldValue: Codable, Sendable, Hashable {
     public var people: [String]?
     public var when: When?
     public init(text: String? = nil, people: [String]? = nil, when: When? = nil) { self.text = text; self.people = people; self.when = when }
+}
+
+public struct DecisionProgress: Codable, Sendable, Hashable {
+    public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case doing, done, failed, unknown, declined
+        public var description: String { rawValue }
+    }
+    public var state: State
+    public var line: String
+    public init(state: State, line: String) { self.state = state; self.line = line }
 }
 
 /// The params of `decisions.answer`.
@@ -2546,6 +2584,13 @@ public struct DecisionsChangedNotification: Codable, Sendable, Hashable {
     public init(count: Int, added: [Decision], gone: [String], reminded: Reminded? = nil) { self.count = count; self.added = added; self.gone = gone; self.reminded = reminded }
 }
 
+/// The notification of `decisions.finished`.
+public struct DecisionsFinishedNotification: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var progress: DecisionProgress
+    public init(id: String, progress: DecisionProgress) { self.id = id; self.progress = progress }
+}
+
 /// The params of `decisions.get`.
 public struct DecisionsGetParams: Codable, Sendable, Hashable, Identifiable {
     public var id: String
@@ -2562,6 +2607,21 @@ public struct DecisionsGetResult: Codable, Sendable, Hashable {
 public struct DecisionsListResult: Codable, Sendable, Hashable {
     public var decisions: [Decision]
     public init(decisions: [Decision]) { self.decisions = decisions }
+}
+
+/// The params of `decisions.revise`.
+public struct DecisionsReviseParams: Codable, Sendable, Hashable {
+    public var decision: String
+    public var hash: String
+    public var fields: [DecisionFieldEdit]?
+    public init(decision: String, hash: String, fields: [DecisionFieldEdit]?) { self.decision = decision; self.hash = hash; self.fields = fields }
+    private enum CodingKeys: String, CodingKey { case decision, hash, fields }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.decision, forKey: .decision)
+        try c.encode(self.hash, forKey: .hash)
+        try c.encode(self.fields, forKey: .fields)
+    }
 }
 
 public struct DefinitionError: Codable, Sendable, Hashable {
@@ -2880,7 +2940,8 @@ public struct ExtraCostSummary: Codable, Sendable, Hashable {
 public struct FactoriesActivateParams: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var issues: [Int]?
-    public init(id: String, issues: [Int]? = nil) { self.id = id; self.issues = issues }
+    public var trial: Bool?
+    public init(id: String, issues: [Int]? = nil, trial: Bool? = nil) { self.id = id; self.issues = issues; self.trial = trial }
 }
 
 /// The result of `factories.activate`.
@@ -2892,7 +2953,8 @@ public struct FactoriesActivateResult: Codable, Sendable, Hashable {
     }
     public var factory: Factory
     public var left: [Left]
-    public init(factory: Factory, left: [Left]) { self.factory = factory; self.left = left }
+    public var carried: FactoryJob?
+    public init(factory: Factory, left: [Left], carried: FactoryJob? = nil) { self.factory = factory; self.left = left; self.carried = carried }
 }
 
 /// The params of `factories.cancel`.
@@ -3195,6 +3257,44 @@ public struct FactoriesStopResult: Codable, Sendable, Hashable {
     public init(factory: Factory) { self.factory = factory }
 }
 
+/// The params of `factories.trial.changed`.
+public struct FactoriesTrialChangedParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The result of `factories.trial.changed`.
+public struct FactoriesTrialChangedResult: Codable, Sendable, Hashable {
+    public var changed: [String]
+    public init(changed: [String]) { self.changed = changed }
+}
+
+/// The params of `factories.trial`.
+public struct FactoriesTrialParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var issue: Int?
+    public var text: String?
+    public init(id: String, issue: Int? = nil, text: String? = nil) { self.id = id; self.issue = issue; self.text = text }
+}
+
+/// The params of `factories.trial.plan`.
+public struct FactoriesTrialPlanParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The result of `factories.trial.plan`.
+public struct FactoriesTrialPlanResult: Codable, Sendable, Hashable {
+    public var plan: FactoryTrialPlan
+    public init(plan: FactoryTrialPlan) { self.plan = plan }
+}
+
+/// The result of `factories.trial`.
+public struct FactoriesTrialResult: Codable, Sendable, Hashable {
+    public var job: FactoryJob
+    public init(job: FactoryJob) { self.job = job }
+}
+
 /// The params of `factories.update`.
 public struct FactoriesUpdateParams: Codable, Sendable, Hashable, Identifiable {
     public struct Limits: Codable, Sendable, Hashable {
@@ -3303,12 +3403,13 @@ public struct Factory: Codable, Sendable, Hashable, Identifiable {
     public var whyNotStart: String?
     public var stationJobs: [StationJob]
     public var last: Last?
+    public var trial: FactoryTrial?
     public var shippedThisWeek: Int
     public var spentTodayUsd: Double
     public var nextResetAt: Double
     public var createdAt: String
     public var updatedAt: String
-    public init(id: String, project: String, projectName: String, name: String, playbook: FactoryPlaybook, state: State, stoppedWhy: String? = nil, stoppedAt: String? = nil, preset: Preset, place: Place, limits: FactoryLimits, keepAwake: Bool? = nil, sources: Sources? = nil, baseCheck: FactoryBaseCheck? = nil, checkingBase: Bool, waiting: Int, working: Int, queued: Int, whyNotStart: String? = nil, stationJobs: [StationJob], last: Last? = nil, shippedThisWeek: Int, spentTodayUsd: Double, nextResetAt: Double, createdAt: String, updatedAt: String) { self.id = id; self.project = project; self.projectName = projectName; self.name = name; self.playbook = playbook; self.state = state; self.stoppedWhy = stoppedWhy; self.stoppedAt = stoppedAt; self.preset = preset; self.place = place; self.limits = limits; self.keepAwake = keepAwake; self.sources = sources; self.baseCheck = baseCheck; self.checkingBase = checkingBase; self.waiting = waiting; self.working = working; self.queued = queued; self.whyNotStart = whyNotStart; self.stationJobs = stationJobs; self.last = last; self.shippedThisWeek = shippedThisWeek; self.spentTodayUsd = spentTodayUsd; self.nextResetAt = nextResetAt; self.createdAt = createdAt; self.updatedAt = updatedAt }
+    public init(id: String, project: String, projectName: String, name: String, playbook: FactoryPlaybook, state: State, stoppedWhy: String? = nil, stoppedAt: String? = nil, preset: Preset, place: Place, limits: FactoryLimits, keepAwake: Bool? = nil, sources: Sources? = nil, baseCheck: FactoryBaseCheck? = nil, checkingBase: Bool, waiting: Int, working: Int, queued: Int, whyNotStart: String? = nil, stationJobs: [StationJob], last: Last? = nil, trial: FactoryTrial? = nil, shippedThisWeek: Int, spentTodayUsd: Double, nextResetAt: Double, createdAt: String, updatedAt: String) { self.id = id; self.project = project; self.projectName = projectName; self.name = name; self.playbook = playbook; self.state = state; self.stoppedWhy = stoppedWhy; self.stoppedAt = stoppedAt; self.preset = preset; self.place = place; self.limits = limits; self.keepAwake = keepAwake; self.sources = sources; self.baseCheck = baseCheck; self.checkingBase = checkingBase; self.waiting = waiting; self.working = working; self.queued = queued; self.whyNotStart = whyNotStart; self.stationJobs = stationJobs; self.last = last; self.trial = trial; self.shippedThisWeek = shippedThisWeek; self.spentTodayUsd = spentTodayUsd; self.nextResetAt = nextResetAt; self.createdAt = createdAt; self.updatedAt = updatedAt }
 }
 
 public struct FactoryBaseCheck: Codable, Sendable, Hashable {
@@ -3394,7 +3495,7 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
 
 public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case brief, ship, returnsUsed = "returns_used", limit, unsure, accept, clarify, split, reproduce
+        case brief, ship, returnsUsed = "returns_used", limit, unsure, accept, clarify, split, reproduce, trial
         public var description: String { rawValue }
     }
     public var id: String
@@ -3474,6 +3575,12 @@ public struct FactoryItem: Codable, Sendable, Hashable, Identifiable {
 }
 
 public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
+    public struct Carried: Codable, Sendable, Hashable {
+        public var at: String
+        public var head: String
+        public var again: [String]?
+        public init(at: String, head: String, again: [String]? = nil) { self.at = at; self.head = head; self.again = again }
+    }
     public struct Brief: Codable, Sendable, Hashable {
         public var path: String
         public var approvedAt: String?
@@ -3559,6 +3666,9 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var factory: String
     public var item: FactoryItem
+    public var trial: Bool?
+    public var earlierDraft: Bool?
+    public var carried: Carried?
     public var status: FactoryJobStatus
     public var station: String
     public var stations: [FactoryStation]
@@ -3593,7 +3703,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: String
     public var updatedAt: String
     public var endedAt: String?
-    public init(id: String, factory: String, item: FactoryItem, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, mergedBy: String? = nil, itemChanged: String? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
+    public init(id: String, factory: String, item: FactoryItem, trial: Bool? = nil, earlierDraft: Bool? = nil, carried: Carried? = nil, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, mergedBy: String? = nil, itemChanged: String? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.trial = trial; self.earlierDraft = earlierDraft; self.carried = carried; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
 }
 
 public enum FactoryJobStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -3687,7 +3797,48 @@ public struct FactoryStep: Codable, Sendable, Hashable {
     public var usd: Double?
     public var turns: Int?
     public var ms: Double?
-    public init(station: String, startedAt: String, endedAt: String? = nil, status: Status, summary: String? = nil, conversation: String? = nil, usd: Double? = nil, turns: Int? = nil, ms: Double? = nil) { self.station = station; self.startedAt = startedAt; self.endedAt = endedAt; self.status = status; self.summary = summary; self.conversation = conversation; self.usd = usd; self.turns = turns; self.ms = ms }
+    public var trial: Bool?
+    public init(station: String, startedAt: String, endedAt: String? = nil, status: Status, summary: String? = nil, conversation: String? = nil, usd: Double? = nil, turns: Int? = nil, ms: Double? = nil, trial: Bool? = nil) { self.station = station; self.startedAt = startedAt; self.endedAt = endedAt; self.status = status; self.summary = summary; self.conversation = conversation; self.usd = usd; self.turns = turns; self.ms = ms; self.trial = trial }
+}
+
+public struct FactoryTrial: Codable, Sendable, Hashable {
+    public var job: String
+    public var title: String
+    public var issue: Int?
+    public var status: FactoryJobStatus
+    public var done: Bool
+    public var earlier: Bool
+    public var usd: Double
+    public var why: String?
+    public var at: String
+    public init(job: String, title: String, issue: Int? = nil, status: FactoryJobStatus, done: Bool, earlier: Bool, usd: Double, why: String? = nil, at: String) { self.job = job; self.title = title; self.issue = issue; self.status = status; self.done = done; self.earlier = earlier; self.usd = usd; self.why = why; self.at = at }
+}
+
+public struct FactoryTrialNeed: Codable, Sendable, Hashable {
+    public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case project, trust, origin, github, playbook, sandbox, runtime, budget
+        public var description: String { rawValue }
+    }
+    public var what: What
+    public var text: String
+    public init(what: What, text: String) { self.what = what; self.text = text }
+}
+
+public struct FactoryTrialPlan: Codable, Sendable, Hashable {
+    public struct Model: Codable, Sendable, Hashable {
+        public var station: String
+        public var model: String
+        public init(station: String, model: String) { self.station = station; self.model = model }
+    }
+    public var needs: [FactoryTrialNeed]
+    public var notes: [String]
+    public var check: String?
+    public var setup: String?
+    /// The most it can spend: a job's cap, or what's left of the day's
+    public var mostUsd: Double
+    public var minutes: Int
+    public var models: [Model]
+    public init(needs: [FactoryTrialNeed], notes: [String], check: String? = nil, setup: String? = nil, mostUsd: Double, minutes: Int, models: [Model]) { self.needs = needs; self.notes = notes; self.check = check; self.setup = setup; self.mostUsd = mostUsd; self.minutes = minutes; self.models = models }
 }
 
 /// A file that differs from a checkpoint.
@@ -6671,7 +6822,9 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var alert: String?
         /// A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)
         public var agent: String?
-        public init(id: String, callId: String, state: State? = nil, line: String? = nil, startedAt: String? = nil, endedAt: String? = nil, costUsd: Double? = nil, brief: String? = nil, alert: String? = nil, agent: String? = nil) { self.id = id; self.callId = callId; self.state = state; self.line = line; self.startedAt = startedAt; self.endedAt = endedAt; self.costUsd = costUsd; self.brief = brief; self.alert = alert; self.agent = agent }
+        /// A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn
+        public var files: Int?
+        public init(id: String, callId: String, state: State? = nil, line: String? = nil, startedAt: String? = nil, endedAt: String? = nil, costUsd: Double? = nil, brief: String? = nil, alert: String? = nil, agent: String? = nil, files: Int? = nil) { self.id = id; self.callId = callId; self.state = state; self.line = line; self.startedAt = startedAt; self.endedAt = endedAt; self.costUsd = costUsd; self.brief = brief; self.alert = alert; self.agent = agent; self.files = files }
     }
     public struct Helper: Codable, Sendable, Hashable {
         public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -8326,6 +8479,7 @@ public enum ProtocolTypes {
         "decisions.answer": DecisionsAnswerParams.self,
         "decisions.get": DecisionsGetParams.self,
         "decisions.list": Empty.self,
+        "decisions.revise": DecisionsReviseParams.self,
         "endpoints.check": EndpointCheckParams.self,
         "endpoints.detect": Empty.self,
         "endpoints.remove": EndpointIdParams.self,
@@ -8356,6 +8510,9 @@ public enum ProtocolTypes {
         "factories.resume": FactoriesResumeParams.self,
         "factories.seen": FactoriesSeenParams.self,
         "factories.stop": FactoriesStopParams.self,
+        "factories.trial": FactoriesTrialParams.self,
+        "factories.trial.changed": FactoriesTrialChangedParams.self,
+        "factories.trial.plan": FactoriesTrialPlanParams.self,
         "factories.update": FactoriesUpdateParams.self,
         "git.branches": CwdParams.self,
         "git.checkout": GitCheckoutParams.self,
@@ -8642,6 +8799,7 @@ public enum ProtocolTypes {
         "decisions.answer": DecisionAnswerResult.self,
         "decisions.get": DecisionsGetResult.self,
         "decisions.list": DecisionsListResult.self,
+        "decisions.revise": DecisionAnswerResult.self,
         "endpoints.check": EndpointCheckResult.self,
         "endpoints.detect": EndpointsDetectResult.self,
         "endpoints.remove": Empty.self,
@@ -8672,6 +8830,9 @@ public enum ProtocolTypes {
         "factories.resume": FactoriesResumeResult.self,
         "factories.seen": Empty.self,
         "factories.stop": FactoriesStopResult.self,
+        "factories.trial": FactoriesTrialResult.self,
+        "factories.trial.changed": FactoriesTrialChangedResult.self,
+        "factories.trial.plan": FactoriesTrialPlanResult.self,
         "factories.update": FactoriesUpdateResult.self,
         "git.branches": GitBranchesResult.self,
         "git.checkout": Empty.self,
@@ -8877,6 +9038,7 @@ public enum ProtocolTypes {
         "connectors.auth": ConnectorAuthNotification.self,
         "connectors.changed": Empty.self,
         "decisions.changed": DecisionsChangedNotification.self,
+        "decisions.finished": DecisionsFinishedNotification.self,
         "factory.changed": FactoryChangedNotification.self,
         "github.auth": GitHubAuthNotification.self,
         "inbox.changed": InboxChanged.self,

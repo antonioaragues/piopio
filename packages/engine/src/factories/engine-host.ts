@@ -34,6 +34,12 @@ export function modelOf(runtime: string): ModelRef {
 	return { provider: runtime.slice(0, at), id: runtime.slice(at + 1) };
 }
 
+/** git config that runs no hook. */
+const NO_HOOKS = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" };
+
+/** What a trial's stations are told besides their instructions (SF21). The engine holds them to it; this saves them trying. */
+const TRIAL_NOTE = "This is a trial run: nothing is published. Commit your work on this branch as usual, but don't push, open a pull request or post anything; commands have no sign-ins and reach only package registries, GitHub and the sites the project already allows.";
+
 /** Sends `text` and waits for the turn it starts (after any queued Setup) to end. */
 async function turnOf(runtime: Runtime, conversation: string, text: string, signal: AbortSignal, attachment?: { name: string; text: string }): Promise<Turn> {
 	const before = runtime.snapshot();
@@ -73,7 +79,8 @@ async function turnOf(runtime: Runtime, conversation: string, text: string, sign
 export function factoryRunnerHost(engine: Engine, log: (line: string) => void): RunnerHost {
 	/** `caffeinate -i` while a factory that asks for it works; tied to the engine's process, so it never outlives it. */
 	let caffeinate: ChildProcess | undefined;
-	const worktrees = () => engine.sessions.worktreeHost();
+	/** How the project's commands run: as they always do, or as a trial's, with none of your sign-ins (SF21). */
+	const worktrees = async (repo: string, trial?: boolean) => (trial ? engine.factoryTrials.host(repo) : engine.sessions.worktreeHost());
 	const build = (id: string): ContainerRef => ({ kind: "build", id });
 	/** The conversations that worked in the job's worktree, in order: the first one made it (Reproduce, in Bug fixer). */
 	const implementsOf = (job: Job) => [...new Set(job.steps.filter((s) => s.conversation && job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement").map((s) => s.conversation!))];
@@ -83,7 +90,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			const bind = o.job.config.factory.bind.find((b) => b.station === o.station.id);
 			const model = bind?.runtime ? modelOf(bind.runtime) : undefined;
 			// Coding agents run outside Piopio's sandbox (47), so an unattended station can't be held to it.
-			if (model && isCodingAgent(model.provider)) throw new EngineError("INVALID", `${o.station.name} runs on Piopio's own agent for now: a coding agent can't be confined to the sandbox.`);
+			if (isCodingAgent((model ?? engine.hub.defaultModel).provider)) throw new EngineError("INVALID", `${o.station.name} runs on Piopio's own agent for now: a coding agent can't be confined to the sandbox.`);
 			const ref = await engine.sessions.create({
 				kind: "build",
 				cwd: o.worktree ? project.path : o.cwd,
@@ -93,10 +100,10 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				// Fix works in the worktree Reproduce made: the project it belongs to is what it's trusted by.
 				...(!o.worktree && o.station.kind === "implement" ? { projectPath: project.path } : {}),
 				...(model ? { model } : {}),
-				factory: { factory: o.job.factory, job: o.job.id, station: o.station.id, kind: o.station.kind },
+				factory: { factory: o.job.factory, job: o.job.id, station: o.station.id, kind: o.station.kind, ...(o.job.trial ? { trial: true as const } : {}) },
 			});
 			const runtime = await engine.sessions.runtime(ref);
-			const turn = await turnOf(runtime, ref.id, o.text, o.signal, o.attachment);
+			const turn = await turnOf(runtime, ref.id, o.job.trial ? `${o.text}\n\n${TRIAL_NOTE}` : o.text, o.signal, o.attachment);
 			return { ...turn, cwd: engine.sessions.cwdOf(ref) ?? o.cwd };
 		},
 		async continueStation(conversation, text, signal) {
@@ -112,8 +119,8 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				return undefined;
 			}
 		},
-		run(command, cwd, repo, o): Promise<CommandRun> {
-			const host = worktrees();
+		async run(command, cwd, repo, o): Promise<CommandRun> {
+			const host = await worktrees(repo, o.trial);
 			const line = host.commandLine(command, cwd, repo);
 			const started = Date.now();
 			return new Promise((resolve) => {
@@ -143,18 +150,21 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				});
 			});
 		},
-		git: (cwd, args) => git(cwd, args, { timeoutMs: 120_000 }),
-		async baseWorktree(repo, commit, signal) {
+		// Without hooks: they'd run outside the sandbox with nobody watching, and a job's agent can edit them (husky keeps
+		// them in the project). What they check, Check does.
+		git: (cwd, args) => git(cwd, args, { timeoutMs: 120_000, env: NO_HOOKS }),
+		async baseWorktree(repo, commit, signal, trial) {
+			const host = await worktrees(repo, trial);
 			const id = randomUUID().slice(0, 8);
 			const project = engine.projects.list().find((p) => p.path === repo);
 			const path = join(engine.options.paths.home, "worktrees", project?.id ?? "other", `factory-base-${id}`);
 			const branch = `factory-base/${id}`;
 			mkdirSync(join(path, ".."), { recursive: true });
-			const setup = await setUpWorktree({ repo, branch, base: commit, path }, worktrees(), { signal });
+			const setup = await setUpWorktree({ repo, branch, base: commit, path }, host, { signal });
 			if (!setup.ok && setup.skipped !== "none") log(`Factory base worktree: Setup ${setup.timedOut ? "timed out" : `exited ${setup.exit}`}`);
-			return { path, remove: async () => void (await tearDownWorktree({ repo, branch, path, force: true }, worktrees())) };
+			return { path, remove: async () => void (await tearDownWorktree({ repo, branch, path, force: true }, host)) };
 		},
-		push: (cwd, branch) => engine.github.pushBranch(cwd, branch),
+		push: (cwd, branch) => engine.github.pushBranch(cwd, branch, { noHooks: true }),
 		remoteHead: (cwd, branch) => engine.github.remoteHead(cwd, branch),
 		async openDraft(cwd, o) {
 			const pr = await engine.github.openPullRequest(cwd, { ...o, draft: true });
@@ -208,7 +218,9 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			if (!conversation || !job.worktree || !existsSync(job.worktree)) return;
 			// What wasn't committed is kept as a patch in the job's folder before the worktree goes (SF22), new files
 			// included: they're staged first (the worktree is about to go, so its index doesn't matter).
-			await git(job.worktree, ["add", "-A"]).catch(() => "");
+			// A trial's inside its confinement: the repository's config can name programs that `add` runs (filters).
+			if (job.trial) await this.run("git add -A", job.worktree, engine.projects.list().find((p) => p.id === job.config.factory.project)?.path ?? job.worktree, { timeoutMs: 120_000, signal: new AbortController().signal, trial: true });
+			else await git(job.worktree, ["add", "-A"], { env: NO_HOOKS }).catch(() => "");
 			const patch = await git(job.worktree, ["diff", "--cached", "--binary", "HEAD"]).catch(() => "");
 			if (patch.trim()) writeFileSync(join(engine.factories.store.jobDir(job), "uncommitted.patch"), patch);
 			for (const c of conversations) await engine.sessions.stopSession(c).catch(() => undefined);

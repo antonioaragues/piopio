@@ -395,6 +395,8 @@ export const ApprovalAsk = named("ApprovalAsk", Type.Object({
 	context: Type.Optional(Type.String()),
 	/** What would be sent or written, whole, field by field (docs/spec/59 WC1); gone from an agent's once it's answered. */
 	fields: Type.Optional(Type.Array(DecisionField)),
+	/** Why part of it can't be changed before allowing it (docs/spec/59 WC4). */
+	locked: Type.Optional(Type.String()),
 }));
 export type ApprovalAsk = Static<typeof ApprovalAsk>;
 /** An agent's tool call waiting for the owner (06-agents §9 AS1), or how it was answered. */
@@ -1020,7 +1022,7 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	 * A subagent's session: the parent session and the `task` call that started it; its state (queued while 3 others
 	 * of its parent run, docs/spec/17 §3) and, while it works, a line on what it's doing.
 	 */
-	parent: Type.Optional(Type.Object({ id: Type.String(), callId: Type.String(), state: Type.Optional(literals("queued", "working", "done", "failed", "stopped")), line: Type.Optional(Type.String()), startedAt: Type.Optional(Type.String({ description: "When its latest turn started (docs/spec/37)" })), endedAt: Type.Optional(Type.String({ description: "When its latest turn ended" })), costUsd: Type.Optional(Type.Number({ description: "What the subagent has cost so far" })), brief: Type.Optional(Type.String({ description: "While queued: what it will be told when it starts" })), alert: Type.Optional(Type.String({ description: "The Watchdog's note while it looks stuck or repeats itself" })), agent: Type.Optional(Type.String({ description: "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)" })) })),
+	parent: Type.Optional(Type.Object({ id: Type.String(), callId: Type.String(), state: Type.Optional(literals("queued", "working", "done", "failed", "stopped")), line: Type.Optional(Type.String()), startedAt: Type.Optional(Type.String({ description: "When its latest turn started (docs/spec/37)" })), endedAt: Type.Optional(Type.String({ description: "When its latest turn ended" })), costUsd: Type.Optional(Type.Number({ description: "What the subagent has cost so far" })), brief: Type.Optional(Type.String({ description: "While queued: what it will be told when it starts" })), alert: Type.Optional(Type.String({ description: "The Watchdog's note while it looks stuck or repeats itself" })), agent: Type.Optional(Type.String({ description: "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)" })), files: Type.Optional(Type.Integer({ description: "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn" })) })),
 	/** A helper's session (docs/spec/26 CL4): made by Piopio for a task on a project's board; not listed with yours. */
 	helper: Type.Optional(Type.Object({ project: Type.String(), kind: literals("build", "review"), taskId: Type.String() })),
 	/**
@@ -2956,7 +2958,7 @@ export const methods = {
 	},
 	/** Answers an approval: approve (as asked, or with `args`), or deny; `always` stops asking for this kind of call. */
 	"agents.decide": {
-		params: Type.Object({ ref: ContainerRef, approvalId: Type.String(), approve: Type.Boolean(), args: Type.Optional(Type.Unknown()), always: Type.Optional(Type.Boolean()), reason: Type.Optional(Type.String()) }),
+		params: Type.Object({ ref: ContainerRef, approvalId: Type.String(), approve: Type.Boolean(), args: Type.Optional(Type.Unknown()), ask: Type.Optional(ApprovalAsk), always: Type.Optional(Type.Boolean()), reason: Type.Optional(Type.String()) }),
 		result: Type.Object({ status: ApprovalStatus }),
 	},
 	/** Reverses a change a result card shows (within 24 hours). */

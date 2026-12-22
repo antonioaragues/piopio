@@ -50,8 +50,10 @@ import { FactoryIntake } from "./factories/intake.js";
 import type { Reservations } from "./factories/reservations.js";
 import { Decisions } from "./decisions.js";
 import { factoryDecisions } from "./factories/decisions.js";
+import { trialHost, type TrialHost } from "./factories/trial.js";
 import { conversationDecisions } from "./conversation-decisions.js";
 import { agentDecisions, decideAgentApproval } from "./agent-decisions.js";
+import { applyRevision } from "./connectors/revised.js";
 import { sideDecisions } from "./side-decisions.js";
 import { interruptedDecisions } from "./interrupted-decisions.js";
 import { Library } from "./library.js";
@@ -165,6 +167,8 @@ export class Engine {
 	readonly factories: Factories;
 	/** What takes a factory's jobs through their stations (factories/runner.ts). */
 	readonly factoryRunner: FactoryRunner;
+	/** How a trial's commands run (docs/spec/56 SF21): signed out, with a filtered network. */
+	readonly factoryTrials: TrialHost;
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
 	private factoryTimer?: ReturnType<typeof setInterval>;
@@ -294,7 +298,13 @@ export class Engine {
 		// Decisions (docs/spec/57 PP6): everything that waits for you, in one shape; a factory's gates first (56 SF29).
 		this.decisions = new Decisions((event) => {
 			for (const conn of this.authed) conn.notify("decisions.changed", event);
+		}, {
+			revisionsFile: join(options.paths.home, "decision-revisions.json"),
+			finished: (event) => {
+				for (const conn of this.authed) conn.notify("decisions.finished", event);
+			},
 		});
+		this.sessions.onCallEnded = (id, outcome, reason) => this.decisions.ended(id, outcome, reason);
 		this.factories = new Factories({
 			home: options.paths.home,
 			skillsRoot: join(agentDir, "skills"),
@@ -315,6 +325,8 @@ export class Engine {
 			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
 			ended: (job) => void factoryHost.endWorktree(job).catch((error: unknown) => this.log(`Factory job ${job.id}: ${(error as Error).message}`)),
 		});
+		this.factoryTrials = trialHost(this);
+		this.sessions.trialHost = (repo) => this.factoryTrials.host(repo);
 		const factoryHost = factoryRunnerHost(this, (line) => this.log(line));
 		this.factoryRunner = new FactoryRunner(this.factories, factoryHost);
 		this.factoryIntake = new FactoryIntake(this.factories, {
@@ -336,6 +348,9 @@ export class Engine {
 			signedIn: async () => Boolean(await this.github.token()),
 			kick: (factory) => void this.factoryRunner.kick(factory),
 			cancel: (job, why) => this.factoryRunner.cancel(job, why),
+			finishedTrial: (factory) => this.factoryRunner.finishedTrial(factory),
+			changedSinceTrial: (job, item) => this.factoryRunner.changedSinceTrial(job, item),
+			carry: (job, item) => this.factoryRunner.carry(job, item),
 			log: (line) => this.log(line),
 		});
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
@@ -343,7 +358,7 @@ export class Engine {
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
 		this.decisions.add(factoryDecisions(this.factories, this.factoryRunner));
 		// What conversations, agents and side offers wait on you for, in the same list (docs/spec/57 PP6).
-		this.decisions.add(conversationDecisions({ waiting: () => this.sessions.waiting.list(), respond: (ref, id, response) => this.sessions.respond(ref, id, response), decide: (ref, id, decision) => this.sessions.decide(ref, id, decision) }));
+		this.decisions.add(conversationDecisions({ waiting: () => this.sessions.waiting.list(), respond: (ref, id, response) => this.sessions.respond(ref, id, response), decide: (ref, id, decision) => this.sessions.decide(ref, id, decision), apply: applyRevision(() => connectorTools(this.connectors, "chat")) }));
 		this.decisions.add(
 			agentDecisions({
 				approvals: async () => (await this.sessions.agents.inbox()).items.flatMap((i) => (i.approval ? [{ agent: i.agent, agentName: i.agentName, approval: i.approval }] : [])),
@@ -352,6 +367,8 @@ export class Engine {
 					const tool = this.sessions.agents.isCloud(ref.id) ? undefined : connectorTools(this.connectors, "agent").find((t) => t.name === approval.tool);
 					return tool?.rereads?.(args) ? (await tool.words!(args)).ask : undefined;
 				},
+				apply: applyRevision(() => connectorTools(this.connectors, "agent")),
+				reports: (ref) => !this.sessions.agents.isCloud(ref.id),
 				decide: (ref, id, decision) => decideAgentApproval(this, ref, id, decision),
 			}),
 		);
@@ -945,6 +962,7 @@ export class Engine {
 		clearInterval(this.prTimer);
 		clearInterval(this.factoryTimer);
 		await this.factoryRunner.close();
+		this.factoryTrials.close();
 		for (const conn of this.authed) conn.close();
 		await this.backfill;
 		for (const off of this.subscriptions.values()) off();

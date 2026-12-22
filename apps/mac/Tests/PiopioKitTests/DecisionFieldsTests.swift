@@ -34,3 +34,23 @@ private func decision(_ body: String, fields: [DecisionField]? = nil) -> Decisio
     #expect(when("2027-01-08", "2027-01-11", true) == "Fri 8 Jan – Sun 10 Jan, all day")
     #expect(when("soon", "later") == "soon – later")
 }
+
+@Test func anEventMovedKeepsHowLongItLasts() {
+    let madrid = TimeZone(identifier: "Europe/Madrid")!
+    let at = { (s: String) in ISO8601DateFormatter().date(from: s)! }
+    let hour = DecisionFieldValue.When(start: "2027-01-08T10:00:00Z", end: "2027-01-08T11:30:00Z", allDay: false)
+    #expect(hour.starting(at("2027-01-11T09:00:00Z"), timeZone: madrid) == .init(start: "2027-01-11T10:00:00+01:00", end: "2027-01-11T11:30:00+01:00", allDay: false))
+    #expect(hour.ending(at("2027-01-08T12:00:00Z"), timeZone: madrid) == .init(start: "2027-01-08T11:00:00+01:00", end: "2027-01-08T13:00:00+01:00", allDay: false))
+    // Whole days: the picker shows the last one, and the event ends the day after.
+    let days = DecisionFieldValue.When(start: "2027-01-08", end: "2027-01-10", allDay: true)
+    let shown = days.dates(timeZone: madrid)!
+    #expect(shown.end.timeIntervalSince(shown.start) == 86_400)
+    #expect(days.starting(at("2027-01-19T23:00:00Z"), timeZone: madrid) == .init(start: "2027-01-20", end: "2027-01-22", allDay: true))
+    #expect(days.ending(shown.start, timeZone: madrid) == .init(start: "2027-01-08", end: "2027-01-09", allDay: true))
+    #expect(DecisionFieldValue.When(start: "soon", end: "later").dates() == nil)
+}
+
+@Test func peopleAreReadAsTyped() {
+    #expect(DecisionFieldValue.people(typed: " Ana Ruiz <ana@example.com>, luis@example.com;\n").people == ["Ana Ruiz <ana@example.com>", "luis@example.com"])
+    #expect(DecisionFieldValue.people(typed: "").people == [])
+}

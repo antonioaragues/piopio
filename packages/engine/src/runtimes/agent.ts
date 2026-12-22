@@ -19,7 +19,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AgentConversationView, AgentCore, type CallWords, CannotShow, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
+import { AgentConversationView, AgentCore, type CallWords, CannotShow, DELETES, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { BOT_TOKEN } from "../channels/telegram.js";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
@@ -57,6 +57,8 @@ export type AgentOpenOptions = {
 	onStatus?: () => void;
 	/** An approval was asked or answered (notifications). */
 	onApproval?: (approval: Approval) => void;
+	/** A call the owner allowed ended (docs/spec/59 WC14). */
+	onEnded?: AgentCoreOptions["onEnded"];
 	/** A person's turn ended with this answer (channels send it back where the message came from). */
 	/** A turn ended: what was said, the answer, and the visuals it showed (docs/spec/25 §8). */
 	/** The answer, with the visuals it showed and the pictures it made (docs/spec/44 IG2), for Telegram. */
@@ -264,6 +266,7 @@ export class AgentRuntime implements Runtime {
 				if (runtime) routeTo.approval(runtime, approval);
 				options.onApproval?.(approval);
 			},
+			...(options.onEnded ? { onEnded: options.onEnded } : {}),
 			onUndo: (undo) => {
 				if (runtime) routeTo.undo(runtime, undo);
 			},
@@ -616,7 +619,7 @@ export async function connectorWords(hub: ConnectorHub | undefined, name: string
 }
 
 /** Connector writes, sends and deletes need the owner's OK in agents too (docs/spec/12 §1), except writes they said not to ask about. */
-function withConnectorApprovals(def: AgentDefinition, hub: ConnectorHub | undefined): AgentDefinition {
+export function withConnectorApprovals(def: AgentDefinition, hub: ConnectorHub | undefined): AgentDefinition {
 	if (!hub || hub.accounts().length === 0) return def;
 	// A tool asks when any connected app's setting for it asks; sending and deleting always do (when not off).
 	const asked = new Set<string>();
@@ -628,7 +631,7 @@ function withConnectorApprovals(def: AgentDefinition, hub: ConnectorHub | undefi
 			// Inviting people is sending, even where events run without asking.
 			if (g.permission === "runs") for (const t of g.tools) if (EVENT_CHANGES.has(t)) invites.add(`${t}${GUESTS}`);
 			// Sending and deleting (mail_send, calendar_delete_event, an MCP app's delete tools) ask whenever they're on.
-			if ((g.access === "send" || g.access === "destructive") && g.permission !== "off") for (const t of g.tools) asked.add(t);
+			if ((g.access === "send" || g.access === "destructive") && g.permission !== "off") for (const t of g.tools) asked.add(g.access === "destructive" ? `${t}${DELETES}` : t);
 		}
 	}
 	const rules = [...new Set([...(def.policies?.requireApproval ?? []), ...asked, ...invites])];

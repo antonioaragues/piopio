@@ -317,7 +317,7 @@ struct CloudPane: View {
                 if i < cloud.agents.count - 1 { RowDivider(inset: 14) }
             }
             if waiting == nil && cloud.agents.isEmpty {
-                SettingRow(title: "No agents there yet", subtitle: here.isEmpty ? "Make an agent first; then keep it on from here or its page" : "Add one above, or choose Keep It Always On on an agent's page", last: true) { EmptyView() }
+                SettingRow(title: "No agents there yet", subtitle: here.isEmpty ? "Make an agent first; then keep it on from here or its page" : "Add one above, or choose Always on… in an agent's details", last: true) { EmptyView() }
             }
         }
     }

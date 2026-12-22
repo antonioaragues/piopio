@@ -14,6 +14,12 @@ test("a project's own command runs as it is only in Full access or with the sand
 
 // Security audit 2026-12-11 (H-5): the work board ran a project's checks unconfined after every merge.
 describe.skipIf(process.platform !== "darwin")("in the sandbox", () => {
+	test("a trial's command is confined and signed out even in Full access with the sandbox off (56 SF21)", () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-projcmd-")));
+		const line = projectCommandLine("echo token=$NPM_TOKEN; git config remote.origin.pushurl", project, { ...policy, sandbox: false, mode: "full_auto", network: "filtered", signedOut: true });
+		expect(spawnSync("/bin/sh", ["-c", line], { cwd: project, encoding: "utf8", env: { ...process.env, NPM_TOKEN: "s3cret" } }).stdout).toBe("token=\nno_push\n");
+	});
+
 	test("it writes only inside the project, and a filtered project's reaches only this Mac", () => {
 		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-projcmd-")));
 		const outside = join(homedir(), `.piopio-projcmd-${process.pid}`);

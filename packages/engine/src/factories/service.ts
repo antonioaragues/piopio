@@ -142,7 +142,10 @@ export class Factories {
 		return next;
 	}
 
-	/** Discards a draft (SF19): nothing ran, so there's nothing else to undo. A factory that's been on is stopped instead. */
+	/**
+	 * Discards a draft (SF19). The most that ran is a trial, which the caller ends first (`FactoryRunner.discardDraft`).
+	 * A factory that's been on is stopped instead.
+	 */
 	discard(id: string): void {
 		const f = this.get(id);
 		if (f.state !== "draft") throw new EngineError("INVALID", "Only a draft can be discarded: stop the line instead.");
@@ -270,10 +273,7 @@ export class Factories {
 	addItem(id: string, input: NewItem): QueueItem {
 		// Nothing waits in a draft, so turning it on never starts more than what you select then (SF19).
 		if (this.get(id).state === "draft") throw new EngineError("INVALID", "It's a draft: activate it first, then add to its queue.");
-		const title = input.title.replace(/\s+/g, " ").trim();
-		if (!title) throw new EngineError("INVALID", "An item needs a title: what should be different when it's done.");
-		const body = (input.body ?? "").trim();
-		if (title.length > 300 || body.length > MAX_TEXT) throw new EngineError("INVALID", "That's too long for one item: split it, or put the details in a file the item names.");
+		const { title, body } = itemText(input);
 		const queue = this.store.queue(id);
 		if (queue.length >= MAX_ITEMS) throw new EngineError("INVALID", `The queue holds ${MAX_ITEMS} items.`);
 		const source = input.source ?? (input.spec ? "spec" : input.conversation ? "conversation" : "queue");
@@ -317,9 +317,16 @@ export class Factories {
 
 	// ── Jobs ──
 
+	/** The line's jobs. A trial isn't one: it takes no item, holds no place and counts nowhere but in what's spent. */
 	jobs(id: string): Job[] {
 		this.get(id);
-		return this.store.jobsOf(id);
+		return this.store.jobsOf(id).filter((j) => !j.trial);
+	}
+
+	/** Its trials (SF21), oldest first: the last one is what Setup shows. */
+	trials(id: string): Job[] {
+		this.get(id);
+		return this.store.jobsOf(id).filter((j) => j.trial);
 	}
 
 	job(id: string): Job {
@@ -328,7 +335,7 @@ export class Factories {
 		return j;
 	}
 
-	/** What a factory's steps spent since local midnight (the day's budget, SF17). */
+	/** What a factory's steps spent since local midnight (the day's budget, SF17), its trials' too. */
 	spentToday(id: string): number {
 		const start = new Date(this.host.now?.() ?? Date.now());
 		start.setHours(0, 0, 0, 0);
@@ -337,7 +344,7 @@ export class Factories {
 
 	/** Jobs waiting for your decision: a brief, a Ship card, a question (SF27's count, and the sidebar's). */
 	waiting(id: string): Job[] {
-		return this.store.jobsOf(id).filter((j) => j.status === "waiting_you");
+		return this.jobs(id).filter((j) => j.status === "waiting_you");
 	}
 
 	/** Why the line can't start another job now, or nothing (SF16, SF17, SF27, SF30). */
@@ -348,7 +355,7 @@ export class Factories {
 		// The check on the base first: a base whose check gives no useful result doesn't start a factory (SF30).
 		if (!f.baseCheck) return "Checking the base first.";
 		if (f.baseCheck.result === "unavailable") return `The project's check gives no useful result on the base${f.baseCheck.why ? `: ${f.baseCheck.why}` : ""}. Fix it, then Run Again in Setup.`;
-		const jobs = this.store.jobsOf(id);
+		const jobs = this.jobs(id);
 		const waiting = jobs.filter((j) => j.status === "waiting_you").length;
 		if (waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;
 		const working = jobs.filter((j) => HOLDS_A_PLACE.has(j.status)).length;
@@ -362,9 +369,9 @@ export class Factories {
 	 */
 	next(id: string): { job: Job } | { item: QueueItem } | undefined {
 		if (this.whyNotStart(id)) return undefined;
-		const resumable = this.store.jobsOf(id).find((j) => j.status === "queued" && j.brief?.approvedAt);
+		const resumable = this.jobs(id).find((j) => j.status === "queued" && j.brief?.approvedAt);
 		if (resumable) return { job: resumable };
-		const fresh = this.store.jobsOf(id).find((j) => j.status === "queued");
+		const fresh = this.jobs(id).find((j) => j.status === "queued");
 		if (fresh) return { job: fresh };
 		const item = this.store.queue(id)[0];
 		return item ? { item } : undefined;
@@ -379,16 +386,47 @@ export class Factories {
 		const queue = this.store.queue(id);
 		const item = queue.find((i) => i.id === itemId);
 		if (!item) throw new EngineError("NOT_FOUND", "That item isn't in the queue any more.");
-		const playbook = this.playbooks.get(f.playbook);
+		const job = this.newJob(f, item);
+		this.store.putJob(job);
+		this.store.setQueue(id, queue.filter((i) => i.id !== itemId));
+		this.host.changed(id);
+		return job;
+	}
+
+	/** The factory's configuration and playbook as they are now: what a job keeps of them (SF1). */
+	snapshot(id: string): Job["config"] {
+		const f = this.get(id);
 		const { baseCheck: _b, ...factory } = f;
+		return { factory: structuredClone(factory), playbook: structuredClone(this.playbooks.get(f.playbook)) };
+	}
+
+	/**
+	 * A trial of one item (SF21), as a job of its own: nothing leaves the queue or enters the intake. One at a time, since
+	 * each may spend a job's allowance; only a draft has trials, and an active line has its jobs.
+	 */
+	takeTrial(id: string, input: Pick<NewItem, "title" | "body" | "issue">): Job {
+		const f = this.get(id);
+		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already: put the item in its queue.`);
+		this.projectFor(f.project);
+		if (this.trials(id).some((j) => !FINISHED.has(j.status))) throw new EngineError("INVALID", "It has a trial already: finish it, or discard it first.");
+		const { title, body } = itemText(input);
+		const item: QueueItem = { id: `i-${randomUUID().slice(0, 8)}`, title, body, source: input.issue ? "github" : "queue", ...(input.issue ? { issue: input.issue } : {}), addedAt: this.now() };
+		const job: Job = { ...this.newJob(f, item), trial: true };
+		this.store.putJob(job);
+		this.host.changed(id);
+		return job;
+	}
+
+	private newJob(f: Factory, item: QueueItem): Job {
+		const config = this.snapshot(f.id);
 		const at = this.now();
-		const job: Job = {
+		return {
 			id: `j-${randomUUID().slice(0, 8)}`,
-			factory: id,
-			config: { factory: structuredClone(factory), playbook: structuredClone(playbook) },
+			factory: f.id,
+			config,
 			item: structuredClone(item),
 			status: "queued",
-			station: playbook.stations[0]!.id,
+			station: config.playbook.stations[0]!.id,
 			steps: [],
 			evidence: [],
 			ops: [],
@@ -401,10 +439,6 @@ export class Factories {
 			createdAt: at,
 			updatedAt: at,
 		};
-		this.store.putJob(job);
-		this.store.setQueue(id, queue.filter((i) => i.id !== itemId));
-		this.host.changed(id);
-		return job;
 	}
 
 	/** A file in the job's folder (job.md, an evidence output), or nothing. Only names inside the folder. */
@@ -453,6 +487,7 @@ export class Factories {
 	 */
 	requeue(jobId: string, now?: Pick<QueueItem, "title" | "body" | "issue">): QueueItem {
 		const job = this.job(jobId);
+		if (job.trial) throw new EngineError("INVALID", "That's a trial: start another from Setup.");
 		if (!FINISHED.has(job.status) && job.status !== "unverified") throw new EngineError("INVALID", "Cancel the job first, or wait until it ends.");
 		if (this.store.queue(job.factory).some((i) => i.requeueOf === job.id)) throw new EngineError("INVALID", "It's in the queue already.");
 		const item: QueueItem = { ...job.item, ...now, id: `i-${randomUUID().slice(0, 8)}`, addedAt: this.now(), requeueOf: job.id };
@@ -460,6 +495,21 @@ export class Factories {
 		this.host.changed(job.factory);
 		return item;
 	}
+}
+
+/** An item's title on one line and its text, or why it can't be one. */
+function itemText(input: Pick<NewItem, "title" | "body">): { title: string; body: string } {
+	const title = input.title.replace(/\s+/g, " ").trim();
+	if (!title) throw new EngineError("INVALID", "An item needs a title: what should be different when it's done.");
+	const body = (input.body ?? "").trim();
+	if (title.length > 300 || body.length > MAX_TEXT) throw new EngineError("INVALID", "That's too long for one item: split it, or put the details in a file the item names.");
+	return { title, body };
+}
+
+/** Whether two configurations make the same job (SF21): the line, its instructions, its models and its limits. */
+export function sameConfig(a: Job["config"], b: Job["config"]): boolean {
+	const of = ({ factory: f, playbook: p }: Job["config"]) => JSON.stringify([p.stations, [...f.bind].sort((x, y) => x.station.localeCompare(y.station)), Object.entries(f.limits).sort()]);
+	return of(a) === of(b);
 }
 
 /** Limits with a change, each within its range (two jobs at once at most). */

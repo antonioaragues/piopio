@@ -413,6 +413,8 @@ final class ThreadModel {
             Task { do { try await engine?.restoreAutomation(id) } catch { report(error) } }
         case .openFactory(let id):
             NotificationCenter.default.post(name: .selectItem, object: SidebarItem.factory(id).raw)
+        case .tryFactory(let id):
+            TryOneRequest.open(id)
         case .discardFactory(let id):
             Task { do { try await engine?.discardFactory(id) } catch { report(error) } }
         case .undoAutomation(let id, let undoId):

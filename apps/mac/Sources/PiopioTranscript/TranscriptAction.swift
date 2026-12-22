@@ -91,8 +91,9 @@ public enum TranscriptAction: Equatable, Sendable {
     case undoAutomation(id: String, undoId: String?)
     /// Redo: the automation removed by Undo comes back as it was.
     case restoreAutomation(id: String)
-    /// A factory's draft (docs/spec/56 §5.4): open its page, or discard it (the card's Undo).
+    /// A factory's draft (docs/spec/56 §5.4): open its page, try one issue on it, or discard it (the card's Undo).
     case openFactory(id: String)
+    case tryFactory(id: String)
     case discardFactory(id: String)
     public enum PlanAnswer: String, Sendable { case approve, edit, revise }
 
@@ -142,6 +143,7 @@ public enum TranscriptAction: Equatable, Sendable {
         case .undoAutomation(let id, let undoId): c.host = "undo-automation"; c.queryItems = [URLQueryItem(name: "id", value: id)] + (undoId.map { [URLQueryItem(name: "undo", value: $0)] } ?? [])
         case .restoreAutomation(let id): c.host = "restore-automation"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         case .openFactory(let id): c.host = "factory"; c.queryItems = [URLQueryItem(name: "id", value: id)]
+        case .tryFactory(let id): c.host = "try-factory"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         case .discardFactory(let id): c.host = "discard-factory"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         }
         return c.url!
@@ -191,6 +193,7 @@ public enum TranscriptAction: Equatable, Sendable {
         case "undo-automation": guard let id = q("id") else { return nil }; self = .undoAutomation(id: id, undoId: q("undo"))
         case "restore-automation": guard let id = q("id") else { return nil }; self = .restoreAutomation(id: id)
         case "factory": guard let id = q("id") else { return nil }; self = .openFactory(id: id)
+        case "try-factory": guard let id = q("id") else { return nil }; self = .tryFactory(id: id)
         case "discard-factory": guard let id = q("id") else { return nil }; self = .discardFactory(id: id)
         default: return nil
         }

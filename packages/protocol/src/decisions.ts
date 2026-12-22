@@ -38,8 +38,25 @@ export const DecisionField = named("DecisionField", Type.Object({
 	value: DecisionFieldValue,
 	/** What it is now, when the call changes it (an event moved). */
 	was: Type.Optional(DecisionFieldValue),
+	/** The user may change it before allowing it (59 WC4). */
+	editable: Type.Optional(Type.Boolean()),
+	/** Who changed it since it was asked, and `asked`: what it said then (59 WC6, WC7). */
+	changedBy: Type.Optional(literals("you", "piopio")),
+	asked: Type.Optional(DecisionFieldValue),
 }));
 export type DecisionField = Static<typeof DecisionField>;
+
+/** A field's new value (59 §4.2). */
+export const DecisionFieldEdit = named("DecisionFieldEdit", Type.Object({ id: Type.String(), value: DecisionFieldValue }));
+export type DecisionFieldEdit = Static<typeof DecisionFieldEdit>;
+
+/** What became of an answered call (59 WC14): `doing` until its result, `unknown` when the engine can't know it. */
+export const DecisionProgress = named("DecisionProgress", Type.Object({
+	state: literals("doing", "done", "failed", "unknown", "declined"),
+	/** "Sending an email to ana@example.com…", "Sent an email to …", "Didn't send the email to …: why". */
+	line: Type.String(),
+}));
+export type DecisionProgress = Static<typeof DecisionProgress>;
 
 export const Decision = named("Decision", Type.Object({
 	/** "<source kind>:…": the source the answer goes back to. */
@@ -63,6 +80,10 @@ export const Decision = named("Decision", Type.Object({
 		where: Type.Optional(Type.String()),
 		/** An email, an event or a message, field by field, whole (docs/spec/59 WC1, WC2). */
 		fields: Type.Optional(Type.Array(DecisionField)),
+		/** Why part of it can't be changed here, and where it can: "Its text has formatting: change it in Outlook." */
+		locked: Type.Optional(Type.String()),
+		/** Changed since it was asked: `fields` say what (59 WC6). */
+		revision: Type.Optional(Type.Object({ by: literals("you", "piopio"), at: Type.String() })),
 	}),
 	/** Over the kind, the source, the content and the answers, as the Mac holds them: an answer is for exactly this. */
 	hash: Type.String(),
@@ -80,6 +101,8 @@ export const DecisionAnswerResult = named("DecisionAnswerResult", Type.Object({
 	ref: Type.Optional(Type.Object({ kind: literals("build", "thread", "agent"), id: Type.String(), conversationId: Type.Optional(Type.String()) })),
 	/** After the third New conversation in a row: offer "Always start a new one" (24 SCQ3). */
 	askAlways: Type.Optional(Type.Boolean()),
+	/** For a call: what's happening with it now; its end comes in `decisions.finished` (59 WC14). */
+	progress: Type.Optional(DecisionProgress),
 }));
 export type DecisionAnswerResult = Static<typeof DecisionAnswerResult>;
 
@@ -104,9 +127,19 @@ export const decisionMethods = {
 		}),
 		result: DecisionAnswerResult,
 	},
+	/**
+	 * Changes what waits before it's answered (59 §4.2): only the fields given, or back to what was asked (`null`). For the
+	 * content you were shown (`hash`); `taken` comes with the decision as it waits now, and its new hash.
+	 */
+	"decisions.revise": {
+		params: Type.Object({ decision: Type.String(), hash: Type.String(), fields: Type.Union([Type.Array(DecisionFieldEdit), Type.Null()]) }),
+		result: DecisionAnswerResult,
+	},
 } satisfies Record<string, { params: TSchema; result: TSchema }>;
 
 export const decisionNotifications = {
+	/** A call you allowed ended, or its end can't be known. */
+	"decisions.finished": Type.Object({ id: Type.String(), progress: DecisionProgress }),
 	/** What waits for you changed: how many now, the new ones (notify once each), and the ones gone (withdraw theirs). */
 	"decisions.changed": Type.Object({
 		count: Type.Integer(),

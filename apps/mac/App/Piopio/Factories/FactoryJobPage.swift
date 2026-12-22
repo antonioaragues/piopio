@@ -6,7 +6,8 @@ import SwiftUI
 /// finished station is one line with what it did and a link; the current one is drawn in full (its gate, or what it's
 /// doing); the ones to come are grey. The Ship gate shows, in order, the existing tests the job changed, the evidence
 /// for each requirement on the exact commit, what isn't covered here, the review, and the pull request with its CI and
-/// its comments; Merge merges that commit, or Update and merge when the base moved (SF12, SF13).
+/// its comments; Merge merges that commit, or Update and merge when the base moved (SF12, SF13). A trial (SF21) is the
+/// same page: it ends at a local preview, the Ship gate without a pull request, and Discard Trial is its way out.
 struct FactoryJobPage: View {
     let engine: EngineController
     let id: String
@@ -22,6 +23,8 @@ struct FactoryJobPage: View {
     @State private var confirmMerge = false
     @State private var confirmCancel = false
     @State private var requeuing: FactoryJob?
+    /// Activate, from a trial's end: with what it made to ship.
+    @State private var activating = false
 
     /// A text you write for the gate: what should change, or the brief as you want it.
     enum Writing: String, Identifiable { case sendBack, sendBackComments, editBrief, post, answer, split; var id: String { rawValue } }
@@ -46,8 +49,8 @@ struct FactoryJobPage: View {
                 PageHeader { breadcrumb(job) } actions: {
                     Text(spend(job)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).monospacedDigit()
                     if !finished(job) {
-                        Button("Cancel Job") { confirmCancel = true }.buttonStyle(PillStyle(kind: .toolbar))
-                    } else if job.status != .shipped {
+                        Button(job.trial == true ? "Discard Trial" : "Cancel Job") { confirmCancel = true }.buttonStyle(PillStyle(kind: .toolbar))
+                    } else if job.status != .shipped, job.trial != true {
                         Button("Re-queue") { act { try await engine.requeueFactoryJob(job.id) } }.buttonStyle(PillStyle(kind: .toolbar))
                             .help("A fresh job from the item, first in the queue")
                     }
@@ -57,6 +60,7 @@ struct FactoryJobPage: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(job.item.title).font(.system(size: 26, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                             Text("\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                            if let note = trialNote(job) { Text(note).font(.system(size: 12.5)).foregroundStyle(job.earlierDraft == true ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
                             if job.itemChanged != nil, let issue = job.item.issue {
                                 HStack(spacing: 8) {
                                     Text("#\(issue.number) changed on GitHub since this job started. It goes on with its copy.").font(.system(size: 12.5)).foregroundStyle(Color.dsWarn)
@@ -134,10 +138,24 @@ struct FactoryJobPage: View {
             Text(mergeMessage(job))
         }
         .factoryRequeue($requeuing) { j in act { try await engine.requeueFactoryJob(j.id, cancel: true) } }
-        .confirmationDialog("Cancel this job?", isPresented: $confirmCancel) {
-            Button("Cancel Job", role: .destructive) { act { try await engine.cancelFactoryJob(id) } }
+        .sheet(isPresented: $activating) {
+            if let factory {
+                FactoryActivateSheet(engine: engine, factory: factory, done: { left in
+                    activating = false
+                    if let left { error = FactoryWords.left(left) }
+                }, trial: true)
+            }
+        }
+        .confirmationDialog(job?.trial == true ? "Discard this trial?" : "Cancel this job?", isPresented: $confirmCancel) {
+            Button(job?.trial == true ? "Discard Trial" : "Cancel Job", role: .destructive) {
+                act {
+                    try await engine.cancelFactoryJob(id)
+                    // The draft's row says what became of it.
+                    if job?.trial == true { await engine.loadFactories() }
+                }
+            }
         } message: {
-            Text("It stops now and its worktree goes; uncommitted changes are kept as a patch, and its evidence stays.")
+            Text(job?.trial == true ? "Its worktree goes, and only that. Uncommitted changes are kept as a patch, and its brief and evidence stay here. The issue isn't touched." : "It stops now and its worktree goes; uncommitted changes are kept as a patch, and its evidence stays.")
         }
     }
 
@@ -148,8 +166,19 @@ struct FactoryJobPage: View {
             Button(factory?.playbook.name ?? "Factory") { item = .factory(job.factory) }
                 .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
-            Text(job.item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+            Text("\(job.trial == true ? "Trial · " : "")\(job.item.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
         }
+    }
+
+    /// What a trial is, whether the draft has changed since, or how a job that began as one joined the line (SF21).
+    private func trialNote(_ job: FactoryJob) -> String? {
+        if job.trial == true {
+            let what = "A trial: nothing is sent to GitHub\(job.item.issue.map { ", and #\($0.number) stays as it is" } ?? "")."
+            return job.earlierDraft == true ? "\(what) Tested an earlier draft: its setup changed since." : what
+        }
+        guard let c = job.carried else { return nil }
+        let again = c.again ?? []
+        return "Began as a trial, and joined the line at \(FactoryWords.time(c.at)). " + (again.isEmpty ? "Nothing had changed, so it went straight to Ship." : "Checked again, since \(again.formatted(.list(type: .and))).")
     }
 
     /// "48 min · 96 turns · $1.62 of $3 · you 6 min".
@@ -294,13 +323,13 @@ struct FactoryJobPage: View {
         case .queued:
             card {
                 Text("\(station.name) · waits for its turn").font(.system(size: 14, weight: .semibold))
-                Text(factory?.whyNotStart ?? "The line starts it next.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                Text(job.trial == true ? "It starts in a moment." : factory?.whyNotStart ?? "The line starts it next.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
         case .failed:
             card {
                 Text("\(station.name) · failed").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsRed)
                 Text(job.why ?? "It stopped with an error.").font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                Text("Re-queue makes a fresh job from the item; the evidence and the patch stay with this one.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text(job.trial == true ? "Start another from the draft's Setup; the evidence and the patch stay with this one." : "Re-queue makes a fresh job from the item; the evidence and the patch stay with this one.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
         default:
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -333,7 +362,7 @@ struct FactoryJobPage: View {
                     Button("Approve") { answer("approve") }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
-        case .ship:
+        case .ship, .trial:
             shipCard(job, station)
         case .returnsUsed:
             card {
@@ -342,8 +371,8 @@ struct FactoryJobPage: View {
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 evidenceRows(job, only: { $0.result == .failed })
                 answers {
-                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
-                    Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle()).help("Cancel it, and put a fresh job from the item first in the queue")
+                    cancelButton(job)
+                    if gate.answers.contains("requeue") { Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle()).help("Cancel it, and put a fresh job from the item first in the queue") }
                     Button("Edit the Brief…") { writing = .editBrief }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
@@ -353,8 +382,10 @@ struct FactoryJobPage: View {
                 Text(gate.title).font(.system(size: 13)).foregroundStyle(Color.dsFg)
                 FactoryMeters(job: job)
                 answers {
-                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
-                    Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle(kind: .primary))
+                    cancelButton(job)
+                    if gate.answers.contains("requeue") { Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle(kind: .primary)) }
+                    // A trial's, when the day's budget was spent.
+                    if gate.answers.contains("go_on") { Button("Go On") { answer("go_on") }.buttonStyle(PillStyle(kind: .primary)) }
                 }
             }
         case .accept:
@@ -389,7 +420,7 @@ struct FactoryJobPage: View {
         case .split:
             card {
                 Text("More than one job · waits for you").font(.system(size: 14, weight: .semibold))
-                Text("\(station.name) found these in it. Split puts each in the queue as an item of its own, with its own brief and pull request.")
+                Text("\(station.name) found these in it. \(job.trial == true ? "On the line you could split it; a trial goes on with it as one job." : "Split puts each in the queue as an item of its own, with its own brief and pull request.")")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 field {
                     VStack(alignment: .leading, spacing: 5) {
@@ -405,8 +436,10 @@ struct FactoryJobPage: View {
                 answers {
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
                     Button("Keep as One Job") { answer("keep") }.buttonStyle(PillStyle())
-                    Button("Edit…") { writing = .split }.buttonStyle(PillStyle(kind: .toolbar))
-                    Button("Split") { answer("split") }.buttonStyle(PillStyle(kind: .primary))
+                    if gate.answers.contains("split") {
+                        Button("Edit…") { writing = .split }.buttonStyle(PillStyle(kind: .toolbar))
+                        Button("Split") { answer("split") }.buttonStyle(PillStyle(kind: .primary))
+                    }
                 }
             }
         case .reproduce:
@@ -416,7 +449,7 @@ struct FactoryJobPage: View {
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 evidenceRows(job, only: { $0.requirement == "reproduction" })
                 answers {
-                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
+                    cancelButton(job)
                     Button("Fix Without It") { answer("go_on") }.buttonStyle(PillStyle(kind: .toolbar))
                     Button("Edit the Brief…") { writing = .editBrief }.buttonStyle(PillStyle(kind: .primary))
                 }
@@ -427,11 +460,20 @@ struct FactoryJobPage: View {
                 Text("\(gate.title). Look at the repository's pull requests on GitHub, then say what you saw: Piopio won't open a second one blindly.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                 answers {
-                    Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
+                    cancelButton(job)
                     Button("It Isn't There") { answer("it_is_not") }.buttonStyle(PillStyle(kind: .toolbar))
                     Button("It's There") { answer("it_is_there") }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
+        }
+    }
+
+    /// A trial's is Discard Trial, asked first: it takes the worktree with it.
+    @ViewBuilder private func cancelButton(_ job: FactoryJob) -> some View {
+        if job.trial == true {
+            Button("Discard Trial") { confirmCancel = true }.buttonStyle(PillStyle())
+        } else {
+            Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle())
         }
     }
 
@@ -467,7 +509,7 @@ struct FactoryJobPage: View {
     private func shipCard(_ job: FactoryJob, _ station: FactoryStation) -> some View {
         card {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(station.name) · waits for you").font(.system(size: 14, weight: .semibold))
+                Text(job.trial == true ? "Local preview · nothing was sent" : "\(station.name) · waits for you").font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Text([FactoryWords.pr(job), FactoryWords.ci(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
             }
@@ -515,13 +557,15 @@ struct FactoryJobPage: View {
                     .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             if let comments = job.prComments, !comments.isEmpty { commentRows(comments) }
-            if let gate = job.gate, !gate.answers.contains("merge"), !gate.answers.contains("update_merge") {
+            if job.trial == true {
+                Text("This is what its pull request would hold. Took \(FactoryWords.minutes(job.workMs)) min of work and \(FactoryWords.usd(job.usd)).").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            } else if let gate = job.gate, !gate.answers.contains("merge"), !gate.answers.contains("update_merge") {
                 Text(gate.title).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
             } else if let gate = job.gate, gate.title.hasPrefix("GitHub didn't merge") {
                 Text(gate.title).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
             }
             answers(mergeNote(job)) {
-                Button("Close PR") { confirmClose = true }.buttonStyle(PillStyle())
+                if job.trial == true { cancelButton(job) } else { Button("Close PR") { confirmClose = true }.buttonStyle(PillStyle()) }
                 if let comments = job.prComments, !comments.isEmpty {
                     Menu("Send Back…") {
                         Button("With the Comments…") { writing = .sendBackComments }
@@ -534,7 +578,9 @@ struct FactoryJobPage: View {
                 if let pr = job.pr, let url = FactoryWords.link(pr.url) {
                     Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar))
                 }
-                if job.gate?.answers.contains("update_merge") == true {
+                if job.trial == true {
+                    if factory?.state == .draft { Button("Activate…") { activating = true }.buttonStyle(PillStyle(kind: .primary)).help("Turn the factory on; this can go on to Ship as its first job") }
+                } else if job.gate?.answers.contains("update_merge") == true {
                     Button("Update and Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary))
                 } else if job.gate?.answers.contains("merge") == true {
                     Button("Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary))

@@ -64,6 +64,24 @@ export const FactoryBaseCheck = named("FactoryBaseCheck", Type.Object({
 	notCovered: Type.Array(Type.Object({ test: Type.String(), why: literals("base", "sandbox"), note: Type.Optional(Type.String()) })),
 }));
 
+export const FactoryJobStatus = named("FactoryJobStatus", literals("waiting_accept", "queued", "working", "waiting_you", "waiting_ci", "unverified", "shipped", "declined", "cancelled", "failed"));
+
+/**
+ * A factory's last trial, as Setup, All factories and Activate say it (SF21). `done`: it reached its local preview.
+ * `earlier`: the factory's setup changed since, so it tried an earlier draft.
+ */
+export const FactoryTrial = named("FactoryTrial", Type.Object({
+	job: Type.String(),
+	title: Type.String(),
+	issue: Type.Optional(Type.Integer()),
+	status: FactoryJobStatus,
+	done: Type.Boolean(),
+	earlier: Type.Boolean(),
+	usd: Type.Number(),
+	why: Type.Optional(Type.String()),
+	at: Type.String(),
+}));
+
 export const Factory = named("Factory", Type.Object({
 	id: Type.String(),
 	project: Type.String(),
@@ -95,6 +113,8 @@ export const Factory = named("Factory", Type.Object({
 	stationJobs: Type.Array(Type.Object({ station: Type.String(), waiting: Type.Integer(), working: Type.Integer(), held: Type.Integer() })),
 	/** The last thing it did: a job that ended, or a station that did its part (`summary`: what it did). */
 	last: Type.Optional(Type.Object({ job: Type.String(), title: Type.String(), issue: Type.Optional(Type.Integer()), what: literals("shipped", "declined", "cancelled", "failed", "station"), summary: Type.Optional(Type.String()), at: Type.String() })),
+	/** Its last trial (SF21), which isn't one of its jobs. */
+	trial: Type.Optional(FactoryTrial),
 	/** Jobs shipped since Monday, in local time. */
 	shippedThisWeek: Type.Integer(),
 	spentTodayUsd: Type.Number(),
@@ -119,8 +139,6 @@ export const FactoryItem = named("FactoryItem", Type.Object({
 }));
 export type FactoryItem = Static<typeof FactoryItem>;
 
-export const FactoryJobStatus = named("FactoryJobStatus", literals("waiting_accept", "queued", "working", "waiting_you", "waiting_ci", "unverified", "shipped", "declined", "cancelled", "failed"));
-
 export const FactoryStep = named("FactoryStep", Type.Object({
 	station: Type.String(),
 	startedAt: Type.String(),
@@ -131,6 +149,8 @@ export const FactoryStep = named("FactoryStep", Type.Object({
 	usd: Type.Optional(Type.Number()),
 	turns: Type.Optional(Type.Integer()),
 	ms: Type.Optional(Type.Number()),
+	/** Done in its trial, before it joined the line (SF21). */
+	trial: Type.Optional(Type.Boolean()),
 }));
 
 export const FactoryEvidence = named("FactoryEvidence", Type.Object({
@@ -156,9 +176,10 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	station: Type.String(),
 	/**
 	 * `limit`: its time, turns or dollars ran out; `unsure`: a write to GitHub may or may not have happened; `clarify`:
-	 * the item needs an answer (`question`); `split`: it holds several jobs (`parts`); `reproduce`: no test shows the bug.
+	 * the item needs an answer (`question`); `split`: it holds several jobs (`parts`); `reproduce`: no test shows the bug;
+	 * `trial`: a trial's local preview.
 	 */
-	kind: literals("brief", "ship", "returns_used", "limit", "unsure", "accept", "clarify", "split", "reproduce"),
+	kind: literals("brief", "ship", "returns_used", "limit", "unsure", "accept", "clarify", "split", "reproduce", "trial"),
 	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
 	question: Type.Optional(Type.String()),
@@ -172,6 +193,11 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	id: Type.String(),
 	factory: Type.String(),
 	item: FactoryItem,
+	/** A trial (SF21): it publishes nothing, and ends at a local preview. `earlierDraft`: the setup changed since it was made. */
+	trial: Type.Optional(Type.Boolean()),
+	earlierDraft: Type.Optional(Type.Boolean()),
+	/** It began as a trial: when it joined the line, the commit tried, and why it was checked again, if it was. */
+	carried: Type.Optional(Type.Object({ at: Type.String(), head: Type.String(), again: Type.Optional(Type.Array(Type.String())) })),
 	status: FactoryJobStatus,
 	station: Type.String(),
 	/** The line the job runs, from its snapshot (SF1). */
@@ -270,6 +296,21 @@ export const FactoryMatch = named("FactoryMatch", Type.Object({
 /** Something a draft needs before it can be activated (SF19). `what`: where it's fixed. */
 export const FactoryMissing = named("FactoryMissing", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook"), text: Type.String() }));
 
+/** What stops a trial (SF21), each with where it's fixed: a draft's own needs, or the sandbox, a station's model, the budget. */
+export const FactoryTrialNeed = named("FactoryTrialNeed", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "sandbox", "runtime", "budget"), text: Type.String() }));
+
+/** What a trial runs and may cost, before you start it. */
+export const FactoryTrialPlan = named("FactoryTrialPlan", Type.Object({
+	needs: Type.Array(FactoryTrialNeed),
+	/** What it can't show, which doesn't stop it. */
+	notes: Type.Array(Type.String()),
+	check: Type.Optional(Type.String()),
+	setup: Type.Optional(Type.String()),
+	mostUsd: Type.Number({ description: "The most it can spend: a job's cap, or what's left of the day's" }),
+	minutes: Type.Integer(),
+	models: Type.Array(Type.Object({ station: Type.String(), model: Type.String() })),
+}));
+
 /** A draft made by asking (§5.4), as its card shows it when it was made. `matches`: the issues it'd take then. */
 export const FactoryDraft = named("FactoryDraft", Type.Object({
 	id: Type.String(),
@@ -329,12 +370,26 @@ export const factoryMethods = {
 	/**
 	 * Activate (SF19): a draft starts taking what matches from now on. What matches already is the backlog; of it, only
 	 * `issues` start. Refused, with nothing turned on, when something is missing or a selected issue no longer matches.
-	 * `left`: selected issues that couldn't be read in full; they stay in the backlog.
+	 * `left`: selected issues that couldn't be read in full; they stay in the backlog. `trial`: its finished trial
+	 * joins the line with its evidence (SF21), straight to Ship when nothing changed since; `carried` is the job.
 	 */
 	"factories.activate": {
-		params: Type.Object({ id: Type.String(), issues: Type.Optional(Type.Array(Type.Integer())) }),
-		result: Type.Object({ factory: Factory, left: Type.Array(Type.Object({ number: Type.Integer(), why: Type.String() })) }),
+		params: Type.Object({ id: Type.String(), issues: Type.Optional(Type.Array(Type.Integer())), trial: Type.Optional(Type.Boolean()) }),
+		result: Type.Object({ factory: Factory, left: Type.Array(Type.Object({ number: Type.Integer(), why: Type.String() })), carried: Type.Optional(FactoryJob) }),
 	},
+	/** What a trial of this draft needs, runs and may spend (SF21). Reads nothing from GitHub. */
+	"factories.trial.plan": { params: id, result: Type.Object({ plan: FactoryTrialPlan }) },
+	/**
+	 * Try one issue (SF21): a real run of `issue` (open, with the draft's label) or of a pasted `text` (its title, then
+	 * its text), under a job's limits, with no way to publish. It ends at a local preview; the issue isn't used up.
+	 * Cancelling it (`factories.cancel`) discards it.
+	 */
+	"factories.trial": {
+		params: Type.Object({ id: Type.String(), issue: Type.Optional(Type.Integer()), text: Type.Optional(Type.String()) }),
+		result: Type.Object({ job: FactoryJob }),
+	},
+	/** What changed since the finished trial, in words: nothing when activating with it goes straight to Ship. */
+	"factories.trial.changed": { params: id, result: Type.Object({ changed: Type.Array(Type.String()) }) },
 	/** Discards a draft. A factory that's been on can't be: stop it. */
 	"factories.discard": { params: id, result: Type.Object({}) },
 	/** Stop the line (SF16): no new job and no write to the remote; work in flight pauses at its next safe boundary. */
@@ -373,7 +428,7 @@ export const factoryMethods = {
 	 * Ship: send_back (with `text`), close_pr. Returns used: edit_brief (with `text`), cancel, requeue. Limit: cancel,
 	 * requeue. Unsure: it_is_there, it_is_not, cancel. Accept: accept, decline. Clarify: post (the question on the
 	 * issue, or `text`), answer (with `text`), decline. Split: split (its parts, or `text`, one a line), keep, decline.
-	 * Reproduce: edit_brief (with `text`), go_on, cancel.
+	 * Reproduce: edit_brief (with `text`), go_on, cancel. Trial: send_back (with `text`); at the limit of a spent day, go_on.
 	 */
 	"factories.gate": {
 		params: Type.Object({ job: Type.String(), gate: Type.String(), answer: Type.String(), text: Type.Optional(Type.String()), head: Type.Optional(Type.String()) }),

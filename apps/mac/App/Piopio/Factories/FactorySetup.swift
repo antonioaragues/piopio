@@ -12,9 +12,12 @@ struct FactorySetupView: View {
     /// What a draft needs before Activate (SF19): said here, and Activate stays disabled.
     let missing: [FactoryMissing]
     @Binding var tab: FactoryTab
+    @Binding var item: SidebarItem
     /// The draft was turned on: the selected issues that couldn't start.
     let activated: ([FactoriesActivateResult.Left]) -> Void
     @State private var activating = false
+    @State private var trying = false
+    @State private var asked = TryOneRequest.shared
     @State private var previewing = false
     @State private var limits = LimitsDraft()
     /// GitHub issues as a source (SF4 a): on or off, and the label they carry.
@@ -73,6 +76,9 @@ struct FactorySetupView: View {
                     if factory.state == .draft {
                         Button(saving ? "Saving…" : "Save Draft") { save() }.buttonStyle(PillStyle(kind: .toolbar)).disabled(!changed || saving)
                             .keyboardShortcut("s", modifiers: .command)
+                        Button("Try One Issue…") { if changed { save { trying = true } } else { trying = true } }
+                            .buttonStyle(PillStyle(kind: .toolbar)).disabled(saving || factory.trial.map(FactoryWords.ongoing) == true)
+                            .help(factory.trial.map(FactoryWords.ongoing) == true ? "It has a trial already: finish it, or discard it first" : "A real run of one issue on this Mac, which publishes nothing")
                         Button("Activate…") { if changed { save { activating = true } } else { activating = true } }
                             .buttonStyle(PillStyle(kind: .primary)).disabled(saving || !missing.isEmpty)
                             .help(missing.isEmpty ? "See what it will do and what it may cost, then turn it on" : missing.map(\.text).joined(separator: "\n"))
@@ -88,6 +94,8 @@ struct FactorySetupView: View {
                     Task { try? await Task.sleep(for: .seconds(1.2)); if lit == row { lit = nil } }
                 }
                 if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+                // A draft's last trial; once it's on, only one that's still going (SF21).
+                if let t = factory.trial, factory.state == .draft || FactoryWords.ongoing(t) { FactoryTrialRow(trial: t) { item = .factoryJob(t.job) } }
                 if factory.state == .draft, !missing.isEmpty { missingBox }
                 // Two columns where the page is wide enough; one on narrow windows (§5.2).
                 Group {
@@ -112,10 +120,17 @@ struct FactorySetupView: View {
                 if let left { activated(left) }
             }
         }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate or preview opens that sheet.
+        .sheet(isPresented: $trying) {
+            FactoryTrialSheet(engine: engine, factory: factory) { job in
+                trying = false
+                if let job { item = .factoryJob(job.id) }
+            }
+        }
+        .onChange(of: asked.factory, initial: true) { if factory.state == .draft, asked.take(factory.id) { trying = true } }
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview or try opens that sheet.
         .onAppear {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
-            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true }
+            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true }
         }
         .sheet(item: $editing) { station in
             FactoryInstructionsSheet(engine: engine, factory: factory, station: station) { editing = nil }

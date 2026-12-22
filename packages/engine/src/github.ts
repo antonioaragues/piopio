@@ -237,18 +237,22 @@ export class GitHub {
 	 * The token goes in a file only you can read, in Piopio's data folder, which git includes for this one run: on git's
 	 * command line, or in its environment, `ps` would show it to every process of yours, sandboxed commands too.
 	 */
-	async git(cwd: string, args: string[], timeoutMs = 120_000): Promise<string> {
+	async git(cwd: string, args: string[], timeoutMs = 120_000, o: { noHooks?: boolean } = {}): Promise<string> {
 		const auth = await this.token();
-		if (!auth) return git(cwd, args, { timeoutMs });
+		// Added after any config already passed this way, which stays.
+		const config = (add: [string, string][]): Record<string, string> => {
+			const n = Number(process.env.GIT_CONFIG_COUNT) || 0;
+			return Object.fromEntries([["GIT_CONFIG_COUNT", String(n + add.length)], ...add.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${n + i}`, k], [`GIT_CONFIG_VALUE_${n + i}`, v]])]);
+		};
+		const own: [string, string][] = o.noHooks ? [["core.hooksPath", "/dev/null"]] : [];
+		if (!auth) return git(cwd, args, { timeoutMs, ...(own.length ? { env: config(own) } : {}) });
 		const home = this.options.home ?? enginePaths().home;
 		mkdirSync(home, { recursive: true, mode: 0o700 });
 		const dir = mkdtempSync(join(home, "git-auth-"));
 		try {
 			const file = join(dir, "config");
 			writeFileSync(file, `[http "https://github.com/"]\n\textraheader = AUTHORIZATION: basic ${Buffer.from(`x-access-token:${auth.token}`).toString("base64")}\n`, { mode: 0o600 });
-			// Added after any config already passed this way, which stays.
-			const n = Number(process.env.GIT_CONFIG_COUNT) || 0;
-			return await git(cwd, args, { timeoutMs, env: { GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: "include.path", [`GIT_CONFIG_VALUE_${n}`]: file } });
+			return await git(cwd, args, { timeoutMs, env: config([...own, ["include.path", file]]) });
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -292,11 +296,11 @@ export class GitHub {
 		return this.openPullRequest(cwd, input);
 	}
 
-	/** Pushes a branch to origin, never with force. */
-	async pushBranch(cwd: string, branch: string): Promise<void> {
+	/** Pushes a branch to origin, never with force. `noHooks`: a factory's, which nobody watches (factories/engine-host.ts). */
+	async pushBranch(cwd: string, branch: string, o: { noHooks?: boolean } = {}): Promise<void> {
 		validBranch(branch);
 		await this.repoOf(cwd);
-		await this.git(cwd, ["push", "--quiet", "-u", "--", "origin", `${branch}:${branch}`]);
+		await this.git(cwd, ["push", "--quiet", "-u", "--", "origin", `${branch}:${branch}`], undefined, o);
 	}
 
 	/** What origin's `branch` points to, or nothing when origin has no such branch. */
