@@ -664,10 +664,13 @@ struct SetupGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Spacer()
-                if let trailing { Text(trailing).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle) }
+            // An empty title: only its rows.
+            if !title.isEmpty {
+                HStack {
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    if let trailing { Text(trailing).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle) }
+                }
             }
             VStack(alignment: .leading, spacing: 0) {
                 Group(subviews: content) { rows in

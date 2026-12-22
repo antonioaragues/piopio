@@ -65,6 +65,7 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Removing or disconnecting your cloud checks first for agents and conversations still there, and says how to bring them
   back to your Mac.
 - Settings has fewer pages, with text that says what each setting does.
+- An agent's details say first whether it's active and where it runs, and each of its automations has its own Run now.
 - An answered permission card is a small box that says what you decided, with Change to revisit it.
 - Text in an app that looks like a key or a token is hidden before the model sees it.
 - Each message sends less: tools few answers need (most of the browser's, making apps and images, changing
@@ -77,6 +78,12 @@ menus, then checks the result before it answers. It asks before using each app, 
 - A hook on a command, like `rm *`, now stops it anywhere in the line: `cd build && rm -r out` used to get past it.
 - When an agent can't answer another agent or a conversation, it says why, like a provider that isn't connected. It used to come back as “(No answer.)”.
 - A big write the sandbox refuses fails alone; it used to stop everything that was running.
+- A backup no longer fails when there's a Build conversation you haven't written in yet.
+- A project conversation on your server that needs your permission shows it on Home, and you can answer it from your Mac. Before, it said “That was already answered.” and stayed stuck.
+- Esc, ⌘. and the Stop button also stop a conversation that's waiting for your permission.
+- Codex, Claude Code, Antigravity and your GitHub sign-in work when you open Piopio from Finder or the Dock.
+- Quotes and dashes stay as you type them. macOS turned `--check` into `—check`, and commands failed.
+- When your Cloudflare sign-in expires, Settings › Cloud lets you sign in again, and connecting no longer fails at the first try with “The Worker refused that owner token.”
 - Agents made from a template, like Daily briefing, run at the hour they say in your time zone. They ran in Madrid's. If you made one outside Spain, set its time again in Automations.
 - An agent that moves to your cloud keeps your Mac's time zone for its quiet hours and reminders. It used UTC there.
 

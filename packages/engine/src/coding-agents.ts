@@ -11,6 +11,7 @@ import { delimiter, join } from "node:path";
 import type { ModelInfo, ModelRef, ProviderInfo } from "@piopio/protocol";
 import { fakeClaudeQuery } from "./runtimes/claude-code-fake.js";
 import { acpSpec } from "./acp.js";
+import { installFolders } from "./command-path.js";
 
 /**
  * The agents a `task` can go to (docs/spec/31 CA14), by the name the model gives: each runs as a task conversation on
@@ -44,7 +45,7 @@ function executable(path: string): boolean {
 
 /** Where a CLI is, or undefined: on PATH or in the usual install folders (an app-launched engine has a short PATH). */
 export function findAgent(name: string, env: NodeJS.ProcessEnv = process.env, home = homedir()): string | undefined {
-	const dirs = [...(env.PATH ?? "").split(delimiter), join(home, ".local/bin"), join(home, ".claude/local"), "/opt/homebrew/bin", "/usr/local/bin", join(home, ".npm-global/bin"), join(home, ".bun/bin"), join(home, ".volta/bin")];
+	const dirs = [...(env.PATH ?? "").split(delimiter), ...installFolders(home)];
 	for (const dir of dirs) if (dir && executable(join(dir, name))) return join(dir, name);
 	return undefined;
 }

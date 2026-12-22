@@ -370,7 +370,10 @@ registry's migration `v1 → v2`).
   Worker and the current OpenRouter key (`cloud.update`); **Disconnect** is refused while an agent or a
   conversation is there.
 - **Advanced:** a Worker you deployed by hand connects by its address and owner token, as first built. Piopio can't
-  update that one; **Set Up Again…** connects it with a token instead.
+  update that one; **Set Up Again…** connects it with a token instead. One Piopio deployed has the same
+  thing in its ⋯ menu, **Sign In to Cloudflare Again…**, for a sign-in that expired (2026-12-22): same account only,
+  since another one would leave what's in this cloud behind. A new owner token is used once Cloudflare takes it three
+  times in a row: it spreads over its machines for some seconds, and one yes can be followed by a no.
 - **The agent's header: Keep it always on** (a pill beside ⋯), or **Always on** once it's up there, whose menu has
   Move to This Mac. A confirmation says what moves; without a cloud, it explains and opens Settings. The result says
   what moved and what didn't, in lines.

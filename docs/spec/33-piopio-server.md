@@ -367,6 +367,9 @@ there fetch, push and open pull requests with it.
   agent's), sending keeps the Mac's copy of attachments, and **every other call with its `ref` goes to the server as
   it is** (`Sessions.forwardsTo`, at the engine's dispatch): edits, branches, the model, approvals, renames, changes,
   diffs, pull requests. Calls by folder (`git.*` and the like) go there when the folder is a moved Build session's.
+- **What it waits on you for** (`sessions/away-decisions.ts`, 2026-12-22): the server keeps the decision; the Mac lists
+  it with its own (read on the server's `decisions.changed` and after each reconnection) and relays `decisions.get`,
+  `answer` and `revise` for it. Before, only `sessions.*` calls were relayed and the card said it was answered already.
 - **A Build session's work goes by git** (30 §3.2): the Mac makes one commit of what the session has (its commits and
   what's uncommitted, untracked files included) in a separate index, so your folder, index and branch don't change,
   and pushes it to the session's branch (its worktree's, or `piopio/<session>`). The server clones the repository the

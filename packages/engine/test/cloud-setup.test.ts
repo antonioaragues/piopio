@@ -20,6 +20,8 @@ class FakeCloudflare {
 	subdomain: string | undefined = "acme";
 	secrets: Record<string, string> = {};
 	calls: string[] = [];
+	/** Answers of the machines that don't have the new owner token yet: false refuses it, one per question. */
+	spreading: boolean[] = [];
 	/** The migration tag once the script was uploaded. */
 	deployed?: string;
 	/** Its OAuth (a sign-in in the browser): the PKCE challenge the consent page was opened with, and what came after. */
@@ -74,6 +76,7 @@ class FakeCloudflare {
 		// The Worker itself, at its workers.dev address.
 		if (this.subdomain && url.startsWith(`https://piopio-cloud.${this.subdomain}.workers.dev/`)) {
 			if (url.endsWith("/v1/health")) return Response.json({ ok: true, version: "0.0.0" });
+			if (url.endsWith("/v1/agents") && this.spreading.shift() === false) return Response.json({ error: "Bad owner token." }, { status: 401 });
 			if (url.endsWith("/v1/agents")) return auth === `Bearer ${this.secrets.OWNER_TOKEN}` ? Response.json({ agents: [] }) : Response.json({ error: "Bad owner token." }, { status: 401 });
 		}
 		return new Response("Not found", { status: 404 });
@@ -149,6 +152,38 @@ test("one Cloudflare token: Piopio deploys its Worker, makes the owner token, an
 	expect(client.secrets.CLOUD_CLOUDFLARE_TOKEN).toBeUndefined();
 }, 30_000);
 
+test("the new owner token takes a while to reach all of Cloudflare: setup waits until it's taken every time", async () => {
+	const fake = new FakeCloudflare();
+	const client = await start(fake);
+	client.secrets[SECRET_OPENROUTER] = "sk-or-mac";
+	// Refused, taken once, and refused again by another machine: seen on a real account.
+	fake.spreading = [false, false, true, false, true, true];
+	const { status } = await client.call("cloud.setup", { apiToken: CF_TOKEN });
+	expect(status).toMatchObject({ connected: true, reachable: true, managed: true });
+	expect(fake.spreading).toEqual([]);
+
+	// A token you paste yourself is refused at once: nothing is on its way.
+	fake.spreading = [];
+	await expect(client.call("cloud.connect", { url: "https://piopio-cloud.acme.workers.dev", token: "wrong" })).rejects.toThrow(/refused that owner token/);
+
+	// One that never arrives says what to do, and the cloud connected before stays.
+	fake.spreading = Array.from({ length: 40 }, () => false);
+	await expect(client.call("cloud.setup", { apiToken: CF_TOKEN })).rejects.toThrow(/Wait a minute and try again/);
+	expect(await client.call("cloud.status")).toMatchObject({ connected: true });
+}, 30_000);
+
+test("signing in again renews the same cloud, and refuses another account", async () => {
+	const fake = new FakeCloudflare();
+	fake.accounts.push({ id: "acc2", name: "Work" });
+	const client = await start(fake);
+	client.secrets[SECRET_OPENROUTER] = "sk-or-mac";
+	await client.call("cloud.setup", { apiToken: CF_TOKEN, accountId: "acc1" });
+	const owner = fake.secrets.OWNER_TOKEN;
+	await expect(client.call("cloud.setup", { apiToken: CF_TOKEN, accountId: "acc2" })).rejects.toThrow(/another Cloudflare account/);
+	expect(fake.secrets.OWNER_TOKEN).toBe(owner);
+	expect((await client.call("cloud.setup", { apiToken: CF_TOKEN, accountId: "acc1" })).status).toMatchObject({ connected: true, managed: true });
+}, 30_000);
+
 test("a new account without a workers.dev name gets one", async () => {
 	const fake = new FakeCloudflare();
 	fake.subdomain = undefined;
@@ -201,6 +236,13 @@ test("Continue with Cloudflare: sign in in the browser, set up with it, Update r
 	await client.call("cloud.update");
 	expect(fake.refreshes).toBe(1);
 	expect(JSON.parse(client.secrets.CLOUD_CLOUDFLARE_OAUTH!)).toMatchObject({ access: CF_TOKEN, refresh: "cf-refresh-2" });
+
+	// A sign-in Cloudflare won't renew: Update says where to sign in again.
+	const kept = client.secrets.CLOUD_CLOUDFLARE_OAUTH;
+	client.secrets.CLOUD_CLOUDFLARE_OAUTH = JSON.stringify({ access: "cf-expired", refresh: "cf-ended", expiresAt: Date.now() - 1000 });
+	await expect(client.call("cloud.update")).rejects.toThrow(/choose Sign In to Cloudflare Again/);
+	client.secrets.CLOUD_CLOUDFLARE_OAUTH = kept!;
+	await client.call("cloud.update");
 
 	// Disconnect ends the sign-in at Cloudflare too, and forgets it here.
 	await client.call("cloud.disconnect");

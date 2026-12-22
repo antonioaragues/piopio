@@ -618,6 +618,33 @@ test("a Build session continues on the server on its branch, and comes back to a
 		expect(sh(join(root, "remotes/acme/widgets.git"), "show", "feature/notes:server.md")).toBe("Done on the server");
 		writeFileSync(join(there.cwd!, "later.md"), "Uncommitted on the server\n");
 
+		// It asks for a permission there: it's with what waits for you on the Mac, whole, and answered from the Mac.
+		type Waits = { id: string; hash: string; source: { ref: string; place: string }; content: { body: string } };
+		const waiting = async () => (await client.call<{ decisions: Waits[] }>("decisions.list", {})).decisions.filter((d) => d.source.ref === ref.id);
+		const turn = async () => (await client.call<{ state: { status: string } }>("sessions.open", { ref })).state.status;
+		await client.call("sessions.configure", { ref, approvalMode: "ask" });
+		await client.call("sessions.submit", { ref, input: { text: "$ touch allowed.txt" }, whenBusy: "followUp" });
+		const [asked] = await until(waiting, (l) => l.length === 1, 15_000);
+		expect(asked).toMatchObject({ source: { place: "cloud" }, content: { body: "touch allowed.txt" } });
+		expect(client.notifications.some((n) => n.method === "decisions.changed" && n.params.added.some((d: Waits) => d.id === asked!.id))).toBe(true);
+		// While it waits it can't move, and it says why.
+		await expect(client.call("sessions.moveToMac", { ref })).rejects.toThrow(/waiting for your answer/);
+		expect((await client.call<{ decision?: Waits }>("decisions.get", { id: asked!.id })).decision?.hash).toBe(asked!.hash);
+		expect(await client.call("decisions.answer", { decision: asked!.id, answer: "allow", hash: "stale" })).toMatchObject({ result: "changed", decision: { source: { place: "cloud" } } });
+		expect(await client.call("decisions.answer", { decision: asked!.id, answer: "allow", hash: asked!.hash })).toMatchObject({ result: "taken" });
+		await until(() => existsSync(join(there.cwd!, "allowed.txt")), Boolean, 15_000);
+		await until(waiting, (l) => l.length === 0);
+		await until(turn, (s) => s === "idle", 15_000);
+		expect(await client.call("decisions.answer", { decision: asked!.id, answer: "allow", hash: asked!.hash })).toEqual({ result: "already" });
+
+		// Stopped instead of answered: it ends, the command never runs, and it can come back.
+		await client.call("sessions.submit", { ref, input: { text: "$ touch stopped.txt" }, whenBusy: "followUp" });
+		await until(waiting, (l) => l.length === 1, 15_000);
+		await client.call("sessions.abort", { ref });
+		await until(waiting, (l) => l.length === 0, 15_000);
+		await until(turn, (s) => s === "idle", 15_000);
+		expect(existsSync(join(there.cwd!, "stopped.txt"))).toBe(false);
+
 		const back = await client.call<{ location?: string; worktree?: { branch: string } }>("sessions.moveToMac", { ref });
 		expect(back.location).toBeUndefined();
 		const home = macEntry();

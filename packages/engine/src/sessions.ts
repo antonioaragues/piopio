@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { listSubagents, matchModel, type Subagent } from "./custom-subagents.js";
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
-import type { ApprovalAsk, ApprovalMode, ApprovalRule, ContainerRef, ModelRef, PromptResponse, Result, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
+import type { ApprovalAsk, ApprovalMode, ApprovalRule, ContainerRef, DecisionProgress, ModelRef, PromptResponse, Result, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
 import { EngineError, type ModelHub } from "./models.js";
 import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
@@ -48,6 +48,7 @@ import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, review
 import type { PromptRequest } from "./runtimes/prompts.js";
 import { unattendedAnswer } from "./factories/unattended.js";
 import { LiveStatuses } from "./sessions/live.js";
+import { AwayDecisions } from "./sessions/away-decisions.js";
 import { WaitingOnYou } from "./sessions/waiting.js";
 import { AboutWaiting, type AboutItem } from "./sessions/about-waiting.js";
 import { waitingExtension } from "./tools/waiting.js";
@@ -299,6 +300,21 @@ export class Sessions {
 	private readonly offlineSince = new Map<string, string>();
 	/** Your conversations the startup sweep didn't send on: they ask "Continue where it left off?" (docs/spec/58 §16). */
 	private readonly asking = new Set<string>();
+	/** What conversations on your server wait on you for, shown and answered from here. */
+	readonly away = new AwayDecisions({
+		// A chat in a Worker has an object of its own, without decisions: it never asks.
+		isThere: (id) => {
+			const entry = this.entries.get(id);
+			return Boolean(entry?.remote) && !(this.onWorker && entry!.ref.kind === "thread");
+		},
+		call: (method, params) => this.server().call(method, params),
+		changed: () => this.onAwayDecisions?.(),
+		finished: (event) => this.onAwayFinished?.(event),
+		log: (line) => this.log(line),
+	});
+	/** What waits on your server changed (engine hooks: its decisions and how an allowed call ended). */
+	onAwayDecisions?: () => void;
+	onAwayFinished?: (event: { id: string; progress: DecisionProgress }) => void;
 	/** The asking list changed (the engine reads its decisions again). */
 	onAsking?: () => void;
 	policy: ApprovalPolicy = { projectFor: () => undefined, modeFor: () => "auto_edit", rulesFor: () => [], addRule: () => {} };
@@ -2677,11 +2693,15 @@ export class Sessions {
 		const cloud = this.cloud;
 		this.stopWatching = cloud.watchServer(
 			(method, params) => {
+				this.away.heard(method, params);
 				if (method !== "catalog.changed") return;
 				const change = params as { upserted?: SessionSummary[]; removed?: ContainerRef[] };
 				this.applyRemote(change.upserted ?? [], change.removed ?? []);
 			},
-			() => void this.syncRemote().catch((error: unknown) => this.log(`Server chats: couldn't read the list (${(error as Error).message})`)),
+			() => {
+				void this.syncRemote().catch((error: unknown) => this.log(`Server chats: couldn't read the list (${(error as Error).message})`));
+				void this.away.read();
+			},
 		);
 	}
 
@@ -2722,6 +2742,7 @@ export class Sessions {
 		for (const e of gone) this.entries.delete(e.ref.id);
 		if (!changed.length && !gone.length) return;
 		this.save();
+		if (gone.length) this.onAwayDecisions?.();
 		for (const l of this.listeners) l({ upserted: changed.map(summary), removed: gone.map((e) => e.ref) });
 	}
 
@@ -2729,7 +2750,8 @@ export class Sessions {
 	private async idle(ref: ContainerRef, title: string): Promise<void> {
 		const open = await this.open.get(ref.id)?.catch(() => undefined);
 		const status = open?.snapshot().state.status;
-		if (status === "running" || status === "waiting_approval") throw new EngineError("BUSY", `“${title}” is answering. Move it once it's done.`);
+		if (status === "waiting_approval") throw new EngineError("BUSY", `“${title}” is waiting for your answer. Answer it, or stop it, and then move it.`);
+		if (status === "running") throw new EngineError("BUSY", `“${title}” is answering. Move it once it's done.`);
 	}
 
 	/** Why a conversation can't move to the cloud connected now, thrown. */
@@ -2953,6 +2975,7 @@ export class Sessions {
 		this.entries.set(ref.id, back);
 		this.save();
 		this.changed(back);
+		this.onAwayDecisions?.();
 		await server.call("sessions.retire", { ref }).catch((error: unknown) => this.log(`Server chats: “${back.title}” came back, but the server kept its copy (${(error as Error).message})`));
 		await this.followMove(ref);
 		return summary(back);

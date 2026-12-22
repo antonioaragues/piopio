@@ -34,6 +34,47 @@ private let password = "correct horse battery"
     #expect(!FileManager.default.fileExists(atPath: root.appending(path: "bad").path))
 }
 
+// A Build conversation nobody has written in names a file that isn't made yet, outside Piopio's folder: one of them made
+// every backup fail.
+@Test func backupDoesWithoutTheFileOfAnUnsentConversation() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let home = root.appending(path: "home"), sessions = root.appending(path: "pi-sessions")
+    try fm.createDirectory(at: home, withIntermediateDirectories: true)
+    try fm.createDirectory(at: sessions, withIntermediateDirectories: true)
+    let written = sessions.appending(path: "written.jsonl"), unsent = sessions.appending(path: "unsent.jsonl"), deleted = sessions.appending(path: "deleted.jsonl")
+    try Data("{\"id\":\"one\"}\n".utf8).write(to: written)
+    let entries: [[String: Any]] = [
+        ["ref": ["kind": "build", "id": "unsent"], "title": "New", "sessionFile": unsent.path, "cwd": "/external/project"],
+        ["ref": ["kind": "build", "id": "deleted"], "onDisk": true, "sessionFile": deleted.path, "cwd": "/external/project"],
+        ["ref": ["kind": "build", "id": "written"], "sessionFile": written.path, "cwd": "/external/project"],
+    ]
+    try JSONSerialization.data(withJSONObject: entries).write(to: home.appending(path: "sessions.json"))
+    let archive = root.appending(path: "b.piopiobackup"), restored = root.appending(path: "restored")
+    let manifest = try BackupArchive.create(home: home, at: archive, password: password)
+    #expect(Array(manifest.relocated.keys) == [written.path])
+    let opened = try BackupArchive.open(archive, password: password)
+    defer { opened.close() }
+    try BackupArchive.restore(opened.folder, to: restored)
+    let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: restored.appending(path: "sessions.json"))) as! [[String: Any]]
+    #expect(catalog.count == 3)
+    // It comes back empty and without the old Mac's path, so its first message makes a new file.
+    #expect(catalog[0]["title"] as? String == "New")
+    #expect(catalog[0]["sessionFile"] == nil)
+    // One the CLI deleted keeps its path: that's how the engine knows to take it off the list.
+    #expect(catalog[1]["sessionFile"] as? String == deleted.path)
+    let file = try #require(catalog[2]["sessionFile"] as? String)
+    #expect(file.hasPrefix(restored.path) && fm.fileExists(atPath: file))
+    // A file that's there and can't be read still fails the backup, rather than leaving a conversation out.
+    try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: written.path)
+    #expect(throws: (any Error).self) { try BackupArchive.create(home: home, at: root.appending(path: "c.piopiobackup"), password: password) }
+    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: written.path)
+    try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: sessions.path)
+    defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sessions.path) }
+    #expect(throws: (any Error).self) { try BackupArchive.create(home: home, at: root.appending(path: "d.piopiobackup"), password: password) }
+}
+
 @Test func backupRefusesLiveEngineAndSymbolicLinks() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

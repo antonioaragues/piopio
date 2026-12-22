@@ -48,7 +48,7 @@ import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
 import { FactoryIntake } from "./factories/intake.js";
 import type { Reservations } from "./factories/reservations.js";
-import { Decisions } from "./decisions.js";
+import { AWAY, Decisions } from "./decisions.js";
 import { factoryDecisions } from "./factories/decisions.js";
 import { trialHost, type TrialHost } from "./factories/trial.js";
 import { conversationDecisions } from "./conversation-decisions.js";
@@ -305,6 +305,12 @@ export class Engine {
 			},
 		});
 		this.sessions.decisions = this.decisions;
+		// Conversations on your server ask there: what they wait for shows here too, and is answered from here.
+		this.decisions.relay = this.sessions.away;
+		this.sessions.onAwayDecisions = () => void this.decisions?.refresh(AWAY);
+		this.sessions.onAwayFinished = (event) => {
+			for (const conn of this.authed) conn.notify("decisions.finished", event);
+		};
 		this.sessions.onCallEnded = (id, outcome, reason) => this.decisions.ended(id, outcome, reason);
 		this.factories = new Factories({
 			home: options.paths.home,

@@ -29,7 +29,7 @@ To remove it, open the app there and choose **Disconnect…**.
 | Music | See what’s playing, and play music from your library |
 | Shortcuts | Run the shortcuts you list |
 
-In the agent’s chat, open **Details**, then **Edit everything…**, and turn on the ones it needs. macOS asks for your permission the first time.
+In the agent’s chat, open **Details**, then **Can use**, and turn on the ones it needs. macOS asks for your permission the first time.
 
 > Remind me on Friday at 10 to call the plumber.
 

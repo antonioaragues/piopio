@@ -30,14 +30,14 @@ Go to **Settings** › **Cloud**.
 
 ## Move an agent
 
-Open the agent, then **Details**, and choose **Always on…**. Before moving it, Piopio shows what will change.
+Open the agent, then **Details**, and choose **Move…** beside **Runs on this Mac**. Before moving it, Piopio shows what will change.
 
 - **It keeps** its instructions, its memory, its scheduled automations and Telegram.
 - **It may change model.** Models on your Mac and those from a subscription can’t go with it, so it uses one from OpenRouter.
 - **It uses your Mac’s apps only while your Mac is on.**
 - **Automations that wait for a file or an email stop** until it comes back.
 
-To return it, choose **Bring back…** in the same place.
+To return it, choose **Move…** in the same place.
 
 ## Move a conversation
 
@@ -47,11 +47,15 @@ Conversations that have used Claude Code, Codex or Antigravity can’t move.
 
 **A conversation in a project** needs your own server and a repository on GitHub. Sign in to GitHub on the server too, from **Settings** › **Cloud**. Piopio sends the work there as a branch. If your repository is public, anyone can see that branch.
 
+**If it needs your permission** while it’s there, it waits for you. You’ll find the question on **Home** and in the conversation, as with any other. A conversation that’s working or waiting can’t come back yet: answer it, or press **Esc** to stop it, and then bring it back.
+
 **Any other conversation** can go to either place. On Cloudflare it can search and read the web, but its files stay on your Mac until it returns.
 
 ## Keep it up to date
 
 When you update Piopio on your Mac, go to **Settings** › **Cloud** and press **Update**. Do the same if you change your OpenRouter key.
+
+On Cloudflare your sign-in can expire, and then **Update** says so. Press **Sign In to Cloudflare Again…** under the message, or in the **…** menu beside **Update**, and choose the same account. Your agents and conversations there stay as they are.
 
 ## Stop using it
 

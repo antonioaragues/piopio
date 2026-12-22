@@ -37,6 +37,8 @@ struct CloudPane: View {
     /// A cloud that doesn't answer with agents or conversations still there, while disconnecting anyway is confirmed.
     @State private var leaving: Leaving?
     @State private var error: String?
+    /// Update failed because Cloudflare no longer takes the sign-in: the error offers to sign in again.
+    @State private var signedOut = false
     /// What Update just did, so a click that worked doesn't look like one that did nothing.
     @State private var updated: String?
     @State private var busy = false
@@ -191,7 +193,10 @@ struct CloudPane: View {
     @ViewBuilder private func connected(_ cloud: CloudStatus) -> some View {
         let server = cloud.kind == .server
         ListCard { target(.place, statusRow(cloud)) }
-        if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
+        if let error {
+            Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            if signedOut, !server { link(signInAgainTitle) { setUpAgain() }.padding(.top, 4) }
+        }
         else if let updated { Label(updated, systemImage: "checkmark").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
         if let e = cloud.error { Text(e).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
         agents(cloud).padding(.top, 22)
@@ -259,10 +264,15 @@ struct CloudPane: View {
                     .help(server ? "Send your server this version of Piopio's server (it restarts on it) and this Mac's current OpenRouter key. Agents there stay as they are."
                                  : "Upload this version of Piopio's Worker and your current OpenRouter key. Agents up there stay as they are.")
             } else {
-                Button("Set Up Again…") { connecting = engine.cloudSignInOffered ? .cloudflare : .cloudflareToken }.buttonStyle(PillStyle(compact: true)).disabled(busy)
+                Button("Set Up Again…") { setUpAgain() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                     .help("Connect with your Cloudflare account, so Piopio can update it and its model key. On the same account, agents up there stay.")
             }
             Menu {
+                // Its sign-in at Cloudflare ends on its own after a while; the same setup renews it, on the same account.
+                if cloud.managed == true, !server {
+                    Button(signInAgainTitle) { setUpAgain() }
+                    Divider()
+                }
                 // Switching is disconnecting, then setting up the other one: only with no agents up there (the engine
                 // checks for conversations).
                 Button(server ? "Switch to Cloudflare…" : "Switch to Your Own Server…") { disconnect(then: server ? (engine.cloudSignInOffered ? .cloudflare : .cloudflareToken) : .server) }
@@ -324,7 +334,7 @@ struct CloudPane: View {
                 if i < cloud.agents.count - 1 { RowDivider(inset: 14) }
             }
             if waiting == nil && cloud.agents.isEmpty {
-                SettingRow(title: "No agents there yet", subtitle: here.isEmpty ? "Make an agent first; then keep it on from here or its page" : "Add one above, or choose Always on… in an agent's details", last: true) { EmptyView() }
+                SettingRow(title: "No agents there yet", subtitle: here.isEmpty ? "Make an agent first; then keep it on from here or its page" : "Add one above, or choose Move… in an agent's details", last: true) { EmptyView() }
             }
         }
     }
@@ -370,16 +380,28 @@ struct CloudPane: View {
         return date.formatted(date: .abbreviated, time: .omitted)
     }
 
+    private var signInAgainTitle: String { engine.cloudSignInOffered ? "Sign In to Cloudflare Again…" : "Set Up Again…" }
+
+    private func setUpAgain() {
+        error = nil
+        signedOut = false
+        connecting = engine.cloudSignInOffered ? .cloudflare : .cloudflareToken
+    }
+
     private func update() {
         busy = true
         error = nil
+        signedOut = false
         updated = nil
         Task {
             defer { busy = false }
             do {
                 try await engine.updateCloud()
                 updated = Self.updatedLine(engine.cloud, at: Date())
-            } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+            } catch {
+                self.error = (error as? EngineError)?.message ?? error.localizedDescription
+                signedOut = (error as? EngineError)?.code == "AUTH"
+            }
         }
     }
 

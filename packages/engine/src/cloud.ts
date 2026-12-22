@@ -900,6 +900,9 @@ export class CloudLink {
 			if (accounts.length > 1) return { accounts };
 			accountId = accounts[0]!.id;
 		} else if (accounts.length && !accounts.some((a) => a.id === accountId)) throw new EngineError("INVALID", "That token can't reach this account.");
+		// Signing in again renews this cloud. Another account would be another cloud, and what's in this one left behind.
+		const now = this.config();
+		if (now?.accountId && now.accountId !== accountId) throw new EngineError("CONFLICT", "That's another Cloudflare account, not the one your cloud is in. Sign in to that one, or Disconnect first to set up a cloud here.");
 		const key = await this.modelKey();
 		const chosen = accountId;
 		const steps = [
@@ -918,6 +921,7 @@ export class CloudLink {
 				throw new EngineError("INVALID", "Cancelled. What was already sent stays in your Cloudflare account, costing nothing on its own; setting up again on that account reuses it.");
 			});
 			run.step("connect");
+			await this.settled(url, owner, run.signal);
 			// Kept for Update: the token pasted, or the sign-in (one or the other, the one used last).
 			if (pasted) {
 				await this.options.secrets.set(SECRET_CLOUDFLARE, pasted);
@@ -925,6 +929,26 @@ export class CloudLink {
 			} else await this.options.secrets.delete(SECRET_CLOUDFLARE);
 			return { status: await this.connect(url, owner, chosen) };
 		});
+	}
+
+	/**
+	 * Waits until the Worker takes the owner token just set. Cloudflare spreads a new secret over its machines for some
+	 * seconds, and meanwhile some still answer with the old one: a yes can be followed by a no (seen on a real account,
+	 * 2026-12-22), so it's several in a row.
+	 */
+	private async settled(url: string, owner: string, signal?: AbortSignal): Promise<void> {
+		for (let attempt = 0, good = 0; attempt < 30; attempt++) {
+			if (attempt) await new Promise((r) => setTimeout(r, this.options.healthRetryMs ?? 2_000));
+			if (signal?.aborted) throw new EngineError("INVALID", "Cancelled. What was already sent stays in your Cloudflare account, costing nothing on its own; setting up again on that account reuses it.");
+			try {
+				await this.check(url, owner);
+				if (++good === 3) return;
+			} catch (error) {
+				if (!(error instanceof EngineError) || error.code !== "AUTH") throw error;
+				good = 0;
+			}
+		}
+		throw new EngineError("ENGINE_UNAVAILABLE", "Piopio is in your Cloudflare account, but Cloudflare hasn't started using its new key yet. Wait a minute and try again.");
 	}
 
 	/**
@@ -947,7 +971,10 @@ export class CloudLink {
 		this.options.secrets.forget(SECRET_CLOUD);
 		const owner = (await this.options.secrets.get(SECRET_CLOUD, "Your cloud's owner token")) ? undefined : hex(32);
 		await this.deployWorker(token, config.accountId, { OPENROUTER_API_KEY: await this.modelKey(), ...(owner ? { OWNER_TOKEN: owner } : {}) }, log);
-		if (owner) return this.connect(config.url, owner, config.accountId);
+		if (owner) {
+			await this.settled(config.url, owner);
+			return this.connect(config.url, owner, config.accountId);
+		}
 		this.close();
 		return this.status();
 	}

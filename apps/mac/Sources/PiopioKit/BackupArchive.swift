@@ -102,6 +102,11 @@ public enum BackupArchive {
         let p = url.standardizedFileURL.path, r = root.standardizedFileURL.path
         return p == r || p.hasPrefix(r + "/")
     }
+    /// Not there, as opposed to there and out of reach (`fileExists` says no to both).
+    private static func isMissing(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) != 0 && errno == ENOENT
+    }
     private static func checkStopped(_ home: URL) throws {
         guard !fm.fileExists(atPath: home.appending(path: "engine.sock").path) else { throw Failure.invalid("Stop the engine before working with a backup.") }
     }
@@ -165,15 +170,20 @@ public enum BackupArchive {
         if fm.fileExists(atPath: catalog.path) {
             let all = try JSONSerialization.jsonObject(with: Data(contentsOf: catalog)) as? [[String: Any]] ?? []
             let gone = Set(leftOut.conversations)
-            let entries = all.filter { entryId($0).map { !gone.contains($0) } ?? true }
-            if entries.count != all.count {
-                try JSONSerialization.data(withJSONObject: entries, options: [.prettyPrinted, .sortedKeys]).write(to: data.appending(path: "sessions.json"), options: .atomic)
-            }
+            var entries = all.filter { entryId($0).map { !gone.contains($0) } ?? true }
+            var changed = entries.count != all.count
             for (index, entry) in entries.enumerated() {
                 for key in ["agentFolder", "sessionFile", "file"] {
                     guard let path = entry[key] as? String else { continue }
                     let source = URL(fileURLWithPath: path)
                     guard !inside(source, home) else { continue }
+                    // A conversation nobody has written in names its file before it's made: it comes back without one,
+                    // so its first message makes it. One found on disk (`onDisk`) and deleted since keeps the name,
+                    // which is how the engine takes it off the list.
+                    if key == "sessionFile", isMissing(path) {
+                        if entry["onDisk"] as? Bool != true { entries[index][key] = nil; changed = true }
+                        continue
+                    }
                     let relative = "recovered/\(index)/\(key)/\(source.lastPathComponent)"
                     let destination = data.appending(path: relative)
                     if key == "sessionFile" {
@@ -192,6 +202,9 @@ public enum BackupArchive {
                     }
                     manifest.relocated[path] = relative
                 }
+            }
+            if changed {
+                try JSONSerialization.data(withJSONObject: entries, options: [.prettyPrinted, .sortedKeys]).write(to: data.appending(path: "sessions.json"), options: .atomic)
             }
         }
         if let preferences { try preferences.write(to: stage.appending(path: "preferences.plist"), options: .atomic) }

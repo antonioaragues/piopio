@@ -14,6 +14,12 @@ struct PiopioApp: App {
         // first time it draws text, so it's registered before any window opens; the transcript also draws its
         // paragraphs this way (Cards.swift drawText).
         UserDefaults.standard.register(defaults: ["AppleFontSmoothing": 0])
+        // What you type reaches a model or a shell as you typed it: with macOS's smart quotes and dashes, `--check`
+        // became `—check` and 'a' became ‘a’, and the command failed. Set for Piopio only, over the Mac's own setting
+        // (a registered default would lose to it).
+        for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled"] {
+            UserDefaults.standard.set(false, forKey: key)
+        }
     }
 
     var body: some Scene {

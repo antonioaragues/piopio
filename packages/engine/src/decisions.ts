@@ -47,6 +47,19 @@ export type Outcome = "done" | "failed" | "unknown";
 const RESULT_WAIT = 120_000;
 const UNKNOWN = "Allowed. Piopio can't tell yet whether it was done";
 
+/** Another engine of yours whose decisions show here with these: your server's, for the conversations there (sessions/away-decisions.ts). */
+export type DecisionRelay = {
+	/** Whether this one is that engine's to answer. */
+	holds(id: string): boolean;
+	/** What waits there, as last read. */
+	list(): Decision[];
+	get(id: string): Promise<Decision | undefined>;
+	answer(params: { decision: string; answer: string; hash: string; note?: string } & AnswerEdits): Promise<DecisionAnswerResult>;
+	revise(params: { decision: string; hash: string; fields: DecisionFieldEdit[] | null }): Promise<DecisionAnswerResult>;
+};
+/** The relay's list in the cache, and its `refresh`. */
+export const AWAY = "away";
+
 type Changed = { count: number; added: Decision[]; gone: string[]; reminded?: { decisions: Decision[]; days: number } };
 
 export class Decisions {
@@ -69,6 +82,9 @@ export class Decisions {
 		this.revisions = new Revisions(options.revisionsFile);
 	}
 
+	/** Your server's decisions, when conversations of this Mac live there. */
+	relay?: DecisionRelay;
+
 	add(source: DecisionSource): void {
 		this.sources.set(source.kind, source);
 	}
@@ -80,6 +96,7 @@ export class Decisions {
 
 	/** Reads every source (or one) again; a source that fails keeps what it had. */
 	private async load(kind?: string): Promise<void> {
+		if (this.relay && (!kind || kind === AWAY)) this.cache.set(AWAY, this.relay.list());
 		const sources = kind ? [this.sources.get(kind)].filter((x): x is DecisionSource => Boolean(x)) : [...this.sources.values()];
 		await Promise.all(
 			sources.map(async (source) => {
@@ -117,6 +134,7 @@ export class Decisions {
 	 * another, so yours and Piopio's (`conversation`: where it was asked to) can't undo each other.
 	 */
 	revise(o: { decision: string; hash: string; fields: DecisionFieldEdit[] | null }, by: "you" | "piopio" = "you", conversation?: string): Promise<DecisionAnswerResult> {
+		if (this.relay?.holds(o.decision)) return this.relay.revise(o);
 		const work = this.revising.then(() => this.reviseNow(o, by, conversation));
 		this.revising = work.catch(() => undefined);
 		return work;
@@ -210,6 +228,7 @@ export class Decisions {
 
 	/** One decision as it waits now, read afresh from its source. */
 	async get(id: string): Promise<Decision | undefined> {
+		if (this.relay?.holds(id)) return this.relay.get(id);
 		const source = this.sources.get(id.split(":")[0]!);
 		return source ? this.fresh(source, id) : undefined;
 	}
@@ -225,6 +244,7 @@ export class Decisions {
 	 * counts, wherever it came from.
 	 */
 	async answer(o: { decision: string; answer: string; hash: string; note?: string } & AnswerEdits): Promise<DecisionAnswerResult> {
+		if (this.relay?.holds(o.decision)) return this.relay.answer(o);
 		const kind = o.decision.split(":")[0]!;
 		const source = this.sources.get(kind);
 		// A no is for whatever it says by now; anything else, for exactly what you saw.

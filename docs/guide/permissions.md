@@ -32,7 +32,7 @@ Press **Trust Project** once you know what’s inside. Claude Code, Codex, Antig
 
 ## When it asks
 
-Piopio shows you exactly what it wants to do, and waits. You can allow it, refuse it or tell it what to do instead.
+Piopio shows you exactly what it wants to do, and waits. You can allow it, refuse it, tell it what to do instead or press **Esc** to stop.
 
 Sometimes you can also choose to always allow it. That applies to that kind of action in that project, not to everything.
 

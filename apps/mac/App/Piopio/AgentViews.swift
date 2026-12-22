@@ -150,7 +150,7 @@ struct AgentPage: View {
     /// One panel at a time: its browser covers the details while it's open.
     private var detailsShown: Bool { showDetails && !detailsAutoHidden && !watching && tab != .setup }
 
-    /// The conversation, or its full setup ("Edit everything…" in the panel). "Activity" is gone: runs are lines in the
+    /// The conversation, or its full setup ("Instructions, model and limits" in the panel). "Activity" is gone: runs are lines in the
     /// chat.
     enum Tab: String, CaseIterable { case chat = "Chat", activity = "Activity", setup = "Setup" }
 
@@ -175,7 +175,7 @@ struct AgentPage: View {
                     ColumnResizeHandle(name: "Browser", width: browserWidth, range: 320...browserMax, preferred: $browserPreferred)
                 }
             } else if detailsShown {
-                AgentDetails(engine: engine, summary: summary, def: def, moving: moving, edit: { section in
+                AgentDetails(engine: engine, summary: summary, def: def, upcoming: runs?.upcoming, moving: moving, edit: { section in
                     setupSection = section
                     tab = .setup
                 }, ask: ask, runNow: runNow, move: { if inCloud || engine.cloudConnected { askToMove() } else { noCloud = true } }, more: { moreItems })
@@ -395,7 +395,7 @@ struct AgentPage: View {
                 }
             }
             ToolbarIcon(symbol: "sidebar.right", label: "Details", on: detailsShown,
-                        help: detailsShown ? "Hide the details (⌘I)" : "Details: what it does on its own, what it can use, what it remembers (⌘I)") { toggleDetails() }
+                        help: detailsShown ? "Hide the details (⌘I)" : "Details: where it runs, its automations, what it can use and remembers (⌘I)") { toggleDetails() }
                 .keyboardShortcut("i", modifiers: .command)
         }
         .padding(.leading, sidebar.collapsed ? Shell.collapsedLeading(fullScreen: sidebar.fullScreen) - CardLayout.margin : 16)
@@ -467,15 +467,14 @@ struct AgentPage: View {
         return people.first { $0.conversationId == conversation }.map { "Conversation with \($0.name)" } ?? "Conversation"
     }
 
-    private func runNow() {
+    /// One of its automations now; in your cloud, one of its schedules there. What goes wrong is said, not swallowed.
+    private func runNow(_ id: String) {
         Task {
-            // Its next automation (docs/spec/27), else its usual check. What goes wrong is said, not swallowed.
-            let mine = engine.automations.filter { $0.runsAs == summary.ref.id }
             do {
-                if let first = mine.filter({ $0.next != nil }).min(by: { ($0.next ?? 0) < ($1.next ?? 0) }) ?? mine.first {
-                    _ = try await engine.runAutomation(first.id)
+                if inCloud {
+                    _ = try await engine.agentRunNow(summary.ref, scheduleId: id, prompt: nil)
                 } else {
-                    _ = try await engine.agentRunNow(summary.ref, scheduleId: nil, prompt: "Run your usual check now.")
+                    _ = try await engine.runAutomation(id)
                 }
             } catch {
                 problem = (error as? EngineError)?.message ?? error.localizedDescription

@@ -451,11 +451,13 @@ struct FactoryTextSheet: View {
     }
 }
 
-/// A text to read (the brief, the review, a diff), in a sheet.
+/// A text to read (the brief, the review, a diff), in a sheet. Plain unless `markdown`: what someone outside the
+/// repository wrote is never drawn (SF5).
 struct FactoryReadSheet: View {
     let title: String
     let text: String
     var monospaced = false
+    var markdown = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -465,13 +467,19 @@ struct FactoryReadSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
             }
-            ScrollView {
-                Text(text.isEmpty ? "Nothing here." : text)
-                    .font(monospaced ? .system(size: 12, design: .monospaced) : .system(size: 13))
-                    .foregroundStyle(Color.dsFg)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
+            Group {
+                if markdown, !text.isEmpty {
+                    MarkdownDocument(source: .text(text))
+                } else {
+                    ScrollView {
+                        Text(text.isEmpty ? "Nothing here." : text)
+                            .font(monospaced ? .system(size: 12, design: .monospaced) : .system(size: 13))
+                            .foregroundStyle(Color.dsFg)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                    }
+                }
             }
             .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
@@ -485,5 +493,6 @@ struct FactoryReading: Identifiable {
     let title: String
     let text: String
     var monospaced = false
+    var markdown = false
     var id: String { title }
 }

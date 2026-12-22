@@ -246,7 +246,8 @@ export class BuildRuntime implements Runtime {
 		const model = modelRuntime.getModel(o.model.provider, o.model.id);
 		if (!model) throw new EngineError("INVALID", `Unknown model ${o.model.provider}/${o.model.id}`);
 		// pi ≥1.8 puts what an opened session creates in the cwd's default folder unless told otherwise: keep it beside the file.
-		const sessionManager = o.sessionFile ? SessionManager.open(o.sessionFile, dirname(o.sessionFile)) : SessionManager.create(o.cwd, o.piSessionDir);
+		// A file not made yet (nothing was written before a restart) has no folder of its own to read: it gets the conversation's.
+		const sessionManager = o.sessionFile ? SessionManager.open(o.sessionFile, dirname(o.sessionFile), existsSync(o.sessionFile) ? undefined : o.cwd) : SessionManager.create(o.cwd, o.piSessionDir);
 		// Piopio's extensions (approvals, notify) join the user's and the project's, discovered as in the CLI.
 		const broker = new PromptBroker();
 		if (o.unattended) broker.answerUnattended = o.unattended;

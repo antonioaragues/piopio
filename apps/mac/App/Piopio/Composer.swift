@@ -350,7 +350,7 @@ struct Composer: View {
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.composer, style: .continuous).strokeBorder(Color.dsFg3, lineWidth: dropTargeted ? 1 : 0))
         .composerMorph()
         .background {
-            Button("") { if thread.isRunning { stop() } }.keyboardShortcut(".", modifiers: .command).hidden()
+            Button("") { if thread.canStop { stop() } }.keyboardShortcut(".", modifiers: .command).hidden()
             // ⌘↩ allows the first asking card in the transcript (docs/design/approvals); the tray's own ⌘↩ comes first.
             if shownPrompt == nil, let first = thread.pendingApprovals.first {
                 Button("") { Task { await thread.decide(first, approve: true) } }.keyboardShortcut(.return, modifiers: .command).hidden()
@@ -447,7 +447,7 @@ struct Composer: View {
                         if !suggestions.isEmpty { suggestions = []; return .handled }
                         if chip != nil, fieldText.wrappedValue.isEmpty { removeChip(); return .handled }
                         if thread.editing != nil { cancelEdit(); return .handled }
-                        guard thread.isRunning else { return .ignored }
+                        guard thread.canStop else { return .ignored }
                         Task { await thread.stop() }
                         return .handled
                     }
@@ -462,7 +462,7 @@ struct Composer: View {
                 Spacer(minLength: 6)
                 ModelChip(engine: engine, thread: thread)
                 // esc and ⌥↩ are in the button's help and the placeholder, not a label beside it.
-                let stopping = thread.isRunning && text.isEmpty
+                let stopping = thread.canStop && text.isEmpty
                 Button { stopping ? stop() : send(steer: false) } label: {
                     Image(systemName: stopping ? "stop.fill" : "arrow.up")
                         .font(.system(size: stopping ? 9 : 12, weight: .semibold))
@@ -471,9 +471,9 @@ struct Composer: View {
                         .background(canSend || stopping ? Color.dsInv : Color.dsChip, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!canSend && !thread.isRunning)
+                .disabled(!canSend && !stopping)
                 .accessibilityLabel(stopping ? "Stop response" : thread.isRunning ? "Send after this answer" : "Send message")
-                .help(thread.isRunning ? (text.isEmpty ? "Stop (esc, ⌘.)" : "Queue after the current answer (↩) · Steer it now (⌥↩)") : "Send (↩)")
+                .help(stopping ? "Stop (esc, ⌘.)" : thread.isRunning ? "Queue after the current answer (↩) · Steer it now (⌥↩)" : "Send (↩)")
             }
         }
         .padding(.top, 12)

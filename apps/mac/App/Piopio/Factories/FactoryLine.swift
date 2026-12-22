@@ -135,7 +135,7 @@ struct FactoryLineView: View {
                     Text("\(FactoryWords.gate(job.gate?.kind ?? .ship)) · \(job.item.title)").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
                     HStack(spacing: 10) {
                         if job.gate?.kind == .ship, let diff = job.diff, !diff.isEmpty { DiffSummaryChip(diff: diff) }
-                        Text(gateLine(job)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                        Text([.clarify, .split].contains(job.gate?.kind) ? Inline.attributed(gateLine(job)) : AttributedString(gateLine(job))).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     }
                 }
                 Spacer()

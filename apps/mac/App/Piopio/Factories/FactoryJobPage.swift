@@ -1,5 +1,6 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 /// A job's page (docs/spec/56 §5.2 and §5.3, `D-Ship`): where the item came from, then its stations as a timeline. A
@@ -88,7 +89,9 @@ struct FactoryJobPage: View {
         // Your minutes on the job (56 §4): its gate, or its brief, evidence or diff open in front of you.
         .factoryAttention(job?.id, while: job?.status == .waitingYou || job?.status == .waitingAccept || reading != nil || writing != nil)
         .task(id: engine.factoriesGeneration) { await load() }
-        .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced) }
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=brief opens the brief, as its job.md button does.
+        .task(id: job?.id) { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "brief", let job { open("The brief", file: "job.md", job) } }
+        .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced, markdown: r.markdown) }
         .sheet(item: $writing) { w in
             switch w {
             case .sendBack:
@@ -409,7 +412,7 @@ struct FactoryJobPage: View {
             card {
                 Text("Needs clarifying · waits for you").font(.system(size: 14, weight: .semibold))
                 Text("\(station.name) can't go on without an answer:").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                field { Text(gate.question ?? gate.title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                field { Text(Inline.attributed(gate.question ?? gate.title)).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 answers {
                     if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
@@ -427,7 +430,7 @@ struct FactoryJobPage: View {
                         ForEach(Array((gate.parts ?? []).enumerated()), id: \.offset) { i, part in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text("\(i + 1).").foregroundStyle(Color.dsFg2).monospacedDigit()
-                                Text(part).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                                Text(Inline.attributed(part)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                             }
                             .font(.system(size: 13.5))
                         }
@@ -543,7 +546,7 @@ struct FactoryJobPage: View {
             if let review = steps(job, job.stations.first { $0.kind == .review } ?? station).last {
                 HStack(spacing: 8) {
                     Text("Review").font(.system(size: 13, weight: .semibold))
-                    Text(review.summary ?? "").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                    Text(Inline.attributed(review.summary ?? "")).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     Spacer()
                     Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
                 }
@@ -621,7 +624,7 @@ struct FactoryJobPage: View {
             ForEach(Array(comments.suffix(5).enumerated()), id: \.offset) { _, c in
                 VStack(alignment: .leading, spacing: 2) {
                     Text([c.author, c.path].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
-                    Text(c.body).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    Text(Inline.attributed(c.body)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -670,7 +673,7 @@ struct FactoryJobPage: View {
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             evidenceMark(e.result).frame(width: 14)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed(title)).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                 Text(evidenceNote(e, r)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer(minLength: 12)
@@ -679,7 +682,7 @@ struct FactoryJobPage: View {
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
-        .onTapGesture { if let job, !e.output.isEmpty { open("Evidence · \(title)", file: e.output, job, monospaced: true) } }
+        .onTapGesture { if let job, !e.output.isEmpty { open("Evidence · \(String(Inline.attributed(title).characters))", file: e.output, job, monospaced: true) } }
     }
 
     @ViewBuilder private func evidenceMark(_ result: FactoryEvidence.Result) -> some View {
@@ -745,7 +748,7 @@ struct FactoryJobPage: View {
     private func open(_ title: String, file: String, _ job: FactoryJob, monospaced: Bool = false) {
         Task {
             let text = await engine.factoryFile(job: job.id, name: file) ?? ""
-            reading = FactoryReading(title: title, text: text, monospaced: monospaced)
+            reading = FactoryReading(title: title, text: text, monospaced: monospaced, markdown: !monospaced)
         }
     }
 
@@ -796,10 +799,10 @@ struct FactoryBriefBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !brief.clarify.isEmpty {
-                Text("It needs clarifying: \(brief.clarify)").font(.system(size: 13.5)).foregroundStyle(Color.dsFg)
+                Text(Inline.attributed("It needs clarifying: \(brief.clarify)")).font(.system(size: 13.5)).foregroundStyle(Color.dsFg)
             }
             if !brief.changes.isEmpty {
-                Text(brief.changes).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed(brief.changes)).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
             }
             if !brief.requirements.isEmpty {
                 Text("Done when").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
@@ -807,7 +810,7 @@ struct FactoryBriefBody: View {
                     ForEach(brief.requirements) { r in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text("\(r.n).").foregroundStyle(Color.dsFg2).monospacedDigit()
-                            (Text(r.text).foregroundStyle(Color.dsFg) + Text("  " + marks(r)).foregroundStyle(Color.dsFg3))
+                            (Text(Inline.attributed(r.text)).foregroundStyle(Color.dsFg) + Text("  " + marks(r)).foregroundStyle(Color.dsFg3))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .font(.system(size: 13.5))
@@ -816,7 +819,7 @@ struct FactoryBriefBody: View {
                 }
             }
             if !brief.wontDo.isEmpty {
-                Text("Won't do · \(brief.wontDo)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed("Won't do · \(brief.wontDo)")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

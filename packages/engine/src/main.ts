@@ -10,6 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { getCompileCacheDir } from "node:module";
 import { join } from "node:path";
+import { widenedPath } from "./command-path.js";
 import { acquireEngineLock } from "./lock.js";
 import { ENV_FALLBACK } from "./secrets.js";
 import { logLine, rotateLog } from "./logs.js";
@@ -22,6 +23,8 @@ const codeLoaded = performance.now();
 // The launcher's compile cache is for this process: the commands, agents and servers it starts don't write into it.
 const compileCache = getCompileCacheDir();
 delete process.env.NODE_COMPILE_CACHE;
+// Opened from Finder, the app hands a short PATH: with it, `codex` can't start its `node` and `gh` isn't found.
+process.env.PATH = widenedPath(process.env.PATH);
 
 const paths = enginePaths();
 // Before anything opens a file in the folder: a second engine stops here, not after its migrations ran.

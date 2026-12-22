@@ -36,7 +36,7 @@ If a conversation already does what you need, choose **Turn into an Agent…** i
 
 A new agent can usually search the web, remember things and send you messages. It can’t use your calendar, your notes or a browser until you say so.
 
-Open **Details**, then **Edit everything…**. For most abilities, you choose whether it’s off, asks first or is allowed. Start with asking, and allow more once you trust how it works.
+Open **Details**, then **Can use**. For most abilities, you choose whether it’s off, asks first or is allowed. Start with asking, and allow more once you trust how it works.
 
 Sending an email and deleting something always ask you first.
 
@@ -50,11 +50,13 @@ An agent learns from your conversations, and tells you when it saves something. 
 
 ## Pause it or limit it
 
-- **To stop it for a while:** open **Details** and press **Pause**. It doesn’t run or answer until you press **Resume**; what you write meanwhile is kept.
-- **To limit what it spends:** set a **Monthly budget** in **Edit everything…**. It warns you at 80% and pauses at 100%.
+- **To stop it for a while:** open **Details** and turn off **Active**. It doesn’t run or answer until you turn it on again; what you write meanwhile is kept.
+- **To limit what it spends:** open **Details**, then **Instructions, model and limits**, and set a **Monthly budget**. It warns you at 80% and pauses at 100%.
 - **So it doesn’t disturb you:** set **Quiet hours** there too. Its messages wait until they end.
 
 **Automations** shows what’s on, when it runs next and how each run went. You can also try one there with **Run now**.
+
+An agent’s **Details** list its own automations. Press **Run now** beside one to try it, or **Add automation…** to ask the agent for another in its chat.
 
 ## When your Mac sleeps
 

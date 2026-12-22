@@ -11,6 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ApprovalMode, ModelInfo, ProviderInfo } from "@piopio/protocol";
+import { installFolders } from "./command-path.js";
 
 // ── The protocol ────────────────────────────────────────────────────────────
 
@@ -207,7 +208,7 @@ export const acpSpec = (provider: string | undefined): AcpAgentSpec | undefined 
 
 /** Where a command is: PATH, then the usual install folders (an app-launched engine has a short PATH). */
 export function findCommand(name: string, env: NodeJS.ProcessEnv = process.env, home = homedir()): string | undefined {
-	const dirs = [...(env.PATH ?? "").split(delimiter), join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", join(home, ".npm-global/bin"), join(home, ".bun/bin"), join(home, ".volta/bin")];
+	const dirs = [...(env.PATH ?? "").split(delimiter), ...installFolders(home)];
 	for (const dir of dirs) if (dir && existsSync(join(dir, name))) return join(dir, name);
 	return undefined;
 }

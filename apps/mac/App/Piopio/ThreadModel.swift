@@ -115,6 +115,8 @@ final class ThreadModel {
     }
 
     var isRunning: Bool { state?.status == .running }
+    /// A turn is under way, answering or waiting for your permission: Stop ends it either way.
+    var canStop: Bool { isRunning || state?.status == .waitingApproval }
 
     /// Your last message got no answer: the engine stopped while answering (a crash, a dropped connection), or you
     /// stopped it first. The composer offers Ask again, which answers it without sending it twice (ux-ui audit

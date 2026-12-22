@@ -81,11 +81,14 @@ export async function signInCloudflare(client: CloudflareClient, o: { signal: Ab
 	}
 }
 
+/** What to do about a sign-in that ended, by its name in the app (CloudSettings.swift). */
+const SIGN_IN_AGAIN = "In Settings › Cloud, open the ⋯ menu beside Update and choose Sign In to Cloudflare Again.";
+
 /** A fresh access token from the refresh token; Cloudflare may send a new refresh token too (rotation). */
 export async function refreshCloudflare(client: CloudflareClient, tokens: CloudflareTokens, fetchImpl: typeof fetch): Promise<CloudflareTokens> {
-	if (!tokens.refresh) throw new EngineError("AUTH", "Your Cloudflare sign-in expired. Sign in to Cloudflare again in Settings › Cloud (Set Up Again).");
+	if (!tokens.refresh) throw new EngineError("AUTH", `Your Cloudflare sign-in expired. ${SIGN_IN_AGAIN}`);
 	const next = await tokenRequest(client, { grant_type: "refresh_token", refresh_token: tokens.refresh, client_id: client.id }, fetchImpl).catch((error: unknown) => {
-		throw new EngineError("AUTH", `Your Cloudflare sign-in can't be renewed (${(error as Error).message}). Sign in to Cloudflare again in Settings › Cloud (Set Up Again).`);
+		throw new EngineError("AUTH", `Your Cloudflare sign-in can't be renewed (${(error as Error).message}). ${SIGN_IN_AGAIN}`);
 	});
 	return { ...next, ...(next.refresh ? {} : { refresh: tokens.refresh }) };
 }
