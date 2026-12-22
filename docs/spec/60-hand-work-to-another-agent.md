@@ -270,3 +270,6 @@ Orca (stablyai/orca: `docs/site/content/docs/cli/orchestration.mdx`, `skills/orc
   started one task on the one named, reading or changing as asked, in both directions between Claude Code and
   Antigravity. "Who is @codex?" started nothing. From both to Codex the task started, but Codex was at its plan's limit,
   so its answer, and Codex as the lead, weren't seen. The menu was seen in the app; picking a row there wasn't tried.
+- **Codex, the same day, once its limit had reset:** Claude Code to Codex and Codex to Claude Code, the same question and
+  change. All four started one task, on the agent named, with the right kind of work, and the lead reported it. Each
+  change stayed on its own branch.

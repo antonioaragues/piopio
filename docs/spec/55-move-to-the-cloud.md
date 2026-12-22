@@ -141,7 +141,12 @@ it back; what it lacked was saying what goes, and going on by itself.
   this sheet. A server older than this pushes as before when a session comes back: Update it first.
 
 **Shows it works:** `remote-build.test.ts` (what's pushed and kept) and `server.test.ts`, "Continue in Your Cloud…",
-both engines real, against bare repositories. Not tried against a real server or GitHub repository yet.
+both engines real, against bare repositories. Tried on 2026-12-22 with the server's image
+in a container on the same Mac, a private GitHub repository and the scripted model, over the Engine Protocol: refused
+with nothing pushed until the server was signed in to GitHub; then up in 4 s, with the next message answered there and
+no `.env` on GitHub or on the server; and back in 3 s, with the server's `.env` files brought straight here and this
+Mac's own kept (the server's beside it as `.env.from-cloud`). Not tried yet: a server on another machine, a real model
+there, the app's own buttons, and the Cloudflare Worker.
 
 ## 5. Models and plans
 
