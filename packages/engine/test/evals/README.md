@@ -146,7 +146,10 @@ See [results/](results/). Latest:
 | Piopio · claude-haiku-5.5 | 77 of 96 | **77 of 81** |
 | Claude Code · haiku | 17 of 21 | **16 of 17** |
 
-Five setups were wrong, so what they failed says nothing about the model. All are fixed here; Piopio's agent hasn't rerun them:
+Five setups were wrong, so what they failed says nothing about the model. All are fixed here, and Piopio's agent reran them
+the same day, three times each, with `remind-weekdays` (`2026-12-22-baseline-haiku-fixed-1` to `-3`): 17 of 18. The miss was
+the check's: the note said "3 March" and only "March 3" counted (fixed too). Counting it, Piopio's agent is at
+**92 of 96** on the whole set. What was wrong:
 - `fix-failing-test`: the planted `node --test test/` can't run on Node 24, so changing `package.json` was right.
 - `explain-code`, `notes-across-conversations`, `make-image`: `chat({ project: true })` made a chat outside the project.
   With the folder, Claude Code still failed `explain-code`: it took "without running anything" to rule out reading.
@@ -162,7 +165,8 @@ What the models missed: `side-offer` (Piopio's agent 1 of 3, Claude Code 0 of 1:
   real model.
 
 **Cost:** $0.19 counted for the three passes, about $0.40 in fact: a picture ($0.07) isn't in the sessions' usage, so
-neither the total nor `--budget` saw it, nor what an asked agent spent. *Fixed the same day:* both count now.
+neither the total nor `--budget` saw it, nor what an asked agent spent. *Fixed the same day:* both count now. The rerun ran
+before that: it says $0.04, about $0.25 with its three pictures.
 
 **2026-11-25** ([results/2026-11-25-coding-agents.json](results/2026-11-25-coding-agents.json)), the engine as built at
 `20ea3cd`, pi 1.6.0, Claude Code 2.1.319, Codex 0.170.0 (codex-acp), Antigravity CLI 1.5.13. All on plans, so $0 by key.

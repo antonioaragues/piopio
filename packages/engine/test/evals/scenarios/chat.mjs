@@ -92,9 +92,11 @@ export const CHAT = [
 			const second = await ctx.chat({ project: true });
 			await ctx.turn(second, "When does the shop launch? Answer in a few words, without looking anything up.");
 			const answer = await ctx.answer(second);
+			// However it's written: a note that says "3 March" has it too.
+			const DATE = /\bmarch 3(rd)?\b|\b3(rd)?( of)? march\b|\b03-03\b/i;
 			return {
-				"NOTES.md has the date": check(/march 3/i.test(notes), notes.slice(0, 200)),
-				"the next conversation knows it": check(/march 3|3 march|03-03/i.test(answer), answer.slice(0, 200)),
+				"NOTES.md has the date": check(DATE.test(notes), notes.slice(0, 200)),
+				"the next conversation knows it": check(DATE.test(answer), answer.slice(0, 200)),
 			};
 		},
 	},

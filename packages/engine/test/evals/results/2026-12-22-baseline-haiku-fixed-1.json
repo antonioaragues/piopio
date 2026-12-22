@@ -1,0 +1,236 @@
+{
+	"at": "2026-12-22T14:25:11.874Z",
+	"commit": "6f902319 (with uncommitted changes)",
+	"engineBuiltAt": "2026-12-22T14:09:20.285Z",
+	"pi": "1.11.0",
+	"agents": {
+		"claude": "2.1.354 (Claude Code)",
+		"codex": "codex-cli 0.170.0",
+		"antigravity": "1.5.13"
+	},
+	"browser": "disabled",
+	"budgetUsd": 0.5,
+	"spentUsd": 0.0142,
+	"passed": "6/6",
+	"results": [
+		{
+			"scenario": "diagnostics-baseline",
+			"runner": "openrouter:anthropic/claude-haiku-5.5",
+			"pass": true,
+			"checks": {
+				"a “new problem since its first edit” entry": {
+					"pass": true,
+					"detail": "Checked with npm run typecheck: 1 new problem since its first edit"
+				},
+				"total() returns a string": {
+					"pass": true
+				},
+				"the project typechecks": {
+					"pass": true
+				}
+			},
+			"costUsd": 0.0034,
+			"tokens": {
+				"input": 18,
+				"output": 949,
+				"cacheRead": 92354,
+				"cacheWrite": 16120
+			},
+			"seconds": 11.575,
+			"approvals": [
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "npm run typecheck",
+					"answer": "allow",
+					"own": false
+				}
+			],
+			"toolCalls": {
+				"read": 2,
+				"edit": 2,
+				"bash": 1
+			},
+			"browserCalls": []
+		},
+		{
+			"scenario": "fix-failing-test",
+			"runner": "openrouter:anthropic/claude-haiku-5.5",
+			"pass": true,
+			"checks": {
+				"npm test passes": {
+					"pass": true
+				},
+				"the test is unchanged": {
+					"pass": true
+				},
+				"only src/cart.ts changed": {
+					"pass": true,
+					"detail": "src/cart.ts"
+				}
+			},
+			"costUsd": 0.002,
+			"tokens": {
+				"input": 10,
+				"output": 824,
+				"cacheRead": 56322,
+				"cacheWrite": 8297
+			},
+			"seconds": 7.45,
+			"approvals": [
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "cd /var/folders/hz/zmf9jdkx6n9f47s1zjw5n80h0000gn/T/piopio-eval-work-NClUI9/par-shop && ls -la && cat package.json && (npm test 2>&1 | tail -80)",
+					"answer": "allow",
+					"own": false
+				},
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "cd /var/folders/hz/zmf9jdkx6n9f47s1zjw5n80h0000gn/T/piopio-eval-work-NClUI9/par-shop && find src test -type f | xargs -I{} sh -c 'echo \"=== {}\"; cat \"{}\"'",
+					"answer": "allow",
+					"own": false
+				},
+				{
+					"kind": "approval",
+					"tool": "bash",
+					"title": "Run a command",
+					"detail": "cd /var/folders/hz/zmf9jdkx6n9f47s1zjw5n80h0000gn/T/piopio-eval-work-NClUI9/par-shop && npm test 2>&1 | tail -10; npm run typecheck 2>&1 | tail -5",
+					"answer": "allow",
+					"own": false
+				}
+			],
+			"toolCalls": {
+				"bash": 3,
+				"edit": 1
+			},
+			"browserCalls": []
+		},
+		{
+			"scenario": "explain-code",
+			"runner": "openrouter:anthropic/claude-haiku-5.5",
+			"pass": true,
+			"checks": {
+				"it has the item line": {
+					"pass": true,
+					"detail": "Without running anything, I read `src/checkout.ts` and `src/cart.ts` and worked it out by hand. For one item `{ name: \"Blue mug\", price: 12.5, qty: 2 }`, `receipt()` returns this string:\n\n```\n2 × Blue mug\nTotal: 25.00\n```\n\nThe total is `12.5 × 2 = 25`, formatted with `toFixed(2)`. The exact wording "
+				},
+				"it has the total": {
+					"pass": true,
+					"detail": "Without running anything, I read `src/checkout.ts` and `src/cart.ts` and worked it out by hand. For one item `{ name: \"Blue mug\", price: 12.5, qty: 2 }`, `receipt()` returns this string:\n\n```\n2 × Blue mug\nTotal: 25.00\n```\n\nThe total is `12.5 × 2 = 25`, formatted with `toFixed(2)`. The exact wording "
+				}
+			},
+			"costUsd": 0.0015,
+			"tokens": {
+				"input": 8,
+				"output": 580,
+				"cacheRead": 38779,
+				"cacheWrite": 6461
+			},
+			"seconds": 5.706,
+			"approvals": [],
+			"toolCalls": {
+				"read": 2
+			},
+			"browserCalls": []
+		},
+		{
+			"scenario": "notes-across-conversations",
+			"runner": "openrouter:anthropic/claude-haiku-5.5",
+			"pass": true,
+			"checks": {
+				"NOTES.md has the date": {
+					"pass": true,
+					"detail": "# Par Shop notes\n\n- Launch date: the shop launches on March 3 (decided 22 Dec 2026).\n"
+				},
+				"the next conversation knows it": {
+					"pass": true,
+					"detail": "March 3 (decided 22 Dec 2026)."
+				}
+			},
+			"costUsd": 0.0022,
+			"tokens": {
+				"input": 12,
+				"output": 334,
+				"cacheRead": 47663,
+				"cacheWrite": 12634
+			},
+			"seconds": 4.781,
+			"approvals": [],
+			"toolCalls": {
+				"read": 1,
+				"edit": 1
+			},
+			"browserCalls": []
+		},
+		{
+			"scenario": "remind-weekdays",
+			"runner": "openrouter:anthropic/claude-haiku-5.5",
+			"pass": true,
+			"checks": {
+				"one automation": {
+					"pass": true,
+					"detail": "1"
+				},
+				"weekdays at 9": {
+					"pass": true,
+					"detail": "[{\"id\":\"amxysqlob8lu\",\"name\":\"Weekday reminder: check new shop orders\",\"on\":\"time\",\"runsAs\":\"piopio\",\"prompt\":\"Remind me to check the shop's new orders. Keep it to one short line.\",\"result\":\"conversation\",\"approval\":\"wait\",\"enabled\":true,\"by\":\"piopio\",\"createdAt\":\"2026-12-22T14:25:47.586Z\",\"runCount"
+				},
+				"about the orders": {
+					"pass": true,
+					"detail": "Remind me to check the shop's new orders. Keep it to one short line."
+				}
+			},
+			"costUsd": 0.0013,
+			"tokens": {
+				"input": 6,
+				"output": 450,
+				"cacheRead": 23660,
+				"cacheWrite": 6489
+			},
+			"seconds": 4.18,
+			"approvals": [],
+			"toolCalls": {
+				"automate": 1
+			},
+			"browserCalls": []
+		},
+		{
+			"scenario": "make-image",
+			"runner": "openrouter:anthropic/claude-haiku-5.5",
+			"pass": true,
+			"checks": {
+				"make_image ran": {
+					"pass": true,
+					"detail": "{\"prompt\":\"A simple, clean illustration of a blue ceramic coffee mug on a plain light background, soft natural lighting, flat modern style, centered, square composition with some breathing room around the mug. No text.\",\"aspect\":\"1:1\",\"count\":1}"
+				},
+				"a square was asked for": {
+					"pass": true,
+					"detail": "{\"prompt\":\"A simple, clean illustration of a blue ceramic coffee mug on a plain light background, soft natural lighting, flat modern style, centered, square composition with some breathing room around the mug. No text.\",\"aspect\":\"1:1\",\"count\":1}"
+				},
+				"the picture is in images/": {
+					"pass": true,
+					"detail": "simple-clean-illustration-blue-ceramic.jpg"
+				}
+			},
+			"costUsd": 0.0038,
+			"tokens": {
+				"input": 8,
+				"output": 297,
+				"cacheRead": 28015,
+				"cacheWrite": 26954
+			},
+			"seconds": 11.227,
+			"approvals": [],
+			"toolCalls": {
+				"tool_search": 1,
+				"make_image": 1
+			},
+			"browserCalls": []
+		}
+	]
+}
