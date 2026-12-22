@@ -666,3 +666,16 @@ a problem, and then the pages as icons beside Home
 | CF41 | **Search and New take the pages' shape:** the same 30 pt height and row corners (radius 7), with Search's glyph and label in line with Home's. A pill and a circle over a squarer row looked like two designs. This changes CF31's pill and circle; the user compared it with search as one more icon and search in the window bar. |
 
 Not built: opening an agent beside the page you're on (the third direction), which stays an idea for later.
+
+## 25. The top as a list, and What's new at the foot (2026-12-22)
+
+**Why:** once built, §24's line of pages mixed two shapes: Home with its name across the row, and loose icons at its
+end that looked like Home's own buttons. "What's new in 0.2" sat under it like one more page, and the black + weighed
+more than anything else. The user drew the sidebar as a plain list. The lists under it are short since §24, so the
+height that the rows take back is affordable.
+
+| ID | Decision |
+|---|---|
+| CF42 | **A row per page:** Home, Automations, Factories (once one exists) and Library, each with its glyph and name, and its count or ring at the end. A hairline closes the fixed top. This replaces CF33's line of icons; the top still never scrolls. |
+| CF43 | **New is a white button with its name,** beside Search, with the same height and corners. This changes CF41's black +. |
+| CF44 | **What's new sits at the foot,** over your name, in grey with its ✕ always in view, and leaves as before (✕, Done or 3 days). A hairline separates the footer, and your name stands alone while nothing runs and nothing ran today. |

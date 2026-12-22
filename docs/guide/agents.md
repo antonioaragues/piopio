@@ -22,7 +22,7 @@ An automation can also start when a file appears in a folder or when an email ar
 
 ## Create an agent
 
-1. Choose **New Agent** from the **+** menu in the sidebar.
+1. Choose **New Agent** from the **New** menu in the sidebar.
 2. Say what it should do in your own words, or start from a template such as **Daily briefing** or **Research watcher**.
 3. Press **Create**.
 

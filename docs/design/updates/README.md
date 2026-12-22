@@ -27,4 +27,6 @@ way to close it. `Design.html` (artifact https://claude.ai/artifact/KgZuUmng3CLg
    the right, with small drawings and "Open the page" for versions that have pictures. Settings › General's What's New
    and ⌘K "What's new" open it too.
 
+**Since 2026-12-22** the sidebar row sits at the foot, over your name, with its ✕ always in view (docs/spec/18 §25).
+
 **The user approved round 2 with About Piopio as ⑤ (2026-12-12); built, see IMPLEMENTATION.md.**

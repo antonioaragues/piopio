@@ -3,9 +3,9 @@ import PiopioTranscript
 import SwiftUI
 
 /// The one sidebar (docs/spec/18 §24). Its top never scrolls: the traffic lights and toggle, Search ⌘K beside New (a
-/// round +), and the pages in one line (Home, Automations, Factories, Library). Under it, Pinned · Agents · Projects ·
-/// Conversations scroll, and the heading of the one you're in stays in view with its +. The footer has you (the way
-/// into Overview) and Settings.
+/// white button), and a row per page (Home, Automations, Factories, Library), closed by a hairline. Under it, Pinned ·
+/// Agents · Projects · Conversations scroll, and the heading of the one you're in stays in view with its +. The foot has
+/// What's new for a few days after an update, then you (the way into Overview) and Settings.
 /// Rows are plain: a 16pt outline glyph, the name, and status only as a blue dot (needs you) or a grey ring (running);
 /// an agent's has its face and its last message.
 /// Long lists show only what's live: three agents, the conversations of the project you're in (running, waiting on
@@ -20,8 +20,6 @@ struct MainSidebar: View {
     @AppStorage("projectFolds") private var foldsRaw = ProjectFolds().raw
     /// The last line of your chat with each agent, when, and the `updatedAt` it was read at.
     @State private var previews: [String: AgentPreview] = [:]
-    /// The lists are scrolled: a hairline separates them from the fixed top.
-    @State private var scrolled = false
     @AppStorage("pinnedItems") private var pinnedRaw = ""
     @State private var showingEarlier: Set<String> = []
     @State private var renaming: SessionSummary?
@@ -57,11 +55,9 @@ struct MainSidebar: View {
                 SidebarPages(engine: engine, item: $item)
             }
             .padding(.horizontal, 8).padding(.bottom, 8)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5).opacity(scrolled ? 1 : 0) }
+            .overlay(alignment: .bottom) { hairline }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1, pinnedViews: .sectionHeaders) {
-                    // After an update, until you're done with it (docs/design/updates ③④).
-                    if let version = WhatsNew.shared.rowVersion { WhatsNewRow(version: version, item: $item) }
                     pinnedSection
                     if areas.showsAgents { agentsSection }
                     if areas.showsProjects { projectsSection }
@@ -70,8 +66,11 @@ struct MainSidebar: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 10)
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in scrolled = now }
-            // No line above the footer (docs/design/card-layout): the sidebar is the window itself.
+            // After an update, until you're done with it (docs/design/updates ③④): over the footer, apart from the pages.
+            if let version = WhatsNew.shared.rowVersion {
+                WhatsNewRow(version: version, item: $item).padding(.horizontal, 8).padding(.vertical, 6)
+            }
+            hairline
             footer
         }
         .onChange(of: item, initial: true) { _, _ in enterOpenProject() }
@@ -98,7 +97,10 @@ struct MainSidebar: View {
 
     // MARK: Search and footer
 
-    /// Search ⌘K (opens the search and command box, 10b), and New beside it: a black + whose menu starts a
+    /// Between the lists and what stays put above and below them, as wide as the rows.
+    private var hairline: some View { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.horizontal, 8) }
+
+    /// Search ⌘K (opens the search and command box, 10b), and New beside it: a white button whose menu starts a
     /// conversation, an agent or a project. Both take the pages' height and corners (docs/spec/18 §24, CF41).
     private var searchRow: some View {
         HStack(spacing: 6) {
@@ -772,9 +774,8 @@ private struct AgentPreview {
     let readAt: String
 }
 
-/// The pages in one line under Search (docs/spec/18 §24): Home (it holds what waits on you, docs/spec/21 D2), Automations
-/// (docs/spec/27 AU10), Factories once one exists (docs/spec/56 SF24) and the Library (docs/spec/35 §4.4). The page you're
-/// on shows its name, and Home does when you're on none of them; the others are icons, named on hover.
+/// The pages under Search, a row each (docs/spec/18 §25): Home (it holds what waits on you, docs/spec/21 D2), Automations
+/// (docs/spec/27 AU10), Factories once one exists (docs/spec/56 SF24) and the Library (docs/spec/35 §4.4).
 struct SidebarPages: View {
     /// The height of the sidebar's fixed lines: the pages, and Search and New over them.
     static let height: CGFloat = 30
@@ -795,13 +796,12 @@ struct SidebarPages: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Page.allCases.filter { $0 != .factories || !engine.factories.isEmpty }, id: \.self) { button($0) }
+        VStack(spacing: 1) {
+            ForEach(Page.allCases.filter { $0 != .factories || !engine.factories.isEmpty }, id: \.self) { row($0) }
         }
     }
 
-    private func button(_ page: Page) -> some View {
-        let named = page == (current ?? .home)
+    private func row(_ page: Page) -> some View {
         let (title, symbol, target): (String, String, SidebarItem) = switch page {
         case .home: ("Home", "house", .home)
         case .automations: ("Automations", "clock.arrow.circlepath", .automations(nil))
@@ -815,18 +815,10 @@ struct SidebarPages: View {
         return Button { item = target } label: {
             HStack(spacing: 10) {
                 RowGlyph(symbol: symbol)
-                    .overlay(alignment: .topTrailing) {
-                        if !named, waiting > 0 { badge(waiting).offset(x: 9, y: -6) }
-                        else if !named, running { RunningRing().scaleEffect(0.8).offset(x: 6, y: -4) }
-                    }
-                if named {
-                    Text(title).font(.system(size: 13, weight: page == current ? .medium : .regular)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if waiting > 0 { Text("\(waiting)").font(.system(size: 12)).foregroundStyle(Color.dsFg2).monospacedDigit() }
-                    else if running { RunningRing() }
-                }
+                Text(title).font(.system(size: 13, weight: page == current ? .medium : .regular)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Spacer(minLength: 0)
+                if waiting > 0 { badge(waiting) } else if running { RunningRing() }
             }
-            .frame(maxWidth: named ? .infinity : nil)
             .rowChrome(selected: page == current, height: Self.height)
         }
         .buttonStyle(.plain)
@@ -861,9 +853,15 @@ private struct SearchButton: View {
         Button { NotificationCenter.default.post(name: .showPalette, object: nil) } label: {
             HStack(spacing: 10) {
                 RowGlyph(symbol: "magnifyingglass")
-                Text("Search").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                Spacer(minLength: 4)
-                Text("⌘K").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                // At the sidebar's narrowest there's no room beside New for the shortcut: the word stays whole.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        name
+                        Spacer(minLength: 6)
+                        Text("⌘K").font(.system(size: 11)).foregroundStyle(Color.dsFg3).fixedSize()
+                    }
+                    name.frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding(.horizontal, 8)
             .frame(height: SidebarPages.height)
@@ -874,9 +872,11 @@ private struct SearchButton: View {
         .onHover { hovering = $0 }
         .help("Search and commands (⌘K)")
     }
+
+    private var name: some View { Text("Search").font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).fixedSize() }
 }
 
-/// New: a black + (the sidebar's one black action). Its menu holds what you can start, by the areas that are on
+/// New: a white button with its name, so it stands out from Search without weighing more than the lists. Its menu holds what you can start, by the areas that are on
 /// (the same as File › New); with neither Agents nor Chat on, it starts a conversation straight away.
 struct ComposeButton: View {
     private var areas: AreaSet { Areas.shared.set }
@@ -909,7 +909,7 @@ struct ComposeButton: View {
                     Label("New Factory…", systemImage: "shippingbox")
                 }
             } label: {
-                Image(systemName: "plus")
+                Label("New", systemImage: "plus")
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
@@ -919,7 +919,7 @@ struct ComposeButton: View {
             .accessibilityLabel("New")
         } else {
             Button { NotificationCenter.default.post(name: .newChat, object: nil) } label: {
-                Image(systemName: "plus")
+                Label("New", systemImage: "plus")
             }
             .buttonStyle(NewButtonStyle())
             .help("New conversation (⌘N)")
@@ -928,7 +928,7 @@ struct ComposeButton: View {
     }
 }
 
-/// A black square with a row's corners and a white glyph (inverted in dark mode).
+/// A card-coloured button with a hairline, a row's height and corners.
 private struct NewButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { NewButtonBody(configuration: configuration) }
 
@@ -937,13 +937,26 @@ private struct NewButtonStyle: ButtonStyle {
         @State private var hovering = false
         var body: some View {
             configuration.label
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color.dsInvFg)
-                .frame(width: SidebarPages.height, height: SidebarPages.height)
-                .background(Color.dsInv.opacity(configuration.isPressed ? 0.75 : hovering ? 0.88 : 1),
-                            in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+                .labelStyle(NewLabelStyle())
+                .foregroundStyle(Color.dsFg)
+                .padding(.leading, 9).padding(.trailing, 10)
+                .frame(height: SidebarPages.height)
+                .background(hovering ? Color.dsChip : .clear, in: shape)
+                .background(Color.dsCard, in: shape)
+                .overlay { shape.strokeBorder(Color.dsLine, lineWidth: 1) }
+                .opacity(configuration.isPressed ? 0.7 : 1)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
+        }
+        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous) }
+    }
+
+    private struct NewLabelStyle: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 6) {
+                configuration.icon.font(.system(size: 12, weight: .medium))
+                configuration.title.font(.system(size: 13, weight: .medium)).lineLimit(1)
+            }
         }
     }
 }

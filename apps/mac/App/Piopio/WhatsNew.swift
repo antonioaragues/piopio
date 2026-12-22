@@ -4,7 +4,7 @@ import PiopioTranscript
 import SwiftUI
 
 /// What's new (docs/design/updates): CHANGELOG.md, bundled, read as `Changelog.Content`. After an update the window
-/// opens once on the version's page (when it has highlights), and a "What's new in 0.2" row stays in the sidebar until
+/// opens once on the version's page (when it has highlights), and a "What's new in 0.2" row stays at the foot of the sidebar until
 /// you're done with it (✕ or Done) or for 3 days. About Piopio lists every version.
 @Observable @MainActor
 final class WhatsNew {
@@ -473,26 +473,25 @@ private struct SmallerChanges: View {
 struct WhatsNewRow: View {
     let version: String
     @Binding var item: SidebarItem
-    @State private var hovering = false
 
     var body: some View {
         let selected = item == .whatsNew(version)
         Button { item = .whatsNew(version) } label: {
             HStack(spacing: 10) {
                 Image(systemName: "sparkles").font(.system(size: 14)).foregroundStyle(DataColor.series(3)).frame(width: 18)
-                Text("What's new in \(WhatsNew.short(version))").font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                Spacer(minLength: 0)
-                if hovering {
-                    Button(action: done) { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
-                        .buttonStyle(IconButtonStyle(size: 18))
-                        .help("Done with What's New")
-                        .accessibilityLabel("Done with What's New")
-                }
+                Text("What's new in \(WhatsNew.short(version))").font(.system(size: 13)).foregroundStyle(selected ? Color.dsFg : Color.dsFg2).lineLimit(1)
+                Spacer(minLength: 22)
             }
             .rowChrome(selected: selected)
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .overlay(alignment: .trailing) {
+            Button(action: done) { Image(systemName: "xmark").font(.system(size: 10, weight: .medium)) }
+                .buttonStyle(IconButtonStyle(size: 20))
+                .help("Done with What's New")
+                .accessibilityLabel("Done with What's New")
+                .padding(.trailing, 5)
+        }
         .contextMenu { Button("Done with What's New", action: done) }
     }
 

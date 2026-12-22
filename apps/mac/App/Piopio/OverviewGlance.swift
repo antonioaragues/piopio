@@ -26,8 +26,10 @@ struct FooterMe: View {
                     .background(Color.dsChip, in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     Text(HomeView.firstName).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    Text(line).font(.system(size: 11)).foregroundStyle(running > 0 || runsToday > 0 ? Color.dsFg2 : Color.dsFg3)
-                        .lineLimit(1).monospacedDigit()
+                    if let line {
+                        Text(line).font(.system(size: 11)).foregroundStyle(running > 0 || runsToday > 0 ? Color.dsFg2 : Color.dsFg3)
+                            .lineLimit(1).monospacedDigit()
+                    }
                 }
             }
             .padding(.vertical, 4).padding(.leading, 4).padding(.trailing, 8)
@@ -38,7 +40,7 @@ struct FooterMe: View {
         .onHover { hovering = $0 }
         .padding(.leading, -4)
         .help("This month and Overview (⇧⌘O)")
-        .accessibilityLabel("\(HomeView.firstName), \(line). Opens this month at a glance")
+        .accessibilityLabel("\(HomeView.firstName)\(line.map { ", \($0)" } ?? ""). Opens this month at a glance")
         .popover(isPresented: $glancing, arrowEdge: .top) {
             OverviewGlance(engine: engine) { tab in
                 glancing = false
@@ -55,14 +57,14 @@ struct FooterMe: View {
         }
     }
 
-    /// Where Piopio runs while it's starting or stopped; what it's doing once it's up; "This Mac" when it's quiet.
-    private var line: String {
+    /// Where Piopio runs while it's starting or stopped; what it's doing once it's up; nothing when it's quiet.
+    private var line: String? {
         switch engine.status {
         case .starting: return "This Mac · starting…"
         case .failed: return "This Mac · engine stopped"
         case .ready:
             let parts = [running > 0 ? "\(running) running" : nil, runsToday > 0 ? "\(runsToday) \(runsToday == 1 ? "run" : "runs") today" : nil].compactMap { $0 }
-            return parts.isEmpty ? "This Mac" : parts.joined(separator: " · ")
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
     }
 
