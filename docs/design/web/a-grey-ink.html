@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · A · Grey ink</title>
+<style>
+  :root {
+    --win: #fcfcfb; --side: #f4f4f2; --fg: #1f1f1e; --fg2: #6b6b67; --fg3: #9b9b96;
+    --line: rgba(0,0,0,.08); --sel: rgba(0,0,0,.06); --bubble: #f0f0ed; --field: #fff;
+    --inv: #1f1f1e; --invfg: #fff; --accent: #2f6fde;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --win: #1e1e1d; --side: #191918; --fg: #ececea; --fg2: #a6a6a1; --fg3: #77776f;
+      --line: rgba(255,255,255,.09); --sel: rgba(255,255,255,.07); --bubble: #2b2b29; --field: #252524;
+      --inv: #ececea; --invfg: #1e1e1d; --accent: #6ea0ff;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--win); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .brand img { width: 26px; height: 26px; border-radius: 6px; }
+  nav .links { display: flex; gap: 24px; color: var(--fg2); font-size: 14px; }
+  nav .links a:hover { color: var(--fg); }
+
+  .hero { text-align: center; padding: 88px 0 56px; }
+  h1 { font-size: clamp(40px, 6vw, 60px); line-height: 1.05; letter-spacing: -0.025em; font-weight: 700; }
+  .lede { color: var(--fg2); font-size: 19px; max-width: 560px; margin: 20px auto 0; }
+  .cta { display: flex; gap: 22px; justify-content: center; align-items: center; margin-top: 34px; }
+  .btn { background: var(--inv); color: var(--invfg); padding: 11px 20px; border-radius: 8px; font-weight: 500; font-size: 15px; }
+  .btn:hover { opacity: .88; }
+  .text-link { color: var(--fg2); }
+  .text-link:hover { color: var(--fg); }
+  .fine { color: var(--fg3); font-size: 13px; margin-top: 16px; }
+
+  /* App window mock */
+  .window { text-align: left; margin: 64px auto 0; max-width: 940px; height: 520px; border-radius: 12px; overflow: hidden; display: flex;
+    background: var(--side); box-shadow: 0 0 0 .5px var(--line), 0 30px 80px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.06); }
+  .sb { width: 220px; padding: 14px 10px; font-size: 13px; display: flex; flex-direction: column; }
+  .lights { display: flex; gap: 7px; padding: 2px 6px 18px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--sel); box-shadow: inset 0 0 0 .5px var(--line); }
+  .row { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 7px; color: var(--fg); }
+  .row.on { background: var(--sel); }
+  .row .ic { width: 14px; height: 14px; border: 1.4px solid var(--fg2); border-radius: 4px; opacity: .8; }
+  .row .ct { margin-left: auto; color: var(--fg2); }
+  .sec { color: var(--fg3); font-size: 11.5px; padding: 16px 8px 4px; }
+  .sub { padding-left: 31px; color: var(--fg2); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: auto; }
+  .ring { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--fg3); border-top-color: transparent; margin-left: auto; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .sb .foot { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 8px; color: var(--fg2); font-size: 12px; }
+  .sb .foot b { width: 20px; height: 20px; border-radius: 50%; background: var(--sel); }
+  .main { flex: 1; margin: 8px 8px 8px 0; border-radius: 10px; background: var(--win); box-shadow: 0 0 0 .5px var(--line); padding: 54px 0 0; }
+  .col { max-width: 500px; margin: 0 auto; }
+  .date { color: var(--fg3); font-size: 12.5px; }
+  .greet { font-size: 26px; font-weight: 700; letter-spacing: -.01em; margin: 2px 0 18px; }
+  .composer { background: var(--field); border-radius: 16px; box-shadow: 0 0 0 .5px var(--line), 0 2px 10px rgba(0,0,0,.04); padding: 12px 14px; }
+  .composer .ph { color: var(--fg3); font-size: 13.5px; height: 34px; }
+  .composer .bar { display: flex; align-items: center; gap: 12px; color: var(--fg2); font-size: 12px; }
+  .composer .send { margin-left: auto; width: 24px; height: 24px; border-radius: 50%; background: var(--sel); }
+  .label { color: var(--fg3); font-size: 12px; margin: 26px 0 6px; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: .5px solid var(--line); font-size: 13px; }
+  .item:last-child { border-bottom: .5px solid var(--line); }
+  .item .meta { color: var(--fg3); font-size: 12px; }
+  .item code { font: 12px ui-monospace, "SF Mono", monospace; }
+  .item .acts { margin-left: auto; display: flex; gap: 12px; align-items: center; color: var(--fg2); font-size: 12.5px; }
+  .item .acts span:last-child { background: var(--inv); color: var(--invfg); padding: 4px 10px; border-radius: 7px; }
+
+  /* Three things */
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 120px; border-top: .5px solid var(--line); }
+  .three div { padding: 28px 28px 0 0; }
+  .three div + div { padding-left: 28px; border-left: .5px solid var(--line); }
+  .three h3 { font-size: 15px; font-weight: 600; }
+  .three p { color: var(--fg2); margin-top: 6px; }
+
+  .principles { margin: 120px auto 0; max-width: 640px; }
+  .principles h2 { font-size: 28px; letter-spacing: -.015em; margin-bottom: 18px; }
+  .p { display: grid; grid-template-columns: 200px 1fr; gap: 16px; padding: 14px 0; border-top: .5px solid var(--line); }
+  .p:last-child { border-bottom: .5px solid var(--line); }
+  .p b { font-weight: 600; }
+  .p span { color: var(--fg2); }
+
+  .end { text-align: center; padding: 120px 0 100px; }
+  .end h2 { font-size: 28px; letter-spacing: -.015em; margin-bottom: 24px; }
+  footer { border-top: .5px solid var(--line); color: var(--fg3); font-size: 13px; }
+  footer .wrap { display: flex; justify-content: space-between; height: 64px; align-items: center; }
+  footer .links { display: flex; gap: 20px; }
+
+  @media (max-width: 760px) {
+    .sb { display: none; } .main { margin-left: 8px; }
+    .three { grid-template-columns: 1fr; } .three div + div { padding-left: 0; border-left: 0; }
+    .p { grid-template-columns: 1fr; gap: 2px; }
+  }
+</style>
+</head>
+<body>
+<nav class="wrap">
+  <a class="brand" href="#"><img src="assets/icon.png" alt="">Piopio</a>
+  <div class="links"><a href="#">Docs</a><a href="#">GitHub</a><a href="#">Download</a></div>
+</nav>
+
+<header class="wrap hero">
+  <h1>A native Mac app<br>for AI agents.</h1>
+  <p class="lede">Build software, think out loud and keep personal agents running. On your Mac, with the model you choose.</p>
+  <div class="cta">
+    <a class="btn" href="#">Download for Mac</a>
+    <a class="text-link" href="#">View on GitHub →</a>
+  </div>
+  <p class="fine">Free and open source · macOS 27</p>
+
+  <div class="window" aria-hidden="true">
+    <aside class="sb">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="row"><span class="ic"></span>Search<span class="ct">⌘K</span></div>
+      <div class="row on"><span class="ic"></span>Home<span class="ct">1</span></div>
+      <div class="row"><span class="ic"></span>Agents</div>
+      <div class="sec">Projects</div>
+      <div class="row"><span class="ic"></span>shop</div>
+      <div class="row sub">Add checkout tests<span class="dot"></span></div>
+      <div class="row sub">Fix the cart total<span class="ring"></span></div>
+      <div class="row"><span class="ic"></span>kitchen</div>
+      <div class="sec">Conversations</div>
+      <div class="row">Trip to Lisbon</div>
+      <div class="row">Which espresso grinder</div>
+      <div class="foot"><b></b>This Mac · $0.42 today</div>
+    </aside>
+    <div class="main">
+      <div class="col">
+        <div class="date">Tuesday, 1 December</div>
+        <div class="greet">Good morning</div>
+        <div class="composer">
+          <div class="ph">Ask anything, or @ a project or an agent…</div>
+          <div class="bar"><span>+</span><span>New chat</span><span style="margin-left:auto">Claude Sonnet</span><span class="send" style="margin-left:0"></span></div>
+        </div>
+        <div class="label">Needs you</div>
+        <div class="item"><span class="dot" style="margin:0"></span><div><code>npm install --save-dev vitest</code><div class="meta">shop · just now</div></div><div class="acts"><span>Deny</span><span>Allow</span></div></div>
+        <div class="label">Coming up</div>
+        <div class="item"><div>Morning briefing<div class="meta">Assistant · tomorrow at 8:00</div></div></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="wrap">
+  <div class="three">
+    <div><h3>Build</h3><p>Agents write code in your repos. You review the plan, approve the commands and read every diff.</p></div>
+    <div><h3>Chat</h3><p>Conversations with files, branches and memory, grouped in projects so nothing gets lost.</p></div>
+    <div><h3>Agents</h3><p>Personal agents that run on a schedule, remember what matters and reach you on Telegram.</p></div>
+  </div>
+
+  <div class="principles">
+    <h2>Yours, all the way down.</h2>
+    <div class="p"><b>Local by default</b><span>Conversations and memory live on your Mac. Keys stay in the Keychain. No account, no telemetry.</span></div>
+    <div class="p"><b>Bring your own model</b><span>OpenRouter, your subscriptions, or a model running on your own machine.</span></div>
+    <div class="p"><b>Nothing hidden</b><span>Every tool call, memory write, scheduled run and dollar spent is there to inspect.</span></div>
+    <div class="p"><b>Built on pi</b><span>The open pi agent harness underneath, so your sessions work in the pi CLI too.</span></div>
+  </div>
+</section>
+
+<section class="wrap end">
+  <h2>Try it on your Mac.</h2>
+  <div class="cta"><a class="btn" href="#">Download for Mac</a><a class="text-link" href="#">Read the docs →</a></div>
+</section>
+
+<footer><div class="wrap"><span>Piopio · MIT license</span><div class="links"><a href="#">Privacy</a><a href="#">Docs</a><a href="#">GitHub</a></div></div></footer>
+</body>
+</html>

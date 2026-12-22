@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Wave 2, current and target</title>
+<meta name="claude:search" content="Before and after for five proposed changes to a Mac app: keyboard focus in the search palette, a commit sheet that flags files changed before and during a session, readable contrast for text that carries information, finishing setup with a working model, and a picker that says where a message goes. Each shows the current screen beside the target mock-up.">
+<style>
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --card:#ffffff; --amber:#b7791f; --ambersoft:#fbf0dc; --green:#3a8a55; --temp:#7a5af5;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+main { max-width:1320px; margin:0 auto; padding:40px 24px 90px; }
+header.doc h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header.doc p { color:var(--fg2); margin:0 0 6px; max-width:900px; }
+.toc { display:flex; flex-wrap:wrap; gap:6px; margin:14px 0 0; }
+.toc a { background:var(--card); box-shadow:0 0 0 .5px var(--line); border-radius:7px; padding:3px 9px; color:var(--fg); text-decoration:none; font-size:12.5px; }
+.toc a i { font-style:normal; color:var(--fg3); margin-right:4px; }
+.legend { display:flex; gap:16px; margin-top:12px; color:var(--fg2); font-size:12px; }
+.tag { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:5px; background:var(--card); box-shadow:0 0 0 .5px var(--line); color:var(--fg2); }
+.tag.real { color:var(--green); }
+.tag.drawn { color:var(--amber); }
+.tag.target { background:var(--inv); color:var(--invfg); box-shadow:none; }
+
+section.step { margin-top:56px; }
+.label { display:flex; gap:10px; align-items:baseline; margin:0 0 4px; }
+.label b { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--inv); color:var(--invfg); font-size:11px; font-weight:600; flex:none; transform:translateY(-2px); }
+.label h2 { font-size:17px; margin:0; font-weight:600; }
+.label .wave { color:var(--fg3); font-size:12px; }
+.pitch { color:var(--fg2); margin:0 0 16px; max-width:900px; }
+.pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; align-items:start; }
+.col h3 { font-size:12px; font-weight:600; margin:0 0 8px; display:flex; gap:8px; align-items:center; color:var(--fg2); }
+.stack { display:flex; flex-direction:column; gap:14px; }
+.cap { font-size:11.5px; color:var(--fg3); margin:4px 0 0 2px; }
+.shot { display:block; width:100%; border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); background:var(--win); }
+.notes { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; margin-top:16px; }
+.notes ul { margin:0; padding-left:18px; color:var(--fg2); }
+.notes li { margin:4px 0; }
+.notes li b { color:var(--fg); font-weight:600; }
+.notes h4 { margin:0 0 4px; font-size:12px; color:var(--fg); }
+.ask { margin-top:14px; padding:10px 14px; border-radius:10px; background:var(--ambersoft); color:#6b4a12; max-width:900px; }
+.ask b { color:#4a3108; }
+
+/* mock surfaces */
+.surface { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:18px 20px; }
+.surface.side { background:var(--side); }
+.box { background:var(--card); border-radius:14px; box-shadow:0 0 0 .5px var(--line), 0 6px 18px rgba(0,0,0,.06); padding:14px 16px 10px; }
+.box .ph { color:var(--fg3); font-size:15px; padding:2px 4px 12px; }
+.box .ph.typed { color:var(--fg); }
+.brow { display:flex; align-items:center; gap:8px; font-size:13px; }
+.brow .plus { width:24px; height:24px; display:grid; place-items:center; color:var(--fg2); font-size:17px; }
+.brow .pill { background:var(--chip); border-radius:9px; padding:3px 10px; color:var(--fg); white-space:nowrap; }
+.brow .pill .k { color:var(--fg2); }
+.brow .pill .chev { color:var(--fg3); margin-left:4px; font-size:10px; }
+.brow .perm { color:var(--fg2); padding:3px 6px; }
+.brow .sp { flex:1; }
+.brow .model { color:var(--fg3); font-size:12.5px; }
+.brow .send { width:28px; height:28px; border-radius:50%; background:var(--chip); color:var(--fg3); display:grid; place-items:center; font-size:13px; }
+.where { font-size:12px; margin:9px 0 0 6px; }
+.where.now { color:var(--fg3); }
+.where.next { color:var(--fg2); }
+.where .dot { color:var(--fg3); margin:0 4px; }
+.where b { color:var(--fg); font-weight:500; }
+
+.pop { width:330px; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 14px 40px rgba(0,0,0,.14); overflow:hidden; font-size:13px; }
+.pop .search { height:38px; display:flex; align-items:center; gap:8px; padding:0 12px; color:var(--fg3); border-bottom:.5px solid var(--line); }
+.pop .hd { font-size:11.5px; font-weight:500; color:var(--fg3); padding:8px 12px 2px; }
+.pop .hd.next { color:var(--fg2); }
+.pop .r { display:flex; align-items:center; gap:8px; padding:5px 12px; }
+.pop .r.on { background:var(--chip); }
+.pop .r .g { width:16px; text-align:center; color:var(--fg2); font-size:12px; }
+.pop .r .t { flex:1; }
+.pop .r .t small { display:block; color:var(--fg3); font-size:11px; }
+.pop .r .t small.next { color:var(--fg2); }
+.pop .r .tr { color:var(--fg3); font-size:11.5px; }
+.pop .r .tr.next { color:var(--fg2); }
+.pop .r .ck { color:var(--fg2); font-size:11px; }
+.pop hr { border:0; border-top:.5px solid var(--line); margin:4px 0; }
+.av { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:4px; font-size:9.5px; font-weight:700; color:#fff; }
+
+/* automations table */
+.tbl { font-size:13px; }
+.tbl .th, .tbl .tr { display:grid; grid-template-columns:2.2fr 1fr 1.1fr 1.3fr 44px; align-items:center; gap:10px; padding:0 4px; }
+.tbl .th { color:var(--fg2); font-size:12px; height:30px; border-bottom:.5px solid var(--line); }
+.tbl .th.first { color:var(--fg); font-weight:600; }
+.tbl .tr { min-height:56px; border-bottom:.5px solid var(--line); }
+.tbl .tr .n { font-weight:600; }
+.tbl .tr .s { color:var(--fg2); font-size:12.5px; }
+.tbl .who { display:flex; gap:6px; align-items:center; }
+.tg { width:34px; height:20px; border-radius:10px; background:#d8d8d4; position:relative; }
+.tg::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+.tg.on { background:#c9c9c5; }
+.tg.on::after { left:16px; }
+.chip-paused { display:inline-block; font-size:11px; padding:1px 7px; border-radius:5px; background:var(--chip); color:var(--fg2); margin-left:6px; font-weight:500; }
+.resume { color:var(--accent); font-size:12.5px; }
+
+/* welcome */
+.wel { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:26px 28px 0; }
+.wel .hd { display:flex; gap:14px; align-items:flex-start; }
+.chick { width:48px; height:48px; border-radius:50%; background:#fff4cf; display:grid; place-items:center; font-size:24px; flex:none; box-shadow:0 0 0 .5px var(--line); }
+.wel h5 { font-size:24px; margin:4px 0 2px; font-weight:700; letter-spacing:-.4px; }
+.wel .sub { color:var(--fg2); font-size:14px; }
+.wel .body { padding-left:62px; margin-top:16px; }
+.okline { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:13px; }
+.okline .i { width:16px; height:16px; border-radius:50%; display:grid; place-items:center; font-size:10px; color:#fff; background:var(--fg3); flex:none; }
+.okline .i.amber { background:var(--amber); }
+.okline .i.green { background:var(--green); }
+.okline.muted { color:var(--fg2); }
+.cardrow { background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line); padding:10px 12px; display:flex; gap:12px; align-items:center; margin:8px 0; max-width:520px; }
+.cardrow .ic { width:32px; height:32px; border-radius:8px; display:grid; place-items:center; font-size:15px; flex:none; }
+.cardrow .t { flex:1; }
+.cardrow .t b { display:block; font-weight:600; font-size:13.5px; }
+.cardrow .t span { color:var(--fg2); font-size:12px; }
+.cardrow .go { color:var(--fg3); }
+.cardrow.primary { box-shadow:0 0 0 1.5px var(--inv); }
+.connect { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:14px; max-width:520px; margin:10px 0; }
+.connect .q { font-weight:600; margin-bottom:4px; }
+.connect .s { color:var(--fg2); font-size:12.5px; margin-bottom:10px; }
+.btns { display:flex; gap:8px; align-items:center; }
+.btn { border-radius:8px; padding:5px 12px; font-size:12.5px; box-shadow:0 0 0 .5px var(--line); background:var(--card); white-space:nowrap; }
+.btn.primary { background:var(--inv); color:var(--invfg); box-shadow:none; }
+.btn.link { box-shadow:none; background:none; color:var(--fg2); padding:5px 4px; }
+.wfoot { border-top:.5px solid var(--line); margin:18px -28px 0; height:56px; display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:0 20px; }
+.whead { font-size:13px; font-weight:600; color:var(--fg2); margin:16px 0 4px; }
+
+/* library + palette */
+.lib { position:relative; background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); height:330px; padding:20px 22px; overflow:hidden; }
+.lib h6 { font-size:22px; margin:0 0 2px; font-weight:700; }
+.lib .sub { color:var(--fg2); font-size:12px; }
+.lib .lsearch { margin-top:14px; width:260px; height:28px; border-radius:8px; background:var(--field); display:flex; align-items:center; gap:6px; padding:0 9px; color:var(--fg3); font-size:13px; }
+.lib .lsearch.focus { box-shadow:0 0 0 3px rgba(47,111,222,.35); }
+.lib .lsearch .typed { color:var(--fg); }
+.lib .rows { margin-top:12px; }
+.lib .rows div { height:30px; border-bottom:.5px solid var(--line); color:var(--fg2); display:flex; align-items:center; font-size:12.5px; }
+.scrim { position:absolute; inset:0; background:rgba(0,0,0,.06); }
+.pal { position:absolute; left:50%; top:62px; transform:translateX(-50%); width:400px; background:rgba(252,252,251,.98); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 18px 40px rgba(0,0,0,.16); overflow:hidden; }
+.pal .in { height:44px; display:flex; align-items:center; gap:10px; padding:0 14px; font-size:15px; color:var(--fg3); border-bottom:.5px solid var(--line); }
+.pal .in .typed { color:var(--fg); }
+.pal .in.focus { box-shadow:inset 0 -2px 0 var(--accent); }
+.caret { display:inline-block; width:1.5px; height:17px; background:var(--accent); vertical-align:-3px; margin-left:1px; }
+.pal .g { font-size:11px; color:var(--fg2); padding:8px 14px 2px; }
+.pal .pr { display:flex; gap:8px; align-items:center; padding:6px 14px; font-size:13px; }
+.pal .pr.sel { background:var(--chip); }
+.pal .pr .tr { margin-left:auto; color:var(--fg3); font-size:11.5px; }
+.pal .empty { color:var(--fg3); padding:14px; font-size:12.5px; }
+.kbd { display:inline-block; font-size:10.5px; padding:0 5px; border-radius:4px; box-shadow:0 0 0 .5px var(--line); background:var(--card); color:var(--fg2); }
+
+/* commit sheet */
+.sheet { background:var(--win); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 14px 40px rgba(0,0,0,.12); padding:20px; }
+.sheet h6 { font-size:15px; margin:0 0 12px; font-weight:600; }
+.files { background:var(--chip); border-radius:8px; padding:10px; font:12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.files .gt { font:500 11.5px -apple-system, BlinkMacSystemFont, sans-serif; color:var(--fg2); margin:6px 0 3px; }
+.files .gt:first-child { margin-top:0; }
+.files .f { display:flex; gap:7px; align-items:center; height:22px; }
+.cb { width:13px; height:13px; border-radius:3px; box-shadow:inset 0 0 0 1px #b9b9b4; background:#fff; display:grid; place-items:center; font-size:9px; color:#fff; flex:none; }
+.cb.on { background:var(--accent); box-shadow:none; }
+.files .st { width:12px; font-weight:700; }
+.files .st.m { color:var(--amber); } .files .st.a { color:var(--fg3); }
+.files .mix { font:11px -apple-system, BlinkMacSystemFont, sans-serif; color:var(--amber); margin-left:auto; display:flex; gap:8px; }
+.files .mix a { color:var(--accent); text-decoration:none; }
+.msg { margin-top:10px; height:54px; border-radius:8px; background:var(--card); box-shadow:0 0 0 .5px var(--line); color:var(--fg3); padding:8px 10px; }
+.sfoot { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+.why { margin-top:8px; font-size:11.5px; color:var(--fg2); }
+
+table.c { border-collapse:collapse; font-size:12.5px; margin-top:8px; }
+table.c th, table.c td { padding:4px 12px 4px 0; text-align:left; }
+table.c th { color:var(--fg2); font-weight:500; }
+table.c td.bad { color:#b3402e; } table.c td.ok { color:var(--green); }
+@media (max-width:980px) { .pair, .notes { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+<header class="doc">
+  <h1>Wave 2, current and target</h1>
+  <p>Five changes from the UX audit (2026-12-12): two leftovers from Wave 1, then Wave 2's three parts. Each shows today's screen beside the proposed one, then what changes and what stays.</p>
+  <div class="legend">
+    <span><span class="tag real">Captured</span> from a test copy of today's build (made-up agents, project and automations)</span>
+    <span><span class="tag drawn">Drawn from the code</span> where a capture wasn't possible or would show real data</span>
+    <span><span class="tag target">Target</span> the proposal</span>
+  </div>
+  <nav class="toc">
+    <a href="#palette"><i>1</i>⌘K keeps the keyboard</a>
+    <a href="#commit"><i>2</i>Commit sheet: mixed files</a>
+    <a href="#contrast"><i>3</i>Readable text that matters</a>
+    <a href="#model"><i>4</i>Setup ends with a working model</a>
+    <a href="#picker"><i>5</i>Where this goes</a>
+  </nav>
+</header>
+
+<!-- 1 · palette focus -->
+<section class="step" id="palette">
+  <div class="label"><b>1</b><h2>⌘K keeps the keyboard</h2><span class="wave">Leftover · audit P2</span></div>
+  <p class="pitch">From Library, ⌘K opens search, but what you type goes into Library's own search field. The palette asks for focus as it appears, and Library's field never lets go.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag drawn">Drawn from the code</span></h3>
+      <div class="lib">
+        <h6>Library</h6><div class="sub">What Piopio and your agents made</div>
+        <div class="lsearch focus">⌕ <span class="typed">budget</span><span class="caret"></span></div>
+        <div class="rows"><div>trip-planner.html · App</div><div>Reading list · Visual</div><div>Plan.md · File</div></div>
+        <div class="scrim"></div>
+        <div class="pal">
+          <div class="in">⌕ Search or jump to…</div>
+          <div class="empty">Recent: storefront · Rita · Coach</div>
+        </div>
+      </div>
+      <p class="cap">Typing “budget” lands behind the palette, in “Search the Library”. Reproduced twice in the audit; my test Library was empty, so I couldn't capture it.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="lib">
+        <h6>Library</h6><div class="sub">What Piopio and your agents made</div>
+        <div class="lsearch">⌕ Search the Library</div>
+        <div class="rows"><div>trip-planner.html · App</div><div>Reading list · Visual</div><div>Plan.md · File</div></div>
+        <div class="scrim"></div>
+        <div class="pal">
+          <div class="in focus">⌕ <span class="typed">budget</span><span class="caret"></span></div>
+          <div class="g">Results</div>
+          <div class="pr sel">▦ budget.html<span class="tr">Library · App</span></div>
+          <div class="pr">◌ Budget for the trip<span class="tr">Conversation</span></div>
+          <div class="pr">◌ Q1 budget review<span class="tr">Conversation</span></div>
+        </div>
+      </div>
+      <p class="cap">The palette has the caret. <span class="kbd">esc</span> closes it and puts the caret back in Library's field, with whatever was typed there before.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>Focus:</b> the palette takes focus once it's on screen, not while it's appearing, so no field underneath keeps it.</li>
+      <li><b>Escape</b> closes it and gives focus back to the field you were in, with its text untouched.</li>
+      <li>Checked from Library, Files, Home's box and a chat's composer, with a real keyboard.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>The palette's look, ranking (shipped in Wave 1) and shortcuts.</li>
+      <li>Library's own search, for filtering the page itself.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 2 · commit sheet -->
+<section class="step" id="commit">
+  <div class="label"><b>2</b><h2>Commit sheet: files you and the agent both changed</h2><span class="wave">Leftover · audit P1</span></div>
+  <p class="pitch">Wave 1 left files the session didn't touch unchecked. But a file you had already edited before the session, and the agent then edited too, still counts as “changed in this session” and starts checked, so your earlier edits go in without you noticing.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag drawn">Drawn from the code (fd64f5e)</span></h3>
+      <div class="sheet">
+        <h6>Commit to main</h6>
+        <div class="files">
+          <div class="gt">Changed in this session</div>
+          <div class="f"><span class="cb on">✓</span><span class="st m">M</span>src/cart.js</div>
+          <div class="f"><span class="cb on">✓</span><span class="st a">A</span>src/total.js</div>
+          <div class="gt">Not changed in this session</div>
+          <div class="f"><span class="cb"></span><span class="st m">M</span>README.md</div>
+        </div>
+        <div class="msg">Commit message</div>
+        <div class="sfoot"><span class="btn">Cancel</span><span class="btn">Commit &amp; Push</span><span class="btn primary">Commit 2 files</span></div>
+      </div>
+      <p class="cap">src/cart.js had your uncommitted edit before the session; the agent added a line. Both go in.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="sheet">
+        <h6>Commit to main</h6>
+        <div class="files">
+          <div class="gt">Changed in this session</div>
+          <div class="f"><span class="cb on">✓</span><span class="st a">A</span>src/total.js</div>
+          <div class="gt">Changed before and during this session</div>
+          <div class="f"><span class="cb"></span><span class="st m">M</span>src/cart.js<span class="mix">has your earlier edits too · <a>Review diff</a></span></div>
+          <div class="gt">Not changed in this session</div>
+          <div class="f"><span class="cb"></span><span class="st m">M</span>README.md</div>
+        </div>
+        <div class="msg">Commit message</div>
+        <div class="sfoot"><span class="btn">Cancel</span><span class="btn">Commit &amp; Push</span><span class="btn primary">Commit 1 file</span></div>
+      </div>
+      <p class="cap">Mixed files start unchecked, with the diff one click away. Checking one commits the whole file, as today.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>A third group</b> for files that already differed from the last commit when the session started.</li>
+      <li>Needs one engine addition: which files the session's first checkpoint shows as uncommitted.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>Committing part of a file (by hunk) stays out of scope.</li>
+      <li>The inspector's “Not saved yet” label (the audit's renaming idea isn't part of this).</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 3 · contrast -->
+<section class="step" id="contrast">
+  <div class="label"><b>3</b><h2>Readable text where it changes a decision</h2><span class="wave">Wave 2 · audit P1</span></div>
+  <p class="pitch">The faintest grey, fg3, is used for lines people need to read before acting: what the box can do with your files, and automations that are paused. On light surfaces it's 2.5–2.8:1. The target moves those lines to fg2, the grey the app already uses for secondary text (4.9–5.4:1), and keeps fg3 for decoration. No new color.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag real">Captured</span></h3>
+      <div class="stack">
+        <div><img class="shot" src="captures/home-project-box.png" alt="Home's box in a project; the line under it is very light grey"><p class="cap">“In storefront · can edit files; asks before commands”, in fg3 (2.7:1).</p></div>
+        <div><img class="shot" src="captures/automations-table.png" alt="Automations list; the paused row is faded to 45% opacity"><p class="cap">The paused row is faded to 45% opacity: its name, schedule and agent all become hard to read.</p></div>
+      </div>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="stack">
+        <div class="surface" style="padding:14px 20px 12px">
+          <div class="box">
+            <div class="ph">What should we do in storefront?</div>
+            <div class="brow"><span class="plus">+</span><span class="pill">storefront</span><span class="perm">Auto-edit</span><span class="sp"></span><span class="model">Faux Model</span><span class="send">↑</span></div>
+          </div>
+          <div class="where next">In storefront · can edit files; asks before commands</div>
+        </div>
+        <div class="surface tbl">
+          <div class="th first"><span>On</span><span>Runs as</span><span>Tells you</span><span>Last or next run</span><span></span></div>
+          <div class="tr"><div><div class="n">Daily price check</div><div class="s">Every day at 08:00</div></div><div class="who"><span class="av" style="background:#8fbf8a">R</span>Rita</div><div class="s">Rita's chat</div><div class="s">Next: tomorrow 8:00 AM</div><div class="tg on"></div></div>
+          <div class="th" style="margin-top:14px"><span style="color:var(--fg);font-weight:600">Paused</span><span>Runs as</span><span>Tells you</span><span>Last or next run</span><span></span></div>
+          <div class="tr"><div><div class="n" style="font-weight:500">Morning summary<span class="chip-paused">Paused</span></div><div class="s">Every weekday at 07:30</div></div><div class="who"><span class="av" style="background:#8cc4c4">C</span>Coach</div><div class="s">Coach's chat</div><div class="s"><span class="resume">Turn on</span></div><div class="tg"></div></div>
+        </div>
+        <p class="cap">Paused rows lose the fading: the name stays dark, everything else is fg2, a “Paused” tag says why, and “Turn on” sits where the next run would be.</p>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>To fg2:</b> the line under Home's box and project boxes, the temporary-chat line's details, and paused automation rows (with no opacity).</li>
+      <li>Other fg3 text is reviewed surface by surface: kept where it's decoration (dates, counts beside a title, shortcuts), moved where it's something to act on.</li>
+    </ul>
+    <table class="c">
+      <tr><th>Text on</th><th>fg3 light</th><th>fg2 light</th><th>fg3 dark</th><th>fg2 dark</th></tr>
+      <tr><td>Page (win)</td><td class="bad">2.72</td><td class="ok">5.21</td><td class="bad">3.70</td><td class="ok">6.83</td></tr>
+      <tr><td>Sidebar (side)</td><td class="bad">2.53</td><td class="ok">4.86</td><td class="bad">3.90</td><td class="ok">7.20</td></tr>
+      <tr><td>Card</td><td class="bad">2.79</td><td class="ok">5.35</td><td class="bad">3.40</td><td class="ok">6.28</td></tr>
+    </table></div>
+    <div><h4>Stays</h4><ul>
+      <li>The grey-ink style, its tokens and fg3 itself.</li>
+      <li>The toggle as the way to pause and resume.</li>
+    </ul>
+    <div class="ask"><b>Your call:</b> the box's placeholder (“What should we do in storefront?”) is fg3 too. Placeholders are usually faint on purpose, so I'd leave it; the audit would darken it.</div></div>
+  </div>
+</section>
+
+<!-- 4 · model -->
+<section class="step" id="model">
+  <div class="label"><b>4</b><h2>Setup ends with a model that answers</h2><span class="wave">Wave 2 · audit P2</span></div>
+  <p class="pitch">“Connected” only means a key or a coding-agent app was found. On this Mac setup shows Claude Code, Antigravity and Codex as connected without asking any of them anything. With nothing found, setup still ends at “All set.” with a pointer to Settings › Models.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current</h3>
+      <div class="stack">
+        <div><span class="tag real">Captured</span><img class="shot" style="margin-top:6px" src="captures/welcome-ready.png" alt="Setup's last step: All set, three coding agents connected, three ways to start"><p class="cap">With coding-agent apps installed: “connected”, though nothing was tried.</p></div>
+        <div><span class="tag drawn">Drawn from the code</span>
+          <div class="wel" style="margin-top:6px">
+            <div class="hd"><div class="chick">🐥</div><div><h5>All set.</h5><div class="sub">Your sidebar shows Chat and Agents. Change it any time in Settings › General.</div></div></div>
+            <div class="body">
+              <div class="okline"><span class="i">✓</span>Morning briefing agent added</div>
+              <div class="okline muted"><span class="i amber">!</span>No model yet: add one in Settings › Models</div>
+              <div class="whead">Where to start?</div>
+              <div class="cardrow"><div class="ic" style="background:#e4f2e8">💬</div><div class="t"><b>Just ask something</b><span>Chat · a question, a draft, an idea</span></div><span class="go">›</span></div>
+            </div>
+            <div class="wfoot"><span class="btn primary">Go to Home</span></div>
+          </div>
+          <p class="cap">With no model: “All set.”, one amber line, and a way to start that can't answer yet.</p></div>
+      </div>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="stack">
+        <div class="wel">
+          <div class="hd"><div class="chick">🐥</div><div><h5>All set.</h5><div class="sub">Your sidebar shows Build, Chat and Agents. Change it any time in Settings › General.</div></div></div>
+          <div class="body">
+            <div class="okline"><span class="i green">✓</span>Claude Code answered a test message</div>
+            <div class="okline muted"><span class="i">–</span>Codex and Antigravity are installed but not signed in</div>
+            <div class="whead">Start with</div>
+            <div class="cardrow primary"><div class="ic" style="background:#e6effd">📁</div><div class="t"><b>Explain storefront</b><span>Reads the folder you opened · changes nothing</span></div><span class="go">›</span></div>
+            <div class="cardrow"><div class="ic" style="background:#e4f2e8">💬</div><div class="t"><b>Just ask something</b><span>Chat · a question, a draft, an idea</span></div><span class="go">›</span></div>
+          </div>
+          <div class="wfoot"><span class="btn primary">Go to Home</span></div>
+        </div>
+        <p class="cap">Connected means it answered. If you opened a folder or made an agent during setup, the first suggestion uses it (here: a read-only look at the folder).</p>
+        <div class="wel">
+          <div class="hd"><div class="chick">🐥</div><div><h5>Choose a model when you're ready.</h5><div class="sub">Everything else is set. Piopio needs a model to answer.</div></div></div>
+          <div class="body">
+            <div class="okline"><span class="i">✓</span>Morning briefing agent added</div>
+            <div class="connect">
+              <div class="q">Connect a model</div>
+              <div class="s">A key from a provider, a model on this Mac, or a coding-agent app you already use.</div>
+              <div class="btns"><span class="btn primary">Connect a model…</span><span class="btn link">Look around first</span></div>
+            </div>
+          </div>
+          <div class="wfoot"><span class="btn">Go to Home</span></div>
+        </div>
+        <p class="cap">With no model: the title says what's missing, and connecting happens right here (the same panel as setup's Model step), not in Settings.</p>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>Test before “connected”:</b> the last step sends one tiny message to the chosen model and shows whether it answered. A failure says what to fix (sign in, key, credit).</li>
+      <li><b>No model:</b> a different title and an inline “Connect a model…”. “Go to Home” stays, as the secondary button.</li>
+      <li><b>First suggestion</b> follows what setup did: a folder → “Explain &lt;folder&gt;” (read-only); an agent → its chat with a first message to edit.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>The four steps, the chick, and Skip setup.</li>
+      <li>Exploring without a model is still allowed.</li>
+    </ul>
+    <div class="ask"><b>Your call:</b> the test message costs a few tokens on paid providers. I'd send it only for the model setup will use by default, not for every provider found.</div></div>
+  </div>
+</section>
+
+<!-- 5 · picker -->
+<section class="step" id="picker">
+  <div class="label"><b>5</b><h2>Where this goes</h2><span class="wave">Wave 2 · audit P2</span></div>
+  <p class="pitch">The pill under Home's box says “No project”, the name of a project, or an agent's name, so nothing on it tells you it's also how you pick an agent. With an agent chosen, the line under the box disappears, and nowhere does it say whether your message leaves the Mac.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag real">Captured</span></h3>
+      <div class="stack">
+        <div><img class="shot" src="captures/home-box.png" alt="Home's box with No project"><p class="cap">No project: the line says it can't touch files.</p></div>
+        <div><img class="shot" src="captures/home-project-box.png" alt="Home's box in the storefront project"><p class="cap">A project: its name and permissions.</p></div>
+        <div><img class="shot" src="captures/home-agent-box.png" alt="Home's box with the agent Rita; no line under it"><p class="cap">An agent: just “Rita”, and no line at all.</p></div>
+        <div><span class="tag drawn">Drawn from the code, with made-up folders</span>
+          <div class="pop" style="margin-top:6px">
+            <div class="search">⌕ Search projects and agents</div>
+            <div class="r on"><span class="g">◌</span><span class="t">No project</span><span class="ck">✓</span></div>
+            <div class="hd">Projects</div>
+            <div class="r"><span class="g">▭</span><span class="t">storefront</span><span class="tr">Auto-edit</span></div>
+            <div class="hd">Folders on this Mac</div>
+            <div class="r"><span class="g">▭</span><span class="t">recipes<small>~/Code/recipes</small></span></div>
+            <div class="r"><span class="g">▭</span><span class="t">thesis<small>~/Documents/thesis</small></span></div>
+            <div class="hd">Message an agent</div>
+            <div class="r"><span class="g">◍</span><span class="t">Rita</span></div>
+            <div class="r"><span class="g">◍</span><span class="t">Coach</span></div>
+            <hr><div class="r"><span class="g">▭</span><span class="t">Open folder…</span></div><div class="r"><span class="g">+</span><span class="t">New project…</span></div>
+          </div>
+          <p class="cap">The picker it opens (your real one lists your own folders, so I didn't capture it).</p></div>
+      </div>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="stack">
+        <div class="surface" style="padding:14px 20px 12px">
+          <div class="box"><div class="ph">Ask anything, or @ a project or an agent…</div>
+            <div class="brow"><span class="plus">+</span><span class="pill">Chat with Piopio<span class="chev">▾</span></span><span class="sp"></span><span class="model">Claude Haiku 5.5</span><span class="send">↑</span></div></div>
+          <div class="where next">Can't see or change your files <span class="dot">·</span> Your message goes to <b>Anthropic</b></div>
+        </div>
+        <div class="surface" style="padding:14px 20px 12px">
+          <div class="box"><div class="ph">What should we do in storefront?</div>
+            <div class="brow"><span class="plus">+</span><span class="pill"><span class="k">Project ·</span> storefront<span class="chev">▾</span></span><span class="perm">Auto-edit</span><span class="sp"></span><span class="model">Claude Haiku 5.5</span><span class="send">↑</span></div></div>
+          <div class="where next">Can edit files in storefront; asks before commands <span class="dot">·</span> Runs on this Mac <span class="dot">·</span> Your message goes to <b>Anthropic</b></div>
+        </div>
+        <div class="surface" style="padding:14px 20px 12px">
+          <div class="box"><div class="ph">Message Rita…</div>
+            <div class="brow"><span class="plus">+</span><span class="pill"><span class="k">Agent ·</span> Rita<span class="chev">▾</span></span><span class="sp"></span><span class="send">↑</span></div></div>
+          <div class="where next">Rita's own tools and memory <span class="dot">·</span> Runs on this Mac, while it's awake <span class="dot">·</span> Her model is with <b>OpenRouter</b></div>
+        </div>
+        <div>
+          <div class="pop">
+            <div class="search">⌕ Search projects and agents</div>
+            <div class="r on"><span class="g">◌</span><span class="t">Chat with Piopio<small class="next">No files</small></span><span class="ck">✓</span></div>
+            <div class="hd next">Projects</div>
+            <div class="r"><span class="g">▭</span><span class="t">storefront</span><span class="tr next">Auto-edit</span></div>
+            <div class="hd next">Agents</div>
+            <div class="r"><span class="g"><span class="av" style="background:#8fbf8a">R</span></span><span class="t">Rita</span><span class="tr next">This Mac</span></div>
+            <div class="r"><span class="g"><span class="av" style="background:#8cc4c4">C</span></span><span class="t">Coach</span><span class="tr next">Cloud</span></div>
+            <div class="hd next">Folders on this Mac</div>
+            <div class="r"><span class="g">▭</span><span class="t">recipes<small>~/Code/recipes</small></span></div>
+            <hr><div class="r"><span class="g">▭</span><span class="t">Open folder…</span></div><div class="r"><span class="g">+</span><span class="t">New project…</span></div>
+          </div>
+          <p class="cap">Same picker: Piopio first, agents above the folders you haven't added yet, each agent with where it runs.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>The pill names the kind:</b> “Chat with Piopio”, “Project · storefront”, “Agent · Rita”, with a small ▾ so it reads as a choice.</li>
+      <li><b>One line under the box, always:</b> what it can touch · where it runs · who gets the message. A model on this Mac says “Stays on this Mac” instead of a provider.</li>
+      <li><b>The picker:</b> “No project” becomes “Chat with Piopio”; agents move above the folder list and show This Mac or Cloud.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>One control in the same place, @ mentions as the shortcut, search, Open folder and New project.</li>
+      <li>The temporary-chat line replaces this line when temporary is on, as today.</li>
+    </ul>
+    <div class="ask"><b>Your call:</b> the ▾ adds a mark to a deliberately quiet pill (grey ink, “no chevron” in the current design). Without it, the kind prefix alone may be enough.</div></div>
+  </div>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · A2 · Grey ink, use cases</title>
+<style>
+  :root {
+    --win: #fcfcfb; --side: #f4f4f2; --fg: #1f1f1e; --fg2: #6b6b67; --fg3: #9b9b96;
+    --line: rgba(0,0,0,.08); --sel: rgba(0,0,0,.06); --bubble: #f0f0ed; --field: #fff;
+    --inv: #1f1f1e; --invfg: #fff; --accent: #2f6fde; --add: #3a8a55; --del: #c2493f;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --win: #1e1e1d; --side: #191918; --fg: #ececea; --fg2: #a6a6a1; --fg3: #77776f;
+      --line: rgba(255,255,255,.09); --sel: rgba(255,255,255,.07); --bubble: #2b2b29; --field: #252524;
+      --inv: #ececea; --invfg: #1e1e1d; --accent: #6ea0ff; --add: #6cc28a; --del: #ef7d72;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--win); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  code { font: 0.92em var(--mono); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .brand img { width: 26px; height: 26px; border-radius: 6px; }
+  nav .links { display: flex; gap: 24px; color: var(--fg2); font-size: 14px; }
+  nav .links a:hover { color: var(--fg); }
+
+  .hero { text-align: center; padding: 88px 0 0; }
+  h1 { font-size: clamp(40px, 6vw, 60px); line-height: 1.05; letter-spacing: -0.025em; font-weight: 700; }
+  .lede { color: var(--fg2); font-size: 19px; max-width: 560px; margin: 20px auto 0; }
+  .cta { display: flex; gap: 22px; justify-content: center; align-items: center; margin-top: 34px; }
+  .btn { background: var(--inv); color: var(--invfg); padding: 11px 20px; border-radius: 8px; font-weight: 500; font-size: 15px; }
+  .btn:hover { opacity: .88; }
+  .text-link { color: var(--fg2); }
+  .text-link:hover { color: var(--fg); }
+  .fine { color: var(--fg3); font-size: 13px; margin-top: 16px; }
+
+  /* Shared pieces of the app's UI */
+  .g { width: 14px; height: 14px; flex: none; stroke: var(--fg2); fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+  .ring { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--fg3); border-top-color: transparent; flex: none; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .surf { background: var(--field); border-radius: 12px; box-shadow: 0 0 0 .5px var(--line), 0 2px 10px rgba(0,0,0,.04); }
+  .menu { background: var(--field); border-radius: 12px; padding: 6px; box-shadow: 0 0 0 .5px var(--line), 0 10px 30px rgba(0,0,0,.12); }
+  .bk { background: var(--inv); color: var(--invfg); border-radius: 7px; padding: 3px 9px; white-space: nowrap; }
+
+  /* The window: a Build session with its browser */
+  .window { text-align: left; margin: 64px auto 0; max-width: 980px; height: 560px; border-radius: 12px; overflow: hidden; display: flex;
+    background: var(--side); box-shadow: 0 0 0 .5px var(--line), 0 30px 80px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.06); font-size: 12.5px; }
+  .sb { width: 212px; flex: none; padding: 14px 10px; display: flex; flex-direction: column; }
+  .lights { display: flex; gap: 7px; padding: 2px 6px 18px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--sel); box-shadow: inset 0 0 0 .5px var(--line); }
+  .row { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 7px; white-space: nowrap; overflow: hidden; }
+  .row.on { background: var(--sel); }
+  .row .ct { margin-left: auto; color: var(--fg3); font-size: 11.5px; }
+  .row .dot, .row .ring { margin-left: auto; }
+  .sec { color: var(--fg3); font-size: 11.5px; padding: 16px 8px 4px; }
+  .sub { padding-left: 31px; }
+  .sb .foot { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 8px; color: var(--fg2); font-size: 12px; }
+  .sb .foot b { width: 20px; height: 20px; border-radius: 50%; background: var(--sel); }
+
+  .card { background: var(--win); border-radius: 10px; box-shadow: 0 0 0 .5px var(--line); margin: 8px 0; display: flex; flex-direction: column; min-width: 0; }
+  .card.chat { flex: 1.12; }
+  .card.web { flex: 1; margin: 8px 8px 8px 8px; }
+  .tb { height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; }
+  .tb b { font-weight: 600; white-space: nowrap; }
+  .tb .m { color: var(--fg3); white-space: nowrap; }
+  .tb .icons { margin-left: auto; display: flex; gap: 6px; }
+  .tb .icons span { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; }
+  .tb .icons span.on { background: var(--sel); }
+
+  .tx { flex: 1; padding: 10px 22px 0; display: flex; flex-direction: column; gap: 12px; line-height: 1.55; }
+  .ub { align-self: flex-end; background: var(--bubble); border-radius: 12px; padding: 6px 11px; max-width: 85%; }
+  .proc { color: var(--fg3); font-size: 12px; }
+  .ans code { background: var(--bubble); border-radius: 4px; padding: 0 3px; font-size: 11px; }
+
+  .composer { margin: 0 16px 14px; background: var(--field); border-radius: 14px; box-shadow: 0 0 0 .5px var(--line), 0 2px 10px rgba(0,0,0,.04); overflow: hidden; }
+  .tray { background: var(--win); border-bottom: .5px solid var(--line); padding: 10px 12px; }
+  .tray .t { display: flex; align-items: center; gap: 8px; }
+  .tray .t b { font-weight: 600; }
+  .tray .t .r { margin-left: auto; font: 11px var(--mono); }
+  .diff { margin: 8px 0; background: var(--bubble); border-radius: 8px; padding: 6px 8px; font: 10.5px/1.6 var(--mono); white-space: nowrap; overflow: hidden; }
+  .diff .d { color: var(--del); } .diff .a { color: var(--add); }
+  .acts { display: flex; align-items: center; gap: 12px; color: var(--fg2); font-size: 12px; }
+  .acts .bk { margin-left: auto; }
+  .field { padding: 9px 12px 4px; color: var(--fg3); }
+  .cbar { display: flex; align-items: center; gap: 12px; padding: 4px 10px 9px 12px; color: var(--fg2); font-size: 11.5px; }
+  .cbar .send { margin-left: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--sel); }
+
+  .addr { flex: 1; display: flex; align-items: center; gap: 6px; background: var(--sel); border-radius: 8px; height: 26px; padding: 0 9px; color: var(--fg); min-width: 0; }
+  .page { flex: 1; display: grid; place-items: center; padding: 20px; }
+  .form { width: 100%; max-width: 230px; }
+  .form h4 { font-size: 16px; letter-spacing: -.01em; margin-bottom: 14px; }
+  .form label { display: block; color: var(--fg2); font-size: 11.5px; margin: 10px 0 4px; }
+  .form .in { border: .5px solid rgba(0,0,0,.18); border-radius: 7px; padding: 6px 9px; background: var(--field); }
+  .form .go { margin-top: 16px; background: var(--inv); color: var(--invfg); border-radius: 7px; text-align: center; padding: 7px; font-weight: 500; }
+  .form .err { color: var(--del); font-size: 11.5px; margin-top: 8px; }
+  .form .focus { box-shadow: 0 0 0 2px rgba(47,111,222,.35); }
+
+  /* Sections */
+  section.block { margin-top: 140px; }
+  .block h2 { font-size: 28px; letter-spacing: -.015em; margin-bottom: 22px; }
+
+  .cases { display: grid; grid-template-columns: 1fr 1fr; border-top: .5px solid var(--line); }
+  .case { padding: 26px 32px 26px 0; border-bottom: .5px solid var(--line); }
+  .case:nth-child(even) { padding: 26px 0 26px 32px; border-left: .5px solid var(--line); }
+  .say { display: inline-block; background: var(--bubble); border-radius: 12px; padding: 7px 13px; font-size: 14.5px; }
+  .does { color: var(--fg2); margin-top: 12px; font-size: 14.5px; }
+
+  /* Capabilities as tiles, each a small scene from the app */
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+  .tile { grid-column: span 2; background: var(--side); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; box-shadow: inset 0 0 0 .5px var(--line); }
+  .tile.wide { grid-column: span 3; }
+  .stage { height: 250px; padding: 24px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; position: relative; overflow: hidden; }
+  .stage.fade::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: linear-gradient(to bottom, transparent, var(--side)); }
+  .tile .txt { padding: 2px 24px 24px; }
+  .tile h3 { font-size: 15px; font-weight: 600; }
+  .tile p { color: var(--fg2); font-size: 14.5px; margin-top: 4px; }
+
+  .lst { padding: 6px; min-width: 0; }
+  .lst .h { color: var(--fg3); font-size: 11px; padding: 4px 8px 2px; }
+  .lst .row { padding: 5px 8px; }
+  .lst .row .ct { font-size: 11.5px; }
+  .app { width: 18px; height: 18px; flex: none; border-radius: 5px; box-shadow: inset 0 0 0 .5px var(--line); background: var(--win); display: grid; place-items: center; font-size: 10px; font-weight: 600; color: var(--fg2); }
+
+  .app.t { font: 600 8px var(--mono); }
+  .mcp { display: flex; align-items: center; width: 100%; gap: 0; }
+  .mcp .surf { flex: 1; }
+  .wire { width: 36px; height: .5px; background: var(--fg3); position: relative; flex: none; }
+  .wire::after { content: ""; position: absolute; right: -1px; top: -3px; border: 3.5px solid transparent; border-left: 5px solid var(--fg3); border-right: 0; }
+  .hub { flex: none; text-align: center; color: var(--fg3); font-size: 11px; }
+  .hub img { width: 48px; height: 48px; border-radius: 11px; display: block; margin: 0 auto 6px; box-shadow: 0 4px 14px rgba(0,0,0,.10); }
+
+  .steps { width: 300px; padding: 14px 16px; }
+  .steps .hd { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .steps .hd b { font-weight: 600; }
+  .steps .s { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: .5px solid var(--line); color: var(--fg2); }
+  .steps .s .ok { width: 14px; color: var(--fg); }
+  .steps .s .ring { margin-left: 3px; margin-right: 2px; }
+  .steps .ft { margin-top: 10px; padding-top: 10px; border-top: .5px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  .steps .ft span { color: var(--fg3); margin-left: auto; }
+
+  .picker { width: 260px; align-self: flex-start; }
+  .picker .search { margin: 2px 4px 6px; padding: 5px 8px; border-radius: 7px; background: var(--sel); color: var(--fg3); }
+  .picker .row { justify-content: space-between; }
+  .picker .row em { font-style: normal; color: var(--fg3); font-size: 11.5px; }
+  .picker .row.on { background: var(--sel); }
+
+  .conn { width: 270px; }
+  .ask { margin-top: 10px; padding: 10px 12px; }
+  .ask .t { display: flex; gap: 8px; align-items: center; }
+  .ask .t b { font-weight: 600; }
+  .ask .acts { margin-top: 8px; }
+
+  .brw { width: 280px; overflow: hidden; }
+  .brw .bar { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: .5px solid var(--line); color: var(--fg3); }
+  .brw .addr { height: 22px; font-size: 11.5px; }
+  .brw .sk { padding: 14px 14px 70px; }
+  .brw .sk i { display: block; height: 7px; border-radius: 4px; background: var(--sel); margin: 8px 0; }
+  .grant { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); width: 272px; padding: 12px; }
+  .grant .t { display: flex; gap: 8px; align-items: baseline; }
+  .grant .t b { font-weight: 600; line-height: 1.35; }
+  .grant .acts { margin-top: 10px; gap: 8px; font-size: 11px; white-space: nowrap; }
+  .grant .acts .bk { margin-left: 0; order: -1; }
+
+  .mem { display: flex; gap: 18px; width: 100%; align-items: center; }
+  .mem .talk { flex: 1.2; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .mem .talk .ub { max-width: 90%; }
+  .mem .note { color: var(--fg3); font-size: 12px; }
+  .mem .note a { color: var(--accent); }
+  .mem .surf { flex: 1; padding: 6px; }
+  .mem .fact { padding: 6px 8px; border-radius: 7px; }
+  .mem .fact.new { background: var(--sel); }
+  .mem .fact s { color: var(--fg3); }
+  .mem .fact em { display: block; font-style: normal; color: var(--fg3); font-size: 11px; }
+
+  .spend { width: 330px; padding: 16px; }
+  .spend .hd { display: flex; justify-content: space-between; align-items: baseline; }
+  .spend .hd span { color: var(--fg3); }
+  .spend .big { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 10px; }
+  .spend .k { display: grid; grid-template-columns: 56px 1fr 48px; align-items: center; gap: 10px; padding: 4px 0; color: var(--fg2); }
+  .spend .k i { height: 6px; border-radius: 3px; background: var(--fg); opacity: .75; display: block; }
+  .spend .k span:last-child { text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+
+  /* Made for the Mac: one full-width tile with three scenes */
+  .tile.full { grid-column: span 6; }
+  .tile.full .lead { padding: 28px 28px 4px; }
+  .tile.full .lead h3 { font-size: 22px; letter-spacing: -.015em; font-weight: 700; }
+  .tile.full .lead p { margin-top: 4px; font-size: 15px; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .trio > div + div { border-left: .5px solid var(--line); }
+  .trio .stage { height: 270px; padding: 22px; }
+
+  .rem { width: 260px; display: flex; flex-direction: column; gap: 9px; }
+  .rem .ub { align-self: flex-end; }
+  .rem .res { padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
+  .rem .res b { font-weight: 500; display: block; }
+  .rem .res span { color: var(--fg3); font-size: 11.5px; }
+  .rem .res a { margin-left: auto; color: var(--accent); font-size: 12px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .chip { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border-radius: 7px; box-shadow: inset 0 0 0 .5px var(--line); background: var(--win); color: var(--fg2); font-size: 11.5px; }
+  .chip .g { width: 12px; height: 12px; }
+
+  .desk { position: absolute; inset: 22px; border-radius: 10px; background: var(--win); box-shadow: inset 0 0 0 .5px var(--line); overflow: hidden; }
+  .desk .mb { height: 18px; border-bottom: .5px solid var(--line); display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+  .desk .mb i { width: 22px; height: 4px; border-radius: 2px; background: var(--sel); }
+  .desk .mb i:first-child { width: 8px; }
+  .qc { position: relative; width: 250px; padding: 10px 12px; margin-top: 18px; }
+  .qc .q { font-size: 13px; padding-bottom: 8px; border-bottom: .5px solid var(--line); }
+  .qc .a { padding: 8px 0; }
+  .qc .f { display: flex; gap: 10px; color: var(--fg3); font-size: 11px; }
+  .qc .f span:last-child { margin-left: auto; }
+  .kbd { position: relative; display: flex; gap: 4px; justify-content: center; }
+  .kbd kbd { font: 500 11px -apple-system, system-ui; min-width: 22px; padding: 2px 7px; border-radius: 5px; background: var(--field); box-shadow: 0 0 0 .5px var(--line), 0 1px 0 var(--line); color: var(--fg2); }
+  .qcwrap { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 18px; }
+
+  .safe { width: 270px; display: flex; flex-direction: column; gap: 8px; }
+  .safe .ln { color: var(--fg3); font-size: 12px; }
+  .safe .ln code { color: var(--fg2); }
+  .safe .card2 { padding: 10px 12px; }
+  .safe .card2 .t { display: flex; gap: 8px; align-items: baseline; }
+  .safe .card2 .t b { font-weight: 600; line-height: 1.35; }
+  .safe .card2 .acts { margin-top: 8px; }
+  .safe .key { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+  .safe .key span { margin-left: auto; color: var(--fg3); font-size: 11.5px; }
+
+  .values { max-width: 640px; color: var(--fg2); margin-top: 120px; font-size: 17px; }
+  .values b { color: var(--fg); font-weight: 600; }
+  .end { text-align: center; padding: 120px 0 100px; }
+  .end h2 { font-size: 28px; letter-spacing: -.015em; margin-bottom: 24px; }
+  footer { border-top: .5px solid var(--line); color: var(--fg3); font-size: 13px; }
+  footer .wrap { display: flex; justify-content: space-between; height: 64px; align-items: center; }
+  footer .links { display: flex; gap: 20px; }
+
+  /* Review only: build status for each claim. Not part of the site. */
+  .st { display: none; font-size: 11px; font-weight: 600; font-style: normal; color: #b7791f; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
+  body.review .st { display: inline-block; }
+  .review-toggle { position: fixed; right: 16px; bottom: 16px; font: 12px -apple-system, system-ui; background: var(--bubble); color: var(--fg2); border: .5px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; z-index: 2; }
+
+  @media (max-width: 900px) {
+    .sb { display: none; } .card.chat { margin-left: 8px; }
+    .tile, .tile.wide { grid-column: span 6; }
+    .trio { grid-template-columns: 1fr; } .trio > div + div { border-left: 0; border-top: .5px solid var(--line); }
+  }
+  @media (max-width: 700px) {
+    .card.web { display: none; } .card.chat { margin-right: 8px; }
+    .cases { grid-template-columns: 1fr; } .case:nth-child(even) { padding-left: 0; border-left: 0; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5V13a.5.5 0 0 1-.5.5H10V10H6v3.5H3a.5.5 0 0 1-.5-.5z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><path d="M2.6 6.2A5.5 5.5 0 1 1 2.5 9"/><path d="M2.5 3.5v2.8h2.8M8 5v3.2l2 1.3"/></symbol>
+  <symbol id="i-people" viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.3"/><path d="M1.8 13c.4-2.3 2.1-3.6 4.2-3.6s3.8 1.3 4.2 3.6"/><circle cx="11.3" cy="6.4" r="1.8"/><path d="M11 9.6c1.7 0 3 1 3.3 2.9"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5c0-.6.4-1 1-1h3l1.4 1.5H13c.6 0 1 .4 1 1V12c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 16 16"><path d="M3 3.5h10c.6 0 1 .4 1 1v6c0 .6-.4 1-1 1H7l-3 2.2v-2.2H3c-.6 0-1-.4-1-1v-6c0-.6.4-1 1-1z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M2.4 8h11.2M8 2.4c1.6 1.6 2.3 3.5 2.3 5.6S9.6 12 8 13.6C6.4 12 5.7 10.1 5.7 8S6.4 4 8 2.4z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M5 6h6M5 8.5h6M5 11h3.5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.8v2.6h-2.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="4" y="7" width="8" height="6" rx="1"/><path d="M5.8 7V5.3a2.2 2.2 0 0 1 4.4 0V7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="m5.6 8.1 1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></symbol>
+  <symbol id="i-note" viewBox="0 0 16 16"><path d="M4 2.5h6l2.5 2.5v8.5H4z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></symbol>
+  <symbol id="i-person" viewBox="0 0 16 16"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 13.5c.5-2.5 2.3-3.8 4.5-3.8s4 1.3 4.5 3.8"/></symbol>
+  <symbol id="i-music" viewBox="0 0 16 16"><path d="M6 12V4l7-1.5v8"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="10.5" r="1.6"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M8.6 4.5 6 8.5h3l-1.6 3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 16 16"><circle cx="5.5" cy="10.5" r="2.5"/><path d="m7.3 8.7 5.2-5.2M10.5 5.5l1.5 1.5"/></symbol>
+</svg>
+
+<nav class="wrap">
+  <a class="brand" href="#"><img src="assets/icon.png" alt="">Piopio</a>
+  <div class="links"><a href="#">Docs</a><a href="#">GitHub</a><a href="#">Download</a></div>
+</nav>
+
+<header class="wrap hero">
+  <h1>AI agents that do<br>real work for you.</h1>
+  <p class="lede">In your code, your calendar, the web and your messages. While you watch, or on their own while you sleep. A native Mac app.</p>
+  <div class="cta">
+    <a class="btn" href="#">Download for Mac</a>
+    <a class="text-link" href="#">View on GitHub →</a>
+  </div>
+  <p class="fine">Free and open source · macOS 27</p>
+
+  <div class="window" aria-label="Piopio checking a signup form in its own browser">
+    <aside class="sb">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="row"><svg class="g"><use href="#i-search"/></svg>Search<span class="ct">⌘K</span></div>
+      <div class="row"><svg class="g"><use href="#i-home"/></svg>Home</div>
+      <div class="row"><svg class="g"><use href="#i-clock"/></svg>Automations</div>
+      <div class="row"><svg class="g"><use href="#i-people"/></svg>Agents</div>
+      <div class="sec">Projects</div>
+      <div class="row"><svg class="g"><use href="#i-folder"/></svg>shop</div>
+      <div class="row sub on">Check the signup form<span class="dot"></span></div>
+      <div class="row sub">Add checkout tests</div>
+      <div class="row"><svg class="g"><use href="#i-folder"/></svg>kitchen</div>
+      <div class="sec">Conversations</div>
+      <div class="row"><svg class="g"><use href="#i-chat"/></svg>Trip to Lisbon</div>
+      <div class="row"><svg class="g"><use href="#i-chat"/></svg>Which espresso grinder</div>
+      <div class="foot"><b></b>This Mac</div>
+    </aside>
+
+    <div class="card chat">
+      <div class="tb">
+        <b>Check the signup form</b><span class="m">shop · main</span>
+        <div class="icons"><span><svg class="g"><use href="#i-list"/></svg></span><span class="on"><svg class="g"><use href="#i-globe"/></svg></span><span><svg class="g"><use href="#i-more"/></svg></span></div>
+      </div>
+      <div class="tx">
+        <div class="ub">Run the app and check the signup form.</div>
+        <div class="proc">Ran <code>npm run dev</code>, browsed 2 pages ›</div>
+        <div class="ans">The form shows “Something went wrong”. The console says <code>email.trim is not a function</code> at <code>SignupForm.tsx:42</code>: the field passes the event, not its value. Here's the fix.</div>
+      </div>
+      <div class="composer">
+        <div class="tray">
+          <div class="t"><span class="dot"></span><b>Edit SignupForm.tsx?</b><span class="r"><span style="color:var(--add)">+1</span> <span style="color:var(--del)">−1</span></span></div>
+          <div class="diff"><div class="d">−  onChange={setEmail}</div><div class="a">+  onChange={(e) =&gt; setEmail(e.target.value)}</div></div>
+          <div class="acts"><span>Deny</span><span>Allow edits in shop</span><span class="bk">Allow ⌘↩</span></div>
+        </div>
+        <div class="field">Or tell it what to do instead…</div>
+        <div class="cbar"><span>+</span><span>Ask before edits</span><span style="margin-left:auto">Claude Sonnet</span><span class="send"></span></div>
+      </div>
+    </div>
+
+    <div class="card web">
+      <div class="tb" style="padding-left:12px">
+        <svg class="g"><use href="#i-back"/></svg><svg class="g"><use href="#i-fwd"/></svg><svg class="g"><use href="#i-reload"/></svg>
+        <div class="addr"><svg class="g" style="width:12px;height:12px"><use href="#i-globe"/></svg>localhost:3000/signup</div>
+      </div>
+      <div class="page">
+        <div class="form">
+          <h4>Create your account</h4>
+          <label>Email</label><div class="in">ana@example.com</div>
+          <label>Password</label><div class="in">••••••••••</div>
+          <div class="go">Sign up</div>
+          <div class="err">Something went wrong. Try again.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="block">
+    <h2>Things you can ask it.</h2>
+    <div class="cases">
+      <div class="case">
+        <div class="say">Run the app and check the signup form.</div>
+        <p class="does">It starts your dev server, opens the page in its own browser, fills in the form, reads the console error and fixes it. Every command waits for your OK.</p>
+      </div>
+      <div class="case">
+        <div class="say">Every weekday at 8, send me my first meeting and the weather on Telegram.</div>
+        <p class="does">That sentence becomes an agent with a schedule. It reads your calendar, looks up the weather and writes to you, even when Piopio is closed.</p>
+      </div>
+      <div class="case">
+        <div class="say">Check these three shops every morning and tell me when the price drops.</div>
+        <p class="does">An agent opens the pages on its own, remembers yesterday's prices and only writes when something changed.</p>
+      </div>
+      <div class="case">
+        <div class="say">Make me an app of my week.</div>
+        <p class="does">You get a small page that stays live with your calendar, kept in your Library next to everything else Piopio made for you.</p>
+      </div>
+      <div class="case">
+        <div class="say">Review this repo I just cloned.</div>
+        <p class="does">Commands run in macOS's sandbox, and a project you haven't trusted asks before it reaches any new site. Its secrets stay on your Mac.</p>
+      </div>
+      <div class="case">
+        <div class="say">Three logo ideas for the shop.</div>
+        <p class="does">The pictures appear in the conversation as files you can open or drag out, with what they cost.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>What makes it different.</h2>
+    <div class="tiles">
+
+      <div class="tile full">
+        <div class="lead"><h3>Made for the Mac.</h3><p>Written in SwiftUI, not a web page in a window. It works with your Mac the way your Mac works.</p></div>
+        <div class="trio">
+          <div>
+            <div class="stage">
+              <div class="rem">
+                <div class="ub">Remind me to call the plumber on Friday.</div>
+                <div class="surf res"><svg class="g"><use href="#i-check"/></svg><div><b>Call the plumber</b><span>Reminders · Friday 9:00</span></div><a href="#">Undo</a></div>
+                <div class="chips">
+                  <span class="chip"><svg class="g"><use href="#i-check"/></svg>Reminders</span>
+                  <span class="chip"><svg class="g"><use href="#i-cal"/></svg>Calendar</span>
+                  <span class="chip"><svg class="g"><use href="#i-note"/></svg>Notes</span>
+                  <span class="chip"><svg class="g"><use href="#i-person"/></svg>Contacts</span>
+                  <span class="chip"><svg class="g"><use href="#i-music"/></svg>Music</span>
+                  <span class="chip"><svg class="g"><use href="#i-bolt"/></svg>Shortcuts</span>
+                </div>
+              </div>
+            </div>
+            <div class="txt"><h3>It uses your Mac's apps</h3><p>Reminders, Calendar, Notes, Contacts, Music and any Shortcut you allow. Every change comes with Undo. Soon, any app, working beside you.<i class="st">Any app (computer use): not built (23)</i></p></div>
+          </div>
+          <div>
+            <div class="stage">
+              <div class="desk"><div class="mb"><i></i><i></i><i></i><i></i></div></div>
+              <div class="qcwrap">
+                <div class="kbd"><kbd>⌥</kbd><kbd>Space</kbd></div>
+                <div class="menu qc">
+                  <div class="q">How many grams in a cup of flour?</div>
+                  <div class="a">About 120 grams, spooned and levelled.</div>
+                  <div class="f"><span>Open in Piopio ⌘O</span><span>Copy</span><span>Claude Haiku</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="txt"><h3>There from anywhere</h3><p>⌥Space opens Quick Chat over any app. Notifications, menus and keyboard shortcuts work the Mac way.</p></div>
+          </div>
+          <div>
+            <div class="stage">
+              <div class="safe">
+                <div class="ln">Ran <code>npm install</code> in the sandbox · writes stayed in shop</div>
+                <div class="surf card2">
+                  <div class="t"><span class="dot" style="transform:translateY(-1px)"></span><b>Let it reach registry.npmjs.org?</b></div>
+                  <div class="acts"><span>Deny</span><span class="bk">Allow</span></div>
+                </div>
+                <div class="surf key"><svg class="g"><use href="#i-key"/></svg>OpenRouter key<span>In your Keychain</span></div>
+              </div>
+            </div>
+            <div class="txt"><h3>Locked down by macOS</h3><p>Commands run in macOS's sandbox. A project you haven't trusted asks before it reaches a new site. Keys live in the Keychain.</p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tile wide">
+        <div class="stage">
+          <div class="mcp">
+            <div class="surf lst">
+              <div class="h">Piopio uses</div>
+              <div class="row"><span class="app">L</span>Linear</div>
+              <div class="row"><span class="app">S</span>Sentry</div>
+              <div class="row"><span class="app">+</span>Your MCP servers</div>
+            </div>
+            <div class="wire"></div>
+            <div class="hub"><img src="assets/icon.png" alt="">Piopio</div>
+            <div class="wire"></div>
+            <div class="surf lst">
+              <div class="h">Uses Piopio</div>
+              <div class="row"><span class="app t">&gt;_</span>Claude Code</div>
+              <div class="row"><span class="app t">&gt;_</span>Codex</div>
+              <div class="row"><span class="app t">&gt;_</span>Cursor</div>
+            </div>
+          </div>
+        </div>
+        <div class="txt"><h3>MCP, both ways</h3><p>Plug in any MCP server. And Claude Code, Codex or Cursor can use Piopio as one: your projects, your memory, your agents.<i class="st">Piopio as a server: not built (41)</i></p></div>
+      </div>
+
+      <div class="tile wide">
+        <div class="stage">
+          <div class="surf steps">
+            <div class="hd"><b>Your cloud</b><span style="color:var(--fg3)">Cloudflare</span></div>
+            <div class="s"><span class="ok">✓</span>Checked your token</div>
+            <div class="s"><span class="ok">✓</span>Deployed the Worker</div>
+            <div class="s"><span class="ring"></span>Moving Morning briefing…</div>
+            <div class="ft"><span class="dot" style="background:var(--fg3)"></span>Morning briefing<span>Always on</span></div>
+          </div>
+        </div>
+        <div class="txt"><h3>Your own cloud, in one step</h3><p>Paste one Cloudflare token and Piopio deploys your agents there, so they keep running when your Mac is off. Or run it on a server you rent.<i class="st">Cloudflare: not on a real account (30 K1) · Server: not built (33)</i></p></div>
+      </div>
+
+      <div class="tile">
+        <div class="stage fade">
+          <div class="menu picker">
+            <div class="search">Search models</div>
+            <div class="lst" style="padding:0">
+              <div class="h">Your coding agents</div>
+              <div class="row on">Claude Code<em>Your Claude plan ✓</em></div>
+              <div class="row">Codex<em>Your ChatGPT plan</em></div>
+              <div class="row">Antigravity<em>Google sign-in</em></div>
+              <div class="h">OpenRouter</div>
+              <div class="row">Claude Sonnet<em>$3 / M</em></div>
+              <div class="h">On this Mac</div>
+              <div class="row">qwen3<em>Ollama · free</em></div>
+            </div>
+          </div>
+        </div>
+        <div class="txt"><h3>Any model, or your coding agent</h3><p>OpenRouter, your subscriptions, Ollama on this Mac, or Claude Code and Codex on the plan you already pay for.<i class="st">Local models: fake server only</i></p></div>
+      </div>
+
+      <div class="tile">
+        <div class="stage">
+          <div style="width:270px">
+            <div class="surf lst">
+              <div class="row"><span class="app">G</span>Google Calendar<span class="ct">Connected</span></div>
+              <div class="row"><span class="app">G</span>GitHub<span class="ct">Connected</span></div>
+              <div class="row"><span class="app">N</span>Notion<span class="ct" style="color:var(--accent)">Connect</span></div>
+            </div>
+            <div class="surf ask">
+              <div class="t"><span class="dot"></span><b>Move “Design review” to 5:00?</b></div>
+              <div class="acts"><span>Deny</span><span class="bk">Allow</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="txt"><h3>Your apps, connected</h3><p>Calendar, Outlook, GitHub, Linear, Notion, Jira, Sentry. Connect once. Changes ask first.<i class="st">Google in Testing; Microsoft not registered</i></p></div>
+      </div>
+
+      <div class="tile">
+        <div class="stage">
+          <div class="surf brw">
+            <div class="bar"><svg class="g"><use href="#i-back"/></svg><div class="addr"><svg class="g" style="width:11px;height:11px"><use href="#i-lock"/></svg>flights.example.com</div></div>
+            <div class="sk"><i style="width:60%"></i><i style="width:90%"></i><i style="width:75%"></i><i style="width:84%"></i></div>
+          </div>
+          <div class="menu grant">
+            <div class="t"><span class="dot" style="transform:translateY(-1px)"></span><b>Let Piopio act on flights.example.com?</b></div>
+            <div class="acts"><span class="bk">This time</span><span>In this conversation</span><span>Always</span><span>No</span></div>
+          </div>
+        </div>
+        <div class="txt"><h3>A browser you share</h3><p>Reading runs. Acting on a new site asks. Passwords are yours, and you can take over at any moment.</p></div>
+      </div>
+
+      <div class="tile wide">
+        <div class="stage">
+          <div class="mem">
+            <div class="talk">
+              <div class="ub">We moved to Madrid last month.</div>
+              <div>Congratulations! I'll use Madrid for the weather from now on.</div>
+              <div class="note">Remembered 1 thing · <a href="#">undo</a></div>
+            </div>
+            <div class="surf">
+              <div class="fact">Works from home on Fridays</div>
+              <div class="fact new">Lives in Madrid<em>replaced <s>Valencia</s> · just now</em></div>
+              <div class="fact">Prefers short answers</div>
+            </div>
+          </div>
+        </div>
+        <div class="txt"><h3>Memory you can see</h3><p>Everything it remembers is listed, editable and undoable. Search runs on your Mac.</p></div>
+      </div>
+
+      <div class="tile wide">
+        <div class="stage">
+          <div class="surf spend">
+            <div class="hd"><b>December</b><span>This Mac and your cloud</span></div>
+            <div class="big">$18.62</div>
+            <div class="k"><span>Build</span><i style="width:100%"></i><span>$9.80</span></div>
+            <div class="k"><span>Chats</span><i style="width:52%"></i><span>$5.12</span></div>
+            <div class="k"><span>Agents</span><i style="width:34%"></i><span>$3.30</span></div>
+            <div class="k"><span>Images</span><i style="width:4%"></i><span>$0.40</span></div>
+          </div>
+        </div>
+        <div class="txt"><h3>Every dollar, visible</h3><p>What each conversation, agent and picture cost, by day and by kind. Every tool call is there to inspect too.</p></div>
+      </div>
+
+    </div>
+  </section>
+
+  <p class="values"><b>Local by default.</b> Conversations, memory and keys stay on your Mac. No account, no telemetry. Open source under MIT, built on <a href="https://pi.dev" style="color:var(--accent)">pi</a>.</p>
+</main>
+
+<section class="wrap end">
+  <h2>Try it on your Mac.</h2>
+  <div class="cta"><a class="btn" href="#">Download for Mac</a><a class="text-link" href="#">Read the docs →</a></div>
+</section>
+
+<footer><div class="wrap"><span>Piopio · MIT license</span><div class="links"><a href="#">Privacy</a><a href="#">Docs</a><a href="#">GitHub</a></div></div></footer>
+<button class="review-toggle" onclick="document.body.classList.toggle('review')">Review: show what isn't built</button>
+</body>
+</html>

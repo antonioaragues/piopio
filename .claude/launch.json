@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-drafts",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4810",
+        "--directory",
+        "docs/design/web"
+      ],
+      "port": 4810
+    },
+    {
+      "name": "design-drafts",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4811",
+        "--directory",
+        "docs/design"
+      ],
+      "port": 4811
+    }
+  ]
+}

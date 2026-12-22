@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" xmlns:c2pa="http://c2pa.org/manifest">
+<defs>
+<radialGradient id="b" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#FFEA5C"></stop><stop offset=".6" stop-color="#FBCB22"></stop><stop offset="1" stop-color="#EFA80E"></stop></radialGradient>
+<linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFA857"></stop><stop offset="1" stop-color="#EE6F2B"></stop></linearGradient>
+</defs>
+<ellipse cx="60" cy="114" rx="30" ry="3.5" fill="#000" opacity=".08"></ellipse>
+<path d="M47 108 l-4 6 M47 108 l0 7 M47 108 l4 6 M73 108 l-4 6 M73 108 l0 7 M73 108 l4 6" stroke="#EE7A30" stroke-width="3" stroke-linecap="round"></path>
+<path d="M56 30 C50 18 46 14 40 14 C46 20 49 26 52 32Z" fill="#F7C11E"></path>
+<path d="M60 29 C59 15 60 8 64 4 C65 14 65 22 64 30Z" fill="#FBCB22"></path>
+<path d="M64 31 C70 20 76 17 82 18 C75 23 71 28 68 34Z" fill="#F7C11E"></path>
+<ellipse cx="18" cy="76" rx="9" ry="15" transform="rotate(25 18 76)" fill="#F2B415"></ellipse>
+<ellipse cx="102" cy="76" rx="9" ry="15" transform="rotate(-25 102 76)" fill="#F2B415"></ellipse>
+<ellipse cx="60" cy="68" rx="44" ry="42" fill="url(#b)"></ellipse>
+<ellipse cx="44" cy="44" rx="14" ry="8" transform="rotate(-25 44 44)" fill="#fff" opacity=".28"></ellipse>
+<circle cx="42" cy="62" r="6.5" fill="#2B1D14"></circle><circle cx="44" cy="59.5" r="2.2" fill="#fff"></circle>
+<circle cx="78" cy="62" r="6.5" fill="#2B1D14"></circle><circle cx="80" cy="59.5" r="2.2" fill="#fff"></circle>
+<ellipse cx="31" cy="77" rx="8" ry="5" fill="#FF8466" opacity=".75"></ellipse>
+<ellipse cx="89" cy="77" rx="8" ry="5" fill="#FF8466" opacity=".75"></ellipse>
+<path d="M51 72 L60 64 L69 72 L60 82Z" fill="url(#k)"></path>
+<path d="M51 72 L60 64 L69 72 L60 74Z" fill="#FFB86B"></path>
+</svg>

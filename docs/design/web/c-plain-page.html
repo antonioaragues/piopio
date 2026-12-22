@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · C · Plain page</title>
+<style>
+  :root { --bg: #fff; --fg: #1f1f1e; --fg2: #6b6b67; --fg3: #9b9b96; --line: rgba(0,0,0,.08); --bubble: #f0f0ed; --accent: #2f6fde; --warn: #b7791f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1e1e1d; --fg: #ececea; --fg2: #a6a6a1; --fg3: #77776f; --line: rgba(255,255,255,.09); --bubble: #2b2b29; --accent: #6ea0ff; --warn: #e0a84a; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 17px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  main { max-width: 620px; margin: 0 auto; padding: 96px 28px 80px; }
+
+  .head { display: flex; align-items: center; gap: 14px; }
+  .head img { width: 52px; height: 52px; border-radius: 12px; }
+  .head b { font-size: 18px; display: block; line-height: 1.2; }
+  .head span { color: var(--fg3); font-size: 14px; }
+
+  .intro { font-size: 24px; line-height: 1.4; letter-spacing: -.012em; margin-top: 44px; }
+  .intro em { font-style: normal; color: var(--fg2); }
+
+  .dl { margin-top: 28px; display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; }
+  .dl .btn { background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-size: 15px; font-weight: 500; }
+  .dl .btn:hover { text-decoration: none; opacity: .88; }
+  .dl small { color: var(--fg3); font-size: 13px; }
+
+  h2 { font-size: 13px; font-weight: 600; color: var(--fg3); margin: 72px 0 4px; }
+
+  /* Use cases: what you say, what Piopio does */
+  .case { padding: 22px 0; border-bottom: .5px solid var(--line); }
+  .case:first-of-type { border-top: .5px solid var(--line); }
+  .say { display: inline-block; background: var(--bubble); border-radius: 12px; padding: 7px 13px; font-size: 15.5px; }
+  .does { color: var(--fg2); font-size: 15.5px; margin-top: 10px; }
+
+  /* Capabilities */
+  .cap { display: grid; grid-template-columns: 170px 1fr; gap: 20px; padding: 16px 0; border-bottom: .5px solid var(--line); font-size: 15.5px; }
+  .cap:first-of-type { border-top: .5px solid var(--line); }
+  .cap b { font-weight: 600; }
+  .cap span { color: var(--fg2); }
+
+  .values { color: var(--fg2); font-size: 15.5px; margin-top: 72px; }
+  .values b { color: var(--fg); font-weight: 600; }
+
+  footer { margin-top: 72px; color: var(--fg3); font-size: 14px; display: flex; gap: 18px; }
+  footer a { color: var(--fg3); }
+
+  /* Review only: build status for each claim. Not part of the site. */
+  .st { display: none; font-size: 11px; font-weight: 600; color: var(--warn); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-left: 8px; vertical-align: 2px; white-space: nowrap; }
+  body.review .st { display: inline-block; }
+  .review-toggle { position: fixed; right: 16px; bottom: 16px; font: 12px -apple-system, system-ui; background: var(--bubble); color: var(--fg2); border: .5px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+
+  @media (max-width: 600px) { .cap { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <img src="assets/icon.png" alt="">
+    <div><b>Piopio</b><span>A native Mac app for AI agents</span></div>
+  </div>
+
+  <p class="intro">Piopio is a Mac app where AI agents do real work for you. <em>In your code, your calendar, the web and your messages. While you watch, or on their own while you sleep.</em></p>
+
+  <div class="dl">
+    <a class="btn" href="#">Download for Mac</a>
+    <a href="#">GitHub</a>
+    <small>Free and open source · macOS 27</small>
+  </div>
+
+  <h2>Things you can ask it</h2>
+
+  <div class="case">
+    <div class="say">Run the app and check the signup form.</div>
+    <p class="does">It starts your dev server, opens the page in its own browser, fills in the form, reads the console error and fixes it. Every command waits for your OK.</p>
+  </div>
+  <div class="case">
+    <div class="say">Every weekday at 8, send me my first meeting and the weather on Telegram.</div>
+    <p class="does">That sentence becomes an agent with a schedule. It reads your calendar, looks up the weather and writes to you, even when Piopio is closed.</p>
+  </div>
+  <div class="case">
+    <div class="say">Check these three shops every morning and tell me when the price drops.</div>
+    <p class="does">An agent opens the pages on its own, remembers yesterday's prices and only writes when something changed.</p>
+  </div>
+  <div class="case">
+    <div class="say">Make me an app of my week.</div>
+    <p class="does">You get a small page that stays live with your calendar, kept in your Library next to everything else Piopio made for you.</p>
+  </div>
+  <div class="case">
+    <div class="say">Review this repo I just cloned.</div>
+    <p class="does">Commands run in macOS's sandbox, and a project you haven't trusted asks before it reaches any new site. Its secrets stay on your Mac.</p>
+  </div>
+  <div class="case">
+    <div class="say">Three logo ideas for the shop.</div>
+    <p class="does">The pictures appear in the conversation as files you can open or drag out, with what they cost.</p>
+  </div>
+
+  <h2>What makes it different</h2>
+
+  <div class="cap"><b>MCP, both ways</b><span>Plug in any MCP server. And Claude Code, Codex or Cursor can use Piopio as one: your projects, your memory, your agents.<i class="st">Piopio as a server: not built (41)</i></span></div>
+  <div class="cap"><b>Your own cloud</b><span>Paste one Cloudflare token and Piopio deploys your agents there, so they keep running when your Mac is off. Or run it on a server you rent.<i class="st">Cloudflare: built, not on a real account (30 K1) · Server: not built (33)</i></span></div>
+  <div class="cap"><b>Your coding agents</b><span>Run a conversation on Claude Code, Codex or Antigravity, signed in with the plan you already pay for.</span></div>
+  <div class="cap"><b>Any model</b><span>OpenRouter, your ChatGPT or Claude subscription, or Ollama and LM Studio on this Mac, found by themselves.<i class="st">Local models: tested on a fake server only</i></span></div>
+  <div class="cap"><b>Your apps, connected</b><span>Google Calendar, Outlook, GitHub, Linear, Notion, Jira and Sentry. Connect once, use everywhere. Anything that changes something asks first.<i class="st">Google in Testing; Microsoft app not registered</i></span></div>
+  <div class="cap"><b>A browser it shares</b><span>It browses beside you, asks before acting on a new site, and stops for passwords. You can take over at any moment.</span></div>
+  <div class="cap"><b>Memory you can see</b><span>What it remembers is listed, editable and undoable. Search runs on your Mac.</span></div>
+
+  <p class="values"><b>Local by default.</b> Conversations, memory and keys stay on your Mac. No account, no telemetry. Every tool call and every dollar is there to inspect. Open source under MIT, built on <a href="https://pi.dev">pi</a>.</p>
+
+  <footer><span>© 2026 Piopio</span><a href="#">Privacy</a><a href="#">Docs</a><a href="#">GitHub</a></footer>
+</main>
+<button class="review-toggle" onclick="document.body.classList.toggle('review')">Review: show what isn't built</button>
+</body>
+</html>

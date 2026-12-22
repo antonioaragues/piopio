@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Wave 3, current and target</title>
+<meta name="claude:search" content="Before and after for seven proposed changes to a Mac app's continuity: an automations list that shows the next run, what it waits for and failures; reminder cards that say when, where and how to manage; an agent history that names what changed; Library rows that name the conversation; search that ranks recent items first; spending rows that keep names and say which kind of zero; and Build's change counts named apart. Each shows the current screen beside the target mock-up.">
+<style>
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --card:#ffffff; --amber:#b7791f; --ambersoft:#fbf0dc; --green:#3a8a55; --temp:#7a5af5;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+main { max-width:1320px; margin:0 auto; padding:40px 24px 90px; }
+header.doc h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header.doc p { color:var(--fg2); margin:0 0 6px; max-width:900px; }
+.toc { display:flex; flex-wrap:wrap; gap:6px; margin:14px 0 0; }
+.toc a { background:var(--card); box-shadow:0 0 0 .5px var(--line); border-radius:7px; padding:3px 9px; color:var(--fg); text-decoration:none; font-size:12.5px; }
+.toc a i { font-style:normal; color:var(--fg3); margin-right:4px; }
+.legend { display:flex; gap:16px; margin-top:12px; color:var(--fg2); font-size:12px; }
+.tag { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:5px; background:var(--card); box-shadow:0 0 0 .5px var(--line); color:var(--fg2); }
+.tag.real { color:var(--green); }
+.tag.drawn { color:var(--amber); }
+.tag.target { background:var(--inv); color:var(--invfg); box-shadow:none; }
+
+section.step { margin-top:56px; }
+.label { display:flex; gap:10px; align-items:baseline; margin:0 0 4px; }
+.label b { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--inv); color:var(--invfg); font-size:11px; font-weight:600; flex:none; transform:translateY(-2px); }
+.label h2 { font-size:17px; margin:0; font-weight:600; }
+.label .wave { color:var(--fg3); font-size:12px; }
+.pitch { color:var(--fg2); margin:0 0 16px; max-width:900px; }
+.pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; align-items:start; }
+.col h3 { font-size:12px; font-weight:600; margin:0 0 8px; display:flex; gap:8px; align-items:center; color:var(--fg2); }
+.stack { display:flex; flex-direction:column; gap:14px; }
+.cap { font-size:11.5px; color:var(--fg3); margin:4px 0 0 2px; }
+.shot { display:block; width:100%; border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); background:var(--win); }
+.notes { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; margin-top:16px; }
+.notes ul { margin:0; padding-left:18px; color:var(--fg2); }
+.notes li { margin:4px 0; }
+.notes li b { color:var(--fg); font-weight:600; }
+.notes h4 { margin:0 0 4px; font-size:12px; color:var(--fg); }
+.ask { margin-top:14px; padding:10px 14px; border-radius:10px; background:var(--ambersoft); color:#6b4a12; max-width:900px; }
+.ask b { color:#4a3108; }
+
+/* mock surfaces */
+.surface { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:18px 20px; }
+.surface.side { background:var(--side); }
+.box { background:var(--card); border-radius:14px; box-shadow:0 0 0 .5px var(--line), 0 6px 18px rgba(0,0,0,.06); padding:14px 16px 10px; }
+.box .ph { color:var(--fg3); font-size:15px; padding:2px 4px 12px; }
+.box .ph.typed { color:var(--fg); }
+.brow { display:flex; align-items:center; gap:8px; font-size:13px; }
+.brow .plus { width:24px; height:24px; display:grid; place-items:center; color:var(--fg2); font-size:17px; }
+.brow .pill { background:var(--chip); border-radius:9px; padding:3px 10px; color:var(--fg); white-space:nowrap; }
+.brow .pill .k { color:var(--fg2); }
+.brow .pill .chev { color:var(--fg3); margin-left:4px; font-size:10px; }
+.brow .perm { color:var(--fg2); padding:3px 6px; }
+.brow .sp { flex:1; }
+.brow .model { color:var(--fg3); font-size:12.5px; }
+.brow .send { width:28px; height:28px; border-radius:50%; background:var(--chip); color:var(--fg3); display:grid; place-items:center; font-size:13px; }
+.where { font-size:12px; margin:9px 0 0 6px; }
+.where.now { color:var(--fg3); }
+.where.next { color:var(--fg2); }
+.where .dot { color:var(--fg3); margin:0 4px; }
+.where b { color:var(--fg); font-weight:500; }
+
+.pop { width:330px; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 14px 40px rgba(0,0,0,.14); overflow:hidden; font-size:13px; }
+.pop .search { height:38px; display:flex; align-items:center; gap:8px; padding:0 12px; color:var(--fg3); border-bottom:.5px solid var(--line); }
+.pop .hd { font-size:11.5px; font-weight:500; color:var(--fg3); padding:8px 12px 2px; }
+.pop .hd.next { color:var(--fg2); }
+.pop .r { display:flex; align-items:center; gap:8px; padding:5px 12px; }
+.pop .r.on { background:var(--chip); }
+.pop .r .g { width:16px; text-align:center; color:var(--fg2); font-size:12px; }
+.pop .r .t { flex:1; }
+.pop .r .t small { display:block; color:var(--fg3); font-size:11px; }
+.pop .r .t small.next { color:var(--fg2); }
+.pop .r .tr { color:var(--fg3); font-size:11.5px; }
+.pop .r .tr.next { color:var(--fg2); }
+.pop .r .ck { color:var(--fg2); font-size:11px; }
+.pop hr { border:0; border-top:.5px solid var(--line); margin:4px 0; }
+.av { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:4px; font-size:9.5px; font-weight:700; color:#fff; }
+
+/* automations table */
+.tbl { font-size:13px; }
+.tbl .th, .tbl .tr { display:grid; grid-template-columns:2.2fr 1fr 1.1fr 1.3fr 44px; align-items:center; gap:10px; padding:0 4px; }
+.tbl .th { color:var(--fg2); font-size:12px; height:30px; border-bottom:.5px solid var(--line); }
+.tbl .th.first { color:var(--fg); font-weight:600; }
+.tbl .tr { min-height:56px; border-bottom:.5px solid var(--line); }
+.tbl .tr .n { font-weight:600; }
+.tbl .tr .s { color:var(--fg2); font-size:12.5px; }
+.tbl .who { display:flex; gap:6px; align-items:center; }
+.tg { width:34px; height:20px; border-radius:10px; background:#d8d8d4; position:relative; }
+.tg::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+.tg.on { background:#c9c9c5; }
+.tg.on::after { left:16px; }
+.chip-paused { display:inline-block; font-size:11px; padding:1px 7px; border-radius:5px; background:var(--chip); color:var(--fg2); margin-left:6px; font-weight:500; }
+.resume { color:var(--accent); font-size:12.5px; }
+
+/* welcome */
+.wel { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:26px 28px 0; }
+.wel .hd { display:flex; gap:14px; align-items:flex-start; }
+.chick { width:48px; height:48px; border-radius:50%; background:#fff4cf; display:grid; place-items:center; font-size:24px; flex:none; box-shadow:0 0 0 .5px var(--line); }
+.wel h5 { font-size:24px; margin:4px 0 2px; font-weight:700; letter-spacing:-.4px; }
+.wel .sub { color:var(--fg2); font-size:14px; }
+.wel .body { padding-left:62px; margin-top:16px; }
+.okline { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:13px; }
+.okline .i { width:16px; height:16px; border-radius:50%; display:grid; place-items:center; font-size:10px; color:#fff; background:var(--fg3); flex:none; }
+.okline .i.amber { background:var(--amber); }
+.okline .i.green { background:var(--green); }
+.okline.muted { color:var(--fg2); }
+.cardrow { background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line); padding:10px 12px; display:flex; gap:12px; align-items:center; margin:8px 0; max-width:520px; }
+.cardrow .ic { width:32px; height:32px; border-radius:8px; display:grid; place-items:center; font-size:15px; flex:none; }
+.cardrow .t { flex:1; }
+.cardrow .t b { display:block; font-weight:600; font-size:13.5px; }
+.cardrow .t span { color:var(--fg2); font-size:12px; }
+.cardrow .go { color:var(--fg3); }
+.cardrow.primary { box-shadow:0 0 0 1.5px var(--inv); }
+.connect { background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); padding:14px; max-width:520px; margin:10px 0; }
+.connect .q { font-weight:600; margin-bottom:4px; }
+.connect .s { color:var(--fg2); font-size:12.5px; margin-bottom:10px; }
+.btns { display:flex; gap:8px; align-items:center; }
+.btn { border-radius:8px; padding:5px 12px; font-size:12.5px; box-shadow:0 0 0 .5px var(--line); background:var(--card); white-space:nowrap; }
+.btn.primary { background:var(--inv); color:var(--invfg); box-shadow:none; }
+.btn.link { box-shadow:none; background:none; color:var(--fg2); padding:5px 4px; }
+.wfoot { border-top:.5px solid var(--line); margin:18px -28px 0; height:56px; display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:0 20px; }
+.whead { font-size:13px; font-weight:600; color:var(--fg2); margin:16px 0 4px; }
+
+/* library + palette */
+.lib { position:relative; background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); height:330px; padding:20px 22px; overflow:hidden; }
+.lib h6 { font-size:22px; margin:0 0 2px; font-weight:700; }
+.lib .sub { color:var(--fg2); font-size:12px; }
+.lib .lsearch { margin-top:14px; width:260px; height:28px; border-radius:8px; background:var(--field); display:flex; align-items:center; gap:6px; padding:0 9px; color:var(--fg3); font-size:13px; }
+.lib .lsearch.focus { box-shadow:0 0 0 3px rgba(47,111,222,.35); }
+.lib .lsearch .typed { color:var(--fg); }
+.lib .rows { margin-top:12px; }
+.lib .rows div { height:30px; border-bottom:.5px solid var(--line); color:var(--fg2); display:flex; align-items:center; font-size:12.5px; }
+.scrim { position:absolute; inset:0; background:rgba(0,0,0,.06); }
+.pal { position:absolute; left:50%; top:62px; transform:translateX(-50%); width:400px; background:rgba(252,252,251,.98); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 18px 40px rgba(0,0,0,.16); overflow:hidden; }
+.pal .in { height:44px; display:flex; align-items:center; gap:10px; padding:0 14px; font-size:15px; color:var(--fg3); border-bottom:.5px solid var(--line); }
+.pal .in .typed { color:var(--fg); }
+.pal .in.focus { box-shadow:inset 0 -2px 0 var(--accent); }
+.caret { display:inline-block; width:1.5px; height:17px; background:var(--accent); vertical-align:-3px; margin-left:1px; }
+.pal .g { font-size:11px; color:var(--fg2); padding:8px 14px 2px; }
+.pal .pr { display:flex; gap:8px; align-items:center; padding:6px 14px; font-size:13px; }
+.pal .pr.sel { background:var(--chip); }
+.pal .pr .tr { margin-left:auto; color:var(--fg3); font-size:11.5px; }
+.pal .empty { color:var(--fg3); padding:14px; font-size:12.5px; }
+.kbd { display:inline-block; font-size:10.5px; padding:0 5px; border-radius:4px; box-shadow:0 0 0 .5px var(--line); background:var(--card); color:var(--fg2); }
+
+/* commit sheet */
+.sheet { background:var(--win); border-radius:12px; box-shadow:0 0 0 .5px var(--line), 0 14px 40px rgba(0,0,0,.12); padding:20px; }
+.sheet h6 { font-size:15px; margin:0 0 12px; font-weight:600; }
+.files { background:var(--chip); border-radius:8px; padding:10px; font:12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.files .gt { font:500 11.5px -apple-system, BlinkMacSystemFont, sans-serif; color:var(--fg2); margin:6px 0 3px; }
+.files .gt:first-child { margin-top:0; }
+.files .f { display:flex; gap:7px; align-items:center; height:22px; }
+.cb { width:13px; height:13px; border-radius:3px; box-shadow:inset 0 0 0 1px #b9b9b4; background:#fff; display:grid; place-items:center; font-size:9px; color:#fff; flex:none; }
+.cb.on { background:var(--accent); box-shadow:none; }
+.files .st { width:12px; font-weight:700; }
+.files .st.m { color:var(--amber); } .files .st.a { color:var(--fg3); }
+.files .mix { font:11px -apple-system, BlinkMacSystemFont, sans-serif; color:var(--amber); margin-left:auto; display:flex; gap:8px; }
+.files .mix a { color:var(--accent); text-decoration:none; }
+.msg { margin-top:10px; height:54px; border-radius:8px; background:var(--card); box-shadow:0 0 0 .5px var(--line); color:var(--fg3); padding:8px 10px; }
+.sfoot { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+.why { margin-top:8px; font-size:11.5px; color:var(--fg2); }
+
+table.c { border-collapse:collapse; font-size:12.5px; margin-top:8px; }
+table.c th, table.c td { padding:4px 12px 4px 0; text-align:left; }
+table.c th { color:var(--fg2); font-weight:500; }
+table.c td.bad { color:#b3402e; } table.c td.ok { color:var(--green); }
+/* wave 3 */
+.tbl .tr .s.red { color:#b3402e; }
+.tbl .tr .s a { color:var(--accent); text-decoration:none; }
+.tbl .tr .s small { display:block; color:var(--fg2); font-size:11.5px; }
+.tbl .tr .s small.red { color:#b3402e; }
+.convo { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:18px 20px; font-size:13.5px; }
+.convo .me { margin-left:auto; max-width:78%; background:var(--field); border-radius:12px; padding:8px 12px; width:fit-content; }
+.convo .it { margin-top:12px; max-width:92%; }
+.convo .who { font-size:11.5px; color:var(--fg2); margin-bottom:3px; }
+.rcard { margin-top:10px; background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line); padding:9px 12px; font-size:12.5px; max-width:430px; }
+.rcard .t { font-weight:600; }
+.rcard .t .ic { color:var(--fg3); font-weight:400; margin-right:6px; }
+.rcard .d { color:var(--fg2); margin-top:2px; }
+.rcard .m { color:var(--fg2); margin-top:6px; font-size:12px; }
+.rcard a { color:var(--accent); text-decoration:none; margin-left:10px; font-weight:500; }
+.quiet { margin-top:8px; font-size:12px; color:var(--fg2); }
+.quiet a { color:var(--accent); text-decoration:none; }
+.hist { background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line); font-size:13px; }
+.hist div { display:flex; justify-content:space-between; gap:12px; padding:9px 14px; border-bottom:.5px solid var(--line); }
+.hist div:last-child { border-bottom:0; }
+.hist small { font:11px ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--fg3); white-space:nowrap; }
+.hist em { font-style:normal; color:var(--fg2); font-size:12px; display:block; }
+.lrows { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:10px 12px; font-size:13px; }
+.lrows .day { font-size:12px; font-weight:600; color:var(--fg2); margin:6px 0 4px 6px; }
+.lrow { display:grid; grid-template-columns:36px minmax(0,1fr) 190px 34px; gap:10px; align-items:center; padding:6px; }
+.lrow .th { width:34px; height:28px; border-radius:5px; background:var(--chip); display:grid; place-items:center; color:var(--fg3); font-size:12px; }
+.lrow .n { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lrow .n small { display:block; color:var(--fg2); font-size:11.5px; }
+.lrow .pl { color:var(--fg2); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lrow .pl.next { color:var(--fg); }
+.lrow .tm { color:var(--fg3); font-size:11.5px; text-align:right; }
+.spend { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:16px 20px; font-size:13px; }
+.spend h6 { font-size:13px; margin:0 0 6px; font-weight:600; }
+.srow { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(0,1fr) 64px 36px; gap:10px; align-items:center; padding:6px 0; }
+.srow .l { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.srow .l small { color:var(--fg3); font-size:11.5px; margin-left:6px; }
+.srow .l small.next { color:var(--fg2); }
+.srow .bar { height:5px; border-radius:3px; background:var(--chip); position:relative; }
+.srow .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:#8aa9d8; }
+.srow .v { text-align:right; font-variant-numeric:tabular-nums; }
+.srow .p { text-align:right; color:var(--fg3); font-size:11.5px; }
+.foot { background:var(--side); border-radius:10px; box-shadow:0 0 0 .5px var(--line); padding:10px 16px; display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--fg3); margin-top:10px; }
+.foot b { color:var(--fg); font-weight:400; font-variant-numeric:tabular-nums; }
+.foot a { color:var(--accent); text-decoration:none; }
+.insp { background:var(--side); border-radius:10px; box-shadow:0 0 0 .5px var(--line); padding:14px 18px; font-size:13px; }
+.insp .hd { display:flex; justify-content:space-between; font-weight:600; }
+.insp .hd span { font-weight:400; color:var(--fg3); }
+.insp .sub { color:var(--fg2); font-size:12px; margin:4px 0 8px; }
+.insp .node { display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-weight:600; }
+.insp .node .ring { display:inline-block; width:9px; height:9px; border-radius:50%; box-shadow:inset 0 0 0 2px var(--amber); margin-right:8px; }
+.insp .node span:last-child { font-weight:400; color:var(--fg3); font-size:12px; }
+.insp .f { display:flex; justify-content:space-between; font:12px ui-monospace, SFMono-Regular, Menlo, monospace; padding:3px 0 3px 17px; }
+.insp .f em { font:11px -apple-system, BlinkMacSystemFont, sans-serif; font-style:normal; color:var(--amber); margin-left:6px; }
+.insp .f .g { color:var(--green); }
+.insp a { color:var(--accent); text-decoration:none; font-size:12.5px; margin-left:17px; }
+.turns { background:var(--win); border-radius:10px; box-shadow:0 0 0 .5px var(--line), 0 8px 24px rgba(0,0,0,.06); padding:14px 18px; font-size:13px; color:var(--fg2); }
+.turns div { margin:4px 0; }
+.turns .g { color:var(--green); font-size:12px; margin-left:4px; }
+.tbl.wide .th, .tbl.wide .tr { grid-template-columns:1.7fr .75fr .9fr 1.9fr 40px; }
+.done { margin-top:16px; padding:10px 14px; border-radius:10px; background:#e8f2ea; color:#24543a; max-width:900px; }
+.done b { color:#173b27; }
+
+@media (max-width:980px) { .pair, .notes { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+<header class="doc">
+  <h1>Wave 3, current and target</h1>
+  <p>Wave 3 of the UX audit (2026-12-12), “Continuity”: finding, checking and stopping work days later. It also includes Build's three change counts, left over from section 3. Each part shows today's screen beside the proposed one, then what changes, what stays, and what's already there.</p>
+  <div class="legend">
+    <span><span class="tag real">Captured</span> from a test copy of today's build (made-up agents, project, files and automations)</span>
+    <span><span class="tag drawn">Drawn from the code</span> where a capture needs real spending or an agent's own reply</span>
+    <span><span class="tag target">Target</span> the proposal</span>
+  </div>
+  <nav class="toc">
+    <a href="#runs"><i>1</i>Automations: next run, waits, failures</a>
+    <a href="#promise"><i>2</i>A promise you can check</a>
+    <a href="#history"><i>3</i>An agent's history says what changed</a>
+    <a href="#library"><i>4</i>Library: where it came from</a>
+    <a href="#search"><i>5</i>⌘K: recent first, back to the source</a>
+    <a href="#spend"><i>6</i>Spend: names and kinds of zero</a>
+    <a href="#changes"><i>7</i>Build: three counts, three names</a>
+  </nav>
+</header>
+
+<!-- 1 · automations list -->
+<section class="step" id="runs">
+  <div class="label"><b>1</b><h2>Automations: when it runs next, what it's waiting for, what went wrong</h2><span class="wave">Wave 3 · audit P2</span></div>
+  <p class="pitch">The last column mixes past and future (“Last or next run”). A file automation says “Waits for its event” without saying which event, and the row never says when a run failed or happened late.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag real">Captured</span></h3>
+      <img class="shot" src="captures/automations-list.png" alt="Automations list with columns On, Runs as, Tells you, Last or next run">
+      <p class="cap">“Next: tomorrow 8:00”, “Waits for its event”. A failed or late run doesn't show here; you open the automation to find it.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="surface tbl wide">
+        <div class="th first"><span>On</span><span>Runs as</span><span>Tells you</span><span>Next run</span><span></span></div>
+        <div class="tr"><div><div class="n">Daily price check</div><div class="s">Every day at 08:00</div></div><div class="who"><span class="av" style="background:#8fbf8a">R</span>Rita</div><div class="s">Rita's chat</div><div class="s">Tomorrow 8:00<small>Ran late today, 9:12: the Mac was asleep</small></div><div class="tg on"></div></div>
+        <div class="tr"><div><div class="n">File new invoices</div><div class="s">When a file appears in Invoices</div></div><div class="who"><span class="av" style="background:#e3b34f">P</span>Piopio</div><div class="s">Only if it needs you</div><div class="s">Waiting for a file in Invoices</div><div class="tg on"></div></div>
+        <div class="tr"><div><div class="n">Weekly competitor brief</div><div class="s">Every Monday at 09:00</div></div><div class="who"><span class="av" style="background:#8fbf8a">R</span>Rita</div><div class="s">Rita's chat</div><div class="s">Monday 9:00<small class="red">Last run failed · <a>See why</a></small></div><div class="tg on"></div></div>
+      </div>
+      <p class="cap">The column is the next run. Under it, only what you'd want to know: a run that failed, or one that ran late because the Mac slept.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>“Next run”</b> instead of “Last or next run”: the next time for a schedule, what it waits for otherwise (“Waiting for a file in Invoices”, “Waiting for an email”, “Waiting for a call to its address”).</li>
+      <li><b>A failed last run</b> shows under it in red, with See why (opens that run).</li>
+      <li><b>A late run</b> says so once: “Ran 9:12 today, late: the Mac was asleep at 8:00”. Needs the engine to keep when a run was due beside when it fired.</li>
+      <li><b>One name for the hand-made route:</b> “Set it up yourself” in the New automation popover and on the empty page (today it's “Set one up yourself” there).</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>The groups, chips, switch and “Turn on” from Wave 2.</li>
+      <li>“Runs on this Mac, only while it's awake” above the list.</li>
+    </ul>
+    <h4 style="margin-top:12px">Already there</h4><ul>
+      <li>A run missed while the Mac sleeps runs once on wake, and the automation's own page says so. The list just doesn't show it.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 2 · promise in chat -->
+<section class="step" id="promise">
+  <div class="label"><b>2</b><h2>A promise in a conversation you can check</h2><span class="wave">Wave 3 · audit P2</span></div>
+  <p class="pitch">When Piopio or an agent sets up an automation, a card says so, with Open in Automations and Undo. An agent's own reminders get a much thinner card: the schedule (a one-off shows its time in UTC) and the prompt, but not where it runs or where it will tell you. And a promise made only in words (“I'll check every morning”) leaves nothing to check.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag real">Captured</span> + <span class="tag drawn">Drawn from the code</span></h3>
+      <div class="stack">
+        <img class="shot" src="captures/automation-card.png" alt="New automation card: Weekly competitor brief, When, Runs as, Does, Tells you, Runs on this Mac, Open in Automations, Undo" style="max-width:430px">
+        <div class="convo">
+          <div class="me">Remind me tomorrow at 8 to call the supplier</div>
+          <div class="it"><div class="who">Rita</div>Done, I'll remind you.
+            <div class="rcard"><div class="t"><span class="ic">◷</span>Reminder 2026-12-14 07:00 UTC<a>Undo</a></div><div class="d">Call the supplier</div></div>
+          </div>
+          <div class="me" style="margin-top:14px">Can you keep an eye on their prices?</div>
+          <div class="it"><div class="who">Rita</div>Sure, I'll check every morning at 8 and tell you here.</div>
+        </div>
+      </div>
+      <p class="cap">Top: an automation's card (good). Below: a reminder in UTC, 07:00 for 8 o'clock in Madrid; then a promise with nothing behind it.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="convo">
+        <div class="me">Remind me tomorrow at 8 to call the supplier</div>
+        <div class="it"><div class="who">Rita</div>Done, I'll remind you.
+          <div class="rcard"><div class="t"><span class="ic">◷</span>Tomorrow at 08:00<a>Manage</a><a>Undo</a></div><div class="d">Call the supplier</div><div class="m">Madrid time · Runs on this Mac, while it's awake · Tells you here</div></div>
+        </div>
+        <div class="me" style="margin-top:14px">Can you keep an eye on their prices?</div>
+        <div class="it"><div class="who">Rita</div>Sure. I set it up:
+          <div class="rcard"><div class="t"><span class="ic">◷</span>Every day at 08:00<a>Manage</a><a>Undo</a></div><div class="d">Check the supplier's prices and tell me what changed</div><div class="m">Madrid time · Runs on this Mac, while it's awake · Tells you here</div></div>
+        </div>
+      </div>
+      <p class="cap">Every schedule gets the same line as an automation's card: in your time, where it runs, where it tells you, Manage. A promise comes with its card, because the agent sets it up instead of only saying so.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>Reminder cards</b> show the time in the agent's time zone (“Tomorrow at 08:00”), and add where it runs, where it tells you, and Manage (the agent's Setup, at its schedules).</li>
+      <li><b>Promises:</b> agents are told to set up anything they promise to do later with their reminder or automation tool, never only in words. An eval checks it.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>The automation card as it is.</li>
+      <li>Undo for 24 hours.</li>
+    </ul></div>
+  </div>
+  <div class="ask"><b>Your call:</b> when a reply still promises later work and nothing was scheduled, should a quiet line say so (“Nothing was scheduled · Ask Rita to set it up”)? Spotting a promise means guessing from the words, and it would sometimes appear for a plain “I'll look into it”. I'd start with the instruction and the eval only, and add the line if the eval shows agents still forget.</div>
+</section>
+
+<!-- 3 · agent history -->
+<section class="step" id="history">
+  <div class="label"><b>3</b><h2>An agent's history says what changed</h2><span class="wave">Wave 3 · audit P2</span></div>
+  <p class="pitch">Every save from an agent's Setup page is recorded as “Edit the definition”, so its History is a column of identical rows told apart only by a hash.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag drawn">Drawn from the code</span></h3>
+      <div class="hist">
+        <div><span>Edit the definition</span><small>a41c2e9 · 2 hours ago</small></div>
+        <div><span>Edit the definition</span><small>7d0b913 · yesterday</small></div>
+        <div><span>Edit the definition</span><small>e52f6aa · Thursday</small></div>
+        <div><span>Create Rita</span><small>bf3ef3a · Thursday</small></div>
+      </div>
+      <p class="cap">The message every Setup save gets when nothing more specific is passed (<code>sessions/agents.ts:177</code>). My test copy had no Setup saves, so this is drawn.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="hist">
+        <div><span>Changed quiet hours and monthly budget<em>22:30–07:30 · $15 → $25</em></span><small>a41c2e9 · 2 hours ago</small></div>
+        <div><span>Changed its instructions<em>+2 −1 lines</em></span><small>7d0b913 · yesterday</small></div>
+        <div><span>Changed its model<em>Faux Model → Claude Haiku 5.5</em></span><small>e52f6aa · Thursday</small></div>
+        <div><span>Create Rita</span><small>bf3ef3a · Thursday</small></div>
+      </div>
+      <p class="cap">The message names what changed; the second line says how.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>The commit message</b> for a Setup save is made from what changed: the fields by name (“quiet hours”, “monthly budget”, “its model”), and line counts for the instructions.</li>
+      <li><b>“Ask Rita for one”</b> gets an accessibility label (the audit found it read as a button with no name).</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>History as git commits in the agent's folder; restoring an old one.</li>
+    </ul>
+    <h4 style="margin-top:12px">Already there</h4><ul>
+      <li>The audit asked for the agent's automations near its name: the header already shows “2 automations ›” on both tabs.</li>
+      <li>Monthly budget (the agent) and Budget per run (each automation) already have different names.</li>
+    </ul></div>
+  </div>
+  <div class="pair" style="margin-top:14px">
+    <div class="col"><img class="shot" src="captures/agent-header.png" alt="Rita's header with 2 automations chip"><p class="cap">Captured: the header's “2 automations ›”, already by the name.</p></div>
+    <div class="col"><img class="shot" src="captures/agent-setup-limits.png" alt="Rita's Limits and the automations block"><p class="cap">Captured: Monthly budget under Limits, and the automations block after it.</p></div>
+  </div>
+</section>
+
+<!-- 4 · library -->
+<section class="step" id="library">
+  <div class="label"><b>4</b><h2>Library: where each thing came from</h2><span class="wave">Wave 3 · audit P2</span></div>
+  <p class="pitch">Anything made in a conversation outside a project says just “Conversation”, so every row reads the same. An app shows its file name, though its page already carries a proper title.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag real">Captured</span></h3>
+      <img class="shot" src="captures/library-rows.png" alt="Library rows: packing-list.md, trip-ideas.md, tip-calculator.html, reading-notes.md, each with Conversation">
+      <p class="cap">Four files from three conversations, all “Conversation”. The conversation's name is only in the tooltip and the preview.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="lrows">
+        <div class="day">Yesterday</div>
+        <div class="lrow"><span class="th">▤</span><span class="n">packing-list.md<small>What to bring, by day</small></span><span class="pl next">◌ Weekend in the mountains</span><span class="tm">Sat</span></div>
+        <div class="lrow"><span class="th">▤</span><span class="n">trip-ideas.md<small>Five routes for a long weekend</small></span><span class="pl next">◌ Weekend in the mountains</span><span class="tm">Sat</span></div>
+        <div class="day">Earlier this week</div>
+        <div class="lrow"><span class="th">▦</span><span class="n">Tip calculator<small>App · tip-calculator.html · Splits a bill with tip, by person</small></span><span class="pl next">◌ Splitting the dinner bill</span><span class="tm">Fri</span></div>
+        <div class="lrow"><span class="th">▤</span><span class="n">reading-notes.md<small>Themes and quotes, by chapter</small></span><span class="pl next">◌ Notes on the novel</span><span class="tm">Thu</span></div>
+      </div>
+      <p class="cap">The place column names the conversation. An app leads with its title; its file name moves to the second line.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>The conversation's title</b> in the place column for items from conversations outside a project. Clicking it shows only that conversation's items.</li>
+      <li><b>Apps</b> lead with the title from their page (the manifest every app already has), with “App · file name” under it.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>Projects and agents keep their names in that column, as today.</li>
+      <li>“in a conversation” stays the badge for a visual that exists only inside its conversation.</li>
+      <li>Open the Conversation in the row's menu.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 5 · search -->
+<section class="step" id="search">
+  <div class="label"><b>5</b><h2>⌘K: recent first, and back to where a file came from</h2><span class="wave">Wave 3 · audit P2</span></div>
+  <p class="pitch">Wave 1 ranked exact and prefix matches first. Inside the same rank, results still come in a fixed order: projects, then sessions, conversations, agents, and the Library last. A Library result opens the file but doesn't say which conversation made it.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag drawn">Drawn from the code</span></h3>
+      <div class="lib" style="height:250px">
+        <div class="pal" style="top:20px">
+          <div class="in">⌕ <span class="typed">trip</span></div>
+          <div class="g">Results</div>
+          <div class="pr sel">◌ Trip budget, March<span class="tr">Conversation · 3 weeks ago</span></div>
+          <div class="pr">◌ Trip to Lisbon<span class="tr">Conversation · 2 months ago</span></div>
+          <div class="pr">▤ trip-ideas.md<span class="tr">Library · Document</span></div>
+        </div>
+      </div>
+      <p class="cap">All three start with “trip”, so they tie; the file you made yesterday comes last.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="lib" style="height:250px">
+        <div class="pal" style="top:20px">
+          <div class="in focus">⌕ <span class="typed">trip</span><span class="caret"></span></div>
+          <div class="g">Results</div>
+          <div class="pr sel">▤ trip-ideas.md<span class="tr">From “Weekend in the mountains”</span></div>
+          <div class="pr">◌ Trip budget, March<span class="tr">Conversation · 3 weeks ago</span></div>
+          <div class="pr">◌ Trip to Lisbon<span class="tr">Conversation · 2 months ago</span></div>
+          <div class="empty" style="padding:8px 14px"><span class="kbd">↩</span> open · <span class="kbd">⌘↩</span> open the conversation it came from</div>
+        </div>
+      </div>
+      <p class="cap">Ties go to what you used most recently. A Library result says where it came from, and ⌘↩ goes there.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>Ties</b> inside a rank sort by last used or changed, newest first.</li>
+      <li><b>Library results</b> show “From “conversation”” and open it with ⌘↩.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>Wave 1's ranking (whole name, prefix, word prefix, the rest) and the 25-result limit.</li>
+      <li>↩ opens the file in the Library, as today.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 6 · spend -->
+<section class="step" id="spend">
+  <div class="label"><b>6</b><h2>Spend: every row has a name, and zero says which zero</h2><span class="wave">Wave 3 · audit P2</span></div>
+  <p class="pitch">Overview's Spend already names automations and agents, marks plan usage and requests without a price, and a click lists the conversations behind a row. Two gaps are left: an automation you deleted turns into a bare “Automation”, and a conversation's own cost reads “$0.00” whether it was free, on your plan, or unpriced, with no way into Spend.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag drawn">Drawn from the code</span> + <span class="tag real">Captured</span></h3>
+      <div class="spend">
+        <h6>What · this month</h6>
+        <div class="srow"><span class="l">Daily price check<small>automation</small></span><span class="bar"><i style="width:100%"></i></span><span class="v">$1.20</span><span class="p">34%</span></div>
+        <div class="srow"><span class="l">Build sessions</span><span class="bar"><i style="width:92%"></i></span><span class="v">$1.10</span><span class="p">31%</span></div>
+        <div class="srow"><span class="l">Conversations<small>2 without a price</small></span><span class="bar"><i style="width:67%"></i></span><span class="v">$0.80</span><span class="p">23%</span></div>
+        <div class="srow"><span class="l">Automation<small>automation</small></span><span class="bar"><i style="width:33%"></i></span><span class="v">$0.40</span><span class="p">11%</span></div>
+        <div class="srow"><span class="l">Claude Code<small>on your plan</small></span><span class="bar"></span><span class="v">1.2M</span><span class="p">plan</span></div>
+      </div>
+      <img class="shot" src="captures/build-cost.png" alt="Session footer with context meter and $0.00" style="margin-top:10px;max-width:300px">
+      <p class="cap">Drawn: Spend needs real costs, and the test copy's model costs nothing. “Automation” is one you deleted. Captured: a session's footer, “$0.00”.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="spend">
+        <h6>What · this month</h6>
+        <div class="srow"><span class="l">Daily price check<small class="next">automation</small></span><span class="bar"><i style="width:100%"></i></span><span class="v">$1.20</span><span class="p">34%</span></div>
+        <div class="srow"><span class="l">Build sessions</span><span class="bar"><i style="width:92%"></i></span><span class="v">$1.10</span><span class="p">31%</span></div>
+        <div class="srow"><span class="l">Conversations<small class="next">2 without a price</small></span><span class="bar"><i style="width:67%"></i></span><span class="v">$0.80</span><span class="p">23%</span></div>
+        <div class="srow"><span class="l">Morning summary<small class="next">automation · deleted</small></span><span class="bar"><i style="width:33%"></i></span><span class="v">$0.40</span><span class="p">11%</span></div>
+        <div class="srow"><span class="l">Claude Code<small class="next">on your plan</small></span><span class="bar"></span><span class="v">1.2M</span><span class="p">plan</span></div>
+      </div>
+      <div class="foot"><span>11k of 128k</span><span><b>On your plan</b> · <a>Spend ›</a></span></div>
+      <div class="foot"><span>11k of 128k</span><span><b>$0.04</b> · 1 request without a price · <a>Spend ›</a></span></div>
+      <p class="cap">A deleted automation keeps its name. A conversation's cost says which kind of zero it is, and opens Spend for that conversation.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>Names that last:</b> the ledger keeps an automation's name with each request, so Spend still says “Morning summary · automation · deleted” after you remove it.</li>
+      <li><b>A conversation's cost:</b> “On your plan” (a coding agent or a ChatGPT sign-in), “$0.04 · 1 request without a price”, or “$0.00” only when it was measured as zero. A click opens Overview › Spend for that conversation.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>Overview's groupings (What, Model, Provider, Project, Where, Kind) and budgets.</li>
+    </ul>
+    <h4 style="margin-top:12px">Already there</h4><ul>
+      <li>Rows already name automations and agents, mark “on your plan” and “N without a price”, and open the conversations behind them.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 7 · build counts -->
+<section class="step" id="changes">
+  <div class="label"><b>7</b><h2>Build: three counts, three names</h2><span class="wave">Leftover · audit P1, section 3</span></div>
+  <p class="pitch">A turn says what it edited, the Inspector says what the session changed, and Git's block says what's uncommitted. They're three different counts that look like one. Here the session changed 3 files, but “Not saved yet” lists 4, because README.md had your edit from before the session. And “Not saved yet” sounds as if closing the window would lose them.</p>
+  <div class="pair">
+    <div class="col">
+      <h3>Current <span class="tag real">Captured</span></h3>
+      <div class="stack">
+        <img class="shot" src="captures/build-turns.png" alt="Two turns: Edited 2 files +2, then Edited src/total.js +1">
+        <img class="shot" src="captures/build-inspector.png" alt="Inspector: Changes 3 files, Not saved yet 4 files: README.md, cart.js, discount.js, total.js" style="max-width:300px">
+      </div>
+      <p class="cap">“Changes · 3 files”, then “Not saved yet · 4 files” right under it, with nothing to say which one isn't the session's.</p>
+    </div>
+    <div class="col">
+      <h3>Target <span class="tag target">Target</span></h3>
+      <div class="stack">
+        <div class="turns">
+          <div>Edited 2 files <span class="g">+2</span> ›</div>
+          <div style="margin-top:14px">Edited src/total.js <span class="g">+1</span> ›</div>
+        </div>
+        <div class="insp" style="max-width:300px">
+          <div class="hd">This session <span>3 files ⌄</span></div>
+          <div class="sub"><span style="color:var(--green)">+3</span> <span style="color:#b3402e">−1</span> · 1 new · <a style="margin:0">Review all</a></div>
+          <div class="node"><span><i class="ring"></i>Uncommitted</span><span>4 files</span></div>
+          <div class="f"><span>README.md<em>from before</em></span><span class="g">+2</span></div>
+          <div class="f"><span>cart.js</span><span class="g">+1</span></div>
+          <div class="f"><span>discount.js</span><span class="g">+1</span></div>
+          <div class="f"><span>total.js</span><span><span class="g">+1</span> <span style="color:#b3402e">−1</span></span></div>
+          <a>Commit…</a>
+        </div>
+      </div>
+      <p class="cap">“This session” and “Uncommitted” name what each counts. A file the session didn't change says “from before”, as the commit sheet already sorts it.</p>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Changes</h4><ul>
+      <li><b>“Changes” → “This session”</b>, the Inspector's count since the session began.</li>
+      <li><b>“Not saved yet” → “Uncommitted”</b>, Git's working tree. The files are saved; they're just not committed.</li>
+      <li><b>“from before”</b> beside an uncommitted file the session didn't touch, with the same test the commit sheet uses since Wave 2.</li>
+    </ul></div>
+    <div><h4>Stays</h4><ul>
+      <li>Each turn's “Edited 2 files”: it sits in its turn, so it already reads as that turn's.</li>
+      <li>The commit sheet's groups and “Commit N files” (Wave 2).</li>
+    </ul></div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>
