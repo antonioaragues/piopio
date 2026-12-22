@@ -56,3 +56,63 @@ extension DecisionFieldValue.When {
         return f.date(from: iso)
     }
 }
+
+// Changing them before allowing (59 WC4): what's typed, as the engine takes it.
+
+extension DecisionFieldValue {
+    /// "Ana Ruiz <ana@example.com>, luis@example.com" as people; the engine checks each address.
+    public static func people(typed: String) -> DecisionFieldValue {
+        DecisionFieldValue(people: typed.split(whereSeparator: { ",;\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+    }
+}
+
+extension DecisionFieldValue.When {
+    /// The start and the end for the pickers; whole days show their last day, not the one after it. Nil when either can't be read.
+    public func dates(timeZone: TimeZone = .current) -> (start: Date, end: Date)? {
+        guard allDay == true else {
+            guard let from = Self.date(start), let to = Self.date(end) else { return nil }
+            return (from, to)
+        }
+        let day = Self.dayFormat(timeZone)
+        guard let from = day.date(from: String(start.prefix(10))), let to = day.date(from: String(end.prefix(10))) else { return nil }
+        return (from, max(from, Self.calendar(timeZone).date(byAdding: .day, value: -1, to: to) ?? from))
+    }
+
+    /// The same event starting then: it lasts as long as it did.
+    public func starting(_ date: Date, timeZone: TimeZone = .current) -> Self {
+        guard let now = dates(timeZone: timeZone) else { return self }
+        guard allDay == true else { return with(date, date.addingTimeInterval(now.end.timeIntervalSince(now.start)), timeZone) }
+        let days = Self.calendar(timeZone).dateComponents([.day], from: now.start, to: now.end).day ?? 0
+        return with(date, Self.calendar(timeZone).date(byAdding: .day, value: days, to: date) ?? date, timeZone)
+    }
+
+    /// The same event ending then (on whole days, its last day).
+    public func ending(_ date: Date, timeZone: TimeZone = .current) -> Self {
+        guard let now = dates(timeZone: timeZone) else { return self }
+        return with(now.start, date, timeZone)
+    }
+
+    private func with(_ from: Date, _ to: Date, _ timeZone: TimeZone) -> Self {
+        if allDay == true {
+            let day = Self.dayFormat(timeZone)
+            return Self(start: day.string(from: from), end: day.string(from: Self.calendar(timeZone).date(byAdding: .day, value: 1, to: to) ?? to), allDay: true)
+        }
+        let iso = ISO8601DateFormatter()
+        iso.timeZone = timeZone
+        return Self(start: iso.string(from: from), end: iso.string(from: to), allDay: allDay)
+    }
+
+    private static func calendar(_ timeZone: TimeZone) -> Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = timeZone
+        return c
+    }
+
+    private static func dayFormat(_ timeZone: TimeZone) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = timeZone
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }
+}

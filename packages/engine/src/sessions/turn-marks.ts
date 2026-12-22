@@ -180,7 +180,7 @@ const INSIDE_TOOLS = new Set([
 	"todo", "update_goal", "propose_plan", "propose_learnings", "learn", "remember", "recall", "recall_memory", "forget", "read_skill",
 	"ask_user", "notify_user", "report_problem", "report_findings", "offer_parallel", "verdict",
 	"read_conversation", "read_this_conversation", "search_conversations", "search_this_conversation", "list_conversations", "list_projects", "list_agents", "list_tasks", "list_automations",
-	"task", "task_wait", "task_stop", "side_start", "side_read", "side_send", "side_stop", "side_offer", "side_propose", "side_dismiss", "side_handoff",
+	"task", "task_wait", "task_stop", "task_send", "side_start", "side_read", "side_send", "side_stop", "side_offer", "side_propose", "side_dismiss", "side_handoff",
 	"process_list", "process_output", "process_stop",
 	"simulator_devices", "simulator_boot", "simulator_build", "simulator_run", "simulator_logs", "simulator_screenshot", "simulator_open_url",
 ]);

@@ -53,6 +53,7 @@ import { factoryDecisions } from "./factories/decisions.js";
 import { trialHost, type TrialHost } from "./factories/trial.js";
 import { conversationDecisions } from "./conversation-decisions.js";
 import { agentDecisions, decideAgentApproval } from "./agent-decisions.js";
+import { applyRevision } from "./connectors/revised.js";
 import { sideDecisions } from "./side-decisions.js";
 import { interruptedDecisions } from "./interrupted-decisions.js";
 import { Library } from "./library.js";
@@ -297,7 +298,13 @@ export class Engine {
 		// Decisions (docs/spec/57 PP6): everything that waits for you, in one shape; a factory's gates first (56 SF29).
 		this.decisions = new Decisions((event) => {
 			for (const conn of this.authed) conn.notify("decisions.changed", event);
+		}, {
+			revisionsFile: join(options.paths.home, "decision-revisions.json"),
+			finished: (event) => {
+				for (const conn of this.authed) conn.notify("decisions.finished", event);
+			},
 		});
+		this.sessions.onCallEnded = (id, outcome, reason) => this.decisions.ended(id, outcome, reason);
 		this.factories = new Factories({
 			home: options.paths.home,
 			skillsRoot: join(agentDir, "skills"),
@@ -351,7 +358,7 @@ export class Engine {
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
 		this.decisions.add(factoryDecisions(this.factories, this.factoryRunner));
 		// What conversations, agents and side offers wait on you for, in the same list (docs/spec/57 PP6).
-		this.decisions.add(conversationDecisions({ waiting: () => this.sessions.waiting.list(), respond: (ref, id, response) => this.sessions.respond(ref, id, response), decide: (ref, id, decision) => this.sessions.decide(ref, id, decision) }));
+		this.decisions.add(conversationDecisions({ waiting: () => this.sessions.waiting.list(), respond: (ref, id, response) => this.sessions.respond(ref, id, response), decide: (ref, id, decision) => this.sessions.decide(ref, id, decision), apply: applyRevision(() => connectorTools(this.connectors, "chat")) }));
 		this.decisions.add(
 			agentDecisions({
 				approvals: async () => (await this.sessions.agents.inbox()).items.flatMap((i) => (i.approval ? [{ agent: i.agent, agentName: i.agentName, approval: i.approval }] : [])),
@@ -360,6 +367,8 @@ export class Engine {
 					const tool = this.sessions.agents.isCloud(ref.id) ? undefined : connectorTools(this.connectors, "agent").find((t) => t.name === approval.tool);
 					return tool?.rereads?.(args) ? (await tool.words!(args)).ask : undefined;
 				},
+				apply: applyRevision(() => connectorTools(this.connectors, "agent")),
+				reports: (ref) => !this.sessions.agents.isCloud(ref.id),
 				decide: (ref, id, decision) => decideAgentApproval(this, ref, id, decision),
 			}),
 		);

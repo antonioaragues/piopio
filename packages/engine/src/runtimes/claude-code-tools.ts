@@ -17,7 +17,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 export const PIOPIO_MCP = "piopio";
 export const PIOPIO_MCP_PREFIX = `mcp__${PIOPIO_MCP}__`;
 
-const LOADED: ReadonlySet<string> = new Set(["task", "task_wait"]);
+const LOADED: ReadonlySet<string> = new Set(["task", "task_wait", "task_send", "task_merge"]);
 
 type Content = { type: string; text?: string; data?: string; mimeType?: string };
 type ToolResult = { content?: Content[]; isError?: boolean; details?: unknown };

@@ -3,6 +3,7 @@
  * saved in catalog.json by Sessions. The parts of Sessions that live in src/sessions/ read and change these through
  * their host, and Sessions saves.
  */
+import type { TaskWork } from "../task-changes.js";
 import type { ApprovalMode, ContainerRef, ModelRef, SessionSummary } from "@piopio/protocol";
 import type { Automation } from "../automations/model.js";
 import type { Segment } from "../runtimes/segments.js";
@@ -22,6 +23,8 @@ export type CatalogEntry = SessionSummary & {
 	segments?: Segment[];
 	/** A worktree just made whose clones and Setup script haven't run yet (docs/spec/52 PJ1): they run once, when it opens. */
 	setupPending?: boolean;
+	/** A task that changes files in a worktree of its own (docs/spec/60 HW5): where it started, for what it changed and its merge. */
+	taskWork?: TaskWork;
 	/** The current part hasn't sent its first message yet: it carries the summary of the earlier ones. */
 	handoff?: boolean;
 	/**

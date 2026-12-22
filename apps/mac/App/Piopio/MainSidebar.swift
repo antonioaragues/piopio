@@ -98,11 +98,11 @@ struct MainSidebar: View {
 
     // MARK: Search and footer
 
-    /// Search ⌘K (opens the search and command box, 10b) as a pill, and New beside it: a round black + whose menu
-    /// starts a conversation, an agent or a project.
+    /// Search ⌘K (opens the search and command box, 10b), and New beside it: a black + whose menu starts a
+    /// conversation, an agent or a project. Both take the pages' height and corners (docs/spec/18 §24, CF41).
     private var searchRow: some View {
-        HStack(spacing: 8) {
-            SearchPill()
+        HStack(spacing: 6) {
+            SearchButton()
             ComposeButton()
         }
     }
@@ -386,7 +386,7 @@ struct MainSidebar: View {
     /// Live sessions (running, waiting on you, or recent; those that need you first) and the rest.
     private func split(_ sessions: [SessionSummary]) -> ([SessionSummary], [SessionSummary]) {
         let now = Date()
-        let urgent = { (s: SessionSummary) in self.engine.liveStatus[s.ref.id] == .waitingApproval || self.engine.liveStatus[s.ref.id] == .running }
+        let urgent = { (s: SessionSummary) in [.waiting, .running].contains(self.dotStatus(s)) }
         let recent = { (s: SessionSummary) in now.timeIntervalSince(Self.date(s.updatedAt)) < Self.liveWindow }
         let live = sessions.filter { urgent($0) || recent($0) || item == .session($0.ref.id) || item == .chat($0.ref.id) }
             .sorted { (urgent($0) ? 0 : 1, $1.updatedAt) < (urgent($1) ? 0 : 1, $0.updatedAt) }
@@ -709,7 +709,7 @@ struct MainSidebar: View {
             if !collapsed.contains(SidebarSection.chats.rawValue) {
                 draftRow(.chat)
                 ForEach(Self.nested(Array(threads.prefix(cap))), id: \.0.ref.id) { t, depth in chatRow(t).padding(.leading, CGFloat(depth) * 14) }
-                if threads.count > cap { more("\(threads.count - cap) earlier", .index(.chats)) }
+                if threads.count > cap { more("\(threads.count - cap) earlier", .index(.chats), waiting: threads.dropFirst(cap).contains { dotStatus($0) == .waiting }) }
             }
         } header: {
             // + opens the same New conversation page as ⌘N and the compose button, without scrolling back up (CF32).
@@ -796,6 +796,9 @@ private struct AgentPreview {
 /// (docs/spec/27 AU10), Factories once one exists (docs/spec/56 SF24) and the Library (docs/spec/35 §4.4). The page you're
 /// on shows its name, and Home does when you're on none of them; the others are icons, named on hover.
 struct SidebarPages: View {
+    /// The height of the sidebar's fixed lines: the pages, and Search and New over them.
+    static let height: CGFloat = 30
+
     let engine: EngineController
     @Binding var item: SidebarItem
 
@@ -844,7 +847,7 @@ struct SidebarPages: View {
                 }
             }
             .frame(maxWidth: named ? .infinity : nil)
-            .rowChrome(selected: page == current, height: 30)
+            .rowChrome(selected: page == current, height: Self.height)
         }
         .buttonStyle(.plain)
         .help(state.isEmpty ? title : "\(title): \(state)")
@@ -870,22 +873,22 @@ struct RowGlyph: View {
 
 /// New (docs/spec/18 §21): a menu of New Conversation (the New conversation page, with no project) and New Agent (its
 /// start page). With Agents off it's a plain button for a new conversation. Projects are made from the Projects +.
-/// The sidebar's Search: a pill on the window's field grey that opens the search and command box (⌘K).
-private struct SearchPill: View {
+/// The sidebar's Search: a row on the window's field grey, shaped like the pages under it, that opens the search and command box (⌘K).
+private struct SearchButton: View {
     @State private var hovering = false
 
     var body: some View {
         Button { NotificationCenter.default.post(name: .showPalette, object: nil) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg2)
+            HStack(spacing: 10) {
+                RowGlyph(symbol: "magnifyingglass")
                 Text("Search").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 Spacer(minLength: 4)
                 Text("⌘K").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .background(hovering ? Color.dsChip : Color.dsField, in: Capsule())
-            .contentShape(Capsule())
+            .padding(.horizontal, 8)
+            .frame(height: SidebarPages.height)
+            .background(hovering ? Color.dsChip : Color.dsField, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -893,7 +896,7 @@ private struct SearchPill: View {
     }
 }
 
-/// New: a round black + (the sidebar's one black action). Its menu holds what you can start, by the areas that are on
+/// New: a black + (the sidebar's one black action). Its menu holds what you can start, by the areas that are on
 /// (the same as File › New); with neither Agents nor Chat on, it starts a conversation straight away.
 struct ComposeButton: View {
     private var areas: AreaSet { Areas.shared.set }
@@ -945,7 +948,7 @@ struct ComposeButton: View {
     }
 }
 
-/// A 32pt black circle with a white glyph (inverted in dark mode).
+/// A black square with a row's corners and a white glyph (inverted in dark mode).
 private struct NewButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { NewButtonBody(configuration: configuration) }
 
@@ -956,9 +959,10 @@ private struct NewButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.dsInvFg)
-                .frame(width: 32, height: 32)
-                .background(Color.dsInv.opacity(configuration.isPressed ? 0.75 : hovering ? 0.88 : 1), in: Circle())
-                .contentShape(Circle())
+                .frame(width: SidebarPages.height, height: SidebarPages.height)
+                .background(Color.dsInv.opacity(configuration.isPressed ? 0.75 : hovering ? 0.88 : 1),
+                            in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+                .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }
     }

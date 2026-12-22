@@ -1,6 +1,6 @@
 # 60 · Hand work to another agent: Claude Code plans, Codex builds, one conversation
 
-Status: HW1–HW12 confirmed by the user 2026-12-21 as proposed. HW-0 built the same day (§11); HW-1 and HW-2 aren't. It
+Status: HW1–HW12 confirmed by the user 2026-12-21 as proposed. HW-0 built the same day (§11), HW-1 on 2026-12-22 (§12); HW-2 isn't. It
 comes from the user's question about what T3 Code and Orca do that people praise ("they let you orchestrate Codex,
 Claude and Antigravity").
 
@@ -215,3 +215,32 @@ Orca (stablyai/orca: `docs/site/content/docs/cli/orchestration.mdx`, `skills/orc
 - **The lead is told how to ask** (`otherAgentsSection`), not only by the tool. Seeing the app showed three wrong turns:
   Claude Code took `ask_agent` (your own agents) for Codex, Codex ran `claude -p` itself, and Codex offered a side
   conversation. `ask_agent` also points to `task` when it's asked for one of these agents.
+
+## 12. HW-1 as built (2026-12-22)
+
+- **The git side is one file,** `packages/engine/src/task-changes.ts`: where the worktree starts, what it changed, and
+  bringing it in. `Children` decides when; `Sessions.finish` merges or discards, for the row and for the lead.
+- **No scratch ref (HW6).** The parent's work in progress is a commit the task's branch starts from, so the branch keeps
+  it and removing the branch removes it. Your branch, index and files aren't touched.
+- **Piopio commits the task's work,** at the end of each turn: the agents' sandboxes can't write in the repository's
+  `.git`. The agent is told not to commit.
+- **Merge makes one commit** on the parent's current branch, with the task's title, whatever the number of rounds.
+- **Where you have uncommitted changes in the same files,** the task's are merged into the files and left uncommitted:
+  a commit would have taken your unfinished work with it. A repository with no commit yet works the same way.
+- **Nothing the agent writes chooses what Piopio's git runs** while its work is committed and merged: hooks are off, and
+  the worktree's git folder is the one noted when it was made. The test caught `git add` running a hook.
+- **`task_merge` is the lead's Merge,** only on your word; there's no tool to discard. In Ask it asks you first, and in
+  Read only it's refused. A conversation in Read only or planning can't hand over changes either.
+- **Setup runs before the agent starts,** for every agent, and the row says so. If it fails, the agent is told why.
+- **After Merge or Discard** the task's conversation stays, in Read only: its folder is now the project's.
+- **The row says "needs your approval",** in amber, and `task_wait` tells the lead. Before, both said it was working; in
+  the first trial two agents waited five minutes for an answer to `ls`.
+- **A message sent while it works doesn't report early.** The end of the turn before it came back as the result, so the
+  lead believed it had been ignored and sent it again.
+- **The trial, 2026-12-22, with the real agents:** on clones of this repository with an uncommitted change, one file
+  built, checked by the lead, corrected in a second round and merged when told: Claude Code to Codex and to Antigravity,
+  Codex to Claude Code, Antigravity to Codex. Each left one commit, and the uncommitted change as it was. The row was
+  seen in the app: "done · 59s · 1 file · ChatGPT Plus plan", Discard and Merge. Not tried there: clicking them.
+- **Piopio's own agent gets `task_send` and `task_merge` once it has started a task,** not before, as with the side
+  conversations' tools. With that and shorter wording, a Build request's fixed part is back under its 41,000 characters
+  (40,975 on this Mac); HW-0's text had pushed it to 41,097.

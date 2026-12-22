@@ -74,7 +74,7 @@ export function consultExtension(bridge: ConsultBridge, from: () => string): Ext
 			defineTool({
 				name: "ask_agent",
 				label: "Ask an agent",
-				description: "Ask one of the user's own Piopio agents (the ones they made and named) something and wait for its answer. Codex, Claude Code and Antigravity aren't among them: hand those work with `task`. It answers with its own instructions, model and memory; give it the context it needs, since it doesn't see this conversation. Not a way around a missing tool or app: if this conversation doesn't have one (not connected, or turned off here), tell the user instead of asking an agent that might.",
+				description: "Ask one of the user's own Piopio agents something and wait for its answer (not Codex, Claude Code or Antigravity: those take a `task`). It has its own instructions, model and memory and doesn't see this conversation: give it the context it needs. Not a way around a tool or app this conversation doesn't have (not connected, or turned off here): tell the user instead.",
 				promptSnippet: "ask_agent: ask one of the user's agents",
 				parameters: Type.Object({ agent: Type.String({ description: "The agent's name" }), message: Type.String() }),
 				async execute(_id, params) {

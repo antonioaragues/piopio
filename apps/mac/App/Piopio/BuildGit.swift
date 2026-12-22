@@ -163,13 +163,15 @@ struct GitMenu: View {
         } message: {
             Text("From \(git.status?.branch ?? "the current commit"). Uncommitted changes come along.")
         }
-        .alert(finishing == .merge ? "Merge into \(summary.worktree?.base ?? "")?" : "Discard this worktree?", isPresented: Binding(get: { finishing != nil }, set: { if !$0 { finishing = nil } })) {
+        .alert(finishing == .merge ? (summary.parent != nil ? "Merge its changes?" : "Merge into \(summary.worktree?.base ?? "")?") : "Discard this worktree?", isPresented: Binding(get: { finishing != nil }, set: { if !$0 { finishing = nil } })) {
             Button(finishing == .merge ? "Merge" : "Discard", role: finishing == .discard ? .destructive : nil) {
                 if let action = finishing { Task { await finish(action) } }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            if finishing == .merge {
+            if finishing == .merge, summary.parent != nil {
+                Text("Brings its changes into the folder of the conversation that asked for them, then removes the worktree and its branch.")
+            } else if finishing == .merge {
                 Text("Merges \(summary.worktree?.branch ?? "") into \(summary.worktree?.base ?? "") in the project, then removes the worktree and its branch. Commit the worktree's changes first.")
             } else {
                 Text("Removes the worktree and the branch \(summary.worktree?.branch ?? ""), with any work that isn't merged. This can't be undone.")

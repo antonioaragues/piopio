@@ -85,6 +85,28 @@ private func disclosureTitle(_ text: NSAttributedString) -> String? {
     return found
 }
 
+/// One that changes files (docs/spec/60 HW7): how many, and Merge and Discard once it stops, until you choose.
+@Test @MainActor func aTaskThatChangesFilesHasMergeAndDiscard() {
+    var renderer = ItemRenderer()
+    let start = Date(timeIntervalSince1970: 0)
+    func row(_ state: String, files: Int?, finished: String? = nil, changes: Bool = true) -> SubagentRowModel? {
+        renderer.subagents = [SubagentInfo(id: "ses_1", title: "Build the export", state: state, startedAt: start, endedAt: start.addingTimeInterval(372), agent: "Codex", plan: "ChatGPT Plus plan", changes: changes, files: files, finished: finished)]
+        return rowModel(renderer.render(.tool(task(.done, session: "ses_1", state: "started", agent: "codex"))))
+    }
+    let done = row("done", files: 4)
+    #expect(done?.status == "done · 6m 12s · 4 files · ChatGPT Plus plan")
+    #expect(done?.merges == true && done?.discards == true)
+    let working = row("working", files: 4)
+    #expect(working?.merges == false && working?.discards == false)
+    let nothing = row("failed", files: 0)
+    #expect(nothing?.status == "failed · 6m 12s · no changes")
+    #expect(nothing?.merges == false && nothing?.discards == true)
+    let merged = row("done", files: 1, finished: "merged")
+    #expect(merged?.status == "merged · 6m 12s · 1 file · ChatGPT Plus plan")
+    #expect(merged?.merges == false && merged?.discards == false)
+    #expect(row("done", files: nil, changes: false)?.discards == false)
+}
+
 @Test func waitingForAnotherAgentIsSaidInWords() {
     func wait(_ status: ToolStatus) -> ToolItem { ToolItem(id: "w", at: "", callId: "w", tool: "task_wait", args: .object([:]), status: status) }
     #expect(ToolWords.activityNow(StepsItem(id: "s", at: "", tools: [wait(.running)]), root: nil) == "Waiting for its answer…")

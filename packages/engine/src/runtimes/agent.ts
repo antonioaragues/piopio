@@ -57,6 +57,8 @@ export type AgentOpenOptions = {
 	onStatus?: () => void;
 	/** An approval was asked or answered (notifications). */
 	onApproval?: (approval: Approval) => void;
+	/** A call the owner allowed ended (docs/spec/59 WC14). */
+	onEnded?: AgentCoreOptions["onEnded"];
 	/** A person's turn ended with this answer (channels send it back where the message came from). */
 	/** A turn ended: what was said, the answer, and the visuals it showed (docs/spec/25 §8). */
 	/** The answer, with the visuals it showed and the pictures it made (docs/spec/44 IG2), for Telegram. */
@@ -264,6 +266,7 @@ export class AgentRuntime implements Runtime {
 				if (runtime) routeTo.approval(runtime, approval);
 				options.onApproval?.(approval);
 			},
+			...(options.onEnded ? { onEnded: options.onEnded } : {}),
 			onUndo: (undo) => {
 				if (runtime) routeTo.undo(runtime, undo);
 			},

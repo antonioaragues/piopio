@@ -320,6 +320,10 @@ public enum ToolWords {
             return (running ? "Subagent working" : "Subagent", t.args["description"]?.stringValue ?? "")
         case "task_wait":
             return (running ? "Waiting for its answer" : "Waited for its answer", "")
+        case "task_send":
+            return (running ? "Writing to it" : "Wrote to it", t.args["message"]?.stringValue ?? "")
+        case "task_merge":
+            return (running ? "Merging its changes" : "Merged its changes", "")
         case "propose_plan":
             return (running ? "Proposed a plan" : "Plan", t.args["summary"]?.stringValue ?? "")
         case "show_visual":

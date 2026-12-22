@@ -1,7 +1,7 @@
 # Agents as contacts, and a sidebar that stays short (2026-12-22)
 
 The user chose direction A, agents as contacts in the sidebar, with the pages as icons beside Home. The decisions are
-CF33–CF40 in [docs/spec/18 §24](../../spec/18-conversation-first.md). The full canvas, with the directions not chosen,
+CF33–CF41 in [docs/spec/18 §24](../../spec/18-conversation-first.md). The full canvas, with the directions not chosen,
 is [here](https://claude.ai/artifact/1N6wAWrhUC2W5Q5ScE4Gaw).
 
 - `A-Icons.dc.html`: the chosen sidebar.

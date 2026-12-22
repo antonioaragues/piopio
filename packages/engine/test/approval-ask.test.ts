@@ -38,10 +38,10 @@ test("a draft asks with who it's for and where, quotes the subject and body, and
 	expect(asked[0]!.title).toBe(`Save a draft to ana.garcia@northwind-partners.com: “${subject}” in Outlook (m.ruiz@outlook.com)`);
 	const { fields, ...words } = asked[0]!.ask!;
 	expect(fields).toEqual([
-		{ id: "to", label: "To", kind: "people", value: { people: ["ana.garcia@northwind-partners.com"] } },
-		{ id: "cc", label: "Cc", kind: "people", value: { people: ["luis@example.com"] } },
-		{ id: "subject", label: "Subject", kind: "line", value: { text: subject } },
-		{ id: "body", label: "Text", kind: "text", value: { text: "Hi Ana,\n\nThe Q4 numbers are ready." } },
+		{ id: "to", label: "To", kind: "people", value: { people: ["ana.garcia@northwind-partners.com"] }, editable: true },
+		{ id: "cc", label: "Cc", kind: "people", value: { people: ["luis@example.com"] }, editable: true },
+		{ id: "subject", label: "Subject", kind: "line", value: { text: subject }, editable: true },
+		{ id: "body", label: "Text", kind: "text", value: { text: "Hi Ana,\n\nThe Q4 numbers are ready." }, editable: true },
 	]);
 	expect(words).toEqual({
 		question: "Save a draft to **ana.garcia@northwind-partners.com** in **Outlook**?",

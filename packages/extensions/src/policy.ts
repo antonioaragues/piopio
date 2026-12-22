@@ -38,7 +38,7 @@ const RUNNERS = new Set(["npm", "pnpm", "yarn", "npx", "bun", "bunx", "deno", "n
 // The browser's reading tools (docs/spec/22 W1) are network reads like web_fetch.
 /** The browser's acting tools (docs/spec/22 W2): each site asks first on its own, so Build's modes only keep them out of Read only. */
 const BROWSER_ACT_TOOLS = new Set(["browser_click", "browser_type", "browser_select", "browser_key"]);
-const READ_ONLY_TOOLS = new Set(["simulator_devices", "simulator_screenshot", "simulator_logs", "browser_console", "browser_requests", "web_search", "web_fetch", "todo", "propose_plan", "read_skill", "task", "browser_open", "browser_read", "browser_map", "browser_find", "browser_screenshot", "browser_scroll", "browser_back", "browser_tabs", "browser_wait"]);
+const READ_ONLY_TOOLS = new Set(["simulator_devices", "simulator_screenshot", "simulator_logs", "browser_console", "browser_requests", "web_search", "web_fetch", "todo", "propose_plan", "read_skill", "task", "task_wait", "task_stop", "task_send", "browser_open", "browser_read", "browser_map", "browser_find", "browser_screenshot", "browser_scroll", "browser_back", "browser_tabs", "browser_wait"]);
 
 export function decide(mode: ApprovalMode, tool: string, input: Record<string, unknown>, cwd: string, rules: readonly Rule[], home = homedir(), readOnlyTool: (tool: string) => boolean = () => false): Decision {
 	if (USER_TOOLS.has(tool)) return { action: "allow" };
@@ -60,6 +60,7 @@ export function decide(mode: ApprovalMode, tool: string, input: Record<string, u
 	}
 
 	// Another agent (Claude Code, Codex) changes files on its own, so Ask asks first; the other modes map onto its own.
+	if (tool === "task_merge" && mode === "ask") return { action: "ask", reason: "Brings another agent's changes into this folder" };
 	if (tool === "task" && typeof input.agent === "string" && input.agent !== "piopio" && mode === "ask") {
 		return { action: "ask", reason: "Hands the task to another agent, which changes files without asking" };
 	}

@@ -11,6 +11,8 @@ import type { ApprovalMode, ContainerRef, ModelRef, WorkOn } from "@piopio/proto
 import type { Subagent } from "../custom-subagents.js";
 import { EngineError } from "../models.js";
 import { git as runGit, status as gitStatus } from "../git.js";
+import { commitTaskWork, gitDirOf, type Landed, landTaskWork, workInProgress } from "../task-changes.js";
+import { gitKey, oneAtATime } from "./one-at-a-time.js";
 import { BuildRuntime } from "../runtimes/build.js";
 import { CodingAgentRuntime } from "../runtimes/coding-agent-runtime.js";
 import { innerOf } from "../runtimes/segments.js";
@@ -37,6 +39,9 @@ const COPY_MAX_TOKENS = 30_000;
  * after a while (Codex after 60 seconds unless told otherwise), and a wait it gave up on would lose the result.
  */
 export const FOREIGN_WAIT_MS = 45_000;
+
+/** On a task's row while it waits for you. */
+const NEEDS_APPROVAL = "needs your approval";
 
 /** A conversation that reads its children's reports: one of Piopio's own or a coding agent's. */
 const reader = (runtime: Runtime): BuildRuntime | CodingAgentRuntime | undefined => {
@@ -83,6 +88,10 @@ export interface ChildrenHost {
 	/** A custom subagent's `model` as a model on this Mac, the conversation's provider first; undefined when none matches. */
 	modelNamed(text: string, near?: ModelRef): Promise<ModelRef | undefined>;
 	projectNamed(name: string): { id: string; path: string } | undefined;
+	/** A new worktree's clones and the project's Setup (docs/spec/52 PJ5, PJ7), once; what to tell the agent when Setup didn't go well. */
+	setUp(child: CatalogEntry, signal: AbortSignal): Promise<string | undefined>;
+	/** Merges a task's changes, or drops them, and removes its worktree (`Sessions.finish`). */
+	finish(ref: ContainerRef, action: "merge" | "discard", by: "you" | "lead"): Promise<string>;
 	/** `child` goes on from a copy of `parent`'s active branch, cut before the answer that made `beforeCall` (docs/spec/24 §4). */
 	copyHistory(parent: CatalogEntry, child: CatalogEntry, beforeCall?: string): Promise<void>;
 }
@@ -98,6 +107,8 @@ export class Children {
 	private readonly taskResults = new Map<string, TaskResult>();
 	/** The [Task] note each uncollected result went out as, so task_wait can take it back (see withdrawNote). */
 	private readonly taskNotes = new Map<string, string>();
+	/** Worktrees being set up for a task that hasn't started yet, so Stop can stop that. */
+	private readonly settingUp = new Map<string, AbortController>();
 
 	/**
 	 * Who does a `task` and on which model: a coding agent, a custom subagent (PAR12) or Piopio's own. `other` when it
@@ -137,16 +148,20 @@ export class Children {
 
 	/**
 	 * Starts a `task` as a child Build session (same folder, model and approval mode; read-only when it goes to another
-	 * agent, docs/spec/60 HW5), one level deep, and returns at once. Past MAX_SUBAGENTS working for one parent it waits as queued. Its result goes back to the parent as a
+	 * agent, or with that mode in a worktree of its own for `work: "change"`, docs/spec/60 HW5), one level deep, and returns at once. Past MAX_SUBAGENTS working for one parent it waits as queued. Its result goes back to the parent as a
 	 * `[Task]` note (the side conversations' bridge, 26 §7.1), unless `task_wait` collects it.
 	 */
 	async startTask(parentRef: ContainerRef, task: TaskInput): Promise<{ sessionId: string; queued: boolean }> {
 		const parent = this.host.entry(parentRef);
 		const { model, label, named, other } = await this.whoDoes(parent, task);
+		const place = parent.projectPath ?? parent.cwd!;
+		const mode = this.host.modeAt(place, parent.approvalMode ?? this.host.defaultMode(place));
+		const change = task.work === "change" ? await this.changeFrom(parent, task, mode, other) : undefined;
 		// A child never gets more than its parent: the same profile (a Chat-lens parent has no bash) and the same tools
 		// turned off (see `toolsOff` in build(), which also follows later changes to the parent).
-		const ref = await this.host.create({ kind: "build", cwd: parent.cwd!, ...(model ? { model } : {}), approvalMode: other ? "read_only" : this.host.modeAt(parent.projectPath ?? parent.cwd!, parent.approvalMode ?? this.host.defaultMode(parent.projectPath ?? parent.cwd!)), title: task.description });
+		const ref = await this.host.create({ kind: "build", cwd: change ? place : parent.cwd!, ...(model ? { model } : {}), approvalMode: other && !change ? "read_only" : mode, title: task.description, ...(change ?? {}) });
 		const child = this.host.entry(ref);
+		if (change) child.taskWork = { start: change.startAt, gitDir: await gitDirOf(child.cwd!) };
 		if (named) child.subagent = { name: named.name, instructions: named.instructions, ...(named.tools ? { tools: named.tools } : {}) };
 		// Counted here, after the await and right before the child takes its place: tasks the model starts in one
 		// message run in parallel, and counting before `create` let all of them past the limit.
@@ -154,11 +169,126 @@ export class Children {
 		child.parent = { id: parent.ref.id, callId: task.callId, state: working >= MAX_SUBAGENTS ? "queued" : "working", ...(working >= MAX_SUBAGENTS ? {} : { startedAt: new Date().toISOString() }), ...(label ? { agent: label } : {}) };
 		if (parent.toolsOff?.length) child.toolsOff = [...parent.toolsOff];
 		if (parent.projectPath) child.projectPath = parent.projectPath;
-		if (child.parent.state === "queued") child.sideBrief = task.prompt;
+		const prompt = change ? `${task.prompt}\n\n(You're in a git worktree of your own, on the branch ${change.workOn.branch}, with the files as they were when this started. Make the changes here. Don't commit, push or switch branches: Piopio commits what you leave when you finish. End with what you changed and how you checked it.)` : task.prompt;
+		if (child.parent.state === "queued") child.sideBrief = prompt;
 		this.host.save();
 		this.host.changed(child);
-		if (child.parent.state === "working") await this.childSubmit(child, task.prompt);
+		if (child.parent.state === "working") await this.beginTask(child, prompt);
 		return { sessionId: ref.id, queued: child.parent.state === "queued" };
+	}
+
+	/** Where a task that changes files starts (HW5, HW6): a branch of its own, from the parent's folder as it is now. */
+	private async changeFrom(parent: CatalogEntry, task: TaskInput, mode: ApprovalMode, other: boolean): Promise<{ workOn: Extract<WorkOn, { kind: "worktree" }>; startAt: string }> {
+		if (!other) throw new EngineError("INVALID", "Only another agent takes `work: \"change\"`: make these changes here yourself.");
+		if (mode === "read_only") throw new EngineError("INVALID", "This conversation is in Read only, so what it hands over can't change files either. Tell the user to choose another mode first.");
+		if (parent.planMode) throw new EngineError("INVALID", "This conversation is planning, so nothing changes files yet: propose the plan first.");
+		const here = await gitStatus(parent.cwd!);
+		if (!here.repo) throw new EngineError("INVALID", "This folder isn't a git repository, so another agent can't change files in a copy of its own. It can still review or research (`work: \"read\"`).");
+		const slug = task.description.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "work";
+		const startAt = await workInProgress(parent.cwd!);
+		return { workOn: { kind: "worktree", branch: `task/${slug}-${randomUUID().slice(0, 4)}`, base: here.branch ?? "HEAD" }, startAt };
+	}
+
+	/** A task's first message. In a worktree just made its Setup runs first, which can take minutes: this doesn't wait for it. */
+	private async beginTask(child: CatalogEntry, prompt: string): Promise<void> {
+		if (!child.taskWork || !child.setupPending) return this.childSubmit(child, prompt);
+		const stop = new AbortController();
+		this.settingUp.set(child.ref.id, stop);
+		child.parent!.line = "Setting up its worktree";
+		child.sideBrief = prompt;
+		this.host.save();
+		this.host.changed(child);
+		void (async () => {
+			try {
+				const note = await this.host.setUp(child, stop.signal);
+				this.settingUp.delete(child.ref.id);
+				delete child.sideBrief;
+				if (stop.signal.aborted) await this.settle(child, { text: "", sessionId: child.ref.id, costUsd: 0, status: "stopped" });
+				else await this.childSubmit(child, note ? `${prompt}\n\n${note}` : prompt);
+			} catch (error) {
+				this.settingUp.delete(child.ref.id);
+				await this.settle(child, { text: (error as Error).message, sessionId: child.ref.id, costUsd: 0, status: "error" });
+			}
+		})().catch(() => undefined);
+	}
+
+	/**
+	 * `task_send` (docs/spec/60 §5.1): another round with the same one, which keeps its context and its branch. Past
+	 * MAX_SUBAGENTS it waits its turn, as a new one does.
+	 */
+	async sendTask(parentRef: ContainerRef, id: string, message: string): Promise<string> {
+		const parent = this.host.entry(parentRef);
+		const child = this.ownTask(parent, id);
+		if (!message.trim()) throw new EngineError("INVALID", "Say what it should do.");
+		await this.settling.get(id)?.catch(() => undefined);
+		if (child.worktree?.finished) throw new EngineError("INVALID", `${id}'s changes were already ${child.worktree.finished}, and its worktree is gone. Start a new task.`);
+		if (this.settingUp.has(id)) throw new EngineError("BUSY", `${id} hasn't started yet: its worktree is being set up. Send it when it has reported.`);
+		if (this.addToQueuedBrief(child.ref, message)) return `Added to ${id}'s brief; it starts when there's room.`;
+		// Its last answer is an earlier round's now: task_wait waits for the new one. A report on its way still arrives.
+		this.taskResults.delete(id);
+		this.taskNotes.delete(id);
+		// A stop cut it while its worktree was being set up: it never got its brief.
+		const text = [child.sideBrief, message.trim()].filter(Boolean).join("\n\n");
+		delete child.sideBrief;
+		if (child.parent!.state !== "working") {
+			if (this.childrenOf(parent.ref.id).filter((c) => c.parent?.state === "working").length >= MAX_SUBAGENTS) {
+				child.sideBrief = text;
+				this.setChildState(child, "queued");
+				return `${id} is queued (3 are running). Its answer comes back as a [Task] message.`;
+			}
+			this.setChildState(child, "working");
+		}
+		try {
+			await this.beginTask(child, text);
+		} catch (error) {
+			this.setChildState(child, "failed");
+			throw error;
+		}
+		return `Sent to ${id}. Its answer comes back as a [Task] message; task_wait waits for it.`;
+	}
+
+	/** `task_merge` (HW7): the lead merges on the user's word. */
+	async mergeTask(parentRef: ContainerRef, id: string): Promise<string> {
+		const parent = this.host.entry(parentRef);
+		const child = this.ownTask(parent, id);
+		if (!child.taskWork) throw new EngineError("INVALID", `${id} only read: there's nothing to merge.`);
+		const place = parent.projectPath ?? parent.cwd!;
+		if (this.host.modeAt(place, parent.approvalMode ?? this.host.defaultMode(place)) === "read_only") throw new EngineError("INVALID", "This conversation is in Read only: the user can click Merge on its row, or choose another mode.");
+		return this.host.finish(child.ref, "merge", "lead");
+	}
+
+	/** Brings a task's changes into its parent's folder (HW7), committing first what's in its worktree. */
+	async land(child: CatalogEntry): Promise<Landed> {
+		const work = child.taskWork!;
+		const { tip } = await commitTaskWork(child.cwd!, work, child.title);
+		const folder = this.host.get(child.parent?.id ?? "")?.cwd ?? child.projectPath!;
+		return oneAtATime(gitKey(child.projectPath!), () => landTaskWork(folder, work, tip, child.title));
+	}
+
+	/** Whether a task's worktree can't be merged or dropped now: it's working, or being set up. */
+	taskBusy(child: CatalogEntry): boolean {
+		return child.parent?.state === "working" || this.settingUp.has(child.ref.id);
+	}
+
+	/** You clicked Merge or Discard on its row: the lead reads it with its next message. */
+	async finishedByYou(child: CatalogEntry, said: string): Promise<void> {
+		const parent = this.host.get(child.parent?.id ?? "");
+		if (!parent) return;
+		await reader(await this.host.runtime(parent.ref))?.sideNote(`[Task] The user chose this for “${child.title}” (${child.ref.id}): ${said}`, `${child.worktree?.finished === "merged" ? "Merged" : "Discarded"} ${child.title}`);
+	}
+
+	/** After a turn of a task that changes files: its work committed on its branch, and what the lead is told about it. */
+	private async taskChanges(child: CatalogEntry): Promise<string | undefined> {
+		if (!child.taskWork || !child.worktree || child.worktree.finished) return undefined;
+		try {
+			const { tip, files } = await commitTaskWork(child.cwd!, child.taskWork, child.title);
+			child.parent!.files = files.length;
+			if (!files.length) return "It changed no files.";
+			const some = files.slice(0, 20).join(", ");
+			return `It changed ${files.length === 1 ? "1 file" : `${files.length} files`} on its branch ${child.worktree.branch}, not in this folder: ${some}${files.length > 20 ? ` and ${files.length - 20} more` : ""}. Read them with \`git diff ${child.taskWork.start.slice(0, 12)} ${tip.slice(0, 12)}\`. For another round use task_send. They come in only on the user's word: Merge on its row, or task_merge.`;
+		} catch (error) {
+			return `Its changes couldn't be committed on ${child.worktree.branch}: ${(error as Error).message}`;
+		}
 	}
 
 	/** One of `parent`'s subagents, or an error for the model. */
@@ -208,7 +338,7 @@ export class Children {
 						limit = setTimeout(() => {
 							giveUp();
 							signal?.removeEventListener("abort", stopped);
-							resolve({ text: "", sessionId: id, costUsd: 0, status: "working" });
+							resolve({ text: child.parent?.alert === NEEDS_APPROVAL ? "It's waiting for the user's approval of something it wants to do: tell them, it's on its row." : "", sessionId: id, costUsd: 0, status: "working" });
 						}, limitMs);
 					}
 				});
@@ -245,7 +375,9 @@ export class Children {
 			this.setChildState(child, "stopped");
 			return `${id} won't start.`;
 		}
-		await (await this.host.runtime(child.ref)).abort();
+		const setup = this.settingUp.get(id);
+		if (setup) setup.abort();
+		else await (await this.host.runtime(child.ref)).abort();
 		return `Stopped ${id}.`;
 	}
 
@@ -258,7 +390,24 @@ export class Children {
 
 	/** A subagent's turn ended: its result to whoever waits for it, else a [Task] note; the next queued one starts. */
 	private async taskSettled(child: CatalogEntry, runtime: Runtime): Promise<void> {
-		const result = this.taskResultOf(child, runtime);
+		await this.settle(child, this.taskResultOf(child, runtime));
+	}
+
+	/** Reports being made (a change's commit takes a moment), so another round starts after them. */
+	private readonly settling = new Map<string, Promise<void>>();
+
+	private settle(child: CatalogEntry, result: TaskResult): Promise<void> {
+		const run = this.report(child, result).finally(() => {
+			if (this.settling.get(child.ref.id) === run) this.settling.delete(child.ref.id);
+		});
+		this.settling.set(child.ref.id, run);
+		return run;
+	}
+
+	private async report(child: CatalogEntry, result: TaskResult): Promise<void> {
+		// Before it's said to be done: Merge and Discard wait for that.
+		const changes = await this.taskChanges(child);
+		if (changes) result = { ...result, changes };
 		if (child.parent && result.costUsd) child.parent.costUsd = result.costUsd;
 		this.setChildState(child, result.status === "error" ? "failed" : result.status === "stopped" ? "stopped" : "done");
 		const waiters = this.taskWaiters.get(child.ref.id);
@@ -269,7 +418,7 @@ export class Children {
 			this.taskResults.set(child.ref.id, result);
 			const word = result.status === "done" ? "finished" : result.status === "error" ? "failed" : "was stopped";
 			const text = result.text.length > 8000 ? `${result.text.slice(0, 8000).trimEnd()}… (read the rest with read_conversation ${child.ref.id})` : result.text;
-			const note = `[Task] “${child.title}” (${child.ref.id}) ${word}.${result.costUsd ? ` It cost $${result.costUsd.toFixed(2)}.` : ""}${text.trim() ? `\n\n${text.trim().split("\n").map((l) => `> ${l}`).join("\n")}` : ""}`;
+			const note = `[Task] “${child.title}” (${child.ref.id}) ${word}.${result.costUsd ? ` It cost $${result.costUsd.toFixed(2)}.` : ""}${text.trim() ? `\n\n${text.trim().split("\n").map((l) => `> ${l}`).join("\n")}` : ""}${changes ? `\n\n${changes}` : ""}`;
 			this.taskNotes.set(child.ref.id, note);
 			await this.reportToParent(child, note, `Result from ${child.title} · ${result.status === "error" ? "failed" : result.status}`);
 		}
@@ -462,6 +611,15 @@ export class Children {
 				}
 				if (e.type === "state" && e.state.status === "waiting_approval") this.taskProgress.get(child.ref.id)?.("Waiting for your approval in the subagent…");
 				if (e.type !== "state") continue;
+				// Its row says it waits for you, in place of what it was doing, until you answer (docs/spec/60 HW8).
+				if (child.parent && child.parent.state === "working" && e.state.status === "waiting_approval" && child.parent.alert !== NEEDS_APPROVAL) {
+					clearTimeout(lineTimer);
+					child.parent.alert = NEEDS_APPROVAL;
+					this.host.changed(child);
+				} else if (child.parent?.alert === NEEDS_APPROVAL && e.state.status === "running") {
+					delete child.parent.alert;
+					this.host.changed(child);
+				}
 				if (e.state.status === "running" && !started) {
 					started = true;
 					this.setChildState(child, "working");
@@ -469,6 +627,9 @@ export class Children {
 					this.setChildState(child, "needs_you");
 					void this.reportToParent(child, `[Side] “${child.title}” (${child.ref.id}) needs the user: it's waiting for an approval there.`, `Message from ${child.title} · needs you`).catch(() => undefined);
 				} else if (e.state.status === "idle" && started) {
+					// Another message waits for this turn's end (task_send while it worked): it isn't done, and that answer isn't the last.
+					const now = runtime.snapshot().state;
+					if (child.parent && (now.queue?.length || now.status !== "idle")) continue;
 					started = false;
 					void (child.side ? this.sideSettled(child, runtime) : this.taskSettled(child, runtime)).catch(() => undefined);
 				}
@@ -525,7 +686,7 @@ export class Children {
 			const brief = next.sideBrief ?? next.title;
 			delete next.sideBrief;
 			this.setChildState(next, "working");
-			await this.childSubmit(next, brief).catch(() => undefined);
+			await (next.parent ? this.beginTask(next, brief) : this.childSubmit(next, brief)).catch(() => undefined);
 		}
 	}
 

@@ -23,11 +23,20 @@ public struct SubagentInfo: Sendable, Hashable {
     /// ("ChatGPT Plus plan"), said when it's done (docs/spec/60 HW10).
     public var agent: String?
     public var plan: String?
+    /// One that changes files in a worktree of its own (docs/spec/60 HW7): how many it changed, and "merged" or
+    /// "discarded" once that's settled. `changes` is false for one that only reads.
+    public var changes = false
+    public var files: Int?
+    public var finished: String?
 
-    public init(id: String, title: String, state: String, line: String? = nil, startedAt: Date? = nil, endedAt: Date? = nil, costUsd: Double? = nil, alert: String? = nil, agent: String? = nil, plan: String? = nil) {
+    /// Merge and Discard wait on its row: it isn't working, and its worktree is still there.
+    var unsettled: Bool { changes && finished == nil && ["done", "failed", "stopped"].contains(state) }
+
+    public init(id: String, title: String, state: String, line: String? = nil, startedAt: Date? = nil, endedAt: Date? = nil, costUsd: Double? = nil, alert: String? = nil, agent: String? = nil, plan: String? = nil, changes: Bool = false, files: Int? = nil, finished: String? = nil) {
         self.id = id; self.title = title; self.state = state; self.line = line
         self.startedAt = startedAt; self.endedAt = endedAt; self.costUsd = costUsd; self.alert = alert
         self.agent = agent; self.plan = plan
+        self.changes = changes; self.files = files; self.finished = finished
     }
 
     /// "Codex · Review the export", or only the title for Piopio's own.
@@ -42,13 +51,14 @@ public struct SubagentInfo: Sendable, Hashable {
     public var status: String {
         let took = startedAt.flatMap { start in endedAt.map { Self.duration($0.timeIntervalSince(start)) } }
         let cost = costUsd.flatMap { $0 > 0 ? ($0 < 0.01 ? "<$0.01" : String(format: "$%.2f", $0)) : nil }
+        let changed = changes ? files.map { $0 == 0 ? "no changes" : $0 == 1 ? "1 file" : "\($0) files" } : nil
         switch state {
         case "queued": return "queued · starts when one finishes"
         case "working" where alerting: return alert!
         case "working": return line.map { $0.isEmpty ? "working" : $0 } ?? "working"
-        case "done": return (["done", took, cost ?? plan].compactMap { $0 }).joined(separator: " · ")
-        case "failed": return (["failed", took].compactMap { $0 }).joined(separator: " · ")
-        default: return "stopped"
+        case "done": return ([finished ?? "done", took, changed, cost ?? plan].compactMap { $0 }).joined(separator: " · ")
+        case "failed": return ([finished ?? "failed", took, changed].compactMap { $0 }).joined(separator: " · ")
+        default: return ([finished ?? "stopped", changed].compactMap { $0 }).joined(separator: " · ")
         }
     }
 
@@ -61,6 +71,8 @@ public struct SubagentInfo: Sendable, Hashable {
 /// What the subagent links in the transcript do; the conversation's page acts on them.
 public enum SubagentActionKind {
     public static let open = "subagent-open"
+    public static let merge = "subagent-merge"
+    public static let discard = "subagent-discard"
 }
 
 /// One row: its subagent (or only a title while the call starts it), and whether it's the one open beside.
@@ -72,10 +84,14 @@ public final class SubagentRowModel: @unchecked Sendable {
     let open: Bool
     /// The status is the Watchdog's note: amber.
     let alert: Bool
+    /// Merge and Discard show; Merge only when it changed something.
+    let discards: Bool
+    let merges: Bool
     var onAction: (@MainActor (TranscriptAction) -> Void)?
 
-    init(id: String?, title: String, state: String, status: String, open: Bool, alert: Bool = false) {
+    init(id: String?, title: String, state: String, status: String, open: Bool, alert: Bool = false, discards: Bool = false, merges: Bool = false) {
         self.id = id; self.title = title; self.state = state; self.status = status; self.open = open; self.alert = alert
+        self.discards = discards; self.merges = merges
     }
 
     static let height: CGFloat = 28
@@ -117,10 +133,27 @@ struct SubagentRowView: View {
     @State private var hovering = false
 
     var body: some View {
-        Button {
-            guard let id = model.id else { return }
-            MainActor.assumeIsolated { model.onAction?(.offer(kind: SubagentActionKind.open, callId: id)) }
-        } label: {
+        HStack(spacing: 0) {
+            opens
+            if model.discards {
+                TextButton(title: "Discard", help: "Remove its worktree and branch, with its changes") { act(SubagentActionKind.discard) }
+            }
+            if model.merges {
+                TextButton(title: "Merge", strong: true, help: "Bring its changes into this folder") { act(SubagentActionKind.merge) }
+            }
+        }
+        .background((hovering || model.open) && model.id != nil ? Color(nsColor: DS.chip) : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func act(_ kind: String) {
+        guard let id = model.id else { return }
+        MainActor.assumeIsolated { model.onAction?(.offer(kind: kind, callId: id)) }
+    }
+
+    private var opens: some View {
+        Button { act(SubagentActionKind.open) } label: {
             HStack(spacing: 9) {
                 SubagentGlyph(state: model.state)
                 Text(model.title).font(.system(size: 13.5)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).layoutPriority(1)
@@ -131,11 +164,9 @@ struct SubagentRowView: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background((hovering || model.open) && model.id != nil ? Color(nsColor: DS.chip) : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
         .help(model.id == nil ? "Starting" : model.open ? "Open beside" : "Open it beside the conversation. Its result comes back here.")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Subagent \(model.title), \(model.status)")
@@ -189,7 +220,8 @@ extension ItemRenderer {
         var status: ToolDetails.TaskStatus?
         if case .task(let id, let s, _)? = t.details { sessionId = id; status = s }
         if let id = sessionId, let s = subagents.first(where: { $0.id == id }) {
-            let model = SubagentRowModel(id: id, title: s.title.isEmpty ? title : SubagentInfo.titled(s.title, by: s.agent), state: s.state, status: s.status, open: openSubagent == id, alert: s.alerting)
+            let model = SubagentRowModel(id: id, title: s.title.isEmpty ? title : SubagentInfo.titled(s.title, by: s.agent), state: s.state, status: s.status, open: openSubagent == id, alert: s.alerting,
+                                         discards: s.unsettled, merges: s.unsettled && (s.files ?? 0) > 0)
             return attachmentParagraph(SubagentRowAttachment(model: model), spacing: 4)
         }
         // Not in the sessions list (yet, or anymore): what the call itself knows.

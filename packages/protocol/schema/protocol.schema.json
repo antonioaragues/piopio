@@ -2169,10 +2169,61 @@
 													}
 												},
 												"title": "DecisionFieldValue"
+											},
+											"editable": {
+												"type": "boolean"
+											},
+											"changedBy": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "you"
+													},
+													{
+														"type": "string",
+														"const": "piopio"
+													}
+												]
+											},
+											"asked": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
 											}
 										},
 										"title": "DecisionField"
 									}
+								},
+								"locked": {
+									"type": "string"
 								}
 							},
 							"title": "ApprovalAsk"
@@ -5089,10 +5140,61 @@
 																	}
 																},
 																"title": "DecisionFieldValue"
+															},
+															"editable": {
+																"type": "boolean"
+															},
+															"changedBy": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"const": "you"
+																	},
+																	{
+																		"type": "string",
+																		"const": "piopio"
+																	}
+																]
+															},
+															"asked": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
 															}
 														},
 														"title": "DecisionField"
 													}
+												},
+												"locked": {
+													"type": "string"
 												}
 											},
 											"title": "ApprovalAsk"
@@ -7531,10 +7633,61 @@
 																	}
 																},
 																"title": "DecisionFieldValue"
+															},
+															"editable": {
+																"type": "boolean"
+															},
+															"changedBy": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"const": "you"
+																	},
+																	{
+																		"type": "string",
+																		"const": "piopio"
+																	}
+																]
+															},
+															"asked": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
 															}
 														},
 														"title": "DecisionField"
 													}
+												},
+												"locked": {
+													"type": "string"
 												}
 											},
 											"title": "ApprovalAsk"
@@ -9953,10 +10106,61 @@
 																	}
 																},
 																"title": "DecisionFieldValue"
+															},
+															"editable": {
+																"type": "boolean"
+															},
+															"changedBy": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"const": "you"
+																	},
+																	{
+																		"type": "string",
+																		"const": "piopio"
+																	}
+																]
+															},
+															"asked": {
+																"type": "object",
+																"properties": {
+																	"text": {
+																		"type": "string"
+																	},
+																	"people": {
+																		"type": "array",
+																		"items": {
+																			"type": "string"
+																		}
+																	},
+																	"when": {
+																		"type": "object",
+																		"required": [
+																			"start",
+																			"end"
+																		],
+																		"properties": {
+																			"start": {
+																				"type": "string"
+																			},
+																			"end": {
+																				"type": "string"
+																			},
+																			"allDay": {
+																				"type": "boolean"
+																			}
+																		}
+																	}
+																},
+																"title": "DecisionFieldValue"
 															}
 														},
 														"title": "DecisionField"
 													}
+												},
+												"locked": {
+													"type": "string"
 												}
 											},
 											"title": "ApprovalAsk"
@@ -12929,10 +13133,61 @@
 																				}
 																			},
 																			"title": "DecisionFieldValue"
+																		},
+																		"editable": {
+																			"type": "boolean"
+																		},
+																		"changedBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "you"
+																				},
+																				{
+																					"type": "string",
+																					"const": "piopio"
+																				}
+																			]
+																		},
+																		"asked": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
 																		}
 																	},
 																	"title": "DecisionField"
 																}
+															},
+															"locked": {
+																"type": "string"
 															}
 														},
 														"title": "ApprovalAsk"
@@ -15888,10 +16143,61 @@
 																}
 															},
 															"title": "DecisionFieldValue"
+														},
+														"editable": {
+															"type": "boolean"
+														},
+														"changedBy": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "you"
+																},
+																{
+																	"type": "string",
+																	"const": "piopio"
+																}
+															]
+														},
+														"asked": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
 														}
 													},
 													"title": "DecisionField"
 												}
+											},
+											"locked": {
+												"type": "string"
 											}
 										},
 										"title": "ApprovalAsk"
@@ -17187,6 +17493,10 @@
 						"agent": {
 							"type": "string",
 							"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+						},
+						"files": {
+							"type": "integer",
+							"description": "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn"
 						}
 					}
 				},
@@ -19660,10 +19970,61 @@
 																				}
 																			},
 																			"title": "DecisionFieldValue"
+																		},
+																		"editable": {
+																			"type": "boolean"
+																		},
+																		"changedBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "you"
+																				},
+																				{
+																					"type": "string",
+																					"const": "piopio"
+																				}
+																			]
+																		},
+																		"asked": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
 																		}
 																	},
 																	"title": "DecisionField"
 																}
+															},
+															"locked": {
+																"type": "string"
 															}
 														},
 														"title": "ApprovalAsk"
@@ -22102,10 +22463,61 @@
 																				}
 																			},
 																			"title": "DecisionFieldValue"
+																		},
+																		"editable": {
+																			"type": "boolean"
+																		},
+																		"changedBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "you"
+																				},
+																				{
+																					"type": "string",
+																					"const": "piopio"
+																				}
+																			]
+																		},
+																		"asked": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
 																		}
 																	},
 																	"title": "DecisionField"
 																}
+															},
+															"locked": {
+																"type": "string"
 															}
 														},
 														"title": "ApprovalAsk"
@@ -24524,10 +24936,61 @@
 																				}
 																			},
 																			"title": "DecisionFieldValue"
+																		},
+																		"editable": {
+																			"type": "boolean"
+																		},
+																		"changedBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "you"
+																				},
+																				{
+																					"type": "string",
+																					"const": "piopio"
+																				}
+																			]
+																		},
+																		"asked": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
 																		}
 																	},
 																	"title": "DecisionField"
 																}
+															},
+															"locked": {
+																"type": "string"
 															}
 														},
 														"title": "ApprovalAsk"
@@ -27500,10 +27963,61 @@
 																							}
 																						},
 																						"title": "DecisionFieldValue"
+																					},
+																					"editable": {
+																						"type": "boolean"
+																					},
+																					"changedBy": {
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"const": "you"
+																							},
+																							{
+																								"type": "string",
+																								"const": "piopio"
+																							}
+																						]
+																					},
+																					"asked": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string"
+																							},
+																							"people": {
+																								"type": "array",
+																								"items": {
+																									"type": "string"
+																								}
+																							},
+																							"when": {
+																								"type": "object",
+																								"required": [
+																									"start",
+																									"end"
+																								],
+																								"properties": {
+																									"start": {
+																										"type": "string"
+																									},
+																									"end": {
+																										"type": "string"
+																									},
+																									"allDay": {
+																										"type": "boolean"
+																									}
+																								}
+																							}
+																						},
+																						"title": "DecisionFieldValue"
 																					}
 																				},
 																				"title": "DecisionField"
 																			}
+																		},
+																		"locked": {
+																			"type": "string"
 																		}
 																	},
 																	"title": "ApprovalAsk"
@@ -28894,6 +29408,10 @@
 									"agent": {
 										"type": "string",
 										"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+									},
+									"files": {
+										"type": "integer",
+										"description": "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn"
 									}
 								}
 							},
@@ -42976,9 +43494,84 @@
 														}
 													},
 													"title": "DecisionFieldValue"
+												},
+												"editable": {
+													"type": "boolean"
+												},
+												"changedBy": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "you"
+														},
+														{
+															"type": "string",
+															"const": "piopio"
+														}
+													]
+												},
+												"asked": {
+													"type": "object",
+													"properties": {
+														"text": {
+															"type": "string"
+														},
+														"people": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"when": {
+															"type": "object",
+															"required": [
+																"start",
+																"end"
+															],
+															"properties": {
+																"start": {
+																	"type": "string"
+																},
+																"end": {
+																	"type": "string"
+																},
+																"allDay": {
+																	"type": "boolean"
+																}
+															}
+														}
+													},
+													"title": "DecisionFieldValue"
 												}
 											},
 											"title": "DecisionField"
+										}
+									},
+									"locked": {
+										"type": "string"
+									},
+									"revision": {
+										"type": "object",
+										"required": [
+											"by",
+											"at"
+										],
+										"properties": {
+											"by": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "you"
+													},
+													{
+														"type": "string",
+														"const": "piopio"
+													}
+												]
+											},
+											"at": {
+												"type": "string"
+											}
 										}
 									}
 								}
@@ -43309,9 +43902,84 @@
 													}
 												},
 												"title": "DecisionFieldValue"
+											},
+											"editable": {
+												"type": "boolean"
+											},
+											"changedBy": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "you"
+													},
+													{
+														"type": "string",
+														"const": "piopio"
+													}
+												]
+											},
+											"asked": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
 											}
 										},
 										"title": "DecisionField"
+									}
+								},
+								"locked": {
+									"type": "string"
+								},
+								"revision": {
+									"type": "object",
+									"required": [
+										"by",
+										"at"
+									],
+									"properties": {
+										"by": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "you"
+												},
+												{
+													"type": "string",
+													"const": "piopio"
+												}
+											]
+										},
+										"at": {
+											"type": "string"
+										}
 									}
 								}
 							}
@@ -43694,9 +44362,84 @@
 													}
 												},
 												"title": "DecisionFieldValue"
+											},
+											"editable": {
+												"type": "boolean"
+											},
+											"changedBy": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "you"
+													},
+													{
+														"type": "string",
+														"const": "piopio"
+													}
+												]
+											},
+											"asked": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
 											}
 										},
 										"title": "DecisionField"
+									}
+								},
+								"locked": {
+									"type": "string"
+								},
+								"revision": {
+									"type": "object",
+									"required": [
+										"by",
+										"at"
+									],
+									"properties": {
+										"by": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "you"
+												},
+												{
+													"type": "string",
+													"const": "piopio"
+												}
+											]
+										},
+										"at": {
+											"type": "string"
+										}
 									}
 								}
 							}
@@ -43804,6 +44547,606 @@
 				},
 				"askAlways": {
 					"type": "boolean"
+				},
+				"progress": {
+					"type": "object",
+					"required": [
+						"state",
+						"line"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "doing"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "unknown"
+								},
+								{
+									"type": "string",
+									"const": "declined"
+								}
+							]
+						},
+						"line": {
+							"type": "string"
+						}
+					},
+					"title": "DecisionProgress"
+				}
+			},
+			"title": "DecisionAnswerResult"
+		},
+		"decisions.revise.params": {
+			"type": "object",
+			"required": [
+				"decision",
+				"hash",
+				"fields"
+			],
+			"properties": {
+				"decision": {
+					"type": "string"
+				},
+				"hash": {
+					"type": "string"
+				},
+				"fields": {
+					"anyOf": [
+						{
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"value"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"value": {
+										"type": "object",
+										"properties": {
+											"text": {
+												"type": "string"
+											},
+											"people": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"when": {
+												"type": "object",
+												"required": [
+													"start",
+													"end"
+												],
+												"properties": {
+													"start": {
+														"type": "string"
+													},
+													"end": {
+														"type": "string"
+													},
+													"allDay": {
+														"type": "boolean"
+													}
+												}
+											}
+										},
+										"title": "DecisionFieldValue"
+									}
+								},
+								"title": "DecisionFieldEdit"
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"decisions.revise.result": {
+			"type": "object",
+			"required": [
+				"result"
+			],
+			"properties": {
+				"result": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "taken"
+						},
+						{
+							"type": "string",
+							"const": "already"
+						},
+						{
+							"type": "string",
+							"const": "changed"
+						},
+						{
+							"type": "string",
+							"const": "expired"
+						}
+					]
+				},
+				"decision": {
+					"type": "object",
+					"required": [
+						"id",
+						"source",
+						"kind",
+						"title",
+						"line",
+						"content",
+						"hash",
+						"answers",
+						"at"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"source": {
+							"type": "object",
+							"required": [
+								"kind",
+								"ref",
+								"title",
+								"place"
+							],
+							"properties": {
+								"kind": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "conversation"
+										},
+										{
+											"type": "string",
+											"const": "agent"
+										},
+										{
+											"type": "string",
+											"const": "factory"
+										}
+									]
+								},
+								"ref": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"place": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "mac"
+										},
+										{
+											"type": "string",
+											"const": "cloud"
+										}
+									]
+								}
+							}
+						},
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "approval"
+								},
+								{
+									"type": "string",
+									"const": "question"
+								},
+								{
+									"type": "string",
+									"const": "plan"
+								},
+								{
+									"type": "string",
+									"const": "confirm"
+								},
+								{
+									"type": "string",
+									"const": "select"
+								},
+								{
+									"type": "string",
+									"const": "input"
+								},
+								{
+									"type": "string",
+									"const": "gate"
+								}
+							]
+						},
+						"title": {
+							"type": "string"
+						},
+						"line": {
+							"type": "string"
+						},
+						"content": {
+							"type": "object",
+							"required": [
+								"type",
+								"body"
+							],
+							"properties": {
+								"type": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "command"
+										},
+										{
+											"type": "string",
+											"const": "text"
+										},
+										{
+											"type": "string",
+											"const": "steps"
+										},
+										{
+											"type": "string",
+											"const": "choices"
+										},
+										{
+											"type": "string",
+											"const": "evidence"
+										}
+									]
+								},
+								"body": {
+									"type": "string"
+								},
+								"where": {
+									"type": "string"
+								},
+								"fields": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"label",
+											"kind",
+											"value"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"label": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "line"
+													},
+													{
+														"type": "string",
+														"const": "text"
+													},
+													{
+														"type": "string",
+														"const": "people"
+													},
+													{
+														"type": "string",
+														"const": "when"
+													}
+												]
+											},
+											"value": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											},
+											"was": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											},
+											"editable": {
+												"type": "boolean"
+											},
+											"changedBy": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "you"
+													},
+													{
+														"type": "string",
+														"const": "piopio"
+													}
+												]
+											},
+											"asked": {
+												"type": "object",
+												"properties": {
+													"text": {
+														"type": "string"
+													},
+													"people": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													},
+													"when": {
+														"type": "object",
+														"required": [
+															"start",
+															"end"
+														],
+														"properties": {
+															"start": {
+																"type": "string"
+															},
+															"end": {
+																"type": "string"
+															},
+															"allDay": {
+																"type": "boolean"
+															}
+														}
+													}
+												},
+												"title": "DecisionFieldValue"
+											}
+										},
+										"title": "DecisionField"
+									}
+								},
+								"locked": {
+									"type": "string"
+								},
+								"revision": {
+									"type": "object",
+									"required": [
+										"by",
+										"at"
+									],
+									"properties": {
+										"by": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "you"
+												},
+												{
+													"type": "string",
+													"const": "piopio"
+												}
+											]
+										},
+										"at": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
+						"hash": {
+							"type": "string"
+						},
+						"answers": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"label",
+									"role",
+									"phone"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"label": {
+										"type": "string"
+									},
+									"role": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "allow"
+											},
+											{
+												"type": "string",
+												"const": "deny"
+											},
+											{
+												"type": "string",
+												"const": "other"
+											}
+										]
+									},
+									"note": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "optional"
+											},
+											{
+												"type": "string",
+												"const": "required"
+											}
+										]
+									},
+									"phone": {
+										"type": "boolean"
+									},
+									"needsOpen": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									}
+								},
+								"title": "DecisionAnswer"
+							}
+						},
+						"at": {
+							"type": "string"
+						},
+						"expiresAt": {
+							"type": "string"
+						}
+					},
+					"title": "Decision"
+				},
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							]
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					}
+				},
+				"askAlways": {
+					"type": "boolean"
+				},
+				"progress": {
+					"type": "object",
+					"required": [
+						"state",
+						"line"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "doing"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "unknown"
+								},
+								{
+									"type": "string",
+									"const": "declined"
+								}
+							]
+						},
+						"line": {
+							"type": "string"
+						}
+					},
+					"title": "DecisionProgress"
 				}
 			},
 			"title": "DecisionAnswerResult"
@@ -44639,6 +45982,10 @@
 									"agent": {
 										"type": "string",
 										"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+									},
+									"files": {
+										"type": "integer",
+										"description": "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn"
 									}
 								}
 							},
@@ -48506,10 +49853,61 @@
 																}
 															},
 															"title": "DecisionFieldValue"
+														},
+														"editable": {
+															"type": "boolean"
+														},
+														"changedBy": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "you"
+																},
+																{
+																	"type": "string",
+																	"const": "piopio"
+																}
+															]
+														},
+														"asked": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
 														}
 													},
 													"title": "DecisionField"
 												}
+											},
+											"locked": {
+												"type": "string"
 											}
 										},
 										"title": "ApprovalAsk"
@@ -51514,10 +52912,61 @@
 																		}
 																	},
 																	"title": "DecisionFieldValue"
+																},
+																"editable": {
+																	"type": "boolean"
+																},
+																"changedBy": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"const": "you"
+																		},
+																		{
+																			"type": "string",
+																			"const": "piopio"
+																		}
+																	]
+																},
+																"asked": {
+																	"type": "object",
+																	"properties": {
+																		"text": {
+																			"type": "string"
+																		},
+																		"people": {
+																			"type": "array",
+																			"items": {
+																				"type": "string"
+																			}
+																		},
+																		"when": {
+																			"type": "object",
+																			"required": [
+																				"start",
+																				"end"
+																			],
+																			"properties": {
+																				"start": {
+																					"type": "string"
+																				},
+																				"end": {
+																					"type": "string"
+																				},
+																				"allDay": {
+																					"type": "boolean"
+																				}
+																			}
+																		}
+																	},
+																	"title": "DecisionFieldValue"
 																}
 															},
 															"title": "DecisionField"
 														}
+													},
+													"locked": {
+														"type": "string"
 													}
 												},
 												"title": "ApprovalAsk"
@@ -53707,6 +55156,10 @@
 						"agent": {
 							"type": "string",
 							"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+						},
+						"files": {
+							"type": "integer",
+							"description": "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn"
 						}
 					}
 				},
@@ -54580,6 +56033,10 @@
 						"agent": {
 							"type": "string",
 							"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+						},
+						"files": {
+							"type": "integer",
+							"description": "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn"
 						}
 					}
 				},
@@ -55698,6 +57155,10 @@
 						"agent": {
 							"type": "string",
 							"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+						},
+						"files": {
+							"type": "integer",
+							"description": "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn"
 						}
 					}
 				},
@@ -74960,6 +76421,218 @@
 					"type": "boolean"
 				},
 				"args": {},
+				"ask": {
+					"type": "object",
+					"required": [
+						"question",
+						"done",
+						"notDone",
+						"verb"
+					],
+					"properties": {
+						"question": {
+							"type": "string"
+						},
+						"done": {
+							"type": "string"
+						},
+						"notDone": {
+							"type": "string"
+						},
+						"verb": {
+							"type": "string"
+						},
+						"heading": {
+							"type": "string"
+						},
+						"text": {
+							"type": "string"
+						},
+						"rows": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"label",
+									"value"
+								],
+								"properties": {
+									"label": {
+										"type": "string"
+									},
+									"value": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"appId": {
+							"type": "string"
+						},
+						"context": {
+							"type": "string"
+						},
+						"fields": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"label",
+									"kind",
+									"value"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"label": {
+										"type": "string"
+									},
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "line"
+											},
+											{
+												"type": "string",
+												"const": "text"
+											},
+											{
+												"type": "string",
+												"const": "people"
+											},
+											{
+												"type": "string",
+												"const": "when"
+											}
+										]
+									},
+									"value": {
+										"type": "object",
+										"properties": {
+											"text": {
+												"type": "string"
+											},
+											"people": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"when": {
+												"type": "object",
+												"required": [
+													"start",
+													"end"
+												],
+												"properties": {
+													"start": {
+														"type": "string"
+													},
+													"end": {
+														"type": "string"
+													},
+													"allDay": {
+														"type": "boolean"
+													}
+												}
+											}
+										},
+										"title": "DecisionFieldValue"
+									},
+									"was": {
+										"type": "object",
+										"properties": {
+											"text": {
+												"type": "string"
+											},
+											"people": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"when": {
+												"type": "object",
+												"required": [
+													"start",
+													"end"
+												],
+												"properties": {
+													"start": {
+														"type": "string"
+													},
+													"end": {
+														"type": "string"
+													},
+													"allDay": {
+														"type": "boolean"
+													}
+												}
+											}
+										},
+										"title": "DecisionFieldValue"
+									},
+									"editable": {
+										"type": "boolean"
+									},
+									"changedBy": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "you"
+											},
+											{
+												"type": "string",
+												"const": "piopio"
+											}
+										]
+									},
+									"asked": {
+										"type": "object",
+										"properties": {
+											"text": {
+												"type": "string"
+											},
+											"people": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"when": {
+												"type": "object",
+												"required": [
+													"start",
+													"end"
+												],
+												"properties": {
+													"start": {
+														"type": "string"
+													},
+													"end": {
+														"type": "string"
+													},
+													"allDay": {
+														"type": "boolean"
+													}
+												}
+											}
+										},
+										"title": "DecisionFieldValue"
+									}
+								},
+								"title": "DecisionField"
+							}
+						},
+						"locked": {
+							"type": "string"
+						}
+					},
+					"title": "ApprovalAsk"
+				},
 				"always": {
 					"type": "boolean"
 				},
@@ -75444,10 +77117,61 @@
 																}
 															},
 															"title": "DecisionFieldValue"
+														},
+														"editable": {
+															"type": "boolean"
+														},
+														"changedBy": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "you"
+																},
+																{
+																	"type": "string",
+																	"const": "piopio"
+																}
+															]
+														},
+														"asked": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
 														}
 													},
 													"title": "DecisionField"
 												}
+											},
+											"locked": {
+												"type": "string"
 											}
 										},
 										"title": "ApprovalAsk"
@@ -79794,6 +81518,55 @@
 				}
 			}
 		},
+		"decisions.finished.notification": {
+			"type": "object",
+			"required": [
+				"id",
+				"progress"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"progress": {
+					"type": "object",
+					"required": [
+						"state",
+						"line"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "doing"
+								},
+								{
+									"type": "string",
+									"const": "done"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "unknown"
+								},
+								{
+									"type": "string",
+									"const": "declined"
+								}
+							]
+						},
+						"line": {
+							"type": "string"
+						}
+					},
+					"title": "DecisionProgress"
+				}
+			}
+		},
 		"decisions.changed.notification": {
 			"type": "object",
 			"required": [
@@ -80046,9 +81819,84 @@
 														}
 													},
 													"title": "DecisionFieldValue"
+												},
+												"editable": {
+													"type": "boolean"
+												},
+												"changedBy": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "you"
+														},
+														{
+															"type": "string",
+															"const": "piopio"
+														}
+													]
+												},
+												"asked": {
+													"type": "object",
+													"properties": {
+														"text": {
+															"type": "string"
+														},
+														"people": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"when": {
+															"type": "object",
+															"required": [
+																"start",
+																"end"
+															],
+															"properties": {
+																"start": {
+																	"type": "string"
+																},
+																"end": {
+																	"type": "string"
+																},
+																"allDay": {
+																	"type": "boolean"
+																}
+															}
+														}
+													},
+													"title": "DecisionFieldValue"
 												}
 											},
 											"title": "DecisionField"
+										}
+									},
+									"locked": {
+										"type": "string"
+									},
+									"revision": {
+										"type": "object",
+										"required": [
+											"by",
+											"at"
+										],
+										"properties": {
+											"by": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "you"
+													},
+													{
+														"type": "string",
+														"const": "piopio"
+													}
+												]
+											},
+											"at": {
+												"type": "string"
+											}
 										}
 									}
 								}
@@ -80378,9 +82226,84 @@
 																}
 															},
 															"title": "DecisionFieldValue"
+														},
+														"editable": {
+															"type": "boolean"
+														},
+														"changedBy": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "you"
+																},
+																{
+																	"type": "string",
+																	"const": "piopio"
+																}
+															]
+														},
+														"asked": {
+															"type": "object",
+															"properties": {
+																"text": {
+																	"type": "string"
+																},
+																"people": {
+																	"type": "array",
+																	"items": {
+																		"type": "string"
+																	}
+																},
+																"when": {
+																	"type": "object",
+																	"required": [
+																		"start",
+																		"end"
+																	],
+																	"properties": {
+																		"start": {
+																			"type": "string"
+																		},
+																		"end": {
+																			"type": "string"
+																		},
+																		"allDay": {
+																			"type": "boolean"
+																		}
+																	}
+																}
+															},
+															"title": "DecisionFieldValue"
 														}
 													},
 													"title": "DecisionField"
+												}
+											},
+											"locked": {
+												"type": "string"
+											},
+											"revision": {
+												"type": "object",
+												"required": [
+													"by",
+													"at"
+												],
+												"properties": {
+													"by": {
+														"anyOf": [
+															{
+																"type": "string",
+																"const": "you"
+															},
+															{
+																"type": "string",
+																"const": "piopio"
+															}
+														]
+													},
+													"at": {
+														"type": "string"
+													}
 												}
 											}
 										}
@@ -82613,10 +84536,61 @@
 																				}
 																			},
 																			"title": "DecisionFieldValue"
+																		},
+																		"editable": {
+																			"type": "boolean"
+																		},
+																		"changedBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "you"
+																				},
+																				{
+																					"type": "string",
+																					"const": "piopio"
+																				}
+																			]
+																		},
+																		"asked": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
 																		}
 																	},
 																	"title": "DecisionField"
 																}
+															},
+															"locked": {
+																"type": "string"
 															}
 														},
 														"title": "ApprovalAsk"
@@ -85055,10 +87029,61 @@
 																				}
 																			},
 																			"title": "DecisionFieldValue"
+																		},
+																		"editable": {
+																			"type": "boolean"
+																		},
+																		"changedBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "you"
+																				},
+																				{
+																					"type": "string",
+																					"const": "piopio"
+																				}
+																			]
+																		},
+																		"asked": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
 																		}
 																	},
 																	"title": "DecisionField"
 																}
+															},
+															"locked": {
+																"type": "string"
 															}
 														},
 														"title": "ApprovalAsk"
@@ -87477,10 +89502,61 @@
 																				}
 																			},
 																			"title": "DecisionFieldValue"
+																		},
+																		"editable": {
+																			"type": "boolean"
+																		},
+																		"changedBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "you"
+																				},
+																				{
+																					"type": "string",
+																					"const": "piopio"
+																				}
+																			]
+																		},
+																		"asked": {
+																			"type": "object",
+																			"properties": {
+																				"text": {
+																					"type": "string"
+																				},
+																				"people": {
+																					"type": "array",
+																					"items": {
+																						"type": "string"
+																					}
+																				},
+																				"when": {
+																					"type": "object",
+																					"required": [
+																						"start",
+																						"end"
+																					],
+																					"properties": {
+																						"start": {
+																							"type": "string"
+																						},
+																						"end": {
+																							"type": "string"
+																						},
+																						"allDay": {
+																							"type": "boolean"
+																						}
+																					}
+																				}
+																			},
+																			"title": "DecisionFieldValue"
 																		}
 																	},
 																	"title": "DecisionField"
 																}
+															},
+															"locked": {
+																"type": "string"
 															}
 														},
 														"title": "ApprovalAsk"
@@ -90453,10 +92529,61 @@
 																							}
 																						},
 																						"title": "DecisionFieldValue"
+																					},
+																					"editable": {
+																						"type": "boolean"
+																					},
+																					"changedBy": {
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"const": "you"
+																							},
+																							{
+																								"type": "string",
+																								"const": "piopio"
+																							}
+																						]
+																					},
+																					"asked": {
+																						"type": "object",
+																						"properties": {
+																							"text": {
+																								"type": "string"
+																							},
+																							"people": {
+																								"type": "array",
+																								"items": {
+																									"type": "string"
+																								}
+																							},
+																							"when": {
+																								"type": "object",
+																								"required": [
+																									"start",
+																									"end"
+																								],
+																								"properties": {
+																									"start": {
+																										"type": "string"
+																									},
+																									"end": {
+																										"type": "string"
+																									},
+																									"allDay": {
+																										"type": "boolean"
+																									}
+																								}
+																							}
+																						},
+																						"title": "DecisionFieldValue"
 																					}
 																				},
 																				"title": "DecisionField"
 																			}
+																		},
+																		"locked": {
+																			"type": "string"
 																		}
 																	},
 																	"title": "ApprovalAsk"
@@ -91770,6 +93897,10 @@
 									"agent": {
 										"type": "string",
 										"description": "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)"
+									},
+									"files": {
+										"type": "integer",
+										"description": "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn"
 									}
 								}
 							},

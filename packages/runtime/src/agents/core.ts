@@ -100,6 +100,8 @@ export type AgentCoreOptions = {
 	onRun?: (run: RunRecord) => void;
 	/** An approval was asked or answered, a change undone, or the Inbox, pause or spend changed. */
 	onApproval?: (approval: Approval) => void;
+	/** A call the owner allowed ended (docs/spec/59 WC14). */
+	onEnded?: (approval: Approval, outcome: "done" | "failed" | "unknown", reason?: string) => void;
 	/**
 	 * What a connected app's call would send or write, for the approval that asks about it (docs/spec/59 WC1): nothing
 	 * for a tool with no words of its own; throws `CannotShow` when it can't be shown whole.
@@ -309,6 +311,7 @@ export class AgentCore {
 			...(options.words ? { words: options.words } : {}),
 			...(options.guests ? { guests: options.guests } : {}),
 			...(options.onApproval ? { onApproval: options.onApproval } : {}),
+			...(options.onEnded ? { onEnded: options.onEnded } : {}),
 			...(options.onUndo ? { onUndo: options.onUndo } : {}),
 			...(options.extraSpend ? { extraSpend: options.extraSpend } : {}),
 			...(options.onStatus ? { onStatus: options.onStatus } : {}),
@@ -962,7 +965,10 @@ export class AgentCore {
 						// Stopped while it waited for an approval: the request goes too.
 						if (result.diagnostics?.some((d) => d.code === "aborted" || d.code === "abandoned")) await core.safety.dropped(api.conversationId, call.id).catch(() => undefined);
 						// Cut off by a restart: it may have happened anyway, and the model is told to check before doing it again.
-						const told = afterInterruption(result) ?? result;
+						const cut = afterInterruption(result);
+						// The owner changed it before allowing it: said with its result (docs/spec/59 WC8).
+						const changes = await core.safety.ended(api.conversationId, call.id, result, Boolean(cut)).catch(() => undefined);
+						const told = cut ?? (changes ? { ...result, output: [...(result.output ?? []), { type: "text" as const, text: `\n\n${changes}` }] } : result);
 						const guarded = core.failures.after(String(api.conversationId), call, told) ?? told;
 						const trimmed = trimResult(guarded) ?? guarded;
 						// Where the run stands against its budget, when it passes a mark (roadmap HL1).

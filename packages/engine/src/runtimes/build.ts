@@ -1,5 +1,6 @@
 /** Build runtime: one pi-coding-agent SDK session, persisted as a pi CLI-compatible JSONL file. */
 import { codingConnectorsExtension } from "../connectors/extension.js";
+import type { Revised } from "../connectors/revised.js";
 import { codingBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
 import { codingComputerExtension, DEFAULT_STEPS, type ComputerCall } from "../tools/computer-tools.js";
 import { simulatorExtension } from "../tools/simulator-tools.js";
@@ -172,8 +173,8 @@ export type BuildOpenOptions = {
 	subagent?: { name: string; instructions: string; tools?: string[] };
 	/** Runs `task` subagents as child sessions; absent for the children themselves (one level deep). */
 	runTask?: SubagentBridge["run"];
-	/** Non-blocking `task`, `task_wait` and `task_stop` (docs/spec/17 §3). */
-	tasks?: Required<Pick<SubagentBridge, "start" | "wait" | "stop" | "credits">>;
+	/** Non-blocking `task`, `task_wait`, `task_stop`, `task_send` and `task_merge` (docs/spec/17 §3). */
+	tasks?: Required<Pick<SubagentBridge, "start" | "wait" | "stop" | "send" | "merge" | "any" | "credits">>;
 	/** The board's tools: Piopio's in a project with parallel work on, or a reviewer helper's verdict (docs/spec/26). */
 	board?: BoardBridge;
 	/** A review by an agent (05-build "Review by an agent"): this session reports its findings with report_findings. */
@@ -538,7 +539,19 @@ export class BuildRuntime implements Runtime {
 
 	// ── A chat's cards (ChatProfile) ────────────────────────────────────────
 
-	private readonly approvals = new Map<string, { item: ApprovalItem; resolve: (answer: { approved: boolean; always?: boolean; reason?: string }) => void }>();
+	private readonly approvals = new Map<string, { item: ApprovalItem; callId: string; resolve: (answer: { approved: boolean; revised?: Revised; always?: boolean; reason?: string }) => void }>();
+	/** The cards each running call was allowed on, and whether a later one of its questions was refused. */
+	private readonly allowedCalls = new Map<string, { ids: string[]; refused?: boolean }>();
+	/** A call the user allowed ended (docs/spec/59 WC14): its card's id, and how. */
+	onCallEnded?: (approvalId: string, outcome: "done" | "failed", reason?: string) => void;
+
+	private callEnded(callId: string, failed: boolean, result: unknown): void {
+		const call = this.allowedCalls.get(callId);
+		if (!call) return;
+		this.allowedCalls.delete(callId);
+		const text = ((result as { content?: { type: string; text?: string }[] } | undefined)?.content ?? []).map((c) => c.text ?? "").join(" ");
+		for (const id of call.ids) this.onCallEnded?.(id, failed || call.refused ? "failed" : "done", failed || call.refused ? text : undefined);
+	}
 
 	/** The folders of the skills pi found, which a chat's `read` may open. */
 	skillDirs(): string[] {
@@ -549,7 +562,7 @@ export class BuildRuntime implements Runtime {
 	 * A card in the transcript until answered, or the turn stops (docs/design/approvals, design 2): the sentence and
 	 * quote of `ask`, Not now and the action's verb, and "don't ask again" in the button's menu when `always` says what.
 	 */
-	approvalCard(_callId: string, signal: AbortSignal | undefined, request: { tool: string; title: string; args: Record<string, unknown>; always: string; ask?: ApprovalAsk }): Promise<{ approved: boolean; always?: boolean; reason?: string }> {
+	approvalCard(callId: string, signal: AbortSignal | undefined, request: { tool: string; title: string; args: Record<string, unknown>; always: string; ask?: ApprovalAsk }): Promise<{ approved: boolean; revised?: Revised; always?: boolean; reason?: string }> {
 		const id = `conn_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 		const item: ApprovalItem = {
 			kind: "approval",
@@ -566,7 +579,7 @@ export class BuildRuntime implements Runtime {
 			...(request.ask ? { ask: request.ask } : {}),
 		};
 		return new Promise((resolve) => {
-			this.approvals.set(id, { item, resolve });
+			this.approvals.set(id, { item, callId, resolve });
 			this.builder.insert(item);
 			this.emitter.emit(this.builder.flush());
 			signal?.addEventListener(
@@ -590,10 +603,18 @@ export class BuildRuntime implements Runtime {
 	}
 
 	/** The user's answer to a card (`sessions.decide`). */
-	async decide(approvalId: string, decision: { approve: boolean; always?: boolean; reason?: string }): Promise<ApprovalItem["status"]> {
+	async decide(approvalId: string, decision: { approve: boolean; revised?: Revised; always?: boolean; reason?: string }): Promise<ApprovalItem["status"]> {
 		const pending = this.approvals.get(approvalId);
 		if (!pending) throw new EngineError("NOT_FOUND", "That request was already answered or has gone.");
-		pending.resolve({ approved: decision.approve, ...(decision.always ? { always: true } : {}), ...(decision.reason ? { reason: decision.reason } : {}) });
+		const revised = decision.approve ? decision.revised : undefined;
+		if (revised) {
+			pending.item.ask = revised.ask;
+			pending.item.editedArgs = revised.args ?? pending.item.args;
+		}
+		const call = this.allowedCalls.get(pending.callId) ?? { ids: [] };
+		if (decision.approve) this.allowedCalls.set(pending.callId, { ...call, ids: [...call.ids, approvalId] });
+		else if (call.ids.length) call.refused = true;
+		pending.resolve({ approved: decision.approve, ...(revised ? { revised } : {}), ...(decision.always ? { always: true } : {}), ...(decision.reason ? { reason: decision.reason } : {}) });
 		this.settle(approvalId, decision.approve ? "approved" : "denied", decision.reason);
 		return decision.approve ? "approved" : "denied";
 	}
@@ -742,6 +763,7 @@ export class BuildRuntime implements Runtime {
 			record?.(event);
 			if (event.type === "message_end" && event.message.role === "assistant") this.logRequest(event.message);
 			this.mapper.apply(event as never);
+			if (event.type === "tool_execution_end") this.callEnded(event.toolCallId, event.isError, event.result);
 			if (event.type === "message_end" && event.message.role === "assistant") this.keepThought(event.message as unknown as PiMessage);
 			if (event.type === "message_end" || event.type === "agent_settled" || (event.type === "message_start" && event.message.role === "assistant")) {
 				this.builder.setState(this.context());

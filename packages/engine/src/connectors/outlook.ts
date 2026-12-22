@@ -1,4 +1,6 @@
 /** Outlook calendar and mail through Microsoft Graph (docs/spec/12-connectors C1). Personal and work accounts. */
+import { addressOf } from "@piopio/runtime";
+import { parse } from "node-html-parser";
 import type { AuthorizedFetch, Calendar, CalendarEvent, ApiConnector, EventInput, Mailbox, MailMessage } from "./types.js";
 
 type GEvent = {
@@ -26,7 +28,7 @@ type GMessage = {
 	ccRecipients?: { emailAddress?: { name?: string; address?: string } }[];
 	bccRecipients?: { emailAddress?: { name?: string; address?: string } }[];
 	attachments?: { name?: string }[];
-	body?: { content?: string };
+	body?: { contentType?: string; content?: string };
 };
 
 async function json<T>(response: Response, what: string): Promise<T> {
@@ -138,6 +140,16 @@ function toMessage(m: GMessage, whole = false): MailMessage {
 	};
 }
 
+/** "Ana Ruiz <ana@example.com>" or the address alone, as Graph takes it. */
+const recipients = (list: string[]) => list.map((person) => ({ emailAddress: { address: addressOf(person), ...(/^(.+?)\s*<[^<>]+>\s*$/.exec(person)?.[1] ? { name: /^(.+?)\s*</.exec(person)![1] } : {}) } }));
+
+const PLAIN_TAGS = new Set(["html", "head", "meta", "body", "div", "p", "br", "span", "font", "pre"]);
+/** Text, or the bare HTML Outlook wraps text in: no styles, links, pictures or lists that text would lose. */
+export function isPlain(body: { contentType?: string; content?: string }): boolean {
+	if (body.contentType?.toLowerCase() === "text") return true;
+	return parse(body.content ?? "").querySelectorAll("*").every((e) => PLAIN_TAGS.has(e.rawTagName.toLowerCase()));
+}
+
 function mailbox(fetch: AuthorizedFetch): Mailbox {
 	const select = "$select=id,subject,bodyPreview,receivedDateTime,isDraft,from,toRecipients";
 	return {
@@ -147,15 +159,28 @@ function mailbox(fetch: AuthorizedFetch): Mailbox {
 			return (data.value ?? []).map((m) => toMessage(m));
 		},
 		async read(id) {
-			return toMessage(await json<GMessage>(await fetch(`/v1.0/me/messages/${encodeURIComponent(id)}?${select},ccRecipients,bccRecipients,body&$expand=attachments($select=id,name)`, { headers: { Prefer: 'outlook.body-content-type="text"' } }), "read the message"), true);
+			const path = `/v1.0/me/messages/${encodeURIComponent(id)}`;
+			const message = await json<GMessage>(await fetch(`${path}?${select},ccRecipients,bccRecipients,body&$expand=attachments($select=id,name)`, { headers: { Prefer: 'outlook.body-content-type="text"' } }), "read the message");
+			// A draft may be changed before it's sent: whether that would lose its formatting takes the body as it's kept.
+			const kept = message.isDraft ? (await json<GMessage>(await fetch(`${path}?$select=body`), "read the draft")).body : undefined;
+			return { ...toMessage(message, true), ...(kept && isPlain(kept) ? { plain: true } : {}) };
 		},
 		async draft({ to, subject, body, cc }) {
-			const recipients = (list: string[]) => list.map((address) => ({ emailAddress: { address } }));
 			const created = await json<GMessage>(
 				await fetch("/v1.0/me/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject, body: { contentType: "text", content: body }, toRecipients: recipients(to), ...(cc?.length ? { ccRecipients: recipients(cc) } : {}) }) }),
 				"save the draft",
 			);
 			return toMessage({ ...created, isDraft: true });
+		},
+		async update(id, change) {
+			const body = {
+				...(change.to ? { toRecipients: recipients(change.to) } : {}),
+				...(change.cc ? { ccRecipients: recipients(change.cc) } : {}),
+				...(change.bcc ? { bccRecipients: recipients(change.bcc) } : {}),
+				...(change.subject !== undefined ? { subject: change.subject } : {}),
+				...(change.body !== undefined ? { body: { contentType: "text", content: change.body } } : {}),
+			};
+			await json(await fetch(`/v1.0/me/messages/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), "change the draft");
 		},
 		async send(id) {
 			const response = await fetch(`/v1.0/me/messages/${encodeURIComponent(id)}/send`, { method: "POST" });

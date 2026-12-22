@@ -60,6 +60,8 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"sessions.queue.remove": "act",
 	"sessions.create": "act",
 	"decisions.answer": "act",
+	// Editing what waits is the Mac's (59 §5).
+	"decisions.revise": "no",
 
 	// The Mac's only: settings, models and keys, apps, projects, approval modes, the terminal, git, deleting.
 	"aboutMe.get": "no", "aboutMe.set": "no", "aboutMe.undo": "no", "agents.create": "no", "agents.decide": "no", "agents.definition": "no",

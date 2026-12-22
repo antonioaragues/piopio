@@ -60,13 +60,15 @@ export interface Calendar {
 }
 
 /** `cc`, `bcc`, `attachments` (their names) and the whole `body` come from `read`; `to` and the copies are addresses there. */
-export type MailMessage = { id: string; subject: string; from: string; to: string[]; cc?: string[]; bcc?: string[]; attachments?: string[]; received: string; preview: string; body?: string; isDraft?: boolean };
+export type MailMessage = { id: string; subject: string; from: string; to: string[]; cc?: string[]; bcc?: string[]; attachments?: string[]; received: string; preview: string; body?: string; isDraft?: boolean; /** A draft whose text has no formatting to lose. */ plain?: boolean };
 
 export interface Mailbox {
 	search(query: string, limit: number): Promise<MailMessage[]>;
 	/** The whole message: nothing of it is cut or left out (docs/spec/59 WC1). */
 	read(id: string): Promise<MailMessage>;
 	draft(input: { to: string[]; subject: string; body: string; cc?: string[] }): Promise<MailMessage>;
+	/** Changes a draft: only what's given. */
+	update(id: string, change: { to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string }): Promise<void>;
 	send(id: string): Promise<void>;
 }
 

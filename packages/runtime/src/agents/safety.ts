@@ -17,6 +17,7 @@ import { defineSignal, type ConversationId, type Harness, type HookApi, type Jso
 import type { ApprovalAsk } from "@piopio/protocol";
 import { Type } from "typebox";
 import { CannotShow, messageWords, type CallWords } from "./call-words.js";
+import { changesNote } from "./revisions.js";
 import { contactFor, type AgentDefinition, type Contact } from "./definition.js";
 
 /**
@@ -149,6 +150,8 @@ export type Approval = {
 	decidedAt?: string;
 	/** Approved with these arguments instead. */
 	editedArgs?: JsonObject;
+	/** What the owner changed before allowing it, for the call's result (59 WC8). */
+	changes?: string;
 	reason?: string;
 };
 
@@ -239,6 +242,8 @@ export interface SafetyHost {
 	/** Whether the event this call changes already has guests (AgentCoreOptions.guests). */
 	guests?(tool: string, args: JsonObject): Promise<boolean>;
 	onApproval?(approval: Approval): void;
+	/** An approved call ended: `unknown` when a restart cut it. */
+	onEnded?(approval: Approval, outcome: "done" | "failed" | "unknown", reason?: string): void;
 	onUndo?(undo: UndoRecord): void;
 	onStatus?(): void;
 	/** Paid requests outside the harness this month ("YYYY-MM", UTC): web search, the utility model (USD). */
@@ -483,22 +488,43 @@ export class Safety {
 		}
 	}
 
-	/** The owner's answer. `args` approves with changes; `always` stops asking for this kind of call. */
-	async decide(approvalId: string, decision: { approve: boolean; args?: JsonObject; always?: boolean; reason?: string }): Promise<Approval> {
+	/**
+	 * An approved call ended: tells the host, for the line that follows it (59 WC14), and returns what the agent is told
+	 * about the owner's changes.
+	 */
+	async ended(conversationId: ConversationId | string, callId: string, result: { isError?: boolean; output?: readonly { type: string; text?: string }[] }, cut: boolean): Promise<string | undefined> {
+		const a = (await this.host.read()).approvals?.find((x) => x.conversationId === String(conversationId) && x.callId === callId);
+		if (a?.status !== "approved") return undefined;
+		const reason = result.isError ? (result.output ?? []).map((o) => o.text ?? "").join(" ") : undefined;
+		this.host.onEnded?.(a, cut ? "unknown" : result.isError ? "failed" : "done", reason);
+		return result.isError ? undefined : a.changes;
+	}
+
+	/** The owner's answer. `args` approves with changes, and `ask` is the card with them; `always` stops asking for this kind of call. */
+	async decide(approvalId: string, decision: { approve: boolean; args?: JsonObject; ask?: ApprovalAsk; always?: boolean; reason?: string }): Promise<Approval> {
 		const current = (await this.host.read()).approvals?.find((a) => a.id === approvalId);
 		if (!current) throw new Error(`No approval ${approvalId}.`);
 		if (current.status !== "pending") throw new Error(`That request was already ${current.status}.`);
 		if (decision.approve && decision.always && !alwaysAsks(current.key)) await this.host.write((s) => void (s.allowed = [...new Set([...(s.allowed ?? []), current.key])]));
 		const status = decision.approve ? "approved" : "denied";
-		if (!current.taskId) return this.settle(approvalId, status, decision.args, decision.reason);
+		const ask = decision.approve ? decision.ask : undefined;
+		// A draft's changes are in the draft: its call goes as it was, and still counts as changed.
+		const args = decision.args ?? (ask ? (current.editedArgs ?? current.args) : undefined);
+		if (!current.taskId) return this.settle(approvalId, status, args, decision.reason, undefined, ask);
 		// A parked call: the decision and the signal that wakes it go in one commit. A call that's gone (stopped
 		// meanwhile) can't be answered.
 		let gone = false;
-		const settled = await this.settle(approvalId, status, decision.args, decision.reason, (apply) =>
-			this.host.deliver(current.taskId!, approvalId, (s, result) => {
-				gone = result !== "delivered" && result !== "duplicate";
-				apply(s, gone ? "cancelled" : status);
-			}),
+		const settled = await this.settle(
+			approvalId,
+			status,
+			args,
+			decision.reason,
+			(apply) =>
+				this.host.deliver(current.taskId!, approvalId, (s, result) => {
+					gone = result !== "delivered" && result !== "duplicate";
+					apply(s, gone ? "cancelled" : status);
+				}),
+			ask,
 		);
 		if (gone) throw new Error("That request is no longer waiting: the call was stopped.");
 		return settled;
@@ -510,7 +536,7 @@ export class Safety {
 		for (const a of pending) await this.settle(a.id, "cancelled");
 	}
 
-	private async settle(id: string, status: ApprovalStatus, args?: JsonObject, reason?: string, commit?: (apply: (s: SafetyState, status: ApprovalStatus) => void) => Promise<unknown>): Promise<Approval> {
+	private async settle(id: string, status: ApprovalStatus, args?: JsonObject, reason?: string, commit?: (apply: (s: SafetyState, status: ApprovalStatus) => void) => Promise<unknown>, ask?: ApprovalAsk): Promise<Approval> {
 		let settled: Approval | undefined;
 		const apply = (s: SafetyState, as: ApprovalStatus) => {
 			const a = s.approvals?.find((x) => x.id === id);
@@ -520,6 +546,11 @@ export class Safety {
 				a.decidedAt = this.iso();
 				if (args && as !== "cancelled") a.editedArgs = args;
 				if (reason && as !== "cancelled") a.reason = reason;
+				if (ask && as !== "cancelled") {
+					a.ask = { ...ask };
+					const changes = changesNote(ask);
+					if (changes) a.changes = changes;
+				}
 				// The content was for deciding: the record keeps its words and the call's arguments, not a whole email twice.
 				if (a.ask) delete a.ask.fields;
 			}
