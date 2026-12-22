@@ -7,7 +7,7 @@
 import { Type, type Static, type TSchema } from "typebox";
 import { literals, named } from "./schema-kit.js";
 import { FactoryDraft, factoryMethods, factoryNotifications } from "./factories.js";
-import { DecisionField, decisionMethods, decisionNotifications } from "./decisions.js";
+import { AboutWaiting, DecisionField, decisionMethods, decisionNotifications } from "./decisions.js";
 import { phoneMethods, phoneNotifications } from "./phone.js";
 
 // Factories (docs/spec/56) keep their types in their own file.
@@ -2001,7 +2001,8 @@ export const methods = {
 	"sessions.submit": {
 		params: Type.Object({
 			ref: ContainerRef,
-			input: Type.Object({ text: Type.String(), attachments: Type.Optional(Type.Array(Attachment)) }),
+			/** `about`: what waits on Home that the message is about; the conversation may change it, never answer it (docs/spec/59 WC9). */
+			input: Type.Object({ text: Type.String(), attachments: Type.Optional(Type.Array(Attachment)), about: Type.Optional(Type.Array(AboutWaiting)) }),
 			whenBusy: Type.Optional(Type.Union([Type.Literal("followUp"), Type.Literal("steer"), Type.Literal("reject")])),
 			clientRequestId: Type.Optional(Type.String()),
 		}),

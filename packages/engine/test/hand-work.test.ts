@@ -181,6 +181,15 @@ test("an agent that can't start is a failure the parent hears about, with the re
 	expect((await kids(c, ref))[0]!.parent!.state).toBe("failed");
 }, 60_000);
 
+test("one at its plan's limit fails with what it said about it, not \"Internal error\" alone", async () => {
+	const c = await start();
+	const ref = await build(c, CLAUDE);
+	await say(c, ref, task({ agent: "codex", prompt: "limit!" }));
+	const s = await settled(c, ref);
+	expect(reports(s)[0]).toContain("failed.");
+	expect(reports(s)[0]).toContain("Try again at 1:58 PM.");
+}, 60_000);
+
 test("a report that doesn't wake a coding agent reaches it with the next message; a collected one leaves its queue", async () => {
 	const c = await start();
 	const ref = await build(c, CLAUDE);

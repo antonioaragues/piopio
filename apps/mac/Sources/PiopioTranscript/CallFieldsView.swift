@@ -28,6 +28,9 @@ public struct CallFieldsView: View {
                 if let was = f.was, !was.words.isEmpty {
                     Text(verbatim: "Was \(was.words)").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3))
                 }
+                if let changed = f.changedByPiopio {
+                    Text(verbatim: changed).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg2))
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

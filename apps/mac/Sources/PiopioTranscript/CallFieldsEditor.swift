@@ -11,6 +11,8 @@ public struct CallFieldsEditor: View {
     /// People as you type them, commas and all.
     @State private var typed: [String: String] = [:]
     @FocusState private var focus: String?
+    /// The long text you're in.
+    @State private var writing: String?
 
     public init(_ fields: [DecisionField], edits: Binding<[String: DecisionFieldValue]>, save: @escaping () -> Void) {
         self.fields = fields
@@ -59,6 +61,9 @@ public struct CallFieldsEditor: View {
                 if let was = f.was, !was.words.isEmpty {
                     Text(verbatim: "Was \(was.words)").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3))
                 }
+                if let changed = f.changedByPiopio {
+                    Text(verbatim: changed).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg2)).textSelection(.enabled)
+                }
             }
             .foregroundStyle(Color(nsColor: DS.fg))
             .fixedSize(horizontal: false, vertical: true)
@@ -85,15 +90,10 @@ public struct CallFieldsEditor: View {
             if f.id != "body" && f.id != "text" { Text(verbatim: f.label).foregroundStyle(Color(nsColor: DS.fg3)) }
             if f.editable == true {
                 // As tall as its text: the card scrolls, not the text inside it.
-                Text(verbatim: (value(f).text ?? "") + "\n").lineSpacing(4).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
-                    .padding(.horizontal, 5).hidden()
-                    .overlay {
-                        TextEditor(text: text(f)).lineSpacing(4).scrollDisabled(true).scrollContentBackground(.hidden)
-                            .focused($focus, equals: f.id)
-                            .accessibilityLabel(f.id == "body" || f.id == "text" ? "Message" : f.label)
-                    }
-                    .padding(.horizontal, -5)
+                GrowingTextArea(text: text(f), label: f.id == "body" || f.id == "text" ? "Message" : f.label) { on in
+                    if on { writing = f.id } else { if writing == f.id { writing = nil }; save() }
+                }
+                .frame(minHeight: 36, alignment: .top)
             } else {
                 Text(verbatim: f.value.words.isEmpty ? "(empty)" : f.value.words)
                     .foregroundStyle(Color(nsColor: f.value.words.isEmpty ? DS.fg3 : DS.fg))
@@ -106,9 +106,13 @@ public struct CallFieldsEditor: View {
         .overlay(alignment: .leading) { mark(f) }
     }
 
-    /// The field you're in.
+    /// The field you're in; and, quieter, each one Piopio changed (59 WC11).
     private func mark(_ f: DecisionField) -> some View {
-        Rectangle().fill(Color.accentColor).frame(width: 2).offset(x: -12).opacity(focus == f.id ? 1 : 0)
+        let here = focus == f.id || writing == f.id
+        return Rectangle().fill(here ? Color.accentColor : Color(nsColor: DS.fg3)).frame(width: 2).offset(x: -12)
+            .opacity(here || f.changedBy == .piopio ? 1 : 0)
+            .accessibilityHidden(here || f.changedBy != .piopio)
+            .accessibilityLabel("Changed by Piopio")
     }
 
     private func text(_ f: DecisionField) -> Binding<String> {

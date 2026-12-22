@@ -54,3 +54,19 @@ private func decision(_ body: String, fields: [DecisionField]? = nil) -> Decisio
     #expect(DecisionFieldValue.people(typed: " Ana Ruiz <ana@example.com>, luis@example.com;\n").people == ["Ana Ruiz <ana@example.com>", "luis@example.com"])
     #expect(DecisionFieldValue.people(typed: "").people == [])
 }
+
+@Test func aRecipientPiopioChangedSaysWhoItWas() {
+    func to(_ by: DecisionField.ChangedBy?) -> DecisionField {
+        DecisionField(id: "to", label: "To", kind: .people, value: .init(people: ["luis@example.com"]), editable: true, changedBy: by, asked: .init(people: ["ana@example.com"]))
+    }
+    #expect(to(.piopio).changedByPiopio == "Changed by Piopio · was ana@example.com")
+    #expect(to(.you).changedByPiopio == nil)
+    #expect(to(nil).changedByPiopio == nil)
+}
+
+@Test func whatWaitsGoesWithTheMessage() throws {
+    let ref = ContainerRef(kind: .thread, id: "thr_1")
+    let sent = SubmitParams(ref: ref, text: "Move it", about: [AboutWaiting(id: "agent:a:1", title: "Helper asks")])
+    #expect(sent.input.about?.first?.id == "agent:a:1")
+    #expect(SubmitParams(ref: ref, text: "Hi").input.about == nil)
+}

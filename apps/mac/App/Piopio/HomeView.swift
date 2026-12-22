@@ -142,7 +142,7 @@ struct HomeView: View {
                 Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.system(size: 13)).foregroundStyle(Color.dsFg3)
                 Text(piopio.mood.greeting(name: Self.firstName, date: .now)).font(.system(size: 32, weight: .semibold)).tracking(-0.8).foregroundStyle(Color.dsFg)
             }
-            AskBox(engine: engine, item: $item, perch: perch, temporary: $temporary)
+            AskBox(engine: engine, item: $item, perch: perch, temporary: $temporary, asks: true)
         }
     }
 
@@ -489,6 +489,8 @@ struct AskBox: View {
     var prominent = false
     /// Home's box: piopio sits on its top edge, looks down while you type and hops when you send.
     var perch: Perch?
+    /// Home's own box takes what waits as tokens (docs/spec/59 WC13).
+    var asks = false
     @State private var text = ""
     /// A restored draft isn't typing.
     @State private var restoring = false
@@ -504,8 +506,9 @@ struct AskBox: View {
         var top: CGFloat
     }
 
-    init(engine: EngineController, item: Binding<SidebarItem>, projectId: String? = nil, showsWhere: Bool = true, prominent: Bool = false, perch: Perch? = nil, temporary: Binding<Bool> = .constant(false)) {
+    init(engine: EngineController, item: Binding<SidebarItem>, projectId: String? = nil, showsWhere: Bool = true, prominent: Bool = false, perch: Perch? = nil, temporary: Binding<Bool> = .constant(false), asks: Bool = false) {
         self.engine = engine
+        self.asks = asks
         _item = item
         temporaryBinding = temporary
         self.projectId = projectId
@@ -607,7 +610,13 @@ struct AskBox: View {
     private var buildOn: Bool { areas.contains(.build) }
     private var effectiveMode: ApprovalMode { buildOn ? (mode ?? project?.approvalMode ?? .autoEdit) : .readOnly }
 
+    /// What you're asking about, here.
+    private var asking: [AskingItem] { asks ? engine.asking : [] }
+    private var askingLine: AskingWords { AskingWords(asking, waiting: engine.needsYou) }
+    private var refusesAsking: Bool { agent != nil && !asking.isEmpty }
+
     private var placeholder: String {
+        if !asking.isEmpty, agent == nil { return askingLine.placeholder }
         if prominent, project != nil { return "Ask, or describe a task…" }
         if let project { return "What should we do in \(project.name)?" }
         if let agent { return "Message \(agent.title)…" }
@@ -622,6 +631,7 @@ struct AskBox: View {
                 ComposerNoticeStrip(notice: ComposerNotice(id: "send", symbol: "exclamationmark.triangle", title: sendError, dismiss: { self.sendError = nil }))
             }
             VStack(alignment: .leading, spacing: 14) {
+                if !asking.isEmpty { AskingTokens(engine: engine) }
                 TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.dsFg3), axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15))
@@ -648,7 +658,7 @@ struct AskBox: View {
                                 ModelPicker(engine: engine, selected: model ?? defaultModel, role: project != nil ? .build : .chat, agents: true) { m in model = m; showModels = false }
                             }
                     }
-                    SendButton(enabled: !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, size: 30, action: send)
+                    SendButton(enabled: !sending && !refusesAsking && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, size: 30, action: send)
                         .accessibilityLabel(sendLabel)
                         .keyboardShortcut(.return, modifiers: .command)
                 }
@@ -667,6 +677,13 @@ struct AskBox: View {
                         .padding(.trailing, perch.trailing)
                         .offset(y: -perch.top)
                 }
+            }
+            // What it may do with what waits, or why it can't be asked (59 §2.2, WC13).
+            if !asking.isEmpty {
+                Text(refusesAsking ? "\(agent?.title ?? "An agent") can't be asked about what waits for you. Choose Piopio or a project, or take \(asking.count == 1 ? "it" : "them") out." : askingLine.line)
+                    .font(.system(size: 12)).foregroundStyle(refusesAsking ? Color.dsWarn : Color.dsFg2)
+                    .padding(.top, 10).padding(.leading, 6)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             // Before Return: where it goes, and whether Piopio may change anything (18 §4). Nothing without a folder.
             if temporary, target == .chat {
@@ -910,6 +927,8 @@ struct AskBox: View {
             text = String(t.dropFirst(p.name.count + 2))
             return
         }
+        // In a project `@codex` hands work to Codex, whoever runs it (docs/spec/60 HW3): it stays in the message.
+        if case .project = target, let word = rest.split(separator: " ").first, TaskAgents.isReserved(String(word)) { return }
         if areas.contains(.agents), let a = engine.agents.sorted(by: { $0.title.count > $1.title.count }).first(where: { rest.hasPrefix($0.title.lowercased() + " ") }) {
             target = .agent(a.ref.id)
             text = String(t.dropFirst(a.title.count + 2))
@@ -930,12 +949,13 @@ struct AskBox: View {
 
     private func send() {
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty, !sending else { return }
+        guard !message.isEmpty, !sending, !refusesAsking else { return }
         sendError = nil
+        let about = asking.map(\.about)
         perch?.model.sent()
         switch target {
         case .chat:
-            sendConversation(message)
+            sendConversation(message, about: about)
         case .project:
             guard let project else { sendError = "Choose an available project folder."; return }
             sending = true
@@ -956,8 +976,8 @@ struct AskBox: View {
                     let ref = try await engine.createBuildSession(in: project, workOn: place, mode: chosenMode, model: model, planMode: startInPlan)
                     let session = engine.thread(ref)
                     await session.open()
-                    if await session.send(message, attachments: attachments.map(\.attachment)) {
-                        text = ""; attachments = []; saveHomeDraft()
+                    if await session.send(message, attachments: attachments.map(\.attachment), about: about) {
+                        text = ""; attachments = []; asked(about); saveHomeDraft()
                     }
                     // Either way the conversation exists (on failure its composer keeps the draft for a retry). Home
                     // starts clean next time: no project (docs/spec/18 §4); a project's + preselects it again.
@@ -983,8 +1003,11 @@ struct AskBox: View {
         }
     }
 
+    /// They went with the message: the box starts clean.
+    private func asked(_ about: [AboutWaiting]) { engine.asking.removeAll { about.contains($0.about) } }
+
     /// A conversation with no project.
-    private func sendConversation(_ message: String) {
+    private func sendConversation(_ message: String, about: [AboutWaiting]) {
         sending = true
         Task {
             defer { sending = false }
@@ -1002,8 +1025,8 @@ struct AskBox: View {
             pendingChat = ref; saveHomeDraft()
             let thread = engine.thread(ref)
             await thread.open()
-            if await thread.send(message, attachments: attachments.map(\.attachment)) {
-                text = ""; attachments = []; temporary = false
+            if await thread.send(message, attachments: attachments.map(\.attachment), about: about) {
+                text = ""; attachments = []; asked(about); temporary = false
                 target = .chat // Home starts clean next time (docs/spec/18 §4); this also forgets the pending chat
                 saveHomeDraft()
                 try? await engine.refreshCatalog()

@@ -101,10 +101,15 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			if (appPath) engine.apps.noteRequest(appPath, p.input.text);
 			// Your own words (docs/spec/24 §5): side conversations may wake this one again; one you drive doesn't wake its parent.
 			engine.sessions.youWrote(p.ref);
+			// What waits on Home that it's about goes first, as its files do (docs/spec/59 §4.5).
+			const attachments = [...(p.input.about?.length ? await engine.sessions.attachWaiting(p.ref, p.input.about) : []), ...(p.input.attachments ?? [])];
+			// Only here: a report, a pull request's comment or another program saying "@codex" isn't you.
+			const note = engine.sessions.mentionNote(p.ref, p.input.text);
 			const { disposition } = await runtime.submit(p.input.text, {
 				whenBusy: p.whenBusy ?? "followUp",
+				...(note ? { note } : {}),
 				...(p.clientRequestId ? { requestId: p.clientRequestId } : {}),
-				...(p.input.attachments ? { attachments: keepAttachments(engine.options.paths.home, p.ref.id, p.input.attachments) } : {}),
+				...(attachments.length ? { attachments: keepAttachments(engine.options.paths.home, p.ref.id, attachments) } : {}),
 			});
 			engine.sessions.touch(p.ref, isFirst ? p.input.text : undefined);
 			return { accepted: true, disposition } satisfies Result<"sessions.submit">;

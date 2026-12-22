@@ -25,6 +25,8 @@ export type CatalogEntry = SessionSummary & {
 	setupPending?: boolean;
 	/** A task that changes files in a worktree of its own (docs/spec/60 HW5): where it started, for what it changed and its merge. */
 	taskWork?: TaskWork;
+	/** What waited on Home that the user asked about here, by decision id: `revise_waiting` changes only these (docs/spec/59 WC10). */
+	about?: string[];
 	/** The current part hasn't sent its first message yet: it carries the summary of the earlier ones. */
 	handoff?: boolean;
 	/**

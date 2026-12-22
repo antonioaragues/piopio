@@ -43,7 +43,7 @@ import { boardExtension, type BoardBridge } from "../work/extension.js";
 import { NOTE_PREFIX, sideExtension, type SideBridge } from "../tools/side.js";
 import { automationsExtension, type PiopioAutomationsBridge } from "../automations/tools.js";
 import { factoriesExtension, type FactoryMaker } from "../factories/tools.js";
-import { consultExtension, type ConsultBridge } from "../consult.js";
+import { consultExtension, MENTION_ENTRY, type ConsultBridge } from "../consult.js";
 import { offersExtension, type OffersBridge } from "../offers.js";
 import { guardsExtension } from "../tools/guards.js";
 import { attachmentReadExtension } from "../tools/attachment-read.js";
@@ -58,6 +58,7 @@ import { recorder } from "./recorder.js";
 import { Emitter, type Runtime, type SubmitOptions, withoutNote } from "./runtime.js";
 import { promptSection, promptToolsExtension, type PromptEvent } from "../tools/prompt-sections.js";
 import { deferredToolsExtension } from "../tools/deferred.js";
+import { waitingExtension, type WaitingBridge } from "../tools/waiting.js";
 import { projectCommandLine } from "../project-commands.js";
 import { SETUP_TIMEOUT_MS, setupNote as noteForSetup, type SetupOutcome } from "../worktree-setup.js";
 import { piTrust } from "../project-trust.js";
@@ -156,6 +157,8 @@ export type BuildOpenOptions = {
 	history?: HistoryBridge;
 	/** /learn's card (tools/learn.ts, docs/spec/14 M5): where rules go, and whether About me takes facts. */
 	learn?: LearnBridge;
+	/** What waits on Home that this conversation was asked about (docs/spec/59 §4.5). */
+	waiting?: WaitingBridge;
 	/** Shell commands run in macOS's sandbox (piopio-sandbox); read on every command. Default on. */
 	sandbox?: () => boolean;
 	/** A factory's trial (docs/spec/56 SF21): its commands have none of your sign-ins, and these are the only tools it has. */
@@ -180,7 +183,7 @@ export type BuildOpenOptions = {
 	/** A review by an agent (05-build "Review by an agent"): this session reports its findings with report_findings. */
 	codeReview?: ReviewBridge;
 	/** Your agents, asked from this conversation with ask_agent or @Name (docs/spec/21 D6). */
-	consult?: { bridge: ConsultBridge; from: () => string };
+	consult?: { bridge: ConsultBridge; from: () => string; reserved?: boolean };
 	/** Piopio's offers in a project: parallel work for divisible work, an agent or a routine for repeated work. */
 	offers?: OffersBridge;
 	/** Side conversations (docs/spec/24): your conversations, not a helper's or a subagent's. */
@@ -340,7 +343,8 @@ export class BuildRuntime implements Runtime {
 				guardsExtension(),
 				...(o.board ? [boardExtension(o.board)] : []),
 				...(o.codeReview ? [codeReviewExtension(o.codeReview)] : []),
-				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from)] : []),
+				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from, o.consult.reserved)] : []),
+				handNoteExtension(() => runtime),
 				...(o.offers ? [offersExtension(o.offers)] : []),
 				// Full access runs commands as before; otherwise they write only inside the project.
 				sandboxExtension(
@@ -420,6 +424,7 @@ export class BuildRuntime implements Runtime {
 				// This conversation's own earlier turns, once a compaction summarized them (roadmap HL6): not a Settings › Memory switch.
 				earlierExtension(),
 				...(o.learn ? [learnSdkExtension(o.learn)] : []),
+				...(o.waiting ? [waitingExtension(o.waiting)] : []),
 				...(o.side ? [sideExtension(o.side)] : []),
 				...(o.automations ? [automationsExtension(o.automations)] : []),
 				...(o.factories ? [factoriesExtension(o.factories)] : []),
@@ -892,9 +897,11 @@ export class BuildRuntime implements Runtime {
 		input = this.withSetupNote(input);
 		if (this.session.isStreaming) {
 			if (options.whenBusy === "reject") throw new EngineError("BUSY", "The session is busy.");
+			// Without its note: pi would run a hidden message in the queue as a turn of its own. The words say who it's for.
 			await this.queue(input, options.whenBusy === "steer" ? "steer" : "followUp");
 			return { disposition: "queued" as const };
 		}
+		if (options.note) this.notes.set(text, options.note);
 		// pi refuses a prompt while a compaction runs (the Compact button, or an extension's): it waits for it instead.
 		if (this.session.isCompacting || this.waiting.length > 0) {
 			if (options.whenBusy === "reject") throw new EngineError("BUSY", "The session is compacting.");
@@ -1039,6 +1046,17 @@ export class BuildRuntime implements Runtime {
 		this.start(first);
 		// The run just started takes the rest as follow-ups, as if they had been sent while it ran.
 		for (const input of rest) void this.queue(input, "followUp");
+	}
+
+	/** Who you named with @ in messages that haven't started yet, by their words (`SubmitOptions.note`). */
+	private readonly notes = new Map<string, string>();
+	takeNote(prompt: string): string | undefined {
+		for (const [words, note] of this.notes) {
+			if (!prompt.includes(words)) continue;
+			this.notes.delete(words);
+			return note;
+		}
+		return undefined;
 	}
 
 	private start(input: Input): void {
@@ -1480,6 +1498,16 @@ export function notesExtension(cwd: string): ExtensionFactory {
 	};
 }
 
+/** The coding agents you named with @ in the message that starts the run (docs/spec/60 HW3): kept with it, not shown. */
+function handNoteExtension(runtime: () => BuildRuntime | undefined): ExtensionFactory {
+	return (pi) => {
+		pi.on("before_agent_start", (event) => {
+			const content = event.messageType === "user" ? runtime()?.takeNote(event.prompt) : undefined;
+			return content ? { message: { customType: MENTION_ENTRY, display: false, content } } : undefined;
+		});
+	};
+}
+
 /**
  * Folders linked to the project (docs/spec/18 §18): every turn, the model is told where they are and whether it may
  * change them. Read is allowed anywhere already; writing to a read-only one asks, as anywhere outside the project.
@@ -1629,6 +1657,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		earlierExtension(),
 		// /learn (docs/spec/14 M5): in a chat, facts about you and skills.
 		...(o.learn ? [learnSdkExtension(o.learn)] : []),
+		...(o.waiting ? [waitingExtension(o.waiting)] : []),
 		// No side conversations in a chat (2026-12-12): a coding pattern, and its rules cost every request.
 		...(o.automations ? [automationsExtension(o.automations)] : []),
 		...(o.factories ? [factoriesExtension(o.factories)] : []),

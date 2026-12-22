@@ -13,7 +13,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ApprovalMode, Attachment, AttachmentInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionEvent, Snapshot } from "@piopio/protocol";
-import { TimelineBuilder, type PiMessage, type ToolImageKeeper } from "@piopio/runtime";
+import { contentText, TimelineBuilder, type PiContentBlock, type PiMessage, type ToolImageKeeper } from "@piopio/runtime";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import type { CheckpointStore } from "../checkpoints.js";
 import { EngineError } from "../models.js";
@@ -28,7 +28,7 @@ import { agentIdleMs, Emitter, IdleTimer, type Runtime, type SubmitOptions, with
  */
 export type Stored = { version: 1; sessionId?: string; messages: PiMessage[]; checkpoints?: (CheckpointItem & { before?: string })[]; turnBase?: string; notes?: string[] };
 /** A message from the user, with its attachments and where Piopio keeps each. */
-export type Input = { text: string; attachments: (Attachment & { stored?: string })[] };
+export type Input = { text: string; attachments: (Attachment & { stored?: string })[]; note?: string };
 
 /** What every coding agent's conversation opens with. */
 export type CodingAgentOptions = {
@@ -170,7 +170,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 
 	/** A message while the agent works waits for the turn to end (steering too: A1), unless it should be refused. */
 	async submit(text: string, options: SubmitOptions): Promise<{ disposition: "started" | "queued" }> {
-		const input: Input = { text, attachments: options.attachments ?? [] };
+		const input: Input = { text, attachments: options.attachments ?? [], ...(options.note ? { note: options.note } : {}) };
 		if (this.busy) {
 			if (options.whenBusy === "reject") throw new EngineError("BUSY", `${this.agentName} is still working.`);
 			this.followUps.push(input);
@@ -200,7 +200,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 		delete this.restoredNote;
 		delete this.stored.notes;
 		try {
-			await this.send(notes.length ? { ...input, text: [...notes, input.text].join("\n\n") } : input);
+			await this.send({ ...input, text: [...notes, input.text, ...(input.note ? [input.note] : [])].join("\n\n") });
 		} catch (error) {
 			// The reports it didn't get wait for the next message.
 			if (notes.length) this.stored.notes = notes;
@@ -374,11 +374,22 @@ export abstract class CodingAgentRuntime implements Runtime {
 		} else this.armIdle();
 	}
 
+	/**
+	 * Why it stopped, for whoever handed it work. Codex says its plan's limit and when it resets as an answer, and then
+	 * fails with "Internal error" (seen 2026-12-22): its words are the reason (docs/spec/60 HW10).
+	 */
+	private reasonFor(message: string): string {
+		if (!/^internal error\.?$/i.test(message.trim())) return message;
+		const last = this.stored.messages.at(-1);
+		const said = last?.role === "assistant" ? contentText((last as { content: string | PiContentBlock[] }).content).trim() : "";
+		return said ? `${said.slice(0, 500)} (${message})` : message;
+	}
+
 	/** The turn couldn't go on: why, as an error line; the messages that waited are dropped with it. */
 	protected fail(message: string): void {
 		this.checkpointAfter();
 		this.endAssistant();
-		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: message };
+		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: this.reasonFor(message) };
 		delete this.turnError;
 		this.builder.system(`e${Date.now()}`, "error", `${this.agentName}: ${message}`);
 		this.busy = false;

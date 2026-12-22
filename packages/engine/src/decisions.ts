@@ -10,7 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import type { ApprovalAsk, ContainerRef, Decision, DecisionAnswerResult, DecisionFieldEdit, DecisionProgress } from "@piopio/protocol";
-import { BadEdit, CannotShow, checkedEdits, doingWords, revisedAsk } from "@piopio/runtime";
+import { BadEdit, CannotShow, checkedEdits, doingWords, type MadeEdit, revisedAsk } from "@piopio/runtime";
 import { approvalText, plain } from "./approval-text.js";
 import { EngineError } from "./models.js";
 import { Revisions } from "./revisions.js";
@@ -109,21 +109,31 @@ export class Decisions {
 		}
 		const t = approvalText({ title: d.title, args: undefined, ask: revisedAsk(ask, r.edits, r.by) });
 		const hash = createHash("sha256").update(JSON.stringify([d.hash, r.by, t.content])).digest("hex").slice(0, 24);
-		return { ...d, title: t.title, line: t.line, content: { ...t.content, revision: { by: r.by, at: r.at } }, hash };
+		return { ...d, title: t.title, line: t.line, content: { ...t.content, revision: { by: r.by, at: r.at, ...(r.conversation ? { conversation: r.conversation } : {}) } }, hash };
 	}
 
-	/** Changes what waits, or takes it back to what was asked (`fields: null`): 59 §4.2. Nothing is answered. */
-	async revise(o: { decision: string; hash: string; fields: DecisionFieldEdit[] | null }, by: "you" | "piopio" = "you"): Promise<DecisionAnswerResult> {
+	/**
+	 * Changes what waits, or takes it back to what was asked (`fields: null`): 59 §4.2. Nothing is answered. One after
+	 * another, so yours and Piopio's (`conversation`: where it was asked to) can't undo each other.
+	 */
+	revise(o: { decision: string; hash: string; fields: DecisionFieldEdit[] | null }, by: "you" | "piopio" = "you", conversation?: string): Promise<DecisionAnswerResult> {
+		const work = this.revising.then(() => this.reviseNow(o, by, conversation));
+		this.revising = work.catch(() => undefined);
+		return work;
+	}
+	private revising: Promise<unknown> = Promise.resolve();
+
+	private async reviseNow(o: { decision: string; hash: string; fields: DecisionFieldEdit[] | null }, by: "you" | "piopio", conversation?: string): Promise<DecisionAnswerResult> {
 		const source = this.sources.get(o.decision.split(":")[0]!);
 		const raw = (await source?.list())?.find((d) => d.id === o.decision);
 		if (!source || !raw) return { result: "already" };
 		const shown = await this.revised(source, raw);
 		if (shown.hash !== o.hash) return { result: "changed", decision: shown };
 		if (raw.expiresAt && Date.parse(raw.expiresAt) < Date.now()) return { result: "expired" };
-		let edits: DecisionFieldEdit[] = [];
+		let edits: MadeEdit[] = [];
 		if (o.fields) {
 			const kept = this.revisions.get(raw.id)?.edits ?? [];
-			const merged = [...kept.filter((k) => !o.fields!.some((f) => f.id === k.id)), ...o.fields];
+			const merged = [...kept.filter((k) => !o.fields!.some((f) => f.id === k.id)), ...o.fields.map(({ id, value }) => ({ id, value, by }))];
 			try {
 				edits = checkedEdits(raw.content.fields ?? [], merged);
 				const ask = await source.ask?.(raw.id);
@@ -133,7 +143,9 @@ export class Decisions {
 				throw error;
 			}
 		}
-		this.revisions.set(raw.id, edits.length ? { base: raw.hash, by, at: new Date().toISOString(), edits } : undefined);
+		// Piopio's change stays traceable to its conversation while any of it is kept, even after one of yours.
+		const from = conversation ?? (edits.some((e) => e.by === "piopio") ? this.revisions.get(raw.id)?.conversation : undefined);
+		this.revisions.set(raw.id, edits.length ? { base: raw.hash, by, at: new Date().toISOString(), ...(from ? { conversation: from } : {}), edits } : undefined);
 		const decision = await this.revised(source, raw);
 		await this.load(source.kind);
 		this.changed({ count: this.list().length, added: [], gone: [] });
