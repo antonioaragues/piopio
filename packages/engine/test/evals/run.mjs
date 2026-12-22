@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ChromeStandIn } from "./browser.mjs";
+import { spentBy } from "./cost.mjs";
 import { startEngine } from "./engine.mjs";
 import { SCENARIOS, ownTool } from "./scenarios.mjs";
 
@@ -158,15 +159,6 @@ async function runOne(scenario, runner, browser, spent) {
 	const answered = new Set();
 	const started = Date.now();
 	const deadline = started + scenario.timeoutMs;
-	const usage = async () => {
-		const sum = { costUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
-		for (const ref of sessions) {
-			const u = (await client.call("sessions.open", { ref }).catch(() => undefined))?.state.usage;
-			for (const k of Object.keys(sum)) sum[k] += u?.[k] ?? 0;
-		}
-		return sum;
-	};
-	const cost = async () => (await usage()).costUsd;
 	/** Answers whatever the sessions wait on, by the policy. */
 	const answer = async (refs) => {
 		for (const ref of refs) {
@@ -181,7 +173,12 @@ async function runOne(scenario, runner, browser, spent) {
 			}
 		}
 	};
-	const overBudget = async () => spent + (await cost()) > budget;
+	// Asked every half second while a turn runs: the ledger is read every two.
+	let last = { at: 0, usd: 0 };
+	const overBudget = async () => {
+		if (Date.now() - last.at > 2000) last = { usd: (await spentBy(client, sessions)).costUsd, at: Date.now() };
+		return spent + last.usd > budget;
+	};
 	const servers = [];
 	const ctx = {
 		dir: p.dir,
@@ -300,7 +297,7 @@ async function runOne(scenario, runner, browser, spent) {
 		error = e.message;
 	}
 	for (const s of servers) s.close();
-	const used = await usage();
+	const used = await spentBy(client, sessions, { settle: true });
 	const usd = used.costUsd;
 	const toolCalls = {};
 	for (const ref of sessions) for (const t of ctx.tools((await client.call("sessions.open", { ref }).catch(() => ({ items: [] }))).items)) toolCalls[t.tool] = (toolCalls[t.tool] ?? 0) + 1;
@@ -326,6 +323,8 @@ async function runOne(scenario, runner, browser, spent) {
 		...(error ? { error } : {}),
 		checks,
 		costUsd: Math.round(usd * 10000) / 10000,
+		...(Object.keys(used.by).length ? { costBy: used.by } : {}),
+		...(used.unpriced ? { unpricedRequests: used.unpriced } : {}),
 		// Claude Code, Codex and Antigravity on a plan cost nothing by key (docs/spec/31 CA6): the tokens say how much ran.
 		tokens: { input: used.inputTokens, output: used.outputTokens, cacheRead: used.cacheReadTokens, cacheWrite: used.cacheWriteTokens },
 		seconds: (Date.now() - started) / 1000,
@@ -358,7 +357,7 @@ try {
 				const r = await runOne(scenario, runner, browser, spent);
 				spent += r.costUsd;
 				results.push(r);
-				console.error(`${r.pass ? "pass" : "FAIL"} (${r.seconds} s, $${r.costUsd.toFixed(4)}, ${r.approvals.length} asked)${r.error ? ` · ${r.error}` : ""}`);
+				console.error(`${r.pass ? "pass" : "FAIL"} (${r.seconds} s, $${r.costUsd.toFixed(4)}, ${r.approvals.length} asked${r.unpricedRequests ? `, ${r.unpricedRequests} with no price` : ""})${r.error ? ` · ${r.error}` : ""}`);
 				for (const [name, c] of Object.entries(r.checks)) if (!c.pass) console.error(`    ✗ ${name}${c.detail ? `: ${c.detail}` : ""}`);
 				if (r.engineLog) console.error(`    engine log: ${r.engineLog}; project and sessions.json kept in ${r.project}`);
 			}

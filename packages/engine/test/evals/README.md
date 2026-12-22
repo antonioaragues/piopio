@@ -51,7 +51,10 @@ node packages/engine/test/evals/run.mjs --runners openrouter:anthropic/claude-ha
   another Chrome.
 - **Approvals** follow one policy: allow each (and count it); a question gets its first option or "use your judgment".
   Every approval is recorded with its tool, title and detail, and whether it was for one of Piopio's own tools.
-- **Cost** is the sessions' own `usage.costUsd` (the review's session included). Claude Code, Codex and Antigravity on a
+- **Cost** is everything the scenario's engine paid for, from Overview's ledger ([cost.mjs](cost.mjs)): the turns, pictures,
+  web searches, background work and the agents an agent asks. `--budget` stops on the same number; a picture already
+  being made is paid for. `costBy` splits it, and `unpricedRequests` counts what came with no price. Until 2026-12-22 it was
+  the sessions' own `usage.costUsd`, without those. Claude Code, Codex and Antigravity on a
   plan cost nothing by key (spec 31 CA6), so their results show $0 and the tokens.
 - **Results** go to [results/](results/), one JSON per run: when, the engine's build, pi's and the agents' versions,
   each scenario × runner with pass, every check, cost, tokens, seconds, approvals, tool calls and browser calls. A
@@ -159,7 +162,7 @@ What the models missed: `side-offer` (Piopio's agent 1 of 3, Claude Code 0 of 1:
   real model.
 
 **Cost:** $0.19 counted for the three passes, about $0.40 in fact: a picture ($0.07) isn't in the sessions' usage, so
-neither the total nor `--budget` sees it. What an asked agent spends isn't counted either.
+neither the total nor `--budget` saw it, nor what an asked agent spent. *Fixed the same day:* both count now.
 
 **2026-11-25** ([results/2026-11-25-coding-agents.json](results/2026-11-25-coding-agents.json)), the engine as built at
 `20ea3cd`, pi 1.6.0, Claude Code 2.1.319, Codex 0.170.0 (codex-acp), Antigravity CLI 1.5.13. All on plans, so $0 by key.
