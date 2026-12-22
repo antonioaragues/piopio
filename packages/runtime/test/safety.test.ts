@@ -1,5 +1,6 @@
 import { describe as group, expect, test } from "vitest";
 import { AGENT_TOOL_ACCESS, allowKey, alwaysAsks, alwaysLabel, matches, Safety, toolAccess } from "../src/agents/safety.js";
+import { approvalRules } from "../src/agents/remote-mcp.js";
 import { APPLE_TOOLS } from "../src/agents/apple.js";
 
 group("approval rules (06 §9 AS1)", () => {
@@ -188,4 +189,35 @@ group("events with guests always ask (12 §1)", () => {
 		expect(await run(update, { id: "e" }, { rule: `${update}:guests`, guests: none })).toBe("ran");
 		expect(await run(update, { id: "e" }, { rule: `${update}:guests`, guests: has })).toBe("asked");
 	});
+});
+
+test("deleting in any connected app asks every time, whatever was allowed before and whichever rule comes first (12 §1)", async () => {
+	const app = { prefix: "gmail", tools: [{ name: "trash_thread", access: "destructive" as const }, { name: "label_thread", access: "write" as const }, { name: "get_thread", access: "read" as const }] };
+	const rules = approvalRules([app as never]);
+	expect(rules).toEqual(["gmail_trash_thread:deletes", "gmail_label_thread"]);
+	const asks = async (tool: string, requireApproval: string[]) => {
+		let state: Record<string, unknown> = { allowed: [tool] };
+		const safety = new Safety({
+			harness: { usage: async () => ({ models: {}, tools: {} }) },
+			context: {},
+			definition: () => ({ name: "Ada", contacts: [{ id: "owner", name: "Me", role: "owner" }], policies: { requireApproval } }),
+			now: () => Date.parse("2026-12-22T12:00:00Z"),
+			read: async () => state,
+			write: async (change: (s: Record<string, unknown>) => void) => { const next = structuredClone(state); change(next); state = next; },
+			whose: async () => ({ contact: { id: "owner", name: "Me", role: "owner" } }),
+		} as never);
+		const ask = (id: string) => safety.beforeTool({ id, name: tool, arguments: { id } }, { conversationId: "conv", readSignal: async () => undefined } as never, {} as never);
+		await ask("c1");
+		const first = (state.approvals as { id: string; key: string; taskId?: string }[] | undefined)?.[0];
+		if (!first) return "ran";
+		expect(alwaysLabel(first.key, { contacts: [] } as never)).toBe("");
+		// An old client's "always" allows this one only.
+		state = { ...state, approvals: [{ ...first, taskId: undefined }] };
+		await safety.decide(first.id, { approve: true, always: true });
+		await ask("c2");
+		return (state.approvals as unknown[]).length === 2 ? "asks each time" : "asked once";
+	};
+	expect(await asks("gmail_trash_thread", rules)).toBe("asks each time");
+	expect(await asks("gmail_trash_thread", ["gmail_*", ...rules])).toBe("asks each time");
+	expect(await asks("gmail_label_thread", rules)).toBe("ran");
 });

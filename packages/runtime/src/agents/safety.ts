@@ -430,7 +430,8 @@ export class Safety {
 		const { rule, args } = call;
 		const state = await this.host.read();
 		let approval = state.approvals?.find((a) => a.conversationId === String(conversationId) && a.callId === call.callId);
-		const key = approval?.key ?? ((await this.withGuests(call.tool, args)) ? `${call.key}${GUESTS}` : call.key);
+		const deletes = this.def.policies?.requireApproval?.includes(`${call.tool}${DELETES}`);
+		const key = approval?.key ?? (deletes ? `${call.key}${DELETES}` : (await this.withGuests(call.tool, args)) ? `${call.key}${GUESTS}` : call.key);
 		if (remembers(state, key)) return undefined;
 		// Its rule is only for events with guests: the owner lets the others run.
 		if (EVENT_CHANGES.has(call.tool) && rule.endsWith(GUESTS) && !key.endsWith(GUESTS)) return undefined;
@@ -662,11 +663,13 @@ const EVERY_TIME: ReadonlySet<string> = new Set(["mail_send", "gmail_send_messag
 export const EVENT_CHANGES: ReadonlySet<string> = new Set(["calendar_create_event", "calendar_update_event"]);
 /** Ends the key, and the `requireApproval` rule, of a calendar call that reaches other people. */
 export const GUESTS = ":guests";
+/** Ends the key, and the `requireApproval` rule, of a connected app's tool that deletes (its access is "destructive"). */
+export const DELETES = ":deletes";
 
 /** Whether this allow key can't be remembered, whatever an earlier version remembered. */
 export const alwaysAsks = (key: string): boolean => {
 	const tool = key.split(":")[0]!;
-	return EVERY_TIME.has(tool) || (EVENT_CHANGES.has(tool) && key.endsWith(GUESTS));
+	return EVERY_TIME.has(tool) || key.endsWith(DELETES) || (EVENT_CHANGES.has(tool) && key.endsWith(GUESTS));
 };
 
 const remembers = (state: SafetyState, key: string): boolean => !alwaysAsks(key) && (state.allowed?.includes(key) ?? false);

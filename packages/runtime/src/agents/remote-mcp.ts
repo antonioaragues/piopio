@@ -10,10 +10,11 @@ import { createMcpAuthProvider, type McpOAuthServerStore, type McpOAuthSettings,
 import { defineExtension, defineTool, section, type Extension } from "@earendil-works/pi-durable";
 import type { TSchema } from "typebox";
 import { gmailWords, isGmailMail, type CallWords } from "./call-words.js";
+import { DELETES } from "./safety.js";
 
 export type AppToolAccess = "read" | "write" | "send" | "destructive";
 
-const DELETES = /^(delete|remove|archive|retire|destroy|purge|trash|merge)$/;
+const DELETE_VERBS = /^(delete|remove|archive|retire|destroy|purge|trash|merge)$/;
 const CHANGES = /^(create|save|update|add|set|mark|share|unshare|restore|resolve|submit|prepare|upload|assign|move|edit|post|send|comment|link|unlink|close|reopen)$/;
 const READS = /^(list|get|search|find|read|fetch|query|show|view|lookup|whoami|extract|describe|count)$/;
 
@@ -27,7 +28,7 @@ export function accessOf(tool: Pick<Tool, "name" | "annotations">, overrides?: R
 	if (set) return set;
 	// The first word: list_issues, notion-search (after the app's own prefix), getJiraIssue.
 	const verb = (tool.name.match(/^[A-Za-z][a-z]*/)?.[0] ?? "").toLowerCase();
-	if (DELETES.test(verb)) return "destructive";
+	if (DELETE_VERBS.test(verb)) return "destructive";
 	if (tool.annotations?.readOnlyHint === true) return "read";
 	if (CHANGES.test(verb)) return "write";
 	if (tool.annotations?.destructiveHint === true) return "destructive";
@@ -59,9 +60,9 @@ export function remoteToolName(c: Pick<RemoteConnector, "prefix">, tool: string)
 	return `${c.prefix}_${local}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
 }
 
-/** The agent's approval rules for these apps: every tool that writes, sends or deletes asks the owner first. */
+/** The agent's approval rules for these apps: every tool that writes, sends or deletes asks the owner first; one that deletes, every time. */
 export function approvalRules(connectors: readonly RemoteConnector[]): string[] {
-	return connectors.flatMap((c) => c.tools.filter((t) => t.access !== "read").map((t) => remoteToolName(c, t.name)));
+	return connectors.flatMap((c) => c.tools.filter((t) => t.access !== "read").map((t) => `${remoteToolName(c, t.name)}${t.access === "destructive" ? DELETES : ""}`));
 }
 
 function settingsOf(c: RemoteConnector): McpOAuthSettings {

@@ -1,3 +1,4 @@
+import { withConnectorApprovals } from "../src/runtimes/agent.js";
 import { expect, test } from "vitest";
 import type { ConnectorHub } from "../src/connectors/hub.js";
 import { type Confirm, connectorTools } from "../src/connectors/tools.js";
@@ -87,4 +88,18 @@ test("too long to show whole isn't asked", async () => {
 	let asked = false;
 	await expect(tools.find((t) => t.name === "mail_draft")!.run({ to: ["a@b.c"], subject: "S", body: "x".repeat(100_001) }, async () => ((asked = true), { approved: true }))).rejects.toThrow("too long to show whole");
 	expect(asked).toBe(false);
+});
+
+test("an agent's rules say which of the apps' tools delete, unless they're off (12 §1)", () => {
+	const groups = [
+		{ access: "destructive", permission: "ask", tools: ["linear_delete_comment"] },
+		{ access: "destructive", permission: "off", tools: ["linear_archive_project"] },
+		{ access: "send", permission: "ask", tools: ["gmail_reply"] },
+		{ access: "write", permission: "runs", tools: ["linear_save_issue", "calendar_create_event"] },
+	];
+	const hub = { accounts: () => [{}], definitions: [{ id: "linear" }], capabilities: () => groups };
+	const rules = withConnectorApprovals({ policies: { requireApproval: ["remember"] } } as never, hub as never).policies!.requireApproval!;
+	expect(rules).toContain("linear_delete_comment:deletes");
+	expect(rules.filter((r) => /archive|save_issue/.test(r))).toEqual([]);
+	expect(rules).toEqual(expect.arrayContaining(["remember", "gmail_reply", "calendar_create_event:guests"]));
 });

@@ -19,7 +19,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AgentConversationView, AgentCore, type CallWords, CannotShow, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
+import { AgentConversationView, AgentCore, type CallWords, CannotShow, DELETES, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { BOT_TOKEN } from "../channels/telegram.js";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
@@ -616,7 +616,7 @@ export async function connectorWords(hub: ConnectorHub | undefined, name: string
 }
 
 /** Connector writes, sends and deletes need the owner's OK in agents too (docs/spec/12 §1), except writes they said not to ask about. */
-function withConnectorApprovals(def: AgentDefinition, hub: ConnectorHub | undefined): AgentDefinition {
+export function withConnectorApprovals(def: AgentDefinition, hub: ConnectorHub | undefined): AgentDefinition {
 	if (!hub || hub.accounts().length === 0) return def;
 	// A tool asks when any connected app's setting for it asks; sending and deleting always do (when not off).
 	const asked = new Set<string>();
@@ -628,7 +628,7 @@ function withConnectorApprovals(def: AgentDefinition, hub: ConnectorHub | undefi
 			// Inviting people is sending, even where events run without asking.
 			if (g.permission === "runs") for (const t of g.tools) if (EVENT_CHANGES.has(t)) invites.add(`${t}${GUESTS}`);
 			// Sending and deleting (mail_send, calendar_delete_event, an MCP app's delete tools) ask whenever they're on.
-			if ((g.access === "send" || g.access === "destructive") && g.permission !== "off") for (const t of g.tools) asked.add(t);
+			if ((g.access === "send" || g.access === "destructive") && g.permission !== "off") for (const t of g.tools) asked.add(g.access === "destructive" ? `${t}${DELETES}` : t);
 		}
 	}
 	const rules = [...new Set([...(def.policies?.requireApproval ?? []), ...asked, ...invites])];
