@@ -643,9 +643,15 @@ enum DebugAutomation {
             Task {
                 try? await Task.sleep(for: .seconds(delay))
                 snapshot(to: URL(fileURLWithPath: path))
-                if env["PIOPIO_QUIT_AFTER_SNAPSHOT"] == "1" { NSApp.terminate(nil) }
+                if env["PIOPIO_QUIT_AFTER_SNAPSHOT"] == "1" { quit() }
             }
         }
+    }
+
+    /// Quits from the run loop, as ⌘Q does. Called inside a task, `terminate` never returns: the app waits for its
+    /// drafts to be saved by another main-actor task (`applicationShouldTerminate`), which can't start until this one ends.
+    static func quit() {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
     }
 
     /// Posts mouse events through the app's queue, as the real mouse would, so tracking areas and event monitors see them.

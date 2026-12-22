@@ -79,7 +79,7 @@ import PiopioKit
         } catch {
             try? JSONSerialization.data(withJSONObject: ["ok": false, "error": error.localizedDescription, "checks": checks], options: [.prettyPrinted, .sortedKeys]).write(to: report, options: .atomic)
         }
-        NSApp.terminate(nil)
+        DebugAutomation.quit()
     }
     private static func settled(_ engine: EngineController, ref: ContainerRef) async throws -> Snapshot {
         for _ in 0..<200 {
