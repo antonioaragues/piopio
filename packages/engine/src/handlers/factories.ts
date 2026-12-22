@@ -3,7 +3,7 @@
  * The rules are in factories/service.ts; this file only turns the engine's records into what the app reads.
  */
 import type { Factory as FactoryView, FactoryJob, FactoryPlaybook, Params, Result } from "@piopio/protocol";
-import { effectiveLimits, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
+import { effectiveLimits, FINISHED, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { existsSync } from "node:fs";
 import { git } from "../git.js";
 import { EngineError } from "../models.js";
@@ -69,7 +69,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.intake": async (params, _call) => {
 			const p = params as Params<"factories.intake">;
-			const intake = engine.factoryIntake.intake(p.factory);
+			const intake = p.look ? await engine.factoryIntake.lookNow(p.factory) : engine.factoryIntake.intake(p.factory);
 			return (intake ? { intake } : {}) satisfies Result<"factories.intake">;
 		},
 		"factories.intake.pick": async (params, _call) => {
@@ -78,7 +78,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.items.remove": async (params, _call) => {
 			const p = params as Params<"factories.items.remove">;
-			f().removeItem(p.factory, p.item);
+			engine.factoryIntake.remove(p.factory, p.item);
 			return {} satisfies Result<"factories.items.remove">;
 		},
 		"factories.items.move": async (params, _call) => {
@@ -136,7 +136,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.requeue": async (params, _call) => {
 			const p = params as Params<"factories.requeue">;
-			return { item: f().requeue(p.job) } satisfies Result<"factories.requeue">;
+			return { item: await engine.factoryIntake.requeue(p.job, { ...(p.cancel ? { cancel: true } : {}) }) } satisfies Result<"factories.requeue">;
 		},
 	};
 }
@@ -162,6 +162,37 @@ function nextMidnight(now = new Date()): number {
 	return d.getTime();
 }
 
+/** Monday, at local midnight: the week the shipped jobs are counted in. */
+function monday(now = new Date()): number {
+	const d = new Date(now);
+	d.setHours(0, 0, 0, 0);
+	d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+	return d.getTime();
+}
+
+/** What All factories draws of a factory's jobs (56 §5.1): where they are, the last thing it did and this week's shipped. */
+export function lineView(jobs: readonly Job[], now = new Date()): Pick<FactoryView, "stationJobs" | "last" | "shippedThisWeek"> {
+	const at = new Map<string, { station: string; waiting: number; working: number; held: number }>();
+	let last: FactoryView["last"];
+	const newer = (when: string | undefined): when is string => Boolean(when && (!last || when > last.at));
+	for (const j of jobs) {
+		const about = { job: j.id, title: j.item.title, ...(j.item.issue ? { issue: j.item.issue.number } : {}) };
+		for (const s of j.steps) if (newer(s.endedAt)) last = { ...about, what: "station", ...(s.summary ? { summary: s.summary } : {}), at: s.endedAt };
+		if (FINISHED.has(j.status)) {
+			// A job that ends in the same moment as its last step says how it ended.
+			if (newer(j.endedAt) || (j.endedAt && last?.job === j.id && j.endedAt === last.at)) last = { ...about, what: j.status as "shipped" | "declined" | "cancelled" | "failed", ...(j.why ? { summary: j.why } : {}), at: j.endedAt! };
+			continue;
+		}
+		const s = at.get(j.station) ?? { station: j.station, waiting: 0, working: 0, held: 0 };
+		if (j.status === "waiting_you" || j.status === "waiting_accept") s.waiting++;
+		else if (j.status === "working") s.working++;
+		else s.held++;
+		at.set(j.station, s);
+	}
+	const week = monday(now);
+	return { stationJobs: [...at.values()], ...(last ? { last } : {}), shippedThisWeek: jobs.filter((j) => j.status === "shipped" && j.endedAt && Date.parse(j.endedAt) >= week).length };
+}
+
 function factoryView(engine: Engine, factory: Factory): FactoryView {
 	const jobs = engine.factories.store.jobsOf(factory.id);
 	const spentTodayUsd = engine.factories.spentToday(factory.id);
@@ -181,6 +212,7 @@ function factoryView(engine: Engine, factory: Factory): FactoryView {
 		working: jobs.filter((j) => j.status === "working").length,
 		queued: engine.factories.store.queue(factory.id).length + jobs.filter((j) => j.status === "queued").length,
 		...(why ? { whyNotStart: why } : {}),
+		...lineView(jobs),
 		checkingBase: engine.factoryRunner.checkingBase(factory.id),
 		spentTodayUsd: Math.round(spentTodayUsd * 10_000) / 10_000,
 		nextResetAt: nextMidnight(),

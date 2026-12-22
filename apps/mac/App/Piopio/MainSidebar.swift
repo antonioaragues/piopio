@@ -369,7 +369,7 @@ struct MainSidebar: View {
         let hasContent = !engine.sessions(in: project).filter { $0.listed }.isEmpty || work.map { $0.way.parallel || !$0.tasks.isEmpty } == true
         let working = work?.tasks.filter { [.doing, .review, .integrating].contains($0.state) }.count ?? 0
         // The row folds or unfolds its conversations (docs/spec/18 §19); with nothing to show, it starts one there.
-        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, working: working,
+        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, working: working, factories: engine.factories.filter { $0.project == project.id && $0.state != .draft }.count,
                           toggle: {
                               if hasContent { withAnimation(.easeOut(duration: 0.15)) { setProject(project.id, collapsed: !folded) } }
                               else if plus != nil { NotificationCenter.default.post(name: .newBuildSession, object: project.id) }
@@ -530,8 +530,8 @@ struct MainSidebar: View {
         .buttonStyle(.plain)
     }
 
-    /// Factories (docs/spec/56 SF24): one row, the decisions waiting across every factory as its count. With one
-    /// factory it opens it (All factories comes with FA-0b); with several, the list.
+    /// Factories (docs/spec/56 SF24): one row, the decisions waiting across every factory as its count. It
+    /// opens All factories.
     private var factoriesRow: some View {
         let selected: Bool = switch item {
         case .factories, .factory, .factoryJob: true
@@ -539,7 +539,7 @@ struct MainSidebar: View {
         }
         let waiting = engine.factoriesWaiting
         let working = engine.factories.contains { $0.working > 0 }
-        return Button { item = engine.factories.count == 1 ? .factory(engine.factories[0].id) : .factories } label: {
+        return Button { item = .factories } label: {
             HStack(spacing: 10) {
                 RowGlyph(symbol: "shippingbox")
                 Text("Factories").font(.system(size: 13)).foregroundStyle(Color.dsFg)
@@ -849,7 +849,7 @@ struct ComposeButton: View {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 }
                 // Factories (docs/spec/56 SF24): reachable before the first one exists.
-                Button { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.factories.raw) } label: {
+                Button { NewFactoryRequest.open() } label: {
                     Label("New Factory…", systemImage: "shippingbox")
                 }
             } label: {
@@ -950,6 +950,8 @@ private struct ProjectRow: View {
     let folded: Bool?
     /// Its board's tasks in progress (a dot, in place of the branch).
     var working = 0
+    /// Factories that work here (docs/spec/56 §5.1): a small glyph after the name.
+    var factories = 0
     let toggle: () -> Void
     /// Folders dropped from Finder: linked to the project (18 §18).
     var link: (([URL]) -> Bool)?
@@ -975,6 +977,11 @@ private struct ProjectRow: View {
                         .foregroundStyle(project.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1)
                     if folded == true {
                         Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                    }
+                    if factories > 0 {
+                        Image(systemName: "shippingbox").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3)
+                            .help(factories == 1 ? "A factory works here" : "\(factories) factories work here")
+                            .accessibilityLabel(factories == 1 ? "A factory works here" : "\(factories) factories work here")
                     }
                     Spacer(minLength: 4)
                     if project.missing == true {

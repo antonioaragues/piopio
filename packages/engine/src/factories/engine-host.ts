@@ -172,6 +172,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				state: pr.state,
 				draft: pr.draft,
 				headSha: pr.headSha,
+				...(pr.mergedBy ? { mergedBy: pr.mergedBy } : {}),
 				summary: pr.summary,
 				checks: pr.checks.map((c) => ({ name: c.name, ...(c.conclusion ? { conclusion: c.conclusion } : {}), ...(c.url ? { url: c.url } : {}) })),
 				// Only the repository's own people reach the Ship card (SF12); bots and outsiders don't.
@@ -234,6 +235,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		leftoverJobs: () => engine.factoryReservations.leftoverJobs(),
 		declinedIssue: (factory, number, why) => engine.factoryIntake.declined(factory, number, why),
 		askedIssue: (factory, number) => engine.factoryIntake.asked(factory, number),
+		requeue: async (job) => void (await engine.factoryIntake.requeue(job, { cancel: true })),
 		takeLeftover: (job) => engine.factoryReservations.takeLeftover(job),
 		log,
 	};

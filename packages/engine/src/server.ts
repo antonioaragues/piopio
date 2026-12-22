@@ -335,6 +335,7 @@ export class Engine {
 			},
 			signedIn: async () => Boolean(await this.github.token()),
 			kick: (factory) => void this.factoryRunner.kick(factory),
+			cancel: (job, why) => this.factoryRunner.cancel(job, why),
 			log: (line) => this.log(line),
 		});
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).

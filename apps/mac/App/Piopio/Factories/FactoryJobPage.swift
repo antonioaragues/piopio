@@ -21,6 +21,7 @@ struct FactoryJobPage: View {
     @State private var confirmClose = false
     @State private var confirmMerge = false
     @State private var confirmCancel = false
+    @State private var requeuing: FactoryJob?
 
     /// A text you write for the gate: what should change, or the brief as you want it.
     enum Writing: String, Identifiable { case sendBack, sendBackComments, editBrief, post, answer, split; var id: String { rawValue } }
@@ -57,7 +58,10 @@ struct FactoryJobPage: View {
                             Text(job.item.title).font(.system(size: 26, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                             Text("\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                             if job.itemChanged != nil, let issue = job.item.issue {
-                                Text("#\(issue.number) changed on GitHub since this job started. It goes on with its copy; Re-queue (after Cancel) takes the new text.").font(.system(size: 12.5)).foregroundStyle(Color.dsWarn)
+                                HStack(spacing: 8) {
+                                    Text("#\(issue.number) changed on GitHub since this job started. It goes on with its copy.").font(.system(size: 12.5)).foregroundStyle(Color.dsWarn)
+                                    if !finished(job) { Button("Re-queue…") { requeuing = job }.buttonStyle(.link).font(.system(size: 12.5)).help("Cancel this job and start a fresh one from the issue as it is now") }
+                                }
                             }
                         }
                         if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
@@ -129,6 +133,7 @@ struct FactoryJobPage: View {
         } message: {
             Text(mergeMessage(job))
         }
+        .factoryRequeue($requeuing) { j in act { try await engine.requeueFactoryJob(j.id, cancel: true) } }
         .confirmationDialog("Cancel this job?", isPresented: $confirmCancel) {
             Button("Cancel Job", role: .destructive) { act { try await engine.cancelFactoryJob(id) } }
         } message: {
@@ -153,7 +158,7 @@ struct FactoryJobPage: View {
         return FactoryYou.words(job.youMs).map { "\(work) · you \($0)" } ?? work
     }
 
-    private func finished(_ job: FactoryJob) -> Bool { [.shipped, .declined, .cancelled, .failed].contains(job.status) }
+    private func finished(_ job: FactoryJob) -> Bool { FactoryWords.finished(job) }
 
     // MARK: Timeline
 
@@ -193,7 +198,7 @@ struct FactoryJobPage: View {
             if job.status == .shipped {
                 HStack(spacing: 14) {
                     Image(systemName: "checkmark.seal.fill").font(.system(size: 18)).foregroundStyle(Color.dsGreen).frame(width: 24)
-                    Text("Shipped · \(job.pr.map { "PR #\($0.number) merged" } ?? "merged") on GitHub").font(.system(size: 13.5, weight: .semibold))
+                    Text(FactoryWords.ended(job)).font(.system(size: 13.5, weight: .semibold))
                     Spacer()
                     if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
                 }

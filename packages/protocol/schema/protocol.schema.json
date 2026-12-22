@@ -29331,6 +29331,8 @@
 							"waiting",
 							"working",
 							"queued",
+							"stationJobs",
+							"shippedThisWeek",
 							"spentTodayUsd",
 							"nextResetAt",
 							"createdAt",
@@ -29694,6 +29696,85 @@
 							"whyNotStart": {
 								"type": "string"
 							},
+							"stationJobs": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"station",
+										"waiting",
+										"working",
+										"held"
+									],
+									"properties": {
+										"station": {
+											"type": "string"
+										},
+										"waiting": {
+											"type": "integer"
+										},
+										"working": {
+											"type": "integer"
+										},
+										"held": {
+											"type": "integer"
+										}
+									}
+								}
+							},
+							"last": {
+								"type": "object",
+								"required": [
+									"job",
+									"title",
+									"what",
+									"at"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"issue": {
+										"type": "integer"
+									},
+									"what": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "shipped"
+											},
+											{
+												"type": "string",
+												"const": "declined"
+											},
+											{
+												"type": "string",
+												"const": "cancelled"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											},
+											{
+												"type": "string",
+												"const": "station"
+											}
+										]
+									},
+									"summary": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
+							},
+							"shippedThisWeek": {
+								"type": "integer"
+							},
 							"spentTodayUsd": {
 								"type": "number"
 							},
@@ -29888,6 +29969,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -30250,6 +30333,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -31075,6 +31237,9 @@
 									}
 								}
 							},
+							"mergedBy": {
+								"type": "string"
+							},
 							"itemChanged": {
 								"type": "string"
 							},
@@ -31391,6 +31556,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -31753,6 +31920,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -31895,6 +32141,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -32257,6 +32505,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -32432,6 +32759,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -32794,6 +33123,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -32881,6 +33289,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -33243,6 +33653,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -33294,6 +33783,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -33656,6 +34147,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -33834,6 +34404,9 @@
 			"properties": {
 				"factory": {
 					"type": "string"
+				},
+				"look": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -33923,6 +34496,9 @@
 									},
 									"job": {
 										"type": "string"
+									},
+									"closed": {
+										"type": "boolean"
 									},
 									"seenAt": {
 										"type": "string"
@@ -34017,6 +34593,9 @@
 						},
 						"job": {
 							"type": "string"
+						},
+						"closed": {
+							"type": "boolean"
 						},
 						"seenAt": {
 							"type": "string"
@@ -34785,6 +35364,9 @@
 										"type": "string"
 									}
 								}
+							},
+							"mergedBy": {
+								"type": "string"
 							},
 							"itemChanged": {
 								"type": "string"
@@ -35735,6 +36317,9 @@
 									"type": "string"
 								}
 							}
+						},
+						"mergedBy": {
+							"type": "string"
 						},
 						"itemChanged": {
 							"type": "string"
@@ -36687,6 +37272,9 @@
 									"type": "string"
 								}
 							}
+						},
+						"mergedBy": {
+							"type": "string"
 						},
 						"itemChanged": {
 							"type": "string"
@@ -37651,6 +38239,9 @@
 								}
 							}
 						},
+						"mergedBy": {
+							"type": "string"
+						},
 						"itemChanged": {
 							"type": "string"
 						},
@@ -37920,6 +38511,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -38282,6 +38875,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -38360,6 +39032,8 @@
 						"waiting",
 						"working",
 						"queued",
+						"stationJobs",
+						"shippedThisWeek",
 						"spentTodayUsd",
 						"nextResetAt",
 						"createdAt",
@@ -38722,6 +39396,85 @@
 						},
 						"whyNotStart": {
 							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"shippedThisWeek": {
+							"type": "integer"
 						},
 						"spentTodayUsd": {
 							"type": "number"
@@ -38816,6 +39569,9 @@
 			"properties": {
 				"job": {
 					"type": "string"
+				},
+				"cancel": {
+					"type": "boolean"
 				}
 			}
 		},

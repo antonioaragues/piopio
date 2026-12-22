@@ -88,6 +88,15 @@ export const Factory = named("Factory", Type.Object({
 	queued: Type.Integer(),
 	/** Why it can't start a job now (“Waiting for you: 3 decisions before the next job”), or nothing. */
 	whyNotStart: Type.Optional(Type.String()),
+	/**
+	 * The jobs at each station that has any (All factories' dots, 56 §5.1): waiting for you, working, or `held` there
+	 * without working (queued again, waiting for CI).
+	 */
+	stationJobs: Type.Array(Type.Object({ station: Type.String(), waiting: Type.Integer(), working: Type.Integer(), held: Type.Integer() })),
+	/** The last thing it did: a job that ended, or a station that did its part (`summary`: what it did). */
+	last: Type.Optional(Type.Object({ job: Type.String(), title: Type.String(), issue: Type.Optional(Type.Integer()), what: literals("shipped", "declined", "cancelled", "failed", "station"), summary: Type.Optional(Type.String()), at: Type.String() })),
+	/** Jobs shipped since Monday, in local time. */
+	shippedThisWeek: Type.Integer(),
 	spentTodayUsd: Type.Number(),
 	/** When the day's budget starts again: the next local midnight, epoch ms. */
 	nextResetAt: Type.Number(),
@@ -197,6 +206,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	reviewStands: Type.Optional(Type.String()),
 	/** The merge commit, once Piopio merged it (SF12). */
 	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
+	/** Who merged it on GitHub, when it wasn't merged from Piopio. */
+	mergedBy: Type.Optional(Type.String()),
 	/** When its issue changed on GitHub after the job was made (SF5): it works from its copy; Re-queue takes the new text. */
 	itemChanged: Type.Optional(Type.String()),
 	base: Type.Optional(Type.Object({ branch: Type.String(), commit: Type.String() })),
@@ -229,6 +240,8 @@ export const FactoryIntakeEntry = named("FactoryIntakeEntry", Type.Object({
 	state: literals("backlog", "skipped", "taken", "declined", "asked"),
 	why: Type.Optional(Type.String()),
 	job: Type.Optional(Type.String()),
+	/** At the last look it wasn't open with the label any more: nothing to take. */
+	closed: Type.Optional(Type.Boolean()),
 	seenAt: Type.String(),
 	updatedAt: Type.String(),
 }));
@@ -339,10 +352,14 @@ export const factoryMethods = {
 		}),
 		result: Type.Object({ item: FactoryItem }),
 	},
-	/** What the GitHub intake saw and did with each issue (SF4 a, SF6, SF19); nothing when the factory has no GitHub source. */
-	"factories.intake": { params: Type.Object({ factory: Type.String() }), result: Type.Object({ intake: Type.Optional(FactoryIntake) }) },
-	/** Takes an issue from the backlog, or one that was skipped, now. */
+	/**
+	 * What the GitHub intake saw and did with each issue (SF4 a, SF6, SF19); nothing when the factory has no GitHub
+	 * source. `look`: read GitHub first, now (a stopped line isn't read).
+	 */
+	"factories.intake": { params: Type.Object({ factory: Type.String(), look: Type.Optional(Type.Boolean()) }), result: Type.Object({ intake: Type.Optional(FactoryIntake) }) },
+	/** Takes an issue from the backlog now, or one that was skipped, declined or asked about (Undo). */
 	"factories.intake.pick": { params: Type.Object({ factory: Type.String(), number: Type.Integer() }), result: Type.Object({ entry: FactoryIntakeEntry }) },
+	/** Takes an item out of the queue; an issue is recorded in the intake as declined, which can be undone. */
 	"factories.items.remove": { params: Type.Object({ factory: Type.String(), item: Type.String() }), result: Type.Object({}) },
 	/** Moves an item to `index` in the queue. */
 	"factories.items.move": { params: Type.Object({ factory: Type.String(), item: Type.String(), index: Type.Integer() }), result: Type.Object({}) },
@@ -378,8 +395,11 @@ export const factoryMethods = {
 	 * were at the Mac), by job id, in ms: the jobs' `youMs`, your minutes on each.
 	 */
 	"factories.seen": { params: Type.Object({ ms: Type.Record(Type.String(), Type.Number()) }), result: Type.Object({}) },
-	/** Re-queue: a fresh job from the item, first in the queue, linked to the old one. */
-	"factories.requeue": { params: Type.Object({ job: Type.String() }), result: Type.Object({ item: FactoryItem }) },
+	/**
+	 * Re-queue (SF22): a fresh job from the item, first in the queue, linked to the old one. An issue is read again, so it
+	 * takes its current text; when GitHub can't be read, nothing changes. `cancel`: cancels the job first if it's going.
+	 */
+	"factories.requeue": { params: Type.Object({ job: Type.String(), cancel: Type.Optional(Type.Boolean()) }), result: Type.Object({ item: FactoryItem }) },
 } satisfies Record<string, { params: TSchema; result: TSchema }>;
 
 export const factoryNotifications = {

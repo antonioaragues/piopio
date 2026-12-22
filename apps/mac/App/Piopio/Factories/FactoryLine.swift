@@ -12,11 +12,9 @@ struct FactoryLineView: View {
     @Binding var item: SidebarItem
     /// The briefs waiting for you, read from each job's job.md.
     @State private var briefs: [String: FactoryBrief] = [:]
-    @State private var newItem = ""
     @State private var editing: FactoryJob?
     @State private var busy: Set<String> = []
     @State private var error: String?
-    @FocusState private var adding: Bool
 
     private var factory: Factory { detail.factory }
     /// Briefs first (they're answered in place), then the other gates, oldest first.
@@ -28,7 +26,7 @@ struct FactoryLineView: View {
     private var waitingCi: [FactoryJob] { detail.jobs.filter { $0.status == .waitingCi } }
     /// Jobs back in the queue go first, a job past its brief before the others (SF27), then the queue's items.
     private var queuedJobs: [FactoryJob] { detail.jobs.filter { $0.status == .queued }.sorted { ($0.brief?.approvedAt != nil ? 0 : 1) < ($1.brief?.approvedAt != nil ? 0 : 1) } }
-    private var finished: [FactoryJob] { detail.jobs.filter { [.shipped, .declined, .cancelled, .failed].contains($0.status) }.sorted { ($0.endedAt ?? "") > ($1.endedAt ?? "") } }
+    private var finished: [FactoryJob] { detail.jobs.filter(FactoryWords.finished).sorted { ($0.endedAt ?? "") > ($1.endedAt ?? "") } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -220,7 +218,7 @@ struct FactoryLineView: View {
                 queueRow(i + 1, title: job.item.title, note: job.brief?.approvedAt != nil ? "back at \(job.stations.first { $0.id == job.station }?.name ?? job.station)" : "started") { item = .factoryJob(job.id) }
             }
             ForEach(Array(detail.queue.enumerated()), id: \.element.id) { i, entry in
-                queueRow(queuedJobs.count + i + 1, title: entry.title, note: entry.spec.map { "from a spec · \($0.phase)" } ?? (entry.requeueOf != nil ? "re-queued" : ""))
+                queueRow(queuedJobs.count + i + 1, title: entry.title, note: FactoryWords.queued(entry))
                     .contextMenu {
                         if i > 0 { Button("Move to the Top") { move(entry, to: 0) } }
                         if i < detail.queue.count - 1 { Button("Move to the Bottom") { move(entry, to: detail.queue.count - 1) } }
@@ -232,14 +230,7 @@ struct FactoryLineView: View {
                 Text("Empty. Add a change below: the line takes it at once, writes a brief and asks you before anything changes.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
             }
-            TextField("", text: $newItem, prompt: Text("Add to the queue: describe a change, or name a spec phase (“56 FA-0b”)…").foregroundStyle(Color.dsFg3))
-                .textFieldStyle(.plain)
-                .font(.system(size: 13.5))
-                .focused($adding)
-                .padding(.horizontal, 14).frame(height: 40)
-                .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(adding ? Color.dsFg3 : Color.dsLine, lineWidth: adding ? 1 : 0.5))
-                .onSubmit(add)
+            FactoryQueueField(engine: engine, factory: factory, error: $error)
                 .padding(.top, 4)
         }
         .padding(.top, 2)
@@ -263,7 +254,11 @@ struct FactoryLineView: View {
 
     private var finishedSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            FactorySectionHead(title: "Finished", note: "History comes later")
+            HStack(alignment: .firstTextBaseline) {
+                Text("Finished").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
+                Spacer()
+                Button("History") { tab = .history }.buttonStyle(.link).font(.system(size: 12.5))
+            }
             ForEach(finished.prefix(5)) { job in
                 Button { item = .factoryJob(job.id) } label: {
                     HStack(spacing: 10) {
@@ -300,31 +295,6 @@ struct FactoryLineView: View {
                 try await engine.answerFactoryGate(job: job, answer: answer, text: text)
                 error = nil
             } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    /// "56 FA-0b" names a phase of docs/spec/56-*.md, when the project has that file (SF4's spec items).
-    private func specItem(_ text: String) -> FactoriesItemsAddParams.Spec? {
-        guard let m = text.firstMatch(of: /^\s*(\d{2})\s+([A-Z]{2,}-\w+)\s*$/),
-              let project = engine.projects.first(where: { $0.id == factory.project }) else { return nil }
-        let dir = URL(fileURLWithPath: project.path).appendingPathComponent("docs/spec")
-        guard let file = (try? FileManager.default.contentsOfDirectory(atPath: dir.path))?.first(where: { $0.hasPrefix("\(m.1)-") && $0.hasSuffix(".md") && !$0.contains("review") }) else { return nil }
-        return .init(file: "docs/spec/\(file)", phase: String(m.2))
-    }
-
-    private func add() {
-        let text = newItem.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        let spec = specItem(text)
-        newItem = ""
-        Task {
-            do {
-                try await engine.addFactoryItem(factory: factory.id, title: spec == nil ? text : "Spec \(text.trimmingCharacters(in: .whitespaces))", spec: spec)
-                error = nil
-            } catch {
-                self.error = error.localizedDescription
-                newItem = text
-            }
         }
     }
 

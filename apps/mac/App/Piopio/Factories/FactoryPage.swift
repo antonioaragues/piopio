@@ -2,7 +2,7 @@ import PiopioKit
 import SwiftUI
 
 /// A factory's page (docs/spec/56 §5.2, row D of docs/design/factories/concepts): its bar (name, project, place and
-/// preset, Stop the line), then Line or Setup. FA-0a has these two tabs; Intake and History come with FA-0b.
+/// preset, Stop the line), then its four tabs (SF24): Line, Intake, History and Setup.
 struct FactoryPage: View {
     let engine: EngineController
     let id: String
@@ -32,15 +32,17 @@ struct FactoryPage: View {
                         if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
                         switch tab {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
+                        case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
+                        case .history: FactoryHistoryView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], tab: $tab) { left in
                             // Selected issues GitHub couldn't give in full: they didn't start.
-                            error = left.isEmpty ? nil : "It's on. Not started: \(left.map { "#\($0.number) (\($0.why))" }.joined(separator: ", ")). Add them to the queue if you want them now."
+                            error = left.isEmpty ? nil : "It's on. Not started: \(left.map { "#\($0.number) (\($0.why))" }.joined(separator: ", ")). They wait in Intake, to take when you want."
                             tab = .line
                         }
                         }
                     }
                     .padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 40)
-                    .frame(maxWidth: tab == .line ? 900 : 1100)
+                    .frame(maxWidth: tab == .setup ? 1100 : 900)
                     .frame(maxWidth: .infinity)
                 }
             } else if missing {
@@ -55,8 +57,8 @@ struct FactoryPage: View {
         }
         .background(Color.dsWin)
         .task(id: engine.factoriesGeneration) { await load() }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=setup opens on Setup.
-        .onAppear { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "setup" { tab = .setup } }
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=intake, history or setup opens on that tab.
+        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap(FactoryTab.init) { tab = t } }
         .confirmationDialog("Discard this draft?", isPresented: $confirmDiscard) {
             Button("Discard Draft", role: .destructive) {
                 Task {
@@ -87,9 +89,9 @@ struct FactoryPage: View {
     }
 }
 
-enum FactoryTab: String { case line, setup }
+enum FactoryTab: String { case line, intake, history, setup }
 
-/// The title row both tabs share: the name, Line · Setup, and what the tab puts on the right.
+/// The title row the tabs share: the name, Line · Intake · History · Setup, and what the tab puts on the right.
 struct FactoryTitleRow<Trailing: View>: View {
     let factory: Factory
     @Binding var tab: FactoryTab
@@ -98,75 +100,11 @@ struct FactoryTitleRow<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             Text(factory.playbook.name).font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.dsFg).lineLimit(1)
-            NeutralSegmented(selection: $tab, options: [(FactoryTab.line, "Line"), (FactoryTab.setup, "Setup")]).frame(width: 128)
+            NeutralSegmented(selection: $tab, options: [(FactoryTab.line, "Line"), (.intake, "Intake"), (.history, "History"), (.setup, "Setup")]).frame(width: 268)
             Spacer(minLength: 12)
             trailing
         }
     }
-}
-
-/// Factories (docs/spec/56 SF24): with none, how to make one; with several, one row each. All factories, with its
-/// stations and figures, comes with FA-0b.
-struct FactoriesPage: View {
-    let engine: EngineController
-    @Binding var item: SidebarItem
-    @State private var making = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PageHeader("Factories") {
-                if !engine.factories.isEmpty { Button("New Factory…") { making = true }.buttonStyle(PillStyle(kind: .toolbar)) }
-            }
-            if engine.factories.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "shippingbox").font(.system(size: 30, weight: .light)).foregroundStyle(Color.dsFg3)
-                    Text("A line your project keeps running").font(.system(size: 17, weight: .semibold))
-                    Text("Put changes in its queue. Each one gets a brief you approve, its own worktree, evidence for every requirement and a review, and ends as a draft pull request you merge.")
-                        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center).frame(maxWidth: 420)
-                    Button("New Factory…") { making = true }.buttonStyle(PillStyle(kind: .primary)).padding(.top, 4)
-                    VStack(spacing: 4) {
-                        ForEach(engine.factoryPlaybooks.filter(\.builtIn), id: \.ref) { p in Text("\(p.name) · \(p.stations.map(\.name).joined(separator: ", "))") }
-                    }
-                    .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(engine.factories) { f in
-                            Button { item = .factory(f.id) } label: { row(f) }.buttonStyle(.plain)
-                            if f.id != engine.factories.last?.id { Divider().padding(.leading, 14) }
-                        }
-                    }
-                    .settingsRows()
-                    .padding(.horizontal, 40).padding(.vertical, 20)
-                    .frame(maxWidth: 900).frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .background(Color.dsWin)
-        .sheet(isPresented: $making) { NewFactorySheet(engine: engine) { made in making = false; if let made { item = .factory(made.id) } } }
-    }
-
-    private func row(_ f: Factory) -> some View {
-        HStack(spacing: 10) {
-            if f.waiting > 0 { StatusDot(status: .waiting) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(f.name).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.dsFg)
-                Text(FactoryWords.subtitle(f)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-            }
-            Spacer()
-            Text(f.state == .draft ? "Draft" : f.state == .stopped ? "Stopped" : [f.waiting > 0 ? "\(f.waiting) need you" : nil, f.working > 0 ? "\(f.working) working" : nil, f.queued > 0 ? "\(f.queued) queued" : nil].compactMap { $0 }.joined(separator: " · ").ifEmpty("Quiet"))
-                .font(.system(size: 12.5)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg2)
-            Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .contentShape(Rectangle())
-    }
-}
-
-private extension String {
-    func ifEmpty(_ other: String) -> String { isEmpty ? other : self }
 }
 
 /// New factory (SF19, SF24): a git project and a playbook, Piopio's own or a copy of yours. It makes a draft, which its
@@ -174,10 +112,16 @@ private extension String {
 struct NewFactorySheet: View {
     let engine: EngineController
     let done: (Factory?) -> Void
-    @State private var project: String = ""
+    @State private var project: String
     @State private var playbook = "builtin:issue-to-pr"
     @State private var making = false
     @State private var error: String?
+
+    init(engine: EngineController, project: String? = nil, done: @escaping (Factory?) -> Void) {
+        self.engine = engine
+        self.done = done
+        _project = State(initialValue: project ?? "")
+    }
 
     private var projects: [ProjectInfo] { engine.projects.filter { $0.branch != nil && $0.missing != true } }
 
@@ -217,7 +161,7 @@ struct NewFactorySheet: View {
         }
         .padding(20)
         .frame(width: 460)
-        .onAppear { if project.isEmpty { project = projects.first?.id ?? "" } }
+        .onAppear { if !projects.contains(where: { $0.id == project }) { project = projects.first?.id ?? "" } }
     }
 
     private func make() {

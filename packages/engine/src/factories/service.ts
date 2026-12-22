@@ -51,12 +51,15 @@ export type FactoryChange = {
 	github?: { label: string } | null;
 };
 
-export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string; issue?: IssueRef };
+export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string; issue?: IssueRef; requeueOf?: string; /** Its place in the queue; else last, or first with a `priority` label. */ at?: number };
 
 const MAX_ITEMS = 200;
 /** The most one report of your time on a job counts: the app reports every half minute. */
 export const MAX_YOU_REPORT_MS = 2 * 60_000;
 const MAX_TEXT = 20_000;
+
+/** An issue with the label `priority` goes ahead of the rest (56 §5.2). */
+export const isPriority = (item: { issue?: Pick<IssueRef, "labels"> }) => Boolean(item.issue?.labels.some((l) => l.toLowerCase() === "priority"));
 
 export class Factories {
 	readonly store: FactoryStore;
@@ -284,8 +287,12 @@ export class Factories {
 			...(input.conversation ? { conversation: input.conversation } : {}),
 			...(input.issue ? { issue: input.issue } : {}),
 			addedAt: this.now(),
+			...(input.requeueOf ? { requeueOf: input.requeueOf } : {}),
 		};
-		this.store.setQueue(id, [...queue, item]);
+		// Behind what already goes first: other priority issues, and what you queued again.
+		const ahead = queue.findIndex((i) => !isPriority(i) && !i.requeueOf);
+		const at = input.at ?? (isPriority(item) && ahead >= 0 ? ahead : queue.length);
+		this.store.setQueue(id, [...queue.slice(0, at), item, ...queue.slice(at)]);
 		this.host.changed(id);
 		return item;
 	}
@@ -440,11 +447,15 @@ export class Factories {
 		return ended;
 	}
 
-	/** Re-queue (SF22): a fresh job from the item, on a new branch, linked to the old one. It goes first in the queue. */
-	requeue(jobId: string): QueueItem {
+	/**
+	 * Re-queue (SF22): a fresh job from the item, on a new branch, linked to the old one. It goes first in the queue.
+	 * `now`: an issue as GitHub has it, which the intake read (`FactoryIntake.requeue`, what the app calls).
+	 */
+	requeue(jobId: string, now?: Pick<QueueItem, "title" | "body" | "issue">): QueueItem {
 		const job = this.job(jobId);
 		if (!FINISHED.has(job.status) && job.status !== "unverified") throw new EngineError("INVALID", "Cancel the job first, or wait until it ends.");
-		const item: QueueItem = { ...job.item, id: `i-${randomUUID().slice(0, 8)}`, addedAt: this.now(), requeueOf: job.id };
+		if (this.store.queue(job.factory).some((i) => i.requeueOf === job.id)) throw new EngineError("INVALID", "It's in the queue already.");
+		const item: QueueItem = { ...job.item, ...now, id: `i-${randomUUID().slice(0, 8)}`, addedAt: this.now(), requeueOf: job.id };
 		this.store.setQueue(job.factory, [item, ...this.store.queue(job.factory)]);
 		this.host.changed(job.factory);
 		return item;

@@ -44,7 +44,7 @@ export function setup(script: Script = {}) {
 	git(repo, "add", "-A");
 	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first");
 	const calls: string[] = [];
-	const prs: { number: number; head: string; state: "open" | "closed" | "merged"; draft: boolean }[] = [];
+	const prs: { number: number; head: string; state: "open" | "closed" | "merged"; draft: boolean; mergedBy?: string }[] = [];
 	/** What GitHub's checks say on the pushed head, and each failing check's log. */
 	const ci = { summary: "passing" as "pending" | "passing" | "failing" | "none", log: "Error: expected 1 to be 2" };
 	const remote = new Map<string, string>();
@@ -117,7 +117,7 @@ export function setup(script: Script = {}) {
 		async prStatus(_cwd, n) {
 			const pr = prs[n - 1]!;
 			const checks = ci.summary === "none" ? [] : [{ name: "test", ...(ci.summary === "pending" ? {} : { conclusion: ci.summary === "passing" ? "success" : "failure" }) }];
-			return { state: pr.state, draft: pr.draft, headSha: remote.get(pr.head) ?? "", summary: ci.summary, checks, comments: [] };
+			return { state: pr.state, draft: pr.draft, headSha: remote.get(pr.head) ?? "", ...(pr.mergedBy ? { mergedBy: pr.mergedBy } : {}), summary: ci.summary, checks, comments: [] };
 		},
 		failingLogs: async () => [{ name: "test", log: ci.log }],
 		fetchBase: async (_cwd, branch) => git(repo, "rev-parse", branch).trim(),

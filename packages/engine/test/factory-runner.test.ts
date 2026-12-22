@@ -51,9 +51,9 @@ test("a job goes from the brief to a draft pull request, and is shipped when Git
 	expect(job.usd).toBeCloseTo(0.3);
 
 	// You merge on GitHub; the factory notices and ends the worktree (SF12, SF22).
-	s.prs[0]!.state = "merged";
+	Object.assign(s.prs[0]!, { state: "merged", mergedBy: "ana" });
 	await s.runner.watchPullRequests();
-	expect(s.factories.job(job.id)).toMatchObject({ status: "shipped" });
+	expect(s.factories.job(job.id)).toMatchObject({ status: "shipped", mergedBy: "ana" });
 	expect(s.calls.at(-1)).toBe("end:shipped");
 	expect(existsSync(job.worktree!)).toBe(false);
 });
@@ -83,6 +83,14 @@ test("Check sends the job back with what failed; after two returns it waits for 
 	expect(sentBack).toEqual(["continue:c-implement:Check sent it back (return 1 of 2). What failed:", "continue:c-implement:Check sent it back (return 2 of 2). What failed:"]);
 	// Nothing was pushed.
 	expect(s.calls.some((c) => c.startsWith("push"))).toBe(false);
+
+	// Re-queue reads the issue first: if GitHub can't be read, the gate is still there to answer.
+	s.host.requeue = async () => {
+		throw new Error("GitHub didn't answer");
+	};
+	await expect(s.answer(job, "requeue")).rejects.toThrow("GitHub didn't answer");
+	expect(s.factories.job(job.id)).toMatchObject({ status: "waiting_you", gate: { id: job.gate!.id } });
+	delete s.host.requeue;
 
 	// Re-queue: cancelled, its evidence kept, and a fresh item first in the queue.
 	job = await s.answer(job, "requeue");
@@ -614,10 +622,12 @@ test("after a quit during Merge, what GitHub shows settles the writes (SF14)", a
 	job = await s.answer(job, "approve");
 	// The merge's intent was recorded and Piopio quit; GitHub merged it.
 	s.factories.saveJob({ ...job, ops: [...job.ops, { id: "op-x", what: "merge", at: new Date().toISOString() }] });
-	s.prs[0]!.state = "merged";
+	Object.assign(s.prs[0]!, { state: "merged", mergedBy: "you" });
 	await s.runner.watchPullRequests();
 	job = s.factories.job(job.id);
 	expect(job.status).toBe("shipped");
+	// It was merged from Piopio, so nobody else is named for it.
+	expect(job.mergedBy).toBeUndefined();
 	expect(job.ops.find((o) => o.id === "op-x")?.result).toBe("merged");
 
 	// It didn't merge: the intent is settled as not made, and the gate stays to answer again.

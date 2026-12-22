@@ -143,6 +143,14 @@ struct ProjectSettingsSheet: View {
                                 .padding(.horizontal, 14).padding(.vertical, 12)
                                 .settingsRows()
                         }
+                        if project.branch != nil {
+                            VStack(alignment: .leading, spacing: 0) {
+                                CardTitle("Factories")
+                                ProjectFactoriesLink(engine: engine, project: project)
+                                    .padding(.horizontal, 14).padding(.vertical, 12)
+                                    .settingsRows()
+                            }
+                        }
                     }
                     .padding(20)
                 }

@@ -1,6 +1,6 @@
 # 56 · Factories: a project that takes work in and ships it
 
-Status: draft 2026-12-17; FA-0a's engine is being built (§16 says what is there); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
+Status: draft 2026-12-17; FA-0a is built and FA-0b is being built (§16 says what is there); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
 says which); the rest is proposed. Trackers and code hosts (SF31–SF36) were added on 2026-12-19, proposed. Written from a conversation
 with the user ("could you propose a spec for a section to build software factories? how would that be inside
 Piopio?"), merged the same day with the design proposal in
@@ -224,7 +224,7 @@ Search · Home (with Automations and **Factories** under it) · Pinned · Agents
 "Factories · 3", the decisions waiting for you. A project with a factory shows a small factory glyph on its row; its
 settings sheet shows "2 factories work here ›" and **New factory** with the project chosen.
 
-**All factories** (FA-0b; in FA-0a the row opens the factory's Line): a title, today's spend across every line
+**All factories** (built with FA-0b): a title, today's spend across every line
 against the sum of their daily limits, and **New factory**. Factories are grouped by project, a row each: its name, sources, preset and place, with the blue dot when
 something needs you; **Last** (the last thing it did, or in amber why it stopped); its stations as dots with the jobs
 at each (blue where they wait for you, amber where it stopped); its state ("3 need you · 2 working · 3 queued",
@@ -260,7 +260,7 @@ Header: name, project, place, preset, today's spend against the day's limit with
   declined with why and Undo, and items changed since their job started. A composer adds items. Each source shows when
   it last looked, or that its sign-in failed.
 - **History** (FA-0b). Finished jobs: shipped (with the pull request and who merged it), declined, cancelled and failed, each
-  with intake to finish, returns, cost and your minutes; escapes marked. From FA-4 the figures sit on top: shipped per
+  with intake to finish, returns, cost and your minutes. From FA-4 escapes are marked (SF25), and the figures sit on top: shipped per
   week, your minutes per shipped job, first pass, where jobs go back and why, cost per shipped job, reverts. No streaks
   and no leaderboard (34).
 - **Setup** (`D-Setup`). First, one sentence that says the whole line, with each value a button that opens its row
@@ -638,7 +638,7 @@ FA-0b doesn't wait for it.
   issues with a label (`factory` by default). With the line's tick, an active factory reads every open issue with it,
   every page, and records each in factories/<id>/intake.json, so an issue enters once. The first look after turning it
   on (or changing the label) lists what matches as the **backlog**, which starts only when you pick it
-  (`factories.intake.pick`; the Intake tab comes with step 6). The **code filter** skips, with why and at no cost, an
+  (`factories.intake.pick`, in the Intake tab). The **code filter** skips, with why and at no cost, an
   issue that an open pull request already fixes ("Fixes #n", or a factory branch for it), a duplicate of an item or
   a job by title, and one too long for one job; skipped issues are looked at again each tick. An issue from one of the
   repository's people goes into the queue with their comments; outsiders' comments are left out and counted. **An
@@ -692,3 +692,17 @@ FA-0b doesn't wait for it.
   - **By asking** (§5.4): `make_factory`, in your conversations with Piopio, never in a factory's station. It waits for
     tool_search. It asks nothing first, since a draft runs nothing. The card has **Review Draft** and **Undo**, and follows
     the factory: once it's on it opens it, once it's discarded it says so. **Try one issue…** joins it with SF21.
+- **All factories, Intake and History** (SF24, SF22, §5.1, §5.2; `FactoriesList.swift`, `FactoryIntakePage.swift`,
+  `FactoryHistory.swift`): the Factories row always opens All factories, and a factory's page has its four tabs. New ›
+  Factory, ⌘K and a project's settings open the New factory sheet, the last with the project chosen.
+  - **A row on All factories** is worked out by the engine with the factory (`stationJobs`, `last`, `shippedThisWeek`,
+    the week starting on Monday). A stopped line's jobs show amber where they stopped.
+  - **Intake** says when GitHub was last read, or why it couldn't be, and **Look Again** reads it now. An issue labeled
+    `priority` goes ahead of the others in the queue, behind what you re-queued. **Remove** records an issue as declined,
+    so the next look doesn't bring it back, and **Undo** takes it again. An issue Triage declined and you take back
+    isn't triaged twice. One that's closed on GitHub, or lost its label, leaves the lists.
+  - **Re-queue** takes the issue as it is on GitHub now, not the job's copy. It reads it first: if GitHub can't be read,
+    nothing changes, and a gate that offered it stays. From Changed since, it cancels the job that's still going, once you
+    confirm. An outsider's issue goes back to its Accept gate, unless its text is the one you had accepted.
+  - **History** lists by week how each job ended. Who merged comes from the pull request when it wasn't Piopio
+    (`mergedBy`). Escapes (SF25) and the figures on top come with FA-4.

@@ -83,6 +83,112 @@ enum FactoryWords {
         }
     }
 
+    /// Whether the job ended, whatever way.
+    static func finished(_ job: FactoryJob) -> Bool { [.shipped, .declined, .cancelled, .failed].contains(job.status) }
+
+    /// A queued item's note: where it came from (SF4).
+    static func queued(_ item: FactoryItem) -> String {
+        let from: String? = switch item.source {
+        case .spec: item.spec.map { "from a spec · \($0.phase)" }
+        case .github: item.issue.map { i in ["GitHub, by \(i.author)", i.labels.contains { $0.lowercased() == "priority" } ? "priority" : nil, i.commentsLeftOut > 0 ? "\(i.commentsLeftOut) outside comment\(i.commentsLeftOut == 1 ? "" : "s") left out" : nil].compactMap { $0 }.joined(separator: " · ") }
+        case .conversation: "from a conversation"
+        case .queue: "added by you"
+        }
+        return [item.requeueOf != nil ? "re-queued" : nil, from].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Why an issue was left out (SF6), and when: "An open pull request already fixes it: #430 · Mon 21 Dec, 10:31".
+    static func leftOut(_ e: FactoryIntakeEntry) -> String {
+        let what = switch e.state {
+        case .declined: "Declined\(e.why.map { ": \($0)" } ?? "")"
+        default: e.why ?? "Skipped"
+        }
+        return "\(what) · \(time(e.updatedAt))"
+    }
+
+    /// How a job ended: "Shipped · PR #431 merged by you", "Cancelled by you.", "Declined · not a bug".
+    static func ended(_ job: FactoryJob) -> String {
+        let pr = job.pr.map { "PR #\($0.number)" }
+        switch job.status {
+        case .shipped:
+            // Merged from Piopio is by you; a merge GitHub reports names who made it.
+            let ours = job.merged != nil || job.ops.contains { $0.what == .merge && $0.result?.hasPrefix("merged") == true }
+            return "Shipped · \(pr.map { "\($0) " } ?? "")merged \(ours ? "by you" : job.mergedBy.map { "by \($0) on GitHub" } ?? "on GitHub")"
+        case .declined, .cancelled, .failed:
+            let word = job.status == .declined ? "Declined" : job.status == .cancelled ? "Cancelled" : "Failed"
+            guard let why = job.why, !why.isEmpty else { return word }
+            return why.hasPrefix(word) ? why : "\(word) · \(why)"
+        default: return ""
+        }
+    }
+
+    /// From coming in to ending: "41 min", "2 h 10 min", "3 days".
+    static func took(_ job: FactoryJob) -> String? {
+        guard let from = parse(job.item.addedAt), let to = job.endedAt.flatMap(parse), to >= from else { return nil }
+        let minutes = Int((to.timeIntervalSince(from) / 60).rounded())
+        if minutes < 1 { return "<1 min" }
+        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 24 * 60 { return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) m" }
+        let days = Int((Double(minutes) / (24 * 60)).rounded())
+        return days == 1 ? "1 day" : "\(days) days"
+    }
+
+    /// Monday at midnight, as the engine counts this week's shipped jobs.
+    static func monday(_ now: Date = Date()) -> Date {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        return calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+    }
+
+    // All factories (§5.1)
+
+    /// Its name without the project, which its group says: "Bug fixer"; your own name for it as it is.
+    static func short(_ f: Factory) -> String { f.name == "\(f.playbook.name) in \(f.projectName)" ? f.playbook.name : f.name }
+
+    /// "GitHub issues labeled bug and its queue · Supervised · This Mac".
+    static func takes(_ f: Factory) -> String {
+        "\(f.sources?.github.map { "GitHub issues labeled \($0.label), and its queue" } ?? "Its queue") · \(preset(f.preset)) · This Mac"
+    }
+
+    /// The last thing it did, or why it stopped.
+    static func last(_ f: Factory) -> String {
+        if f.state == .draft { return "Not active yet" }
+        if f.state == .stopped { return "Stopped: \(f.stoppedWhy ?? "by you.")" }
+        guard let l = f.last else { return "Nothing done yet" }
+        let name = l.issue.map { "#\($0)" } ?? "“\(l.title)”"
+        let what = switch l.what {
+        case .shipped: "shipped \(name)"
+        case .declined: "\(name) declined"
+        case .cancelled: "\(name) cancelled"
+        case .failed: "\(name) failed"
+        case .station: "\(name): \(l.summary ?? "worked on it")"
+        }
+        return "Last: \(what) · \(time(l.at))"
+    }
+
+    /// "3 need you · 2 working · 3 queued", "Stopped", "Quiet", "Draft".
+    static func state(_ f: Factory) -> String {
+        if f.state == .draft { return "Draft" }
+        let now = now([f])
+        if f.state == .stopped { return now.isEmpty ? "Stopped" : "Stopped · \(now)" }
+        return now.isEmpty ? "Quiet" : now
+    }
+
+    /// What's going on across factories: "3 need you · 2 working · 3 queued".
+    static func now(_ list: [Factory]) -> String {
+        let sum = { (k: KeyPath<Factory, Int>) in list.reduce(0) { $0 + $1[keyPath: k] } }
+        let waiting = sum(\.waiting)
+        return [(waiting, waiting == 1 ? "needs you" : "need you"), (sum(\.working), "working"), (sum(\.queued), "queued")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
+    }
+
+    /// "Today $5.02 of $30 across 2 lines": every line that's been on; nothing while there are only drafts.
+    static func todayAcross(_ list: [Factory]) -> String? {
+        let on = list.filter { $0.state != .draft }
+        guard !on.isEmpty else { return nil }
+        let today = "Today \(usd(on.reduce(0) { $0 + $1.spentTodayUsd })) of \(usd(on.reduce(0) { $0 + $1.limits.perDayUsd }))"
+        return on.count == 1 ? today : "\(today) across \(on.count) lines"
+    }
+
     /// "3 files", "1 file".
     static func files(_ n: Int) -> String { n == 1 ? "1 file" : "\(n) files" }
 

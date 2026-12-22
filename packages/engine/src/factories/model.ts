@@ -182,9 +182,10 @@ export type QueueItem = {
  * same issue enters once. `backlog`: it matched when the source was turned on, and starts only when you pick it;
  * `skipped`: the code filter left it out, with why; `taken`: it became a job (`job`); `declined`: you or Triage
  * declined it; `asked`: a question was posted on it, and it's taken again once someone answers (`updatedAt`: the issue's, as
- * last looked at).
+ * last looked at). `closed`: at the last look it wasn't open with the label any more, so there's nothing to take; the
+ * entry stays, in case it comes back.
  */
-export type IntakeEntry = { number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined" | "asked"; why?: string; job?: string; seenAt: string; updatedAt: string };
+export type IntakeEntry = { closed?: true; number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined" | "asked"; why?: string; job?: string; seenAt: string; updatedAt: string };
 export type Intake = { label: string; since: string; primed: boolean; lookedAt?: string; error?: string; entries: IntakeEntry[] };
 
 /**
@@ -329,6 +330,8 @@ export type Job = {
 	reviewStands?: string;
 	/** The merge commit, once Piopio merged it (SF12). */
 	merged?: { sha: string; method: string };
+	/** Who merged it on GitHub, when it wasn't merged from Piopio. */
+	mergedBy?: string;
 	/** When its issue changed on GitHub after the job was made (SF5): the job works from its copy; Re-queue takes the new text. */
 	itemChanged?: string;
 	/** The branch the job's worktree was cut from, and its commit then (the base its evidence compares with). */

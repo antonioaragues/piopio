@@ -107,18 +107,19 @@ extension EngineController {
         _ = try await connected().call("factories.cancel", FactoriesCancelParams(job: id), as: FactoriesCancelResult.self)
     }
 
-    /// What the GitHub intake saw (SF4 a): the backlog, what it skipped and why, what it took.
-    func factoryIntake(_ factory: String) async throws -> FactoryIntake? {
-        try await connected().call("factories.intake", FactoriesIntakeParams(factory: factory), as: FactoriesIntakeResult.self).intake
+    /// What the GitHub intake saw (SF4 a): the backlog, what it skipped and why, what it took. `look`: GitHub is read first.
+    func factoryIntake(_ factory: String, look: Bool? = nil) async throws -> FactoryIntake? {
+        try await connected().call("factories.intake", FactoriesIntakeParams(factory: factory, look: look), as: FactoriesIntakeResult.self).intake
     }
 
-    /// Takes an issue from the backlog, or one that was skipped, now.
+    /// Takes an issue from the backlog now, or one that was skipped, declined or asked about (Undo).
     func pickFactoryIssue(_ factory: String, number: Int) async throws {
         _ = try await connected().call("factories.intake.pick", FactoriesIntakePickParams(factory: factory, number: number), as: FactoriesIntakePickResult.self)
     }
 
-    func requeueFactoryJob(_ id: String) async throws {
-        _ = try await connected().call("factories.requeue", FactoriesRequeueParams(job: id), as: FactoriesRequeueResult.self)
+    /// A fresh job from the item, an issue with its current text (SF22). `cancel`: one that's still going is cancelled first.
+    func requeueFactoryJob(_ id: String, cancel: Bool? = nil) async throws {
+        _ = try await connected().call("factories.requeue", FactoriesRequeueParams(job: id, cancel: cancel), as: FactoriesRequeueResult.self)
     }
 
     private func connected() throws -> EngineClient {

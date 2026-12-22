@@ -68,7 +68,7 @@ export type RunnerHost = {
 	 * The pull request as GitHub has it now (SF12): open, closed or merged; draft or not; its head; the checks on its
 	 * head; and the comments of the repository's people (bots and outsiders left out).
 	 */
-	prStatus(cwd: string, number: number): Promise<{ state: "open" | "closed" | "merged"; draft: boolean; headSha: string; summary: CiState["summary"]; checks: CiState["checks"]; comments: PrComment[] }>;
+	prStatus(cwd: string, number: number): Promise<{ state: "open" | "closed" | "merged"; draft: boolean; headSha: string; mergedBy?: string; summary: CiState["summary"]; checks: CiState["checks"]; comments: PrComment[] }>;
 	/** The end of each failing check's log, for Implement (SF10). */
 	failingLogs(cwd: string, number: number): Promise<{ name: string; log: string }[]>;
 	/** Fetches origin's `branch` into `cwd`'s repository and returns its head (SF13). */
@@ -95,6 +95,8 @@ export type RunnerHost = {
 	declinedIssue?(factory: string, number: number, why: string): void;
 	/** A question was posted on an issue (SF6): the intake takes it again once someone answers or edits it. */
 	askedIssue?(factory: string, number: number): void;
+	/** Re-queue (SF22): cancels the job and queues its item again, an issue with its current text; nothing changes if GitHub can't be read. */
+	requeue?(job: string): Promise<void>;
 	/** Keeps this Mac from sleeping while `on` (52 PH3, a factory's Keep this Mac awake). */
 	keepAwake?(on: boolean): void;
 	/** Why background work waits now (Piopio's monthly budget, 34 OV3), or nothing. */
@@ -371,6 +373,11 @@ export class FactoryRunner {
 		if (gate.kind === "ship" && o.answer === "merge") return this.merge(job, gate);
 		if (gate.kind === "ship" && o.answer === "update_merge") return this.updateAndMerge(job, gate);
 		if (gate.kind === "clarify" && o.answer === "post") return this.postQuestion(job, gate, o.text);
+		// The gate stays until the item is queued again: if its issue can't be read, there's still something to answer.
+		if (o.answer === "requeue" && this.host.requeue) {
+			await this.host.requeue(job.id);
+			return this.factories.job(job.id);
+		}
 		const { gate: _g, ...rest } = job;
 		job = rest;
 		const station = job.config.playbook.stations.find((s) => s.id === gate.station)!;
@@ -542,7 +549,7 @@ export class FactoryRunner {
 
 	private async watchCi(job: Job): Promise<void> {
 		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
-		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state);
+		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
 		const head = job.ci?.head ?? job.pr!.head;
 		const ci: CiState = { head, summary: pr.summary, checks: pr.checks, since: job.ci?.since ?? this.iso(), at: this.iso() };
 		job = this.factories.saveJob({ ...this.factories.job(job.id), ci, prComments: pr.comments });
@@ -569,7 +576,7 @@ export class FactoryRunner {
 	private async watchShip(job: Job): Promise<void> {
 		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
 		job = this.settleMerge(job, pr);
-		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state);
+		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
 		job = this.factories.saveJob({ ...job, prComments: pr.comments });
 		if (!job.gate?.answers.includes("merge")) return;
 		const moved = await this.baseMoved(job).catch(() => undefined);
@@ -588,9 +595,11 @@ export class FactoryRunner {
 	}
 
 	/** GitHub says the pull request merged (shipped) or was closed (cancelled): the job ends and its worktree goes. */
-	private async endedOnGitHub(job: Job, state: "closed" | "merged"): Promise<void> {
+	private async endedOnGitHub(job: Job, state: "closed" | "merged", by?: string): Promise<void> {
 		const { gate: _g, ...rest } = this.factories.job(job.id);
-		const ended = this.factories.saveJob({ ...rest, status: state === "merged" ? "shipped" : "cancelled", ...(state === "closed" ? { why: "The pull request was closed on GitHub." } : {}), endedAt: this.iso() });
+		// A merge Piopio sent whose answer was lost: GitHub names whoever's signed in, which is you.
+		const ours = rest.ops.some((op) => op.what === "merge" && op.result?.startsWith("merged"));
+		const ended = this.factories.saveJob({ ...rest, status: state === "merged" ? "shipped" : "cancelled", ...(state === "closed" ? { why: "The pull request was closed on GitHub." } : by && !ours ? { mergedBy: by } : {}), endedAt: this.iso() });
 		await this.host.endWorktree(ended).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
 		void this.kick(job.factory);
 	}
@@ -665,7 +674,7 @@ export class FactoryRunner {
 			if (pr) {
 				job = this.settleMerge(this.factories.job(job.id), pr);
 				if (pr.state === "merged") {
-					await this.endedOnGitHub(job, "merged");
+					await this.endedOnGitHub(job, "merged", pr.mergedBy);
 					return this.factories.job(job.id);
 				}
 			}

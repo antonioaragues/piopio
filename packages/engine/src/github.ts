@@ -62,7 +62,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export type Repo = { owner: string; name: string };
 export type RepoInfo = { fullName: string; description?: string; private: boolean; cloneUrl: string; updatedAt: string; defaultBranch: string };
 
-export type PullRequest = { repo: string; number: number; url: string; title: string; state: "open" | "closed" | "merged"; draft: boolean; head: string; base: string; headSha: string };
+export type PullRequest = { repo: string; number: number; url: string; title: string; state: "open" | "closed" | "merged"; draft: boolean; head: string; base: string; headSha: string; mergedBy?: string };
 export type Check = { name: string; status: "queued" | "in_progress" | "completed"; conclusion?: string; url?: string; jobId?: number };
 export type PrComment = { id: string; author: string; bot: boolean; trusted: boolean; body: string; at: string; url?: string; path?: string; line?: number; kind: "review" | "comment" | "verdict" };
 export type IssueInfo = { number: number; title: string; author: string; url: string; labels: string[]; comments: number; updatedAt: string };
@@ -484,8 +484,8 @@ type RawIssue = { number: number; title: string; body?: string | null; user: Raw
 function toIssue(i: RawIssue): IssueInfo {
 	return { number: i.number, title: i.title, author: i.user.login, url: i.html_url, labels: (i.labels ?? []).map((l) => (typeof l === "string" ? l : (l.name ?? ""))).filter(Boolean), comments: i.comments ?? 0, updatedAt: i.updated_at };
 }
-type RawPr = { number: number; html_url: string; title: string; state: "open" | "closed"; merged?: boolean; merged_at?: string | null; draft?: boolean; head: { ref: string; sha: string }; base: { ref: string } };
+type RawPr = { number: number; html_url: string; title: string; state: "open" | "closed"; merged?: boolean; merged_at?: string | null; merged_by?: { login: string } | null; draft?: boolean; head: { ref: string; sha: string }; base: { ref: string } };
 
 function toPr(repo: string, pr: RawPr): PullRequest {
-	return { repo, number: pr.number, url: pr.html_url, title: pr.title, state: pr.merged || pr.merged_at ? "merged" : pr.state, draft: pr.draft ?? false, head: pr.head.ref, base: pr.base.ref, headSha: pr.head.sha };
+	return { repo, number: pr.number, url: pr.html_url, title: pr.title, state: pr.merged || pr.merged_at ? "merged" : pr.state, draft: pr.draft ?? false, head: pr.head.ref, base: pr.base.ref, headSha: pr.head.sha, ...(pr.merged_by?.login ? { mergedBy: pr.merged_by.login } : {}) };
 }
