@@ -18,6 +18,24 @@ describe("htmlToMarkdown", () => {
 		expect(markdown).toContain("```\ncode  here\n```");
 		expect(markdown).not.toMatch(/Home|footer|evil/);
 	});
+
+	// Tags closed and left open; <b> and <blockquote> also add characters at every level.
+	test.each(["div", "span", "b", "blockquote"])("reads a page nested 100,000 <%s> deep", (tag) => {
+		const deep = `<${tag}>`.repeat(100_000);
+		const inside = "caf&eacute; <i>deep</i><script>evil()</script><p hidden>secret</p>";
+		for (const close of [`</${tag}>`.repeat(100_000), ""]) {
+			const { title, markdown } = htmlToMarkdown(`<title>Doc</title><body><p>Before</p>${deep}${inside}${close}</body>`, "https://example.com/");
+			expect(title).toBe("Doc");
+			expect(markdown).toContain("Before");
+			expect(markdown).toMatch(/café\s+deep/);
+			expect(markdown).not.toMatch(/evil|secret/);
+		}
+	});
+
+	test("keeps links and formatting at the depth real pages have", () => {
+		const { markdown } = htmlToMarkdown(`${"<div>".repeat(200)}<a href="/x">a <b>link</b></a>${"</div>".repeat(200)}`, "https://example.com/");
+		expect(markdown).toBe("[a **link**](https://example.com/x)");
+	});
 });
 
 test("parses OpenRouter web plugin citations", () => {
