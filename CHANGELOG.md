@@ -37,13 +37,32 @@ menus, then checks the result before it answers. It asks before using each app, 
 - macwindow.on.rectangle · **Computer use** · One app at a time, in the background while you keep working. Delete,
   send and the like ask first, and password fields stay closed to it. ![](docs/whats-new/0.2.0/computer-use.png)
   [Turn it on](piopio:settings:computer-use)
-- person.crop.circle.badge.checkmark · **Agents use apps too** · Give an agent the apps it needs in its Setup. It
-  works in them only while you're at the Mac; when the Mac is locked, it waits for you in Needs you.
-- cursorarrow.motionlines · **The pointer when it's needed** · For a drag or a canvas, Piopio asks to take the pointer
-  for one step, with a border round the screen. Move the mouse and it stops.
+- tray.full · **What waits for you, whole** · Home shows the entire email, command or change an agent wants your yes
+  for. Correct it there, or ask about it, before you allow it.
+- cloud · **Your own cloud, easier to set up** · Keep agents and chats going with your Mac off: sign in with
+  Cloudflare, or use a machine you have over SSH. It's still experimental. [Set it up](piopio:settings:cloud)
+
+### New
+
+- **Agents use apps too:** give an agent the apps it needs in its Setup. It works in them only while you're at the Mac;
+  when the Mac is locked, it waits for you.
+- **The pointer when it's needed:** for a drag or a canvas, Piopio asks to take the pointer for one step, with a border
+  round the screen. Move the mouse and it stops.
+- **Picks up after a stop:** a conversation cut off by a restart or a crash asks whether to continue where it left off,
+  and one that loses its connection goes on when it's back. Settings › This Mac can make them all go on by themselves.
+- **Factories**, experimental: a line that takes a brief or a GitHub issue to a draft pull request, with its checks, a
+  budget and your yes at each gate. You merge.
+- **Continue in Your Cloud:** move a project conversation to your cloud after reviewing what goes, and bring it back.
+- **Clone from GitHub** when you add a project, and scripts that prepare each worktree.
+- **A shorter start:** a new first run that finds what you already have on the Mac and checks that each model answers.
 
 ### Improvements
 
+- The sidebar keeps its top in place, folds projects and shows agents as contacts, and there's back and forward.
+- After a long conversation is summarised, Piopio can still look up what was said before the summary.
+- Automations see their budget as they run, and say when their setup is broken.
+- An agent in your cloud has a browser you can watch and take over, and it stays signed in between sessions.
+- Settings has fewer pages, with text that says what each setting does.
 - An answered permission card is a small box that says what you decided, with Change to revisit it.
 - Text in an app that looks like a key or a token is hidden before the model sees it.
 - Each message sends less: tools few answers need (most of the browser's, making apps and images, changing
@@ -52,8 +71,10 @@ menus, then checks the result before it answers. It asks before using each app, 
 
 ### Fixes
 
+- Agents ask every time before deleting anything in a connected app, and “Always allow” isn't offered for it.
 - A hook on a command, like `rm *`, now stops it anywhere in the line: `cd build && rm -r out` used to get past it.
 - When an agent can't answer another agent or a conversation, it says why, like a provider that isn't connected. It used to come back as “(No answer.)”.
+- A big write the sandbox refuses fails alone; it used to stop everything that was running.
 
 ## 0.1.1 · 2026-12-12
 
