@@ -8,6 +8,9 @@ import { everyone, excerpt, valueText, whenText, whole } from "./call-words.js";
 
 export type ChangedBy = NonNullable<DecisionField["changedBy"]>;
 
+/** An edit with who made it, when what waits has both yours and Piopio's (59 WC11). */
+export type MadeEdit = DecisionFieldEdit & { by?: ChangedBy };
+
 /** A value the field can't take; its message is for the user. */
 export class BadEdit extends Error {}
 
@@ -32,9 +35,9 @@ export function sameValues(a: readonly DecisionField[] = [], b: readonly Decisio
 }
 
 /** The edits that change something in `fields`, cleaned; throws `BadEdit` for one that can't be. */
-export function checkedEdits(fields: readonly DecisionField[], edits: readonly DecisionFieldEdit[]): DecisionFieldEdit[] {
-	const out: DecisionFieldEdit[] = [];
-	for (const { id, value } of edits) {
+export function checkedEdits(fields: readonly DecisionField[], edits: readonly MadeEdit[]): MadeEdit[] {
+	const out: MadeEdit[] = [];
+	for (const { id, value, by } of edits) {
 		const f = fields.find((x) => x.id === id);
 		if (!f?.editable) throw new BadEdit(`${f?.label ?? "That"} can't be changed here.`);
 		let clean: DecisionFieldValue;
@@ -57,13 +60,13 @@ export function checkedEdits(fields: readonly DecisionField[], edits: readonly D
 			if (!text.trim() && REQUIRED.has(id)) throw new BadEdit(`${f.label} can't be empty.`);
 			clean = { text };
 		}
-		if (!sameValue(clean, f.value)) out.push({ id, value: clean });
+		if (!sameValue(clean, f.value)) out.push({ id, value: clean, ...(by ? { by } : {}) });
 	}
 	return out;
 }
 
 /** The card with these edits: its fields, and its sentence, which names who and what (WC7: each keeps what was asked). */
-export function revisedAsk(ask: ApprovalAsk, edits: readonly DecisionFieldEdit[], by: ChangedBy): ApprovalAsk {
+export function revisedAsk(ask: ApprovalAsk, edits: readonly MadeEdit[], by: ChangedBy): ApprovalAsk {
 	const before = ask.fields ?? [];
 	// An event's change shows what the event is now (`was`); one that starts changing gets it too.
 	const change = before.some((f) => f.was);
@@ -71,7 +74,7 @@ export function revisedAsk(ask: ApprovalAsk, edits: readonly DecisionFieldEdit[]
 		before.map((f) => {
 			const edit = edits.find((e) => e.id === f.id);
 			if (!edit) return f;
-			return { ...f, value: edit.value, asked: f.value, changedBy: by, ...(change && !f.was ? { was: f.value } : {}) };
+			return { ...f, value: edit.value, asked: f.value, changedBy: edit.by ?? by, ...(change && !f.was ? { was: f.value } : {}) };
 		}),
 	);
 	const people = (all: readonly DecisionField[], id: string) => all.find((f) => f.id === id)?.value.people ?? [];

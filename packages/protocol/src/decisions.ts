@@ -50,6 +50,10 @@ export type DecisionField = Static<typeof DecisionField>;
 export const DecisionFieldEdit = named("DecisionFieldEdit", Type.Object({ id: Type.String(), value: DecisionFieldValue }));
 export type DecisionFieldEdit = Static<typeof DecisionFieldEdit>;
 
+/** Something that waits, asked about in a message (59 §4.5): a decision by its id, or anything else as its text. */
+export const AboutWaiting = named("AboutWaiting", Type.Object({ id: Type.String(), title: Type.String(), text: Type.Optional(Type.String()) }));
+export type AboutWaiting = Static<typeof AboutWaiting>;
+
 /** What became of an answered call (59 WC14): `doing` until its result, `unknown` when the engine can't know it. */
 export const DecisionProgress = named("DecisionProgress", Type.Object({
 	state: literals("doing", "done", "failed", "unknown", "declined"),
@@ -83,7 +87,7 @@ export const Decision = named("Decision", Type.Object({
 		/** Why part of it can't be changed here, and where it can: "Its text has formatting: change it in Outlook." */
 		locked: Type.Optional(Type.String()),
 		/** Changed since it was asked: `fields` say what (59 WC6). */
-		revision: Type.Optional(Type.Object({ by: literals("you", "piopio"), at: Type.String() })),
+		revision: Type.Optional(Type.Object({ by: literals("you", "piopio"), at: Type.String(), /** The conversation Piopio changed it in. */ conversation: Type.Optional(Type.String()) })),
 	}),
 	/** Over the kind, the source, the content and the answers, as the Mac holds them: an answer is for exactly this. */
 	hash: Type.String(),

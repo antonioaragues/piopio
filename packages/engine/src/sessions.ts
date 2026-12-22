@@ -32,7 +32,7 @@ import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { codingBrowserExtension } from "./tools/browser-tools.js";
 import { codingConnectorsExtension } from "./connectors/extension.js";
 import type { Revised } from "./connectors/revised.js";
-import type { Outcome } from "./decisions.js";
+import type { Decisions, Outcome } from "./decisions.js";
 import { codingVisualsExtension } from "./tools/visuals.js";
 import { appConversationExtension, codingAppsExtension } from "./tools/apps-tool.js";
 import { imagesExtension, type ImagesBridge } from "./tools/images-tool.js";
@@ -49,6 +49,8 @@ import type { PromptRequest } from "./runtimes/prompts.js";
 import { unattendedAnswer } from "./factories/unattended.js";
 import { LiveStatuses } from "./sessions/live.js";
 import { WaitingOnYou } from "./sessions/waiting.js";
+import { AboutWaiting, type AboutItem } from "./sessions/about-waiting.js";
+import { waitingExtension } from "./tools/waiting.js";
 import type { Runtime } from "./runtimes/runtime.js";
 import { aboutMeExtension, aboutMeSdkExtension, type AboutMe } from "./about-me.js";
 import type { Settings } from "./settings.js";
@@ -331,6 +333,13 @@ export class Sessions {
 	agentAskTimeoutMs?: number;
 	/** Tests: a scripted utility model for learned facts, a short quiet time, and a hook when learning ends. */
 	agentLearn?: Pick<AgentOpenOptions, "learn" | "learnQuietMs" | "onLearned">;
+	/** Everything that waits for the user (docs/spec/57 PP6); the engine sets it. */
+	decisions?: Decisions;
+	private readonly about = new AboutWaiting({ decisions: () => this.decisions, save: () => this.save() });
+	/** What waits on Home that a message is about, as it goes with it (docs/spec/59 §4.5). */
+	attachWaiting(ref: ContainerRef, items: readonly AboutItem[]) {
+		return this.about.attach(this.entry(ref), items);
+	}
 	/** A call the user allowed ended: its decision's id, and how (docs/spec/59 WC14). */
 	onCallEnded?: (decision: string, outcome: Outcome, reason?: string) => void;
 	/** The Inbox changed (badges), with the approval an agent just asked for (notifications). */
@@ -2466,6 +2475,7 @@ export class Sessions {
 				return parseVerdict(await ask(REVIEW_SYSTEM, reviewPrompt(command, entry.cwd!, request)));
 			},
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
+			...(!entry.parent && !entry.helper && !entry.factory ? { waiting: this.about.bridge(entry) } : {}),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			...(entry.projectPath ? { trustPath: entry.projectPath } : {}),
 			plan: { initial: () => entry.planMode ?? false },
@@ -2941,6 +2951,7 @@ export class Sessions {
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
+			...(!entry.parent && !entry.helper && !entry.factory ? { waiting: this.about.bridge(entry) } : {}),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			// No side conversations in a chat (2026-12-12, docs/spec/24): Build sessions only.
 			...(this.automations ? { automations: this.automationsBridge(entry) } : {}),
@@ -3062,6 +3073,7 @@ export class Sessions {
 			// A review on a coding agent reports its findings the same way (05-build "Review by an agent").
 			...(entry.reviewFor ? [codeReviewExtension(this.reviewBridge(entry))] : []),
 			...(recall.aboutMe || recall.notes ? [recallExtension(recall)] : []),
+			...(own && entry.about?.length ? [waitingExtension(this.about.bridge(entry))] : []),
 			...(own ? [consultExtension(this.agents.consultBridge(), () => entry.title)] : []),
 			// Side conversations: Build sessions only (2026-12-12).
 			...(own && entry.ref.kind === "build" ? [sideExtension(this.children.sideBridge(entry), { handoff: false })] : []),
@@ -3181,7 +3193,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, taskWork: _tw, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

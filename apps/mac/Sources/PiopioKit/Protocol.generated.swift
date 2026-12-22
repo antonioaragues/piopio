@@ -20,6 +20,13 @@ public enum Nullable<Wrapped: Codable & Sendable & Hashable>: Codable, Sendable,
     }
 }
 
+public struct AboutWaiting: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var title: String
+    public var text: String?
+    public init(id: String, title: String, text: String? = nil) { self.id = id; self.title = title; self.text = text }
+}
+
 /// The params of `work.accept`.
 /// "Work in parallel" on Piopio's offer (docs/spec/26 CL9): parallel work goes on, and that conversation plans it.
 public struct AcceptWorkParams: Codable, Sendable, Hashable {
@@ -2427,7 +2434,8 @@ public struct Decision: Codable, Sendable, Hashable, Identifiable {
             }
             public var by: By
             public var at: String
-            public init(by: By, at: String) { self.by = by; self.at = at }
+            public var conversation: String?
+            public init(by: By, at: String, conversation: String? = nil) { self.by = by; self.at = at; self.conversation = conversation }
         }
         public var type: Kind
         public var body: String
@@ -7606,13 +7614,15 @@ public struct SubmitParams: Codable, Sendable, Hashable {
     public struct Input: Codable, Sendable, Hashable {
         public var text: String
         public var attachments: [Attachment]?
-        public init(text: String, attachments: [Attachment]? = nil) { self.text = text; self.attachments = attachments }
+        public var about: [AboutWaiting]?
+        public init(text: String, attachments: [Attachment]? = nil, about: [AboutWaiting]? = nil) { self.text = text; self.attachments = attachments; self.about = about }
     }
     public enum WhenBusy: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case followUp, steer, reject
         public var description: String { rawValue }
     }
     public var ref: ContainerRef
+    /// `about`: what waits on Home that the message is about; the conversation may change it, never answer it (docs/spec/59 WC9).
     public var input: Input
     public var whenBusy: WhenBusy?
     public var clientRequestId: String?

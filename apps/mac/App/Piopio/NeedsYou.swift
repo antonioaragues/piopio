@@ -122,6 +122,17 @@ enum NeedsYouText {
         return DateFormatter().standaloneMonthSymbols[parts[1] - 1]
     }
 
+    /// What came in, whole: a message, a failed run's log, why something is held.
+    static func content(_ entry: NeedsYouEntry) -> String? {
+        if let note = entry.watchdog { return note.text }
+        if entry.held != nil, let b = entry.budget {
+            return "Piopio has spent \(MainSidebar.money(b.spentUsd)) of its \(MainSidebar.money(b.limitUsd ?? b.spentUsd)) budget for \(monthName(b.month)), so this automation waits. Run it now, or let background work continue until the budget resets."
+        }
+        guard let inbox = entry.inbox else { return nil }
+        if entry.kind == .approval, let title = inbox.approval?.title, inbox.body.isEmpty { return title }
+        return inbox.body.isEmpty ? inbox.title : inbox.body
+    }
+
     private static func firstLine(_ text: String) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? text
     }
@@ -156,9 +167,10 @@ struct WaitingItem: View {
                 StatusTile(tone: tone)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(line).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.tail)
-                    Text("\(origin) · \(BuildSessionView.relative(entry.at))").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    Text("\(origin) · \(BuildSessionView.relative(entry.at))\(changed)").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
                 }
                 Spacer(minLength: 12)
+                AskAboutButton(engine: engine, entry: entry)
                 quick
             }
             .padding(.horizontal, 12).padding(.vertical, 11)
@@ -189,6 +201,12 @@ struct WaitingItem: View {
         case .problem: return "\(source): \(title)"
         case .decision: return entry.decision?.row ?? title
         }
+    }
+
+    /// Piopio changed it in a conversation (59 §2.2).
+    private var changed: String {
+        guard let r = entry.decision?.content.revision, r.by == .piopio else { return "" }
+        return " · changed \(BuildSessionView.relative(r.at))"
     }
 
     /// Where it's from: an agent, a project's session, the Watchdog.
@@ -278,7 +296,7 @@ struct WaitingItem: View {
             } else if let thread {
                 ForEach(thread.prompts) { prompt in PromptCard(session: thread, prompt: prompt, primary: false) }
                 if thread.prompts.isEmpty { Text("Waiting on you…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
-            } else if let body = content, !body.isEmpty {
+            } else if let body = NeedsYouText.content(entry), !body.isEmpty {
                 // What came in, in an inset box; a failed run's log in mono.
                 Text(body).font(entry.kind == .runFailed ? .system(size: 12.5, design: .monospaced) : .system(size: 13)).foregroundStyle(Color.dsFg)
                     .lineSpacing(5).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -297,16 +315,6 @@ struct WaitingItem: View {
                 }
             }
         }
-    }
-
-    private var content: String? {
-        if let note = entry.watchdog { return note.text }
-        if entry.held != nil, let b = entry.budget {
-            return "Piopio has spent \(MainSidebar.money(b.spentUsd)) of its \(MainSidebar.money(b.limitUsd ?? b.spentUsd)) budget for \(NeedsYouText.monthName(b.month)), so this automation waits. Run it now, or let background work continue until the budget resets."
-        }
-        guard let inbox = entry.inbox else { return nil }
-        if entry.kind == .approval, let title = inbox.approval?.title, inbox.body.isEmpty { return title }
-        return inbox.body.isEmpty ? inbox.title : inbox.body
     }
 
     private var openLabel: String {

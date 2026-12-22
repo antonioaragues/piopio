@@ -304,6 +304,7 @@ export class Engine {
 				for (const conn of this.authed) conn.notify("decisions.finished", event);
 			},
 		});
+		this.sessions.decisions = this.decisions;
 		this.sessions.onCallEnded = (id, outcome, reason) => this.decisions.ended(id, outcome, reason);
 		this.factories = new Factories({
 			home: options.paths.home,

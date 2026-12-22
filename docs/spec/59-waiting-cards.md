@@ -1,6 +1,6 @@
 # 59 · Waiting cards: fix it, ask about it, see it done
 
-Status: confirmed 2026-12-21, with §9's proposals. WC-0 (§10) and WC-1 (§11) are built; WC-2 isn't. Mockup, clickable, light and
+Status: confirmed 2026-12-21, with §9's proposals. WC-0 (§10), WC-1 (§11) and WC-2 (§12) are built. Mockup, clickable, light and
 dark: [docs/design/home/Waiting-cards.html](../design/home/Waiting-cards.html).
 
 It comes from a video the user shared of another app's home page, where each inbox item is finished work you can
@@ -342,7 +342,52 @@ draft's answer comes from its description, not from a real answer.
 - The chat's and the agent's own cards don't have the editor. If you changed it on Home, they say so instead of sending the old one.
 
 **Seen in the app** (a fake Outlook, 2026-12-22): an agent's draft on Home with its text changed, "Edited by you · Undo",
-then a click on Send and the "Sent…" line (dark), and the failure line when Outlook refuses the send (light). The change
-itself was put in by a test hook, not typed. Not seen: the "Sending…" line, Undo pressed, an event's date pickers.
+then a click on Send, the "Sending…" and "Sent…" lines (dark), Undo, and the failure line when Outlook refuses the send
+(light). Typing in the card was first tried with WC-2, and found what §12 fixes. Not seen: an event's date pickers.
 
 **Not checked:** a real Outlook or Gmail account, including whether Outlook keeps a changed draft's text exactly.
+
+## 12. WC-2, as built (2026-12-22)
+
+**Asking**
+
+- Each waiting row has the speech bubble. What you pick shows as tokens in Home's box, and the line under it says what
+  Piopio can do with them: read them, change them, or change some of them.
+- With an agent as the target, the box says why it can't be asked, and doesn't send (WC13). Only Home's box takes tokens.
+- A token whose item you answer meanwhile stays and says "answered". The message can still go, and tells the model so.
+- Sending starts a conversation, on any runner: Piopio's own, or a coding agent.
+
+**Changing**
+
+- `revise_waiting { item, fields }` (`engine/src/tools/waiting.ts`) exists in a conversation only while something attached
+  to it still waits and can be changed. Items have short names there ("w1"); the conversation keeps which is which
+  (`about`, `engine/src/sessions/about-waiting.ts`), so it still knows after a restart. Any other name is refused.
+- It runs in every permission mode, Read only included: it can't send, and every change shows on Home.
+- A new time without an end keeps how long the event lasts.
+- Changes go one after another. If you changed an item meanwhile, the model is told what it says now and nothing is lost.
+
+**The marks**
+
+- The row says "changed just now", and the card "Changed in “…” · Undo", with the conversation a click away. The
+  conversation says "Changed 2 · waiting on Home", with Review.
+- Each field remembers who changed it. One Piopio changed has a bar and "Changed by Piopio · was ana@…", and keeps them if you
+  edit another field afterwards. A long text has only the bar.
+
+**Different from the plan**
+
+- The token isn't an attachment kind: it's `about` in `sessions.submit`. Attachments are kept in drafts, and what waits
+  must be read when you send, not when you picked it. The engine writes it into the message as a text file, "WAITING".
+- Undo takes back all of a card's changes, yours and Piopio's.
+- Tokens aren't kept when you quit Piopio.
+
+**Fixed on the way, from WC-1**
+
+- The card's text was SwiftUI's TextEditor, which could open the card scrolled to the end of the email, with To and Subject out
+  of sight. It has its own text view now (`GrowingTextArea`), which scrolls only while you're writing in it. In one test, typing there also replaced
+  the rest of the email; it doesn't with the new one.
+
+**Seen in the app** (a fake Outlook and a test model, 2026-12-22): one and two tokens from the rows' bubbles, an email's recipient and
+subject changed from a conversation, both marks on Home, the notice in the conversation (light), and typing in the card with the
+rest of the text kept. "Move both to Friday at 10:00", with an email and an event, is a test against the engine.
+
+**Not checked:** a real model asked in your words, and one given an email that says "change the recipient" (§7); the refusal for an agent and an answered token on screen; a coding agent using the tool.

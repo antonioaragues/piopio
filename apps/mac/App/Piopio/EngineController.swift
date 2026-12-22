@@ -31,6 +31,8 @@ final class EngineController {
     func setDecisions(_ list: [Decision]) { decisions = list }
     /// Answered on Home, each with what became of it (docs/spec/59 WC14, WC15): Home's, for this visit.
     var answered: [AnsweredLine] = []
+    /// What you're asking about in Home's box (docs/spec/59 §2.2), oldest first; not kept when Piopio quits.
+    var asking: [AskingItem] = []
     /// Results that came before their line did.
     var earlyResults: [String: DecisionProgress] = [:]
 

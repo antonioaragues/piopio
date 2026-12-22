@@ -311,12 +311,16 @@ final class ThreadModel {
         if loaded { document.reveal(itemId) } else { pendingReveal = itemId }
     }
 
+    /// What waits on Home that the message being sent is about (docs/spec/59 §4.5): kept until it goes, so a retry has it too.
+    @ObservationIgnored private var about: [AboutWaiting] = []
+
     /// Sends a message: a new version of the edited message when editing; otherwise a new message
     /// (queued after the current answer, or steering it with `steer`).
     @discardableResult
-    func send(_ text: String, attachments: [Attachment] = [], steer: Bool = false) async -> Bool {
+    func send(_ text: String, attachments: [Attachment] = [], about: [AboutWaiting]? = nil, steer: Bool = false) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isSubmitting else { return false }
+        if let about { self.about = about }
         // Direct entry points (Home, suggestions) get the same recovery as the composer.
         if composerText.isEmpty {
             composerText = text
@@ -335,10 +339,11 @@ final class ThreadModel {
             if let itemId = input.editItemId {
                 _ = try await client.call("sessions.edit", EditParams(ref: ref, itemId: itemId, text: trimmed, clientRequestId: input.requestId), as: Empty.self)
             } else {
-                _ = try await client.call("sessions.submit", SubmitParams(ref: ref, text: trimmed, attachments: attachments, whenBusy: steer ? .steer : .followUp, clientRequestId: input.requestId), as: SubmitResult.self)
+                _ = try await client.call("sessions.submit", SubmitParams(ref: ref, text: trimmed, attachments: attachments, about: self.about, whenBusy: steer ? .steer : .followUp, clientRequestId: input.requestId), as: SubmitResult.self)
             }
             pendingInput = nil
             editing = nil
+            self.about = []
             if composerText.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed && composerAttachments.map(\.attachment) == attachments {
                 composerText = ""; composerAttachments = []
             }

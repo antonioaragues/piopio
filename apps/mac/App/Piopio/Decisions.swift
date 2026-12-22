@@ -203,12 +203,21 @@ struct DecisionCard: View {
                 if let place = decision.content.where, decision.isReviewed {
                     Text(verbatim: place).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
                 }
-                if decision.content.revision != nil {
+                if let revision = decision.content.revision {
                     HStack(spacing: 4) {
-                        Text("Edited by you ·").foregroundStyle(Color.dsFg3)
+                        if let id = revision.conversation {
+                            // Where you asked for it; a change of yours since is in it too.
+                            Button { if let there = engine.item(for: id) { item = there } } label: {
+                                Text(verbatim: "Changed in “\(engine.conversationTitle(id) ?? "a conversation")”\(revision.by == .you ? " and by you" : "")").lineLimit(1).truncationMode(.middle)
+                            }
+                            .buttonStyle(.plain).foregroundStyle(Color.dsFg2).disabled(engine.item(for: id) == nil).help("Open the conversation")
+                            Text("·").foregroundStyle(Color.dsFg3)
+                        } else {
+                            Text(revision.by == .piopio ? "Changed by Piopio ·" : "Edited by you ·").foregroundStyle(Color.dsFg3)
+                        }
                         Button("Undo") { undo() }.buttonStyle(.plain).foregroundStyle(Color.accentColor).help("Go back to what was asked")
                     }
-                    .font(.system(size: 12)).fixedSize()
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if let writing {

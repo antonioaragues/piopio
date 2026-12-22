@@ -58,6 +58,7 @@ import { recorder } from "./recorder.js";
 import { Emitter, type Runtime, type SubmitOptions, withoutNote } from "./runtime.js";
 import { promptSection, promptToolsExtension, type PromptEvent } from "../tools/prompt-sections.js";
 import { deferredToolsExtension } from "../tools/deferred.js";
+import { waitingExtension, type WaitingBridge } from "../tools/waiting.js";
 import { projectCommandLine } from "../project-commands.js";
 import { SETUP_TIMEOUT_MS, setupNote as noteForSetup, type SetupOutcome } from "../worktree-setup.js";
 import { piTrust } from "../project-trust.js";
@@ -156,6 +157,8 @@ export type BuildOpenOptions = {
 	history?: HistoryBridge;
 	/** /learn's card (tools/learn.ts, docs/spec/14 M5): where rules go, and whether About me takes facts. */
 	learn?: LearnBridge;
+	/** What waits on Home that this conversation was asked about (docs/spec/59 §4.5). */
+	waiting?: WaitingBridge;
 	/** Shell commands run in macOS's sandbox (piopio-sandbox); read on every command. Default on. */
 	sandbox?: () => boolean;
 	/** A factory's trial (docs/spec/56 SF21): its commands have none of your sign-ins, and these are the only tools it has. */
@@ -420,6 +423,7 @@ export class BuildRuntime implements Runtime {
 				// This conversation's own earlier turns, once a compaction summarized them (roadmap HL6): not a Settings › Memory switch.
 				earlierExtension(),
 				...(o.learn ? [learnSdkExtension(o.learn)] : []),
+				...(o.waiting ? [waitingExtension(o.waiting)] : []),
 				...(o.side ? [sideExtension(o.side)] : []),
 				...(o.automations ? [automationsExtension(o.automations)] : []),
 				...(o.factories ? [factoriesExtension(o.factories)] : []),
@@ -1629,6 +1633,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		earlierExtension(),
 		// /learn (docs/spec/14 M5): in a chat, facts about you and skills.
 		...(o.learn ? [learnSdkExtension(o.learn)] : []),
+		...(o.waiting ? [waitingExtension(o.waiting)] : []),
 		// No side conversations in a chat (2026-12-12): a coding pattern, and its rules cost every request.
 		...(o.automations ? [automationsExtension(o.automations)] : []),
 		...(o.factories ? [factoriesExtension(o.factories)] : []),

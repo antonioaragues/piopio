@@ -337,6 +337,8 @@ public enum ToolWords {
             return (running ? "Searching your conversations" : "Searched your conversations", t.args["query"]?.stringValue ?? "")
         case "read_conversation":
             return (running ? "Reading a conversation" : failed ? "Couldn't read a conversation" : "Read a conversation", t.args["query"]?.stringValue ?? "")
+        case "revise_waiting":
+            return (running ? "Changing what waits" : failed ? "Couldn't change what waits" : "Changed what waits", "")
         case "update_goal":
             let status = t.args["status"]?.stringValue
             return (status == "done" ? "Goal done" : status == "blocked" ? "Goal blocked" : "Goal", t.args["note"]?.stringValue ?? "")

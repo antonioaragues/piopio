@@ -116,3 +116,13 @@ extension DecisionFieldValue.When {
         return f
     }
 }
+
+extension DecisionField {
+    /// A change of Piopio's stands out, with what it was before (59 WC11): "Changed by Piopio · was ana@example.com".
+    /// A long text only gets its mark: what it said is a click on Undo away.
+    public var changedByPiopio: String? {
+        guard changedBy == .piopio, kind != .text else { return nil }
+        guard let asked else { return "Changed by Piopio" }
+        return "Changed by Piopio · was \(asked.words.isEmpty ? "empty" : asked.words)"
+    }
+}

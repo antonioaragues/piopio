@@ -3,11 +3,11 @@
  * a change survives a restart as an agent's approval does. A change goes with its decision. What it says is never logged.
  */
 import { rmSync } from "node:fs";
-import type { DecisionFieldEdit } from "@piopio/protocol";
+import type { MadeEdit } from "@piopio/runtime";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
 
-/** `base`: the hash of what was asked, which the edits are to. */
-export type Revision = { base: string; by: "you" | "piopio"; at: string; edits: DecisionFieldEdit[] };
+/** `base`: the hash of what was asked, which the edits are to. `by` and `conversation`: the latest change's. */
+export type Revision = { base: string; by: "you" | "piopio"; at: string; conversation?: string; edits: MadeEdit[] };
 
 export class Revisions {
 	private readonly all: Map<string, Revision>;

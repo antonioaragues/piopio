@@ -146,8 +146,8 @@ extension ProviderInfo {
 }
 
 extension SubmitParams {
-    public init(ref: ContainerRef, text: String, attachments: [Attachment] = [], whenBusy: WhenBusy? = nil, clientRequestId: String? = nil) {
-        self.init(ref: ref, input: Input(text: text, attachments: attachments.isEmpty ? nil : attachments), whenBusy: whenBusy, clientRequestId: clientRequestId)
+    public init(ref: ContainerRef, text: String, attachments: [Attachment] = [], about: [AboutWaiting] = [], whenBusy: WhenBusy? = nil, clientRequestId: String? = nil) {
+        self.init(ref: ref, input: Input(text: text, attachments: attachments.isEmpty ? nil : attachments, about: about.isEmpty ? nil : about), whenBusy: whenBusy, clientRequestId: clientRequestId)
     }
 }
 

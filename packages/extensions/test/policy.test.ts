@@ -327,3 +327,7 @@ group("the project's agent setup is never changed without asking", () => {
 		for (const path of [".pi/skills/x/SKILL.md", ".claude/agents/x.md", "src/.mcp.json.bak", "docs/.pi/extensions.md"]) expect(run("auto_edit", "write", { path }), path).toBe("allow");
 	});
 });
+
+test("changing what waits for the user never asks: it can't send (59 WC9)", () => {
+	for (const mode of ["read_only", "ask", "auto_edit"] as const) expect(decide(mode, "revise_waiting", { item: "w1", fields: [] }, "/tmp", [])).toEqual({ action: "allow" });
+});

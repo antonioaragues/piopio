@@ -43571,6 +43571,9 @@
 											},
 											"at": {
 												"type": "string"
+											},
+											"conversation": {
+												"type": "string"
 											}
 										}
 									}
@@ -43978,6 +43981,9 @@
 											]
 										},
 										"at": {
+											"type": "string"
+										},
+										"conversation": {
 											"type": "string"
 										}
 									}
@@ -44438,6 +44444,9 @@
 											]
 										},
 										"at": {
+											"type": "string"
+										},
+										"conversation": {
 											"type": "string"
 										}
 									}
@@ -45001,6 +45010,9 @@
 											]
 										},
 										"at": {
+											"type": "string"
+										},
+										"conversation": {
 											"type": "string"
 										}
 									}
@@ -53919,6 +53931,28 @@
 									}
 								],
 								"title": "Attachment"
+							}
+						},
+						"about": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"title"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									}
+								},
+								"title": "AboutWaiting"
 							}
 						}
 					}
@@ -81896,6 +81930,9 @@
 											},
 											"at": {
 												"type": "string"
+											},
+											"conversation": {
+												"type": "string"
 											}
 										}
 									}
@@ -82302,6 +82339,9 @@
 														]
 													},
 													"at": {
+														"type": "string"
+													},
+													"conversation": {
 														"type": "string"
 													}
 												}

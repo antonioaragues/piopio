@@ -107,6 +107,8 @@ struct Composer: View {
     /// The permission notice you closed (its tool call), so it stays closed.
     @State private var dismissedPermission: String?
     @State private var budgetNoticeDismissed = false
+    /// The changes to what waits whose notice you closed.
+    @State private var dismissedChanges: [String] = []
 
     private var contextFraction: Double { thread.state?.context.map { ($0.tokens ?? 0) / max(1, $0.window) } ?? 0 }
 
@@ -196,6 +198,15 @@ struct Composer: View {
                 detail: "your conversations keep going; automations wait for you",
                 secondary: .init(title: "Open Overview") { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.overview(nil).raw) },
                 dismiss: { budgetNoticeDismissed = true })
+        }
+        // What this conversation changed that still waits for your yes (docs/spec/59 §2.2): the way back to it.
+        let changed = engine.decisions.filter { $0.content.revision?.conversation == thread.ref.id }
+        if let first = changed.first, !thread.isRunning, dismissedChanges != changed.map(\.hash) {
+            return ComposerNotice(
+                id: "waiting", tone: .info, symbol: "tray",
+                title: "Changed \(changed.count) · waiting on Home", detail: "nothing goes out until you say so there",
+                secondary: .init(title: "Review") { NotificationCenter.default.post(name: .openInbox, object: "decision:\(first.id)") },
+                dismiss: { dismissedChanges = changed.map(\.hash) })
         }
         // A new user's one-time tips (docs/spec/54 §4.4): the least urgent notice, one at a time.
         if let tip = FirstRunTipsStore.shared.next(tipsHappening) { return FirstRunTipsStore.shared.notice(tip) }
