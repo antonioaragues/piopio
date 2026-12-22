@@ -67,7 +67,7 @@ export const PREFERRED_MODEL: Record<string, string> = {
 	openrouter: "anthropic/claude-haiku-5.5",
 	openai: "gpt-6-sol",
 	[OPENAI_API]: "gpt-6-sol",
-	anthropic: "claude-sonnet-5-5",
+	anthropic: "claude-sonnet-5-6",
 };
 
 /** A cheap, fast model for titles and commit messages. */
