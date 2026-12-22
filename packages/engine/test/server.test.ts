@@ -829,6 +829,8 @@ test("sessions started on the server from the project's repository run side by s
 		sh(local, "init", "-q");
 		await client.call("projects.add", { path: local });
 		await expect(client.call("sessions.startOnCloud", { project: local })).rejects.toThrow(/no GitHub repository/);
+		// The other two are still there: they go before the server is left.
+		for (const { ref } of started.slice(1)) await client.call("sessions.delete", { ref });
 		await client.call("cloud.disconnect");
 	} finally {
 		if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
@@ -876,6 +878,89 @@ test("Private only: the server joins the tailnet, the Mac checks it reaches it t
 	await until(() => doorMoves, (m) => m.length === 2);
 	expect(doorMoves[1]).toBe("0.0.0.0");
 	delete process.env.FAKE_TS_IP;
+	await client.call("cloud.disconnect");
+}, 60_000);
+
+test("Remove and Disconnect refuse while a moved chat or Build session is there; a server that's gone can still be left", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "piopio-gh-")));
+	const config = join(root, "gitconfig");
+	writeFileSync(config, `[url "file://${root}/remotes/"]\n\tinsteadOf = https://github.com/\n[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n`);
+	const before = process.env.GIT_CONFIG_GLOBAL;
+	process.env.GIT_CONFIG_GLOBAL = config;
+	const port = Number(new URL(url).port);
+	const connected = async () => (await client.call<{ connected: boolean }>("cloud.status")).connected;
+	const listed = async (ref: { kind: string; id: string }) => (await client.call<{ sessions: { ref: { id: string }; location?: string }[] }>("sessions.list", { kind: ref.kind })).sessions.find((s) => s.ref.id === ref.id);
+	try {
+		mkdirSync(join(root, "remotes/acme"), { recursive: true });
+		sh(root, "init", "-q", "--bare", "remotes/acme/leaving.git");
+		const project = join(root, "leaving");
+		sh(root, "clone", "-q", "https://github.com/acme/leaving.git", project);
+		writeFileSync(join(project, "README.md"), "Leaving\n");
+		sh(project, "add", "-A");
+		sh(project, "commit", "-q", "-m", "First");
+		sh(project, "push", "-q", "origin", "main");
+		await client.call("projects.add", { path: project });
+
+		// A server Piopio installed, so Remove would delete it with its data.
+		machine.env = { FAKE_OS: "Linux", FAKE_ARCH: "x86_64", FAKE_SUDO: "yes" };
+		await client.call("cloud.sshInstall", { address: "me@box", port, installDocker: true });
+		writeFileSync(machine.log, "");
+		const { ref: chat } = await client.call<{ ref: { kind: "thread"; id: string } }>("sessions.create", { kind: "thread", model: { provider: "faux", id: "faux-1" } });
+		await client.call("sessions.rename", { ref: chat, title: "Trip to Lisbon" });
+		const { ref: build } = await client.call<{ ref: { kind: "build"; id: string } }>("sessions.create", { kind: "build", cwd: project, model: { provider: "faux", id: "faux-1" }, workOn: { kind: "worktree", branch: "feature/leaving" } });
+		await client.call("sessions.rename", { ref: build, title: "Faster search" });
+
+		// Each kind on its own, then both: refused, named, with the way back.
+		await client.call("sessions.moveToCloud", { ref: chat });
+		for (const method of ["cloud.remove", "cloud.disconnect"]) await expect(client.call(method)).rejects.toMatchObject({ data: { code: "INVALID" }, message: expect.stringMatching(/“Trip to Lisbon” is on your server\. .*Bring Back to This Mac/) });
+		await client.call("sessions.moveToCloud", { ref: build });
+		for (const method of ["cloud.remove", "cloud.disconnect"]) await expect(client.call(method)).rejects.toThrow(/“Trip to Lisbon” and “Faster search” are on your server/);
+		await client.call("sessions.moveToMac", { ref: chat });
+		for (const method of ["cloud.remove", "cloud.disconnect"]) await expect(client.call(method)).rejects.toThrow(/“Faster search” is on your server\. .*Bring Back to This Mac/);
+		// A server that answers isn't left behind, even when asked to.
+		await expect(client.call("cloud.disconnect", { leaveBehind: true })).rejects.toMatchObject({ data: { code: "INVALID" } });
+		expect(await connected()).toBe(true);
+		expect(readFileSync(machine.log, "utf8")).not.toMatch(/docker (rm|volume)/);
+
+		// It stops answering: Remove still refuses, and Disconnect says what's lost, then does it once that's accepted.
+		await client.call("sessions.moveToCloud", { ref: chat });
+		await door.close();
+		await expect(client.call("cloud.remove")).rejects.toMatchObject({ data: { code: "INVALID" }, message: expect.stringMatching(/doesn't answer.*“Faster search”.*Disconnect/) });
+		await expect(client.call("cloud.disconnect")).rejects.toMatchObject({ data: { code: "CONFLICT" }, message: expect.stringMatching(/doesn't answer.*“Trip to Lisbon”.*lose/) });
+		expect(await connected()).toBe(true);
+		await client.call("cloud.disconnect", { leaveBehind: true });
+		expect(await connected()).toBe(false);
+		expect(readFileSync(machine.log, "utf8")).not.toMatch(/docker (rm|volume)/);
+
+		// They stay listed: one can be deleted from here, and the same server paired again gives the other back.
+		expect((await listed(build))?.location).toBe("cloud");
+		await client.call("sessions.delete", { ref: chat });
+		expect(await listed(chat)).toBeUndefined();
+		await door.listen(port, "127.0.0.1");
+		await client.call("cloud.pair", { url, code: state.newCode().code });
+		await client.call("sessions.moveToMac", { ref: build });
+		expect((await listed(build))?.location).toBeUndefined();
+		await client.call("cloud.disconnect");
+	} finally {
+		if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+		else process.env.GIT_CONFIG_GLOBAL = before;
+	}
+}, 120_000);
+
+test("an agent on a server that's gone can be left behind too, and comes back once the server does", async () => {
+	const port = Number(new URL(url).port);
+	await client.call("cloud.pair", { url, code: state.newCode().code });
+	const { ref } = await client.call<{ ref: { kind: "agent"; id: string } }>("agents.create", { name: "Keeper", owner: "Ana", template: "personal-assistant", model: { provider: "anthropic", id: "claude-sonnet-5-5" } });
+	await client.call("agents.move", { ref, to: "cloud" });
+	await expect(client.call("cloud.disconnect")).rejects.toThrow(/Keeper runs on your server\. Move it to this Mac first/);
+	await door.close();
+	await expect(client.call("cloud.disconnect")).rejects.toMatchObject({ data: { code: "CONFLICT" }, message: expect.stringMatching(/doesn't answer.*Keeper is still there/) });
+	await client.call("cloud.disconnect", { leaveBehind: true });
+	await door.listen(port, "127.0.0.1");
+	await client.call("cloud.pair", { url, code: state.newCode().code });
+	await client.call("agents.move", { ref, to: "local" });
 	await client.call("cloud.disconnect");
 }, 60_000);
 

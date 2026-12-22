@@ -90,7 +90,8 @@ server and no domain. B follows for people who already run a machine.
    runs there, and **Update**, **Back up** and **Remove**.
 6. **Remove:** brings the agents and conversations back to the Mac first (like 30 §9's Disconnect), then deletes
    the machine, so the bill stops. The confirmation names the machine and says it can't be undone.
-   *(30 §13 as built: Disconnect doesn't bring anything back; it is refused while an agent runs there. 30 §9's
+   *(30 §13 as built: Disconnect doesn't bring anything back; it and Remove are refused while an agent
+   or a conversation is there. If the server doesn't answer, Remove still refuses and Disconnect warns, then goes. 30 §9's
    "Bring everything back to this Mac" is the target, not built.)*
 
 ### 4.2 What the other paths share

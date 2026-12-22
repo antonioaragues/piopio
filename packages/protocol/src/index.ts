@@ -3176,7 +3176,7 @@ export const methods = {
 	 * with a code this Mac made, and pairs with it on `port` (default 8443). `installDocker` only after the user said yes.
 	 */
 	"cloud.sshInstall": { params: Type.Object({ address: Type.String(), port: Type.Optional(Type.Number()), installDocker: Type.Optional(Type.Boolean()) }), result: CloudStatus },
-	/** Deletes the server Piopio rented (the bill stops) or uninstalls the one it installed over SSH, and forgets it. Refused while agents run there. */
+	/** Deletes the server Piopio rented (the bill stops) or uninstalls the one it installed over SSH, and forgets it. Refused while agents or conversations are there. */
 	"cloud.remove": { params: Type.Object({}), result: Type.Object({}) },
 	/**
 	 * Private only (docs/spec/33 §5): your server joins your tailnet (Tailscale; `authKey` when it isn't on one yet),
@@ -3190,8 +3190,12 @@ export const methods = {
 	"cloud.githubSignIn": { params: Type.Object({}), result: Type.Object({ loginId: Type.String() }) },
 	"cloud.githubCancelSignIn": { params: Type.Object({ loginId: Type.String() }), result: Type.Object({}) },
 	"cloud.githubSignOut": { params: Type.Object({}), result: Type.Object({}) },
-	/** Forgets the cloud on this Mac. Refused while agents run there (move them back first). */
-	"cloud.disconnect": { params: Type.Object({}), result: Type.Object({}) },
+	/**
+	 * Forgets the cloud on this Mac. Refused while agents or conversations are there (bring them back first). `CONFLICT`:
+	 * they are, but it doesn't answer, so they can't come back; the message says what's lost, and `leaveBehind`
+	 * disconnects all the same. One that answers refuses with it too.
+	 */
+	"cloud.disconnect": { params: Type.Object({ leaveBehind: Type.Optional(Type.Boolean()) }), result: Type.Object({}) },
 	/** The agent's memory: its provider and partitions, each a bank (06 §8). */
 	"agents.memory": {
 		params: Type.Object({ ref: ContainerRef }),
@@ -3280,6 +3284,7 @@ export const SLOW_METHODS = [
 	"apps.refresh",
 	"automations.run",
 	"cloud.connect",
+	"cloud.disconnect",
 	"cloud.pair",
 	"cloud.rent",
 	"cloud.removeLeft",

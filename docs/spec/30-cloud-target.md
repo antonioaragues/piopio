@@ -300,7 +300,8 @@ The second client, not a channel. It shows what the Mac app shows, sized for a p
   with `MASTER_KEY` in the registry, never in transcripts (the Telegram token interception is the pattern).
 - **What pages and tool results say is data** (22 §4.5): the same rule and prompt in the cloud.
 - **Leaving:** Disconnect offers "Bring everything back to this Mac" before deleting the Worker's data.
-  *(As built, §13: Disconnect is refused while an agent runs there.)*
+  *(As built, §13: Disconnect is refused while an agent or a conversation is there; when the cloud doesn't answer, it
+  says what's lost and can leave them behind.)*
 
 ## 10. Phases
 
@@ -366,7 +367,8 @@ registry's migration `v1 → v2`).
   only, never shown), gives the Worker the Mac's OpenRouter key, makes the account's workers.dev name if it has none,
   and connects. With several accounts it asks which. Running it again on the same account updates the Worker in place:
   its agents stay. The card then shows whether it answers and the agents up there; **Update** uploads this version's
-  Worker and the current OpenRouter key (`cloud.update`); **Disconnect** is refused while an agent runs there.
+  Worker and the current OpenRouter key (`cloud.update`); **Disconnect** is refused while an agent or a
+  conversation is there.
 - **Advanced:** a Worker you deployed by hand connects by its address and owner token, as first built. Piopio can't
   update that one; **Set Up Again…** connects it with a token instead.
 - **The agent's header: Keep it always on** (a pill beside ⋯), or **Always on** once it's up there, whose menu has

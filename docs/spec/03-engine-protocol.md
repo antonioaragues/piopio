@@ -91,7 +91,7 @@ The single contract between clients (Mac app, later the iOS app) and engines (Lo
 ### 3.10 Cloud (Local Engine only)
 `cloud.setup({cfAccountId, cfApiToken})`, `cloud.status`, `cloud.upgrade`, `cloud.rotateToken`, `cloud.teardown`. Once set up, the Local Engine **proxies** cloud containers to the app, so the app can use a single connection (direct connection is used later for iOS).
 
-> **Since 30 §13 (K1 built 2026-11-19):** `cloud.setup` takes one Cloudflare API token, and `cloud.update` uploads this version's Worker (it replaces `cloud.upgrade`). Disconnect is refused while an agent runs there. Piopio makes the owner token itself (Keychain only, never shown). 30 names no method for `cloud.rotateToken` or `cloud.teardown`, and neither is in the protocol as built.
+> **Since 30 §13 (K1 built 2026-11-19):** `cloud.setup` takes one Cloudflare API token, and `cloud.update` uploads this version's Worker (it replaces `cloud.upgrade`). Disconnect is refused while an agent or a conversation is there; `leaveBehind` disconnects from one that doesn't answer. Piopio makes the owner token itself (Keychain only, never shown). 30 names no method for `cloud.rotateToken` or `cloud.teardown`, and neither is in the protocol as built.
 
 ### 3.11 Secrets (engine → app, reverse request)
 `secrets.get({name, purpose})` is sent by the engine to the app. The app reads the Keychain and may prompt. `secrets.set` goes the other way during onboarding.

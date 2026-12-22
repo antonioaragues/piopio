@@ -55,7 +55,9 @@ When you update Piopio on your Mac, go to **Settings** › **Cloud** and press *
 
 ## Stop using it
 
-**First bring back every agent and every conversation.** Piopio stops you if an agent is still there, but it doesn’t warn you about conversations. If you delete the server, you can lose them.
+**First bring back every agent and every conversation.** While any is still there, Piopio won’t disconnect or delete the server, and it tells you which ones are left. To return a conversation, open its **…** menu and choose **Bring Back to This Mac**.
+
+**If the server or account no longer answers,** you can’t bring anything back. Choose **Disconnect**: Piopio tells you what you’ll lose and asks before it goes on. If the server answers again later, connect to it before you set up another one, and what was there is back. A server you rented costs money until you delete it, so if Piopio can’t, delete it in Hetzner’s console.
 
 Then go to **Settings** › **Cloud**:
 

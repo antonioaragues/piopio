@@ -1207,9 +1207,11 @@ final class EngineController {
         cloud = try await client.call("cloud.restore", CloudRestoreParams(path: archive.path, password: password), as: CloudStatus.self)
     }
 
-    func disconnectCloud() async throws {
+    /// Refused while agents or conversations are there. `CONFLICT`: it doesn't answer, so they can't come back; the
+    /// message says what's lost, and `leaveBehind` disconnects all the same.
+    func disconnectCloud(leaveBehind: Bool = false) async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        _ = try await client.call("cloud.disconnect", Empty(), as: Empty.self)
+        _ = try await client.call("cloud.disconnect", CloudDisconnectParams(leaveBehind: leaveBehind ? true : nil), as: Empty.self)
         cloud = CloudStatus(connected: false, agents: [])
     }
 

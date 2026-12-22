@@ -8,6 +8,49 @@ import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
 
+/** “A”, “B” and “C”; past five, how many more. */
+function listed(names: string[]): string {
+	const shown = names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names;
+	return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : (shown[0] ?? "");
+}
+
+/**
+ * Refuses to leave the cloud while agents or conversations live there: they'd be lost with it. One that doesn't answer
+ * can't give them back, so Disconnect can leave them behind (`leaveBehind`) once the person has read what's lost; Remove
+ * deletes the data, so it never does.
+ */
+async function checkNothingLeft(engine: Engine, leaving: "remove" | "disconnect", leaveBehind = false): Promise<void> {
+	const { sessions } = engine;
+	const agentsThere = () => sessions.agents.agentList().filter((a) => sessions.agents.isCloud(a.id));
+	sessions.noneMoving();
+	if (!agentsThere().length && !sessions.remoteTitles().length) return;
+
+	// Asked there now: what was deleted there, or belongs to a cloud left behind earlier, doesn't hold this one.
+	const status = await engine.cloud.status();
+	let problem = status.reachable ? undefined : (status.error ?? "no answer");
+	if (!problem && sessions.remoteTitles().length) problem = await sessions.syncRemote().then(() => undefined, (error: unknown) => (error as Error).message);
+	const up = new Set(status.agents.map((a) => a.id));
+	const agents = agentsThere().filter((a) => problem || up.has(a.id)).map((a) => a.name);
+	const chats = sessions.remoteTitles().map((t) => `“${t}”`);
+	const count = agents.length + chats.length;
+	if (!count) return;
+
+	const server = engine.cloud.kind === "server";
+	const place = server ? "your server" : "your cloud";
+	if (!problem) {
+		const lines: string[] = [];
+		if (agents.length) lines.push(`${listed(agents)} ${agents.length === 1 ? "runs" : "run"} ${server ? "on" : "in"} ${place}. Move ${agents.length === 1 ? "it" : "them"} to this Mac first.`);
+		if (chats.length) lines.push(`${listed(chats)} ${chats.length === 1 ? "is" : "are"} ${server ? "on" : "in"} ${place}. Choose Bring Back to This Mac in ${chats.length === 1 ? "its" : "each one's"} … menu first, or delete ${chats.length === 1 ? "it" : "them"}.`);
+		throw new EngineError("INVALID", lines.join(" "));
+	}
+	const still = `${place[0]!.toUpperCase()}${place.slice(1)} doesn't answer (${problem.replace(/\.$/, "")}), and ${listed([...agents, ...chats])} ${count === 1 ? "is" : "are"} still there.`;
+	const them = count === 1 ? "it" : "them";
+	if (leaving === "remove") throw new EngineError("INVALID", `${still} Removing the server would delete ${them} for good. Try again when it answers. If it won't, Disconnect leaves it as it is.`);
+	if (leaveBehind) return;
+	const rented = engine.cloud.config()?.machine?.provider === "hetzner";
+	throw new EngineError("CONFLICT", `${still} If you disconnect, you lose ${them}, unless ${place} comes back and you connect this Mac to it again before setting up another. Work already pushed to GitHub stays there.${rented ? " Hetzner keeps billing the server until you delete it in its console." : ""}`);
+}
+
 export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 	return {
 		"cloud.status": async (_params, _call) => {
@@ -87,8 +130,7 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			return (await engine.cloud.sshInstall(p.address, { ...(p.port !== undefined ? { port: p.port } : {}), ...(p.installDocker !== undefined ? { installDocker: p.installDocker } : {}) })) satisfies Result<"cloud.sshInstall">;
 		},
 		"cloud.remove": async (_params, _call) => {
-			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
-			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} on your server. Move ${up.length === 1 ? "it" : "them"} to this Mac first, then remove it.`);
+			await checkNothingLeft(engine, "remove");
 			await engine.phones?.forgetAll();
 			await engine.cloud.removeServer();
 			return {} satisfies Result<"cloud.remove">;
@@ -115,9 +157,9 @@ export function cloudHandlers(engine: Engine): Handlers<"cloud"> {
 			await engine.cloud.serverCall("github.signOut", {});
 			return {};
 		},
-		"cloud.disconnect": async (_params, _call) => {
-			const up = engine.sessions.agents.agentList().filter((a) => engine.sessions.agents.isCloud(a.id));
-			if (up.length) throw new EngineError("INVALID", `${up.map((a) => a.name).join(", ")} ${up.length === 1 ? "runs" : "run"} in your cloud. Move ${up.length === 1 ? "it" : "them"} to this Mac first.`);
+		"cloud.disconnect": async (params, _call) => {
+			const p = params as Params<"cloud.disconnect">;
+			await checkNothingLeft(engine, "disconnect", p.leaveBehind);
 			await engine.phones?.forgetAll();
 			await engine.cloud.disconnect();
 			return {} satisfies Result<"cloud.disconnect">;

@@ -1365,9 +1365,10 @@ export class Sessions {
 	async delete(ref: ContainerRef): Promise<void> {
 		const entry = this.entry(ref);
 		this.notMoving(ref);
-		// On your server: deleted there, then forgotten here (it has no files here).
+		// On your server: deleted there, then forgotten here (it has no files here). One left behind on a cloud this Mac
+		// disconnected from is only forgotten here.
 		if (entry.remote) {
-			await this.remote(ref).call("sessions.delete", { ref }).catch((error: unknown) => {
+			if (this.cloud?.connected) await this.remote(ref).call("sessions.delete", { ref }).catch((error: unknown) => {
 				if (!(error instanceof EngineError && error.code === "NOT_FOUND")) throw error;
 			});
 			await this.closeRemoteView(ref.id);
@@ -2634,6 +2635,16 @@ export class Sessions {
 		return Boolean(this.entries.get(ref.id)?.remote);
 	}
 
+	/** The chats and Build sessions on your server or in your cloud, by title, as this Mac last knew them. */
+	remoteTitles(): string[] {
+		return [...this.entries.values()].filter((e) => e.remote).map((e) => e.title);
+	}
+
+	/** Refuses while any conversation is being carried to your cloud. */
+	noneMoving(): void {
+		for (const e of this.entries.values()) this.notMoving(e.ref);
+	}
+
 	forwardsTo(method: string, params: unknown): Promise<unknown> | undefined {
 		if (LOCAL_FOR_REMOTE.has(method)) return undefined;
 		const p = params as { ref?: ContainerRef; cwd?: unknown; on?: string } | undefined;
@@ -2675,7 +2686,7 @@ export class Sessions {
 	}
 
 	/** The server's list, read now: what's there is mirrored here, and what's gone from there leaves. */
-	private async syncRemote(only?: string[]): Promise<void> {
+	async syncRemote(only?: string[]): Promise<void> {
 		const cloud = this.cloud;
 		if (!cloud) return;
 		if (this.onWorker) {

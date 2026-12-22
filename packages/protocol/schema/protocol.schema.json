@@ -14,6 +14,7 @@
 			"automations.run",
 			"cloud.backup",
 			"cloud.connect",
+			"cloud.disconnect",
 			"cloud.pair",
 			"cloud.private",
 			"cloud.remove",
@@ -80693,7 +80694,11 @@
 		},
 		"cloud.disconnect.params": {
 			"type": "object",
-			"properties": {}
+			"properties": {
+				"leaveBehind": {
+					"type": "boolean"
+				}
+			}
 		},
 		"cloud.disconnect.result": {
 			"type": "object",

@@ -1688,6 +1688,15 @@ public struct CloudConnectParams: Codable, Sendable, Hashable {
     public init(url: String, token: String) { self.url = url; self.token = token }
 }
 
+/// The params of `cloud.disconnect`.
+/// Forgets the cloud on this Mac. Refused while agents or conversations are there (bring them back first). `CONFLICT`:
+/// they are, but it doesn't answer, so they can't come back; the message says what's lost, and `leaveBehind`
+/// disconnects all the same. One that answers refuses with it too.
+public struct CloudDisconnectParams: Codable, Sendable, Hashable {
+    public var leaveBehind: Bool?
+    public init(leaveBehind: Bool? = nil) { self.leaveBehind = leaveBehind }
+}
+
 /// The params of `cloud.githubCancelSignIn`.
 public struct CloudGithubCancelSignInParams: Codable, Sendable, Hashable {
     public var loginId: String
@@ -8452,7 +8461,7 @@ public enum ProtocolTypes {
         "cloud.cancel": Empty.self,
         "cloud.cancelSignIn": Empty.self,
         "cloud.connect": CloudConnectParams.self,
-        "cloud.disconnect": Empty.self,
+        "cloud.disconnect": CloudDisconnectParams.self,
         "cloud.dismiss": Empty.self,
         "cloud.githubCancelSignIn": CloudGithubCancelSignInParams.self,
         "cloud.githubSignIn": Empty.self,

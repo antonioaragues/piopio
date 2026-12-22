@@ -618,7 +618,7 @@
 	"cloud.githubCancelSignIn.result": [{}],
 	"cloud.githubSignOut.params": [{}],
 	"cloud.githubSignOut.result": [{}],
-	"cloud.disconnect.params": [{}],
+	"cloud.disconnect.params": [{},{"leaveBehind":true}],
 	"cloud.disconnect.result": [{}],
 	"agents.memory.params": [{"ref":{"kind":"build","id":"x"}},{"ref":{"kind":"build","id":"x","conversationId":"x"}},{"ref":{"kind":"thread","id":"x","conversationId":"x"}},{"ref":{"kind":"agent","id":"x","conversationId":"x"}}],
 	"agents.memory.result": [{"provider":"x","partitions":[{"id":"x","label":"x","bank":"x"}]}],

@@ -34,6 +34,8 @@ struct CloudPane: View {
     @State private var connecting: CloudConnectRoute?
     /// The rented server Remove would delete, while its confirmation is up.
     @State private var removing: CloudStatus.Machine?
+    /// A cloud that doesn't answer with agents or conversations still there, while disconnecting anyway is confirmed.
+    @State private var leaving: Leaving?
     @State private var error: String?
     /// What Update just did, so a click that worked doesn't look like one that did nothing.
     @State private var updated: String?
@@ -79,9 +81,13 @@ struct CloudPane: View {
             Button("Cancel", role: .cancel) { removing = nil }
         } message: {
             Text(removing?.provider == .ssh
-                ? "Piopio stops it there and deletes it with its data; the machine itself stays as it is. This can't be undone. Move agents back to this Mac first."
-                : "Piopio deletes it at Hetzner, with everything on it, and its bill stops. This can't be undone. Move agents back to this Mac first.")
+                ? "Piopio stops it there and deletes it with its data; the machine itself stays as it is. This can't be undone. Bring agents and conversations back to this Mac first."
+                : "Piopio deletes it at Hetzner, with everything on it, and its bill stops. This can't be undone. Bring agents and conversations back to this Mac first.")
         }
+        .confirmationDialog("Disconnect and leave them there?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible, presenting: leaving) { left in
+            Button("Disconnect Anyway", role: .destructive) { disconnect(then: left.route, leaveBehind: true) }
+            Button("Cancel", role: .cancel) { leaving = nil }
+        } message: { Text($0.warning) }
     }
 
     // MARK: The diagram
@@ -257,8 +263,9 @@ struct CloudPane: View {
                     .help("Connect with your Cloudflare account, so Piopio can update it and its model key. On the same account, agents up there stay.")
             }
             Menu {
-                // Switching is disconnecting, then setting up the other one: only with no agents up there.
-                Button(server ? "Switch to Cloudflare…" : "Switch to Your Own Server…") { switchPlace(to: server ? (engine.cloudSignInOffered ? .cloudflare : .cloudflareToken) : .server) }
+                // Switching is disconnecting, then setting up the other one: only with no agents up there (the engine
+                // checks for conversations).
+                Button(server ? "Switch to Cloudflare…" : "Switch to Your Own Server…") { disconnect(then: server ? (engine.cloudSignInOffered ? .cloudflare : .cloudflareToken) : .server) }
                     .disabled(!cloud.agents.isEmpty)
                 if let machine = cloud.machine {
                     Button(machine.provider == .ssh ? "Remove the Server from \(machine.name)…" : "Delete \(machine.name) at Hetzner…") { removing = machine }
@@ -396,24 +403,25 @@ struct CloudPane: View {
         }
     }
 
-    private func disconnect() {
-        busy = true
-        error = nil
-        Task {
-            defer { busy = false }
-            do { try await engine.disconnectCloud() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
-        }
+    private struct Leaving {
+        /// The engine's words: what's still there and what's lost.
+        let warning: String
+        let route: CloudConnectRoute?
     }
 
-    /// Disconnect this one, then open the other's setup. The menu offers it only with no agents up there.
-    private func switchPlace(to route: CloudConnectRoute) {
+    /// Disconnects, then opens `route`'s setup when switching. The engine refuses while agents or conversations are
+    /// there; when it can't be reached (`CONFLICT`), it's asked again with what's lost.
+    private func disconnect(then route: CloudConnectRoute? = nil, leaveBehind: Bool = false) {
+        leaving = nil
         busy = true
         error = nil
         Task {
             defer { busy = false }
             do {
-                try await engine.disconnectCloud()
-                connecting = route
+                try await engine.disconnectCloud(leaveBehind: leaveBehind)
+                if let route { connecting = route }
+            } catch let problem as EngineError where problem.code == "CONFLICT" {
+                leaving = Leaving(warning: problem.message, route: route)
             } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
         }
     }
