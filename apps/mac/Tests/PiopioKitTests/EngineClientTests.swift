@@ -98,3 +98,9 @@ private final class FakeEngine: @unchecked Sendable {
     #expect(try await next.uptimeMs == 2)
     await client.close()
 }
+
+/// Many places show `localizedDescription`: it has to be the engine's own words, not "The operation couldn't be completed".
+@Test func anEngineErrorSaysItsMessage() {
+    let error: any Error = EngineError(code: "INVALID", message: "The end has to be after the start.")
+    #expect(error.localizedDescription == "The end has to be after the start.")
+}

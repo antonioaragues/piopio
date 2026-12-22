@@ -1,10 +1,12 @@
 import Foundation
 import Network
 
-public struct EngineError: Error, Sendable, CustomStringConvertible {
+public struct EngineError: LocalizedError, Sendable, CustomStringConvertible {
     public var code: String
     public var message: String
     public var description: String { message }
+    /// What `localizedDescription` says; without it, "The operation couldn't be completed".
+    public var errorDescription: String? { message }
     public init(code: String, message: String) { self.code = code; self.message = message }
 }
 

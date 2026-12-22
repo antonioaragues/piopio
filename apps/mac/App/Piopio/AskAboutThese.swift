@@ -61,8 +61,12 @@ struct AskingTokens: View {
                 ForEach(engine.asking) { a in
                     HStack(spacing: 6) {
                         Circle().fill(still.contains(a.id) ? StatusTone.approval.dot : Color.dsFg3).frame(width: 6, height: 6)
-                        (Text(verbatim: a.about.title).foregroundStyle(Color.dsFg) + Text(still.contains(a.id) ? "" : " · answered").foregroundStyle(Color.dsFg3))
-                            .font(.system(size: 12.5)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 230, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+                        // Its own text, so a long title is cut and this isn't.
+                        HStack(spacing: 0) {
+                            Text(verbatim: a.about.title).foregroundStyle(still.contains(a.id) ? Color.dsFg : Color.dsFg2).lineLimit(1).truncationMode(.tail).frame(maxWidth: 230, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+                            if !still.contains(a.id) { Text(" · answered").foregroundStyle(Color.dsFg3).fixedSize() }
+                        }
+                        .font(.system(size: 12.5))
                         Button { engine.asking.removeAll { $0.id == a.id } } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color.dsFg3).frame(width: 16, height: 16).contentShape(Rectangle()) }
                             .buttonStyle(.plain).help("Remove from your question").accessibilityLabel("Remove \(a.about.title) from your question")
                     }
