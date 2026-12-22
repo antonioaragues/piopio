@@ -21,6 +21,12 @@ export const EXTERNAL_AGENTS: readonly ExternalAgent[] = ["claude", "codex", "an
 export const AGENT_NAMES: Record<ExternalAgent, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 /** The provider each runs under in the model list. */
 export const AGENT_PROVIDERS: Record<ExternalAgent, string> = { claude: "claude-code", codex: "codex-cli", antigravity: "antigravity-cli" };
+/** The coding agent a person or a model means by "Codex", "claude" or "Claude Code". */
+export function codingAgentCalled(name: string): ExternalAgent | undefined {
+	const said = name.trim().replace(/^@/, "").toLowerCase();
+	return (Object.keys(AGENT_NAMES) as ExternalAgent[]).find((a) => a === said || AGENT_NAMES[a].toLowerCase() === said);
+}
+
 export const isExternalAgent = (name: string | undefined): name is ExternalAgent => EXTERNAL_AGENTS.includes(name as ExternalAgent);
 /** The agent whose models `provider` lists, if it's one a task can go to. */
 export const externalAgentOf = (provider: string | undefined): ExternalAgent | undefined => EXTERNAL_AGENTS.find((a) => AGENT_PROVIDERS[a] === provider);

@@ -39,7 +39,7 @@ import type { Apps, MakeContext } from "./apps.js";
 import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
 import { sideExtension } from "./tools/side.js";
-import { consultExtension } from "./consult.js";
+import { consultExtension, otherAgentsSection } from "./consult.js";
 import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
@@ -3020,6 +3020,7 @@ export class Sessions {
 			// The other agents (docs/spec/60 HW1): its own model's subagents are its own.
 			...(own && entry.ref.kind === "build"
 				? [
+						otherAgentsSection(this.externalAgents().filter((a) => a !== externalAgentOf(entry.model?.provider))),
 						subagentsExtension({
 							...this.taskBridge(entry),
 							run: (task, signal, onStart, onProgress) => this.children.runTask(entry, task, signal, onStart, onProgress),

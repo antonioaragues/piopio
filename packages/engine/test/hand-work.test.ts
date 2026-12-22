@@ -248,3 +248,23 @@ test("Read only on Claude Code: Piopio refuses what may change something, and le
 	expect(refuses("Write", { file_path: plan }, false)).toBe(true);
 	expect(refuses("Write", { file_path: `${plan}/../../settings.json` })).toBe(true);
 });
+
+test("ask_agent sends the coding agents' work to task", async () => {
+	const c = await start();
+	const ref = await build(c, CLAUDE);
+	await say(c, ref, `call: ask_agent | ${JSON.stringify({ agent: "Codex", message: "Review it" })}`);
+	const s = await until(() => snap(c, ref), (x) => x.state.status === "idle" && x.items.some((i) => i.kind === "tool"));
+	expect((s.items.find((i) => i.kind === "tool") as { output?: string }).output).toContain('with `task` and agent "codex"');
+}, 30_000);
+
+test("a conversation on a coding agent is told to use task for the others, not their command line", async () => {
+	const c = await start();
+	for (const [model, other, itself] of [[CODEX, 'Claude Code (agent "claude")', "Codex (agent"], [AGY, 'Codex (agent "codex")', "Antigravity (agent"]] as const) {
+		const ref = await build(c, model);
+		await say(c, ref, "instructions?");
+		const s = await until(() => snap(c, ref), (x) => x.state.status === "idle" && x.items.some((i) => i.kind === "assistant"));
+		const said = JSON.stringify(s.items.filter((i) => i.kind === "assistant")).replaceAll('\\"', '"');
+		expect(said).toContain(other);
+		expect(said).not.toContain(itself);
+	}
+}, 30_000);

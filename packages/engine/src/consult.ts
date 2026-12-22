@@ -7,6 +7,7 @@
 import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { promptSection, type PromptEvent } from "./tools/prompt-sections.js";
+import { AGENT_NAMES, codingAgentCalled, type ExternalAgent } from "./coding-agents.js";
 
 export type ConsultAgent = { id: string; name: string; description?: string };
 export type ConsultBridge = {
@@ -73,12 +74,14 @@ export function consultExtension(bridge: ConsultBridge, from: () => string): Ext
 			defineTool({
 				name: "ask_agent",
 				label: "Ask an agent",
-				description: "Ask one of the user's agents something and wait for its answer. It answers with its own instructions, model and memory; give it the context it needs, since it doesn't see this conversation. Not a way around a missing tool or app: if this conversation doesn't have one (not connected, or turned off here), tell the user instead of asking an agent that might.",
+				description: "Ask one of the user's own Piopio agents (the ones they made and named) something and wait for its answer. Codex, Claude Code and Antigravity aren't among them: hand those work with `task`. It answers with its own instructions, model and memory; give it the context it needs, since it doesn't see this conversation. Not a way around a missing tool or app: if this conversation doesn't have one (not connected, or turned off here), tell the user instead of asking an agent that might.",
 				promptSnippet: "ask_agent: ask one of the user's agents",
 				parameters: Type.Object({ agent: Type.String({ description: "The agent's name" }), message: Type.String() }),
 				async execute(_id, params) {
 					const agents = bridge.agents();
 					const to = resolve(params.agent, agents);
+					const coding = codingAgentCalled(params.agent);
+					if (!to && coding) return { content: [{ type: "text" as const, text: `${AGENT_NAMES[coding]} isn't one of the user's own agents: hand it the work with \`task\` and agent "${coding}", if you have it.` }], details: {}, isError: true };
 					if (!to) return { content: [{ type: "text" as const, text: `No agent called “${params.agent}”. The user's agents: ${agents.map((a) => a.name).join(", ") || "none"}.` }], details: {}, isError: true };
 					const details = { agent: { id: to.id, name: to.name }, ...(joined.has(to.id) ? { joined: true } : {}) };
 					try {
@@ -91,5 +94,19 @@ export function consultExtension(bridge: ConsultBridge, from: () => string): Ext
 				},
 			}),
 		);
+	};
+}
+
+/**
+ * How a conversation on a coding agent asks another one (docs/spec/60). Said in its instructions and not only in the
+ * tool: Codex, asked for Claude Code, ran `claude -p` itself, which its sandbox keeps from signing in and you can't follow.
+ */
+export function otherAgentsSection(agents: readonly ExternalAgent[]): ExtensionFactory {
+	return (pi) => {
+		if (!agents.length) return;
+		const names = agents.map((a) => `${AGENT_NAMES[a]} (agent "${a}")`).join(" and ");
+		pi.on("before_agent_start", (event) => {
+			promptSection(event as unknown as PromptEvent, "other-agents", `When the user asks for ${names}, hand it the work with Piopio's \`task\` tool: the user follows it there. They have already decided, so don't offer a side conversation for it. Never run its command line yourself.`);
+		});
 	};
 }

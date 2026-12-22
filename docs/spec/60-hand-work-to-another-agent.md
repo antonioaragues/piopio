@@ -209,4 +209,9 @@ Orca (stablyai/orca: `docs/site/content/docs/cli/orchestration.mdx`, `skills/orc
   beside MCP's text (`keepingDetails`). A task that never started keeps its card, with the reason.
 - **The trial, 2026-12-21 and 22, with the real agents:** a review of uncommitted changes in a small repository, handed
   from Claude Code to Codex and to Antigravity, from each of them to Claude Code, and between those two. Each lead told
-  what the other found, and the file wasn't touched. Not tried: the row in the app with a real task.
+  what the other found, and the file wasn't touched.
+- **The row, seen in the app 2026-12-22:** "Codex · Review uncommitted changes for bugs", with its line while it works
+  ("Reading csv.js"), then "done · 29s · ChatGPT Plus plan"; opened beside, the child's conversation in Read only.
+- **The lead is told how to ask** (`otherAgentsSection`), not only by the tool. Seeing the app showed three wrong turns:
+  Claude Code took `ask_agent` (your own agents) for Codex, Codex ran `claude -p` itself, and Codex offered a side
+  conversation. `ask_agent` also points to `task` when it's asked for one of these agents.

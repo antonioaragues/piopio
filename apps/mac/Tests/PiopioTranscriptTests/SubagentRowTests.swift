@@ -84,3 +84,8 @@ private func disclosureTitle(_ text: NSAttributedString) -> String? {
     }
     return found
 }
+
+@Test func waitingForAnotherAgentIsSaidInWords() {
+    func wait(_ status: ToolStatus) -> ToolItem { ToolItem(id: "w", at: "", callId: "w", tool: "task_wait", args: .object([:]), status: status) }
+    #expect(ToolWords.activityNow(StepsItem(id: "s", at: "", tools: [wait(.running)]), root: nil) == "Waiting for its answer…")
+}

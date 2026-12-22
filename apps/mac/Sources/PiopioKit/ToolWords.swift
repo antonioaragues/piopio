@@ -318,6 +318,8 @@ public enum ToolWords {
             return (running ? "\(who) working" : who, t.args["description"]?.stringValue ?? "")
         case "task":
             return (running ? "Subagent working" : "Subagent", t.args["description"]?.stringValue ?? "")
+        case "task_wait":
+            return (running ? "Waiting for its answer" : "Waited for its answer", "")
         case "propose_plan":
             return (running ? "Proposed a plan" : "Plan", t.args["summary"]?.stringValue ?? "")
         case "show_visual":
