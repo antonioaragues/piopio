@@ -39,6 +39,9 @@ const ANSWERS: Record<string, Omit<DecisionAnswer, "id">> = {
 	it_is_not: { label: "It Isn't There", role: "other", phone: false },
 };
 
+/** An answer that says something else at another gate. */
+const WORDS: Record<string, string> = { "limit:go_on": "Go On" };
+
 const TITLE: Record<Gate["kind"], string> = {
 	brief: "Brief ready",
 	ship: "Ready to ship",
@@ -49,6 +52,7 @@ const TITLE: Record<Gate["kind"], string> = {
 	clarify: "Needs clarifying",
 	split: "More than one job",
 	reproduce: "Couldn't reproduce it",
+	trial: "Trial done",
 };
 
 const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" } as const;
@@ -61,7 +65,7 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside the repository left out` : ""}` };
 	if (gate.kind === "clarify") return { type: "text", body: gate.question ?? gate.title };
 	if (gate.kind === "split") return { type: "text", body: (gate.parts ?? []).map((p, i) => `${i + 1}. ${p}`).join("\n") };
-	if (gate.kind === "ship" || gate.kind === "returns_used") {
+	if (gate.kind === "ship" || gate.kind === "returns_used" || gate.kind === "trial") {
 		const requirements = parseBrief(brief).requirements;
 		const lines: string[] = [];
 		if (job.testsChanged.length) lines.push(`Changed ${job.testsChanged.length === 1 ? "1 existing test" : `${job.testsChanged.length} existing tests`}: ${job.testsChanged.join(", ")}`);
@@ -101,9 +105,9 @@ export function decisionOf(factories: Factories, job: Job, gate: Gate): Decision
 	const factory = factories.get(job.factory);
 	const source: Decision["source"] = { kind: "factory", ref: job.id, title: factory.name, place: "mac" };
 	const body = content(factories, job, gate);
-	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }) }));
+	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }), ...(WORDS[`${gate.kind}:${id}`] ? { label: WORDS[`${gate.kind}:${id}`]! } : {}), ...(job.trial && id === "cancel" ? { label: "Discard Trial" } : {}) }));
 	const hash = createHash("sha256").update(JSON.stringify([gate.kind, source, body, answers.map((a) => a.id), gate.hash, gate.head ?? ""])).digest("hex").slice(0, 24);
-	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${TITLE[gate.kind]} · ${job.item.title}`, line: line(job, gate), content: body, hash, answers, at: gate.at };
+	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${job.trial && gate.kind !== "trial" ? "Trial · " : ""}${TITLE[gate.kind]} · ${job.item.title}`, line: line(job, gate), content: body, hash, answers, at: gate.at };
 }
 
 /** Every factory's waiting gates, and answers sent back through the runner. */
@@ -112,8 +116,7 @@ export function factoryDecisions(factories: Factories, runner: FactoryRunner): D
 		kind: "factory",
 		list: () =>
 			factories.list().flatMap((f) =>
-				factories
-					.jobs(f.id)
+				[...factories.jobs(f.id), ...factories.trials(f.id)]
 					.filter((j) => (j.status === "waiting_you" || j.status === "waiting_accept") && j.gate)
 					.map((j) => decisionOf(factories, j, j.gate!)),
 			),

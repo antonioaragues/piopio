@@ -23,6 +23,10 @@
  *   the Ship gate. Merge marks it ready and merges the verified commit by name; when the base moved, it's Update and
  *   merge: the base merged in, Check again, Review only if the job's own diff changed (SF13). The job is shipped only
  *   when GitHub says the pull request merged.
+ * - A trial (SF21) is a job that publishes nothing: `write` refuses it, its stations and commands are confined with
+ *   none of your sign-ins (the host's part, `trial`), its gates offer no answer that would post, queue or merge, and
+ *   where Ship would push it stops at a local preview. It runs on a draft, which has no line: `kick` starts it apart
+ *   from the line's jobs. `carry` makes it one of them when you activate with it: straight to Ship when nothing changed.
  * - Before every step: the line isn't stopped, and the job is within its dollars, turns and minutes (SF17, SF28);
  *   a spent day stops the line (SF17).
  */
@@ -32,7 +36,7 @@ import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { listed, parseBrief, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, isRequirement, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
-import type { Factories } from "./service.js";
+import { sameConfig, type Factories } from "./service.js";
 
 /** How one turn of a station's conversation went. */
 export type Turn = { conversation: string; text: string; usd: number; turns: number; ms: number; error?: string };
@@ -51,12 +55,12 @@ export type RunnerHost = {
 	stopStation(conversation: string): Promise<void>;
 	/** The project: its folder, its check command, and the branch new work starts from. */
 	project(id: string): { path: string; check?: string; branch: string } | undefined;
-	/** Runs `command` in `cwd` as the project's commands run: in its sandbox and network (SF30). */
-	run(command: string, cwd: string, repo: string, o: { timeoutMs: number; signal: AbortSignal }): Promise<CommandRun>;
+	/** Runs `command` in `cwd` as the project's commands run: in its sandbox and network (SF30). `trial`: with none of your sign-ins, and its network filtered (SF21). */
+	run(command: string, cwd: string, repo: string, o: { timeoutMs: number; signal: AbortSignal; trial?: boolean }): Promise<CommandRun>;
 	/** git in `cwd`; throws on a non-zero exit. */
 	git(cwd: string, args: string[]): Promise<string>;
-	/** A throwaway worktree at `commit` (with Setup), for running a new test on the base; and its removal. */
-	baseWorktree(repo: string, commit: string, signal: AbortSignal): Promise<{ path: string; remove(): Promise<void> }>;
+	/** A throwaway worktree at `commit` (with Setup, confined as a trial's commands are for a `trial`), for running a new test on the base; and its removal. */
+	baseWorktree(repo: string, commit: string, signal: AbortSignal, trial?: boolean): Promise<{ path: string; remove(): Promise<void> }>;
 	/** Pushes `branch` from `cwd` to origin; the remote's head of `branch`, or nothing when it has none (reconciling SF14). */
 	push(cwd: string, branch: string): Promise<void>;
 	remoteHead(cwd: string, branch: string): Promise<string | undefined>;
@@ -134,14 +138,20 @@ const REPRODUCE_ROUNDS = 3;
 /** A runner's words for having found no test to run: it exits with an error, but no test failed. */
 const NO_TESTS = /no tests? (?:files? )?(?:found|ran|were run|matched|collected|to run)|no test files|collected 0 items/i;
 
+/** Gate answers that write to GitHub or to the line: a trial's gates don't offer them (SF21). */
+const NOT_IN_A_TRIAL = new Set(["post", "split", "requeue", "merge", "update_merge", "close_pr"]);
+
 const DAY_MS = 24 * 3_600_000;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 const tail = (text: string, n = FAILED_TAIL) => (text.length > n ? `…${text.slice(-n)}` : text);
+const trialOf = (job: Job) => (job.trial ? { trial: true } : {});
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "job";
 
 export class FactoryRunner {
 	/** Jobs working now, by id: Stop and Cancel abort them. */
 	private readonly working = new Map<string, { controller: AbortController; conversation?: string; factory: string }>();
+	/** The same jobs' runs, for what has to wait until one has stopped. */
+	private readonly running = new Map<string, Promise<void>>();
 	/** Factories whose check on the base is running now. */
 	private readonly checking = new Map<string, Promise<void>>();
 	/** Jobs whose gate is being answered now: a second answer from another window waits its turn and is refused. */
@@ -169,7 +179,7 @@ export class FactoryRunner {
 		for (const id of this.host.leftoverJobs?.() ?? []) this.countLeftover(id);
 		for (const f of this.factories.list()) if (!f.baseCheck && f.state !== "draft") void this.checkBase(f.id);
 		for (const f of this.factories.list()) {
-			for (const job of this.factories.jobs(f.id)) {
+			for (const job of [...this.factories.jobs(f.id), ...this.factories.trials(f.id)]) {
 				if (job.status !== "working") continue;
 				const steps = job.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso(), summary: s.summary ? `Piopio quit while it worked; ${s.summary}` : "Piopio quit while it worked" } : s));
 				this.factories.saveJob({ ...job, status: "queued", steps });
@@ -216,7 +226,7 @@ export class FactoryRunner {
 	sweepWaiting(): void {
 		const now = this.now();
 		for (const f of this.factories.list()) {
-			for (const job of this.factories.jobs(f.id)) {
+			for (const job of [...this.factories.jobs(f.id), ...this.factories.trials(f.id)]) {
 				if (job.status !== "waiting_you" || !job.gate) continue;
 				const days = (now - Date.parse(job.gate.at)) / DAY_MS;
 				if (days >= WAITING_CANCEL_DAYS) {
@@ -234,11 +244,14 @@ export class FactoryRunner {
 
 	/**
 	 * Starts the factory's next jobs, as many as its jobs at once leave room for (SF17), unless the line can't start
-	 * one (SF27, SF30, a hold). The jobs started, together; nothing when none was.
+	 * one (SF27, SF30, a hold). A trial starts first, whether or not there's a line. The jobs started, together; nothing
+	 * when none was.
 	 */
 	kick(factoryId: string): Promise<void> | undefined {
 		if (this.stopped) return undefined;
 		const started: Promise<void>[] = [];
+		const trial = this.factories.trials(factoryId).find((j) => j.status === "queued" && !this.working.has(j.id));
+		if (trial && !this.host.hold?.() && this.factories.get(factoryId).state !== "stopped") started.push(this.runJob(trial.id));
 		for (;;) {
 			const atOnce = this.factories.get(factoryId).limits.atOnce;
 			if ([...this.working.values()].filter((w) => w.factory === factoryId).length >= atOnce) break;
@@ -261,13 +274,16 @@ export class FactoryRunner {
 	/**
 	 * Runs the project's check once on the base commit, in a worktree of its own (with Setup) and the project's
 	 * sandbox, and records what it showed: passing, failing with the tests it names (broken on the base), or no useful
-	 * result. The tests you marked as can't run in the sandbox stay marked. Runs once at a time per factory.
+	 * result. The tests you marked as can't run in the sandbox stay marked. Runs once at a time per factory. `trial`:
+	 * the signal of the trial that asks, confined as it is; activating runs it again as the line's jobs will.
 	 */
-	checkBase(factoryId: string): Promise<void> {
+	checkBase(factoryId: string, trial?: AbortSignal): Promise<void> {
 		const running = this.checking.get(factoryId);
 		if (running) return running;
-		const run = this.runBaseCheck(factoryId)
+		const run = this.runBaseCheck(factoryId, trial)
 			.catch((error: unknown) => {
+				// Its trial was stopped: that says nothing about the base.
+				if (trial?.aborted) return;
 				this.host.log(`Factory ${factoryId}: the check on the base: ${(error as Error).message}`);
 				this.factories.setBaseCheck(factoryId, { commit: "", at: this.iso(), command: this.host.project(this.factories.get(factoryId).project)?.check ?? "", result: "unavailable", why: (error as Error).message, notCovered: [] });
 			})
@@ -281,7 +297,7 @@ export class FactoryRunner {
 		return run;
 	}
 
-	private async runBaseCheck(factoryId: string): Promise<void> {
+	private async runBaseCheck(factoryId: string, trial?: AbortSignal): Promise<void> {
 		const factory = this.factories.get(factoryId);
 		const project = this.host.project(factory.project);
 		if (!project) throw new Error("The factory's project is gone.");
@@ -290,10 +306,11 @@ export class FactoryRunner {
 			this.factories.setBaseCheck(factoryId, { commit, at: this.iso(), command: "", result: "none", notCovered: [] });
 			return;
 		}
-		const controller = new AbortController();
-		const base = await this.host.baseWorktree(project.path, commit, controller.signal);
+		const signal = trial ?? new AbortController().signal;
+		const base = await this.host.baseWorktree(project.path, commit, signal, Boolean(trial));
 		try {
-			const run = await this.host.run(project.check, base.path, project.path, { timeoutMs: CHECK_TIMEOUT_MS, signal: controller.signal });
+			const run = await this.host.run(project.check, base.path, project.path, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...(trial ? { trial: true } : {}) });
+			if (signal.aborted) throw new Error("Stopped.");
 			const dir = this.factories.store.dir(factoryId);
 			mkdirSync(dir, { recursive: true });
 			writeFileSync(join(dir, "base-check.txt"), `$ ${project.check}   # on ${project.branch} ${commit.slice(0, 7)}, exit ${run.exit ?? "none"}${run.timedOut ? ", timed out" : ""}, ${Math.round(run.ms / 1000)} s\n${run.output}`);
@@ -332,6 +349,21 @@ export class FactoryRunner {
 			if (w.conversation) await this.host.stopStation(w.conversation).catch(() => undefined);
 		}
 		return this.factories.cancel(jobId, why);
+	}
+
+	/** Discards a draft (SF19): a trial of it that hasn't ended stops, and its worktree goes, before the draft does. */
+	async discardDraft(factoryId: string): Promise<void> {
+		if (this.factories.get(factoryId).state !== "draft") return this.factories.discard(factoryId);
+		const trials = this.factories.trials(factoryId);
+		await this.stopFactory(factoryId);
+		await this.checking.get(factoryId)?.catch(() => undefined);
+		for (const t of trials) {
+			await this.running.get(t.id);
+			const { gate: _g, ...job } = this.factories.job(t.id);
+			if (FINISHED.has(job.status)) continue;
+			await this.host.endWorktree(this.factories.saveJob({ ...job, status: "cancelled", why: "Its draft was discarded.", endedAt: this.iso() }));
+		}
+		this.factories.discard(factoryId);
 	}
 
 	/** The engine is quitting: nothing new starts, work in flight stops at once (`recover` picks it up next time). */
@@ -424,6 +456,9 @@ export class FactoryRunner {
 				job = this.factories.saveJob({ ...job, status: "cancelled", why: `Split into ${parts.length} items in the queue.`, endedAt: this.iso() });
 				break;
 			}
+			case "limit:go_on": // A trial's, when the day's budget was spent: the next step looks at it again.
+				job = this.factories.saveJob({ ...job, status: "queued" });
+				break;
 			case "reproduce:go_on": {
 				const next = this.after(job, station.id)!;
 				job = this.factories.saveJob({ ...job, status: "queued", station: next });
@@ -441,6 +476,7 @@ export class FactoryRunner {
 				await this.host.endWorktree(job).catch((e: unknown) => this.host.log(`Factory job ${job.id}: ${(e as Error).message}`));
 				break;
 			case "ship:send_back":
+			case "trial:send_back":
 			case "returns_used:edit_brief": {
 				const note = (o.text ?? "").trim();
 				if (!note && o.answer === "send_back") throw new EngineError("INVALID", "Say what should change.");
@@ -495,7 +531,8 @@ export class FactoryRunner {
 	}
 
 	private declineIssue(job: Job, why: string): void {
-		if (job.item.issue) this.host.declinedIssue?.(job.factory, job.item.issue.number, why);
+		// A trial doesn't use its issue up (SF21): the intake never hears of it.
+		if (job.item.issue && !job.trial) this.host.declinedIssue?.(job.factory, job.item.issue.number, why);
 	}
 
 	/**
@@ -691,13 +728,24 @@ export class FactoryRunner {
 	 * the shared returns (SF10): Implement resolves it.
 	 */
 	private async updateAndMerge(job: Job, gate: Gate): Promise<Job> {
+		const head = (await this.host.fetchBase(this.cwdOf(job), job.base!.branch)).trim();
+		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
+		await this.takeBase(job, head, gate.head!, ship);
+		void this.kick(job.factory);
+		return this.factories.job(job.id);
+	}
+
+	/**
+	 * Merges the base at `head` into the job's branch and queues it for Check (SF13). Review's verdict, made on
+	 * `reviewed`, stands when the job's own diff comes out the same and `stands` isn't false. A conflict goes back to
+	 * Implement, as one of the shared returns. `why`: what sent it here, when the base may not have moved.
+	 */
+	private async takeBase(job: Job, head: string, reviewed: string, ship: Station, o: { stands?: boolean; why?: string } = {}): Promise<void> {
 		const cwd = this.cwdOf(job);
 		const base = job.base!;
-		const head = (await this.host.fetchBase(cwd, base.branch)).trim();
-		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
 		const check = job.config.playbook.stations.find((s) => s.kind === "check")!;
 		const commits = Number((await this.host.git(cwd, ["rev-list", "--count", `HEAD..${head}`]).catch(() => "0")).trim()) || 0;
-		const before = ownDiff(await this.host.git(cwd, ["diff", `${base.commit}...HEAD`]));
+		const before = ownDiff(await this.host.git(cwd, ["diff", `${base.commit}...${reviewed}`]));
 		const strip = ({ gate: _g, baseMoved: _b, ci: _c, reviewStands: _r, ...rest }: Job): Job => rest;
 		try {
 			await this.host.git(cwd, ["-c", "user.name=Piopio factory", "-c", "user.email=factory@piopio.invalid", "merge", "--no-edit", "-q", head]);
@@ -709,13 +757,73 @@ export class FactoryRunner {
 			this.end(job.id, { status: "sent_back", summary: `Merging ${base.branch} in conflicts${conflicts.length ? ` · ${conflicts.join(", ")}` : ""}` });
 			const what = `Merging ${base.branch} (${head.slice(0, 7)}, ${commits} new commit${commits === 1 ? "" : "s"}) into this branch conflicts${conflicts.length ? ` in ${conflicts.join(", ")}` : ""}. Run \`git merge ${head}\`, resolve the conflicts so the brief still holds, and commit the merge.`;
 			if (this.sendBack(this.factories.job(job.id), { ...ship, name: "Update" }, what) === "again") this.factories.saveJob({ ...this.factories.job(job.id), status: "queued" });
-			void this.kick(job.factory);
-			return this.factories.job(job.id);
+			return;
 		}
 		const same = before === ownDiff(await this.host.git(cwd, ["diff", `${head}...HEAD`]));
-		job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head }, status: "queued", station: check.id, ...(same ? { reviewStands: gate.head! } : {}) });
+		job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head }, status: "queued", station: check.id, ...(same && o.stands !== false ? { reviewStands: reviewed } : {}) });
 		job = this.begin(job, ship);
-		this.end(job.id, { status: "done", summary: `Merged ${base.branch} in · ${commits} commit${commits === 1 ? "" : "s"}${same ? " · the job's own diff didn't change" : " · the job's own diff changed, so Review runs again"}` });
+		const what = commits ? `Merged ${base.branch} in · ${commits} commit${commits === 1 ? "" : "s"}` : `Checks again${o.why ? ` · ${o.why}` : ""}`;
+		this.end(job.id, { status: "done", summary: `${what}${!same ? " · the job's own diff changed, so Review runs again" : o.stands === false ? " · Review runs again" : " · the job's own diff didn't change"}` });
+	}
+
+	// ── A trial joins the line (SF21) ──
+
+	/** The factory's trial that's done and whose worktree is there, or why there's none to activate with. */
+	finishedTrial(factoryId: string): Job {
+		const job = this.factories.trials(factoryId).at(-1);
+		if (job?.status !== "waiting_you" || job.gate?.kind !== "trial") throw new EngineError("INVALID", job && !FINISHED.has(job.status) ? "Its trial isn't done: finish it, or discard it first." : "It has no finished trial.");
+		return job;
+	}
+
+	/**
+	 * What changed since a finished trial, in words: nothing when its evidence and its review still say what's true, so
+	 * the job can go straight to Ship. `item`: the issue as GitHub has it now.
+	 */
+	async changedSinceTrial(job: Job, item?: Pick<Job["item"], "title" | "body">): Promise<string[]> {
+		const project = this.host.project(job.config.factory.project);
+		if (!project || !job.worktree || !job.base) throw new EngineError("INVALID", "The trial's worktree is gone.");
+		const base = (await this.host.git(project.path, ["rev-parse", job.base.branch])).trim();
+		const head = (await this.host.git(job.worktree, ["rev-parse", "HEAD"])).trim();
+		const brief = this.factories.readFile(job, "job.md") ?? "";
+		return [
+			...(base !== job.base.commit ? [`${job.base.branch} moved`] : []),
+			...(head !== job.gate!.head ? ["its branch has other commits"] : []),
+			...((await this.host.git(job.worktree, ["status", "--porcelain"])).trim() ? ["its worktree has changes nobody committed"] : []),
+			...(sameConfig(job.config, this.factories.snapshot(job.factory)) ? [] : ["the factory's setup changed"]),
+			...(item && (item.title !== job.item.title || item.body !== job.item.body) ? ["the issue changed"] : []),
+			...(hash(`trial\n${job.gate!.head}\n${brief}`) !== job.gate!.hash ? ["the brief changed"] : []),
+		];
+	}
+
+	/**
+	 * A finished trial becomes one of the line's jobs, with its worktree, brief and evidence, and what it spent, counted
+	 * once. With nothing changed it's queued at Ship. Otherwise the base is merged in and Check runs again, on the
+	 * factory's setup as it is now; Review runs again unless only the base moved and the job's own diff came out the same
+	 * (SF13). Its trial's conversations stay confined: work that comes back to Implement starts another.
+	 */
+	async carry(jobId: string, item?: Job["item"]): Promise<Job> {
+		let job = this.factories.job(jobId);
+		const again = await this.changedSinceTrial(job, item);
+		const { trial: _t, gate, ...rest } = job;
+		const config = this.factories.snapshot(job.factory);
+		const station = (kind: Station["kind"]) => config.playbook.stations.find((s) => s.kind === kind)!;
+		job = this.factories.saveJob({
+			...rest,
+			config,
+			carried: { at: this.iso(), head: gate!.head!, ...(again.length ? { again } : {}) },
+			steps: job.steps.map((s) => ({ ...s, trial: true as const })),
+			...(item?.issue && again.includes("the issue changed") ? { itemChanged: item.issue.updatedAt } : {}),
+			// Held here until the base is in: a quit before that leaves it to Check, never to Ship.
+			status: again.length ? "working" : "queued",
+			station: station(again.length ? "check" : "ship").id,
+		});
+		if (again.length) {
+			await this.commitLeftovers(job, true);
+			const branch = job.base!.branch;
+			const base = (await this.host.git(this.repoOf(job), ["rev-parse", branch])).trim();
+			const stands = again.every((w) => w === `${branch} moved` || w === "the issue changed");
+			await this.takeBase(job, base, gate!.head!, station("ship"), { stands, why: again.join(", ") });
+		}
 		void this.kick(job.factory);
 		return this.factories.job(job.id);
 	}
@@ -757,7 +865,7 @@ export class FactoryRunner {
 		this.working.set(jobId, w);
 		this.factories.saveJob({ ...job, status: "working" });
 		this.awake();
-		return this.drive(jobId, w)
+		const run = this.drive(jobId, w)
 			.catch((error: unknown) => {
 				const j = this.factories.job(jobId);
 				if (FINISHED.has(j.status)) return;
@@ -771,10 +879,13 @@ export class FactoryRunner {
 			})
 			.finally(() => {
 				this.working.delete(jobId);
+				this.running.delete(jobId);
 				this.awake();
-				// Its place is free: the next job may start, unless the line stopped.
-				if (!this.stopped) void this.kick(job.factory);
+				// Its place is free: the next job may start, unless the line stopped. A trial that was stopped doesn't start itself again.
+				if (!this.stopped && !(job.trial && controller.signal.aborted)) void this.kick(job.factory);
 			});
+		this.running.set(jobId, run);
+		return run;
 	}
 
 	private async drive(jobId: string, w: { controller: AbortController; conversation?: string }): Promise<void> {
@@ -782,7 +893,8 @@ export class FactoryRunner {
 		for (;;) {
 			let job = this.factories.job(jobId);
 			const factory = this.factories.get(job.factory);
-			if (factory.state !== "active") {
+			// A trial runs on a draft; a stopped line stops everything of it.
+			if (factory.state !== "active" && !(job.trial && factory.state === "draft")) {
 				w.controller.abort();
 				throw new Error("The line stopped.");
 			}
@@ -790,10 +902,15 @@ export class FactoryRunner {
 			const limits = effectiveLimits(job, factory);
 			const over = overLimit(job, limits);
 			if (over) return void this.wait(job, { kind: "limit", station: job.station, title: `${over} Its diff is kept.`, answers: ["cancel", "requeue"] });
-			if (this.spentToday(factory.id) >= limits.perDayUsd) {
+			const spent = this.spentToday(factory.id) >= limits.perDayUsd;
+			// A draft has no line to stop: its trial waits for you.
+			if (spent && job.trial) return void this.wait(job, { kind: "limit", station: job.station, title: `The day's budget of $${limits.perDayUsd.toFixed(2)} is spent; it starts again at midnight.`, answers: ["go_on", "cancel"] });
+			if (spent) {
 				this.factories.stop(factory.id, `The day's budget of $${limits.perDayUsd.toFixed(2)} is spent; it starts again at midnight.`);
 				throw new Error("The day's budget is spent.");
 			}
+			// The line's jobs wait for the check on the base (SF30); a trial runs it itself, before it spends anything.
+			if (job.trial && !job.steps.length && !(await this.baseForTrial(job, signal))) return;
 			const station = job.config.playbook.stations.find((s) => s.id === job.station);
 			if (!station) throw new Error(`The line has no station ${job.station}.`);
 			let go: "next" | "again" | "wait";
@@ -815,6 +932,20 @@ export class FactoryRunner {
 			if (!next) return;
 			this.factories.saveJob({ ...job, station: next });
 		}
+	}
+
+	/** The check on the base for a trial: whether it can go on. A check with no useful result ends it, with nothing spent. */
+	private async baseForTrial(job: Job, signal: AbortSignal): Promise<boolean> {
+		const project = this.host.project(job.config.factory.project);
+		if (!project) throw new Error("The factory's project is gone.");
+		const commit = (await this.host.git(project.path, ["rev-parse", project.branch])).trim();
+		const had = this.factories.get(job.factory).baseCheck;
+		if (!had || had.commit !== commit || had.command !== (project.check ?? "") || had.result === "unavailable") await this.checkBase(job.factory, signal);
+		if (signal.aborted) throw new Error("Stopped.");
+		const base = this.factories.get(job.factory).baseCheck;
+		if (base?.result !== "unavailable") return true;
+		this.factories.saveJob({ ...this.factories.job(job.id), status: "failed", why: `The project's check gives no useful result on ${project.branch}${base.why ? `: ${base.why}` : ""}. Nothing was spent.`, endedAt: this.iso() });
+		return false;
 	}
 
 	/** Runs one station; "next" moves on, "again" runs the job's (new) station, "wait" leaves it at a gate. */
@@ -870,14 +1001,15 @@ export class FactoryRunner {
 	/** The job waits for you at a gate (it gives up its place, SF17). */
 	private wait(job: Job, g: Omit<Gate, "id" | "hash" | "at"> & { content?: string }): "wait" {
 		const { content, ...rest } = g;
+		if (job.trial) rest.answers = rest.answers.filter((a) => !NOT_IN_A_TRIAL.has(a));
 		const gate: Gate = { ...rest, id: `g-${randomUUID().slice(0, 8)}`, hash: hash(`${g.kind}\n${g.head ?? ""}\n${content ?? g.title}`), at: this.iso() };
 		this.factories.saveJob({ ...this.factories.job(job.id), status: "waiting_you", gate });
 		return "wait";
 	}
 
-	/** The last conversation a station of this job ran in. */
+	/** The last conversation a station of this job ran in. A trial's stay confined, so the job it becomes starts its own. */
 	private conversationOf(job: Job, station: string): string | undefined {
-		return [...job.steps].reverse().find((s) => s.station === station && s.conversation)?.conversation;
+		return [...job.steps].reverse().find((s) => s.station === station && s.conversation && (!s.trial || job.trial))?.conversation;
 	}
 
 	/** The item as the station reads it, with what you answered about it (SF6), outside the fence: those are your words. */
@@ -1028,7 +1160,7 @@ export class FactoryRunner {
 		for (;;) {
 			if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
 			for (const c of commands) {
-				last = { ...c, ...(await this.host.run(c.command, job.worktree!, project.path, { timeoutMs: CHECK_TIMEOUT_MS, signal })) };
+				last = { ...c, ...(await this.host.run(c.command, job.worktree!, project.path, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) })) };
 				if (last.exit !== 0) break;
 			}
 			if (!last || last.exit === 0) break;
@@ -1111,8 +1243,8 @@ export class FactoryRunner {
 
 	/** Runs `command` twice where only tests changed: why it doesn't show the bug, or nothing when a test failed both times. */
 	private async failsNow(job: Job, command: string, cwd: string, repo: string, commit: string, signal: AbortSignal): Promise<{ why?: string; exit: number; tests?: Evidence["tests"]; output: string; text: string; attempts: number }> {
-		const runs = [await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal })];
-		if (runs[0]!.exit !== 0 && !runs[0]!.timedOut) runs.push(await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal }));
+		const runs = [await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) })];
+		if (runs[0]!.exit !== 0 && !runs[0]!.timedOut) runs.push(await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) }));
 		if (signal.aborted) throw new Error("Stopped.");
 		const output = this.keepRuns(job, "reproduction", command, commit, runs);
 		const last = runs.at(-1)!;
@@ -1140,12 +1272,21 @@ export class FactoryRunner {
 	}
 
 	/** What Implement left uncommitted becomes one commit, so evidence is about a commit (SF9). */
-	private async commitLeftovers(job: Job): Promise<void> {
+	private async commitLeftovers(job: Job, trial = job.trial): Promise<void> {
 		const cwd = this.factories.job(job.id).worktree!;
 		const status = await this.host.git(cwd, ["status", "--porcelain"]);
 		if (!status.trim()) return;
+		const message = `${job.item.title}\n\nCommitted by Piopio's factory: what Implement left uncommitted.`;
+		const author = ["-c", "user.name=Piopio factory", "-c", "user.email=factory@piopio.invalid"];
+		if (trial) {
+			// Confined as the trial's own commands: what it left could make git run something (a hook, a filter).
+			const q = (t: string) => `'${t.replaceAll("'", "'\\''")}'`;
+			const run = await this.host.run(`git add -A && git ${author.map(q).join(" ")} -c core.hooksPath=/dev/null commit -q -m ${q(message)}`, cwd, this.repoOf(job), { timeoutMs: 120_000, signal: new AbortController().signal, trial: true });
+			if (run.exit !== 0) throw new Error(`What the trial left couldn't be committed: ${tail(run.output.trim(), 400)}`);
+			return;
+		}
 		await this.host.git(cwd, ["add", "-A"]);
-		await this.host.git(cwd, ["-c", "user.name=Piopio factory", "-c", "user.email=factory@piopio.invalid", "commit", "-q", "-m", `${job.item.title}\n\nCommitted by Piopio's factory: what Implement left uncommitted.`]);
+		await this.host.git(cwd, [...author, "commit", "-q", "-m", message]);
 	}
 
 	// ── Check (SF9) ──
@@ -1159,10 +1300,10 @@ export class FactoryRunner {
 	}
 
 	private async runRecorded(job: Job, requirement: string, how: string, command: string, cwd: string, repo: string, commit: string, signal: AbortSignal, name: string): Promise<Evidence> {
-		const first = await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal });
+		const first = await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) });
 		const attempts = [first];
 		// A failure runs again once, and both are kept: a pass on the second try still shows the first failure.
-		if (first.exit !== 0 && !first.timedOut) attempts.push(await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal }));
+		if (first.exit !== 0 && !first.timedOut) attempts.push(await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) }));
 		const final = attempts.at(-1)!;
 		const output = this.keepRuns(job, name, command, commit, attempts);
 		const tests = parseTests(final.output);
@@ -1196,7 +1337,7 @@ export class FactoryRunner {
 		let base: { path: string; remove(): Promise<void> } | undefined;
 		try {
 			if (needBase.length) {
-				base = await this.host.baseWorktree(project.path, from.commit, signal);
+				base = await this.host.baseWorktree(project.path, from.commit, signal, job.trial);
 				// The job's test files over the base's code: a new test fails there because of the code, not because its file
 				// is missing.
 				const tests = (await this.host.git(worktree, ["diff", "--name-only", "--diff-filter=AMR", `${from.commit}...HEAD`])).split("\n").filter((f) => f && TEST_FILE.test(f));
@@ -1246,7 +1387,7 @@ export class FactoryRunner {
 		if ([...notCovered].some((t) => r.command!.includes(t))) return { ...blank, result: "not_covered" };
 		const e = await this.runRecorded(job, String(r.n), r.how, r.command, this.factories.job(job.id).worktree!, repo, head, signal, `requirement-${r.n}`);
 		if (r.keepsWorking || !basePath || e.result !== "passed") return e;
-		const onBase = await this.host.run(r.command, basePath, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal });
+		const onBase = await this.host.run(r.command, basePath, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) });
 		const failedOnBase = onBase.exit !== 0;
 		writeFileSync(join(this.dir(job), `evidence/requirement-${r.n}-base.txt`), `$ ${r.command}   # on the base, exit ${onBase.exit ?? "none"}\n${onBase.output}`);
 		// A test that passes without the change proves nothing (SF9).
@@ -1303,6 +1444,8 @@ export class FactoryRunner {
 	 * by `reconcile` first, never retried blindly.
 	 */
 	private async write(job: Job, what: Op["what"], act: (job: Job) => Promise<string>): Promise<Job> {
+		// A trial publishes nothing (SF21): whatever asked for this is a mistake, and it stops here.
+		if (this.factories.job(job.id).trial) throw new EngineError("INVALID", "That's a trial: nothing is sent to GitHub.");
 		// Stop blocks every write to the remote at once (SF16).
 		if (this.factories.get(job.factory).state === "stopped") throw new EngineError("INVALID", "The line is stopped: nothing is sent to GitHub until you resume it.");
 		const op = { id: `op-${randomUUID().slice(0, 8)}`, what, at: this.iso() };
@@ -1339,6 +1482,10 @@ export class FactoryRunner {
 		if (!worktree || !job.branch || !job.base) throw new Error("Ship needs the job's worktree.");
 		job = this.begin(job, station);
 		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
+		if (job.trial) {
+			this.end(job.id, { status: "done", summary: "Local preview · nothing was sent" });
+			return this.wait(job, { kind: "trial", station: station.id, head, title: "The trial is done · nothing was sent", content: this.factories.readFile(job, "job.md") ?? "", answers: ["send_back"] });
+		}
 		const reconciled = await this.reconcile(job, head);
 		if (reconciled === "unsure") {
 			this.end(job.id, { status: "stopped", summary: "Couldn't tell what happened on GitHub" });

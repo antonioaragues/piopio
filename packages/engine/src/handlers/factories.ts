@@ -4,6 +4,8 @@
  */
 import type { Factory as FactoryView, FactoryJob, FactoryPlaybook, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
+import { sameConfig } from "../factories/service.js";
+import { trialPlan } from "../factories/trial.js";
 import { existsSync } from "node:fs";
 import { git } from "../git.js";
 import { EngineError } from "../models.js";
@@ -20,7 +22,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
 			const factory = f().get(p.id);
-			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j)), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
+			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
 		},
 		"factories.create": async (params, _call) => {
 			const p = params as Params<"factories.create">;
@@ -34,13 +36,25 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.activate": async (params, _call) => {
 			const p = params as Params<"factories.activate">;
-			const { left } = await engine.factoryIntake.activate(p.id, p.issues);
+			const { left, carried } = await engine.factoryIntake.activate(p.id, p.issues, { ...(p.trial ? { trial: true } : {}) });
 			// The check on the base runs now, on the base as it is; the line starts after it (SF30).
 			void engine.factoryRunner.checkBase(p.id);
-			return { factory: factoryView(engine, f().get(p.id)), left } satisfies Result<"factories.activate">;
+			const factory = f().get(p.id);
+			return { factory: factoryView(engine, factory), left, ...(carried ? { carried: jobView(factory, f().job(carried.id), engine) } : {}) } satisfies Result<"factories.activate">;
 		},
+		"factories.trial.plan": async (params, _call) => ({ plan: await trialPlan(engine, engine.factoryIntake, (params as Params<"factories.trial.plan">).id) }) satisfies Result<"factories.trial.plan">,
+		"factories.trial": async (params, _call) => {
+			const p = params as Params<"factories.trial">;
+			// Checked here, not only on the sheet: a trial that can't be confined, or can't pay, doesn't start.
+			const { needs } = await trialPlan(engine, engine.factoryIntake, p.id);
+			if (needs.length) throw new EngineError("INVALID", needs.map((n) => n.text).join(" "));
+			const job = await engine.factoryIntake.trial(p.id, { ...(p.issue !== undefined ? { issue: p.issue } : {}), ...(p.text !== undefined ? { text: p.text } : {}) });
+			return { job: jobView(f().get(p.id), job, engine) } satisfies Result<"factories.trial">;
+		},
+		"factories.trial.changed": async (params, _call) => ({ changed: await engine.factoryIntake.changed((params as Params<"factories.trial.changed">).id) }) satisfies Result<"factories.trial.changed">,
 		"factories.discard": async (params, _call) => {
-			f().discard((params as Params<"factories.discard">).id);
+			// A trial of it that's still there stops first, and its worktree goes.
+			await engine.factoryRunner.discardDraft((params as Params<"factories.discard">).id);
 			return {} satisfies Result<"factories.discard">;
 		},
 		"factories.update": async (params, _call) => {
@@ -89,17 +103,17 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.jobs": async (params, _call) => {
 			const p = params as Params<"factories.jobs">;
 			const factory = f().get(p.factory);
-			return { jobs: f().jobs(p.factory).map((j) => jobView(factory, j)) } satisfies Result<"factories.jobs">;
+			return { jobs: f().jobs(p.factory).map((j) => jobView(factory, j, engine)) } satisfies Result<"factories.jobs">;
 		},
 		"factories.job": async (params, _call) => {
 			const p = params as Params<"factories.job">;
 			const job = f().job(p.id);
-			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.job">;
+			return { job: jobView(f().get(job.factory), job, engine) } satisfies Result<"factories.job">;
 		},
 		"factories.cancel": async (params, _call) => {
 			const p = params as Params<"factories.cancel">;
 			const job = await engine.factoryRunner.cancel(p.job, p.why);
-			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.cancel">;
+			return { job: jobView(f().get(job.factory), job, engine) } satisfies Result<"factories.cancel">;
 		},
 		"factories.checkBase": async (params, _call) => {
 			const p = params as Params<"factories.checkBase">;
@@ -132,7 +146,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.gate": async (params, _call) => {
 			const { job: id, ...answer } = params as Params<"factories.gate">;
 			const job = await engine.factoryRunner.answer(id, answer);
-			return { job: jobView(f().get(job.factory), job) } satisfies Result<"factories.gate">;
+			return { job: jobView(f().get(job.factory), job, engine) } satisfies Result<"factories.gate">;
 		},
 		"factories.requeue": async (params, _call) => {
 			const p = params as Params<"factories.requeue">;
@@ -194,7 +208,8 @@ export function lineView(jobs: readonly Job[], now = new Date()): Pick<FactoryVi
 }
 
 function factoryView(engine: Engine, factory: Factory): FactoryView {
-	const jobs = engine.factories.store.jobsOf(factory.id);
+	const jobs = engine.factories.jobs(factory.id);
+	const trial = trialView(engine, factory);
 	const spentTodayUsd = engine.factories.spentToday(factory.id);
 	const why = engine.factories.whyNotStart(factory.id);
 	let projectName = factory.project;
@@ -212,6 +227,7 @@ function factoryView(engine: Engine, factory: Factory): FactoryView {
 		working: jobs.filter((j) => j.status === "working").length,
 		queued: engine.factories.store.queue(factory.id).length + jobs.filter((j) => j.status === "queued").length,
 		...(why ? { whyNotStart: why } : {}),
+		...(trial ? { trial } : {}),
 		...lineView(jobs),
 		checkingBase: engine.factoryRunner.checkingBase(factory.id),
 		spentTodayUsd: Math.round(spentTodayUsd * 10_000) / 10_000,
@@ -219,7 +235,15 @@ function factoryView(engine: Engine, factory: Factory): FactoryView {
 	};
 }
 
-function jobView(factory: Factory, job: Job): FactoryJob {
+/** Its last trial. One it was activated with is a job of the line by now, so it isn't here. */
+function trialView(engine: Engine, factory: Factory): FactoryView["trial"] {
+	const j = engine.factories.trials(factory.id).at(-1);
+	if (!j) return undefined;
+	return { job: j.id, title: j.item.title, ...(j.item.issue ? { issue: j.item.issue.number } : {}), status: j.status, done: j.gate?.kind === "trial", earlier: !sameConfig(j.config, engine.factories.snapshot(factory.id)), usd: j.usd, ...(j.why ? { why: j.why } : {}), at: j.endedAt ?? j.updatedAt };
+}
+
+function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
 	const { config, ...rest } = job;
-	return { ...rest, stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
+	const earlier = job.trial && !sameConfig(config, engine.factories.snapshot(factory.id));
+	return { ...rest, ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
 }

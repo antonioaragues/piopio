@@ -28,7 +28,7 @@ export type CatalogEntry = SessionSummary & {
 	 * A factory job's station (docs/spec/56): nobody watches it, so what it asks is answered by the factory's rules
 	 * (factories/unattended.ts), and its station's kind says what it may do.
 	 */
-	factory?: { factory: string; job: string; station: string; kind: StationKind };
+	factory?: { factory: string; job: string; station: string; kind: StationKind; /** Of a trial (56 SF21): confined for good, with none of your sign-ins. */ trial?: true };
 	/** A review by an agent (05-build "Review by an agent"): the session whose `review` its findings go to. */
 	reviewFor?: ContainerRef;
 	/** Original CLI file for recovered history; avoid importing a duplicate after restore. */

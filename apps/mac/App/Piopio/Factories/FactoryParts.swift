@@ -41,7 +41,7 @@ enum FactoryWords {
 
     /// "piopio · This Mac, while it's awake · Supervised".
     static func subtitle(_ f: Factory) -> String {
-        f.state == .draft ? "\(f.projectName) · Draft, nothing runs" : "\(f.projectName) · \(place(f)) · \(preset(f.preset))"
+        f.state == .draft ? "\(f.projectName) · \(f.trial.map(ongoing) == true ? "Draft, with a trial" : "Draft, nothing runs")" : "\(f.projectName) · \(place(f)) · \(preset(f.preset))"
     }
 
     static func preset(_ p: Factory.Preset) -> String {
@@ -152,7 +152,7 @@ enum FactoryWords {
 
     /// The last thing it did, or why it stopped.
     static func last(_ f: Factory) -> String {
-        if f.state == .draft { return "Not active yet" }
+        if f.state == .draft { return f.trial.map { "Tried once on \(name($0)) · \(trial($0))" } ?? "Not active yet" }
         if f.state == .stopped { return "Stopped: \(f.stoppedWhy ?? "by you.")" }
         guard let l = f.last else { return "Nothing done yet" }
         let name = l.issue.map { "#\($0)" } ?? "“\(l.title)”"
@@ -165,6 +165,31 @@ enum FactoryWords {
         }
         return "Last: \(what) · \(time(l.at))"
     }
+
+    /// What a trial tried: "#427", or a pasted text's title.
+    static func name(_ t: FactoryTrial) -> String { t.issue.map { "#\($0)" } ?? "“\(t.title)”" }
+
+    /// Where a draft's trial is (SF21): "waits for you", "done, ready to look at", "failed".
+    static func trial(_ t: FactoryTrial) -> String {
+        switch t.status {
+        case .waitingYou: t.done ? "done, ready to look at" : "waits for you"
+        case .waitingAccept: "waits for your Accept"
+        case .queued, .working, .waitingCi, .unverified: "running"
+        case .failed: "failed"
+        case .declined: "declined"
+        case .cancelled: "discarded"
+        case .shipped: "shipped"
+        }
+    }
+
+    /// What didn't start when a factory was turned on, and why.
+    static func left(_ left: [FactoriesActivateResult.Left]) -> String? {
+        guard !left.isEmpty else { return nil }
+        // Number 0 is a trial of a pasted text, which has no issue.
+        return "It's on. Not started: \(left.map { "\($0.number == 0 ? "the trial" : "#\($0.number)") (\($0.why))" }.joined(separator: ", ")).\(left.contains { $0.number > 0 } ? " Issues wait in Intake, to take when you want." : "")"
+    }
+
+    static func ongoing(_ t: FactoryTrial) -> Bool { ![.failed, .declined, .cancelled, .shipped].contains(t.status) }
 
     /// "3 need you · 2 working · 3 queued", "Stopped", "Quiet", "Draft".
     static func state(_ f: Factory) -> String {
@@ -243,6 +268,7 @@ enum FactoryWords {
         case .clarify: "Needs clarifying"
         case .split: "More than one job"
         case .reproduce: "Couldn't reproduce it"
+        case .trial: "Trial done"
         }
     }
 }

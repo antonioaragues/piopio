@@ -34,9 +34,9 @@ struct FactoryPage: View {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .history: FactoryHistoryView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], tab: $tab) { left in
+                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], tab: $tab, item: $item) { left in
                             // Selected issues GitHub couldn't give in full: they didn't start.
-                            error = left.isEmpty ? nil : "It's on. Not started: \(left.map { "#\($0.number) (\($0.why))" }.joined(separator: ", ")). They wait in Intake, to take when you want."
+                            error = FactoryWords.left(left)
                             tab = .line
                         }
                         }
@@ -66,7 +66,7 @@ struct FactoryPage: View {
                 }
             }
         } message: {
-            Text("Its settings are deleted. Nothing ran, so there's nothing else to undo.")
+            Text(detail?.factory.trial == nil ? "Its settings are deleted. Nothing ran, so there's nothing else to undo." : "Its settings and its trial are deleted: the brief, the evidence and the changes it made. Nothing was sent to GitHub.")
         }
         .confirmationDialog("Stop the line?", isPresented: $confirmStop) {
             Button("Stop the Line", role: .destructive) { act { try await engine.stopFactory(id) } }

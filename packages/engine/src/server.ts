@@ -50,6 +50,7 @@ import { FactoryIntake } from "./factories/intake.js";
 import type { Reservations } from "./factories/reservations.js";
 import { Decisions } from "./decisions.js";
 import { factoryDecisions } from "./factories/decisions.js";
+import { trialHost, type TrialHost } from "./factories/trial.js";
 import { conversationDecisions } from "./conversation-decisions.js";
 import { agentDecisions, decideAgentApproval } from "./agent-decisions.js";
 import { sideDecisions } from "./side-decisions.js";
@@ -165,6 +166,8 @@ export class Engine {
 	readonly factories: Factories;
 	/** What takes a factory's jobs through their stations (factories/runner.ts). */
 	readonly factoryRunner: FactoryRunner;
+	/** How a trial's commands run (docs/spec/56 SF21): signed out, with a filtered network. */
+	readonly factoryTrials: TrialHost;
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
 	private factoryTimer?: ReturnType<typeof setInterval>;
@@ -315,6 +318,8 @@ export class Engine {
 			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
 			ended: (job) => void factoryHost.endWorktree(job).catch((error: unknown) => this.log(`Factory job ${job.id}: ${(error as Error).message}`)),
 		});
+		this.factoryTrials = trialHost(this);
+		this.sessions.trialHost = (repo) => this.factoryTrials.host(repo);
 		const factoryHost = factoryRunnerHost(this, (line) => this.log(line));
 		this.factoryRunner = new FactoryRunner(this.factories, factoryHost);
 		this.factoryIntake = new FactoryIntake(this.factories, {
@@ -336,6 +341,9 @@ export class Engine {
 			signedIn: async () => Boolean(await this.github.token()),
 			kick: (factory) => void this.factoryRunner.kick(factory),
 			cancel: (job, why) => this.factoryRunner.cancel(job, why),
+			finishedTrial: (factory) => this.factoryRunner.finishedTrial(factory),
+			changedSinceTrial: (job, item) => this.factoryRunner.changedSinceTrial(job, item),
+			carry: (job, item) => this.factoryRunner.carry(job, item),
 			log: (line) => this.log(line),
 		});
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
@@ -945,6 +953,7 @@ export class Engine {
 		clearInterval(this.prTimer);
 		clearInterval(this.factoryTimer);
 		await this.factoryRunner.close();
+		this.factoryTrials.close();
 		for (const conn of this.authed) conn.close();
 		await this.backfill;
 		for (const off of this.subscriptions.values()) off();

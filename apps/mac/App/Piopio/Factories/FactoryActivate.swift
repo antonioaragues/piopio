@@ -10,6 +10,8 @@ struct FactoryMatchesList: View {
     let label: String
     /// Nil: only to look at. Else, what you selected to start now (SF19).
     var selected: Binding<Set<Int>>?
+    /// Only one can be selected: the one to try (SF21).
+    var single = false
     /// Whether GitHub was read: Activate waits for it.
     @Binding var preview: FactoriesPreviewResult?
     @State private var reading = false
@@ -35,7 +37,7 @@ struct FactoryMatchesList: View {
                 Text("GitHub couldn't be read, so this isn't what's there now. \(error)")
                     .font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
             } else if preview != nil && matches.isEmpty {
-                empty
+                if single { Text("No open issue has the label \(label). Paste one to try it.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) } else { empty }
             } else if !matches.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -64,11 +66,20 @@ struct FactoryMatchesList: View {
     private func row(_ m: FactoryMatch) -> some View {
         HStack(spacing: 10) {
             if let selected {
-                Toggle("", isOn: Binding { selected.wrappedValue.contains(m.number) } set: { on in
-                    if on { selected.wrappedValue.insert(m.number) } else { selected.wrappedValue.remove(m.number) }
-                })
-                .toggleStyle(.checkbox).labelsHidden().disabled(m.status == .skipped)
-                .accessibilityLabel("Start #\(m.number) \(m.title)")
+                if single {
+                    let on = selected.wrappedValue.contains(m.number)
+                    Button { selected.wrappedValue = [m.number] } label: {
+                        Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(on ? Color.accentColor : Color.dsFg3)
+                    }
+                    .buttonStyle(.plain).disabled(m.status == .skipped).opacity(m.status == .skipped ? 0.4 : 1)
+                    .accessibilityLabel("Try #\(m.number) \(m.title)").accessibilityAddTraits(on ? .isSelected : [])
+                } else {
+                    Toggle("", isOn: Binding { selected.wrappedValue.contains(m.number) } set: { on in
+                        if on { selected.wrappedValue.insert(m.number) } else { selected.wrappedValue.remove(m.number) }
+                    })
+                    .toggleStyle(.checkbox).labelsHidden().disabled(m.status == .skipped)
+                    .accessibilityLabel("Start #\(m.number) \(m.title)")
+                }
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -180,6 +191,10 @@ struct FactoryActivateSheet: View {
     let factory: Factory
     /// Done: nil when you cancelled, else the selected issues that couldn't start, with why.
     let done: ([FactoriesActivateResult.Left]?) -> Void
+    /// What its trial made joins the line (SF21): only if you say so. On from the start when you come from the trial.
+    @State var trial = false
+    /// What changed since the trial; nil until it's known.
+    @State private var changed: [String]?
     @State private var preview: FactoriesPreviewResult?
     @State private var selected: Set<Int> = []
     @State private var working = false
@@ -200,6 +215,12 @@ struct FactoryActivateSheet: View {
                 fact("Spends", "At most \(FactoryWords.usd(factory.limits.perJobUsd)) a job and \(FactoryWords.usd(factory.limits.perDayUsd)) a day, \(factory.limits.atOnce == 1 ? "one job at a time" : "two jobs at once")")
                 fact("Runs on", FactoryWords.place(factory))
             }
+            if let t = factory.trial, FactoryWords.ongoing(t) {
+                Divider()
+                if t.done { shipTrial(t) } else {
+                    Text("The trial of \(FactoryWords.name(t)) isn't done. It goes on as a trial, and publishes nothing.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if let label {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
@@ -207,18 +228,42 @@ struct FactoryActivateSheet: View {
                     Text("They don't start by themselves. Select the ones to start now.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                 }
                 FactoryMatchesList(engine: engine, factory: factory.id, label: label, selected: $selected, preview: $preview)
-                Text(cost).font(.system(size: 12.5)).foregroundStyle(selected.isEmpty ? Color.dsFg3 : Color.dsFg)
+                Text(cost).font(.system(size: 12.5)).foregroundStyle(started.isEmpty ? Color.dsFg3 : Color.dsFg)
             }
             if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()
                 Button("Cancel") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                Button(working ? "Activating…" : selected.isEmpty ? "Activate" : "Activate and Start \(selected.count)") { activate() }
-                    .buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction).disabled(working || !ready)
+                Button(working ? "Activating…" : !started.isEmpty ? "Activate and Start \(started.count)" : trial ? "Activate and Ship It" : "Activate") { activate() }
+                    .buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction).disabled(working || !ready || (trial && changed == nil))
             }
         }
         .padding(20)
         .frame(width: 600)
+        .task {
+            guard factory.trial?.done == true else { return }
+            do { changed = try await engine.factoryTrialChanged(factory.id) } catch { trial = false; self.error = "What the trial made can't join the line: \(error.localizedDescription)" }
+        }
+    }
+
+    /// The issues that start, besides the trial's own, which goes on where its trial left it.
+    private var started: Set<Int> { trial ? selected.subtracting(factory.trial?.issue.map { [$0] } ?? []) : selected }
+
+    private func shipTrial(_ t: FactoryTrial) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Toggle("", isOn: $trial).toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Ship what the trial made")
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Ship what the trial made").font(.system(size: 13.5, weight: .semibold))
+                Text("\(t.issue.map { "#\($0) " } ?? "")\(t.title)").font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Text(whatNext).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var whatNext: String {
+        guard let changed else { return "Looking at what changed since…" }
+        if changed.isEmpty { return "Nothing changed since, so it goes straight to Ship with its evidence: its branch is pushed and a draft pull request opens. The merge still waits for you." }
+        return "Since then, \(changed.formatted(.list(type: .and))). So Check runs again first, and Review if it has to; then its branch is pushed and a draft pull request opens."
     }
 
     private func fact(_ name: String, _ value: String) -> some View {
@@ -229,17 +274,17 @@ struct FactoryActivateSheet: View {
     }
 
     private var cost: String {
-        guard !selected.isEmpty else { return "None selected: it waits for new issues and your queue." }
-        let most = Double(selected.count) * factory.limits.perJobUsd
+        guard !started.isEmpty else { return "None selected: it waits for new issues and your queue." }
+        let most = Double(started.count) * factory.limits.perJobUsd
         let day = most > factory.limits.perDayUsd ? ", spread over days: \(FactoryWords.usd(factory.limits.perDayUsd)) a day at most" : ""
-        return "\(selected.count) selected · may cost up to \(FactoryWords.usd(most)) in all\(day)"
+        return "\(started.count) selected · may cost up to \(FactoryWords.usd(most)) in all\(day)"
     }
 
     private func activate() {
         working = true
         error = nil
         Task {
-            do { done(try await engine.activateFactory(factory.id, issues: selected.sorted())) } catch {
+            do { done(try await engine.activateFactory(factory.id, issues: started.sorted(), trial: trial)) } catch {
                 self.error = error.localizedDescription
                 working = false
             }

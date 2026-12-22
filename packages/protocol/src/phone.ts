@@ -82,7 +82,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"factories.create": "no", "factories.diff": "no", "factories.file": "no", "factories.gate": "no", "factories.get": "no", "factories.intake": "no",
 	"factories.intake.pick": "no", "factories.items.add": "no", "factories.items.move": "no", "factories.items.remove": "no", "factories.job": "no",
 	"factories.jobs": "no", "factories.list": "no", "factories.notCovered": "no", "factories.requeue": "no", "factories.resume": "no",
-	"factories.seen": "no", "factories.stop": "no", "factories.update": "no", "git.branches": "no", "git.checkout": "no", "git.commit": "no",
+	"factories.seen": "no", "factories.stop": "no", "factories.trial": "no", "factories.trial.changed": "no", "factories.trial.plan": "no", "factories.update": "no", "git.branches": "no", "git.checkout": "no", "git.commit": "no",
 	"git.diff": "no", "git.log": "no", "git.message": "no", "git.status": "no", "git.suggestBranch": "no", "git.sync": "no", "github.cancelSignIn": "no",
 	"github.clone": "no", "github.issues": "no", "github.repos": "no", "github.setToken": "no", "github.signIn": "no", "github.signOut": "no",
 	"github.status": "no", "home.agenda": "no", "hooks.delete": "no", "hooks.importClaude": "no", "hooks.list": "no", "hooks.save": "no",

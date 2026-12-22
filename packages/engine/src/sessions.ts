@@ -75,6 +75,7 @@ import type { Watchdog } from "./watchdog.js";
 import type { GitHub } from "./github.js";
 import { agentBridge, automationsExtension } from "./automations/tools.js";
 import type { FactoryMaker } from "./factories/tools.js";
+import { trialNetwork, TRIAL_TOOLS } from "./factories/trial.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
 import type { SessionEvent } from "@piopio/protocol";
@@ -1372,6 +1373,8 @@ export class Sessions {
 
 	/** A factory station's request guard (docs/spec/56 SF17), set by the engine: caps and reserves its model requests. */
 	factoryGuard?: (entry: CatalogEntry) => ExtensionFactory | undefined;
+	/** How a trial's commands run (docs/spec/56 SF21), set by the engine: for its worktree's Archive. */
+	trialHost?: (repo: string) => Promise<WorktreeHost>;
 
 	/**
 	 * Side offers not answered yet and proposals not expired, by conversation (docs/spec/24 §1): decisions read them
@@ -1504,7 +1507,7 @@ export class Sessions {
 		const r = runtime && (await runtime.catch(() => undefined));
 		const inner = r && innerOf(r);
 		const run = inner instanceof BuildRuntime && inner.backgroundCommands ? { processes: inner.backgroundCommands } : {};
-		const host = this.worktreeHost(inner instanceof BuildRuntime ? inner.projectCommand : undefined);
+		const host = entry.factory?.trial && this.trialHost ? await this.trialHost(entry.projectPath) : this.worktreeHost(inner instanceof BuildRuntime ? inner.projectCommand : undefined);
 		const params = { repo: entry.projectPath, path: entry.cwd!, branch: entry.worktree.branch, base: entry.worktree.base };
 		const archive = action === "merge" ? await mergeAndTearDown(params, host, run) : await tearDownWorktree({ ...params, force: true }, host, run);
 		if (!archive.ok && archive.skipped !== "untrusted") this.log(`Archive in ${entry.cwd}: ${archive.timedOut ? "stopped after 2 minutes" : `exited ${archive.exit}`}`);
@@ -2360,8 +2363,11 @@ export class Sessions {
 		}
 		if (isCodingAgent(model.provider)) return this.openCodingAgent(entry, model);
 		if (entry.ref.kind === "thread") return this.openChat(entry, model);
+		// A factory's trial (docs/spec/56 SF21): confined whatever the project and Settings say (factories/trial.ts).
+		const trial = entry.factory?.trial === true;
 		const runtime = await BuildRuntime.open({
 			ref: entry.ref,
+			...(trial ? { signedOut: true, onlyTools: TRIAL_TOOLS } : {}),
 			hub: this.hub,
 			cwd: entry.cwd!,
 			model,
@@ -2369,7 +2375,10 @@ export class Sessions {
 			...(entry.sessionFile ? { sessionFile: entry.sessionFile } : {}),
 			...this.piOverrides,
 			approvals: {
-				mode: () => this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!)),
+				mode: () => {
+					const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
+					return trial && mode === "full_auto" ? "auto_edit" : mode;
+				},
 				// Linked folders that can be edited (18 §18) are written to as the project's own folder is: without asking in
 				// Auto-edit and Full auto; Ask still asks, and Read only can't.
 				rules: () => {
@@ -2383,7 +2392,10 @@ export class Sessions {
 			// A project you haven't trusted yet: its commands reach only the sites allowed; one whose network you turned off,
 			// only this Mac (docs/spec/39). A chat's own folder isn't a project, so its network stays open.
 			network: {
-				mode: () => this.policy.networkFor?.(this.placeOf(entry)) ?? "open",
+				mode: () => {
+					const mode = this.policy.networkFor?.(this.placeOf(entry)) ?? "open";
+					return trial ? trialNetwork(mode) : mode;
+				},
 				rules: () => this.policy.rulesFor(this.placeOf(entry)).filter((r) => r.kind === "host").map((r) => r.pattern),
 				addRule: (pattern: string) => this.policy.addRule(this.placeOf(entry), { kind: "host", pattern }),
 			},
@@ -2400,14 +2412,14 @@ export class Sessions {
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
-			sandbox: () => this.chat?.settings.get().build?.sandbox !== false,
+			sandbox: () => trial || this.chat?.settings.get().build?.sandbox !== false,
 			// A factory's station (docs/spec/56): nobody watches it, so nothing it asks waits for a person.
 			...(entry.factory
 				? {
 						...((guard) => (guard ? { requestGuard: guard } : {}))(this.factoryGuard?.(entry)),
 						unattended: (request: PromptRequest) => {
 							const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
-							const confined = this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto" && process.platform === "darwin" && !sandboxUnavailable();
+							const confined = (trial || (this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto")) && process.platform === "darwin" && !sandboxUnavailable();
 							return unattendedAnswer(request, { kind: entry.factory!.kind, confined });
 						},
 					}

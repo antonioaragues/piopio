@@ -42,11 +42,29 @@ extension EngineController {
         try await connected().call("factories.preview", FactoriesPreviewParams(id: id, label: label, sample: sample), as: FactoriesPreviewResult.self)
     }
 
-    /// Turns a draft on (SF19); of what matches already, only `issues` start. Returns those that couldn't be read.
-    func activateFactory(_ id: String, issues: [Int]) async throws -> [FactoriesActivateResult.Left] {
-        let left = try await connected().call("factories.activate", FactoriesActivateParams(id: id, issues: issues), as: FactoriesActivateResult.self).left
+    /// Turns a draft on (SF19); of what matches already, only `issues` start, and `trial`: what its trial made joins the
+    /// line (SF21). Returns those that couldn't.
+    func activateFactory(_ id: String, issues: [Int], trial: Bool = false) async throws -> [FactoriesActivateResult.Left] {
+        let left = try await connected().call("factories.activate", FactoriesActivateParams(id: id, issues: issues, trial: trial ? true : nil), as: FactoriesActivateResult.self).left
         await loadFactories()
         return left
+    }
+
+    /// What a trial of this draft needs, runs and may spend (SF21).
+    func factoryTrialPlan(_ id: String) async throws -> FactoryTrialPlan {
+        try await connected().call("factories.trial.plan", FactoriesTrialPlanParams(id: id), as: FactoriesTrialPlanResult.self).plan
+    }
+
+    /// Try one issue: a real run of an open issue, or of a pasted text, that publishes nothing.
+    func tryFactory(_ id: String, issue: Int? = nil, text: String? = nil) async throws -> FactoryJob {
+        let job = try await connected().call("factories.trial", FactoriesTrialParams(id: id, issue: issue, text: text), as: FactoriesTrialResult.self).job
+        await loadFactories()
+        return job
+    }
+
+    /// What changed since the finished trial, in words; nothing when it can go straight to Ship.
+    func factoryTrialChanged(_ id: String) async throws -> [String] {
+        try await connected().call("factories.trial.changed", FactoriesTrialChangedParams(id: id), as: FactoriesTrialChangedResult.self).changed
     }
 
     func discardFactory(_ id: String) async throws {

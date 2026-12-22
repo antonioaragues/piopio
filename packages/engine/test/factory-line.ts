@@ -76,7 +76,7 @@ export function setup(script: Script = {}) {
 		},
 		async continueStation(conversation, text) {
 			calls.push(`continue:${conversation}:${text.split("\n")[0]}`);
-			const job = factories.jobs(factories.list()[0]!.id).at(-1)!;
+			const job = factories.list().flatMap((f) => factories.store.jobsOf(f.id)).filter((j) => j.worktree).at(-1)!;
 			script.implement?.[implementTurn++]?.(job.worktree!);
 			return turn(conversation, script.says?.[saysTurn++] ?? "Fixed.");
 		},
