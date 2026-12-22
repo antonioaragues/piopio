@@ -204,7 +204,7 @@ struct SessionTab: View {
                 }
                 GridRow {
                     label("Runs on")
-                    Text("This Mac").font(.system(size: 13))
+                    Text(summary.location == .cloud ? (engine.cloudIsServer ? "Your server" : "Your cloud") : "This Mac").font(.system(size: 13))
                 }
             }
         }

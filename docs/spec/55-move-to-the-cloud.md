@@ -145,8 +145,20 @@ both engines real, against bare repositories. Tried on 2026-12-22 with the serve
 in a container on the same Mac, a private GitHub repository and the scripted model, over the Engine Protocol: refused
 with nothing pushed until the server was signed in to GitHub; then up in 4 s, with the next message answered there and
 no `.env` on GitHub or on the server; and back in 3 s, with the server's `.env` files brought straight here and this
-Mac's own kept (the server's beside it as `.env.from-cloud`). Not tried yet: a server on another machine, a real model
-there, the app's own buttons, and the Cloudflare Worker.
+Mac's own kept (the server's beside it as `.env.from-cloud`). Then with the app's own buttons and a
+real model (Claude Haiku 5.5 by OpenRouter), the same day and the same kind of server: pairing, its GitHub sign-in, the
+sheet, the move with its next message, and Bring Back all worked, from a session in the project's own folder (its work
+went to a `piopio/…` branch, and the folder stayed as it was).
+
+**Found then, and fixed the same day:**
+
+- A conversation that was open while it moved, either way, kept showing what it had before: its runtime was closed and
+  nothing told its subscribers. A move now ends as a change of runner does (`followMove` in `sessions.ts`, by
+  `onRuntimeReplaced`), so the app and the phone go on with it where it is.
+- The inspector's "Runs on" always said This Mac. It says Your server or Your cloud when it's there.
+- A server's address typed with a port was warned against. The command now publishes that port (443 without one).
+
+Not tried yet: a server on another machine, and the Cloudflare Worker.
 
 ## 5. Models and plans
 

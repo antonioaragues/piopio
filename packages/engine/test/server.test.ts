@@ -410,7 +410,10 @@ test("the command to start a server by hand: this Piopio's image, the address ty
 	expect(command).toBe("docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=piopio.example.com ghcr.io/antonioaragues/piopio-server:latest");
 	expect((await client.call<{ command: string }>("cloud.serverCommand", { address: "2001:db8::1" })).command).toContain("PIOPIO_PUBLIC_HOST=2001:db8::1 ");
 	for (const bad of ["", "host;rm -rf /", "$(id)", "-e X=1", "a b"]) await expect(client.call("cloud.serverCommand", { address: bad })).rejects.toThrow(/address/);
-	await expect(client.call("cloud.serverCommand", { address: "203.0.113.7:8443" })).rejects.toThrow(/without a port/);
+	// A port typed with it is the one the server answers on, and isn't in its certificate's name.
+	expect((await client.call<{ command: string }>("cloud.serverCommand", { address: "203.0.113.7:8443" })).command).toMatch(/ -p 8443:8443 .* PIOPIO_PUBLIC_HOST=203\.0\.113\.7 /);
+	expect((await client.call<{ command: string }>("cloud.serverCommand", { address: "[2001:db8::1]:9000" })).command).toMatch(/ -p 9000:8443 .* PIOPIO_PUBLIC_HOST=\[2001:db8::1\] /);
+	await expect(client.call("cloud.serverCommand", { address: "203.0.113.7:70000" })).rejects.toThrow(/port/);
 });
 
 test("the address typed for SSH: user@host, an alias or a port, and nothing a shell would read", async () => {
@@ -678,6 +681,9 @@ test("Continue in Your Cloud: reviewed first, secrets kept off GitHub, moved whe
 		expect(failed.move).toMatchObject({ next: "Go on", problem: expect.stringContaining("test.pem") });
 		expect(failed.location).toBeUndefined();
 
+		// Someone has it open all along: what they see goes with it.
+		const { subscriptionId } = await client.call<{ subscriptionId: string }>("sessions.subscribe", { ref });
+		const seen = () => client.events.filter((n) => n.subscriptionId === subscriptionId).flatMap((n) => n.events);
 		await client.call("sessions.submit", { ref, input: { text: long }, whenBusy: "followUp" });
 		await until(status, (s) => s === "running");
 		await client.call("sessions.moveToCloud", { ref, whenIdle: true, next: "Now on the server", pushSecrets: ["test.pem"] });
@@ -686,6 +692,7 @@ test("Continue in Your Cloud: reviewed first, secrets kept off GitHub, moved whe
 		const there = async () => text((await server.sessions.runtime(ref)).snapshot().items as never[]);
 		await until(there, (s) => /Take your time[\s\S]*Now on the server/.test(s), 20_000);
 		await until(async () => (await server.sessions.runtime(ref)).snapshot().state.status, (s) => s === "idle", 20_000);
+		await until(async () => JSON.stringify(seen()), (s) => s.includes("resnapshot") && s.includes("Now on the server"), 10_000);
 		// The work and the agreed key are on GitHub; the .env is in no commit there, and not on the server.
 		expect(sh(origin, "ls-tree", "-r", "--name-only", "feature/keys").split("\n")).toEqual(["README.md", "notes.md", "test.pem"]);
 		expect(sh(origin, "log", "--all", "--format=%h", "--", ".env")).toBe("");
@@ -701,7 +708,12 @@ test("Continue in Your Cloud: reviewed first, secrets kept off GitHub, moved whe
 		sh(cloud, "commit", "-q", "-m", "Oops");
 		await expect(client.call("sessions.moveToMac", { ref })).rejects.toMatchObject({ data: { code: "SECRETS" }, message: expect.stringContaining("id_rsa") });
 		expect((await listed()).location).toBe("cloud");
+		const before = seen().length;
 		await client.call("sessions.moveToMac", { ref, pushCommitted: true });
+		await until(async () => seen().slice(before), (e) => e.some((x) => x.type === "resnapshot"), 10_000);
+		await client.call("sessions.submit", { ref, input: { text: "Home again" }, whenBusy: "followUp" });
+		await until(async () => JSON.stringify(seen().slice(before)), (s) => s.includes("Home again"), 10_000);
+		await until(status, (s) => s === "idle", 20_000);
 		const home = entryOf(mac).cwd!;
 		expect(readFileSync(join(home, ".env"), "utf8")).toBe("TOKEN=mac\n");
 		expect(readFileSync(join(home, ".env.from-cloud"), "utf8")).toBe("TOKEN=server\n");

@@ -2886,6 +2886,20 @@ export class Sessions {
 		this.watchServer();
 		// What the server made of it (a Build session's folder there), here before the move answers.
 		await this.syncRemote([ref.id]).catch(() => this.changed(entry));
+		await this.followMove(ref);
+	}
+
+	/**
+	 * What's showing a conversation that moved goes on with it where it is now: its runtime here was closed. One that
+	 * can't be opened yet doesn't undo the move: opening it again tries again.
+	 */
+	private async followMove(ref: ContainerRef): Promise<void> {
+		try {
+			await this.runtime(ref);
+			this.onRuntimeReplaced?.(ref);
+		} catch (error) {
+			this.log(`“${this.entry(ref).title}” moved, but couldn't be opened there yet (${(error as Error).message})`);
+		}
 	}
 
 	/** Files that stayed on this Mac when a Build session's worktree went, because they look like secrets. */
@@ -2929,6 +2943,7 @@ export class Sessions {
 		this.save();
 		this.changed(back);
 		await server.call("sessions.retire", { ref }).catch((error: unknown) => this.log(`Server chats: “${back.title}” came back, but the server kept its copy (${(error as Error).message})`));
+		await this.followMove(ref);
 		return summary(back);
 	}
 

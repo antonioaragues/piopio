@@ -361,15 +361,18 @@ export class CloudLink {
 	/**
 	 * The one command that starts a server by hand (33 §4 path C), for the address this Mac will reach it at: this
 	 * Piopio's image and version, the address in its certificate, nothing left to edit. The same `docker run` as Rent
-	 * one's and SSH's.
+	 * one's and SSH's. It answers on 443, or on the port typed with the address.
 	 */
 	serverCommand(address: string): string {
-		const host = address.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+		const typed = address.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+		// "host:port" or "[IPv6]:port"; an IPv6 address on its own has colons too, and no port.
+		const [, host = typed, given] = /^([^:[\]]+|\[[^\]]+\]):(\d+)$/.exec(typed) ?? [];
+		const publish = given ? Number(given) : 443;
 		if (!host) throw new EngineError("INVALID", "Type the server's address first, like 203.0.113.7 or piopio.example.com.");
 		if (!/^[A-Za-z0-9.:[\]-]+$/.test(host) || host.startsWith("-")) throw new EngineError("INVALID", "That isn't an address: type an IP address or a name, like 203.0.113.7 or piopio.example.com.");
-		if (/^[^:[\]]+:\d+$/.test(host)) throw new EngineError("INVALID", "Type its address without a port: the server answers on 443.");
+		if (publish < 1 || publish > 65535) throw new EngineError("INVALID", "That address's port isn't one: use a number from 1 to 65535.");
 		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
-		return `docker ${dockerRun({ image: SERVER_IMAGE, version, host, publish: 443 })}`;
+		return `docker ${dockerRun({ image: SERVER_IMAGE, version, host, publish })}`;
 	}
 
 	private get ssh(): SshRunner {
