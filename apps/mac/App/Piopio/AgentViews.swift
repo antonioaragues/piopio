@@ -3,9 +3,9 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// Agents mode, local agents (docs/spec/06-agents, docs/design 2c, 6a): the sidebar list, the new agent sheet and the
-// agent page: Chat (the owner's conversation, the in-app channel), Conversations (everyone the agent talks with,
-// and the channel simulator), Memory (partitions as banks) and Definition (the form over agent.json, with history).
+// An agent (docs/spec/06-agents, docs/spec/18 §24): its definition as the form edits it, its page (the chat, with
+// AgentDetails.swift beside it), its conversations with other people (and the channel simulator), its runs and
+// its memory (partitions as banks).
 
 extension Notification.Name {
     static let newAgent = Notification.Name("piopio.newAgent")
@@ -103,13 +103,11 @@ struct AvatarGlyph: View {
     }
 }
 
-// MARK: Sidebar
-
 // MARK: Agent page
 
-/// An agent (docs/design/grey 13a): one conversation, and an info panel like a contact card (what it does, when, what
-/// it can do, where it reaches you, what it remembers, what it costs). Its runs and full setup open from the panel in
-/// place of the conversation, with a breadcrumb back.
+/// An agent (docs/spec/18 §24): its conversation under one slim line (its face, its name and what it's up to), and a
+/// panel beside it with everything about it (AgentDetails.swift). Runs, other people's conversations and the full setup
+/// open in place of the conversation, with a way back.
 struct AgentPage: View {
     let engine: EngineController
     let summary: SessionSummary
@@ -142,48 +140,59 @@ struct AgentPage: View {
     private var browserMax: Double { max(320, chatWidth - 380) }
     private var browserWidth: Double { min(max(320, browserPreferred), browserMax) }
 
-    /// Chat first, Setup for later (docs/spec/21 D3, design 2a). "Activity" is gone: runs are lines in the chat.
+    /// The details panel, which you open and close for every agent at once.
+    @AppStorage("agentDetails") private var showDetails = false
+    /// The panel stepped aside because the window got too narrow: back when it widens, or when you open it.
+    @State private var detailsAutoHidden = false
+    static let detailsWidth: CGFloat = 284
+    /// The chat keeps at least this much beside the panel.
+    private static let narrowChat = detailsWidth + CardLayout.margin + 440
+    /// One panel at a time: its browser covers the details while it's open.
+    private var detailsShown: Bool { showDetails && !detailsAutoHidden && !watching && tab != .setup }
+
+    /// The conversation, or its full setup ("Edit everything…" in the panel). "Activity" is gone: runs are lines in the
+    /// chat.
     enum Tab: String, CaseIterable { case chat = "Chat", activity = "Activity", setup = "Setup" }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            switch tab {
-            case .setup:
-                AgentDefinitionView(engine: engine, summary: summary, section: $setupSection) { text in
-                    // An event routine is set by asking (it has no form yet): the chat, with the request started.
-                    engine.thread(summary.ref).composerText = text
-                    conversation = nil
-                    tab = .chat
-                }
-            default:
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        if let conversation { backBar(conversation) }
-                        chat
-                    }
-                    // Watch (docs/spec/22 §5, W3): its live browser, where you can sign it in or take over.
-                    if watching {
-                        Divider()
-                        Group {
-                            // In your cloud or on your server: Live View of the browser there (33 §19).
-                            if inCloud {
-                                LiveViewPanel(engine: engine, ref: summary.ref, place: engine.cloud?.kind == .server ? "your server" : "your cloud",
-                                              onClose: { BrowserCenter.shared.openPanels.remove(summary.ref.id) })
-                            } else {
-                                BrowserPanel(refID: summary.ref.id, onStop: { Task { await engine.thread(summary.ref).stop() } },
-                                             onClose: { BrowserCenter.shared.openPanels.remove(summary.ref.id) })
-                            }
-                        }
-                            .frame(width: browserWidth)
-                            .overlay(alignment: .leading) {
-                                ColumnResizeHandle(name: "Browser", width: browserWidth, range: 320...browserMax, preferred: $browserPreferred)
-                            }
+        HStack(spacing: CardLayout.margin) {
+            main.contentCard()
+            // Watch (docs/spec/22 §5, W3): its live browser, where you can sign it in or take over.
+            if watching, tab != .setup {
+                Group {
+                    // In your cloud or on your server: Live View of the browser there (33 §19).
+                    if inCloud {
+                        LiveViewPanel(engine: engine, ref: summary.ref, place: engine.cloud?.kind == .server ? "your server" : "your cloud",
+                                      onClose: { BrowserCenter.shared.openPanels.remove(summary.ref.id) })
+                    } else {
+                        BrowserPanel(refID: summary.ref.id, onStop: { Task { await engine.thread(summary.ref).stop() } },
+                                     onClose: { BrowserCenter.shared.openPanels.remove(summary.ref.id) })
                     }
                 }
-                .onGeometryChange(for: Double.self) { $0.size.width } action: { chatWidth = $0 }
+                .frame(width: browserWidth)
+                .contentCard()
+                .overlay(alignment: .leading) {
+                    ColumnResizeHandle(name: "Browser", width: browserWidth, range: 320...browserMax, preferred: $browserPreferred)
+                }
+            } else if detailsShown {
+                AgentDetails(engine: engine, summary: summary, def: def, moving: moving, edit: { section in
+                    setupSection = section
+                    tab = .setup
+                }, ask: ask, runNow: runNow, move: { if inCloud || engine.cloudConnected { askToMove() } else { noCloud = true } }, more: { moreItems })
+                    .frame(width: Self.detailsWidth)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .transition(.move(edge: .trailing))
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width in
+            let wasNarrow = chatWidth < Self.narrowChat, narrow = width < Self.narrowChat
+            chatWidth = width
+            if narrow != wasNarrow { withAnimation(.easeOut(duration: 0.15)) { detailsAutoHidden = narrow } }
+        }
+        .ownsContentCard()
+        // Setup belongs to the agent you opened it on: the next one opens on its chat.
+        .onDisappear { if tab == .setup { tab = .chat } }
         .task(id: summary.updatedAt) { await load() }
         .onAppear {
             if tab == .activity { tab = .chat }
@@ -227,15 +236,35 @@ struct AgentPage: View {
         }
     }
 
+    @ViewBuilder private var main: some View {
+        VStack(spacing: 0) {
+            if tab == .setup {
+                setupBar
+                AgentDefinitionView(engine: engine, summary: summary, section: $setupSection, askInChat: ask)
+            } else {
+                header
+                if let conversation { backBar(conversation) }
+                chat
+            }
+        }
+    }
+
+    /// Something to ask it, started in its chat (an automation is set by asking).
+    private func ask(_ text: String) {
+        engine.thread(summary.ref).composerText = text
+        conversation = nil
+        tab = .chat
+    }
+
     private var inCloud: Bool { summary.agent?.location == .cloud }
 
     private var watching: Bool { BrowserCenter.shared.openPanels.contains(summary.ref.id) }
 
     /// Opens or closes its browser, in the profile its Setup gives it (so what you sign in to there is its own). The
-    /// browser sits beside the chat, so from Setup, Watch goes to the chat with it open.
+    /// browser sits beside the chat.
     private func toggleWatch() {
         if inCloud {
-            if watching && tab == .chat { BrowserCenter.shared.openPanels.remove(summary.ref.id) } else { BrowserCenter.shared.openPanels.insert(summary.ref.id); tab = .chat }
+            if watching { BrowserCenter.shared.openPanels.remove(summary.ref.id) } else { BrowserCenter.shared.openPanels.insert(summary.ref.id) }
             return
         }
         let session = BrowserCenter.shared.session(summary.ref.id)
@@ -245,9 +274,8 @@ struct AgentPage: View {
             session.tabs.forEach { session.closeTab($0) }
             session.profile = profile
         }
-        if watching && tab == .chat { BrowserCenter.shared.openPanels.remove(summary.ref.id); return }
+        if watching { BrowserCenter.shared.openPanels.remove(summary.ref.id); return }
         BrowserCenter.shared.openPanels.insert(summary.ref.id)
-        tab = .chat
     }
 
     /// The move's question: what it uses and how each part fares there, before anything moves (MoveReviewSheet).
@@ -335,136 +363,96 @@ struct AgentPage: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
     }
 
-    /// Who it is, at the top of its page (the agents and automations handoff, screen 1): its tile, its name, "what it's
-    /// for · its model", a link to its automations, and Chat · Setup. Run now, pause and the rest are in ⋯.
+    /// Who it is, in one line: its face, its name and what it's up to, which open its details; then its browser and the
+    /// details.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center, spacing: 16) {
-                if summary.agent?.draft == true {
-                    // Not anyone yet: a dashed outline until it sets itself up.
-                    RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.dsFg3, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 64, height: 64)
-                } else {
-                    AgentTile(id: summary.ref.id, name: summary.title, glyph: summary.agent?.avatar, size: 64)
-                        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(AgentHue.color(summary.ref.id).opacity(alive ? 0.22 : 0)).padding(-8))
-                        .scaleEffect(alive ? 1.08 : 1)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(summary.title).font(.system(size: 24, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).lineLimit(1)
-                        if moving { ProgressView().controlSize(.small) }
-                        if summary.agent?.status?.paused == true {
-                            Text("Paused").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).padding(.horizontal, 6).padding(.vertical, 1).background(Color.dsChip, in: Capsule())
+        HStack(spacing: 6) {
+            Button { toggleDetails() } label: {
+                HStack(spacing: 10) {
+                    AgentFace(summary: summary, size: 28, running: running)
+                        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(AgentHue.color(summary.ref.id).opacity(alive ? 0.3 : 0)).padding(-5))
+                        .scaleEffect(alive ? 1.12 : 1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 6) {
+                            Text(summary.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                            if moving { ProgressView().controlSize(.mini) }
                         }
+                        Text(statusLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     }
-                    Text(identityLine).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
-                Spacer(minLength: 12)
-                if summary.agent?.invalid == true {
-                    Button("Setup has errors") { tab = .setup }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
-                }
-                // Its automations (docs/spec/27 AU3): they live in Automations; the header leads there.
-                let count = engine.automations.filter { $0.runsAs == summary.ref.id }.count
-                if count > 0 {
-                    Button { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.automations(summary.ref.id).raw) } label: {
-                        Text("\(count) automation\(count == 1 ? "" : "s") ›").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accentColor)
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open Automations, showing \(summary.title)'s")
-                }
-                if def?.tools.browser != nil {
-                    Button { toggleWatch() } label: {
-                        Label("Watch", systemImage: "globe").font(.system(size: 12.5, weight: .medium))
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(watching ? Color.accentColor.opacity(0.12) : Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(watching ? "Hide its browser" : inCloud ? "Its browser, live from \(engine.cloud?.kind == .server ? "your server" : "your cloud"): watch it work, sign it in, or take over" : "Its browser: watch it work, sign it in, or take over")
-                }
-                placeButton
-                moreMenu
+                .contentShape(Rectangle())
             }
-            HStack(spacing: 22) {
-                tabButton(.chat)
-                tabButton(.setup)
+            .buttonStyle(.plain)
+            .help(detailsShown ? "Hide the details" : "What it does, what it can use and what it remembers")
+            Spacer(minLength: 12)
+            if summary.agent?.invalid == true {
+                Button("Setup has errors") { tab = .setup }.buttonStyle(PillStyle(compact: true))
             }
+            if def?.tools.browser != nil {
+                ToolbarIcon(symbol: "globe", label: "Watch", on: watching,
+                            help: watching ? "Hide its browser" : inCloud ? "Its browser, live from \(engine.cloud?.kind == .server ? "your server" : "your cloud"): watch it work, sign it in, or take over" : "Its browser: watch it work, sign it in, or take over") {
+                    withAnimation(.easeOut(duration: 0.15)) { toggleWatch() }
+                }
+            }
+            ToolbarIcon(symbol: "sidebar.right", label: "Details", on: detailsShown,
+                        help: detailsShown ? "Hide the details (⌘I)" : "Details: what it does on its own, what it can use, what it remembers (⌘I)") { toggleDetails() }
+                .keyboardShortcut("i", modifiers: .command)
         }
-        // With the sidebar hidden the traffic lights and the toggle sit over the card's top-left corner: start below them.
-        .padding(.top, sidebar.collapsed && !sidebar.fullScreen ? Shell.cardBarHeight : 24)
-        .padding(.leading, 40).padding(.trailing, 28)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, sidebar.collapsed ? Shell.collapsedLeading(fullScreen: sidebar.fullScreen) - CardLayout.margin : 16)
+        .padding(.trailing, 10)
+        .frame(height: 52)
         .contentShape(Rectangle())
         .gesture(WindowDragGesture())
         .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
     }
 
-    /// Where it runs, in the header (docs/spec/30 §3.3): "Keep it always on" sends it to your cloud; once there, "Always
-    /// on" says so and offers the way back.
-    @ViewBuilder private var placeButton: some View {
-        if inCloud {
-            Menu {
-                Button("Move to This Mac…") { askToMove() }
-            } label: {
-                Label("Always on", systemImage: "cloud.fill").font(.system(size: 12.5, weight: .medium))
-            }
-            .menuStyle(.button).buttonStyle(PillStyle(compact: true)).menuIndicator(.hidden).fixedSize()
-            .disabled(moving)
-            .help("In your cloud: it answers and runs its automations with your Mac off")
-        } else if summary.agent?.draft != true {
-            Button { if engine.cloudConnected { askToMove() } else { noCloud = true } } label: {
-                Label("Keep it always on", systemImage: "cloud").font(.system(size: 12.5, weight: .medium))
-            }
-            .buttonStyle(PillStyle(compact: true)).disabled(moving)
-            .help("Move it to your cloud, so it keeps going with your Mac off")
+    private func toggleDetails() {
+        withAnimation(.easeOut(duration: 0.15)) {
+            // With its browser in the panel, the details swap it out rather than hiding a column you can't see.
+            if watching { BrowserCenter.shared.openPanels.remove(summary.ref.id); showDetails = true } else { showDetails = !detailsShown }
+            detailsAutoHidden = false
         }
     }
 
-    /// "Watches Acme, Brightly and Northwind · Claude Sonnet", or a new agent's question while it learns its job.
-    private var identityLine: String {
+    /// The full setup's own line: the way back to the chat.
+    private var setupBar: some View {
+        PageHeader {
+            HStack(spacing: 8) {
+                Button { tab = .chat } label: { Label(summary.title, systemImage: "chevron.left").font(.system(size: 13)) }
+                    .buttonStyle(.plain).foregroundStyle(Color.dsFg2).help("Back to its chat")
+                    .keyboardShortcut(.cancelAction)
+                Text("Setup").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+            }
+        } actions: { EmptyView() }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+    }
+
+    private var running: Bool { engine.liveStatus[summary.ref.key] == .running }
+
+    /// "Working…", "Paused", "Next: Morning check, tomorrow 8:00", or what it's for; a new agent's question while it
+    /// learns its job.
+    private var statusLine: String {
         if summary.agent?.draft == true { return AgentQuickReplies.question(engine.thread(summary.ref).document.items) ?? "Learning its job" }
-        let model = engine.model(modelRef(summary.agent?.model)).map(ModelChip.short) ?? summary.agent?.model
-        // Where it runs, for both (ux-ui audit 2026-12-12, check 4): only a cloud one said so, and a Mac one said nothing.
-        return [summary.agent?.description ?? def?.description, model, inCloud ? "Cloud" : "This Mac"].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+        if running { return "Working…" }
+        if summary.agent?.status?.paused == true { return "Paused" }
+        let next = engine.automations.filter { $0.runsAs == summary.ref.id && $0.enabled }.compactMap { a in a.next.map { (a.name, $0) } }.min { $0.1 < $1.1 }
+        if let next { return "Next: \(next.0), \(MainSidebar.when(Date(timeIntervalSince1970: next.1 / 1000).ISO8601Format()))" }
+        return summary.agent?.description ?? def?.description ?? "Ready when you message it"
     }
 
-    private func tabButton(_ t: Tab) -> some View {
-        let on = tab == t || (t == .chat && tab == .activity)
-        return Button { tab = t } label: {
-            Text(t.rawValue).font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(on ? Color.dsFg : Color.dsFg2)
-                .padding(.bottom, 10)
-                .overlay(alignment: .bottom) { if on { Rectangle().fill(Color.dsFg).frame(height: 2) } }
-                .contentShape(Rectangle())
+    /// Its other conversations, export, Finder: the panel's More.
+    @ViewBuilder private var moreItems: some View {
+        let others = people.filter { $0.role != .owner }
+        if !others.isEmpty {
+            Menu("Conversations") {
+                Button("Yours") { conversation = nil; tab = .chat }
+                ForEach(others) { p in Button(p.role == .agent ? "\(p.name) (agent)" : p.name) { conversation = p.conversationId; tab = .chat } }
+            }
+            Divider()
         }
-        .buttonStyle(.plain)
-        .keyboardShortcut(t == .chat ? "1" : "2", modifiers: [.command, .option])
-    }
-
-    /// Run now, pause, its other conversations, Finder.
-    private var moreMenu: some View {
-        Menu {
-            // Not while it's working: a run now would queue behind what it's doing.
-            Button("Run Now", action: runNow).disabled(engine.liveStatus[summary.ref.key] == .running)
-            if let status = summary.agent?.status {
-                Button(status.paused ? "Resume" : "Pause") { Task { try? await engine.pause(summary.ref, paused: !status.paused) } }
-            }
-            Divider()
-            let others = people.filter { $0.role != .owner }
-            if !others.isEmpty {
-                Menu("Conversations") {
-                    Button("Yours") { conversation = nil; tab = .chat }
-                    ForEach(others) { p in Button(p.role == .agent ? "\(p.name) (agent)" : p.name) { conversation = p.conversationId; tab = .chat } }
-                }
-                Divider()
-            }
-            ExportMenuItems(engine: engine, ref: shownRef, noun: shownNoun)
-            Divider()
-            Button("Reveal Definition in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: summary.agent?.folder ?? "")]) }
-        } label: { Image(systemName: "ellipsis").accessibilityLabel("More") }
-            .menuStyle(.button).buttonStyle(IconButtonStyle()).menuIndicator(.hidden).fixedSize()
-            .help("Run now, pause, conversations, export, Finder")
+        ExportMenuItems(engine: engine, ref: shownRef, noun: shownNoun)
+        Divider()
+        Button("Reveal Definition in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: summary.agent?.folder ?? "")]) }
     }
 
     /// The conversation on screen, which Export takes (docs/design/export 2A): yours, a contact's, another agent's, a run.

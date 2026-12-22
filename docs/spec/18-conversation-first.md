@@ -620,7 +620,7 @@ sidebar, with a +, and to put New Agent in the compose button
 
 | ID | Decision |
 |---|---|
-| CF27 | **Agents is a sidebar section,** after Pinned and before Projects: the heading folds it like the others, a **+** opens the New agent page, and each agent is a row with its tile and name, the grey ring while it works, the blue dot when it wrote to you, or "Paused" / "Draft". The five latest show, then "N more ›", which opens the Agents page with all of them. An unfinished New agent page shows as a "Draft" row at the top. Pinned agents stay in Pinned. |
+| CF27 | **Agents is a sidebar section,** after Pinned and before Projects: the heading folds it like the others, a **+** opens the New agent page, and each agent is a row with its tile and name, the grey ring while it works, the blue dot when it wrote to you, or "Paused" / "Draft". The five latest show, then "N more ›", which opens the Agents page with all of them *(since CF36, §24: three, in two-line rows)*. An unfinished New agent page shows as a "Draft" row at the top. Pinned agents stay in Pinned. |
 | CF28 | **An agent's page fills the content card.** The agents' list column beside it is gone; so is the Agents row under Home and Automations. |
 | CF29 | **The compose button is a menu:** New Conversation (⌘N) and New Agent (⌥⌘N, also in File and the command palette). Both open their start pages. With Agents turned off it stays a plain button. Projects are still made from the Projects +. *(Since CF31, §22, 2026-11-20: New is a round + beside Search, not the pencil, and New Project… joins its menu.)* |
 | CF30 | **piopio tries on jobs on the New agent page:** secretary, doctor, detective, chef, mail carrier, coach, one every 2.8 s with a hop and its line in a bubble ("Say ahh… peep!"), and the box's example follows the job. Clicking it moves to the next job. Picking a template dresses it for that template's job (a briefing is the secretary, a watcher the detective); a template or anything typed stops the cycle. |
@@ -643,3 +643,25 @@ the Conversations heading, like Agents and Projects have.
 | ID | Decision |
 |---|---|
 | CF32 | **Conversations' heading has a +** that opens the New conversation page with no project, the same as ⌘N and New › New Conversation. This undoes "Conversations lose their `+`" in CF9; the rest of CF9 stands. |
+
+## 24. A sidebar that stays short, and agents as contacts (2026-12-22)
+
+**Why:** with several projects and conversations open the sidebar was overloaded, and scrolling it took the search box
+and New away. An agent was one more row among them, and its page opened with a tall header and a Setup form, where
+apps such as OpenBot or Grok Bot show a contact you talk to. The user compared three directions (agents as contacts in
+the sidebar, agents in a place of their own, agents beside your work), chose the first as long as long lists stop being
+a problem, and then the pages as icons beside Home
+([mockups](https://claude.ai/artifact/1N6wAWrhUC2W5Q5ScE4Gaw), [as built](../design/agents-sidebar/README.md)).
+
+| ID | Decision |
+|---|---|
+| CF33 | **The top never scrolls.** Search and New, and under them the pages in one line: Home, Automations, Factories (once one exists) and Library. The page you're on shows its name; the others are icons with their name on hover. When you're on none of them, Home shows its name and what waits on you. A count, or the ring while something runs, sits on the icon. This replaces a row per page. |
+| CF34 | **Headings stay in view.** The heading of the section you're scrolling, with its +, stays under the top until the next one takes its place. |
+| CF35 | **Only the project you're in is unfolded.** Another project is one line with how many of its conversations are open ("3 open"), and a blue dot if one needs you or the ring if one runs. Opening something in a project unfolds it and folds the one before; a project you unfold by hand stays so. The last project stays unfolded while you're on another kind of page. |
+| CF36 | **An agent is a contact.** Its row has two lines: its face (a ring around it while it works), its name and when you last talked; under them, its last message, or "Working…", "Paused" or "Learning its job", and the blue dot when it wrote to you. They're sorted by last message. Three show, and always the one you're in, those working and those that wrote to you; then "N more ›". This changes CF27's rows and its five. |
+| CF37 | **Nothing that needs you is hidden silently.** Whatever a fold or "N more" hides leaves its blue dot on the row that hides it. *(Not yet for Conversations' "N earlier".)* |
+| CF38 | **The agent's page is its chat,** under one slim line: its face, its name, and what it's up to ("Next: Morning check, tomorrow 8:00"). Its browser and its details open beside the chat, one at a time. There are no Chat · Setup tabs. |
+| CF39 | **Details is a panel, not a form** (⌘I, or click its name): Run Now, Pause and More; what it does on its own, with a switch for each automation and "Ask for another…", which starts the request in the chat; what it can use, and whether it asks first; what it remembers, its files, and where it runs. "Edit everything…" opens the full setup in the chat's place, with a way back. |
+| CF40 | **The Library's pins move to Pinned,** since the Library is now an icon. |
+
+Not built: opening an agent beside the page you're on (the third direction), which stays an idea for later.

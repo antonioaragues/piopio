@@ -62,6 +62,32 @@ struct AgentTile: View {
     }
 }
 
+/// An agent as you see it in lists and on its page: its tile, a dashed outline while it's still learning its job, dimmed
+/// while paused, and a ring in its colour while it works.
+struct AgentFace: View {
+    let summary: SessionSummary
+    var size: CGFloat = 30
+    var running = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+        Group {
+            if summary.agent?.draft == true {
+                shape.strokeBorder(Color.dsFg3, style: StrokeStyle(lineWidth: 1, dash: [3, 2])).frame(width: size, height: size)
+            } else {
+                AgentTile(id: summary.ref.id, name: summary.title, glyph: summary.agent?.avatar, size: size)
+                    .opacity(summary.agent?.status?.paused == true ? 0.55 : 1)
+            }
+        }
+        .overlay {
+            if running {
+                RoundedRectangle(cornerRadius: size * 0.32 + 3, style: .continuous).strokeBorder(AgentHue.ink(summary.ref.id), lineWidth: 1.5).padding(-3)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Who runs an automation: Piopio's chick on its yolk, or the agent's tile.
 struct RunnerTile: View {
     let engine: EngineController

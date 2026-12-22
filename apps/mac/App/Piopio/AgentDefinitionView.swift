@@ -3,7 +3,7 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// The Setup tab (docs/spec/27 AU3, the agents and automations handoff, screen 3): who the agent is, never when it acts.
+/// The full setup, opened from the details panel (docs/spec/27 AU3, the agents and automations handoff, screen 3): who the agent is, never when it acts.
 /// One centered column of four groups (Who it is · What it can use · Where you reach it · Limits), then a block on its
 /// automations, which live in Automations, and History · View as file at its foot. It's a form over agent.json and
 /// instructions.md that saves itself a moment after each change (a Save at the top went unseen: "I thought it saved on
@@ -104,32 +104,8 @@ struct AgentDefinitionView: View {
                 pickingModel = false
             }
         }
-        .sheet(isPresented: $showingFiles) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text("\(summary.title)'s files").font(.system(size: 15, weight: .semibold))
-                    Spacer()
-                    Button("Done") { showingFiles = false }.buttonStyle(PillStyle(kind: .strong, compact: true)).keyboardShortcut(.defaultAction)
-                }
-                .padding(.horizontal, 16).padding(.top, 16)
-                AgentFilesView(engine: engine, summary: summary) { fileCount = $0 }
-            }
-            .frame(width: 640, height: 520)
-            .background(Color.dsWin)
-        }
-        .sheet(isPresented: $showingMemory) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text("What \(summary.title) remembers").font(.system(size: 15, weight: .semibold))
-                    Spacer()
-                    Button("Done") { showingMemory = false; Task { await countLearned() } }.buttonStyle(PillStyle(kind: .strong, compact: true)).keyboardShortcut(.defaultAction)
-                }
-                .padding(.horizontal, 16).padding(.top, 16)
-                AgentMemoryView(engine: engine, summary: summary)
-            }
-            .frame(width: 640, height: 520)
-            .background(Color.dsWin)
-        }
+        .sheet(isPresented: $showingFiles) { AgentFilesSheet(engine: engine, summary: summary) { fileCount = $0 } }
+        .sheet(isPresented: $showingMemory, onDismiss: { Task { await countLearned() } }) { AgentMemorySheet(engine: engine, summary: summary) }
     }
 
     /// Piopio's own memory, not an MCP one: only then does `memory.learn` apply.
@@ -153,9 +129,7 @@ struct AgentDefinitionView: View {
     }
 
     private func countLearned() async {
-        guard let info = await engine.agentMemory(summary.ref), let owner = info.partitions.first(where: { $0.id == "owner" }) ?? info.partitions.first else { return }
-        let list = await engine.memoryList(provider: info.provider, bank: owner.bank)
-        learned = list?.records.filter { $0.kind != "message" }.count
+        if let count = await engine.agentLearned(summary.ref) { learned = count }
     }
 
     // MARK: Bars
