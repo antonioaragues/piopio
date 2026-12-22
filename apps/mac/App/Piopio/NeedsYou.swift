@@ -230,59 +230,59 @@ struct WaitingItem: View {
             switch entry.kind {
             case .approval:
                 // It refuses: "Deny", as Build says (a "Not now" read as postponing; ux-ui audit 2026-12-12).
-                Button("Deny") { decide(false) }.buttonStyle(HomePillStyle())
-                Button("Allow") { decide(true) }.buttonStyle(HomePillStyle(primary: true))
+                Button("Deny") { decide(false) }.buttonStyle(PillStyle(kind: .outline, compact: true))
+                Button("Allow") { decide(true) }.buttonStyle(PillStyle(kind: .primary, compact: true))
             case .message:
                 TextField("", text: $reply, prompt: Text("Answer here…").foregroundStyle(Color.dsFg3))
                     .textFieldStyle(.plain).font(.system(size: 12.5))
                     .padding(.horizontal, 10).padding(.vertical, 6).frame(width: 170)
-                    .background(Color.dsWin, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.dsLine, lineWidth: 1))
+                    .background(Color.dsWin, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
                     .onSubmit(send)
             case .buildPrompt:
                 if let thread, let prompt = thread.prompts.first, prompt.kind == .approval {
-                    Button("Deny") { respond(thread, prompt, .deny) }.buttonStyle(HomePillStyle())
-                    Button("Allow") { respond(thread, prompt, .allow) }.buttonStyle(HomePillStyle(primary: true))
+                    Button("Deny") { respond(thread, prompt, .deny) }.buttonStyle(PillStyle(kind: .outline, compact: true))
+                    Button("Allow") { respond(thread, prompt, .allow) }.buttonStyle(PillStyle(kind: .primary, compact: true))
                 } else {
-                    Button("Answer") { withAnimation(.snappy(duration: 0.18)) { expanded = entry.id } }.buttonStyle(HomePillStyle())
+                    Button("Answer") { withAnimation(.snappy(duration: 0.18)) { expanded = entry.id } }.buttonStyle(PillStyle(kind: .outline, compact: true))
                 }
             case .runFailed:
-                Button("Dismiss") { markRead() }.buttonStyle(HomePillStyle())
+                Button("Dismiss") { markRead() }.buttonStyle(PillStyle(kind: .outline, compact: true))
                 if engine.needsKey {
-                    Button("Set up a provider") { setUpProvider() }.buttonStyle(HomePillStyle(primary: true))
+                    Button("Set up a provider") { setUpProvider() }.buttonStyle(PillStyle(kind: .primary, compact: true))
                 } else {
-                    Button("Run again") { runAgain() }.buttonStyle(HomePillStyle(primary: true))
+                    Button("Run again") { runAgain() }.buttonStyle(PillStyle(kind: .primary, compact: true))
                 }
             case .budget where entry.held != nil:
-                Button("Continue this month") { release(month: true) }.buttonStyle(HomePillStyle())
-                Button("Run it") { release(month: false) }.buttonStyle(HomePillStyle(primary: true))
+                Button("Continue this month") { release(month: true) }.buttonStyle(PillStyle(kind: .outline, compact: true))
+                Button("Run it") { release(month: false) }.buttonStyle(PillStyle(kind: .primary, compact: true))
             case .budget:
-                Button("Keep paused") { markRead() }.buttonStyle(HomePillStyle())
+                Button("Keep paused") { markRead() }.buttonStyle(PillStyle(kind: .outline, compact: true))
                 if let budget = entry.agent?.agent?.status?.budgetUsd {
-                    Button("Raise to \(MainSidebar.money(max(1, budget * 2)))") { raise(to: max(1, budget * 2)) }.buttonStyle(HomePillStyle(primary: true))
+                    Button("Raise to \(MainSidebar.money(max(1, budget * 2)))") { raise(to: max(1, budget * 2)) }.buttonStyle(PillStyle(kind: .primary, compact: true))
                 }
             case .watchdog:
                 // The Watchdog never stops anything itself (docs/spec/17 §4): you look, and decide.
                 if let note = entry.watchdog {
-                    Button("Dismiss") { Task { await engine.dismissWatchdog(note) } }.buttonStyle(HomePillStyle())
+                    Button("Dismiss") { Task { await engine.dismissWatchdog(note) } }.buttonStyle(PillStyle(kind: .outline, compact: true))
                 }
-                Button("Open") { open() }.buttonStyle(HomePillStyle(primary: true))
+                Button("Open") { open() }.buttonStyle(PillStyle(kind: .primary, compact: true))
             case .decision:
                 // Only what a glance may answer (no words needed); the rest is in the card, or on its page.
                 if let d = entry.decision, d.isReviewed {
                     // An email, an event, a message: read whole before a yes (docs/spec/59 WC3).
-                    if !isOpen { Button("Review") { withAnimation(.snappy(duration: 0.18)) { expanded = entry.id } }.buttonStyle(HomePillStyle(primary: true)) }
+                    if !isOpen { Button("Review") { withAnimation(.snappy(duration: 0.18)) { expanded = entry.id } }.buttonStyle(PillStyle(kind: .primary, compact: true)) }
                 } else if let d = entry.decision {
                     let quick = d.quickAnswers.sorted { ($0.role == .allow ? 1 : 0) < ($1.role == .allow ? 1 : 0) }
                     ForEach(quick.prefix(2)) { a in
-                        Button(a.label) { answerDecision(d, a) }.buttonStyle(HomePillStyle(primary: a.role == .allow))
+                        Button(a.label) { answerDecision(d, a) }.buttonStyle(PillStyle(kind: a.role == .allow ? .primary : .outline, compact: true))
                     }
-                    if quick.isEmpty, let opens = d.opens(engine) { Button("Open") { item = opens }.buttonStyle(HomePillStyle(primary: true)) }
+                    if quick.isEmpty, let opens = d.opens(engine) { Button("Open") { item = opens }.buttonStyle(PillStyle(kind: .primary, compact: true)) }
                 }
             case .problem:
                 // The run's word about its setup: you look, fix it, and dismiss it.
-                Button("Dismiss") { dismissProblem() }.buttonStyle(HomePillStyle())
-                Button("Open") { open() }.buttonStyle(HomePillStyle(primary: true))
+                Button("Dismiss") { dismissProblem() }.buttonStyle(PillStyle(kind: .outline, compact: true))
+                Button("Open") { open() }.buttonStyle(PillStyle(kind: .primary, compact: true))
             }
         }
     }
@@ -308,7 +308,7 @@ struct WaitingItem: View {
             if entry.kind != .watchdog && entry.kind != .problem && entry.kind != .decision {
                 HStack(spacing: 14) {
                     if entry.kind == .runFailed, engine.needsKey {
-                        Button("Run again") { runAgain() }.buttonStyle(HomePillStyle())
+                        Button("Run again") { runAgain() }.buttonStyle(PillStyle(kind: .outline, compact: true))
                     }
                     Button("\(openLabel) →") { open(); if entry.kind == .message || entry.kind == .runFailed { markRead() } }
                         .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
@@ -451,7 +451,7 @@ struct AnsweredRow: View {
             if let opens = line.decision.opens(engine) {
                 Button("Open") { dismiss(); item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             }
-            if line.progress.state == .failed { Button("Dismiss") { dismiss() }.buttonStyle(HomePillStyle()) }
+            if line.progress.state == .failed { Button("Dismiss") { dismiss() }.buttonStyle(PillStyle(kind: .outline, compact: true)) }
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
     }

@@ -81,7 +81,7 @@ struct AgentDetails<More: View>: View {
             }
             Menu("More") { more() }.menuStyle(.button).menuIndicator(.hidden).fixedSize()
         }
-        .buttonStyle(DetailsButtonStyle())
+        .buttonStyle(PillStyle(kind: .outline))
     }
 
     /// Its automations (docs/spec/27): when each runs, and its switch. They open in Automations.
@@ -166,20 +166,6 @@ struct AgentDetails<More: View>: View {
         Task {
             do { try await work() } catch { problem = (error as? EngineError)?.message ?? error.localizedDescription }
         }
-    }
-}
-
-/// The panel's buttons: white with a hairline, on the window's grey.
-private struct DetailsButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .medium)).foregroundStyle(enabled ? Color.dsFg : Color.dsFg3)
-            .padding(.horizontal, 12).frame(height: 28)
-            .background(configuration.isPressed ? Color.dsChip : Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous).strokeBorder(Color.dsLine))
-            .contentShape(Rectangle())
     }
 }
 

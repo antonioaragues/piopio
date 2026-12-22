@@ -486,7 +486,7 @@ private struct CardText: View {
     }
 }
 
-/// The page's main action: dark, 36pt, radius 10, the label with its shortcut. Grey while it can't run yet.
+/// The page's main action: dark, 36pt, radius 8, the label with its shortcut. Grey while it can't run yet.
 struct MainAction: View {
     let title: String
     var busy = false
@@ -514,7 +514,7 @@ private struct MainActionStyle: ButtonStyle {
             .foregroundStyle(enabled ? Color.dsInvFg : Color.dsFg2)
             .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(enabled ? Color.dsInv : Color.dsTrack, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(enabled ? Color.dsInv : Color.dsTrack, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(Rectangle())
     }

@@ -76,7 +76,7 @@ struct AutomationsPage: View {
                             .font(.system(size: 14)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Button("New automation", action: newAutomation).buttonStyle(OutlineButtonStyle())
+                    Button("New automation", action: newAutomation).buttonStyle(PillStyle(kind: .outline))
                         .popover(isPresented: $showNew, arrowEdge: .bottom) { askPopover }
                 }
                 if !engine.automations.isEmpty || filter != nil {
@@ -470,19 +470,6 @@ struct AutomationColumns: Layout {
             v.place(at: CGPoint(x: trailing ? x + w : x, y: bounds.midY - h / 2), anchor: trailing ? .topTrailing : .topLeading, proposal: ProposedViewSize(width: w, height: h))
             x += w + spacing
         }
-    }
-}
-
-/// A secondary button with a border (the handoff's New automation): white, a 1pt line, radius 8.
-struct OutlineButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
-            .padding(.horizontal, 14).frame(height: 32)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous).strokeBorder(Color.dsFg.opacity(0.14)))
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Rectangle())
     }
 }
 

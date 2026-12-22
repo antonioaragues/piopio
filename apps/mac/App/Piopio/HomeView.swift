@@ -249,7 +249,7 @@ struct HomeView: View {
                     Text("\(r.project.name) · \(r.tasks) task\(r.tasks == 1 ? "" : "s") ready for \(r.work.git?.base ?? "main")")
                         .font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
                     Spacer(minLength: 12)
-                    Button("Review") { item = .board(r.project.id) }.buttonStyle(HomePillStyle())
+                    Button("Review") { item = .board(r.project.id) }.buttonStyle(PillStyle(kind: .outline, compact: true))
                 }
                 .padding(.horizontal, 12).padding(.vertical, 11)
             }
@@ -428,33 +428,6 @@ struct StatusTile: View {
         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone.tint)
             .frame(width: 28, height: 28)
             .overlay(Circle().fill(tone.dot).frame(width: 8, height: 8))
-    }
-}
-
-/// A row action on Home (design 3a): a pill, 12.5pt. Primary is black; secondary has a hairline.
-struct HomePillStyle: ButtonStyle {
-    var primary = false
-    func makeBody(configuration: Configuration) -> some View { HomePillBody(configuration: configuration, primary: primary) }
-}
-
-private struct HomePillBody: View {
-    let configuration: ButtonStyleConfiguration
-    let primary: Bool
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
-
-    var body: some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: primary ? .medium : .regular))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, primary ? 12 : 11).padding(.vertical, 5)
-            .foregroundStyle(primary ? Color.dsInvFg : Color.dsFg)
-            .background(primary ? Color.dsInv : hovering ? Color.dsChip : .clear, in: Capsule())
-            .overlay { if !primary { Capsule().strokeBorder(Color.dsLine, lineWidth: 1) } }
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
-            .contentShape(Capsule())
-            .onHover { hovering = $0 }
     }
 }
 

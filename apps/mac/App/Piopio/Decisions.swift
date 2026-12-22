@@ -221,15 +221,15 @@ struct DecisionCard: View {
                 }
                 Spacer()
                 if let writing {
-                    Button("Cancel") { self.writing = nil; note = "" }.buttonStyle(HomePillStyle())
-                    Button(writing.label) { answer(writing, note: note) }.buttonStyle(HomePillStyle(primary: true))
+                    Button("Cancel") { self.writing = nil; note = "" }.buttonStyle(PillStyle(kind: .outline, compact: true))
+                    Button(writing.label) { answer(writing, note: note) }.buttonStyle(PillStyle(kind: .primary, compact: true))
                         .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } else {
                     ForEach(decision.answers.sorted { order($0) < order($1) }) { a in
                         Button(a.note == .required ? "\(a.label)…" : a.label) {
                             if a.note == .required { writing = a } else { answer(a) }
                         }
-                        .buttonStyle(HomePillStyle(primary: a.role == .allow && a.id != "always"))
+                        .buttonStyle(PillStyle(kind: a.role == .allow && a.id != "always" ? .primary : .outline, compact: true))
                     }
                 }
             }

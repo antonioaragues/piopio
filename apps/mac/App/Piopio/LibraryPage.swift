@@ -123,7 +123,7 @@ struct LibraryPage: View {
             }
             Spacer()
             if !engine.library.isEmpty {
-                Button("Add File…", action: addFiles).buttonStyle(OutlineButtonStyle()).padding(.top, 4)
+                Button("Add File…", action: addFiles).buttonStyle(PillStyle(kind: .outline)).padding(.top, 4)
                     .help("Add any file to the Library; it stays where it is")
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
@@ -217,7 +217,7 @@ struct LibraryPage: View {
             Text("When Piopio or an agent hands you a file, writes a document in a chat or draws a visual, it shows here, with where it came from.")
                 .font(.system(size: 13.5)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
                 .frame(maxWidth: 420).padding(.top, 6)
-            Button("Add File…", action: addFiles).buttonStyle(OutlineButtonStyle()).padding(.top, 16)
+            Button("Add File…", action: addFiles).buttonStyle(PillStyle(kind: .outline)).padding(.top, 16)
                 .help("Add a file you already have; it stays where it is")
         }
         .frame(maxWidth: .infinity)

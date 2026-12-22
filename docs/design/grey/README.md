@@ -9,12 +9,18 @@
 
 ## Principles
 1. **Grey ink.** The answer text is the only thing at full contrast. Process (thinking, tool calls, results, system notes) is `fg3`, one line, expandable.
-2. **One black action per view** (`inv` fill, radius 8). Secondary actions are plain text in `fg2`, never outlined buttons.
+2. **One black action per view** (`inv` fill, radius 8). Secondary actions are plain text in `fg2`; they take a hairline only in a list's rows or on a page of their own (Button shapes, below).
 3. **Blue (`accent`) for links, the caret and the "needs you" dot (6pt) only.** No other status colors in chrome. Diff +/− green/red are allowed only on code.
 4. **Hairlines, not boxes.** 0.5pt `line` separators. Cards only for things that need you (approval, question) and for code blocks.
 5. **No decoration.** No colored tiles, chips with backgrounds, pills or badges. Icons are 16pt outline glyphs (use SF Symbols) in `fg2`.
 6. **Selectors have no chevrons.** Composer and toolbar selectors (mode, model, Unified…) are plain text. On hover they get a `sel` background, radius 6, 3×6 padding, like a borderless button; a click opens the menu.
 7. **No cost in the header.** Cost and context live only in the inspector footer.
+
+## Button shapes (2026-12-22)
+The shape says what a control is. This wins over older handoffs (Home's 3a drew its actions as pills).
+- **Does something, with text:** radius 8 (`DS.Radius.button`), through `PillStyle`: `.primary` black, `.secondary` plain text, `.outline` a hairline, 28 tall or 26 compact. A start page's main action is 36 tall, with the same radius. A field that sits where a row's buttons go ("Answer here…") takes it too.
+- **Icon only:** radius 6 with a grey hover (`IconButtonStyle`). Send/stop is the only circle.
+- **Picks, filters, suggests or labels:** a capsule (filters, suggestions, Home's target, counts).
 
 ## Window (9a)
 - Window radius 12, `win` bg, system shadow.

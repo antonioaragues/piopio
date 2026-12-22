@@ -277,8 +277,10 @@ struct JumpToLatestButton: View {
     }
 }
 
+/// The app's text buttons (docs/design/grey, "Button shapes"): radius 8, never a capsule. `primary` is the view's one black
+/// action, `secondary` plain text, and `outline` a hairline for actions in a list's rows or on a page of their own.
 struct PillStyle: ButtonStyle {
-    enum Kind { case toolbar, secondary, primary, strong }
+    enum Kind { case toolbar, secondary, outline, primary, strong }
     var kind: Kind = .secondary
     var compact = false
 
@@ -299,20 +301,26 @@ private struct PillBody: View {
             .font(.system(size: compact ? 12.5 : 13, weight: solid ? .medium : .regular))
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, solid ? (compact ? 11 : 13) : (kind == .toolbar ? 7 : 4))
-            .frame(height: solid ? (compact ? 26 : 28) : (compact ? 24 : 28))
+            .padding(.horizontal, boxed ? (compact ? 11 : 13) : (kind == .toolbar ? 7 : 4))
+            .frame(height: boxed ? (compact ? 26 : 28) : (compact ? 24 : 28))
             .foregroundStyle(foreground)
-            .background(background, in: RoundedRectangle(cornerRadius: solid ? DS.Radius.button : DS.Radius.selector, style: .continuous))
+            .background(background, in: shape)
+            .background(kind == .outline ? Color.dsCard : .clear, in: shape)
+            .overlay { if kind == .outline { shape.strokeBorder(Color.dsLine, lineWidth: 1) } }
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }
 
     private var solid: Bool { kind == .primary || kind == .strong }
+    /// Has a shape at rest (a fill or a hairline), so it takes the button's radius and padding.
+    private var boxed: Bool { solid || kind == .outline }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: boxed ? DS.Radius.button : DS.Radius.selector, style: .continuous) }
 
     private var foreground: Color {
         switch kind {
         case .primary, .strong: .dsInvFg
+        case .outline: .dsFg
         case .toolbar: hovering ? .dsFg : .dsFg2
         case .secondary: hovering ? .dsFg : .dsFg2
         }
@@ -321,7 +329,7 @@ private struct PillBody: View {
     private var background: Color {
         switch kind {
         case .primary, .strong: .dsInv
-        case .toolbar: hovering && isEnabled ? .dsChip : .clear
+        case .toolbar, .outline: hovering && isEnabled ? .dsChip : .clear
         case .secondary: .clear
         }
     }
