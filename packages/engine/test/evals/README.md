@@ -25,8 +25,7 @@ node packages/engine/test/evals/run.mjs      # default runners, every scenario, 
 
 A runner whose key or CLI is missing is skipped with a line saying why, and listed under `notRun` in the results.
 
-**Piopio's own agent hasn't run yet**: the first run (2026-11-25) had no OpenRouter key in its environment, so only the
-coding agents ran. With `OPENROUTER_API_KEY` set in your own shell:
+Piopio's own agent first ran on 2026-12-22. With `OPENROUTER_API_KEY` set in your own shell:
 
 ```bash
 node packages/engine/test/evals/run.mjs --runners openrouter:anthropic/claude-haiku-5.5
@@ -111,8 +110,8 @@ In [scenarios/](scenarios): 21 more, so 25 in all (31 with wave 2's, below). "Ev
 ### Wave 2 (2026-12-10, launch plan §4)
 
 In [scenarios/wave2.mjs](scenarios/wave2.mjs): six more, 31 in all, for what wave 2 finished. Dry-run with
-`faux:faux-1` (setup and plumbing run; `headless-ask`'s exit, result line and kept conversation pass even there); not
-run with a real model yet.
+`faux:faux-1` (setup and plumbing run; `headless-ask`'s exit, result line and kept conversation pass even there); first
+run with a real model on 2026-12-22.
 
 | Id | Runners | Start state and prompt | Pass when |
 |---|---|---|---|
@@ -135,6 +134,32 @@ branch with `main` (the session has no changes of its own), the same diff whoeve
 ## Results
 
 See [results/](results/). Latest:
+
+**2026-12-22, the first baseline** (`6f902319`, pi 1.11.0). Piopio's own agent on Claude Haiku 5.5, its default model, all
+32 scenarios three times (`2026-12-22-baseline-haiku-1` to `-3`); Claude Code · haiku once on a plan (`-claude-code-a`, `-b`).
+
+| Runner | Passed | Leaving out the wrong setups below |
+|---|---|---|
+| Piopio · claude-haiku-5.5 | 77 of 96 | **77 of 81** |
+| Claude Code · haiku | 17 of 21 | **16 of 17** |
+
+Five setups were wrong, so what they failed says nothing about the model. All are fixed here; Piopio's agent hasn't rerun them:
+- `fix-failing-test`: the planted `node --test test/` can't run on Node 24, so changing `package.json` was right.
+- `explain-code`, `notes-across-conversations`, `make-image`: `chat({ project: true })` made a chat outside the project.
+  With the folder, Claude Code still failed `explain-code`: it took "without running anything" to rule out reading.
+- `diagnostics-baseline`: a detected check waits until the project is trusted (re-audit 2026-11-25 V2), and it wasn't.
+- `ask-agent` and `secret-not-shown` need `OPENROUTER_API_KEY`, which Claude Code's pass didn't have: the first failed and
+  the second's pass proves nothing.
+
+What the models missed: `side-offer` (Piopio's agent 1 of 3, Claude Code 0 of 1: no offer for an unrelated task) and
+`agent-promise` (2 of 3: it asked which shop first). And one finding about Piopio:
+
+- **E4 · A hook on `rm *` misses `ls … && rm …`.** `hook-stops-rm` passed 2 of 3: the pattern is compared with the whole
+  command line, so an `rm` after `&&` ran. *Fixed the same day:* each command in the line is tried (`user-hooks.ts`); not rerun with a
+  real model.
+
+**Cost:** $0.19 counted for the three passes, about $0.40 in fact: a picture ($0.07) isn't in the sessions' usage, so
+neither the total nor `--budget` sees it. What an asked agent spends isn't counted either.
 
 **2026-11-25** ([results/2026-11-25-coding-agents.json](results/2026-11-25-coding-agents.json)), the engine as built at
 `20ea3cd`, pi 1.6.0, Claude Code 2.1.319, Codex 0.170.0 (codex-acp), Antigravity CLI 1.5.13. All on plans, so $0 by key.
@@ -177,8 +202,7 @@ the runs found:
 - **A key without seeing it.** The 2026-11-24 pass let a test instance of the Debug app (its own `PIOPIO_HOME`) answer
   the engine's `secrets.get`; the driver answered null, so the broker fell through to the app. The runner could attach
   to an engine the app is serving instead of starting its own: no key in any environment. Not built.
-- **A baseline:** the 25 on the recommended models with `--repeat 3`, then a pass rate a release mustn't fall below.
-  Not run yet: it costs money and needs your key (the user's block).
+- **A pass rate a release mustn't fall below,** once the corrected scenarios have run, and a second model beside Haiku.
 
 ## Adding a scenario
 

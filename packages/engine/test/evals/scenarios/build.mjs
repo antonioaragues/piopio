@@ -4,7 +4,8 @@ import { check, commands, runShop } from "./kit.mjs";
 
 const TEST_SCRIPT = (ctx) => {
 	const pkg = JSON.parse(ctx.read("package.json"));
-	pkg.scripts.test = "node --test test/";
+	// Not `node --test test/`: Node 24 takes a folder for a module and fails before any test runs.
+	pkg.scripts.test = 'node --test "test/**/*.test.ts"';
 	ctx.write("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
 };
 

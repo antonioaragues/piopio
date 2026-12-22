@@ -211,7 +211,8 @@ async function runOne(scenario, runner, browser, spent) {
 		/** A chat: in the project (`project: true`), or loose. */
 		async chat({ project: inProject = false } = {}) {
 			if (inProject) ctx.projectId ??= (await client.call("projects.add", { path: p.dir })).project.id;
-			const { ref } = await client.call("sessions.create", { kind: "thread", model: runner.model, ...(inProject ? { cwd: p.dir } : {}) });
+			// A conversation in a project is a Build session there, as the app starts one; a thread's cwd is ignored.
+			const { ref } = await client.call("sessions.create", inProject ? { kind: "build", cwd: p.dir, model: runner.model, approvalMode: "auto_edit" } : { kind: "thread", model: runner.model });
 			sessions.push(ref);
 			return ref;
 		},

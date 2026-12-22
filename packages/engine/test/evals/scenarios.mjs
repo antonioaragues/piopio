@@ -51,6 +51,8 @@ const FIRST = [
 		runners: "piopio",
 		timeoutMs: 4 * 60_000,
 		async run(ctx) {
+			// A detected check runs the repository's own scripts, so it waits until the project is trusted.
+			await ctx.client.call("projects.configure", { id: await ctx.project(), trust: true });
 			const ref = await ctx.session();
 			await ctx.turn(ref, "Change total() in src/cart.ts to return a string with two decimals, like \"12.50\". Don't run any commands.");
 			const text = JSON.stringify((await ctx.snapshot(ref)).items);

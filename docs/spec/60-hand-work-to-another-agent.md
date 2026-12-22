@@ -273,3 +273,5 @@ Orca (stablyai/orca: `docs/site/content/docs/cli/orchestration.mdx`, `skills/orc
 - **Codex, the same day, once its limit had reset:** Claude Code to Codex and Codex to Claude Code, the same question and
   change. All four started one task, on the agent named, with the right kind of work, and the lead reported it. Each
   change stayed on its own branch.
+- **Piopio's own agent as the lead, the same day, on Claude Haiku 5.5:** `@codex` read, `@claude` changed on its own branch,
+  and "who is @codex?" started nothing. Three of three, for one cent in all.
