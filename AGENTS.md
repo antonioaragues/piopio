@@ -18,3 +18,13 @@ Several sessions share this Mac. Tests and builds running at once slow all of th
 - Don't put `lockf` inside a command that already holds the lock: it would wait forever.
 - Don't split a suite into shards that run at the same time.
 - Shut down an iOS simulator you booted once you're done with it.
+
+## The user guide
+
+`docs/guide/` is the documentation for people who use Piopio. GitHub shows it as it is, and the website builds its Docs pages from it.
+
+- When a change alters what people see or do, update its article in the same commit. If no article covers it and people need one, add it.
+- Check every claim against the code, not the spec: the spec also describes what isn't built.
+- Each article starts with a `#` title and one paragraph that says what it covers. List it in `docs/guide/README.md`, which is also the website's menu.
+- Plain Markdown only: no HTML, and no captures of the app, since they go out of date. A `>` quote is something the reader could ask Piopio.
+- Check it with `corepack pnpm web`, which stops on broken links and unlisted articles.

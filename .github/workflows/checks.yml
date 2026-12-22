@@ -26,6 +26,8 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm build
       - run: corepack pnpm typecheck
+      # The website and the user guide it shows: stops on a broken link or an article missing from the index.
+      - run: corepack pnpm web
       # Ubuntu keeps Chromium from making its own sandbox (AppArmor, unprivileged user namespaces): the browser tests
       # drive a real one, sandboxed as on a Mac.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

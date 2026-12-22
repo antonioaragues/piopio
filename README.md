@@ -26,6 +26,7 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#development">Development</a> ·
   <a href="#data-and-costs">Data and costs</a> ·
+  <a href="docs/guide/README.md">User guide</a> ·
   <a href="docs/spec/README.md">Spec</a>
 </p>
 
@@ -139,6 +140,7 @@ OpenRouter usage totals cover the API key, may include other apps and exclude ot
 
 ## Documentation
 
+- [Using Piopio](docs/guide/README.md): the user guide, also shown on the website
 - [Product specification](docs/spec/README.md): product, architecture, engine protocol and each area
 - [Setting up Piopio](docs/setup.md): building, signing, secrets, OAuth apps, releases, in one place
 - [Releasing](docs/releasing.md), [backup](docs/backup.md) and [continuous integration](docs/ci.md)

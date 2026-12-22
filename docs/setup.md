@@ -471,12 +471,16 @@ docker pull ghcr.io/antonioaragues/piopio-server:latest
 ## 16. The website
 
 `apps/web` is piopio.app: static pages served by a Cloudflare Worker with no code of its own, so requests are free. It
-isn't in the pnpm workspace and has no dependencies; it borrows wrangler from `packages/cloud`.
+isn't in the pnpm workspace and has no dependencies of its own; it borrows wrangler from `packages/cloud` and the Markdown
+parser from `packages/engine`, so run `corepack pnpm install` first.
 
 - `pages/`: one file per page. Its title and description are in the comment at the top; `build.mjs` adds the header and footer.
+- **The docs aren't here.** `/docs` is built from `docs/guide/` by `guide.mjs`: one page per `.md` file, with the menu taken
+  from `docs/guide/README.md`. Write there, never in `apps/web`.
 - `static/`: styles, the home page's script, pictures, and `_headers` (the security headers).
 - `site.json`: the legal name, contact email and date the privacy policy shows.
-- The download button offers the newest version **with a date** in `CHANGELOG.md`, so deploy after each release.
+- The download button offers the newest version **with a date** in `CHANGELOG.md`, so deploy after each release. Deploy only then: the
+  guide on `main` can describe what isn't out yet.
 
 **Build and look at it** (`http://localhost:4820`):
 ```bash
@@ -485,7 +489,8 @@ corepack pnpm web
 ```bash
 corepack pnpm --filter @piopio/cloud exec wrangler dev -c ../../apps/web/wrangler.jsonc --port 4820
 ```
-The build stops on a link to a page, file or section that doesn't exist.
+The build stops on a link to a page, file or section that doesn't exist, and on an article missing from the guide's index.
+CI runs it on every push.
 
 **Before the first deploy:**
 1. Fill in `site.json` (`privacyDate` as `2027-01-15`). `web:deploy` refuses to run without it.

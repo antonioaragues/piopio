@@ -1,10 +1,12 @@
-// Builds the website into apps/web/dist: each page in pages/ inside the shared layout, plus static/.
+// Builds the website into apps/web/dist: each page in pages/ and each article in docs/guide inside the shared layout,
+// plus static/.
 //   node apps/web/build.mjs            a local build; facts missing from site.json show in [brackets]
 //   node apps/web/build.mjs --release  for deploying: a missing fact stops the build
 // It also stops on a link to a page, file or #section that doesn't exist.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readGuide } from "./guide.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "dist");
@@ -44,7 +46,7 @@ const nav = [
 
 function layout({ path, title, description, index, script }, body) {
 	const url = site.url + path;
-	const links = nav.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${label}</a>`).join("");
+	const links = nav.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : path.startsWith(`${href}/`) ? ' aria-current="true"' : ""}>${label}</a>`).join("");
 	return `<!doctype html>
 <html lang="en">
 <head>
@@ -84,11 +86,18 @@ ${body.trim()}
 `;
 }
 
-rmSync(dist, { recursive: true, force: true });
+// Emptied, not deleted: wrangler dev stops serving when the folder itself goes away.
 mkdirSync(dist, { recursive: true });
+for (const name of readdirSync(dist)) rmSync(join(dist, name), { recursive: true });
 cpSync(join(here, "static"), dist, { recursive: true });
 
 const pages = new Map();
+function add(source, output, meta, body) {
+	const html = layout(meta, body);
+	pages.set(meta.path, { file: source, html, index: meta.index });
+	writeFileSync(join(dist, output), html);
+}
+
 for (const file of readdirSync(join(here, "pages")).filter((name) => name.endsWith(".html"))) {
 	const source = readFileSync(join(here, "pages", file), "utf8");
 	// Each page starts with a comment holding its JSON: title, description, and script if it has one.
@@ -97,10 +106,10 @@ for (const file of readdirSync(join(here, "pages")).filter((name) => name.endsWi
 	const name = file.replace(/\.html$/, "");
 	const meta = { index: name !== "404", ...JSON.parse(head[1]), path: name === "index" ? "/" : `/${name}` };
 	const body = source.slice(head[0].length).replace(/\{\{(\w+)\}\}/g, (_, key) => facts[key] ?? fail(`pages/${file} uses {{${key}}}, which isn't a fact`));
-	const html = layout(meta, body);
-	pages.set(meta.path, { file, html, index: meta.index });
-	writeFileSync(join(dist, file), html);
+	add(`pages/${file}`, file, meta, body);
 }
+mkdirSync(join(dist, "docs"));
+for (const { file, body, ...meta } of readGuide({ github: site.github, escape, fail })) add(file, `${meta.path.slice(1)}.html`, { ...meta, index: true }, body);
 
 for (const { file, html } of pages.values()) {
 	for (const [, link] of html.matchAll(/(?:href|src|srcset)="([^"]+)"/g)) {

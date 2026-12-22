@@ -1,0 +1,59 @@
+# Work on a project
+
+A project is a folder Piopio can work in: code, a website, documents or data. This is how to start one, follow the work and keep only the changes you want.
+
+## Start a project
+
+Press **+** beside **Projects** in the sidebar and choose:
+
+- **Open Folder…** for something you already have.
+- **New Project** to start from an empty folder.
+- **Clone from GitHub…** to download a repository.
+
+Then press **+** on the project and ask:
+
+> Look through this folder and tell me what it does and how to try it.
+
+A folder without code opens in **Read only**, so nothing in it changes until you choose another [mode](permissions.md#in-a-project-you-choose-how-much-it-asks).
+
+## Ask for the result, not the steps
+
+Say what you want to end up with and how you’ll know it’s right:
+
+> Add a contact form to the website. It should check the email address and work on a phone. Try it before you finish.
+
+For something big, choose **Plan** first. You get a plan to correct or approve, and nothing changes until then.
+
+You don’t have to wait for it to finish. Write another message and it’s next in line, or stop it if it’s going the wrong way.
+
+## Look at what changed
+
+Open the **…** menu and choose **Review All Changes**. You see every change, line by line, and you can press a line to say what you’d do differently.
+
+**Ask an Agent to Review** gives you a second opinion: it looks for problems and offers to fix each one.
+
+If you’re making a website or an app, Piopio offers a preview once it’s running, so you can try it without leaving the window.
+
+## Save and publish it
+
+If the project uses Git, its menu has what you need, from **Commit…** to **Create Pull Request…**. Piopio writes the message and the description for you to correct.
+
+After you create a pull request, you can ask Piopio to fix failed checks or answer the reviewers’ comments. To publish to GitHub, connect it first in **Settings** › **Connectors**.
+
+## Do several things at once
+
+Each conversation works separately, and the sidebar shows which are working and which need you. If two of them will change the same project, choose **Worktree** under **Work on** when you start the second. It works on a separate copy, and you add its changes when they’re ready.
+
+## Ask another agent to help
+
+Type **@** in a message to bring in someone else: one of your agents, or Claude Code, Codex or Antigravity if you have them.
+
+> @codex Check this change and tell me what could break.
+
+The answer comes back to the same conversation.
+
+## Give it context once
+
+Every new project has two files Piopio reads in each conversation. `AGENTS.md` is for how you want things done, and `NOTES.md` is for what’s worth remembering. You can edit both, or ask Piopio to:
+
+> Remember that prices on this website always include tax.

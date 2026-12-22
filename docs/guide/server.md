@@ -1,0 +1,69 @@
+# Keep working with your Mac off
+
+Agents and conversations normally stop when your Mac sleeps. Move them to a server or a Cloudflare account of yours, and they keep going.
+
+This is the newest part of Piopio. Start with something you can afford to have stop.
+
+## Choose where
+
+| | Cloudflare | Your own server |
+|---|---|---|
+| **Good for** | Agents and conversations, with nothing to look after | Projects too, or if you already have a machine |
+| **You need** | A Cloudflare account | A Linux server or another Mac that’s always on |
+| **You pay** | Free to try, $5 a month for daily use | Nothing if you have one |
+
+What the models use is paid separately. Both options use OpenRouter, so [connect it](connect-a-model.md) first. Piopio gives your key to the place you choose, so your agents can answer from there.
+
+You can have one of the two connected at a time.
+
+## Set it up
+
+Go to **Settings** › **Cloud**.
+
+**With Cloudflare:** press **Continue with Cloudflare**, sign in through your browser and allow Piopio. It does the rest. If you can’t sign in that way, connect with an API token from the link below the two options.
+
+**With your own server:** press **Set Up a Server…** and choose how:
+
+- **With SSH**, if you can already connect to the machine from your Mac with a key. Piopio checks it, tells you what’s missing and installs itself.
+- **With one command**, if the machine has Docker. Copy the command, run it there and type the code it shows you.
+- **Rent one at Hetzner**, if you don’t have a machine. You see the price before you rent it, and Hetzner bills you until you delete it.
+
+## Move an agent
+
+Open the agent, then **Details**, and choose **Always on…**. Before moving it, Piopio shows what will change.
+
+- **It keeps** its instructions, its memory, its scheduled automations and Telegram.
+- **It may change model.** Models on your Mac and those from a subscription can’t go with it, so it uses one from OpenRouter.
+- **It uses your Mac’s apps only while your Mac is on.**
+- **Automations that wait for a file or an email stop** until it comes back.
+
+To return it, choose **Bring back…** in the same place.
+
+## Move a conversation
+
+Open the conversation’s **…** menu and choose **Continue in Your Cloud…**, or **Continue on Your Server…**. Say what it should do next and close your Mac. When you’re back, choose **Bring Back to This Mac**.
+
+Conversations that have used Claude Code, Codex or Antigravity can’t move.
+
+**A conversation in a project** needs your own server and a repository on GitHub. Sign in to GitHub on the server too, from **Settings** › **Cloud**. Piopio sends the work there as a branch. If your repository is public, anyone can see that branch.
+
+**Any other conversation** can go to either place. On Cloudflare it can search and read the web, but its files stay on your Mac until it returns.
+
+## Keep it up to date
+
+When you update Piopio on your Mac, go to **Settings** › **Cloud** and press **Update**. Do the same if you change your OpenRouter key.
+
+## Stop using it
+
+**First bring back every agent and every conversation.** Piopio stops you if an agent is still there, but it doesn’t warn you about conversations. If you delete the server, you can lose them.
+
+Then go to **Settings** › **Cloud**:
+
+- **On Cloudflare:** disconnecting doesn’t delete what’s there. To delete it, remove `piopio-cloud` from your Cloudflare account.
+- **On a server you set up with SSH:** choose to remove the server. Piopio deletes itself and its data, and leaves the machine as it was.
+- **On a server you rented:** delete it from Piopio, and Hetzner stops billing you for it.
+- **On a server you set up with the command:** stop it on that machine, then disconnect it in Piopio.
+
+## Who can see your data
+
+It’s in your account or on your machine, and the makers of Piopio have no access to it. The company that hosts it stores it, and OpenRouter receives what the models need to answer, as it does from your Mac.

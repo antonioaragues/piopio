@@ -1,0 +1,19 @@
+# Using Piopio
+
+How to set Piopio up and work with it.
+
+## Start here
+
+- [Your first conversation](first-conversation.md): connect a model, ask for something and decide what Piopio may touch.
+- [Connect a model](connect-a-model.md): use a plan you already pay for, an API key or a model on your Mac.
+- [What Piopio can touch](permissions.md): what it does alone, when it asks and how to take a permission back.
+
+## Get things done
+
+- [Work on a project](projects.md): give Piopio a folder, review what it changes and publish it.
+- [Agents and automations](agents.md): hand over work that repeats, and let it run without you.
+
+## Go further
+
+- [Connect your apps](connect-your-apps.md): your calendar, your mail, Telegram and other tools.
+- [Keep working with your Mac off](server.md): move agents and conversations to a server or a Cloudflare account of yours.
