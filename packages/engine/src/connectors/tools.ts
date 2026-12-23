@@ -5,7 +5,7 @@
  * agent's approvals). A write the user marked "Don't ask again" runs; sending and deleting always ask.
  */
 import type { ApprovalAsk, DecisionFieldEdit } from "@piopio/protocol";
-import { addressOf, type CallWords, CannotShow, changesNote, editable, emailFields, excerpt, gmailReadsDraft, gmailWords, isGmailMail, lineField, peopleField, sameValues, textField, whenText, whole } from "@piopio/runtime";
+import { addressOf, type CallWords, CannotShow, changesNote, dayText, editable, emailFields, excerpt, gmailReadsDraft, gmailWords, isGmailMail, lineField, peopleField, sameValues, textField, whenText, whole } from "@piopio/runtime";
 import { Type, type TSchema } from "typebox";
 import type { Account, ConnectorHub } from "./hub.js";
 import { callTitle, modelName, splitTools } from "./mcp-remote.js";
@@ -88,9 +88,8 @@ export function resultContent(r: { text: string; images?: ToolImage[] }): ({ typ
 }
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone() });
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone() });
-const span = (e: Pick<CalendarEvent, "start" | "end" | "allDay">) => (e.allDay ? `${day(e.start)}, all day` : `${day(e.start)} ${time(e.start)}–${time(e.end)}`);
+const span = (e: Pick<CalendarEvent, "start" | "end" | "allDay">) => (e.allDay ? `${dayText(e.start)}, all day` : `${dayText(e.start)} ${time(e.start)}–${time(e.end)}`);
 
 /**
  * An app's server's question (Google's approvals) as the conversation's approval card: Allow is its "allow once",
@@ -406,7 +405,7 @@ export function connectorTools(hub: ConnectorHub, scope: "chat" | "agent", off: 
 				);
 				const busy = read.flat().filter((e) => !e.allDay);
 				const slots = freeSlots(from, to, busy.map((e) => [new Date(e.start).getTime(), new Date(e.end).getTime()]), Number(args.minutes ?? 30), String(args.day_start ?? "09:00"), String(args.day_end ?? "19:00"));
-				const text = slots.length ? `Free (times in ${zone()}):\n${slots.map(([s, e]) => `- ${day(new Date(s).toISOString())} ${time(new Date(s).toISOString())}–${time(new Date(e).toISOString())}`).join("\n")}` : "No free slots in that range.";
+				const text = slots.length ? `Free (times in ${zone()}):\n${slots.map(([s, e]) => `- ${dayText(new Date(s).toISOString())} ${time(new Date(s).toISOString())}–${time(new Date(e).toISOString())}`).join("\n")}` : "No free slots in that range.";
 				return { text: unchecked.length ? `${text}\n\nNot checked, so these may be busy:\n${unchecked.join("\n")}` : text };
 			},
 		},

@@ -38,6 +38,8 @@ If you’re making a website or an app, Piopio offers a preview once it’s runn
 
 If the project uses Git, its menu has what you need, from **Commit…** to **Create Pull Request…**. Piopio writes the message and the description for you to correct.
 
+A commit stays on your Mac until you push it. When the branch has commits to send, the **…** menu shows **Push** with how many there are.
+
 After you create a pull request, you can ask Piopio to fix failed checks or answer the reviewers’ comments. To publish to GitHub, connect it first in **Settings** › **Connectors**.
 
 ## Do several things at once

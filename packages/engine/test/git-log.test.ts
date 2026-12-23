@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { addWorktree, checkout, diffForMessage, fileDiff, log, mergeWorktree, parseLog, parseNumstat, removeWorktree, status, validBranch } from "../src/git.js";
+import { addWorktree, checkout, diffForMessage, fileDiff, log, mergeWorktree, parseLog, parseNumstat, push, removeWorktree, status, validBranch } from "../src/git.js";
 import { GitHub } from "../src/github.js";
 
 test("numstat: counts per path, none for binary files", () => {
@@ -119,4 +119,32 @@ test("fileDiff: one file against the last commit, a new one as all added lines, 
 	expect(await fileDiff(dir, "new [1].md")).toBe("--- /dev/null\n+++ b/new [1].md\n@@ -0,0 +1,2 @@\n+# New\n+Text\n");
 	expect(await fileDiff(dir, "gone.txt")).toBe("");
 	await expect(fileDiff(dir, "../outside.txt")).rejects.toThrow("isn't in this folder");
+});
+
+test("status: a branch with no upstream is ahead by the commits no remote has", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-gitahead-"));
+	const repo = join(dir, "repo");
+	const run = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=T", "-c", "user.email=t@t", ...args]);
+	try {
+		execFileSync("git", ["init", "-q", "--bare", join(dir, "remote.git")]);
+		execFileSync("git", ["init", "-q", "-b", "main", repo]);
+		run("commit", "-q", "--allow-empty", "-m", "One");
+		// Nowhere to push it.
+		expect((await status(repo)).ahead).toBe(0);
+		run("remote", "add", "origin", join(dir, "remote.git"));
+		expect((await status(repo)).ahead).toBe(1);
+		await push(repo);
+		expect(await status(repo)).toMatchObject({ upstream: "origin/main", ahead: 0 });
+		run("checkout", "-q", "-b", "work");
+		expect((await status(repo)).ahead).toBe(0);
+		run("commit", "-q", "--allow-empty", "-m", "Two");
+		run("commit", "-q", "--allow-empty", "-m", "Three");
+		const before = await status(repo);
+		expect(before).toMatchObject({ branch: "work", ahead: 2 });
+		expect(before.upstream).toBeUndefined();
+		await push(repo);
+		expect(await status(repo)).toMatchObject({ upstream: "origin/work", ahead: 0 });
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

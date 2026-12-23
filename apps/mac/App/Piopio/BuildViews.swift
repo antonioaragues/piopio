@@ -545,6 +545,13 @@ struct BuildSessionView: View {
                     Button("Ask an Agent to Review") { Task { _ = await session.review() } }
                     if git?.status?.repo == true { Button("Review a Pull Request…") { reviewingPR = true } }
                 }
+                if git?.status?.repo == true, !chatLens || summary.pr == nil { Divider() }
+                // Only while there's something to send; the branch's menu always has it.
+                if !chatLens, let git, let status = git.status, status.ahead > 0, let branch = status.branch {
+                    Button("Push \(status.ahead) Commit\(status.ahead == 1 ? "" : "s")") { Task { await git.sync(.push) } }
+                        .badge(Text(branch))
+                        .disabled(git.busy != nil)
+                }
                 if summary.pr == nil, git?.status?.repo == true { Button("Create Pull Request…") { creatingPR = true } }
                 if !chatLens, git?.status?.repo == true { Button("Work on an Issue…") { workingOnIssue = true } }
                 if let cwd = summary.cwd {

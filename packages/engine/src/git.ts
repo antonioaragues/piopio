@@ -87,7 +87,10 @@ export async function git(cwd: string, args: string[], options: { stdin?: string
 	});
 }
 
-/** Branch, upstream, ahead/behind and changed files (porcelain v2). `repo: false` outside a repository. */
+/**
+ * Branch, upstream, ahead/behind and changed files (porcelain v2). `repo: false` outside a repository. A branch with no
+ * upstream yet is ahead by the commits no remote has, which Push would send; 0 when there's no remote to send them to.
+ */
 export async function status(cwd: string): Promise<GitStatus> {
 	let out: string;
 	try {
@@ -122,6 +125,10 @@ export async function status(cwd: string): Promise<GitStatus> {
 		else if (r.startsWith("? ")) result.files.push({ path: r.slice(2), status: "untracked", staged: false });
 	}
 	result.files.sort((a, b) => a.path.localeCompare(b.path));
+	if (result.branch && !result.upstream && (await git(cwd, ["remote"])).trim()) {
+		// No commits yet: nothing to push.
+		result.ahead = Number(await git(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes"]).catch(() => 0));
+	}
 	await addLineCounts(cwd, result.files);
 	return result;
 }

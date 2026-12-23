@@ -228,17 +228,24 @@ export function wholeText(html: string): string {
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+/** "Fri, 9 Jan", and "Mon, 2 Aug 2027" when it isn't this year: without it, nobody can tell which year they approve. */
+export function dayText(iso: string, timeZone = zone()): string {
+	const at = new Date(iso);
+	const year = (d: Date) => d.toLocaleDateString("en-GB", { year: "numeric", timeZone });
+	return at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(year(at) === year(new Date()) ? {} : { year: "numeric" }), timeZone });
+}
+
 /** "Fri, 9 Jan 10:00–11:00", in this Mac's time zone. */
 export function whenText(w: { start: string; end: string; allDay?: boolean }): string {
-	const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone() });
 	const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone() });
 	// Whole days are dates, with no time zone: read as UTC they'd move a day.
 	if (w.allDay) {
-		const date = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+		const date = (d: string) => dayText(`${d.slice(0, 10)}T12:00:00Z`, "UTC");
 		const last = new Date(Date.parse(`${w.end.slice(0, 10)}T12:00:00Z`) - 86_400_000).toISOString();
 		return last.slice(0, 10) > w.start.slice(0, 10) ? `${date(w.start)} – ${date(last)}, all day` : `${date(w.start)}, all day`;
 	}
-	return day(w.start) === day(w.end) ? `${day(w.start)} ${time(w.start)}–${time(w.end)}` : `${day(w.start)} ${time(w.start)} – ${day(w.end)} ${time(w.end)}`;
+	const from = dayText(w.start), to = dayText(w.end);
+	return from === to ? `${from} ${time(w.start)}–${time(w.end)}` : `${from} ${time(w.start)} – ${to} ${time(w.end)}`;
 }
 
 /** A field's value as text. */

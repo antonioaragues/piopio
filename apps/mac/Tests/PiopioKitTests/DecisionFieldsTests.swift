@@ -23,8 +23,9 @@ private func decision(_ body: String, fields: [DecisionField]? = nil) -> Decisio
 
 @Test func fieldsSayTheirValuesInWords() {
     let uk = Locale(identifier: "en_GB"), madrid = TimeZone(identifier: "Europe/Madrid")!
+    let now = ISO8601DateFormatter().date(from: "2027-01-02T10:00:00Z")!
     func when(_ start: String, _ end: String, _ allDay: Bool? = nil) -> String {
-        DecisionFieldValue(when: .init(start: start, end: end, allDay: allDay)).words(locale: uk, timeZone: madrid)
+        DecisionFieldValue(when: .init(start: start, end: end, allDay: allDay)).words(locale: uk, timeZone: madrid, now: now)
     }
     #expect(DecisionFieldValue(people: ["ana@example.com", "luis@example.com"]).words == "ana@example.com, luis@example.com")
     #expect(DecisionFieldValue(people: []).words == "Nobody")
@@ -32,6 +33,10 @@ private func decision(_ body: String, fields: [DecisionField]? = nil) -> Decisio
     #expect(when("2027-01-08T23:00:00.000Z", "2027-01-09T00:30:00Z") == "Sat 9 Jan, 00:00 – 01:30")
     #expect(when("2027-01-08", "2027-01-09", true) == "Fri 8 Jan, all day")
     #expect(when("2027-01-08", "2027-01-11", true) == "Fri 8 Jan – Sun 10 Jan, all day")
+    // Another year is said, on each day that isn't in this one.
+    #expect(when("2028-08-02T10:00:00+02:00", "2028-08-02T12:00:00+02:00") == "Wed, 2 Aug 2028, 10:00 – 12:00")
+    #expect(when("2028-08-02", "2028-08-03", true) == "Wed, 2 Aug 2028, all day")
+    #expect(when("2027-12-31T22:00:00+01:00", "2028-01-01T02:00:00+01:00") == "Fri 31 Dec, 22:00 – Sat, 1 Jan 2028, 02:00")
     #expect(when("soon", "later") == "soon – later")
 }
 

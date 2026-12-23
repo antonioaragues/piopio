@@ -1025,8 +1025,9 @@ describe("git and worktrees (docs/spec/05-build §8, BP5)", () => {
 
 		writeFileSync(join(dir, "a.txt"), "changed\n");
 		writeFileSync(join(dir, "b.txt"), "new\n");
+		// Its one commit is on no remote yet: that is what Push would send.
 		const s = await a.client.call("git.status", { cwd: dir });
-		expect(s).toMatchObject({ repo: true, branch: "main", ahead: 0, behind: 0, files: [{ path: "a.txt", status: "modified" }, { path: "b.txt", status: "untracked" }] });
+		expect(s).toMatchObject({ repo: true, branch: "main", ahead: 1, behind: 0, files: [{ path: "a.txt", status: "modified" }, { path: "b.txt", status: "untracked" }] });
 		expect(s.upstream).toBeUndefined();
 
 		await a.client.call("git.commit", { cwd: dir, message: "Add b", paths: ["b.txt"] });

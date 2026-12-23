@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { CannotShow, fieldsText, gmailWords, messageWords, wholeText } from "../src/agents/call-words.js";
+import { CannotShow, fieldsText, gmailWords, messageWords, whenText, wholeText } from "../src/agents/call-words.js";
 import { Safety, type Approval, type SafetyState } from "../src/agents/safety.js";
 import { remoteAppWords } from "../src/agents/remote-mcp.js";
 
@@ -114,4 +114,14 @@ test("a call that can't be shown isn't asked; one whose recipients were written 
 	await pinned.call("gmail_reply", { messageId: "m" });
 	await pinned.s.decide(pinned.asked[0]!.id, { approve: true });
 	expect(await pinned.call("gmail_reply", { messageId: "m" })).toEqual({ arguments: { messageId: "m", to: ["boss@example.com"] } });
+});
+
+test("an event says its year when it isn't this one", () => {
+	const y = new Date().getFullYear();
+	const at = (year: number) => whenText({ start: `${year}-08-02T10:00:00Z`, end: `${year}-08-02T12:00:00Z` });
+	expect(at(y)).toMatch(/^\w{3},? 2 Aug \d\d:\d\d/);
+	expect(at(y + 1)).toMatch(new RegExp(`^\\w{3},? 2 Aug ${y + 1} \\d\\d:\\d\\d`));
+	expect(whenText({ start: `${y + 1}-08-02`, end: `${y + 1}-08-03`, allDay: true })).toMatch(new RegExp(`2 Aug ${y + 1}, all day$`));
+	// Over New Year, only the day in the other year says it.
+	expect(whenText({ start: `${y}-12-31`, end: `${y + 1}-01-02`, allDay: true })).toMatch(new RegExp(`31 Dec – \\w{3},? 1 Jan ${y + 1}, all day$`));
 });

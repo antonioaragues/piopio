@@ -82,7 +82,7 @@ Bcc or attachments, and it cuts the body at 20,000 characters (`outlook.ts` `toM
 
 | ID | Decision |
 |---|---|
-| WC1 | **You see the whole thing before you can say yes.** An approval that sends or writes something shows all of it, never an excerpt or an id. If the engine can't read it (the app is signed out, the draft is gone), the card says so and offers Deny and Open, not Allow. |
+| WC1 | **You see the whole thing before you can say yes.** An approval that sends or writes something shows all of it, never an excerpt or an id. If the engine can't read it (the app is signed out, the draft is gone), the card says so and offers Deny and Open, not Allow. An event's day says its year when it isn't this one. |
 | WC2 | **Fields come from the engine.** `Decision.content` gets an optional `fields` list (§4.1). `content.body` still holds the same content as plain text, complete, for any screen that doesn't draw fields. It isn't a new `content.type`: today's Swift types fail on a kind they don't know (57, "Found, for PP-1"). |
 | WC3 | **Review, not Send, on a closed row** with fields. The same goes for notifications: they offer the answer only when the whole text fits, else Review (PP8, unchanged, but now over the real content). |
 | WC4 | **You can change the content, not the kind of action.** Recipients, subject, text, title, time and place can change. The account, the calendar and which draft or event it is are shown and fixed. |

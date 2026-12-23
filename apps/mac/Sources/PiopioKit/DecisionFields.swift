@@ -17,18 +17,18 @@ extension Decision {
 }
 
 extension DecisionFieldValue {
-    /// "ana@example.com, luis@example.com", "Fri 9 Jan, 10:00 – 11:00", or the text.
+    /// "ana@example.com, luis@example.com", "Fri 9 Jan, 10:00 – 11:00" (with its year when it isn't this one), or the text.
     public var words: String { words() }
 
-    func words(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        if let when { return when.words(locale: locale, timeZone: timeZone) }
+    func words(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = .now) -> String {
+        if let when { return when.words(locale: locale, timeZone: timeZone, now: now) }
         if let people { return people.isEmpty ? "Nobody" : people.joined(separator: ", ") }
         return text ?? ""
     }
 }
 
 extension DecisionFieldValue.When {
-    func words(locale: Locale, timeZone: TimeZone) -> String {
+    func words(locale: Locale, timeZone: TimeZone, now: Date) -> String {
         func format(_ template: String, _ zone: TimeZone) -> DateFormatter {
             let f = DateFormatter()
             f.locale = locale
@@ -36,17 +36,21 @@ extension DecisionFieldValue.When {
             f.setLocalizedDateFormatFromTemplate(template)
             return f
         }
+        // The year only when it isn't this one: without it, nobody can tell which year they approve.
+        func day(_ date: Date, _ zone: TimeZone) -> String {
+            let calendar = Self.calendar(zone)
+            return format(calendar.component(.year, from: date) == calendar.component(.year, from: now) ? "EEEdMMM" : "EEEdMMMyyyy", zone).string(from: date)
+        }
         if allDay == true {
             // Whole days are dates with no time zone, and the end is the day after the last one.
-            let utc = TimeZone(identifier: "UTC")!, day = format("EEEdMMM", utc)
+            let utc = TimeZone(identifier: "UTC")!
             guard let from = Self.date("\(start.prefix(10))T12:00:00Z"), let end = Self.date("\(end.prefix(10))T12:00:00Z") else { return "\(start) – \(self.end)" }
             let last = end.addingTimeInterval(-86_400)
-            return last > from ? "\(day.string(from: from)) – \(day.string(from: last)), all day" : "\(day.string(from: from)), all day"
+            return last > from ? "\(day(from, utc)) – \(day(last, utc)), all day" : "\(day(from, utc)), all day"
         }
         guard let from = Self.date(start), let to = Self.date(end) else { return "\(start) – \(end)" }
-        let day = format("EEEdMMM", timeZone), time = format("jmm", timeZone)
-        let same = day.string(from: from) == day.string(from: to)
-        return "\(day.string(from: from)), \(time.string(from: from)) – \(same ? "" : "\(day.string(from: to)), ")\(time.string(from: to))"
+        let time = format("jmm", timeZone), first = day(from, timeZone), last = day(to, timeZone)
+        return "\(first), \(time.string(from: from)) – \(first == last ? "" : "\(last), ")\(time.string(from: to))"
     }
 
     private static func date(_ iso: String) -> Date? {

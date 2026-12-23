@@ -187,7 +187,7 @@ Three modes, set per session (default per project; global default = **Auto-edit*
 ### v1
 - **G1** Status in the header: branch, ahead/behind, dirty count. Branch switcher.
 - **G2** **Commit:** stage panel + message (an "✨ Generate" button uses the utility model on the diff). Commit/amend.
-- **G3** Push / pull / fetch. Creates upstream on first push.
+- **G3** Push / pull / fetch. Creates upstream on first push. The conversation's … menu has "Push 2 Commits" with the branch beside it, only while there's something to send; on a branch with no upstream, that's the commits no remote has.
 - **G4** **Auth:** if `gh` is installed and authenticated, use `gh auth token`. Otherwise GitHub **OAuth device flow** with Piopio's public OAuth App client ID. The token is stored in Keychain.
 - **G5** **Clone** from a URL or a GitHub repo picker.
 - **G6** **Create PR** from a session: title/body generated from the session + diff (editable), base branch, draft toggle. The PR is linked to the session.
