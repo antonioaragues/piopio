@@ -12,6 +12,7 @@ How to set Piopio up and work with it.
 
 - [Work on a project](projects.md): give Piopio a folder, review what it changes and publish it.
 - [Agents and automations](agents.md): hand over work that repeats, and let it run without you.
+- [Turn issues into pull requests](factories.md): a factory takes changes to a pull request, and you approve and merge.
 
 ## Go further
 

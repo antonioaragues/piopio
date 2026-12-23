@@ -775,7 +775,7 @@ private struct AgentPreview {
 }
 
 /// The pages under Search, a row each (docs/spec/18 §25): Home (it holds what waits on you, docs/spec/21 D2), Automations
-/// (docs/spec/27 AU10), Factories once one exists (docs/spec/56 SF24) and the Library (docs/spec/35 §4.4).
+/// (docs/spec/27 AU10), Factories (docs/spec/56 SF24) and the Library (docs/spec/35 §4.4).
 struct SidebarPages: View {
     /// The height of the sidebar's fixed lines: the pages, and Search and New over them.
     static let height: CGFloat = 30
@@ -797,7 +797,7 @@ struct SidebarPages: View {
 
     var body: some View {
         VStack(spacing: 1) {
-            ForEach(Page.allCases.filter { $0 != .factories || !engine.factories.isEmpty }, id: \.self) { row($0) }
+            ForEach(Page.allCases, id: \.self) { row($0) }
         }
     }
 

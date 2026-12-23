@@ -113,14 +113,15 @@ struct NewFactorySheet: View {
     let engine: EngineController
     let done: (Factory?) -> Void
     @State private var project: String
-    @State private var playbook = "builtin:issue-to-pr"
+    @State private var playbook: String
     @State private var making = false
     @State private var error: String?
 
-    init(engine: EngineController, project: String? = nil, done: @escaping (Factory?) -> Void) {
+    init(engine: EngineController, project: String? = nil, playbook: String? = nil, done: @escaping (Factory?) -> Void) {
         self.engine = engine
         self.done = done
         _project = State(initialValue: project ?? "")
+        _playbook = State(initialValue: playbook ?? "builtin:issue-to-pr")
     }
 
     private var projects: [ProjectInfo] { engine.projects.filter { $0.branch != nil && $0.missing != true } }
@@ -128,24 +129,27 @@ struct NewFactorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("New factory").font(.system(size: 15, weight: .semibold))
-            Text("Supervised, on this Mac: a brief you approve before anything changes, then a draft pull request you merge. This makes a draft: nothing runs until you've looked at its setup and activated it.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             if projects.isEmpty {
                 Text("Factories work in a git project. Add one first.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             } else {
-                Picker("Project", selection: $project) {
-                    ForEach(projects) { p in Text(p.name).tag(p.id) }
-                }
-                Picker("Playbook", selection: $playbook) {
-                    ForEach(engine.factoryPlaybooks, id: \.ref) { p in Text(p.name).tag(p.ref) }
-                }
-                if let p = engine.factoryPlaybooks.first(where: { $0.ref == playbook }) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(p.stations.map(\.name).joined(separator: " · ")).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg)
-                        Text(p.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                    GridRow {
+                        Text("Playbook").foregroundStyle(Color.dsFg2)
+                        Picker("Playbook", selection: $playbook) {
+                            ForEach(engine.factoryPlaybooks, id: \.ref) { p in Text(p.name).tag(p.ref) }
+                        }
+                        .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
+                    GridRow {
+                        Text("Project").foregroundStyle(Color.dsFg2)
+                        Picker("Project", selection: $project) {
+                            ForEach(projects) { p in Text(p.name).tag(p.id) }
+                        }
+                        .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+                .font(.system(size: 13))
+                Text("Nothing runs until you activate it.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                 if let p = projects.first(where: { $0.id == project }), p.trust != .trusted {
                     Text("\(p.name) isn't trusted yet: a factory runs its scripts and checks with nobody asked. Trust it in the project's settings before you activate it.")
                         .font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
@@ -160,7 +164,7 @@ struct NewFactorySheet: View {
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 420)
         .onAppear { if !projects.contains(where: { $0.id == project }) { project = projects.first?.id ?? "" } }
     }
 

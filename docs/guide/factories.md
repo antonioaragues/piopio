@@ -1,0 +1,46 @@
+# Turn issues into pull requests
+
+A factory is a line of steps that a project keeps running: it takes a change or a GitHub issue and works on it until there’s a pull request for you to merge. This is how to start one, try it and decide at the two points where it waits for you. Factories are experimental.
+
+## Before you start
+
+The project needs Git, a repository on GitHub and your GitHub sign-in. It also has to be trusted, because a factory runs its scripts and checks without asking each time.
+
+Jobs run on your Mac, and only while it’s awake.
+
+## Choose what kind of factory
+
+Press **Factories** in the sidebar and pick one:
+
+- **Issue to PR** takes any change. It writes a brief, makes the change, checks it, reviews it and opens a draft pull request.
+- **Bug fixer** first decides whether it’s one clear bug, then writes a test that fails because of it, and only then fixes it.
+
+Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page.
+
+You can also ask in a project’s conversation:
+
+> Make a factory that turns issues labeled bug into pull requests.
+
+## Set it up and turn it on
+
+A draft opens on **Setup**. Look at these before anything else:
+
+- **Where work comes from:** turn on GitHub issues and give the label they carry, or leave it off and add changes to the queue yourself.
+- **Limits:** the most a job and a day may spend, and how long a job may work.
+
+**Try One Issue…** does a real run that sends nothing to GitHub. It does spend, within the same limits.
+
+When you’re happy with it, press **Activate…**. Issues that were already open don’t start by themselves: select the ones you want.
+
+## Decide when it asks
+
+A job waits for you twice:
+
+1. **The brief.** It says what will change and how it’ll be checked. Approve it, edit it or decline it. No code changes before that.
+2. **The pull request.** You see the evidence for each requirement and the review. Merge it, send it back with a note or close it.
+
+An issue written by someone outside the repository waits too, before any model reads it, until you accept it.
+
+## Stop it
+
+**Stop the Line** stops new jobs, the work under way and anything on its way to GitHub. What was done is kept, and **Resume** goes on from there.
