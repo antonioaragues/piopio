@@ -23,7 +23,7 @@ import { sameSecret, tokenTag } from "./auth.js";
 import type { Env } from "./env.js";
 import { createCloudModels, defaultModel } from "./models.js";
 import { REGISTRY_NAME } from "./registry-do.js";
-import { CLOUD_VERSION } from "./agent-do.js";
+import { cloudVersion } from "./agent-do.js";
 
 type Subscription = { id: string; seq: number };
 type ConnState = { owner?: string; subs?: Subscription[] };
@@ -191,7 +191,7 @@ export class ChatDO extends DurableObject<Env> {
 			if (!this.env.OWNER_TOKEN || !(await sameSecret(p.token, this.env.OWNER_TOKEN))) throw new RpcError("AUTH", "Bad owner token.");
 			connection.setState({ ...state, owner: await tokenTag(this.env.OWNER_TOKEN) } satisfies ConnState);
 			const model = defaultModel(this.env);
-			return { engineId: `cloud:${this.chatId}`, kind: "cloud", version: CLOUD_VERSION, protocolVersion: PROTOCOL_VERSION, capabilities: { runtimes: ["thread"], models: [`${model.provider}/${model.id}`], tools: ["web"] } } satisfies Result<"engine.hello">;
+			return { engineId: `cloud:${this.chatId}`, kind: "cloud", version: cloudVersion(this.env), protocolVersion: PROTOCOL_VERSION, capabilities: { runtimes: ["thread"], models: [`${model.provider}/${model.id}`], tools: ["web"] } } satisfies Result<"engine.hello">;
 		}
 		if (!state.owner || state.owner !== (await tokenTag(this.env.OWNER_TOKEN))) throw new RpcError("AUTH", "Call engine.hello first.");
 		const own = (ref: ContainerRef) => {

@@ -2033,6 +2033,8 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     public var connectedAt: String?
     /// Piopio deployed it with your Cloudflare token, so it can update it (`cloud.update`).
     public var managed: Bool?
+    /// A Worker Piopio deployed, from another version than this Piopio: `cloud.update` would change it. Absent: not known.
+    public var updateAvailable: Bool?
     /// Which kind of cloud: your Cloudflare Worker, or a Piopio Server (docs/spec/33). Absent: a Worker.
     public var kind: Kind?
     /// A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it.
@@ -2048,7 +2050,7 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     public var `private`: Private?
     /// The agents the Worker's registry lists.
     public var agents: [Agent]
-    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, machine: Machine? = nil, bridge: Bridge? = nil, private: Private? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.kind = kind; self.fingerprint = fingerprint; self.machine = machine; self.bridge = bridge; self.`private` = `private`; self.agents = agents }
+    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, updateAvailable: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, machine: Machine? = nil, bridge: Bridge? = nil, private: Private? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.updateAvailable = updateAvailable; self.kind = kind; self.fingerprint = fingerprint; self.machine = machine; self.bridge = bridge; self.`private` = `private`; self.agents = agents }
 }
 
 /// The result of `sessions.commands`.

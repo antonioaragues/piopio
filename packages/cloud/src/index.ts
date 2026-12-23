@@ -3,7 +3,7 @@
  * Everything but `/v1/health`, Telegram's webhook and outside agents' MCP server needs the owner's token
  * (`Authorization: Bearer …`) before it reaches an object; `engine.hello` checks it again inside the socket.
  */
-import { CLOUD_VERSION } from "./agent-do.js";
+import { cloudVersion } from "./agent-do.js";
 import { ownerOnly } from "./auth.js";
 import { SECRET_HEADER } from "./telegram.js";
 import { outsideOwns } from "@piopio/runtime/outside-agents";
@@ -35,7 +35,7 @@ async function limited(request: Request, env: Env): Promise<boolean> {
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const url = new URL(request.url);
-		if (url.pathname === "/v1/health") return Response.json({ ok: true, version: CLOUD_VERSION });
+		if (url.pathname === "/v1/health") return Response.json({ ok: true, version: cloudVersion(env) });
 		if (await limited(request, env)) return new Response("Too many requests", { status: 429, headers: { "retry-after": "60" } });
 
 		// Telegram's webhook: no owner token (Telegram can't send one), so Telegram's secret header, checked here against

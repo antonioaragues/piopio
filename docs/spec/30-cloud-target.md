@@ -92,11 +92,12 @@ use), and what you get (agents that answer and run with the Mac off). Then:
   always on" with Continue, which opens the agent's page with its question. With no agent up there yet, Settings offers
   Choose an Agent.)*
   *(2026-12-13, setting up as it goes: Cloudflare, Rent one and over SSH run as one **operation** the engine keeps in
-  `cloud-operation.json` (`CloudOperations`), with its steps (Cloudflare: account, sent, keys, address, answering,
-  connected; Rent one: made, installed, paired, model key; SSH: signed in, installed, paired, model key) and what it made
+  `cloud-operation.json` (`CloudOperations`), with its steps (Cloudflare: sending, starting,
+  connecting; Rent one: made, installed, paired, model key; SSH: signed in, installed, paired, model key) and what it made
   that may be left (`left`: the rented machine's id, the SSH address; never secrets). The app follows it by
-  `cloud.operation` notifications: the connect sheet shows the steps, with **Continue in Background** (the sheet closes,
-  the engine goes on, Settings › Cloud shows it) and **Cancel Setup** (`cloud.cancel`: it stops at its next step, and a
+  `cloud.operation` notifications: the connect sheet becomes a bar and one line saying what it's doing (2026-12-23; the
+  steps are listed only when it ends without finishing), with **Continue in Background** (the sheet closes,
+  the engine goes on, Settings › Cloud shows it) and **Cancel** (`cloud.cancel`: it stops at its next step, and a
   rented machine is deleted, an SSH install removed, each said only once confirmed). An engine that stopped halfway
   finds it `interrupted` when it starts again. One that didn't finish stays in Settings › Cloud with why, **Remove
   <what it left>** (`cloud.removeLeft`) and Dismiss; nothing new starts while something it made may still be there.)*
@@ -106,8 +107,8 @@ use), and what you get (agents that answer and run with the Mac off). Then:
   (authorization code with PKCE, a public client: no secret in the app), and the accounts it reached come back. One
   account: the deploy starts at once; several: you pick. `cloud.setup` without a token deploys with the sign-in, whose
   tokens stay in the Keychain (`CLOUD_CLOUDFLARE_OAUTH`); Update renews the access token with the refresh token when it's
-  about to expire, and Disconnect revokes it at Cloudflare. The API token stays under **Use an API token**, and a Worker
-  you deployed yourself under Advanced. Scopes, from Cloudflare's own list: `account-settings.read`,
+  about to expire, and Disconnect revokes it at Cloudflare. The API token and a Worker you deployed yourself are
+  under **Other ways**. Scopes, from Cloudflare's own list: `account-settings.read`,
   `memberships.read`, `workers-scripts.edit`, `browser-rendering.write`; no `offline_access` (not listed), so a refresh
   token is used only if one comes, else Update asks to sign in again. Tried 2026-12-13 with the private client:
   the loopback redirect and the deploy work end to end. Not verified: refresh.)*
@@ -367,7 +368,9 @@ registry's migration `v1 → v2`).
   only, never shown), gives the Worker the Mac's OpenRouter key, makes the account's workers.dev name if it has none,
   and connects. With several accounts it asks which. Running it again on the same account updates the Worker in place:
   its agents stay. The card then shows whether it answers and the agents up there; **Update** uploads this version's
-  Worker and the current OpenRouter key (`cloud.update`); **Disconnect** is refused while an agent or a
+  Worker and the current OpenRouter key (`cloud.update`). Every deploy tells the Worker its version (`PIOPIO_VERSION`,
+  which `/v1/health` answers), so the card shows it and Update is a button only when it isn't this Piopio's
+  (`updateAvailable`, 2026-12-23), else an item of the ⋯ menu, where the address is too (Copy Address); **Disconnect** is refused while an agent or a
   conversation is there.
 - **Advanced:** a Worker you deployed by hand connects by its address and owner token, as first built. Piopio can't
   update that one; **Set Up Again…** connects it with a token instead. One Piopio deployed has the same

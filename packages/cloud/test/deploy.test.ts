@@ -105,6 +105,21 @@ test("a first deploy needs an owner token, and dev-only variables never go up", 
 	expect(() => scriptMetadata(config, "index.js", undefined, { PIOPIO_FAUX_MODEL: "1" })).toThrow(/must never be deployed/);
 });
 
+test("a deploy waits for its own version to answer, and one that only answers is up too", async () => {
+	const answers = ["0.1.0", "0.1.0", "0.2.0"];
+	let health = 0;
+	const { fetchImpl } = fakeCloudflare();
+	const spreading = (async (input: string | URL, init?: RequestInit) => {
+		if (!String(input).endsWith("/v1/health")) return fetchImpl(input, init);
+		return Response.json({ ok: true, version: answers[Math.min(health++, answers.length - 1)] });
+	}) as typeof fetch;
+	const go = (version: string) => deploy({ api: new CloudflareApi("tok", "acc", spreading), config, bundle, secrets: { OWNER_TOKEN: "o" }, vars: { PIOPIO_VERSION: version }, fetchImpl: spreading, retryMs: 1 });
+	expect(await go("0.2.0")).toBe("https://piopio-cloud.acme.workers.dev");
+	expect(health).toBe(3);
+	expect(await go("0.3.0")).toBe("https://piopio-cloud.acme.workers.dev");
+	expect(health).toBe(13);
+});
+
 test("API errors surface Cloudflare's messages", async () => {
 	const fetchImpl = (async () => Response.json({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }, { status: 403 })) as unknown as typeof fetch;
 	await expect(deploy({ api: new CloudflareApi("bad", "acc", fetchImpl), config, bundle, secrets: {}, vars: {}, fetchImpl })).rejects.toThrow(/403\): 10000: Authentication error/);

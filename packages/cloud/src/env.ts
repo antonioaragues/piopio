@@ -22,6 +22,8 @@ export interface Env {
 	/** Owner bearer token, checked by `engine.hello`. */
 	OWNER_TOKEN: string;
 	OPENROUTER_API_KEY?: string;
+	/** The Piopio that deployed this Worker (its engine's version), set at every deploy. Absent: one from source by hand. */
+	PIOPIO_VERSION?: string;
 	/** `provider/model-id` for new sessions. Default: DEFAULT_MODEL in models.ts. */
 	PIOPIO_DEFAULT_MODEL?: string;
 	/** Any value: use pi-ai's faux echo model instead of OpenRouter (dev, tests). */

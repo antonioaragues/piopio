@@ -254,7 +254,7 @@ export class CloudLink {
 		// The old sockets are closed: what's open on them subscribes again through the new ones.
 		this.forgetBox();
 		for (const reset of [...this.resets]) reset();
-		return { connected: true, url, reachable: true, ...(version ? { version } : {}), connectedAt: config.connectedAt, managed: Boolean(accountId), ...this.describe(config), agents };
+		return { connected: true, url, reachable: true, ...(version ? { version } : {}), ...this.updateFor(config, version), connectedAt: config.connectedAt, managed: Boolean(accountId), ...this.describe(config), agents };
 	}
 
 	/** What Settings shows of which cloud this is. */
@@ -316,10 +316,10 @@ export class CloudLink {
 		const code = newPairingCode();
 		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
 		const steps = [
-			{ id: "create", label: "Server made at Hetzner" },
-			{ id: "install", label: "Piopio installed on it" },
-			{ id: "pair", label: "Paired with this Mac" },
-			{ id: "key", label: "Model key given" },
+			{ id: "create", label: "Making the server at Hetzner" },
+			{ id: "install", label: "Installing Piopio" },
+			{ id: "pair", label: "Pairing with this Mac" },
+			{ id: "key", label: "Giving it your model key" },
 		];
 		return this.operations.run("rent", `Renting a server at Hetzner`, steps, async (run) => {
 			run.step("create");
@@ -401,10 +401,10 @@ export class CloudLink {
 	async sshInstall(address: string, options: { port?: number; installDocker?: boolean } = {}, log?: (line: string) => void): Promise<CloudStatus> {
 		const target = targetOf(address);
 		const steps = [
-			{ id: "signin", label: "Signed in over SSH" },
-			{ id: "install", label: "Piopio installed" },
-			{ id: "pair", label: "Paired with this Mac" },
-			{ id: "key", label: "Model key given" },
+			{ id: "signin", label: "Signing in over SSH" },
+			{ id: "install", label: "Installing Piopio" },
+			{ id: "pair", label: "Pairing with this Mac" },
+			{ id: "key", label: "Giving it your model key" },
 		];
 		return this.operations.run("ssh", `Installing on ${address.trim()}`, steps, async (run) => {
 			run.step("signin");
@@ -906,17 +906,14 @@ export class CloudLink {
 		const key = await this.modelKey();
 		const chosen = accountId;
 		const steps = [
-			{ id: "account", label: "Account checked" },
-			{ id: "upload", label: "Piopio sent to your account" },
-			{ id: "secrets", label: "Its keys set" },
-			{ id: "address", label: "Its address made" },
-			{ id: "health", label: "Answering" },
-			{ id: "connect", label: "Connected to this Mac" },
+			{ id: "send", label: "Sending Piopio" },
+			{ id: "start", label: "Starting it" },
+			{ id: "connect", label: "Connecting to this Mac" },
 		];
-		return this.operations.run("setup", "Setting up your cloud on Cloudflare", steps, async (run) => {
-			run.step("account");
+		return this.operations.run("setup", "Setting up your cloud", steps, async (run) => {
+			run.step("send");
 			const owner = hex(32);
-			const url = await this.deployWorker(token, chosen, { OWNER_TOKEN: owner, OPENROUTER_API_KEY: key }, log, (phase) => run.step(phase)).catch((error: unknown) => {
+			const url = await this.deployWorker(token, chosen, { OWNER_TOKEN: owner, OPENROUTER_API_KEY: key }, log, (phase) => run.step(phase === "health" ? "start" : "send")).catch((error: unknown) => {
 				if (!run.signal.aborted) throw error;
 				throw new EngineError("INVALID", "Cancelled. What was already sent stays in your Cloudflare account, costing nothing on its own; setting up again on that account reuses it.");
 			});
@@ -1064,7 +1061,7 @@ export class CloudLink {
 				config,
 				bundle: readBundle(dir),
 				secrets,
-				vars: {},
+				vars: { PIOPIO_VERSION: ENGINE_VERSION },
 				fetchImpl: this.fetchImpl,
 				subdomain: () => `piopio-${hex(3)}`,
 				...(this.options.healthRetryMs !== undefined ? { retryMs: this.options.healthRetryMs } : {}),
@@ -1082,6 +1079,12 @@ export class CloudLink {
 		}
 	}
 
+	/** A Worker Piopio deployed from another version than this one: Update would change it. */
+	private updateFor(config: CloudConfig, version: string | undefined): { updateAvailable?: boolean } {
+		if (config.kind === "server" || !config.accountId || !version) return {};
+		return { updateAvailable: version !== ENGINE_VERSION };
+	}
+
 	async status(): Promise<CloudStatus> {
 		const config = this.config();
 		if (!config) return { connected: false, agents: [] };
@@ -1089,7 +1092,7 @@ export class CloudLink {
 		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config), ...(bridge ? { bridge } : {}) };
 		try {
 			const { version, agents } = await this.check(config.url, await this.token());
-			return { ...base, reachable: true, ...(version ? { version } : {}), ...(config.modelKey ? { error: config.modelKey } : {}), agents };
+			return { ...base, reachable: true, ...(version ? { version } : {}), ...this.updateFor(config, version), ...(config.modelKey ? { error: config.modelKey } : {}), agents };
 		} catch (error) {
 			return { ...base, reachable: false, error: (error as Error).message, agents: [] };
 		}

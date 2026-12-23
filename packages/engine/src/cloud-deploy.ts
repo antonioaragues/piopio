@@ -13,7 +13,7 @@ import { join } from "node:path";
 const API = "https://api.cloudflare.com/client/v4";
 export const SECRETS = ["OWNER_TOKEN", "OPENROUTER_API_KEY"] as const;
 /** Plain-text vars passed through from the environment when set. */
-export const VARS = ["PIOPIO_DEFAULT_MODEL"] as const;
+export const VARS = ["PIOPIO_DEFAULT_MODEL", "PIOPIO_VERSION"] as const;
 
 export type WranglerConfig = {
 	name: string;
@@ -173,16 +173,24 @@ export async function deploy(options: DeployOptions): Promise<string> {
 	if (!sub?.subdomain) throw new Error("This account has no workers.dev subdomain yet; pick one in the dashboard (Workers & Pages) first.");
 	const url = `https://${name}.${sub.subdomain}.workers.dev`;
 
-	// A fresh workers.dev route can take a few seconds to answer.
+	// A fresh workers.dev route can take a few seconds to answer, and after an update some of Cloudflare's machines still
+	// run the version before: wait for this one, but one that only answers is up too.
 	phase("health");
 	const fetchImpl = options.fetchImpl ?? fetch;
+	const wanted = vars.PIOPIO_VERSION;
+	let answered = false;
 	for (let attempt = 0; attempt < 10; attempt++) {
 		const res = await fetchImpl(`${url}/v1/health`).catch(() => undefined);
-		if (res?.ok) {
+		if (res?.ok) answered = true;
+		if (res?.ok && (!wanted || ((await res.json().catch(() => ({}))) as { version?: string }).version === wanted)) {
 			log(`Healthy: ${url}`);
 			return url;
 		}
 		await new Promise((r) => setTimeout(r, options.retryMs ?? 2_000));
+	}
+	if (answered) {
+		log(`Healthy: ${url} (the new version is still spreading)`);
+		return url;
 	}
 	throw new Error(`Deployed, but ${url}/v1/health did not answer yet.`);
 }

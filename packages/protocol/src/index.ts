@@ -890,6 +890,8 @@ export const CloudStatus = named("CloudStatus", Type.Object({
 	connectedAt: Type.Optional(Type.String()),
 	/** Piopio deployed it with your Cloudflare token, so it can update it (`cloud.update`). */
 	managed: Type.Optional(Type.Boolean()),
+	/** A Worker Piopio deployed, from another version than this Piopio: `cloud.update` would change it. Absent: not known. */
+	updateAvailable: Type.Optional(Type.Boolean()),
 	/** Which kind of cloud: your Cloudflare Worker, or a Piopio Server (docs/spec/33). Absent: a Worker. */
 	kind: Type.Optional(literals("worker", "server")),
 	/** A server's certificate this Mac pinned when it paired (SHA-256), when no public authority signed it. */

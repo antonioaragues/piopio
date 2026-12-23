@@ -220,7 +220,7 @@ struct CloudDiagramCard: View {
         let agents = name == "many" ? there + ["Rita", "Coach"].map { CloudDiagram.Agent(id: "demo-\($0)", name: $0) } : there
         return CloudStatus(connected: true, url: name == "worker" ? "https://piopio.example.workers.dev" : "https://192.0.2.10", reachable: name != "down", version: "0.1.0",
                            error: name == "down" ? "The server didn’t answer." : name == "setup" ? "Your server has no OpenRouter key yet." : nil,
-                           managed: true, kind: name == "worker" ? .worker : .server,
+                           managed: true, updateAvailable: false, kind: name == "worker" ? .worker : .server,
                            machine: name == "worker" ? nil : .init(provider: .ssh, name: "me@example-vps", system: .linux),
                            bridge: name == "down" ? .off : .connected,
                            agents: name == "down" ? [] : agents.map { .init(id: $0.id, name: $0.name, avatar: $0.avatar, deployedAt: "2026-12-02T10:00:00Z") })

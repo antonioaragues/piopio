@@ -20,7 +20,7 @@ You can have one of the two connected at a time.
 
 Go to **Settings** › **Cloud**.
 
-**With Cloudflare:** press **Continue with Cloudflare**, sign in through your browser and allow Piopio. It does the rest. If you can’t sign in that way, connect with an API token from the link below the two options.
+**With Cloudflare:** press **Continue with Cloudflare**, sign in through your browser and allow Piopio. It does the rest, and you can close the window while it works. If you can’t sign in that way, choose **Other ways** there to use an API token.
 
 **With your own server:** press **Set Up a Server…** and choose how:
 
@@ -53,9 +53,11 @@ Conversations that have used Claude Code, Codex or Antigravity can’t move.
 
 ## Keep it up to date
 
-When you update Piopio on your Mac, go to **Settings** › **Cloud** and press **Update**. Do the same if you change your OpenRouter key.
+When you update Piopio on your Mac, go to **Settings** › **Cloud** and press **Update**. On Cloudflare the button is there only when your cloud runs another version.
 
-On Cloudflare your sign-in can expire, and then **Update** says so. Press **Sign In to Cloudflare Again…** under the message, or in the **…** menu beside **Update**, and choose the same account. Your agents and conversations there stay as they are.
+Update too if you change your OpenRouter key. If you don’t see the button, **Update** is in the **…** menu.
+
+On Cloudflare your sign-in can expire, and then **Update** says so. Press **Sign In to Cloudflare Again…** under the message, or in the **…** menu, and choose the same account. Your agents and conversations there stay as they are.
 
 ## Switch to the other one
 

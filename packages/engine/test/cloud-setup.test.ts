@@ -10,6 +10,7 @@ import { SECRET_OPENROUTER } from "@piopio/protocol";
 import { afterEach, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
+import { ENGINE_VERSION } from "../src/version.js";
 import { TestClient } from "./client.js";
 
 const CF_TOKEN = "cf-token-123";
@@ -24,6 +25,8 @@ class FakeCloudflare {
 	spreading: boolean[] = [];
 	/** The migration tag once the script was uploaded. */
 	deployed?: string;
+	/** What the Worker says it is: the version its last upload carried. */
+	version?: string;
 	/** Its OAuth (a sign-in in the browser): the PKCE challenge the consent page was opened with, and what came after. */
 	challenge?: string;
 	refreshes = 0;
@@ -59,6 +62,8 @@ class FakeCloudflare {
 			if (path === "/workers/services/piopio-cloud") return this.deployed ? ok({ default_environment: { script: { migration_tag: this.deployed } } }) : Response.json({ success: false, errors: [{ message: "not found" }] }, { status: 404 });
 			if (path === "/workers/scripts/piopio-cloud" && method === "PUT") {
 				this.deployed = "v2";
+				const metadata = JSON.parse(await ((init?.body as FormData).get("metadata") as Blob).text()) as { bindings: { name: string; text?: string }[] };
+				this.version = metadata.bindings.find((b) => b.name === "PIOPIO_VERSION")?.text;
 				return ok({});
 			}
 			if (path === "/workers/scripts/piopio-cloud/secrets") {
@@ -75,7 +80,7 @@ class FakeCloudflare {
 		}
 		// The Worker itself, at its workers.dev address.
 		if (this.subdomain && url.startsWith(`https://piopio-cloud.${this.subdomain}.workers.dev/`)) {
-			if (url.endsWith("/v1/health")) return Response.json({ ok: true, version: "0.0.0" });
+			if (url.endsWith("/v1/health")) return Response.json({ ok: true, version: this.version });
 			if (url.endsWith("/v1/agents") && this.spreading.shift() === false) return Response.json({ error: "Bad owner token." }, { status: 401 });
 			if (url.endsWith("/v1/agents")) return auth === `Bearer ${this.secrets.OWNER_TOKEN}` ? Response.json({ agents: [] }) : Response.json({ error: "Bad owner token." }, { status: 401 });
 		}
@@ -122,7 +127,7 @@ test("one Cloudflare token: Piopio deploys its Worker, makes the owner token, an
 	// Its steps, each done, kept for Settings until dismissed (docs/spec/30 §3.3).
 	const { operation } = await client.call<{ operation?: { state: string; steps: { id: string; state: string }[] } }>("cloud.operation");
 	expect(operation).toMatchObject({ state: "done" });
-	expect(operation!.steps.map((s) => `${s.id}:${s.state}`)).toEqual(["account:done", "upload:done", "secrets:done", "address:done", "health:done", "connect:done"]);
+	expect(operation!.steps.map((s) => `${s.id}:${s.state}`)).toEqual(["send:done", "start:done", "connect:done"]);
 	await client.call("cloud.dismiss");
 	expect(status).toMatchObject({ connected: true, reachable: true, managed: true, url: "https://piopio-cloud.acme.workers.dev", agents: [] });
 	expect(fake.secrets.OPENROUTER_API_KEY).toBe("sk-or-mac");
@@ -131,11 +136,16 @@ test("one Cloudflare token: Piopio deploys its Worker, makes the owner token, an
 	expect(client.secrets.CLOUD_OWNER_TOKEN).toBe(fake.secrets.OWNER_TOKEN);
 	expect(client.secrets.CLOUD_CLOUDFLARE_TOKEN).toBe(CF_TOKEN);
 
+	// It runs this Piopio's version. One from before says another, and Update is there for it.
+	expect(await client.call("cloud.status")).toMatchObject({ version: ENGINE_VERSION, updateAvailable: false });
+	fake.version = "0.0.0";
+	expect(await client.call("cloud.status")).toMatchObject({ version: "0.0.0", updateAvailable: true });
+
 	// Update: the Worker again with the key the Mac has now; the owner token stays.
 	const owner = fake.secrets.OWNER_TOKEN;
 	client.secrets[SECRET_OPENROUTER] = "sk-or-new";
 	fake.calls = [];
-	expect(await client.call("cloud.update")).toMatchObject({ connected: true, reachable: true, managed: true });
+	expect(await client.call("cloud.update")).toMatchObject({ connected: true, reachable: true, managed: true, version: ENGINE_VERSION, updateAvailable: false });
 	expect(fake.secrets).toEqual({ OWNER_TOKEN: owner, OPENROUTER_API_KEY: "sk-or-new" });
 	expect(fake.calls.filter((c) => c.endsWith("/secrets"))).toHaveLength(1);
 

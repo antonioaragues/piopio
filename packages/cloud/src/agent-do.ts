@@ -24,7 +24,8 @@ import { createCloudModels, defaultModel } from "./models.js";
 import { REGISTRY_NAME } from "./registry-do.js";
 import { CLOUD_BROWSER_SECTION, cloudBrowser, cloudCheckUrl } from "./browser.js";
 
-export const CLOUD_VERSION = "0.0.0";
+/** The Piopio this Worker came from, which its deploy says (`PIOPIO_VERSION`); "dev" without one. */
+export const cloudVersion = (env: Env): string => env.PIOPIO_VERSION || "dev";
 
 /** `session`: pi's session id inside the object; `conversation`: what refs call it (`person:<id>`, `run:<id>`). */
 type Subscription = { id: string; session: string; conversation?: string; seq: number };
@@ -514,7 +515,7 @@ export class AgentDO extends DurableObject<Env> {
 			return {
 				engineId: `cloud:${this.agentId}`,
 				kind: "cloud",
-				version: CLOUD_VERSION,
+				version: cloudVersion(this.env),
 				protocolVersion: PROTOCOL_VERSION,
 				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps", "mac-apps", ...(this.browser ? (["browser"] as const) : [])] },
 			} satisfies Result<"engine.hello">;

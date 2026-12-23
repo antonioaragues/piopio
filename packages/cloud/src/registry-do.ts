@@ -8,7 +8,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { BridgeCalls, PHONE_MESSAGE_BYTES, PhoneGateway, phoneNotify, type BridgeAnswer, type BridgeCall, type GatewayAnswer, type GatewayPhone, type RemoteConnector } from "@piopio/runtime";
 import { outsideOwns } from "@piopio/runtime/outside-agents";
-import { CLOUD_VERSION } from "./agent-do.js";
+import { cloudVersion } from "./agent-do.js";
 import { bearer, sameSecret } from "./auth.js";
 import type { Env } from "./env.js";
 import { WorkerOutside } from "./outside/server.js";
@@ -39,7 +39,7 @@ export class RegistryDO extends DurableObject<Env> {
 
 	/** Outside agents' MCP server (docs/spec/41 MS3): off until the owner turns it on from their Mac. */
 	private readonly outside = new WorkerOutside(new OutsideStore(this.ctx.storage.sql), {
-		version: CLOUD_VERSION,
+		version: cloudVersion(this.env),
 		agents: () => this.list(),
 		consent: () => {
 			const ws = this.ctx.getWebSockets(BRIDGE_TAG).at(-1);

@@ -78533,6 +78533,9 @@
 				"managed": {
 					"type": "boolean"
 				},
+				"updateAvailable": {
+					"type": "boolean"
+				},
 				"kind": {
 					"anyOf": [
 						{
@@ -78688,6 +78691,9 @@
 							"type": "string"
 						},
 						"managed": {
+							"type": "boolean"
+						},
+						"updateAvailable": {
 							"type": "boolean"
 						},
 						"kind": {
@@ -78855,6 +78861,9 @@
 					"type": "string"
 				},
 				"managed": {
+					"type": "boolean"
+				},
+				"updateAvailable": {
 					"type": "boolean"
 				},
 				"kind": {
@@ -79043,6 +79052,9 @@
 					"type": "string"
 				},
 				"managed": {
+					"type": "boolean"
+				},
+				"updateAvailable": {
 					"type": "boolean"
 				},
 				"kind": {
@@ -79450,6 +79462,9 @@
 				"managed": {
 					"type": "boolean"
 				},
+				"updateAvailable": {
+					"type": "boolean"
+				},
 				"kind": {
 					"anyOf": [
 						{
@@ -79829,6 +79844,9 @@
 				"managed": {
 					"type": "boolean"
 				},
+				"updateAvailable": {
+					"type": "boolean"
+				},
 				"kind": {
 					"anyOf": [
 						{
@@ -80102,6 +80120,9 @@
 				"managed": {
 					"type": "boolean"
 				},
+				"updateAvailable": {
+					"type": "boolean"
+				},
 				"kind": {
 					"anyOf": [
 						{
@@ -80340,6 +80361,9 @@
 				"managed": {
 					"type": "boolean"
 				},
+				"updateAvailable": {
+					"type": "boolean"
+				},
 				"kind": {
 					"anyOf": [
 						{
@@ -80503,6 +80527,9 @@
 					"type": "string"
 				},
 				"managed": {
+					"type": "boolean"
+				},
+				"updateAvailable": {
 					"type": "boolean"
 				},
 				"kind": {

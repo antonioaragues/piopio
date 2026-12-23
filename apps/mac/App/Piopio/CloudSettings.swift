@@ -74,10 +74,11 @@ struct CloudPane: View {
             }
         }
         // PIOPIO_DEMO_CLOUD_CONNECT (captures): the server sheet open, on the way it names (CloudConnectSheet.demo);
-        // "cloudflare" opens Cloudflare's, without signing in.
+        // "cloudflare" opens Cloudflare's, without signing in ("cloudflare-signin", waiting for the browser;
+        // "cloudflare-setup", setting up).
         .onAppear {
             guard DebugAutomation.enabled, let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_CLOUD_CONNECT"] else { return }
-            connecting = demo == "cloudflare" ? .cloudflareToken : .server
+            connecting = demo == "cloudflare" ? .cloudflareToken : demo.hasPrefix("cloudflare-") ? .cloudflare : .server
         }
         .sheet(item: $connecting) { route in CloudConnectSheet(engine: engine, route: route) { connecting = nil } }
         .confirmationDialog(removing.map { $0.provider == .ssh ? "Remove the server from \($0.name)?" : "Delete \($0.name)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -268,16 +269,27 @@ struct CloudPane: View {
             if busy { ProgressView().controlSize(.small) }
             // Piopio deployed it, or it's a server: Update puts this version there, with your current OpenRouter key.
             if cloud.managed == true || server {
-                Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
-                    .help(server ? "Send your server this version of Piopio's server (it restarts on it) and this Mac's current OpenRouter key. Agents there stay as they are."
-                                 : "Upload this version of Piopio's Worker and your current OpenRouter key. Agents up there stay as they are.")
+                // On Cloudflare only when it would change the version there; else it waits in the menu.
+                if server || cloud.updateAvailable == true {
+                    Button("Update") { update() }.buttonStyle(PillStyle(kind: server ? .secondary : .primary, compact: true)).disabled(busy)
+                        .help(server ? "Send your server this version of Piopio's server (it restarts on it) and this Mac's current OpenRouter key. Agents there stay as they are."
+                                     : "Upload this version of Piopio's Worker and your current OpenRouter key. Agents up there stay as they are.")
+                }
             } else {
                 Button("Set Up Again…") { setUpAgain() }.buttonStyle(PillStyle(compact: true)).disabled(busy)
                     .help("Connect with your Cloudflare account, so Piopio can update it and its model key. On the same account, agents up there stay.")
             }
             Menu {
-                // Its sign-in at Cloudflare ends on its own after a while; the same setup renews it, on the same account.
+                if !server, let url = cloud.url {
+                    Button("Copy Address") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(url, forType: .string)
+                    }
+                }
                 if cloud.managed == true, !server {
+                    // The way to send a changed OpenRouter key when the version is this one already.
+                    if cloud.updateAvailable != true { Button("Update") { update() } }
+                    // Its sign-in at Cloudflare ends on its own after a while; the same setup renews it, on the same account.
                     Button(signInAgainTitle) { setUpAgain() }
                     Divider()
                 }
@@ -372,7 +384,18 @@ struct CloudPane: View {
         if let m = cloud.machine {
             return ["Hetzner", m.location, m.serverType, m.monthlyEur.map { String(format: "€%.2f a month", $0) }, cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
         }
+        if cloud.kind != .server { return Self.workerVersion(cloud.version) }
         return [host, cloud.version.map { "version \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// A Worker's version as people know it ("0.2.0-31" is 0.2.0). Before 0.2.0 every Worker said 0.0.0.
+    static func workerVersion(_ version: String?) -> String {
+        switch version {
+        case nil: "In your Cloudflare account"
+        case "0.0.0": "An older version"
+        case "dev": "Development version"
+        case let version?: "Version \(version.prefix { $0 != "-" })"
+        }
     }
 
     /// "● Running": a dot only for a state that matters (grey ink: nothing gets a color but status).
@@ -413,14 +436,14 @@ struct CloudPane: View {
         }
     }
 
-    /// "Updated at 20:47: version 0.1.0 of Piopio's Worker and your current OpenRouter key are in your Cloudflare account."
+    /// "Updated at 20:47, with your current OpenRouter key."
     static func updatedLine(_ cloud: CloudStatus?, at date: Date) -> String {
         let when = "Updated at \(date.formatted(date: .omitted, time: .shortened))"
-        let version = cloud?.version.map { "version \($0) of " } ?? "this version of "
         if cloud?.kind == .server {
+            let version = cloud?.version.map { "version \($0) of " } ?? "this version of "
             return "\(when): your server runs \(version)Piopio's server and has this Mac's current OpenRouter key."
         }
-        return "\(when): \(version)Piopio's Worker and your current OpenRouter key are in your Cloudflare account."
+        return "\(when), with your current OpenRouter key."
     }
 
     private func remove() {
@@ -741,6 +764,8 @@ private struct CloudConnectSheet: View {
     @State private var ownerToken = ""
     @State private var busy = false
     @State private var error: String?
+    /// Captures only (`demo`): a setup going on, without one.
+    @State private var demoOperation: CloudOperation?
 
     init(engine: EngineController, route: CloudConnectRoute, done: @escaping () -> Void) {
         self.engine = engine
@@ -759,62 +784,21 @@ private struct CloudConnectSheet: View {
     private var subtitle: String {
         if place == .server { return "Piopio installs itself there and pairs with this Mac. How do you reach it?" }
         if advanced { return "Piopio can't update this one for you." }
-        return "Free to try · $5 a month for daily use (Workers Paid)"
+        if bySignIn, accounts != nil { return "Which account should it live in?" }
+        let cost = "Free to try · $5 a month for daily use"
+        return bySignIn ? "Sign in and allow Piopio in your browser.\n\(cost)" : cost
+    }
+
+    /// The setup going on in the engine: then the sheet is only its progress (what you filled in is done with).
+    private var running: CloudOperation? {
+        if let demoOperation { return demoOperation }
+        guard busy, let operation = engine.cloudOperation, operation.state == .running else { return nil }
+        return operation
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 16, weight: .bold))
-                Text(subtitle).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-            }
-            if place == .server {
-                serverWays
-            } else if advanced {
-                byHand
-            } else if bySignIn {
-                withSignIn
-            } else {
-                withToken
-            }
-            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
-            // Setting up, step by step (docs/spec/30 §3.3): it goes on in the engine if this sheet closes.
-            if busy, let operation = engine.cloudOperation, operation.state == .running {
-                CloudOperationSteps(operation: operation)
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                HStack {
-                    Text("You can keep using Piopio: Settings › Cloud shows how it goes.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    Spacer()
-                    Button("Cancel Setup") { Task { try? await engine.cancelCloudOperation() } }
-                        .help("Stop here. What it made so far is taken away where it can be (a rented server is deleted).")
-                    Button("Continue in Background", action: done).keyboardShortcut(.defaultAction)
-                }
-            } else {
-            HStack {
-                if place == .cloudflare {
-                    if !advanced, engine.cloudSignInOffered {
-                        Button(pastedToken ? "Sign in instead" : "Use an API token") { pastedToken.toggle(); accounts = nil; account = nil; error = nil }
-                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).disabled(busy)
-                    }
-                    Button(advanced ? "Back" : "A Worker you deployed") { advanced.toggle(); error = nil }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                }
-                Spacer()
-                if busy {
-                    ProgressView().controlSize(.small)
-                    if place == .server { Text(busyLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-                    else if signingIn { Text("Waiting for you in your browser…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-                    else if !advanced { Text("Setting up your cloud…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-                }
-                Button("Cancel") {
-                    if signingIn { Task { await engine.cancelCloudflareSignIn() } }
-                    done()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(actionTitle, action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready)
-            }
-            }
+            if let running { progress(running) } else { form }
         }
         .padding(22)
         .frame(width: 520)
@@ -823,6 +807,73 @@ private struct CloudConnectSheet: View {
             // Continue with Cloudflare was the click: the browser opens now (docs/design/cloud, direction A).
             if route == .cloudflare, bySignIn, !DebugAutomation.enabled || ProcessInfo.processInfo.environment["PIOPIO_DEMO_CLOUD_CONNECT"] == nil { connect() }
         }
+    }
+
+    /// Setting up (docs/spec/30 §3.3): a bar and what it's doing now. It goes on in the engine if this sheet closes.
+    @ViewBuilder private func progress(_ operation: CloudOperation) -> some View {
+        Text(operation.title).font(.system(size: 16, weight: .bold))
+        CloudOperationProgress(operation: operation)
+        HStack {
+            Spacer()
+            Button("Cancel") { Task { try? await engine.cancelCloudOperation() } }
+                .help("Stop here. What it made so far is taken away where it can be (a rented server is deleted).")
+            Button("Continue in Background", action: done).keyboardShortcut(.defaultAction)
+                .help("Settings › Cloud shows how it goes")
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 16, weight: .bold))
+            Text(subtitle).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+        }
+        if place == .server {
+            serverWays
+        } else if advanced {
+            byHand
+        } else if bySignIn {
+            if let accounts { accountPicker(accounts) }
+        } else {
+            withToken
+        }
+        if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+        HStack {
+            if place == .cloudflare { otherWays }
+            Spacer()
+            if busy {
+                ProgressView().controlSize(.small)
+                if place == .server { Text(busyLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                else if signingIn { Text("Waiting for your browser…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+            }
+            Button("Cancel") {
+                if signingIn { Task { await engine.cancelCloudflareSignIn() } }
+                done()
+            }
+            .keyboardShortcut(.cancelAction)
+            // Waiting for the browser, there's nothing to press here.
+            if !signingIn { Button(actionTitle, action: connect).keyboardShortcut(.defaultAction).disabled(busy || !ready) }
+        }
+    }
+
+    /// Cloudflare's other ways in, out of the way: the sign-in, an API token, or a Worker you deployed.
+    private var otherWays: some View {
+        Menu("Other ways") {
+            if engine.cloudSignInOffered, advanced || pastedToken { Button("Sign In in Your Browser") { switchTo(token: false, worker: false) } }
+            if advanced || !pastedToken && engine.cloudSignInOffered { Button("Use an API Token") { switchTo(token: true, worker: false) } }
+            if !advanced { Button("Connect a Worker You Deployed") { switchTo(token: pastedToken, worker: true) } }
+        }
+        .menuStyle(.borderlessButton).fixedSize().font(.system(size: 12)).tint(Color.dsFg2)
+        .disabled(busy && !signingIn)
+    }
+
+    /// Another way in: a sign-in still waiting for the browser ends first.
+    private func switchTo(token: Bool, worker: Bool) {
+        if signingIn { Task { await engine.cancelCloudflareSignIn() } }
+        pastedToken = token
+        advanced = worker
+        accounts = nil
+        account = nil
+        error = nil
     }
 
     /// Your own server's three ways as one choice (33 §11 PS5: SSH first, rent last); the chosen one's fields inline.
@@ -864,6 +915,15 @@ private struct CloudConnectSheet: View {
     /// check of a Mac, or of a Linux machine without Docker, found. It only picks what the sheet shows.
     private func demo() {
         guard DebugAutomation.enabled, let way = ProcessInfo.processInfo.environment["PIOPIO_DEMO_CLOUD_CONNECT"] else { return }
+        if way.hasPrefix("cloudflare") {
+            if way == "cloudflare-signin" { busy = true; signingIn = true }
+            if way == "cloudflare-setup" {
+                demoOperation = CloudOperation(id: "demo", kind: .setup, title: "Setting up your cloud", state: .running, steps: [
+                    .init(id: "send", label: "Sending Piopio", state: .done), .init(id: "start", label: "Starting it", state: .done), .init(id: "connect", label: "Connecting to this Mac", state: .active),
+                ], startedAt: "2026-12-23T10:00:00Z")
+            }
+            return
+        }
         place = .server
         self.way = way.hasPrefix("ssh") ? .ssh : way == "started" ? .started : .rent
         if way == "ssh-mac" {
@@ -875,20 +935,13 @@ private struct CloudConnectSheet: View {
         }
     }
 
-    /// Continue with Cloudflare (docs/spec/30 §3.3): the browser opens, you sign in (or sign up) and allow Piopio there,
-    /// and it comes back here; nothing to copy. Several accounts: pick the one.
-    private var withSignIn: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Your browser opens Cloudflare. Sign in or sign up (it's free), pick the account and allow Piopio. Nothing to copy or paste. Their conversations and memory are kept in that account.")
-                .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
-            if let accounts {
-                Picker("Account", selection: $account) {
-                    Text("Choose…").tag(String?.none)
-                    ForEach(accounts) { a in Text(a.name).tag(Optional(a.id)) }
-                }
-                .fixedSize()
-            }
+    /// Signed in to Cloudflare with several accounts: pick the one.
+    private func accountPicker(_ accounts: [CloudSetupResult.Account]) -> some View {
+        Picker("Account", selection: $account) {
+            Text("Choose…").tag(String?.none)
+            ForEach(accounts) { a in Text(a.name).tag(Optional(a.id)) }
         }
+        .fixedSize()
     }
 
     /// Step 1: make a token in Cloudflare (a template does it); step 2: paste it. Then pick the account if there are several.
@@ -1089,6 +1142,7 @@ private struct CloudConnectSheet: View {
     }
 
     private func connect() {
+        let signIn = place == .cloudflare && bySignIn && !advanced
         busy = true
         error = nil
         Task {
@@ -1138,7 +1192,17 @@ private struct CloudConnectSheet: View {
                 } else {
                     done()
                 }
-            } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+            } catch {
+                // Another way was chosen while the browser was open: that sign-in ending is no failure.
+                if signIn, !bySignIn || advanced { return }
+                let why = (error as? EngineError)?.message ?? error.localizedDescription
+                // The setup itself failed: say at which step, too.
+                if let operation = engine.cloudOperation, operation.state == .failed, operation.error == why, let step = operation.steps.first(where: { $0.state == .failed }) {
+                    self.error = "\(step.label) didn't work. \(why)"
+                } else {
+                    self.error = why
+                }
+            }
         }
     }
 }

@@ -23,9 +23,28 @@ struct CloudOperationSteps: View {
                     Text(step.label).font(.system(size: 12.5)).foregroundStyle(step.state == .pending ? Color.dsFg3 : Color.dsFg)
                 }
             }
-            if operation.state == .running, let detail = operation.detail {
-                Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-            }
+        }
+    }
+}
+
+/// A setup going on, in a bar and one line: what it's doing now (the connect sheet, Settings › Cloud).
+struct CloudOperationProgress: View {
+    let operation: CloudOperation
+
+    private var fraction: Double {
+        guard !operation.steps.isEmpty else { return 0 }
+        let done = operation.steps.filter { $0.state == .done }.count
+        // Half of the step going, so the first one shows something and the last never looks finished.
+        return (Double(done) + (operation.steps.contains { $0.state == .active } ? 0.5 : 0)) / Double(operation.steps.count)
+    }
+    private var line: String {
+        operation.detail ?? operation.steps.first { $0.state == .active }.map { "\($0.label)…" } ?? "Getting ready…"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ProgressView(value: fraction).tint(Color.dsFg).accessibilityLabel(operation.title)
+            Text(line).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -46,7 +65,7 @@ struct CloudOperationCard: View {
                     Text(heading).font(.system(size: 13, weight: .semibold))
                     Spacer()
                     if operation.state == .running {
-                        Button("Cancel Setup") { act { try await engine.cancelCloudOperation() } }
+                        Button("Cancel") { act { try await engine.cancelCloudOperation() } }
                             .buttonStyle(PillStyle(compact: true)).disabled(busy)
                             .help("Stop here. What it made so far is taken away where it can be (a rented server is deleted).")
                     } else {
@@ -58,7 +77,7 @@ struct CloudOperationCard: View {
                             .help(operation.left != nil ? "Remove what it left first" : "Forget this setup")
                     }
                 }
-                CloudOperationSteps(operation: operation)
+                if operation.state == .running { CloudOperationProgress(operation: operation) } else { CloudOperationSteps(operation: operation) }
                 if operation.state != .running, let why = operation.error {
                     Text(why).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
                 }
