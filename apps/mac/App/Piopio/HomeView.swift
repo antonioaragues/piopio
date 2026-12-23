@@ -949,13 +949,13 @@ struct AskBox: View {
                     let ref = try await engine.createBuildSession(in: project, workOn: place, mode: chosenMode, model: model, planMode: startInPlan)
                     let session = engine.thread(ref)
                     await session.open()
-                    if await session.send(message, attachments: attachments.map(\.attachment), about: about) {
-                        text = ""; attachments = []; asked(about); saveHomeDraft()
-                    }
+                    let sent = await session.send(message, attachments: attachments.map(\.attachment), about: about)
+                    // The page moves on before the box is emptied: emptied first, it looked like the message was lost.
+                    withAnimation(StartMotion.morph) { item = .session(ref.id) }
+                    if sent { text = ""; attachments = []; asked(about); saveHomeDraft() }
                     // Either way the conversation exists (on failure its composer keeps the draft for a retry). Home
                     // starts clean next time: no project (docs/spec/18 §4); a project's + preselects it again.
                     target = .chat
-                    withAnimation(StartMotion.morph) { item = .session(ref.id) }
                 } catch {
                     sendError = ((error as? EngineError)?.message ?? String(describing: error)) + " Nothing was started, and your message is kept."
                 }
@@ -967,10 +967,10 @@ struct AskBox: View {
                 let thread = engine.thread(ContainerRef(kind: .agent, id: id))
                 await thread.open()
                 if await thread.send(message, attachments: attachments.map(\.attachment)) {
-                    text = ""; attachments = []; saveHomeDraft()
-                    target = .chat
                     UserDefaults.standard.set("Chat", forKey: "agentTab")
                     withAnimation(StartMotion.morph) { item = .agent(id) }
+                    text = ""; attachments = []; saveHomeDraft()
+                    target = .chat
                 } else { sendError = thread.error ?? "Couldn't send. Your draft is saved; retry when connected." }
             }
         }
@@ -999,11 +999,13 @@ struct AskBox: View {
             let thread = engine.thread(ref)
             await thread.open()
             if await thread.send(message, attachments: attachments.map(\.attachment), about: about) {
+                // Its page needs it in the catalog; the engine has usually said so already. Then the page moves on before
+                // the box is emptied: emptied first, it looked like the message was lost while the catalog loaded.
+                if engine.item(for: ref.id) == nil { try? await engine.refreshCatalog() }
+                withAnimation(StartMotion.morph) { item = .chat(ref.id) }
                 text = ""; attachments = []; asked(about); temporary = false
                 target = .chat // Home starts clean next time (docs/spec/18 §4); this also forgets the pending chat
                 saveHomeDraft()
-                try? await engine.refreshCatalog()
-                withAnimation(StartMotion.morph) { item = .chat(ref.id) }
             } else { sendError = thread.error ?? "Couldn't send. Your draft is saved; retry when connected." }
         }
     }

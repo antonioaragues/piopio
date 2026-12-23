@@ -227,6 +227,26 @@ export class McpAccount {
 		if ("io" in auth) this.store = new LockedStore(auth.io);
 	}
 
+	/** Signs requests with the stored tokens, renewing them; the store's lock keeps two of these to one renewal. */
+	private signer(store: LockedStore, oauth: OAuthClient | undefined) {
+		return createMcpAuthProvider({ serverUrl: this.url, store, settings: () => oauthSettings(this.def, oauth), clientName: CLIENT.name, onChallenge: () => {} });
+	}
+
+	/**
+	 * Whether its sign-in still works: tokens past their time are renewed. Listing tools doesn't tell (Google lists them
+	 * to anyone). "unknown": nothing stored could be read, or the renewal got no answer (no network).
+	 */
+	async signedIn(): Promise<boolean | "unknown"> {
+		if (!this.store || !("io" in this.auth)) return "unknown";
+		if (!(await this.store.load())) return "unknown";
+		await this.signer(this.store, await this.auth.client?.()).token();
+		// A refused renewal took the tokens out of the store; one that got no answer left them.
+		const state = await this.store.load();
+		if (!state?.tokens) return false;
+		if (state.tokensExpireAt === undefined || state.tokensExpireAt > Date.now()) return true;
+		return state.tokens.refresh_token ? "unknown" : false;
+	}
+
 	private connect(): Promise<McpClient> {
 		this.client ??= (async () => {
 			const client = new McpClient({ ...CLIENT, requestTimeoutMs: 60_000, capabilities: ELICITING });
@@ -235,15 +255,7 @@ export class McpAccount {
 			const store = this.store;
 			// Refreshes go to the same client the sign-in used (Piopio's own, for Google's servers).
 			const oauth = "io" in this.auth ? await this.auth.client?.() : undefined;
-			const authProvider = store
-				? createMcpAuthProvider({
-						serverUrl: this.url,
-						store,
-						settings: () => oauthSettings(this.def, oauth),
-						clientName: CLIENT.name,
-						onChallenge: () => {},
-					})
-				: undefined;
+			const authProvider = store ? this.signer(store, oauth) : undefined;
 			let headers: Record<string, string> | undefined;
 			if ("token" in this.auth) {
 				const token = await this.auth.token();

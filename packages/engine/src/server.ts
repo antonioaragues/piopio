@@ -817,6 +817,7 @@ export class Engine {
 			this.log(`Woke after about ${Math.round(sleptMs / 60_000)} min asleep: catching up.`);
 			this.automations?.woke();
 			void this.sessions.agents.woke();
+			void this.connectors.checkSignIns(true);
 			this.watchdog.slept(sleptMs);
 			// Offline conversations check the network now (docs/spec/58 PU10).
 			this.sessions.networkWait.woke();

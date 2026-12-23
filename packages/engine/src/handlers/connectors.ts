@@ -11,6 +11,8 @@ import type { Handlers } from "./types.js";
 export function connectorsHandlers(engine: Engine): Handlers<"connectors"> {
 	return {
 		"connectors.list": async (_params, _call) => {
+			// Not waited for: what changes comes as connectors.changed.
+			void engine.connectors.checkSignIns();
 			return { connectors: await engine.connectorInfos() } satisfies Result<"connectors.list">;
 		},
 		"connectors.cloudApps": async (_params, _call) => {

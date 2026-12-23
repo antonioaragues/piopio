@@ -84,6 +84,10 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Codex, Claude Code, Antigravity and your GitHub sign-in work when you open Piopio from Finder or the Dock.
 - Quotes and dashes stay as you type them. macOS turned `--check` into `—check`, and commands failed.
 - When your Cloudflare sign-in expires, Settings › Cloud lets you sign in again, and connecting no longer fails at the first try with “The Worker refused that owner token.”
+- A new conversation opens as soon as you send its first message. The box could go empty and stay there, as if the message was lost.
+- After you move an agent to your cloud or back, its open chat shows what you write next. Before, you had to leave the page and return.
+- Settings › Connectors says when an app's sign-in has ended before you need it, and you can sign in again from the conversation.
+- Switching between Cloudflare and your own server asks before it disconnects the one you have.
 - Agents made from a template, like Daily briefing, run at the hour they say in your time zone. They ran in Madrid's. If you made one outside Spain, set its time again in Automations.
 - An agent that moves to your cloud keeps your Mac's time zone for its quiet hours and reminders. It used UTC there.
 

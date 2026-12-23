@@ -57,6 +57,10 @@ When you update Piopio on your Mac, go to **Settings** › **Cloud** and press *
 
 On Cloudflare your sign-in can expire, and then **Update** says so. Press **Sign In to Cloudflare Again…** under the message, or in the **…** menu beside **Update**, and choose the same account. Your agents and conversations there stay as they are.
 
+## Switch to the other one
+
+Piopio uses one cloud at a time. After you bring everything back to your Mac, open the **…** menu in **Settings** › **Cloud** and choose **Switch to Your Own Server…** or **Switch to Cloudflare…**. Piopio asks first, because it disconnects the one you have before you set up the other.
+
 ## Stop using it
 
 **First bring back every agent and every conversation.** While any is still there, Piopio won’t disconnect or delete the server, and it tells you which ones are left. To return a conversation, open its **…** menu and choose **Bring Back to This Mac**.

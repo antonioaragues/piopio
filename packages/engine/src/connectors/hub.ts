@@ -66,6 +66,10 @@ const BUILT_IN_CLIENTS: Record<string, { id: string; secret?: string }> = {
 };
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
+const CHECK_EVERY_MS = 10 * 60_000;
+
+/** The app looks for these words in a tool's answer, to offer the sign-in in the conversation (`ExpiredSignIn`). */
+const signInAgain = (def: ConnectorDefinition, account: Account) => `${def.name} (${account.label}) needs you to sign in again. Reconnect it in Settings › Connectors.`;
 
 type Emit = (loginId: string, connector: string, event: ProviderAuthEvent) => void;
 type Login = { connector: string; abort: AbortController };
@@ -459,10 +463,50 @@ export class ConnectorHub {
 		return this.fetchImpl(url, { ...init, headers, signal: init?.signal ?? AbortSignal.timeout(30_000) });
 	}
 
-	/** A fetch for one account that refreshes the token when it's about to expire or the API says it's stale. */
-	authorized(account: Account): AuthorizedFetch {
+	private checked = 0;
+
+	/**
+	 * Looks whether each account's sign-in still works, so Settings says it before something fails: an ended one looked
+	 * connected until its first use (2026-12-22). Only tokens past their time are renewed, and no answer (no network)
+	 * changes nothing. At most every ten minutes unless `now` (after a wake).
+	 */
+	async checkSignIns(now = false): Promise<void> {
+		if (!this.state.accounts.length || (!now && Date.now() - this.checked < CHECK_EVERY_MS)) return;
+		this.checked = Date.now();
+		if (!(await this.secrets.whenReadable(60_000))) return;
+		await Promise.all(this.state.accounts.map((account) => this.checkSignIn(account).catch(() => undefined)));
+	}
+
+	private async checkSignIn(account: Account): Promise<void> {
 		const def = this.definition(account.connector);
-		if (!def || isMcp(def)) throw new Error(`${account.connector} isn't an app with its own API.`);
+		if (!def) return;
+		let works: boolean | "unknown";
+		let problem = signInAgain(def, account);
+		if (isMcp(def)) works = await this.mcpAccount(account, def).signedIn();
+		else {
+			// Tokens nobody could read say nothing about the sign-in.
+			if (!(await this.secrets.get(this.secretName(account.id), `Use ${def.name}`))) return;
+			const { load, refresh } = this.renewal(account, def);
+			works = await load()
+				.then((t) => (t.expires < Date.now() + 60_000 ? refresh() : t))
+				.then(
+					() => true,
+					(error: unknown) => {
+						if (!(error instanceof NeedsSignIn)) return "unknown" as const;
+						problem = error.message;
+						return false;
+					},
+				);
+		}
+		// Disconnected meanwhile.
+		if (works === "unknown" || !this.state.accounts.some((a) => a.id === account.id)) return;
+		if (works ? !this.problems.delete(account.id) : this.problems.has(account.id)) return;
+		if (!works) this.problems.set(account.id, problem);
+		this.onChange?.();
+	}
+
+	/** An API account's tokens: as kept, and renewed. */
+	private renewal(account: Account, def: ApiConnector): { load: () => Promise<Tokens>; refresh: () => Promise<Tokens> } {
 		// One cache and one refresh at a time per account, for every fetch made for it: a provider that rotates refresh
 		// tokens refuses the old one, so two refreshing at once made the second look signed out.
 		const load = async (): Promise<Tokens> => {
@@ -501,6 +545,14 @@ export class ConnectorHub {
 			}
 			return running;
 		};
+		return { load, refresh };
+	}
+
+	/** A fetch for one account that refreshes the token when it's about to expire or the API says it's stale. */
+	authorized(account: Account): AuthorizedFetch {
+		const def = this.definition(account.connector);
+		if (!def || isMcp(def)) throw new Error(`${account.connector} isn't an app with its own API.`);
+		const { load, refresh } = this.renewal(account, def);
 		return async (path, init) => {
 			try {
 				let tokens = await load();
@@ -606,7 +658,7 @@ export class ConnectorHub {
 				return result;
 			} catch (error) {
 				if (error instanceof McpNeedsSignIn) {
-					const message = def.mcp.signIn === "token" ? error.message : `${def.name} (${account.label}) needs you to sign in again. Reconnect it in Settings › Connectors.`;
+					const message = def.mcp.signIn === "token" ? error.message : signInAgain(def, account);
 					this.problems.set(account.id, message);
 					this.onChange?.();
 					throw new NeedsSignIn(message);
@@ -638,7 +690,7 @@ export class ConnectorHub {
 				}
 			} catch (error) {
 				if (error instanceof McpNeedsSignIn) {
-					this.problems.set(account.id, `${def.name} (${account.label}) needs you to sign in again. Reconnect it in Settings › Connectors.`);
+					this.problems.set(account.id, signInAgain(def, account));
 					this.onChange?.();
 				}
 			}

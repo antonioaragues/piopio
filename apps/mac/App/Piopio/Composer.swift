@@ -106,6 +106,8 @@ struct Composer: View {
     @State private var contextNoticeDismissed = false
     /// The permission notice you closed (its tool call), so it stays closed.
     @State private var dismissedPermission: String?
+    /// The ended sign-in's notice you closed (its tool call).
+    @State private var dismissedSignIn: String?
     @State private var budgetNoticeDismissed = false
     /// The changes to what waits whose notice you closed.
     @State private var dismissedChanges: [String] = []
@@ -141,6 +143,24 @@ struct Composer: View {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(blocked.pane)") { NSWorkspace.shared.open(url) }
                 },
                 dismiss: { dismissedPermission = blocked.callId })
+        }
+        // A connected app's sign-in ended: sign in again from here, not only from Settings.
+        if let ended = thread.expiredSignIn, ended.callId != dismissedSignIn {
+            let login = engine.connectorLogin.flatMap { $0.connector.id == ended.connector.id ? $0 : nil }
+            let waiting = login?.finished == false
+            // GitHub's isn't a browser sign-in of its own: Settings has its ways.
+            let gitHub = ended.connector.id == "github"
+            return ComposerNotice(
+                id: "signin:\(ended.callId)", symbol: "key",
+                title: login?.error.map { "\(ended.connector.name) didn't sign in: \($0)" } ?? "\(ended.connector.name) needs you to sign in again",
+                detail: waiting ? "finish in your browser…" : login?.error == nil ? "then ask again" : nil,
+                primary: waiting ? .init(title: "Cancel") { Task { await engine.cancelConnectorLogin() } }
+                    : gitHub ? .init(title: "Open Settings") { openSettings(.connectors, .gitHub) }
+                    : .init(title: "Sign In Again") { Task { await engine.connect(ended.connector, inline: true) } },
+                dismiss: {
+                    dismissedSignIn = ended.callId
+                    if login != nil { Task { await engine.cancelConnectorLogin() } }
+                })
         }
         // A turn the last stop cut (docs/spec/58 PU2, §16): continue where it left off, always do so after a restart
         // (where the setting is what held it: its decision offers it), or not now (✕). Before "no answer", which it covers.

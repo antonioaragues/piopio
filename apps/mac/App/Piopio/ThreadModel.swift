@@ -633,18 +633,33 @@ final class ThreadModel {
 
     /// A tool in the latest turn that macOS refused (Reminders, Calendars, Contacts, controlling an app, Accessibility):
     /// the composer offers the way to allow it, instead of the agent only saying so (ux-ui audit 2026-12-12).
-    var blockedPermission: BlockedPermission? {
+    var blockedPermission: BlockedPermission? { latestTools.reversed().lazy.compactMap(BlockedPermission.of).first }
+
+    /// A connected app the latest turn couldn't use because its sign-in ended: the composer offers to sign in again.
+    /// Gone once it works, since the account no longer has a problem.
+    var expiredSignIn: ExpiredSignIn? {
+        guard let engine else { return nil }
+        let ended = engine.connectors.flatMap { c in c.accounts.compactMap { a in a.problem.map { (connector: c, account: a, problem: $0) } } }
+        guard !ended.isEmpty else { return nil }
+        for tool in latestTools.reversed() {
+            guard let output = tool.output, let hit = ended.first(where: { ExpiredSignIn.says(output, app: $0.connector.name, account: $0.account.label, problem: $0.problem) }) else { continue }
+            return ExpiredSignIn(connector: hit.connector, account: hit.account, callId: tool.callId)
+        }
+        return nil
+    }
+
+    /// The tool calls since your last message.
+    private var latestTools: [ToolItem] {
         _ = revision
         let items = document.items
         let start = items.lastIndex { if case .user = $0 { true } else { false } } ?? items.startIndex
-        let tools = items[start...].flatMap { item -> [ToolItem] in
+        return items[start...].flatMap { item -> [ToolItem] in
             switch item {
             case .tool(let t): [t]
             case .steps(let s): s.tools
             default: []
             }
         }
-        return tools.reversed().lazy.compactMap(BlockedPermission.of).first
     }
 
     var checkpoints: [CheckpointItem] {
@@ -872,6 +887,19 @@ struct LearnEdit: Identifiable {
     var items: [LearnItem]
     let hasProject: Bool
     var id: String { callId }
+}
+
+/// A connected app whose sign-in ended, found by a tool of the latest turn.
+struct ExpiredSignIn {
+    let connector: ConnectorInfo
+    let account: ConnectorInfo.Account
+    let callId: String
+
+    /// The engine's words (connectors/hub.ts): "Gmail (ana@example.com) needs you to sign in again…", alone or among
+    /// other calendars' answers. An app that signs in with a token says its own.
+    static func says(_ output: String, app: String, account: String, problem: String) -> Bool {
+        output.contains(problem) || output.contains("\(app) (\(account)) needs you to sign in again")
+    }
 }
 
 /// A macOS permission a tool ran into, and the System Settings pane that grants it.

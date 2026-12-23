@@ -96,6 +96,10 @@ adds a second account, and then the tools take an `account` argument.
   asked for again each time the engine starts. Who signed in comes from Linear's `get_user` tool ("me").
 - When Linear refuses the tokens (Linear's refresh window is 25 days), the account shows "needs you to sign in again"
   in Settings, like Google and Outlook.
+- **An ended sign-in shows before its first use** (2026-12-23). Google lists its tools to anyone, so asking for them
+  at start didn't notice one. Tokens past their time are now renewed when the app lists the connectors (at most every
+  ten minutes) and after a wake; only a refusal marks the account, never a missing network (`checkSignIns`). When a
+  tool of the latest turn hits it, the composer offers **Sign In Again**, beside Settings.
 
 **Not done yet.**
 - Tried against a real workspace on 2026-11-21: sign-in, who signed in (`get_user` "me"), reads, and creating issues

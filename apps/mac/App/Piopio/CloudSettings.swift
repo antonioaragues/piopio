@@ -36,6 +36,8 @@ struct CloudPane: View {
     @State private var removing: CloudStatus.Machine?
     /// A cloud that doesn't answer with agents or conversations still there, while disconnecting anyway is confirmed.
     @State private var leaving: Leaving?
+    /// Switching to this one, asked first: the cloud you have is disconnected before the other is set up.
+    @State private var switching: CloudConnectRoute?
     @State private var error: String?
     /// Update failed because Cloudflare no longer takes the sign-in: the error offers to sign in again.
     @State private var signedOut = false
@@ -85,6 +87,12 @@ struct CloudPane: View {
             Text(removing?.provider == .ssh
                 ? "Piopio stops it there and deletes it with its data; the machine itself stays as it is. This can't be undone. Bring agents and conversations back to this Mac first."
                 : "Piopio deletes it at Hetzner, with everything on it, and its bill stops. This can't be undone. Bring agents and conversations back to this Mac first.")
+        }
+        .confirmationDialog(switching == .server ? "Disconnect Cloudflare and set up your own server?" : "Disconnect your server and set up Cloudflare?", isPresented: Binding(get: { switching != nil }, set: { if !$0 { switching = nil } }), titleVisibility: .visible, presenting: switching) { route in
+            Button("Disconnect and Continue") { switching = nil; disconnect(then: route) }
+            Button("Cancel", role: .cancel) { switching = nil }
+        } message: { route in
+            Text("Piopio uses one cloud at a time, so \(route == .server ? "Cloudflare" : "your server") is disconnected first. If you don't finish setting up the new one, you'll have none until you connect again.")
         }
         .confirmationDialog("Disconnect and leave them there?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible, presenting: leaving) { left in
             Button("Disconnect Anyway", role: .destructive) { disconnect(then: left.route, leaveBehind: true) }
@@ -275,7 +283,7 @@ struct CloudPane: View {
                 }
                 // Switching is disconnecting, then setting up the other one: only with no agents up there (the engine
                 // checks for conversations).
-                Button(server ? "Switch to Cloudflare…" : "Switch to Your Own Server…") { disconnect(then: server ? (engine.cloudSignInOffered ? .cloudflare : .cloudflareToken) : .server) }
+                Button(server ? "Switch to Cloudflare…" : "Switch to Your Own Server…") { switching = server ? (engine.cloudSignInOffered ? .cloudflare : .cloudflareToken) : .server }
                     .disabled(!cloud.agents.isEmpty)
                 if let machine = cloud.machine {
                     Button(machine.provider == .ssh ? "Remove the Server from \(machine.name)…" : "Delete \(machine.name) at Hetzner…") { removing = machine }
