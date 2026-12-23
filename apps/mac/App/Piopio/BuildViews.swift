@@ -658,6 +658,8 @@ struct PromptCard: View {
     var tray: PromptTrayContext?
     @State private var denying = false
     @State private var text = ""
+    /// The sites the command names: kept for the project, or allowed in this conversation only.
+    @State private var alwaysSites = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -712,7 +714,7 @@ struct PromptCard: View {
                 Spacer(minLength: 8)
                 if let step { Text(step).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 else if let counts = diffCounts { DiffCounts(added: counts.added, removed: counts.removed) }
-                else if let tool = prompt.tool { Text(tool).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
+                else if let tool = prompt.tool { Text(commandSteps.map { "\($0.count) steps · \(tool)" } ?? tool).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
                 tray?.accessory
             }
             if let message = prompt.message {
@@ -737,18 +739,67 @@ struct PromptCard: View {
                     .padding(.horizontal, -16)
                 } else {
                     ScrollView {
-                        Text(detail).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Color.dsFg).textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Group {
+                            if let steps = commandSteps { stepList(steps) } else { Text(detail) }
+                        }
+                        .font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Color.dsFg).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 120)
+                    .frame(maxHeight: prompt.tool == "bash" ? 240 : 120)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if let sites = prompt.sites, !sites.isEmpty { connectsTo(sites) }
             if let reason = prompt.reason {
                 Text("Always asks: \(reason.prefix(1).lowercased() + reason.dropFirst())").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             actions
         }
+    }
+
+    /// A long command, one step per line; nil shows it as written.
+    private var commandSteps: [CommandStep]? {
+        prompt.kind == .approval && prompt.tool == "bash" ? prompt.detail.flatMap { CommandStep.steps(in: $0) } : nil
+    }
+
+    private func stepList(_ steps: [CommandStep]) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 4) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                GridRow {
+                    Text("\(i + 1)").foregroundStyle(Color.dsFg3).gridColumnAlignment(.trailing).accessibilityHidden(true)
+                    Text("\(Text(step.joiner.isEmpty ? "" : step.joiner + " ").foregroundStyle(Color.dsFg3))\(step.text)")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    /// The new sites a command names (docs/spec/39 §4): Allow lets it run and reach them, one answer for both.
+    private func connectsTo(_ sites: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Rectangle().fill(Color.dsLine).frame(height: 1)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "globe").foregroundStyle(Color.dsFg2).accessibilityHidden(true)
+                Text("Connects to \(Text(sites.joined(separator: ", ")).fontWeight(.medium).foregroundStyle(Color.dsFg))")
+                    .foregroundStyle(Color.dsFg2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Menu(alwaysSites ? "Always allow in this project" : "Allow in this conversation") {
+                    Picker("", selection: $alwaysSites) {
+                        Text("Allow in this conversation").tag(false)
+                        Text("Always allow in this project").tag(true)
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                }
+                .menuStyle(.borderlessButton).fixedSize().tint(Color.dsFg2)
+                .help("How long this project’s commands may reach \(sites.count == 1 ? "it" : "them") once you allow this one")
+            }
+            .font(.system(size: 12.5))
+        }
+    }
+
+    /// The answer that lets it run, with how long its sites stay allowed.
+    private func allowed(_ decision: PromptResponse.Decision) -> PromptResponse {
+        PromptResponse(decision: decision, alwaysSites: prompt.sites?.isEmpty == false && alwaysSites ? true : nil)
     }
 
     /// An edit's detail is a patch: how many lines it adds and removes.
@@ -788,12 +839,12 @@ struct PromptCard: View {
                 Button("Deny") { deny() }.buttonStyle(PillStyle(compact: true))
                     .help(tray != nil ? "Denies it; what you typed below goes to the agent as the reason" : "")
                 if let rule = prompt.rule {
-                    Button(Self.alwaysLabel(rule)) { answer(PromptResponse(decision: .always)) }
+                    Button(Self.alwaysLabel(rule)) { answer(allowed(.always)) }
                         .buttonStyle(PillStyle(compact: true))
                         .help("Adds a rule to this project (its settings › Permissions)")
                 }
                 Spacer()
-                Button { answer(PromptResponse(decision: .allow)) } label: { Text(primary ? "Allow ⌘↩" : "Allow") }
+                Button { answer(allowed(.allow)) } label: { Text(primary ? "Allow ⌘↩" : "Allow") }
                     .buttonStyle(PillStyle(kind: .primary, compact: true))
                     .keyboardShortcut(primary ? KeyboardShortcut(.return, modifiers: .command) : nil)
             }
@@ -964,7 +1015,10 @@ extension PendingPrompt {
     var oneLine: (question: String, detail: String?) {
         let lines = (detail ?? "").split(separator: "\n").map(String.init)
         let isPatch = lines.count > 1 && lines.contains { $0.hasPrefix("+") || $0.hasPrefix("-") }
-        return (question, kind == .approval && !isPatch ? lines.first : nil)
+        // Allow, collapsed too, lets the command reach these.
+        let reached = (sites ?? []).joined(separator: ", ")
+        let asked = reached.isEmpty ? question : (question.hasSuffix("?") ? String(question.dropLast()) : question) + " and connect to \(reached)?"
+        return (asked, kind == .approval && !isPatch ? lines.first : nil)
     }
 }
 

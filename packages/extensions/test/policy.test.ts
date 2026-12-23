@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as group, expect, test } from "vitest";
 import { physical } from "../src/paths.js";
-import { decide, deniedCommand, readOnlyCommand, readsOnly, suggestCommandRule, type Rule } from "../src/policy.js";
+import { commandSites, decide, deniedCommand, readOnlyCommand, readsOnly, suggestCommandRule, type Rule } from "../src/policy.js";
 
 const cwd = "/work/app";
 const home = "/Users/me";
@@ -330,4 +330,28 @@ group("the project's agent setup is never changed without asking", () => {
 
 test("changing what waits for the user never asks: it can't send (59 WC9)", () => {
 	for (const mode of ["read_only", "ask", "auto_edit"] as const) expect(decide(mode, "revise_waiting", { item: "w1", fields: [] }, "/tmp", [])).toEqual({ action: "allow" });
+});
+
+group("the sites a command names (docs/spec/39 §4)", () => {
+	test("addresses written out for curl, wget and git", () => {
+		expect(commandSites("curl -s https://overpass-api.de/api/status")).toEqual(["overpass-api.de"]);
+		expect(commandSites("mkdir -p data && curl -sL 'https://Example.org/a.zip?x=1&y=2' -o data/a.zip; git clone https://gitlab.com/a/b.git")).toEqual(["example.org", "gitlab.com"]);
+		expect(commandSites("A=1 curl \\\n  --url=http://one.example/ | jq .")).toEqual(["one.example"]);
+		expect(commandSites("V=$(curl -s https://two.example/v) && echo $V")).toEqual(["two.example"]);
+		expect(commandSites('curl -H "X: \\"a\\"" https://three.example')).toEqual(["three.example"]);
+	});
+	test("an address that is only text, or data to send, isn't one it connects to", () => {
+		for (const command of [
+			"echo https://a.example",
+			"node build.mjs https://a.example",
+			"git commit -m https://a.example",
+			"# curl https://a.example",
+			"cat <<EOF\ncurl https://a.example\nEOF",
+			"curl -e https://a.example -d https://b.example",
+		]) expect(commandSites(command), command).toEqual([]);
+		expect(commandSites('curl -H "Referer: https://a.example" https://b.example')).toEqual(["b.example"]);
+	});
+	test("what can't be told from the text is left to the filter", () => {
+		for (const command of ["curl $URL", "curl https://$HOST/x", "curl https://good.example@evil.example/", "curl https://{a,b}.example/", "curl https://a.example:8443/", "curl 'https://a.example", "curl a.example"]) expect(commandSites(command), command).toEqual([]);
+	});
 });

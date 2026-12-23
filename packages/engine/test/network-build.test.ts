@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProjectInfo, Snapshot } from "@piopio/protocol";
 import { afterEach, describe, expect, test } from "vitest";
+import { promptDecision } from "../src/conversation-decisions.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
@@ -37,6 +38,13 @@ async function stateWhere(a: Ctx, sub: string, predicate: (s: State) => boolean)
 	return latest()!.state;
 }
 
+test("away from the card, the title names the sites a command connects to", () => {
+	const w = { ref: { kind: "thread", id: "t1" }, title: "Maps", prompts: [], approvals: [] } as unknown as Parameters<typeof promptDecision>[0];
+	const p = { id: "p1", kind: "approval" as const, title: "Run a command", tool: "bash", detail: "curl https://one.example", at: "2026-12-23T10:00:00Z" };
+	expect(promptDecision(w, p).title).toBe("Run a command");
+	expect(promptDecision(w, { ...p, sites: ["one.example"] })).toMatchObject({ title: "Run a command and connect to one.example", line: "Connects to one.example · curl https://one.example" });
+});
+
 describe.skipIf(process.platform !== "darwin")("the network filter in Build", () => {
 	test("a command in a project you just added asks before reaching a new site; no reaches the agent as a note", async () => {
 		const a = await start();
@@ -47,8 +55,8 @@ describe.skipIf(process.platform !== "darwin")("the network filter in Build", ()
 		const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder });
 		const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
 
-		await a.client.call("sessions.submit", { ref, input: { text: "$ curl -sS --max-time 15 -o /dev/null https://not-allowed.example/" } });
-		// Auto-edit asks about the command itself first.
+		await a.client.call("sessions.submit", { ref, input: { text: "$ SITE=not-allowed.example; curl -sS --max-time 15 -o /dev/null https://$SITE/" } });
+		// Auto-edit asks about the command itself first; its text doesn't say which site, so the site asks on its own.
 		const command = await stateWhere(a, sub, (st) => st.status === "waiting_approval" && st.prompts![0]!.tool === "bash");
 		await a.client.call("sessions.respond", { ref, promptId: command.prompts![0]!.id, response: { decision: "allow" } });
 		const site = await stateWhere(a, sub, (st) => st.status === "waiting_approval" && st.prompts![0]!.tool === "network");
@@ -64,6 +72,37 @@ describe.skipIf(process.platform !== "darwin")("the network filter in Build", ()
 		expect(trusted.project.network).toBe("open");
 	}, 60_000);
 
+	test("a command that names its site asks once, for both; only always keeps the site", async () => {
+		const a = await start();
+		const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-netb-one-")));
+		writeFileSync(join(folder, "package.json"), "{}");
+		await a.client.call("projects.add", { path: folder });
+		const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder });
+		const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
+		const rules = async () => ((await a.client.call("projects.list", {})) as { projects: ProjectInfo[] }).projects.flatMap((p) => p.rules.map((r) => `${r.kind}:${r.pattern}`));
+		const run = async (command: string, response: Record<string, unknown>) => {
+			const seen = a.client.events.length;
+			await a.client.call("sessions.submit", { ref, input: { text: `$ ${command}` } });
+			const st = await stateWhere(a, sub, (s) => s.status === "waiting_approval");
+			await a.client.call("sessions.respond", { ref, promptId: st.prompts![0]!.id, response });
+			await stateWhere(a, sub, (s) => s.status === "idle");
+			const asked = a.client.events.slice(seen).filter((n) => n.subscriptionId === sub).flatMap((n) => n.events).flatMap((e) => (e.type === "state" ? ((e as { state: State }).state.prompts ?? []) : []));
+			return { prompt: st.prompts![0]!, tools: [...new Set(asked.map((p) => p.tool))] };
+		};
+		const curl = (site: string) => `curl -sS --max-time 15 -o /dev/null https://${site}/`;
+
+		// Denied: the site wasn't answered, so it's named again.
+		const denied = await run(curl("one.example"), { decision: "deny" });
+		expect(denied).toMatchObject({ prompt: { tool: "bash", sites: ["one.example"] }, tools: ["bash"] });
+		const once = await run(curl("one.example"), { decision: "allow" });
+		expect(once).toMatchObject({ prompt: { sites: ["one.example"] }, tools: ["bash"] });
+		// Allowed in this conversation: only the command asks.
+		expect((await run(curl("one.example"), { decision: "allow" })).prompt.sites).toBeUndefined();
+		expect(await rules()).toEqual([]);
+		await run(curl("two.example"), { decision: "allow", alwaysSites: true });
+		expect(await rules()).toEqual(["host:two.example"]);
+	}, 60_000);
+
 	test("with the project's network off, a command can't reach even a package registry, nobody is asked, and the agent hears why", async () => {
 		const a = await start();
 		const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-netb-off-")));
@@ -76,6 +115,7 @@ describe.skipIf(process.platform !== "darwin")("the network filter in Build", ()
 
 		await a.client.call("sessions.submit", { ref, input: { text: "$ curl -sS --max-time 15 -o /dev/null https://registry.npmjs.org/" } });
 		const command = await stateWhere(a, sub, (st) => st.status === "waiting_approval" && st.prompts![0]!.tool === "bash");
+		expect(command.prompts![0]!.sites).toBeUndefined();
 		await a.client.call("sessions.respond", { ref, promptId: command.prompts![0]!.id, response: { decision: "allow" } });
 		// No question about the site: straight to the end of the turn.
 		const end = await stateWhere(a, sub, (st) => st.status === "idle" || (st.status === "waiting_approval" && st.prompts![0]!.tool === "network"));

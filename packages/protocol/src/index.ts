@@ -534,6 +534,8 @@ export const PendingPrompt = named("PendingPrompt", Type.Object({
 	reason: Type.Optional(Type.String()),
 	/** Approvals: the rule "Always allow" would add; absent when it can't be made a rule (deny-list). */
 	rule: Type.Optional(Type.Object({ kind: ApprovalRuleKind, pattern: Type.String() })),
+	/** Commands in a filtered project (docs/spec/39 §4): the new sites the command names. Allowing it allows them too, in this conversation. */
+	sites: Type.Optional(Type.Array(Type.String())),
 	/** Questions and selects: the choices offered. */
 	options: Type.Optional(Type.Array(Type.String())),
 	placeholder: Type.Optional(Type.String()),
@@ -546,6 +548,8 @@ export type PendingPrompt = Static<typeof PendingPrompt>;
 export const PromptResponse = named("PromptResponse", Type.Object({
 	/** Approvals. "always" also adds the prompt's rule. */
 	decision: Type.Optional(literals("allow", "always", "deny")),
+	/** Approvals with `sites`, allowed: the project keeps the sites as rules. Absent: this conversation only. */
+	alwaysSites: Type.Optional(Type.Boolean()),
 	/** Deny: a note for the agent. Questions/inputs: the answer. */
 	text: Type.Optional(Type.String()),
 	/** Selects and questions with options: the chosen option. */

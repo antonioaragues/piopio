@@ -55,6 +55,15 @@ session), **Always allow example.com** (a rule of the project) and **Deny** (ref
 connections to the same site wait on one question. Stopping the run refuses what was waiting without deciding: the next
 command that wants the site asks again.
 
+**One card when the command says where** (2026-12-23): a command that has to ask anyway, and names new sites, asks
+about both at once: "Connects to example.com" under the command (`PendingPrompt.sites`). **Allow** lets it run and opens
+the sites for the session, as two answers did; the menu on that line keeps them as rules of the project instead
+(`PromptResponse.alwaysSites`). **Always allow curl** is a rule for the command only, and **Deny** decides nothing about the
+sites. `commandSites` (extensions/policy.ts) takes only addresses written out for curl, wget, git and the like: not one
+in a variable, a header or another program's arguments. Those, a redirect and a script's own connections still ask when
+they happen. Outside the tray (Home, a notification, the phone) the title names the sites and the line under it starts with them, since a long
+command is cut.
+
 When the filter refused something during a command, the agent's result ends with a note naming the sites, saying the
 user said no (or the run stopped), not to look for another way, and to tell the user if the work needs them.
 

@@ -42,7 +42,10 @@ export function promptDecision(w: Waiting, p: PendingPrompt): Decision {
 			];
 			if (p.rule) answers.push({ id: "always", label: `Always allow ${p.rule.pattern}`, role: "allow", phone: false });
 			const body = [p.detail ?? "", p.reason ? `Why it asks: ${p.reason}` : ""].filter(Boolean).join("\n\n");
-			return make(w, id, "approval", p.title, firstLine(p.detail ?? p.title), { type: p.tool === "bash" ? "command" : "text", body }, answers, p.at);
+			// Allowing it lets the command reach these too: in the title, and first in the line, since Home cuts both.
+			const sites = p.sites?.join(", ");
+			const line = firstLine(p.detail ?? p.title);
+			return make(w, id, "approval", sites ? `${p.title} and connect to ${sites}` : p.title, sites ? `Connects to ${sites} · ${line}` : line, { type: p.tool === "bash" ? "command" : "text", body }, answers, p.at);
 		}
 		case "plan": {
 			const steps = (p.steps ?? []).map((s, i) => `${i + 1}. ${s}`).join("\n");

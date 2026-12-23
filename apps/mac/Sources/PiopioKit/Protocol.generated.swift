@@ -5621,13 +5621,15 @@ public struct PendingPrompt: Codable, Sendable, Hashable, Identifiable {
     public var reason: String?
     /// Approvals: the rule "Always allow" would add; absent when it can't be made a rule (deny-list).
     public var rule: SuggestedRule?
+    /// Commands in a filtered project (docs/spec/39 §4): the new sites the command names. Allowing it allows them too, in this conversation.
+    public var sites: [String]?
     /// Questions and selects: the choices offered.
     public var options: [String]?
     public var placeholder: String?
     /// Plans (propose_plan): the steps. Approve = decision "allow"; keep planning = "deny" with a note.
     public var steps: [String]?
     public var at: String
-    public init(id: String, kind: Kind, title: String, message: String? = nil, detail: String? = nil, tool: String? = nil, callId: String? = nil, reason: String? = nil, rule: SuggestedRule? = nil, options: [String]? = nil, placeholder: String? = nil, steps: [String]? = nil, at: String) { self.id = id; self.kind = kind; self.title = title; self.message = message; self.detail = detail; self.tool = tool; self.callId = callId; self.reason = reason; self.rule = rule; self.options = options; self.placeholder = placeholder; self.steps = steps; self.at = at }
+    public init(id: String, kind: Kind, title: String, message: String? = nil, detail: String? = nil, tool: String? = nil, callId: String? = nil, reason: String? = nil, rule: SuggestedRule? = nil, sites: [String]? = nil, options: [String]? = nil, placeholder: String? = nil, steps: [String]? = nil, at: String) { self.id = id; self.kind = kind; self.title = title; self.message = message; self.detail = detail; self.tool = tool; self.callId = callId; self.reason = reason; self.rule = rule; self.sites = sites; self.options = options; self.placeholder = placeholder; self.steps = steps; self.at = at }
 }
 
 public struct PhoneInfo: Codable, Sendable, Hashable, Identifiable {
@@ -6024,6 +6026,8 @@ public struct PromptResponse: Codable, Sendable, Hashable {
     }
     /// Approvals. "always" also adds the prompt's rule.
     public var decision: Decision?
+    /// Approvals with `sites`, allowed: the project keeps the sites as rules. Absent: this conversation only.
+    public var alwaysSites: Bool?
     /// Deny: a note for the agent. Questions/inputs: the answer.
     public var text: String?
     /// Selects and questions with options: the chosen option.
@@ -6033,7 +6037,7 @@ public struct PromptResponse: Codable, Sendable, Hashable {
     /// Plans: the user's edited version, approved with decision "allow".
     public var summary: String?
     public var steps: [String]?
-    public init(decision: Decision? = nil, text: String? = nil, choice: String? = nil, confirmed: Bool? = nil, summary: String? = nil, steps: [String]? = nil) { self.decision = decision; self.text = text; self.choice = choice; self.confirmed = confirmed; self.summary = summary; self.steps = steps }
+    public init(decision: Decision? = nil, alwaysSites: Bool? = nil, text: String? = nil, choice: String? = nil, confirmed: Bool? = nil, summary: String? = nil, steps: [String]? = nil) { self.decision = decision; self.alwaysSites = alwaysSites; self.text = text; self.choice = choice; self.confirmed = confirmed; self.summary = summary; self.steps = steps }
 }
 
 /// The params of `providers.answer`.

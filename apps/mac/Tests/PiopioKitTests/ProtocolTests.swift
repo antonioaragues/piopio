@@ -155,7 +155,9 @@ private let idleState = #"{"status":"idle","queue":[],"usage":{"inputTokens":0,"
     #expect(project.network == .filtered)
     #expect(project.rules.first?.kind == .host)
     let prompt: PendingPrompt = try decode(#"{"id":"prm_1","kind":"approval","title":"Let this project's commands reach example.com","tool":"network","detail":"example.com","rule":{"kind":"host","pattern":"example.com"},"at":"2026-11-23T10:00:00Z"}"#)
-    #expect(prompt.rule?.kind == .host)
+    #expect(prompt.rule?.kind == .host && prompt.sites == nil)
+    let both: PendingPrompt = try decode(#"{"id":"prm_2","kind":"approval","title":"Run a command","tool":"bash","detail":"curl https://example.com","sites":["example.com"],"at":"2026-12-23T10:00:00Z"}"#)
+    #expect(both.sites == ["example.com"])
     // From before: no field, open.
     let older: ProjectInfo = try decode(#"{"id":"prj_2","path":"/q","name":"q","addedAt":"x","piConfig":false,"approvalMode":"ask","rules":[],"trust":"trusted","needsTrust":false,"lenses":["build"]}"#)
     #expect(older.network == nil)

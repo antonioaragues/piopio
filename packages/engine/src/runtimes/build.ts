@@ -25,7 +25,7 @@ import {
 import { backgroundExtension, diagnosticsExtension, openedPaths, ProcessManager, readProjectFile, type BackgroundProcess, type FilteredNetwork, type PlanHandle } from "@piopio/pi-extensions";
 import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
-import { approvalsExtension, checkpointsExtension, goalExtension, type GoalBridge, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict } from "@piopio/pi-extensions";
+import { approvalsExtension, checkpointsExtension, goalExtension, type GoalBridge, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict, commandSites, sandboxUnavailable } from "@piopio/pi-extensions";
 import type { ApprovalAsk, ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -286,6 +286,16 @@ export class BuildRuntime implements Runtime {
 			filterPort = await filter.start();
 			return { port: filterPort, refusedSince: (at) => filter!.refusedSince(at), ...(mode === "off" ? { off: true } : {}), ...(o.signedOut ? { trial: true } : {}) };
 		};
+		/**
+		 * The sites a command names that its connection would ask about (docs/spec/39 §4), for the command's own card.
+		 * None where the filter doesn't stand between it and them, nor where no person answers.
+		 */
+		const newSites = async (tool: string, input: Record<string, unknown>): Promise<string[]> => {
+			if (tool !== "bash" || input.outside_project === true || networkMode() !== "filtered" || broker.answerUnattended || !(o.sandbox?.() ?? true) || sandboxUnavailable()) return [];
+			const named = commandSites(String(input.command ?? ""));
+			if (!named.length || !(await network().catch(() => undefined))) return [];
+			return named.filter((site) => filter!.asks(site));
+		};
 		/** A command of the project's (its check, Setup, a simulator build), confined as the session's own are. */
 		const projectCommand = (command: string, cwd: string) =>
 			projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), ...(o.signedOut ? { signedOut: true } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
@@ -379,6 +389,7 @@ export class BuildRuntime implements Runtime {
 							}
 							if (verdict) reason = `Auto review: ${verdict.reason}`;
 						}
+						const sites = await newSites(request.tool, request.input);
 						const response = await broker.ask(
 							{
 								kind: "approval",
@@ -388,10 +399,13 @@ export class BuildRuntime implements Runtime {
 								callId: request.callId,
 								...(reason ? { reason } : {}),
 								...(request.rule ? { rule: request.rule } : {}),
+								...(sites.length ? { sites } : {}),
 							},
 							signal,
 						);
 						if (!response) return { decision: "deny", note: "the run was stopped" };
+						// One answer for the command and the sites its card named. "Always" is the command's rule; the sites' is `alwaysSites`.
+						if (response.decision === "allow" || response.decision === "always") for (const site of sites) filter?.allow(site, response.alwaysSites ? "always" : "once");
 						return { decision: response.decision ?? "deny", ...(response.text ? { note: response.text } : {}) };
 					},
 				}),

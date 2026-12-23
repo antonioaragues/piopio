@@ -34,6 +34,8 @@ Press **Trust Project** once you know what’s inside. Claude Code, Codex, Antig
 
 Piopio shows you exactly what it wants to do, and waits. You can allow it, refuse it, tell it what to do instead or press **Esc** to stop.
 
+In a project you haven’t trusted yet, a command can also need a new site. If the command says which one, it appears under it, and **Allow** covers both: the command this time and the site in this conversation. To keep the site allowed in the project, choose **Always allow in this project** on that line before you press **Allow**. If the command reaches another site while it runs, Piopio asks about that one separately.
+
 Sometimes you can also choose to always allow it. That applies to that kind of action in that project, not to everything.
 
 Passwords, one-time codes and card details are always yours to type, even when Piopio is using its browser.

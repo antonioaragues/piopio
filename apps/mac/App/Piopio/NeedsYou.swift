@@ -91,7 +91,11 @@ enum NeedsYouText {
         case .decision: return entry.decision?.title ?? "Waits for you"
         case .buildPrompt:
             guard let s = entry.session, let prompt = engine.thread(s.ref).prompts.first else { return "Waiting on you" }
-            if prompt.kind == .approval, prompt.tool == "bash", let detail = prompt.detail, !detail.isEmpty, !detail.contains("\n") { return "Run \(detail)?" }
+            if prompt.kind == .approval, prompt.tool == "bash", let detail = prompt.detail, !detail.isEmpty, !detail.contains("\n") {
+                // Its Allow lets the command reach these too: said first, since a long command is cut.
+                if let sites = prompt.sites, !sites.isEmpty { return "Connect to \(sites.joined(separator: ", ")) and run \(detail)?" }
+                return "Run \(detail)?"
+            }
             return prompt.question
         }
     }

@@ -6,7 +6,7 @@
  *   HTTP is forwarded. Ports 80 and 443 only.
  * - A host passes when it's on the built-in list (package registries, GitHub), matches one of the project's rules
  *   ("example.com", "*.example.com"), or the user allowed it in this session. Any other host waits while the user is
- *   asked, once per host: Allow (this session), Always (a rule of the project) or Deny (refused for the session).
+ *   asked, once per host (or was, on the card of a command that names it): Allow (this session), Always (a rule of the project) or Deny (refused for the session).
  * - A stopped run refuses what was waiting without deciding: the next command that wants the host asks again.
  * - A name is resolved once, here, and the connection goes to the address checked: a name that resolves to this Mac or
  *   a private network (a LAN, 169.254.x.x) is refused, so an allowed name can't be pointed at them (DNS rebinding).
@@ -121,13 +121,30 @@ export class NetworkFilter {
 		this.server?.close();
 	}
 
+	/** Whether reaching `host` would ask the user: not on a list, nor answered in this session. */
+	asks(host: string): boolean {
+		const h = host.toLowerCase().replace(/\.$/, "");
+		return !(LOCAL_NAMES.has(h) || this.opts.off?.() || this.denied.has(h) || this.listed(h));
+	}
+
+	/** The user allowed `host` before the connection came, on the command's own card. */
+	allow(host: string, decision: "once" | "always"): void {
+		const h = host.toLowerCase().replace(/\.$/, "");
+		if (decision === "always") this.opts.addRule(h);
+		this.allowed.add(h);
+	}
+
+	private listed(h: string): boolean {
+		return this.allowed.has(h) || [...(this.opts.builtIn ?? BUILT_IN_HOSTS), ...this.opts.rules()].some((p) => hostMatches(h, p));
+	}
+
 	/** Whether `host` may be reached now: the lists, else the user (one question per host at a time). */
 	async allows(host: string): Promise<boolean> {
 		const h = host.toLowerCase().replace(/\.$/, "");
 		if (LOCAL_NAMES.has(h)) return true;
 		if (this.opts.off?.()) return false;
 		if (this.denied.has(h)) return false;
-		if (this.allowed.has(h) || [...(this.opts.builtIn ?? BUILT_IN_HOSTS), ...this.opts.rules()].some((p) => hostMatches(h, p))) return true;
+		if (this.listed(h)) return true;
 		let pending = this.asking.get(h);
 		if (!pending) {
 			pending = this.opts.ask(h).then(

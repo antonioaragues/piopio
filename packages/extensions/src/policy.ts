@@ -465,3 +465,62 @@ function readOnlySegment([program, ...args]: string[]): boolean {
 	if (program === "jq" && args.some((a) => /\benv\b|\$ENV/.test(a))) return false;
 	return true;
 }
+
+/** Programs that open the address they're given. */
+const FETCHERS = new Set(["curl", "wget", "git", "http", "https", "xh", "aria2c"]);
+/** Their options whose value isn't an address they open (a header, data to send, a referer). `-x` is a proxy: the command wouldn't go through ours. */
+const VALUE_OPTIONS = new Set(["-H", "--header", "-d", "--data", "--data-raw", "--data-binary", "--data-ascii", "--data-urlencode", "--json", "-F", "--form", "--form-string", "-e", "--referer", "-A", "--user-agent", "-U", "-b", "--cookie", "-o", "--output", "-O", "-x", "--proxy", "--preproxy", "-w", "--write-out", "-m", "--message", "-c", "--config", "--post-data"]);
+
+/**
+ * The sites a command says it will connect to, by the addresses written out for curl, wget, git and the like
+ * (docs/spec/39 §4), so its card asks about them too. Only what is certain from the text: an address held in a
+ * variable, in a script or behind a redirect isn't here, and the network filter asks when the connection comes.
+ */
+export function commandSites(command: string): string[] {
+	const sites = new Set<string>();
+	for (const words of shellWords(command)) {
+		const rest = program(words);
+		if (!FETCHERS.has(rest[0] ?? "")) continue;
+		for (let i = 1; i < rest.length; i++) {
+			// wget's -O takes a file; curl's takes nothing.
+			if (VALUE_OPTIONS.has(rest[i]!) && !(rest[i] === "-O" && rest[0] === "curl")) {
+				i++;
+				continue;
+			}
+			const m = /^(?:--url=)?(https?:\/\/[^\s]+)$/i.exec(rest[i]!);
+			const authority = m && /^https?:\/\/([^/?#]*)/i.exec(m[1]!)?.[1];
+			// Expansions and anything two programs could read differently are left to the filter.
+			if (!authority || !/^[A-Za-z0-9.-]+(:\d+)?$/.test(authority)) continue;
+			const url = URL.canParse(m[1]!) ? new URL(m[1]!) : undefined;
+			if (url?.hostname && !url.port) sites.add(url.hostname.replace(/\.$/, ""));
+		}
+	}
+	return [...sites];
+}
+
+/** The words of each simple command in a line, quotes resolved. Stops at a here-document, whose text isn't a command. */
+function shellWords(command: string): string[][] {
+	const commands: string[][] = [];
+	let words: string[] = [], word = "", started = false, quote = "";
+	const flush = () => { if (started) words.push(word); word = ""; started = false; };
+	const end = () => { flush(); if (words.length) commands.push(words); words = []; };
+	const text = command.replace(/\\\n/g, " ");
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i]!;
+		if (quote) {
+			if (ch === quote) quote = "";
+			else word += quote === '"' && ch === "\\" ? (text[++i] ?? "") : ch;
+			continue;
+		}
+		if (ch === "'" || ch === '"') { quote = ch; started = true; continue; }
+		if (ch === "\\") { word += text[++i] ?? ""; started = true; continue; }
+		if (ch === "#" && !started) { while (i + 1 < text.length && text[i + 1] !== "\n") i++; continue; }
+		if (ch === "<" && text[i + 1] === "<") break;
+		if (/[;&|\n()`]/.test(ch)) { if (ch === "(" && word.endsWith("$")) { word = ""; started = false; words = []; } end(); }
+		else if (/[\s<>]/.test(ch)) flush();
+		else { word += ch; started = true; }
+	}
+	// A quote left open: its end isn't known, so nothing in that command is certain.
+	if (!quote) end();
+	return commands;
+}

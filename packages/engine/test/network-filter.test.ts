@@ -160,3 +160,19 @@ test("an allowed name that resolves to this Mac or a private network is refused,
 	expect(body).toContain("resolves to a local or private address");
 	expect(f.refusedSince(0)).toEqual(["registry.example", "api.mine.example", "a.cdn.example", "gone.cdn.example"]);
 });
+
+test("a site allowed on a command's card doesn't ask when the connection comes; a listed, denied or local one never asked", async () => {
+	const up = await echo();
+	const { f, asked, added } = filter(async () => "deny", ["ruled.example"], up);
+	const proxy = await f.start();
+	expect(["new.example", "NEW.example.", "ruled.example", "registry.example", "localhost"].map((h) => f.asks(h))).toEqual([true, true, false, false, false]);
+	f.allow("new.example", "once");
+	expect(f.asks("new.example")).toBe(false);
+	expect((await tunnel(proxy, "new.example:443")).echoed).toBe("hello");
+	expect(added).toEqual([]);
+	f.allow("kept.example", "always");
+	expect(added).toEqual(["kept.example"]);
+	expect(asked).toEqual([]);
+	await tunnel(proxy, "no.example:443");
+	expect(f.asks("no.example")).toBe(false);
+});
