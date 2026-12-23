@@ -66,7 +66,7 @@ With both Build and Chat off, Projects is hidden.
 
 ## 3. The new welcome
 
-> **2026-12-13:** [54-onboarding](54-onboarding.md) (decided, not built) replaces this section with Meet · Connect · Launch, and
+> **2026-12-23:** [54-onboarding](54-onboarding.md) replaces this section with the nest (Meet · Connect · Launch before it), and
 > drops the areas question from first run (54 OB1). The areas themselves (§2, §4) stay.
 It shows on first run, whether or not a model is set up. People who already use Piopio don't see it again: they
 get all three areas and one tip on Home ("You can hide areas you don't use · Settings › General"). It stays one

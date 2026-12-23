@@ -2,11 +2,17 @@
 
 Connect a model, ask for something and decide what Piopio may touch.
 
-## Connect a model
+## The first time you open it
 
-The first time you open Piopio, it looks for what’s already on your Mac: Claude Code, Codex, Antigravity, Ollama and LM Studio. Choose one and it checks the connection with a real reply.
+Piopio introduces itself, asks what you’d like a hand with, and looks for what’s already on your Mac: Claude Code, Codex, Antigravity, Ollama and LM Studio. It sends each one a one-word message to check that it answers. Leave on the ones you want.
 
-If it finds nothing, paste an OpenRouter key. It goes into your Keychain.
+If it finds nothing, it offers four ways: sign in with ChatGPT, use your Claude plan through Claude Code, paste an OpenRouter key, or run a model on your Mac. Keys go into your Keychain.
+
+Then choose the folders you’re working on. Tools you set up in Claude Desktop, Cursor, VS Code or Windsurf are listed too. Claude Code and Codex only work in folders you trust, so there’s a box to say you trust the ones you chose. It’s off until you tick it.
+
+It ends with a first message already written. Change it or choose another, and press Start.
+
+To go back to these choices, open Settings › General and choose **Run setup again…**
 
 ## Ask
 

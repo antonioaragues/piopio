@@ -55,8 +55,8 @@ import PiopioKit
         let (title, detail): (String, String) = switch tip {
         case .approval: ("Piopio asks before it changes anything", "⌘↩ allows; typing below says why not")
         case .processLine: ("That grey line is everything it did", "click it any time to see each step")
-        case .modes: ("You choose how much it may do", "Read only, Plan, Ask before edits or Auto-edit, in the chip below; ⇧⇥ switches")
-        case .sidebar: ("Your projects and agents are in the sidebar", "add more with its +")
+        case .modes: ("You choose how much it may do", "Read only, Plan, Ask, Auto-edit or Full auto, in the chip below; ⇧⇥ switches")
+        case .sidebar: ("Your projects and agents are in the sidebar", "add more with New, at its top")
         }
         return ComposerNotice(
             id: "tip-\(tip.rawValue)", tone: .info, symbol: "bird", title: title, detail: detail,

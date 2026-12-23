@@ -1,5 +1,18 @@
 # Onboarding
 
+**2026-12-23 · El nido chosen.** After ten days of changes the first run no longer matched the app. Three ways to fix
+it (A, B, C) didn't convince the user, who asked for something progressive and beautiful that says what Piopio is, asks
+what you want, and reuses what you have. The fourth, **El nido**, was approved with its cases for an empty Mac.
+
+- Canvas: a private claude.ai artifact (id `11b1ac38-cb30-406b-8d8d-52e3d2e5e851`, page "D · El nido"; A, B and C on
+  their own page). Names and data are made up.
+- Source: [nido/nido.template.html](nido/nido.template.html), one file for every screen: the `@@…@@` marks pick the
+  step. The app's drawing (`NestStage.swift`) uses its paths.
+- Renders: [the steps](nido/steps.png) and [an empty Mac](nido/empty-mac.png).
+
+Spec: [54-onboarding](../../spec/54-onboarding.md). The app differs in this: the memory step waits for ON-2; GitHub
+isn't in it; the last step's model is a menu; and dark mode, which wasn't drawn, uses dusk skies.
+
 **2026-12-13 · three concepts, B chosen.** A design canvas published as a private claude.ai artifact (id
 `WfTWd4Qtjb3KVokUwbdto6`, "Piopio onboarding concepts"); its source is in [concepts/](concepts/) (`canvas.json` and
 one `.dc.html` per screen, rendered by the artifact's Design editor, not by a plain browser). Names and data are made

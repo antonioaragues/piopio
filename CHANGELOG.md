@@ -54,7 +54,7 @@ menus, then checks the result before it answers. It asks before using each app, 
   budget and your yes at each gate. You merge.
 - **Continue in Your Cloud:** move a project conversation to your cloud after reviewing what goes, and bring it back.
 - **Clone from GitHub** when you add a project, and scripts that prepare each worktree.
-- **A shorter start:** a new first run that finds what you already have on the Mac and checks that each model answers.
+- **A new start:** Piopio says what it is, asks what you’d like a hand with, and brings in the plans, folders and tools already on your Mac.
 
 ### Improvements
 

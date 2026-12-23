@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>@@TITLE@@</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#1F1F1E}a:hover{color:#000}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #2A78D6;outline-offset:2px}
+.mv{transition:transform .7s cubic-bezier(.3,1.3,.5,1),opacity .4s,fill .8s}
+.bob{animation:bob 3.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-5px)}}
+.in{animation:in .5s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.mv{transition:none}.bob,.in{animation:none}}
+</style>
+</helmet>
+<div style="min-height:760px;box-sizing:border-box;background:#FCFCFB;color:#1F1F1E;font-family:-apple-system,'SF Pro Text',Inter,system-ui,sans-serif;font-size:14px;line-height:1.45;display:flex;flex-wrap:wrap">
+<div style="flex:1 1 520px;min-width:0;min-height:760px;box-sizing:border-box;display:flex;flex-direction:column;padding:18px 56px 26px 56px">
+<div style="display:flex;gap:8px;margin-left:-38px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:6px;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:6px;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:6px;background:#28C840"></span></div>
+<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:26px;max-width:500px;padding:28px 0">
+
+<sc-if value="{{is0}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:18px">
+<h1 style="margin:0;font-size:56px;line-height:1.02;letter-spacing:-.035em;font-weight:700">Pío pío.<br>I’m Piopio.</h1>
+<p style="margin:0;font-size:19px;line-height:1.5;color:#55554F;max-width:420px">I live on your Mac and help with what you have there: your files, your code, your apps and the things you keep forgetting.</p>
+</div></sc-if>
+
+<sc-if value="{{is1}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:22px">
+<h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">You ask. I do it.<br>You have the last word.</h1>
+<div style="display:flex;flex-direction:column;gap:4px;margin:0 -16px"><sc-for list="{{how}}" as="h" hint-placeholder-count="3"><button type="button" onClick="{{h.pick}}" aria-pressed="{{h.on}}" style="border:0;border-radius:14px;text-align:left;padding:14px 16px;background:{{h.bg}}"><span style="display:block;font-size:17px;font-weight:600">{{h.t}}</span><span style="display:block;font-size:14.5px;color:#5F5F5A;margin-top:2px">{{h.l}}</span></button></sc-for></div>
+</div></sc-if>
+
+<sc-if value="{{is2}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:22px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">What would you like a hand with?</h1><p style="margin:12px 0 0;font-size:16px;color:#5F5F5A">Choose as many as you like. It only changes what I suggest.</p></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><sc-for list="{{wants}}" as="w" hint-placeholder-count="4"><button type="button" onClick="{{w.pick}}" aria-pressed="{{w.on}}" style="border:2px solid {{w.bd}};background:{{w.bg}};border-radius:16px;padding:16px;text-align:left;min-height:104px;display:flex;flex-direction:column;gap:3px"><span style="font-size:16px;font-weight:600">{{w.t}}</span><span style="font-size:13.5px;color:#5F5F5A">{{w.l}}</span></button></sc-for></div>
+</div></sc-if>
+
+<sc-if value="{{is3}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:22px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">You already pay for a good brain. Let’s use it.</h1><p style="margin:12px 0 0;font-size:16px;color:#5F5F5A">I think with the AI you have. I found these on your Mac, and each one just answered me.</p></div>
+<div style="display:flex;flex-direction:column"><sc-for list="{{plans}}" as="p" hint-placeholder-count="3"><button type="button" role="switch" aria-checked="{{p.on}}" onClick="{{p.pick}}" style="border:0;border-top:1px solid rgba(0,0,0,.09);background:none;padding:14px 0;display:flex;gap:14px;align-items:center;text-align:left"><span style="flex:1"><span style="display:block;font-size:16px;font-weight:600">{{p.t}}</span><span style="display:block;font-size:13.5px;color:#5F5F5A">{{p.l}}</span></span><span aria-hidden="true" style="width:40px;height:24px;border-radius:12px;background:{{p.tr}};padding:3px;box-sizing:border-box;flex-shrink:0"><span class="mv" style="display:block;width:18px;height:18px;border-radius:9px;background:#fff;transform:{{p.kn}}"></span></span></button></sc-for></div>
+<button type="button" onClick="{{toWays}}" style="border:0;background:none;padding:0;text-align:left;font-size:14px;text-decoration:underline;text-underline-offset:3px">Use another account or a key…</button>
+</div></sc-if>
+
+<sc-if value="{{is4}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:20px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">What are you working on?</h1><p style="margin:12px 0 0;font-size:16px;color:#5F5F5A">Your folders stay where they are. I only open the ones you choose.</p></div>
+<div style="display:flex;flex-direction:column"><sc-for list="{{work}}" as="p" hint-placeholder-count="4"><button type="button" role="checkbox" aria-checked="{{p.on}}" onClick="{{p.pick}}" style="border:0;border-top:1px solid rgba(0,0,0,.09);background:none;padding:12px 0;display:flex;gap:14px;align-items:center;text-align:left"><span aria-hidden="true" style="width:22px;height:22px;border-radius:7px;box-sizing:border-box;border:2px solid {{p.bd}};background:{{p.bg}};color:#fff;font-size:13px;line-height:18px;text-align:center;flex-shrink:0">{{p.ck}}</span><span style="flex:1;font-size:16px;font-weight:600">{{p.t}}</span><span style="font-size:13.5px;color:#5F5F5A">{{p.l}}</span></button></sc-for></div>
+<button type="button" role="checkbox" aria-checked="{{trustOn}}" onClick="{{trust}}" style="border:0;background:#FFF4CF;border-radius:14px;padding:14px 16px;display:flex;gap:14px;text-align:left"><span aria-hidden="true" style="width:22px;height:22px;border-radius:7px;box-sizing:border-box;border:2px solid {{tb}};background:{{tg}};color:#fff;font-size:13px;line-height:18px;text-align:center;flex-shrink:0">{{tc}}</span><span><span style="display:block;font-weight:600">I know what’s inside, and I trust it</span><span style="display:block;font-size:13.5px;color:#55554F">Claude and Codex only work in folders you trust. You choose how much I ask.</span></span></button>
+</div></sc-if>
+
+<sc-if value="{{is5}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:20px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">So you don’t have to start over</h1><p style="margin:12px 0 0;font-size:16px;color:#5F5F5A">{{notesL}}</p></div>
+<div style="display:flex;flex-direction:column;gap:8px"><sc-for list="{{notes}}" as="n" hint-placeholder-count="4"><button type="button" role="checkbox" aria-checked="{{n.on}}" onClick="{{n.pick}}" style="border:0;background:{{n.bg}};border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;text-align:left"><span style="flex:1;font-size:15px;color:{{n.fg}};text-decoration:{{n.td}}">{{n.t}}</span><span style="font-size:13px;color:#5F5F5A">{{n.a}}</span></button></sc-for></div>
+<div style="font-size:14px;color:#5F5F5A">{{moreT}} <button type="button" onClick="{{toPaste}}" style="border:0;background:none;padding:0;color:#1F1F1E;text-decoration:underline;text-underline-offset:3px">{{moreB}}</button></div>
+</div></sc-if>
+
+<sc-if value="{{isWays}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:20px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">{{waysT}}</h1><p style="margin:12px 0 0;font-size:16px;color:#5F5F5A">{{waysL}}</p></div>
+<div style="display:flex;flex-direction:column;gap:6px"><sc-for list="{{ways}}" as="w" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{w.on}}" onClick="{{w.pick}}" style="border:2px solid {{w.bd}};background:{{w.bg}};border-radius:14px;padding:12px 16px;text-align:left"><span style="display:flex;gap:12px;align-items:baseline"><span style="flex:1;font-size:16px;font-weight:600">{{w.t}}</span><span style="font-size:13.5px;color:#5F5F5A">{{w.c}}</span></span><sc-if value="{{w.on}}" hint-placeholder-val="{{false}}"><span style="display:block;font-size:14px;color:#55554F;margin-top:4px">{{w.l}}</span></sc-if></button></sc-for></div>
+<button type="button" style="border:0;background:none;padding:0;text-align:left;font-size:14px;text-decoration:underline;text-underline-offset:3px">I have a key from somewhere else…</button>
+</div></sc-if>
+
+<sc-if value="{{isNoFold}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:20px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">Is there a folder I can help with?</h1><p style="margin:12px 0 0;font-size:16px;color:#5F5F5A">Bills, photos, a book, some code: anything you keep in a folder. It stays where it is, and I only open that one.</p></div>
+<div style="border:2px dashed #B3AFA2;border-radius:18px;padding:34px 20px;text-align:center"><div style="font-size:17px;font-weight:600">Drop a folder here</div><div style="font-size:14px;color:#5F5F5A;margin-top:3px">from Finder or your desktop</div></div>
+<div style="font-size:14px;color:#5F5F5A">Nothing yet? <button type="button" onClick="{{newFold}}" style="border:0;background:none;padding:0;color:#1F1F1E;text-decoration:underline;text-underline-offset:3px">Start a new project</button> and I’ll make its folder.</div>
+</div></sc-if>
+
+<sc-if value="{{isPaste}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:20px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">Let’s ask them what they know about you</h1></div>
+<div style="display:flex;gap:4px;background:#EFEFED;border-radius:11px;padding:4px;align-self:flex-start"><sc-for list="{{apps}}" as="a" hint-placeholder-count="2"><button type="button" onClick="{{a.pick}}" aria-pressed="{{a.on}}" style="border:0;border-radius:8px;background:{{a.bg}};padding:7px 18px;font-weight:600">{{a.t}}</button></sc-for></div>
+<div><div style="font-size:16px;font-weight:600;margin-bottom:8px">1. Send {{app}} this question</div><div style="background:#FFF4CF;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><div style="font-size:14.5px">What do you remember about me? One fact per line: how I like answers, what I work on, the tools I use. Leave out passwords and anything private about other people.</div><button type="button" onClick="{{copy}}" style="align-self:flex-start;border:0;border-radius:9px;background:#fff;padding:8px 14px;font-weight:600">{{copyT}}</button></div></div>
+<div><label for="ans" style="display:block;font-size:16px;font-weight:600;margin-bottom:8px">2. Paste the answer here</label><textarea id="ans" onInput="{{typed}}" placeholder="You like short answers…" style="display:block;width:100%;height:92px;box-sizing:border-box;resize:none;border:1px solid #8A8A85;border-radius:14px;padding:12px 14px;font:inherit;font-size:15px;background:#fff;color:#1F1F1E"></textarea><div style="font-size:13.5px;color:#5F5F5A;margin-top:8px">I read it with the model you chose. You pick what I keep.</div></div>
+</div></sc-if>
+
+<sc-if value="{{is6}}" hint-placeholder-val="{{false}}"><div class="in" style="display:flex;flex-direction:column;gap:22px">
+<div><h1 style="margin:0;font-size:40px;line-height:1.08;letter-spacing:-.03em;font-weight:700;text-wrap:balance">I’m settled in.<br>Where do we start?</h1></div>
+<div style="background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.07);padding:18px 18px 14px"><div style="font-size:16px;color:#1F1F1E;min-height:46px">{{ask}}</div><div style="display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:#5F5F5A"><span style="background:#EFEFED;border-radius:7px;padding:4px 9px;color:#44443F">{{askWhere}}</span><span style="flex:1"></span><span>{{brain}}</span></div></div>
+<div style="display:flex;flex-direction:column;gap:2px;margin:0 -14px"><sc-for list="{{first}}" as="f" hint-placeholder-count="3"><button type="button" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="border:0;border-radius:12px;background:{{f.bg}};padding:11px 14px;text-align:left"><span style="font-size:15px;font-weight:600">{{f.t}}</span><span style="font-size:14px;color:#5F5F5A"> · {{f.l}}</span></button></sc-for></div>
+</div></sc-if>
+
+</div>
+<div style="display:flex;align-items:center;gap:16px;max-width:500px">
+<button type="button" onClick="{{next}}" style="border:0;border-radius:12px;background:#1F1F1E;color:#FCFCFB;font-size:15px;font-weight:600;padding:12px 22px;white-space:nowrap">{{go}}</button>
+<sc-if value="{{canBack}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{back}}" style="border:0;background:none;padding:12px 4px;font-size:15px;color:#5F5F5A">Back</button></sc-if>
+<span style="flex:1"></span>
+<button type="button" onClick="{{skipIt}}" style="border:0;background:none;padding:12px 0;font-size:14px;color:#5F5F5A;white-space:nowrap">{{skip}}</button>
+</div>
+</div>
+
+<div style="flex:1 1 460px;min-width:0;min-height:760px;position:relative;overflow:hidden;background:{{sky}};transition:background-color .8s">
+<svg viewBox="0 0 580 760" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Piopio in its nest, with what you bring" style="position:absolute;inset:0;width:100%;height:100%">
+<defs><radialGradient id="bd" cx="0.4" cy="0.32" r="0.75"><stop offset="0" stop-color="#FFE66B"></stop><stop offset="0.6" stop-color="#FAD03F"></stop><stop offset="1" stop-color="#EFAE2B"></stop></radialGradient></defs>
+<g class="mv" style="transform:{{sun}}"><circle cx="440" cy="0" r="58" fill="{{sunFill}}" class="mv"></circle></g>
+<g fill="#fff" opacity="0.75"><path d="M70 178h96a20 20 0 0 0 0-40 14 14 0 0 0-8 2 34 34 0 0 0-64-6 24 24 0 0 0-24 44z"></path><path d="M392 262h72a15 15 0 0 0 0-30h-6a26 26 0 0 0-49-3 17 17 0 0 0-17 33z"></path></g>
+<path d="M-10 640C120 618 220 652 330 640S520 612 600 626v26C520 640 440 664 330 668S120 648-10 670z" fill="#8B6849"></path>
+<g fill="#7FB58A"><path d="M66 634c-6-30 10-48 40-52 2 30-12 48-40 52z"></path><path d="M500 624c0-32 18-48 48-48-2 32-18 48-48 48z"></path><path d="M528 636c22-20 44-20 62 0-22 18-44 18-62 0z" fill="#6AA277"></path></g>
+<g class="mv" style="transform:{{oPlan2}}" opacity="{{vPlan2}}"><g transform="rotate(-20 160 500)"><rect x="112" y="424" width="96" height="130" rx="12" fill="#2F3B3A"></rect><rect x="126" y="442" width="40" height="8" rx="4" fill="#fff" opacity=".85"></rect><rect x="126" y="458" width="26" height="6" rx="3" fill="#fff" opacity=".45"></rect></g></g>
+<g class="mv" style="transform:{{oPlan}}" opacity="{{vPlan}}"><g transform="rotate(-9 190 490)"><rect x="142" y="404" width="96" height="140" rx="12" fill="#D9805F"></rect><rect x="156" y="422" width="46" height="8" rx="4" fill="#fff" opacity=".95"></rect><rect x="156" y="438" width="30" height="6" rx="3" fill="#fff" opacity=".6"></rect></g></g>
+<g class="mv" style="transform:{{oFold}}" opacity="{{vFold}}"><g transform="rotate(10 412 480)"><path d="M352 424a10 10 0 0 1 10-10h32l12 14h52a10 10 0 0 1 10 10v100H352z" fill="#5B93D6"></path><path d="M352 446h116v92H352z" fill="#7DAEE6"></path></g></g>
+<g class="mv" style="transform:{{oTool}}" opacity="{{vTool}}"><g transform="rotate(24 440 500)"><rect x="452" y="452" width="14" height="92" rx="7" fill="#6B6B67"></rect><path d="M441 440a19 19 0 0 1 12-17v17h12v-17a19 19 0 0 1 0 36h-12a19 19 0 0 1-12-19z" fill="#8F8F8A"></path></g></g>
+<path d="M118 560c0 78 74 108 172 108s172-30 172-108c-40 22-304 22-344 0z" fill="#7A5A3D"></path>
+<g class="bob"><g class="mv" style="transform:{{bird}}"><g transform="translate(164 352) scale(2.1)">
+<path d="M56 30C50 18 46 14 40 14c6 6 9 12 12 18zM64 31c6-11 12-14 18-13-7 5-11 10-14 16z" fill="#F2B632"></path><path d="M60 29c-1-14 0-21 4-25 1 10 1 18 0 26z" fill="#F7C843"></path>
+<ellipse cx="18" cy="76" rx="9" ry="15" transform="rotate(25 18 76)" fill="#F0B236"></ellipse><ellipse cx="102" cy="76" rx="9" ry="15" transform="rotate(-25 102 76)" fill="#F0B236"></ellipse>
+<ellipse cx="60" cy="68" rx="44" ry="42" fill="url(#bd)"></ellipse><ellipse cx="44" cy="48" rx="14" ry="8" transform="rotate(-25 44 48)" fill="#fff" opacity=".28"></ellipse>
+<g class="mv" style="transform:{{look}}"><ellipse cx="31" cy="77" rx="8" ry="5" fill="#F0876A" opacity=".75"></ellipse><ellipse cx="89" cy="77" rx="8" ry="5" fill="#F0876A" opacity=".75"></ellipse>
+<circle cx="42" cy="62" r="6.5" fill="#2B1D16"></circle><circle cx="44" cy="59.5" r="2.2" fill="#fff"></circle><circle cx="78" cy="62" r="6.5" fill="#2B1D16"></circle><circle cx="80" cy="59.5" r="2.2" fill="#fff"></circle>
+<path d="M51 72l9-8 9 8-9 10z" fill="#E8793A"></path><path d="M51 72l9-8 9 8-9 2z" fill="#F59A55"></path>
+<g opacity="{{hGlass}}" class="mv" fill="none" stroke="#3A2A20" stroke-width="2.4"><circle cx="42" cy="62" r="12"></circle><circle cx="78" cy="62" r="12"></circle><path d="M54 61q6-4 12 0M30 60l-11-3M90 60l11-3"></path></g></g>
+<g opacity="{{hPhones}}" class="mv"><path d="M17 62C14 6 106 6 103 62" fill="none" stroke="#33403F" stroke-width="5"></path><rect x="8" y="54" width="14" height="26" rx="7" fill="#33403F"></rect><rect x="98" y="54" width="14" height="26" rx="7" fill="#33403F"></rect></g>
+<g opacity="{{hBeret}}" class="mv"><path d="M26 34C20 12 58 2 82 12c16 7 16 20 6 24-20-7-42-8-62-2z" fill="#4E6FB3"></path><path d="M60 8l3-7" stroke="#4E6FB3" stroke-width="3.5" stroke-linecap="round"></path></g>
+<g opacity="{{hDet}}" class="mv"><path d="M30 31C32 8 48 3 60 8c12-5 28 0 30 23z" fill="#8C6B4C"></path><path d="M30 31l2-9c18-5 38-5 56 0l2 9z" fill="#4A3728"></path><path d="M12 35c14-9 82-9 96 0-16 7-80 7-96 0z" fill="#7A5B3F"></path></g>
+</g></g></g>
+<g class="mv" style="transform:{{oNote}}" opacity="{{vNote}}"><g transform="translate(52 -6) rotate(-6 330 560)"><rect x="296" y="506" width="92" height="84" rx="8" fill="#fff"></rect><rect x="296" y="506" width="13" height="84" rx="6" fill="#6DB287"></rect><path d="M320 528h52M320 543h44M320 558h50" stroke="#C9C9C4" stroke-width="4" stroke-linecap="round"></path></g></g>
+<g opacity="{{egg}}" class="mv"><path d="M196 508l24 18 23-20 24 21 23-21 24 21 23-20 23 19 24-18c4 66-32 106-94 106s-98-40-94-106z" fill="#FFFDF6"></path><path d="M224 566q14 26 44 34" stroke="#EDE4CC" stroke-width="6" stroke-linecap="round" fill="none"></path></g>
+<path d="M112 562c14 20 90 30 178 30s164-10 178-30c8 74-60 118-178 118S104 636 112 562z" fill="#A67C55"></path>
+<g fill="none" stroke-linecap="round" stroke-width="7"><path d="M122 588c60 26 250 34 334-2M134 622c70 24 230 30 312-4M176 654c60 14 160 16 226-2" stroke="#8B6544"></path><path d="M118 574c80 34 260 28 346-4M126 606c90 18 210 36 326-6M152 640c80 20 190 18 276-6" stroke="#C39A6E"></path><path d="M106 556l40 26M474 552l-44 32" stroke="#A67C55"></path></g>
+</svg>
+
+<sc-if value="{{b0}}" hint-placeholder-val="{{false}}"><div class="in" style="position:absolute;left:9%;top:150px;background:#fff;border-radius:20px 20px 20px 5px;padding:14px 18px;font-size:16px;max-width:290px;box-shadow:0 8px 24px rgba(80,60,20,.12)">These bills are a mess. Rename them by date and tell me what I spent on power.</div></sc-if>
+<sc-if value="{{b1}}" hint-placeholder-val="{{false}}"><div class="in" style="position:absolute;left:9%;top:120px;width:300px;background:#fff;border-radius:18px;padding:16px 18px;font-size:14px;box-shadow:0 8px 24px rgba(80,60,20,.12);display:flex;flex-direction:column;gap:8px"><div style="font-weight:600;font-size:15px">Power, this year</div><div style="display:flex;align-items:flex-end;gap:7px;height:74px" aria-hidden="true"><span style="flex:1;height:88%;background:#F5C542;border-radius:4px"></span><span style="flex:1;height:76%;background:#F5C542;border-radius:4px"></span><span style="flex:1;height:52%;background:#F5C542;border-radius:4px"></span><span style="flex:1;height:38%;background:#F5C542;border-radius:4px"></span><span style="flex:1;height:44%;background:#F5C542;border-radius:4px"></span><span style="flex:1;height:97%;background:#E08A3C;border-radius:4px"></span></div><div style="color:#5F5F5A">Read 12 bills in Documents › House</div></div></sc-if>
+<sc-if value="{{b2}}" hint-placeholder-val="{{false}}"><div class="in" style="position:absolute;left:9%;top:130px;width:300px;background:#fff;border-radius:18px;padding:16px 18px;font-size:14px;box-shadow:0 8px 24px rgba(80,60,20,.12)"><div style="font-weight:600;font-size:15px">Rename 12 files?</div><div style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#5F5F5A;margin:8px 0 14px">scan_0043.pdf<br>→ 2026-03 Power.pdf</div><div style="display:flex;gap:8px"><span style="background:#1F1F1E;color:#fff;border-radius:8px;padding:6px 16px;font-weight:600">Allow</span><span style="background:#EFEFED;border-radius:8px;padding:6px 16px">Deny</span></div></div></sc-if>
+<sc-if value="{{says}}" hint-placeholder-val="{{false}}"><div class="in" style="position:absolute;left:10%;top:304px;background:#1F1F1E;color:#FCFCFB;border-radius:18px 18px 5px 18px;padding:9px 15px;font-size:15px;font-weight:600">{{say}}</div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":760}}'>
+class Component extends DCLogic {
+constructor(p) {
+super(p);
+this.state = { s: @@STEP@@, how: 0, want: @@WANT@@, last: @@LAST@@, plan: [true, true, false], work: [true, true, false, true], trust: false, note: [true, true, true, false], first: 0, none: @@NONE@@, sub: '@@SUB@@', way: 0, got: @@GOT@@, fold: @@FOLD@@, app: 0, copied: false, web: @@WEB@@ };
+}
+flip(key, n) { const a = this.state[key].slice(); a[n] = !a[n]; this.setState({ [key]: a }); }
+renderVals() {
+const st = this.state, s = st.s, set = (o) => () => this.setState(o);
+const box = (on) => ({ bd: on ? '#1F1F1E' : '#8A8A85', bg: on ? '#1F1F1E' : 'transparent', ck: on ? '✓' : '' });
+const how = [
+['You ask, in your own words', 'Type, attach a file, or point me at a folder.'],
+['I do the work here, on your Mac', 'I read, write, look things up and use your apps.'],
+['I check with you first', 'Sending or deleting in your apps always waits for your yes.']
+].map(([t, l], n) => ({ t, l, on: st.how === n, bg: st.how === n ? '#FFF4CF' : 'transparent', pick: set({ how: n }) }));
+const W = [
+['Building software', 'Read, fix and review code', 'Explain a project', 'how it’s laid out and what looks fragile', 'Explain storefront to me: how it’s laid out, how to run it and what looks fragile.', 'storefront'],
+['Getting through paperwork', 'Bills, contracts, email', 'Sort out some documents', 'you attach them, I make sense of them', 'Go through these documents and tell me what needs my attention.', 'No project'],
+['Writing and thinking', 'Drafts, ideas, research', 'Think something through', 'I ask, you answer, we end with a draft', 'Help me think something through. Ask me one question at a time.', 'No project'],
+['Keeping an eye on things', 'Reminders, news, changes', 'Brief me every morning', 'the first one comes right now', 'Every morning, tell me what changed in my projects.', 'New agent']
+];
+const wants = W.map(([t, l], n) => ({ t, l, on: st.want[n], bd: st.want[n] ? '#1F1F1E' : 'transparent', bg: st.want[n] ? '#FFF4CF' : '#F3F3F1', pick: () => { const a = st.want.slice(); a[n] = !a[n]; this.setState({ want: a, last: a[n] ? n : a.lastIndexOf(true), first: 0 }); } }));
+const plans = [['Claude Max', 'Through Claude Code · no extra cost'], ['ChatGPT Plus', 'Through Codex · no extra cost'], ['Ollama', '3 models that never leave this Mac · free']]
+.map(([t, l], n) => ({ t, l, on: st.plan[n], tr: st.plan[n] ? '#1F1F1E' : '#B9B9B4', kn: st.plan[n] ? 'translateX(16px)' : 'translateX(0px)', pick: () => this.flip('plan', n) }));
+const work = [['storefront', 'code · yesterday'], ['piano-notes', 'code · 3 days ago'], ['client-export', 'folder · last week'], ['Notion', 'a tool you use in Claude Desktop']]
+.map(([t, l], n) => ({ t, l, on: st.work[n], ...box(st.work[n]), pick: () => this.flip('work', n) }));
+const notes = (st.web ? ['You like short answers, in Spanish', 'You run a small online shop', 'You’re learning the piano', 'Your sister’s birthday is in May'] : ['You like short answers, in Spanish', 'You use pnpm, never npm', 'Ask before every commit', 'storefront ships on Thursdays'])
+.map((t, n) => ({ t, on: st.note[n], bg: st.note[n] ? '#E4F2E8' : '#F3F3F1', fg: st.note[n] ? '#1F1F1E' : '#6B6B67', td: st.note[n] ? 'none' : 'line-through', a: st.note[n] ? 'Keep' : 'Leave out', pick: () => this.flip('note', n) }));
+let order = [0, 1, 2, 3].filter((n) => st.want[n]).concat([0, 1, 2, 3].filter((n) => !st.want[n])).slice(0, 3);
+const first = order.map((n, i) => ({ t: W[n][2], l: W[n][3], on: st.first === i, bg: st.first === i ? '#EFEFED' : 'transparent', pick: set({ first: i }) }));
+const f = W[order[st.first]].slice();
+if (st.none && f[5] === 'storefront') { f[4] = 'Look at this folder and tell me what’s in it.'; f[5] = st.fold ? 'Your folder' : 'No project'; }
+const none = st.none, sub = st.sub, app = ['Claude', 'ChatGPT'][st.app];
+const isWays = s === 3 && sub === 'ways', isNoFold = s === 4 && none, isPaste = s === 5 && sub === 'paste';
+const Y = [['I pay for ChatGPT', 'uses your plan', 'Sign in with your account in the browser, and that’s it.', 'Sign in with ChatGPT', 'ChatGPT'], ['I pay for Claude', 'uses your plan', 'It works through Claude Code: install it and sign in once in Terminal. I’ll notice when it’s ready.', 'Copy the Install Command', 'Claude'], ['I’m starting from zero', 'pay for what you use', 'One OpenRouter key opens models from every major lab. I’ll keep it in your Keychain.', 'Get a Key', 'OpenRouter'], ['Nothing may leave my Mac', 'free', 'Install Ollama or LM Studio and open it. I’ll find it. It’s slower, and private.', 'Get Ollama', 'Ollama']];
+const ways = Y.map(([t, c, l], n) => ({ t, c, l, on: st.way === n, bd: st.way === n ? '#1F1F1E' : 'transparent', bg: st.way === n ? '#FFF4CF' : '#F3F3F1', pick: set({ way: n }) }));
+const apps = ['Claude', 'ChatGPT'].map((t, n) => ({ t, on: st.app === n, bg: st.app === n ? '#fff' : 'transparent', pick: set({ app: n, copied: false }) }));
+const enter = (n) => ({ s: n, sub: none && n === 3 ? 'ways' : none && n === 5 && !st.web ? 'paste' : '' });
+const brain = none || st.got >= 0 ? (st.got >= 0 ? Y[st.got][4] : 'No model yet') : null;
+const show = (v) => v ? 1 : 0, drop = (v) => v ? 'translateY(30px)' : 'translateY(-120px)';
+const p1 = s >= 3 && (none ? st.got === 1 : st.plan[0]), p2 = s >= 3 && (none ? st.got >= 0 && st.got !== 1 : st.plan[1] || st.plan[2]), fo = s >= 4 && (none ? st.fold : st.work[0] || st.work[1] || st.work[2]), to = s >= 4 && !none && st.work[3], no = s >= 5 && !isPaste && (!none || st.web) && st.note.includes(true);
+const hat = s >= 2 ? st.last : -1;
+const says = isWays && none ? 'Plenty of room in here.' : isPaste ? 'I’m all ears.' : ['', '', ['Pass me the logs!', 'I love a tidy folder.', 'Tell me more…', 'I’ll keep watch.'][st.last] || '', '', '', '', 'Pío!'][s];
+const t = box(st.trust), kept = st.note.filter(Boolean).length;
+return {
+is0: s === 0, is1: s === 1, is2: s === 2, is3: s === 3 && !isWays, is4: s === 4 && !none, is5: s === 5 && !isPaste, isWays, isNoFold, isPaste, ways, apps, app,
+waysT: none ? 'First, I need something to think with' : 'What else do you have?', waysL: none ? 'I don’t come with a brain of my own: I use yours. I didn’t find one on this Mac. Which of these sounds like you?' : 'Choose one and I’ll add it to the others.',
+copy: set({ copied: true }), copyT: st.copied ? 'Copied. Now paste it in ' + app : 'Copy and Open ' + app, typed: () => {},
+notesL: st.web ? 'This is what ' + app + ' told me. Keep what’s true, and I’ll remember it.' : 'Claude Code has notes about you on this Mac. Keep the ones that are true, and I’ll remember them.', moreT: st.web ? 'Something missing?' : 'Do you use Claude or ChatGPT in the browser too?', moreB: st.web ? 'Ask another one…' : 'Bring what they know…',
+toPaste: set({ sub: 'paste' }), toWays: set({ sub: 'ways' }), newFold: set({ ...enter(5), fold: true }), is6: s === 6,
+how, wants, plans, work, notes, first, ask: f[4], askWhere: f[5], brain: brain ? brain : f[5] === 'New agent' ? 'Runs on its own' : st.plan[0] ? 'Claude' : st.plan[1] ? 'Codex' : st.plan[2] ? 'Ollama' : 'No model yet',
+trustOn: st.trust, trust: set({ trust: !st.trust }), tb: t.bd, tg: t.bg, tc: t.ck,
+b0: s === 1 && st.how === 0, b1: s === 1 && st.how === 1, b2: s === 1 && st.how === 2, says: !!says, say: says,
+go: isWays ? Y[st.way][3] : isNoFold ? 'Choose a Folder…' : isPaste ? 'Read It' : ['Nice to meet you', 'Got it', 'Next', st.plan.includes(true) ? 'Think with these' : 'Choose later', 'Bring these', kept ? 'Remember ' + kept : 'Start fresh', 'Start'][s],
+next: isWays ? set(none ? { ...enter(4), got: st.way } : { sub: '', got: st.way }) : isNoFold ? set({ ...enter(5), fold: true }) : isPaste ? set({ sub: '', web: true, note: [true, true, true, false] }) : s < 6 ? set(enter(s + 1)) : set(enter(0)),
+back: sub && !none ? set({ sub: '' }) : set(enter(Math.max(0, s - 1))), skipIt: s < 3 ? set(enter(3)) : isPaste && !none ? set({ sub: '' }) : s < 6 ? set(enter(s + 1)) : () => {}, canBack: s > 0,
+skip: s < 3 ? 'Skip the introduction' : s < 6 ? 'Not now' : 'Just look around',
+sky: ['#FBDFA0', '#FBE7B8', '#F8EDCF', '#EDF0DF', '#E0EDEA', '#D6E9F3', '#CBE4F7'][s],
+sun: 'translateY(' + [590, 500, 415, 330, 250, 175, 105][s] + 'px)', sunFill: s < 2 ? '#F29A4A' : s < 4 ? '#F7B544' : '#FFD75E',
+egg: show(s === 0), bird: s === 0 ? 'translateY(-6px)' : 'translateY(26px)', look: s === 1 ? 'translate(-3px,-4px)' : s > 2 && s < 6 ? 'translate(-4px,1px)' : 'translate(0px,0px)',
+hPhones: show(hat === 0), hGlass: show(hat === 1), hBeret: show(hat === 2), hDet: show(hat === 3),
+vPlan: show(p1), oPlan: drop(p1), vPlan2: show(p2), oPlan2: drop(p2), vFold: show(fo), oFold: drop(fo), vTool: show(to), oTool: drop(to), vNote: show(no), oNote: drop(no)
+};
+}
+}
+</script>
+</body>
+</html>

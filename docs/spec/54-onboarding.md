@@ -1,15 +1,17 @@
-# 54 · Onboarding: meet, connect, launch
+# 54 · Onboarding: the nest
 
-Status: decided 2026-12-13. The user picked concept B of three (design canvas in
-[docs/design/onboarding](../design/onboarding/README.md)) and confirmed §2 and §8 as proposed. **OB-0 to OB-3 built 2026-12-13** (§9); OB-4, the check on a clean Mac, is left.
+Status: **redesigned 2026-12-23.** The user asked for something progressive that says what Piopio is, asks what you
+want to do, and helps you reuse what you already have, and picked **El nido** ("the nest",
+[docs/design/onboarding](../design/onboarding/README.md)). **ON-1, the flow, built 2026-12-23** (§9). Left: ON-2 (what
+other assistants know about you) and OB-4 (the check on a clean Mac). The first version, Meet · Connect · Launch
+(2026-12-13), is history in §9; its scan and test message are what the nest runs on.
 It replaces [15](15-onboarding-and-areas.md) §3 (the four-step welcome). 15's areas, and Settings › General › Areas,
 stay as they are. It builds on 10 (providers), 18 (one way to start a conversation), 31 (coding agents), 27
-(automations) and the GitHub sign-in (05, `github.ts`).
+(automations) and 39 (project trust).
 
-**The idea in one line:** three full-window screens. **Meet** says what Piopio does in four drawings while it looks
-around your Mac. **Connect** shows what it found (the coding agents and plans you already use, local models, your
-repos, GitHub), each one checked with a real one-word reply, behind one button. **Launch** offers three real first
-runs chosen from what was found. Each opens a real conversation that points things out the first time they happen.
+**The idea in one line:** Piopio hatches, says who it is, asks what you'd like a hand with, and moves in with what you
+already have. Each thing you bring (your plans, your folders, your tools) falls into its nest while the sun comes up,
+and it ends in a first conversation.
 
 ## 1. Why
 
@@ -27,98 +29,94 @@ runs chosen from what was found. Each opens a real conversation that points thin
   and connects GitHub. Neither explains what it's for or ends in a real run. Piopio can do both, because it already
   knows how to find each of these things (§5).
 
-## 2. Decisions (decided 2026-12-13)
+## 2. Decisions (2026-12-13, amended 2026-12-23)
 
 | # | Decision | Decided |
 |---|---|---|
 | OB1 | The areas question | **Gone from first run.** All areas are on; Settings › General › Areas (15 §4) stays for hiding them later. |
 | OB2 | What gets the test message | **Everything free to ask:** coding agents on a plan, pi sign-ins (ChatGPT, Claude), local servers. A pasted key is tested when you paste it, as today, plus the reply (§4.2). A provider already connected with a key is listed as "Connected", without a paid test. |
-| OB3 | The model for new conversations | One, chosen by a rule, shown and changeable on Connect: a coding agent on a plan (Claude Code, then Codex, then Antigravity) › a pi sign-in › a key provider (its preferred model) › a local model. Auto model (28) stays off. |
+| OB3 | The model for new conversations | One, chosen by a rule, shown and changeable in the last step's box: a coding agent on a plan (Claude Code, then Codex, then Antigravity) › a pi sign-in › a key provider (its preferred model) › a local model. Auto model (28) stays off. |
 | OB4 | Which repos are ticked | Up to 4 changed in the last 30 days, plus any folder you've used pi in (`~/.pi/agent/sessions`). The rest are listed unticked. |
 | OB5 | Tips | One-time popovers the first time each thing happens (§4.4), **for every new user**, not only after onboarding. "Hide tips" turns them all off. |
-| OB6 | Skip | "Skip to Piopio" on every screen opens the app with whatever is already connected. Nothing found and nothing connected: Home's composer notice (grey README, Composer notice) already says so. |
-| OB7 | Existing users | Never see it (`WelcomeGate`, as today). Settings › General › Run setup again opens it at Connect, not Meet. |
+| OB6 | Skip | The three first steps have **Skip the introduction** (to the plans), the next ones **Not now** (saves nothing), the last **Just look around**. Nothing connected: Home's composer notice already says so. |
+| OB7 | Existing users | Never see it (`WelcomeGate`, as today). Settings › General › Run setup again opens it at the plans, and **Close** leaves on any step. |
+| ON1 | Folder trust | Asked, **never ticked for you**. Claude Code and Codex refuse to work in a folder you haven't trusted (39 §6), so the work step asks once for the folders you bring, and the last step asks again when the first conversation would be refused. |
+| ON2 | When it saves | Each step's button saves that step (§4.3), so the last step has real projects and models to offer. |
+| ON3 | Tools from other apps | MCP servers set up in Claude Desktop, Cursor, VS Code and Windsurf are offered beside the folders, ticked, and turned on for conversations too. |
+| ON4 | GitHub | Out of first run: it isn't needed to start, and Settings › Connectors has it. |
 
-## 3. The three screens
+## 3. The six steps
 
-One window, as today: no sidebar, a progress strip of three named bars (Meet · Connect · Launch), a footer with Skip
-to Piopio on the left and Back and the one black button on the right (↩). Reduce Motion turns the transitions into
-fades.
+One window, no sidebar, two halves. **On the left**, one title, at most one question, and the footer: one black button
+(↩), Back, and a quiet way to skip. **On the right**, Piopio in its nest on a branch. Reduce Motion takes the movement
+away and keeps the fades.
 
-### 3.1 Meet
-- **Headline:** "AI that works with you, at home on your Mac", over the chick (the welcome's `ChickSays` avatar, not
-  Home's animated `PiopioPerch`).
-- **Four tiles**, each a drawing on its own field (yolk, blue, green and grey; the What's New fields) with a name and
-  one line:
-  - **Conversations:** ask anything, attach anything; answers can come back as charts, documents or small apps.
-  - **Projects:** a folder on your Mac; Piopio, or your own Claude Code or Codex, reads, plans and edits, and asks
-    first.
-  - **Agents:** assistants that keep going while you're away, with memory, schedules and your messaging apps.
-  - **Automations:** when this happens, do that; on a schedule, a file, a PR, an email.
-  - The drawings are SwiftUI shapes, not images, so they follow dark mode and the type size. Each moves once, gently,
-    when the screen appears.
-- **Three promises** under the tiles: no account (keys in your Keychain); you approve changes; every step and cent
-  shown.
-- **The scan starts here.** The footer says "I'm already looking around your Mac…" while it runs, and "Found 6
-  things" when it's done.
-- **Copy rule:** a tile names only what's built. The drawings use made-up content.
+**The nest** is drawn in code from the design's paths. The sky goes from dawn to day and the sun climbs with each step.
+What you bring drops into the nest and is lifted out when you take it back: a card for a plan, another behind it when
+there are two, a folder, a wrench for a tool. In dark mode the sky takes dusk colours. Piopio looks at the pointer, and
+always as itself here: no seasonal hats and no morning nap.
 
-### 3.2 Connect
-Title "Your Mac is already set up." when something was found, else "Let's give Piopio something to think with." The
-subtitle says the search stayed on this Mac and each model got a one-word test.
+### 3.1 Hello
+"Pío pío. I'm Piopio." and one sentence on what it's for. It's still in its egg. **Nice to meet you.** The scan (§4.1)
+has already started.
 
-Three groups of boxed rows (Settings' `settingsRows()` style), and a yolk summary beside them that wraps below at
-narrow widths:
+### 3.2 How it works
+"You ask. I do it. You have the last word." Three lines you can press, each with its scene in the nest: a question, a
+chart it made, and "Rename 12 files?" with Allow and Deny. The content is made up.
 
-- **To think with:**
-  - One row per coding agent: icon, name, plan and sign-in ("Max plan · signed in"), the test's result ("✓ answered in
-    1.1s") and a switch, on when the test passed.
-  - Installed but not signed in: **Sign in…**, which opens the agent's own sign-in, as Settings › Models does.
-  - Not installed: listed under a folded "More ways" with how to install them.
-  - Then pi sign-ins already on this Mac and local servers found (`endpoints.detect`), the same way.
-  - Last row: **Or a key**, a field that takes any provider's key (the provider is told apart by its prefix where it
-    can be, else a menu), verified as you paste.
-  - Nothing found at all: the group opens on the ways to connect, in the 15 §3 order (ChatGPT sign-in, OpenRouter key,
-    a local model), and the summary says what each costs.
-- **To work in:** the repos found (§5), ticked by OB4, with branch and "2 changes". A ticked repo becomes a project
-  when you continue, as the welcome's Add does today. Drop a folder anywhere on the screen to add it.
-- **Also found:** GitHub, "signed in as @login with gh" or **Sign in with GitHub** (the OAuth app). Nothing else
-  goes here in v1.
-- **The summary** in yolk says what this gets you, in sentences:
-  - "New conversations use Claude Code. Your Max plan, no extra cost." with **Change**, a menu of the models
-    switched on (OB3).
-  - "Also ready: Codex and qwen3-coder."
-  - "3 projects, each with its conversations, diffs and terminal."
-  - "Agents in your cloud need a provider key" when only plans and local models are on (13 §5.1).
-  - Last: "Checked just now: each model answered a one-word test. Cost: $0.00."
-- **The button:** **Use these** saves the switches and repos, and sets the default model. With nothing that answers,
-  it reads **Set up later** and Launch says so (§3.3).
+### 3.3 What you'd like a hand with
+Four tiles, as many as you like: Building software, Getting through paperwork, Writing and thinking, Keeping an eye on
+things. Piopio puts something on for the last one you chose (headphones, glasses, a beret, a hat) and says a word. **It
+only orders §3.6's suggestions**: nothing is turned off by it, and it isn't kept.
 
-### 3.3 Launch
-- **Title:** "Let's do something real." Below it, three cards, each naming where it runs and on what ("In storefront ·
-  Claude Code"), a title, one line, and chips for what it may do and what it costs ("Read only · about 1 min · on your
-  plan"). The first is selected; ↩ starts it.
-- **Which three** (from what Connect kept):
+### 3.4 What Piopio thinks with
+- **Something found:** one row per plan, key or local model, named by what you pay for ("Claude Max · Through Claude
+  Code · no extra cost"), each with a switch.
+  - The title says only what's true of this Mac: "You already pay for a good brain" needs a plan. A coding agent
+    signed in with an API key says "Billed to your Anthropic API".
+  - "Each one just answered me" shows only when every row was tested and answered. One that failed says why, with
+    Retry, and is off.
+  - Installed but signed out: **Copy Sign-in Command**.
+  - **Use another account or a key…** opens the ways below, without the ones you have.
+  - **Think with these** saves; with everything off it's **Choose later**.
+- **Nothing found:** "First, I need something to think with", and four ways, by who you are and not by provider:
+  I pay for ChatGPT (signs in in the browser) · I pay for Claude (copies Claude Code's install or sign-in command) ·
+  I'm starting from zero (an OpenRouter key: opens the page and takes the key right there) · Nothing may leave my Mac
+  (Ollama or LM Studio). **I have a key from somewhere else…** opens the Add provider sheet.
+  - After a command or a download, Piopio looks again every 8 seconds and shows what it found by itself.
 
-  | Found | Card 1 | Card 2 | Card 3 |
-  |---|---|---|---|
-  | a project | **Explain this project** (Read only) | **Find one small thing to fix** (Plan, then Ask before edits) | **Brief me every morning** (an agent) |
-  | no project | **Look at a folder** (picker, Read only) | **Make me a small app** (a conversation, `make_app`) | **Brief me every morning** |
+### 3.5 What you're working on
+- **Folders** found on this Mac (OB4's ticks, five and then "Show N more"), and **tools** from other apps (ON3).
+  Choose another folder…, or drop one anywhere.
+- **I know what's inside, and I trust it** (ON1), when a folder is ticked.
+- **Bring these** makes the folders projects and copies the tools.
+- **Neither:** "Is there a folder I can help with?", a place to drop one, **Choose a Folder…**, and **Start a new
+  project**, which makes its folder in ~/Piopio.
 
-  - The agent card shows only when a pi model is on: agents run on pi-durable, not on a coding agent. Without one, the
-    third card is **Ask anything**, a conversation with no project.
-  - The briefing comes from the Daily briefing template. Its first run happens now, and notifications are asked for
-    by the existing `Notifier` when it first tells you something.
-- **Or ask your own:** the Home ask box below the cards, with the project chip and the default model.
-- **Start** opens the main window on that conversation with the prompt **sent**, not just typed: the first answer
-  starts streaming as the window appears.
-- **Nothing connected** (Set up later): the title is "Choose a model when you're ready", the cards are replaced by
-  **Connect a model** (back to Connect) and **Look around first** (Home), as the audit asked.
+### 3.6 Where to start
+"I'm settled in. Where do we start?" One box, already filled in, that you can edit; what it runs on, with a menu when
+there's more than one; and three suggestions, your picks' first:
+
+| Pick | Suggestion | Starts |
+|---|---|---|
+| Building software | **Explain a project** (without one, **Look at a folder**) | a session in the project, Read only |
+| Getting through paperwork | **Sort out some documents** | a conversation with the documents you attach |
+| Writing and thinking | **Think something through** | a conversation |
+| Keeping an eye on things | **Brief me every morning** | an agent from Daily briefing; its first briefing comes now |
+
+- The briefing shows only with a model an agent can run on: agents never run on a coding agent.
+- When the project isn't trusted and a coding agent would refuse, the trust box shows here and Start waits for it.
+- **Start** sends it and opens the conversation. **Nothing connected:** "I still need something to think with", with
+  **Choose One** (back to the plans) and Just look around.
+
+### 3.7 What other assistants know about you (ON-2, not built)
+Between the work and the start: the notes Claude Code keeps on this Mac, and a question to paste in Claude or ChatGPT
+whose answer Piopio reads. Each fact is kept or left out by you. The step doesn't show until it's built.
 
 ## 4. Behavior
 
 ### 4.1 The scan
-- **One engine call**, `onboarding.scan`, starts on Meet's first frame and sends results as they come
+- **One engine call**, `onboarding.scan`, starts on the first step's first frame and sends results as they come
   (`onboarding.found` events), so slow parts don't hold the rest. On a cold Mac `claude auth status` alone can take
   seconds; each check has its own timeout (8s, as `coding-agents.ts` uses).
 - **What it looks for:**
@@ -126,7 +124,8 @@ narrow widths:
   - the ACP agents, Codex and Antigravity CLI (`acp.ts` status: signed in, plan);
   - pi's subscription sign-ins and providers already connected (`models.ts`);
   - local servers (`detectLocalServers`);
-  - GitHub (`github.ts` status: gh or a token);
+  - GitHub (`github.ts` status: gh or a token), which no step shows since ON4;
+  - tools set up in other apps (`mcp.detect`, a call of its own);
   - repos and pi folders: the app's `BuildFirstRun.scan`, widened to look in every usual folder, not stop at the
     first (§5).
 - **What it never does:** read files' contents, look outside the usual folders, send anything anywhere. Repo
@@ -141,13 +140,15 @@ narrow widths:
   the switch off and a **Retry**.
 
 ### 4.3 Saving
-- **Use these** writes only what changed:
-  - the default model, through the same path Settings › Models uses (`engine.hub.defaultModel`);
-  - endpoints to add (`saveEndpoint`);
-  - the repos, through the project add the welcome already uses;
-  - a switch turned off hides that provider from the model picker (`providers.setHidden`).
-- **Nothing** is written before Use these, so Back and Skip leave the Mac as it was. The one exception is a key you
-  pasted, which is saved when it's verified, as today.
+- **Think with these** (`applyPlans`): endpoints for the local servers that are on (`saveEndpoint`); a switch turned
+  off hides that provider's models (`providers.setHidden`); the model for new conversations and, when that's a coding
+  agent, agents' own.
+- **Bring these** (`applyWork`): the ticked folders as projects, trusted only with the box ticked; the ticked tools
+  with `mcp.add` (global, on for conversations). Their settings are copied to `~/.pi/agent/mcp.json`; nothing changes
+  in the other app.
+- **Going back and unticking** takes out what this onboarding added, and its trust. It never touches a project or tool
+  that was there before.
+- **Not now** saves nothing. A key you paste, or a sign-in, is saved when it's done, as in Settings.
 
 ### 4.4 Tips
 - **When they show:** a popover from the chick, once each, the first time:
@@ -159,10 +160,10 @@ narrow widths:
 - **Storage:** `UserDefaults` `tipsSeen` (a set) and `tipsOff`. It's app state only; the engine doesn't know.
 
 ## 5. Implementation notes
-- **WelcomeView** is replaced. A new `Onboarding` folder in the app holds `OnboardingView` (steps, footer, progress),
-  `MeetStep`, `ConnectStep`, `LaunchStep` and `FirstRunTips`.
-  - `ChickSays` and the key-verify field move over.
-  - The four-card setup step, the template cards and About me leave: About me is learned in conversation (14).
+- **In the app**, `Onboarding/`: `OnboardingView` (steps, footer, the nest's scene), `OnboardingModel` (what was found
+  and chosen, saving), `NestStage` (the drawing), one file for each step's page, and `OnboardingParts` (shared styles).
+- **In PiopioKit**, `OnboardingFlow.swift`: the picks, the suggestions and their order, how plans are named, and whose
+  key a pasted one is.
 - **Gate:** `WelcomeGate.decide` and `welcomeVersion` stay as they are. (Bumping the version, as first planned, would
   show the new flow to no one new and the existing-user tip to everyone again.)
 - **Repo scan:** `BuildFirstRun.scan` looks in every usual folder (Proyectos, Projects, Developer, Code, code, src,
@@ -172,42 +173,57 @@ narrow widths:
   engine tests using the fake Claude Code and ACP agents (`PIOPIO_FAKE_CLAUDE_CODE`, `PIOPIO_FAKE_ACP`) and the faux
   model.
 - **Captures:**
-  - `PIOPIO_DEMO_WELCOME=1` with `PIOPIO_DEMO_WELCOME_STEP=meet|connect|launch`;
-  - `PIOPIO_DEMO_SCAN=full|agents|local|none` to fake what's found;
+  - `PIOPIO_DEMO_WELCOME=1` with `PIOPIO_DEMO_WELCOME_STEP=hello|how|want|plans|work|start`, and
+    `PIOPIO_DEMO_WELCOME_PICK` for what's chosen on it ("2", "0,3");
+  - `PIOPIO_DEMO_SCAN=none` finds nothing; `demo` makes up the folders and tools;
   - `PIOPIO_DEMO_TIPS=1` to show every tip at once.
 - **Spec 15:** §3 gets a note pointing here, and its §8 "The welcome" bullet becomes history.
 
 ## 6. Phases
-- **OB-0 · Scan and ping (engine):** `onboarding.scan`, `onboarding.found`, `models.ping`, the wider repo scan.
-  Tests for each source and for a source that times out.
-- **OB-1 · Connect and Launch:** the two screens replace the current welcome. Meet is a plain title until OB-2. Use
-  these, the card rules, the sent first prompt, the nothing-connected path.
-- **OB-2 · Meet:** the four drawings, the promises, the scan's footer line.
-- **OB-3 · Tips:** the four popovers and the toolbar pill, for every new user.
-- **OB-4 · Check:** captures of every screen and state, and a run on a clean macOS user account with nothing
-  installed, with Claude Code only, and with Ollama only.
+- **OB-0 to OB-3** (2026-12-13): the scan and the test message, the first version's three screens, and the tips (§9).
+- **ON-1 · The flow:** §3.1 to §3.6, the nest, folder trust, the tips' words, OpenAI keys told apart. **Built.**
+- **ON-2 · What they know about you:** §3.7.
+- **OB-4 · Check:** a run on a clean macOS user account with nothing installed, with Claude Code only, and with Ollama
+  only.
 
 ## 7. Done when
-- On a Mac with Claude Code signed in and a repo in ~/Code, a new user reaches a streaming answer about that repo with
-  three clicks (Continue, Use these, Start) and no typing.
-- Every model row that says ✓ has answered a real message. A row that failed says why and stays off.
-- Nothing is saved before Use these, except a verified key.
-- With nothing installed and no key, the flow ends on "Choose a model when you're ready", and Home's notice offers to
-  connect.
-- Existing users never see it. Run setup again opens Connect with what's on.
+- On a Mac with Claude Code signed in and a repo in ~/Code, a new user reaches a streaming answer about that repo
+  without typing.
+- No row or title says a model answered, or costs nothing, when that isn't so.
+- No first conversation is refused for lack of trust without having been asked for it.
+- With nothing installed and no key, there's a way in for someone who pays for ChatGPT, for Claude, or for nothing.
+- Existing users never see it. Run setup again opens the plans with what's on.
 - Each tip shows once, and Hide stops them all.
 
 ## 8. Also decided
-- **Telegram:** should Connect offer it when an agent is chosen on Launch, or leave it to the agent's Setup? Decided:
+- **Telegram:** should onboarding offer it when an agent is chosen at the end, or leave it to the agent's Setup? Decided:
   leave it to the agent's Setup.
 - **The CLI:** Orca installs one and T3 Code ships `t3`. Piopio has an MCP server (41). Should onboarding offer to add
-  Piopio to Claude Code and Codex as an MCP server? Decided: not in v1; a row in Also found later.
-- **The cloud:** Piopio Server and Cloudflare stay out of first run. The agent card's "Agents in your cloud need a
-  provider key" is the only mention.
+  Piopio to Claude Code and Codex as an MCP server? Decided: not in v1; maybe later.
+- **The cloud:** Piopio Server and Cloudflare stay out of first run.
 
 ## 9. What's built
 
-**OB-0 (2026-12-13): scan and ping, engine and PiopioKit.** No screen uses them yet; OB-1 does.
+**ON-1 (2026-12-23): the nest** (`App/Piopio/Onboarding/`). Everything in §3 except §3.7, and §4.3. What it fixes from
+the first version:
+- **Trust.** The folders it added kept a filtered network, so a first conversation on Claude Code or Codex was refused
+  (39 §6) unless Claude Code already trusted the folder.
+- **OpenAI keys** (`sk-proj-`, `sk-svcacct-`, `sk-admin-`, and the old ones) weren't recognized when pasted. A bare `sk-` key is
+  still not guessed: other providers use it too.
+- **The tips** named the permissions as they were, and a + in the sidebar that's now **New**.
+- **Tests:** `OnboardingFlowTests.swift` (suggestions, plan names, titles, keys).
+- **Checked in the app** (a copy with its own bundle id, a made-up home, the scripted model and the pretend agents):
+  every step light, plans and work dark ([54b-nest-dark](../design/onboarding/screenshots/54b-nest-dark.png)), the
+  empty Mac's plans and work, and the 760 pt window. With real clicks from the plans: Think with these, Bring these,
+  Start held until the trust box is ticked, and an answer in the project, Read only. Only that project was trusted, and
+  the tool was in `mcp.json`.
+- **Not checked:** a real sign-in, install or pasted key; dropping a folder; a briefing and documents started from
+  here; going back and unticking; Reduce Motion and VoiceOver by hand. OB-4 covers the real accounts.
+
+### The first version (2026-12-13), replaced by the nest
+The scan, the test message and the tips are still in use; the three screens (OB-1, OB-2) are gone.
+
+**OB-0 (2026-12-13): scan and ping, engine and PiopioKit.**
 - **`onboarding.scan { scanId }`** (`onboarding.ts`, `handlers/onboarding.ts`):
   - four sources at once, each as an `onboarding.found` with the `scanId` as soon as it answers: `agents` (`listAgents`),
     `providers` (connected ones, without the agents: `listProviders(…, { agents: false })`), `local`
@@ -299,8 +315,8 @@ narrow widths:
 - **Order:**
   - Something waiting in the tray: "Piopio asks before it changes anything · ⌘↩ allows; typing below says why not".
   - A step line in the transcript: "That grey line is everything it did · click it any time to see each step".
-  - A project's permissions chip: "You choose how much it may do · Read only, Plan, Ask before edits or Auto-edit…".
-  - The first project or agent: "Your projects and agents are in the sidebar · add more with its +".
+  - A project's permissions chip: "You choose how much it may do · Read only, Plan, Ask, Auto-edit or Full auto…".
+  - The first project or agent: "Your projects and agents are in the sidebar · add more with New, at its top".
 - **Who gets them:** turned on when onboarding shows (OB5: every new user), so people who used Piopio before never
   see them. They're kept in `UserDefaults` as tipsActive, tipsOff and tipsSeen.
 - **Differences from §4.4:**

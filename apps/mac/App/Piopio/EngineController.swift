@@ -1902,6 +1902,11 @@ final class EngineController {
         _ = try? await client?.call("projects.configure", ProjectsConfigureParams(id: project.id, trust: .value(trusted)), as: ProjectsAddResult.self)
     }
 
+    /// Takes back a trust just given in onboarding: no decision, and its commands' network filtered again.
+    func undoTrust(for project: ProjectInfo) async {
+        _ = try? await client?.call("projects.configure", ProjectsConfigureParams(id: project.id, trust: .null, network: .filtered), as: ProjectsAddResult.self)
+    }
+
     /// The project's commands' network (docs/spec/39): open, only the sites allowed, or only this Mac.
     func setNetwork(_ network: ProjectNetwork, for project: ProjectInfo) async {
         _ = try? await client?.call("projects.configure", ProjectsConfigureParams(id: project.id, network: network), as: ProjectsAddResult.self)

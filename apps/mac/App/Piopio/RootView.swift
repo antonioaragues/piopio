@@ -24,8 +24,8 @@ struct RootView: View {
     private var sidebarHidden: Bool { sidebarCollapsed || sidebarAutoHidden }
     @State private var sidebarDragStart: Double?
     @State private var showOnboarding = false
-    /// Where onboarding opens: Meet on first run, Connect from Run setup again (docs/spec/54 OB7).
-    @State private var onboardingStart: OnboardingView.Step = .meet
+    /// Where onboarding opens: hello on first run, the plans from Run setup again (docs/spec/54 OB7).
+    @State private var onboardingStart: OnboardingView.Step = .hello
     /// The conversation that asked for New project (Continue in › New Project…): it continues in the new folder.
     @State private var continuing: ContainerRef?
     /// Shared by the start pages' card and the conversations' composer (the move into place when starting).
@@ -192,13 +192,16 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .runSetupAgain)) { _ in
             WindowOpener.shared.showMain()
-            onboardingStart = .connect
+            onboardingStart = .plans
             showOnboarding = true
         }
+        // What's under onboarding takes no keys (Home's box had the focus) and isn't read out.
+        .disabled(showOnboarding)
+        .accessibilityHidden(showOnboarding)
         .overlay {
             if showOnboarding {
                 OnboardingView(engine: engine, startAt: onboardingStart) { target in
-                    onboardingStart = .meet
+                    onboardingStart = .hello
                     Areas.welcomeDone = true
                     withAnimation(.easeOut(duration: 0.25)) { showOnboarding = false }
                     if let target { itemRaw = target.raw }
@@ -450,7 +453,7 @@ extension Notification.Name {
     static let openInbox = Notification.Name("piopio.openInbox")
     /// Object: a trace id between agents.
     static let openTrace = Notification.Name("piopio.openTrace")
-    /// Settings › General › Run setup again: onboarding, at Connect (docs/spec/54 OB7).
+    /// Settings › General › Run setup again: onboarding, at the plans (docs/spec/54 OB7).
     static let runSetupAgain = Notification.Name("piopio.runSetupAgain")
     /// View › Toggle Sidebar (⌃⌘S).
     static let toggleSidebar = Notification.Name("piopio.toggleSidebar")

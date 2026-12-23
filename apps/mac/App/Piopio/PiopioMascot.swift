@@ -1,6 +1,13 @@
 import PiopioKit
 import SwiftUI
 
+/// What piopio puts on in onboarding (docs/spec/54 §3.3) for what you'd like a hand with.
+enum PiopioGear: Equatable {
+    case headphones, glasses, beret, hat
+    /// It hides the tuft.
+    var hatted: Bool { self == .beret || self == .hat }
+}
+
 /// piopio, the chick perched on Home's box (docs/design/home): its mood (time of day or a special date), whether it's
 /// awake, what it's saying, and where it looks. One for the app, so a morning nap ends once per session.
 @MainActor @Observable
@@ -10,6 +17,8 @@ final class Piopio {
     private(set) var mood: PiopioMood = .at(.now)
     /// The outfit on the New agent page (docs/spec/18 §21); nil on Home, where the mood dresses it.
     private(set) var job: PiopioJob?
+    /// What it has on in onboarding; nil elsewhere.
+    private(set) var gear: PiopioGear?
     /// Morning: asleep until tapped; then awake for the rest of the session.
     private(set) var woke = false
     private(set) var bubble: String?
@@ -42,6 +51,18 @@ final class Piopio {
 
     init(job: PiopioJob? = nil) {
         self.job = job
+    }
+
+    /// One that keeps this mood, whatever the time or the date (onboarding's: awake, and nothing on its head).
+    init(mood: PiopioMood) {
+        self.mood = mood
+    }
+
+    /// Puts something on, or takes it off, with a hop.
+    func put(on gear: PiopioGear?) {
+        guard gear != self.gear else { return }
+        self.gear = gear
+        hop()
     }
 
     /// Puts on another job's outfit: it hops and says the job's line.
@@ -104,7 +125,7 @@ final class Piopio {
         }
     }
 
-    private func hop() {
+    func hop() {
         hopStart = .now
         stir(for: 0.7)
     }
@@ -236,7 +257,7 @@ private struct PiopioDrawing: View {
         // Read here so SwiftUI redraws on changes even while the timeline is paused (reduce motion).
         let job = model.job, mood = job == nil ? model.mood : .afternoon
         let asleep = model.asleep, flapping = model.typing || model.bubble != nil
-        let look = model.currentLook(at: still ? .now : time)
+        let look = model.currentLook(at: still ? .now : time), gear = model.gear
         let hop = model.hopStart.map { time.timeIntervalSince($0) }
         Canvas { context, _ in
             let t = still ? 0 : time.timeIntervalSinceReferenceDate
@@ -251,7 +272,8 @@ private struct PiopioDrawing: View {
                 let h = still ? nil : hop.flatMap(Self.hop)
                 context.translateBy(x: 0, y: (bob + (h?.y ?? 0)) / s)
                 if let h { Self.scale(&context, h.sx, h.sy, around: CGPoint(x: 60, y: 114)) }
-                Self.drawAwake(&context, mood: mood, job: job, t: t, look: look, flapping: flapping && !still)
+                Self.drawAwake(&context, mood: mood, job: job, gear: gear, t: t, look: look, flapping: flapping && !still)
+                if let gear { Self.drawGear(&context, gear, look: look) }
                 if let job {
                     // A new outfit pops on with the hop.
                     let pop = still ? 1 : hop.map { min(1, max(0, $0 / 0.4)) } ?? 1
@@ -311,7 +333,7 @@ private struct PiopioDrawing: View {
 
     // MARK: Awake
 
-    static func drawAwake(_ c: inout GraphicsContext, mood: PiopioMood, job: PiopioJob?, t: Double, look: CGVector, flapping: Bool) {
+    static func drawAwake(_ c: inout GraphicsContext, mood: PiopioMood, job: PiopioJob?, gear: PiopioGear? = nil, t: Double, look: CGVector, flapping: Bool) {
         c.fill(ellipse(60, 114, 30, 3.5), with: .color(.black.opacity(0.08)))
         var feet = Path()
         for x in [47.0, 73.0] {
@@ -319,7 +341,7 @@ private struct PiopioDrawing: View {
         }
         c.stroke(feet, with: .color(Palette.feet), style: StrokeStyle(lineWidth: 3, lineCap: .round))
 
-        if !(job?.hatted ?? mood.hatted) {
+        if !(gear?.hatted ?? job?.hatted ?? mood.hatted) {
             var tuft = c
             rotate(&tuft, -4 + 9 * Ease.wave(t, period: 3.2), around: CGPoint(x: 60, y: 32))
             tuft.fill(curve(56, 30, [(50, 18, 46, 14, 40, 14), (46, 20, 49, 26, 52, 32)]), with: .color(Palette.tuftSide))
@@ -369,6 +391,32 @@ private struct PiopioDrawing: View {
         beak.fill(polygon([(51, 72), (60, 64), (69, 72), (60, 74)]), with: .color(Palette.beakTop))
 
         if job == nil { drawAccessories(&c, mood: mood, t: t) }
+    }
+
+    // MARK: Onboarding
+
+    /// What it has on in onboarding (docs/design/onboarding, El nido).
+    static func drawGear(_ c: inout GraphicsContext, _ gear: PiopioGear, look: CGVector) {
+        switch gear {
+        case .headphones:
+            let dark = Color(hex: 0x33403F)
+            c.stroke(Path(svg: "M17 62C14 6 106 6 103 62"), with: .color(dark), lineWidth: 5)
+            for x in [8.0, 98] { c.fill(Path(roundedRect: CGRect(x: x, y: 54, width: 14, height: 26), cornerRadius: 7), with: .color(dark)) }
+        case .glasses:
+            var g = c
+            g.translateBy(x: look.dx, y: look.dy)
+            var frame = ellipse(42, 62, 12, 12)
+            frame.addPath(ellipse(78, 62, 12, 12))
+            frame.addPath(Path(svg: "M54 61Q60 57 66 61M30 60l-11 -3M90 60l11 -3"))
+            g.stroke(frame, with: .color(Color(hex: 0x3A2A20)), lineWidth: 2.4)
+        case .beret:
+            c.fill(Path(svg: "M26 34C20 12 58 2 82 12c16 7 16 20 6 24-20-7-42-8-62-2z"), with: .color(Color(hex: 0x4E6FB3)))
+            c.stroke(Path(svg: "M60 8l3-7"), with: .color(Color(hex: 0x4E6FB3)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+        case .hat:
+            c.fill(Path(svg: "M30 31C32 8 48 3 60 8c12-5 28 0 30 23z"), with: .color(Color(hex: 0x8C6B4C)))
+            c.fill(Path(svg: "M30 31l2-9c18-5 38-5 56 0l2 9z"), with: .color(Color(hex: 0x4A3728)))
+            c.fill(Path(svg: "M12 35c14-9 82-9 96 0-16 7-80 7-96 0z"), with: .color(Color(hex: 0x7A5B3F)))
+        }
     }
 
     // MARK: Jobs
