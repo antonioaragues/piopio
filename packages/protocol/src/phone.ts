@@ -64,7 +64,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"decisions.revise": "no",
 
 	// The Mac's only: settings, models and keys, apps, projects, approval modes, the terminal, git, deleting.
-	"aboutMe.get": "no", "aboutMe.set": "no", "aboutMe.undo": "no", "agents.create": "no", "agents.decide": "no", "agents.definition": "no",
+	"aboutMe.change": "no", "aboutMe.get": "no", "aboutMe.set": "no", "aboutMe.undo": "no", "agents.create": "no", "agents.decide": "no", "agents.definition": "no",
 	"agents.deploy": "no", "agents.export": "no", "agents.files": "no", "agents.files.add": "no", "agents.files.delete": "no", "agents.files.note": "no",
 	"agents.memory": "no", "agents.move": "no", "agents.moveReview": "no", "agents.pause": "no", "agents.retire": "no", "agents.runNow": "no",
 	"agents.runs": "no", "agents.save": "no", "agents.templates": "no", "agents.trace": "no", "agents.triggers": "no", "agents.undo": "no",
@@ -94,7 +94,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"mcp.setChat": "no", "mcp.setEnabled": "no", "mcp.setTool": "no", "mcp.status": "no", "memory.add": "no", "memory.banks": "no",
 	"memory.export": "no", "memory.forget": "no", "memory.history": "no", "memory.list": "no", "memory.recall": "no", "memory.reindex": "no",
 	"memory.setLearning": "no", "memory.status": "no", "memory.tools": "no", "memory.update": "no", "memory.wipe": "no", "models.images": "no",
-	"models.list": "no", "models.onDevice": "no", "models.ping": "no", "onboarding.scan": "no", "outside.enable": "no", "outside.grants.activity": "no",
+	"models.list": "no", "models.onDevice": "no", "models.ping": "no", "onboarding.facts": "no", "onboarding.notes": "no", "onboarding.projects": "no", "onboarding.scan": "no", "outside.enable": "no", "outside.grants.activity": "no",
 	"outside.grants.revoke": "no", "outside.grants.update": "no", "outside.local": "no", "outside.status": "no", "packages.install": "no",
 	"packages.list": "no", "packages.preview": "no", "packages.remove": "no", "packages.setEnabled": "no", "packages.setResource": "no",
 	"packages.update": "no", "phones.cancelPair": "no", "phones.list": "no", "phones.pair": "no", "phones.remove": "no", "projects.add": "no",

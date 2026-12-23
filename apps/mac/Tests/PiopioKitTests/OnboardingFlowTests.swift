@@ -34,3 +34,12 @@ import Testing
     #expect(ProviderKey.provider(for: "sk-0123456789abcdef") == nil)
     #expect(ProviderKey.provider(for: "gsk_abc") == nil)
 }
+
+@Test func onboardingFactsSayWhoToldThemAndCountOnce() {
+    let note = OnboardingFact(id: "a", text: "Uses pnpm", from: .claudeCode)
+    #expect(OnboardingFact.line(for: [note]).hasPrefix("Claude Code has notes about you"))
+    let new = OnboardingFact.new(["uses pnpm", "Learns the piano", "Learns the piano"], from: .chatgpt, besides: [note])
+    #expect(new.map(\.text) == ["Learns the piano"])
+    #expect(OnboardingFact.line(for: new).hasPrefix("This is what ChatGPT told me. "))
+    #expect(OnboardingFact.line(for: new + [note]).hasPrefix("This is what ChatGPT told me, and Claude Code’s notes"))
+}

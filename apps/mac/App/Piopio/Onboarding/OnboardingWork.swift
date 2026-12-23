@@ -87,7 +87,7 @@ struct OnboardingWork: View {
     }
 
     private func line(_ f: CodeFolders.Folder) -> String {
-        "\(f.git ? "code" : "folder") · \(f.modified.formatted(.relative(presentation: .named)))"
+        "\(f.app.map { "in \($0)" } ?? (f.git ? "code" : "folder")) · \(f.modified.formatted(.relative(presentation: .named)))"
     }
 
     private var empty: some View {

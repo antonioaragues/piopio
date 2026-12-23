@@ -36,6 +36,7 @@
 			"mcp.probe",
 			"memory.export",
 			"models.ping",
+			"onboarding.facts",
 			"onboarding.scan",
 			"outside.local",
 			"packages.install",
@@ -61353,6 +61354,112 @@
 				}
 			}
 		},
+		"onboarding.projects.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"onboarding.projects.result": {
+			"type": "object",
+			"required": [
+				"projects"
+			],
+			"properties": {
+				"projects": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"path",
+							"app"
+						],
+						"properties": {
+							"path": {
+								"type": "string"
+							},
+							"app": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"onboarding.notes.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"onboarding.notes.result": {
+			"type": "object",
+			"required": [
+				"notes"
+			],
+			"properties": {
+				"notes": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"text"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"text": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		},
+		"onboarding.facts.params": {
+			"type": "object",
+			"required": [
+				"text"
+			],
+			"properties": {
+				"text": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 60000
+				},
+				"model": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
+				}
+			}
+		},
+		"onboarding.facts.result": {
+			"type": "object",
+			"required": [
+				"facts"
+			],
+			"properties": {
+				"facts": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"problem": {
+					"type": "string"
+				}
+			}
+		},
 		"endpoints.detect.params": {
 			"type": "object",
 			"properties": {}
@@ -67812,6 +67919,48 @@
 		"aboutMe.set.result": {
 			"type": "object",
 			"properties": {}
+		},
+		"aboutMe.change.params": {
+			"type": "object",
+			"required": [
+				"add",
+				"remove"
+			],
+			"properties": {
+				"add": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"remove": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"aboutMe.change.result": {
+			"type": "object",
+			"required": [
+				"added",
+				"removed"
+			],
+			"properties": {
+				"added": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"removed": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
 		},
 		"aboutMe.undo.params": {
 			"type": "object",

@@ -12,6 +12,8 @@ struct NestScene: Equatable {
     var secondPlan = false
     var folder = false
     var tool = false
+    /// What it'll remember about you.
+    var note = false
     /// What Piopio says.
     var says: String?
     /// The scene of "You ask. I do it.": 0 the question, 1 the work, 2 the yes.
@@ -54,6 +56,7 @@ struct NestStage: View {
                 PiopioPerch(model: chick, size: 252 * s)
                     .position(x: origin.x + 290 * s, y: origin.y + (478 + (scene.inEgg ? -6 : 26)) * s)
                     .animation(motion(0.7), value: scene.inEgg)
+                item(scene.note, s, origin, NestDrawing.note)
                 layer(s, origin, NestDrawing.egg)
                     .opacity(scene.inEgg ? 1 : 0)
                     .animation(.easeOut(duration: 0.4), value: scene.inEgg)
@@ -163,6 +166,14 @@ private enum NestDrawing {
         turn(&c, 24, 440, 500)
         c.fill(rect(452, 452, 14, 92, 7), with: .color(Color(hex: 0x6B6B67)))
         c.fill(Path(svg: "M441 440a19 19 0 0 1 12-17v17h12v-17a19 19 0 0 1 0 36h-12a19 19 0 0 1-12-19z"), with: .color(Color(hex: 0x8F8F8A)))
+    }
+
+    static func note(_ c: inout GraphicsContext) {
+        c.translateBy(x: 52, y: -6)
+        turn(&c, -6, 330, 560)
+        c.fill(rect(296, 506, 92, 84, 8), with: .color(.white))
+        c.fill(rect(296, 506, 13, 84, 6), with: .color(Color(hex: 0x6DB287)))
+        c.stroke(Path(svg: "M320 528h52M320 543h44M320 558h50"), with: .color(Color(hex: 0xC9C9C4)), style: round(4))
     }
 
     static func back(_ c: inout GraphicsContext) {

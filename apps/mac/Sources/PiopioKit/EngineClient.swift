@@ -99,7 +99,7 @@ public actor EngineClient {
     public static let slowMethods: Set<String> = [
         "agents.deploy", "agents.export", "agents.retire", "agents.runNow", "apps.refresh", "automations.run",
         "cloud.backup", "cloud.connect", "cloud.disconnect", "cloud.pair", "cloud.remove", "cloud.removeLeft", "cloud.rent", "cloud.restore", "cloud.setup", "cloud.signIn", "cloud.sshCheck", "cloud.sshInstall", "cloud.update", "endpoints.check", "endpoints.detect", "git.commit", "git.sync",
-        "github.clone", "github.issues", "github.repos", "mcp.probe", "memory.export", "models.ping", "onboarding.scan", "outside.local", "packages.install", "packages.preview",
+        "github.clone", "github.issues", "github.repos", "mcp.probe", "memory.export", "models.ping", "onboarding.facts", "onboarding.scan", "outside.local", "packages.install", "packages.preview",
         "packages.update", "providers.models", "providers.verifyKey", "sessions.export", "sessions.fromIssue", "stats.export",
         "cloud.private", "server.private", "sessions.adopt", "sessions.adoptBuild", "sessions.moveReview", "sessions.moveToCloud", "sessions.moveToMac", "sessions.pack", "sessions.startOnCloud", "sessions.startFromRepo",
     ]

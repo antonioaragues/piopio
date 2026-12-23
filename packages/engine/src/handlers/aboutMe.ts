@@ -17,6 +17,11 @@ export function aboutMeHandlers(engine: Engine): Handlers<"aboutMe"> {
 			await engine.aboutMe.set(p.text);
 			return {};
 		},
+		"aboutMe.change": async (params, _call) => {
+			const p = params as Params<"aboutMe.change">;
+			const { added, removed } = await engine.aboutMe.patch("user", p.add, p.remove);
+			return { added, removed } satisfies Result<"aboutMe.change">;
+		},
 		"aboutMe.undo": async (params, _call) => {
 			const p = params as Params<"aboutMe.undo">;
 			await engine.aboutMe.undo(p.revisionId);

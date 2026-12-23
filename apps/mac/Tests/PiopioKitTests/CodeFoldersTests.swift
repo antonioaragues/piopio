@@ -52,3 +52,13 @@ private func daysAgo(_ n: Double) -> Date { now.addingTimeInterval(-n * 86_400) 
     #expect(ticked == ["/code/a", "/code/b", "/code/c", "/code/d", "/code/pi"])
     #expect(CodeFolders.ticked([f("old", 60, false)], now: now).isEmpty)
 }
+
+@Test func codeFoldersAddOtherAppsProjectsOnce() throws {
+    let root = try home(repos: ["Code/shop": daysAgo(2)], plain: ["Work/essay"])
+    let path = { (p: String) in root.appendingPathComponent(p).path }
+    let all = CodeFolders.adding([(path("Code/shop"), "T3 Code"), (path("Code/shop"), "Orca"), (path("Work/essay"), "Orca")], to: CodeFolders.scan(home: root).folders)
+    let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.url.lastPathComponent, $0) })
+    #expect(all.count == 2)
+    #expect(byName["shop"]?.app == "T3 Code" && byName["shop"]?.git == true)
+    #expect(byName["essay"]?.app == "Orca" && byName["essay"]?.git == false)
+}

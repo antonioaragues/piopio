@@ -17,8 +17,10 @@ public enum CodeFolders {
         public let git: Bool
         /// The pi CLI has sessions here.
         public let usedWithPi: Bool
+        /// The app that has it as a project (T3 Code, Orca).
+        public var app: String?
         public var id: String { url.path }
-        public init(url: URL, modified: Date, git: Bool, usedWithPi: Bool) { self.url = url; self.modified = modified; self.git = git; self.usedWithPi = usedWithPi }
+        public init(url: URL, modified: Date, git: Bool, usedWithPi: Bool, app: String? = nil) { self.url = url; self.modified = modified; self.git = git; self.usedWithPi = usedWithPi; self.app = app }
     }
 
     public struct Scan: Sendable {
@@ -57,6 +59,20 @@ public enum CodeFolders {
         }
         folders.sort { $0.modified > $1.modified }
         return Scan(folders: Array(folders.prefix(limit)), places: places, piFolders: piFolders, piSessions: piSessions)
+    }
+
+    /// The folders found with other apps' projects in: one that's in both says whose it is. Newest first.
+    public static func adding(_ projects: [(path: String, app: String)], to folders: [Folder], fileManager fm: FileManager = .default) -> [Folder] {
+        var all = folders
+        for project in projects {
+            let url = URL(fileURLWithPath: project.path)
+            if let i = all.firstIndex(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) {
+                if all[i].app == nil { all[i].app = project.app }
+            } else {
+                all.append(Folder(url: url, modified: modified(url, fileManager: fm), git: fm.fileExists(atPath: url.appendingPathComponent(".git").path), usedWithPi: false, app: project.app))
+            }
+        }
+        return all.sorted { $0.modified > $1.modified }
     }
 
     /// The folders onboarding ticks at first (54 OB4): up to `recent` changed in the last `days`, plus every one used with pi.

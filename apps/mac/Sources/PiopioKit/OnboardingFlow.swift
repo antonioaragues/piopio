@@ -121,3 +121,49 @@ public enum ProviderKey {
         return nil
     }
 }
+
+/// Who told Piopio something about you (54 §3.7).
+public enum OnboardingAssistant: String, Sendable {
+    case claudeCode, claude, chatgpt
+
+    public var name: String {
+        switch self {
+        case .claudeCode: "Claude Code"
+        case .claude: "Claude"
+        case .chatgpt: "ChatGPT"
+        }
+    }
+
+    /// Where to paste the question; the question itself isn't in the address.
+    public var url: URL? {
+        switch self {
+        case .claudeCode: nil
+        case .claude: URL(string: "https://claude.ai/new")
+        case .chatgpt: URL(string: "https://chatgpt.com/")
+        }
+    }
+
+    public static let question = "What do you remember about me? One fact per line: how I like answers, what I work on, the tools I use. Leave out passwords and anything private about other people."
+}
+
+/// Something another assistant knows about you, to keep or leave out.
+public struct OnboardingFact: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let text: String
+    public let from: OnboardingAssistant
+    public init(id: String, text: String, from: OnboardingAssistant) { self.id = id; self.text = text; self.from = from }
+
+    /// The facts read in an answer that aren't there yet, whoever said them.
+    public static func new(_ texts: [String], from: OnboardingAssistant, besides facts: [OnboardingFact]) -> [OnboardingFact] {
+        var seen = Set(facts.map { $0.text.lowercased() })
+        return texts.filter { seen.insert($0.lowercased()).inserted }.map { OnboardingFact(id: "\(from.rawValue):\($0)", text: $0, from: from) }
+    }
+
+    /// The step's line: who these come from.
+    public static func line(for facts: [OnboardingFact]) -> String {
+        let told = [OnboardingAssistant.claude, .chatgpt].filter { who in facts.contains { $0.from == who } }.map(\.name).joined(separator: " and ")
+        if told.isEmpty { return "Claude Code has notes about you on this Mac. Keep the ones that are true, and I’ll remember them." }
+        let notes = facts.contains { $0.from == .claudeCode } ? ", and Claude Code’s notes on this Mac" : ""
+        return "This is what \(told) told me\(notes). Keep what’s true, and I’ll remember it."
+    }
+}

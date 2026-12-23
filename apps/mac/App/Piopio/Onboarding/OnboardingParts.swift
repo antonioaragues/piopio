@@ -8,6 +8,12 @@ extension Color {
             ? NSColor(srgbRed: 0.24, green: 0.21, blue: 0.13, alpha: 1)
             : NSColor(srgbRed: 1, green: 0.957, blue: 0.812, alpha: 1)
     })
+    /// The soft green of a fact you keep, as its notebook's spine.
+    static let nestSage = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.14, green: 0.24, blue: 0.18, alpha: 1)
+            : NSColor(srgbRed: 0.894, green: 0.949, blue: 0.91, alpha: 1)
+    })
 }
 
 extension EnvironmentValues {

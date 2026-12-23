@@ -8,7 +8,9 @@ Piopio introduces itself, asks what you’d like a hand with, and looks for what
 
 If it finds nothing, it offers four ways: sign in with ChatGPT, use your Claude plan through Claude Code, paste an OpenRouter key, or run a model on your Mac. Keys go into your Keychain.
 
-Then choose the folders you’re working on. Tools you set up in Claude Desktop, Cursor, VS Code or Windsurf are listed too. Claude Code and Codex only work in folders you trust, so there’s a box to say you trust the ones you chose. It’s off until you tick it.
+Then choose the folders you’re working on. Your projects from T3 Code and Orca are in the list; their conversations stay in those apps. Tools you set up in Claude Desktop, Cursor, VS Code or Windsurf are listed too. Claude Code and Codex only work in folders you trust, so there’s a box to say you trust the ones you chose. It’s off until you tick it.
+
+Next, it shows the notes Claude Code keeps about you on this Mac, one per line, to keep or leave out. You can also ask Claude or ChatGPT what they remember: copy the question, paste the answer, and Piopio turns it into facts with the model you chose. What you keep goes into About me, which Piopio reads in conversations outside your projects. Change it in Settings › Memory.
 
 It ends with a first message already written. Change it or choose another, and press Start.
 

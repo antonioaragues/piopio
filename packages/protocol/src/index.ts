@@ -2294,6 +2294,24 @@ export const methods = {
 			problems: Type.Array(OnboardingProblem),
 		}),
 	},
+	/** The projects you have in T3 Code and Orca on this Mac (docs/spec/54 §3.5): where each one is, nothing else. */
+	"onboarding.projects": {
+		params: Type.Object({}),
+		result: Type.Object({ projects: Type.Array(Type.Object({ path: Type.String(), app: Type.String() })) }),
+	},
+	/** Claude Code's notes about you on this Mac, a line each (docs/spec/54 §3.7). Read only, and sent nowhere. */
+	"onboarding.notes": {
+		params: Type.Object({}),
+		result: Type.Object({ notes: Type.Array(Type.Object({ id: Type.String(), text: Type.String() })) }),
+	},
+	/**
+	 * The facts in an answer pasted from Claude or ChatGPT, read with `model`; by its lines without one, or when it
+	 * fails (`problem`). Saves nothing.
+	 */
+	"onboarding.facts": {
+		params: Type.Object({ text: Type.String({ minLength: 1, maxLength: 60_000 }), model: Type.Optional(ModelRef) }),
+		result: Type.Object({ facts: Type.Array(Type.String()), problem: Type.Optional(Type.String()) }),
+	},
 	/** Ollama and LM Studio answering on this Mac, and not added yet. */
 	"endpoints.detect": {
 		params: Type.Object({}),
@@ -2648,6 +2666,11 @@ export const methods = {
 		}),
 	},
 	"aboutMe.set": { params: Type.Object({ text: Type.String() }), result: Type.Object({}) },
+	/** Adds and removes facts, as one change you made. The result is what did change: a fact already there isn't added. */
+	"aboutMe.change": {
+		params: Type.Object({ add: Type.Array(Type.String()), remove: Type.Array(Type.String()) }),
+		result: Type.Object({ added: Type.Array(Type.String()), removed: Type.Array(Type.String()) }),
+	},
 	/** Takes one change back (a revision of the history). */
 	"aboutMe.undo": { params: Type.Object({ revisionId: Type.String() }), result: Type.Object({}) },
 	/** The tools of an MCP server or URL, for the memory provider's mapping editor. */
@@ -3313,6 +3336,7 @@ export const SLOW_METHODS = [
 	"mcp.probe",
 	"memory.export",
 	"models.ping",
+	"onboarding.facts",
 	"onboarding.scan",
 	// Waits for your answer on the consent sheet the first time.
 	"outside.local",

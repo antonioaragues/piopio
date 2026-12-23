@@ -129,4 +129,13 @@ describe("through the engine", () => {
 		expect(nope.ok).toBe(false);
 		expect(nope.error).toMatch(/isn't connected/);
 	}, 30_000);
+
+	test("aboutMe.change adds and takes back what onboarding kept, and says what did change", async () => {
+		const { client } = await start();
+		const { facts } = await client.call("onboarding.facts", { text: "- Likes short answers\n- Uses pnpm", model: { provider: "claude-code", id: "opus" } });
+		expect(facts).toEqual(["Likes short answers", "Uses pnpm"]);
+		expect(await client.call("aboutMe.change", { add: facts, remove: [] })).toEqual({ added: facts, removed: [] });
+		expect((await client.call("aboutMe.change", { add: ["uses pnpm"], remove: ["Likes short answers"] }))).toEqual({ added: [], removed: ["Likes short answers"] });
+		expect((await client.call("aboutMe.get", {})).text).toBe("## Notes\n- Uses pnpm");
+	}, 30_000);
 });

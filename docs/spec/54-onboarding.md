@@ -2,8 +2,8 @@
 
 Status: **redesigned 2026-12-23.** The user asked for something progressive that says what Piopio is, asks what you
 want to do, and helps you reuse what you already have, and picked **El nido** ("the nest",
-[docs/design/onboarding](../design/onboarding/README.md)). **ON-1, the flow, built 2026-12-23** (§9). Left: ON-2 (what
-other assistants know about you) and OB-4 (the check on a clean Mac). The first version, Meet · Connect · Launch
+[docs/design/onboarding](../design/onboarding/README.md)). **ON-1, the flow, and ON-2, what other
+assistants know about you, built 2026-12-23** (§9). Left: OB-4 (the check on a clean Mac). The first version, Meet · Connect · Launch
 (2026-12-13), is history in §9; its scan and test message are what the nest runs on.
 It replaces [15](15-onboarding-and-areas.md) §3 (the four-step welcome). 15's areas, and Settings › General › Areas,
 stay as they are. It builds on 10 (providers), 18 (one way to start a conversation), 31 (coding agents), 27
@@ -44,8 +44,10 @@ and it ends in a first conversation.
 | ON2 | When it saves | Each step's button saves that step (§4.3), so the last step has real projects and models to offer. |
 | ON3 | Tools from other apps | MCP servers set up in Claude Desktop, Cursor, VS Code and Windsurf are offered beside the folders, ticked, and turned on for conversations too. |
 | ON4 | GitHub | Out of first run: it isn't needed to start, and Settings › Connectors has it. |
+| ON5 | T3 Code and Orca | Their **projects** are offered with the folders (the user asked, 2026-12-23), ticked by OB4's rule. Not their conversations: Piopio has no import for them. |
+| ON6 | What's remembered | Goes to **About me**, which this turns on (it's off by default). Only notes about you and how you work: Claude Code's notes about one project stay with it, since About me isn't a project's. |
 
-## 3. The six steps
+## 3. The seven steps
 
 One window, no sidebar, two halves. **On the left**, one title, at most one question, and the footer: one black button
 (↩), Back, and a quiet way to skip. **On the right**, Piopio in its nest on a branch. Reduce Motion takes the movement
@@ -53,7 +55,7 @@ away and keeps the fades.
 
 **The nest** is drawn in code from the design's paths. The sky goes from dawn to day and the sun climbs with each step.
 What you bring drops into the nest and is lifted out when you take it back: a card for a plan, another behind it when
-there are two, a folder, a wrench for a tool. In dark mode the sky takes dusk colours. Piopio looks at the pointer, and
+there are two, a folder, a wrench for a tool, a notebook for what it'll remember. In dark mode the sky takes dusk colours. Piopio looks at the pointer, and
 always as itself here: no seasonal hats and no morning nap.
 
 ### 3.1 Hello
@@ -88,6 +90,8 @@ only orders §3.6's suggestions**: nothing is turned off by it, and it isn't kep
 ### 3.5 What you're working on
 - **Folders** found on this Mac (OB4's ticks, five and then "Show N more"), and **tools** from other apps (ON3).
   Choose another folder…, or drop one anywhere.
+- **Projects you have in T3 Code and Orca** are in the same list, wherever they are ("in T3 Code · yesterday"). Ones on
+  another machine, archived or gone aren't.
 - **I know what's inside, and I trust it** (ON1), when a folder is ticked.
 - **Bring these** makes the folders projects and copies the tools.
 - **Neither:** "Is there a folder I can help with?", a place to drop one, **Choose a Folder…**, and **Start a new
@@ -109,9 +113,15 @@ there's more than one; and three suggestions, your picks' first:
 - **Start** sends it and opens the conversation. **Nothing connected:** "I still need something to think with", with
   **Choose One** (back to the plans) and Just look around.
 
-### 3.7 What other assistants know about you (ON-2, not built)
-Between the work and the start: the notes Claude Code keeps on this Mac, and a question to paste in Claude or ChatGPT
-whose answer Piopio reads. Each fact is kept or left out by you. The step doesn't show until it's built.
+### 3.7 What other assistants know about you
+Between the work and the start.
+- **Claude Code has notes about you:** "So you don't have to start over", a line per note, green to keep or struck
+  through to leave out. Six at first, the newest, kept; **Show N more** brings the rest, left out until you say.
+- **None, or Bring what Claude or ChatGPT know…:** a question to copy, which also opens the one you choose, and a box
+  for its answer. **Read It** has the model for new conversations make short facts of it. Without a model, or when it
+  fails, the answer's own lines are used, and it says so when it failed. Then the same list, with the new ones on top.
+- **Remember 3** adds what you keep to About me and turns it on. **Start Fresh**, with nothing kept, and **Not now**
+  save nothing.
 
 ## 4. Behavior
 
@@ -126,9 +136,14 @@ whose answer Piopio reads. Each fact is kept or left out by you. The step doesn'
   - local servers (`detectLocalServers`);
   - GitHub (`github.ts` status: gh or a token), which no step shows since ON4;
   - tools set up in other apps (`mcp.detect`, a call of its own);
+  - T3 Code's and Orca's projects (`onboarding.projects`): only their folders, read from a temporary copy of each
+    app's database, since SQLite writes beside a file it opens;
   - repos and pi folders: the app's `BuildFirstRun.scan`, widened to look in every usual folder, not stop at the
     first (§5).
-- **What it never does:** read files' contents, look outside the usual folders, send anything anywhere. Repo
+- **Claude Code's notes** (`onboarding.notes`) aren't part of it: they're read on getting to §3.7, from
+  `~/.claude/projects/*/memory`. Only each note's one-line description, of type `user` or `feedback`, and never one that
+  looks like a password or a key. They go nowhere but the window until you keep them.
+- **What it never does:** read your files' contents, look in other folders, send anything anywhere. Repo
   scanning stays in the app, as today.
 
 ### 4.2 The test message
@@ -146,7 +161,9 @@ whose answer Piopio reads. Each fact is kept or left out by you. The step doesn'
 - **Bring these** (`applyWork`): the ticked folders as projects, trusted only with the box ticked; the ticked tools
   with `mcp.add` (global, on for conversations). Their settings are copied to `~/.pi/agent/mcp.json`; nothing changes
   in the other app.
-- **Going back and unticking** takes out what this onboarding added, and its trust. It never touches a project or tool
+- **Remember** (`applyKnow`): `aboutMe.change` adds the facts you keep, as one change in About me's history, and
+  `aboutMe.enabled` goes on.
+- **Going back and unticking** takes out what this onboarding added, its trust and its facts. It never touches a project or tool
   that was there before.
 - **Not now** saves nothing. A key you paste, or a sign-in, is saved when it's done, as in Settings.
 
@@ -173,8 +190,9 @@ whose answer Piopio reads. Each fact is kept or left out by you. The step doesn'
   engine tests using the fake Claude Code and ACP agents (`PIOPIO_FAKE_CLAUDE_CODE`, `PIOPIO_FAKE_ACP`) and the faux
   model.
 - **Captures:**
-  - `PIOPIO_DEMO_WELCOME=1` with `PIOPIO_DEMO_WELCOME_STEP=hello|how|want|plans|work|start`, and
-    `PIOPIO_DEMO_WELCOME_PICK` for what's chosen on it ("2", "0,3");
+  - `PIOPIO_DEMO_WELCOME=1` with `PIOPIO_DEMO_WELCOME_STEP=hello|how|want|plans|work|know|start`, and
+    `PIOPIO_DEMO_WELCOME_PICK` for what's chosen on it ("2", "0,3"; on know, "1" asks them);
+  - `PIOPIO_DEMO_WELCOME_ANSWER` is what's pasted from Claude;
   - `PIOPIO_DEMO_SCAN=none` finds nothing; `demo` makes up the folders and tools;
   - `PIOPIO_DEMO_TIPS=1` to show every tip at once.
 - **Spec 15:** §3 gets a note pointing here, and its §8 "The welcome" bullet becomes history.
@@ -182,7 +200,7 @@ whose answer Piopio reads. Each fact is kept or left out by you. The step doesn'
 ## 6. Phases
 - **OB-0 to OB-3** (2026-12-13): the scan and the test message, the first version's three screens, and the tips (§9).
 - **ON-1 · The flow:** §3.1 to §3.6, the nest, folder trust, the tips' words, OpenAI keys told apart. **Built.**
-- **ON-2 · What they know about you:** §3.7.
+- **ON-2 · What they know about you:** §3.7, and T3 Code's and Orca's projects (ON5). **Built.**
 - **OB-4 · Check:** a run on a clean macOS user account with nothing installed, with Claude Code only, and with Ollama
   only.
 
@@ -203,6 +221,20 @@ whose answer Piopio reads. Each fact is kept or left out by you. The step doesn'
 - **The cloud:** Piopio Server and Cloudflare stay out of first run.
 
 ## 9. What's built
+
+**ON-2 (2026-12-23): what they know about you, and T3 Code's and Orca's projects.** The engine's `what-they-know.ts`
+and `other-apps.ts`; `OnboardingKnow.swift` in the app.
+- **Facts are written without a subject** ("Likes short answers"), not "You like…" as drawn: a model that reads "you"
+  in About me could take it as itself. An answer read by its lines keeps its own words.
+- **About me isn't read in projects**, so a fact kept here doesn't reach a project's conversations, and the step says so.
+- **Orca's format** comes from its public code (its SQLite profile, and the JSON of older versions): it wasn't on the
+  Mac this was built on. T3 Code's was checked against a real installation's tables.
+- **Tests:** `what-they-know.test.ts`, `onboarding.test.ts`, `OnboardingFlowTests.swift`, `CodeFoldersTests.swift`.
+- **Checked in the app**, with a made-up home: the list ([light](../design/onboarding/screenshots/54c-know.png),
+  [dark](../design/onboarding/screenshots/54c-know-dark.png)), the question, no notes, and T3 Code's and Orca's
+  projects in the work step. With real clicks: remember two, go back, change them, and About me had just the new two;
+  an answer read by its lines, then remembered.
+- **Not checked:** a real model reading an answer, a real answer from Claude or ChatGPT, and a real Orca.
 
 **ON-1 (2026-12-23): the nest** (`App/Piopio/Onboarding/`). Everything in §3 except §3.7, and §4.3. What it fixes from
 the first version:

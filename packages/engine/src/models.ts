@@ -588,31 +588,41 @@ export class ModelHub {
 		const system = "You are checking that a connection works. Answer with one word.";
 		const prompt = "Reply with the word OK.";
 		try {
-			if (ref.provider === "faux" && this.faux) return result(true);
-			if (ref.provider === CLAUDE_CODE) {
-				if (this.claudeCode.isFake) return result(true);
-				const status = await this.claudeCode.status();
-				if (!status.path) return result(false, "Claude Code isn't installed.");
-				if (!status.signedIn) return result(false, status.problem ?? "Claude Code is signed out.");
-				return (await this.claudeCode.complete(system, prompt, ref)) === undefined ? result(false, "Claude Code didn't answer.") : result(true);
-			}
-			const agent = this.acpAgents.find((a) => a.spec.id === ref.provider);
-			if (agent) {
-				await agent.complete(prompt, ref.id);
-				return result(true);
-			}
-			const rt = await this.ready();
-			if (!(await this.connected()).has(ref.provider)) return result(false, "This provider isn't connected.");
-			await this.ensureCredential(ref.provider);
-			const model = rt.getModel(ref.provider, ref.id);
-			if (!model) return result(false, `${ref.id} isn't one of this provider's models.`);
-			const reply = await rt.completeSimple(model, { systemPrompt: system, messages: [{ role: "user", content: prompt, timestamp: Date.now() }] });
-			this.recordOneShot(ref, model, reply, system, prompt, "ping");
-			if (reply.stopReason === "error" || reply.stopReason === "aborted") return result(false, reply.errorMessage ?? "The model didn't answer.");
+			if ((ref.provider === "faux" && this.faux) || (ref.provider === CLAUDE_CODE && this.claudeCode.isFake)) return result(true);
+			await this.ask(ref, system, prompt, "ping");
 			return result(true);
 		} catch (error) {
 			return result(false, (error as Error).message);
 		}
+	}
+
+	/**
+	 * One question to exactly `ref`, whatever it runs on, or an error that says why it has no answer. Undefined from the
+	 * pretend models of the tests and captures, which have nothing to say.
+	 */
+	async ask(ref: ModelRef, system: string, prompt: string, purpose: string): Promise<string | undefined> {
+		if (ref.provider === "faux" && this.faux) return undefined;
+		if (ref.provider === CLAUDE_CODE) {
+			if (this.claudeCode.isFake) return undefined;
+			const status = await this.claudeCode.status();
+			if (!status.path) throw new EngineError("INVALID", "Claude Code isn't installed.");
+			if (!status.signedIn) throw new EngineError("INVALID", status.problem ?? "Claude Code is signed out.");
+			const text = await this.claudeCode.complete(system, prompt, ref);
+			if (text === undefined) throw new EngineError("MODEL_ERROR", "Claude Code didn't answer.");
+			return text;
+		}
+		const agent = this.acpAgents.find((a) => a.spec.id === ref.provider);
+		// A coding agent has no place for a system prompt in a one-off question.
+		if (agent) return agent.complete(`${system}\n\n${prompt}`, ref.id);
+		const rt = await this.ready();
+		if (!(await this.connected()).has(ref.provider)) throw new EngineError("INVALID", "This provider isn't connected.");
+		await this.ensureCredential(ref.provider);
+		const model = rt.getModel(ref.provider, ref.id);
+		if (!model) throw new EngineError("INVALID", `${ref.id} isn't one of this provider's models.`);
+		const reply = await rt.completeSimple(model, { systemPrompt: system, messages: [{ role: "user", content: prompt, timestamp: Date.now() }] });
+		this.recordOneShot(ref, model, reply, system, prompt, purpose);
+		if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new EngineError("MODEL_ERROR", reply.errorMessage ?? "The model didn't answer.");
+		return reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 	}
 
 	/** Automatic: the conversation's provider (its small model, else the same model), else the default's; undefined with none connected. */

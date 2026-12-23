@@ -20,6 +20,22 @@ public enum Nullable<Wrapped: Codable & Sendable & Hashable>: Codable, Sendable,
     }
 }
 
+/// The params of `aboutMe.change`.
+/// Adds and removes facts, as one change you made. The result is what did change: a fact already there isn't added.
+public struct AboutMeChangeParams: Codable, Sendable, Hashable {
+    public var add: [String]
+    public var remove: [String]
+    public init(add: [String], remove: [String]) { self.add = add; self.remove = remove }
+}
+
+/// The result of `aboutMe.change`.
+/// Adds and removes facts, as one change you made. The result is what did change: a fact already there isn't added.
+public struct AboutMeChangeResult: Codable, Sendable, Hashable {
+    public var added: [String]
+    public var removed: [String]
+    public init(added: [String], removed: [String]) { self.added = added; self.removed = removed }
+}
+
 public struct AboutWaiting: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var title: String
@@ -5314,6 +5330,24 @@ public enum OnServer: String, Codable, Sendable, Hashable, CaseIterable, CustomS
     public var description: String { rawValue }
 }
 
+/// The params of `onboarding.facts`.
+/// The facts in an answer pasted from Claude or ChatGPT, read with `model`; by its lines without one, or when it
+/// fails (`problem`). Saves nothing.
+public struct OnboardingFactsParams: Codable, Sendable, Hashable {
+    public var text: String
+    public var model: ModelRef?
+    public init(text: String, model: ModelRef? = nil) { self.text = text; self.model = model }
+}
+
+/// The result of `onboarding.facts`.
+/// The facts in an answer pasted from Claude or ChatGPT, read with `model`; by its lines without one, or when it
+/// fails (`problem`). Saves nothing.
+public struct OnboardingFactsResult: Codable, Sendable, Hashable {
+    public var facts: [String]
+    public var problem: String?
+    public init(facts: [String], problem: String? = nil) { self.facts = facts; self.problem = problem }
+}
+
 /// The notification of `onboarding.found`.
 /// One source of an `onboarding.scan`, as soon as it answered (docs/spec/54 §4.1); `problem` when it didn't.
 public struct OnboardingFoundNotification: Codable, Sendable, Hashable {
@@ -5327,11 +5361,35 @@ public struct OnboardingFoundNotification: Codable, Sendable, Hashable {
     public init(scanId: String, source: OnboardingSource, agents: [ProviderInfo]? = nil, providers: [ProviderInfo]? = nil, local: [LocalServerFound]? = nil, github: GitHubStatus? = nil, problem: String? = nil) { self.scanId = scanId; self.source = source; self.agents = agents; self.providers = providers; self.local = local; self.github = github; self.problem = problem }
 }
 
+/// The result of `onboarding.notes`.
+/// Claude Code's notes about you on this Mac, a line each (docs/spec/54 §3.7). Read only, and sent nowhere.
+public struct OnboardingNotesResult: Codable, Sendable, Hashable {
+    public struct Note: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var text: String
+        public init(id: String, text: String) { self.id = id; self.text = text }
+    }
+    public var notes: [Note]
+    public init(notes: [Note]) { self.notes = notes }
+}
+
 /// A source that didn't answer in time, or failed.
 public struct OnboardingProblem: Codable, Sendable, Hashable {
     public var source: OnboardingSource
     public var message: String
     public init(source: OnboardingSource, message: String) { self.source = source; self.message = message }
+}
+
+/// The result of `onboarding.projects`.
+/// The projects you have in T3 Code and Orca on this Mac (docs/spec/54 §3.5): where each one is, nothing else.
+public struct OnboardingProjectsResult: Codable, Sendable, Hashable {
+    public struct Project: Codable, Sendable, Hashable {
+        public var path: String
+        public var app: String
+        public init(path: String, app: String) { self.path = path; self.app = app }
+    }
+    public var projects: [Project]
+    public init(projects: [Project]) { self.projects = projects }
 }
 
 /// The params of `onboarding.scan`.
@@ -8412,6 +8470,7 @@ public enum ProtocolTypes {
     ]
     /// What each method takes.
     public static let params: [String: any (Codable & Sendable).Type] = [
+        "aboutMe.change": AboutMeChangeParams.self,
         "aboutMe.get": Empty.self,
         "aboutMe.set": TextParams.self,
         "aboutMe.undo": RevisionIdParams.self,
@@ -8602,6 +8661,9 @@ public enum ProtocolTypes {
         "models.list": ModelsListParams.self,
         "models.onDevice": Empty.self,
         "models.ping": ModelsPingParams.self,
+        "onboarding.facts": OnboardingFactsParams.self,
+        "onboarding.notes": Empty.self,
+        "onboarding.projects": Empty.self,
         "onboarding.scan": OnboardingScanParams.self,
         "outside.enable": OutsideEnableParams.self,
         "outside.grants.activity": OutsideGrantsActivityParams.self,
@@ -8732,6 +8794,7 @@ public enum ProtocolTypes {
     ]
     /// What each method answers.
     public static let results: [String: any (Codable & Sendable).Type] = [
+        "aboutMe.change": AboutMeChangeResult.self,
         "aboutMe.get": MemoryResult.self,
         "aboutMe.set": Empty.self,
         "aboutMe.undo": Empty.self,
@@ -8922,6 +8985,9 @@ public enum ProtocolTypes {
         "models.list": ModelsListResult.self,
         "models.onDevice": OnDeviceStatus.self,
         "models.ping": ModelsPingResult.self,
+        "onboarding.facts": OnboardingFactsResult.self,
+        "onboarding.notes": OnboardingNotesResult.self,
+        "onboarding.projects": OnboardingProjectsResult.self,
         "onboarding.scan": OnboardingScanResult.self,
         "outside.enable": OutsideStatus.self,
         "outside.grants.activity": OutsideGrantsActivityResult.self,

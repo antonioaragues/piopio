@@ -10,7 +10,7 @@ what you want, and reuses what you have. The fourth, **El nido**, was approved w
   step. The app's drawing (`NestStage.swift`) uses its paths.
 - Renders: [the steps](nido/steps.png) and [an empty Mac](nido/empty-mac.png).
 
-Spec: [54-onboarding](../../spec/54-onboarding.md). The app differs in this: the memory step waits for ON-2; GitHub
+Spec: [54-onboarding](../../spec/54-onboarding.md). The app differs in this: facts are written without "You"; GitHub
 isn't in it; the last step's model is a menu; and dark mode, which wasn't drawn, uses dusk skies.
 
 **2026-12-13 · three concepts, B chosen.** A design canvas published as a private claude.ai artifact (id

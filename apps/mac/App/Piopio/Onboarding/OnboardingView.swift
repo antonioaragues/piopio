@@ -1,16 +1,16 @@
 import PiopioKit
 import SwiftUI
 
-/// First run, El nido (docs/spec/54, docs/design/onboarding): six steps that say what Piopio is, ask what you'd like a
-/// hand with, reuse the plans, folders and tools already on this Mac, and end in a first conversation. What you bring
+/// First run, El nido (docs/spec/54, docs/design/onboarding): seven steps that say what Piopio is, ask what you'd like a
+/// hand with, reuse the plans, folders, tools and notes already on this Mac, and end in a first conversation. What you bring
 /// falls into Piopio's nest, on the right. Fills the window. Settings › General › Run setup again opens it at the
 /// plans (OB7).
 struct OnboardingView: View {
     enum Step: Int, CaseIterable {
-        case hello, how, want, plans, work, start
+        case hello, how, want, plans, work, know, start
 
         /// The time of day in the nest: it dawns on hello and it's day once you start.
-        var hour: Int { self == .start ? 6 : rawValue }
+        var hour: Int { rawValue }
         var name: String {
             switch self {
             case .hello: "Hello"
@@ -18,6 +18,7 @@ struct OnboardingView: View {
             case .want: "What you’d like a hand with"
             case .plans: "What Piopio thinks with"
             case .work: "What you’re working on"
+            case .know: "What other assistants know about you"
             case .start: "Where to start"
             }
         }
@@ -70,18 +71,22 @@ struct OnboardingView: View {
         self.model = model
         step = startAt
         if DebugAutomation.enabled {
-            // Captures: PIOPIO_DEMO_WELCOME_STEP=hello|how|want|plans|work|start opens a step; PIOPIO_DEMO_WELCOME_PICK is
-            // what's chosen on it (how: 0–2, want: "0,3", plans without any: 0–3).
+            // Captures: PIOPIO_DEMO_WELCOME_STEP=hello|how|want|plans|work|know|start opens a step; PIOPIO_DEMO_WELCOME_PICK is
+            // what's chosen on it (how: 0–2, want: "0,3", plans without any: 0–3, know: 1 asks them).
             let env = ProcessInfo.processInfo.environment
             if let raw = env["PIOPIO_DEMO_WELCOME_STEP"], let s = Step.allCases.first(where: { "\($0)" == raw }) { step = s }
+            // PIOPIO_DEMO_WELCOME_ANSWER: what's pasted from Claude on know.
+            model.answer = env["PIOPIO_DEMO_WELCOME_ANSWER"] ?? ""
             let picks = (env["PIOPIO_DEMO_WELCOME_PICK"] ?? "").split(separator: ",").compactMap { Int($0) }
             if let first = picks.first {
                 how = first
+                if step == .know, first == 1 { model.asking = true }
                 model.way = OnboardingModel.Way(rawValue: first) ?? .chatgpt
                 for pick in picks where OnboardingWant.allCases.indices.contains(pick) { model.toggle(OnboardingWant.allCases[pick]) }
             }
         }
         Task { await model.scan() }
+        if step == .know { Task { await model.loadNotes() } }
     }
 
     // MARK: The nest
@@ -110,9 +115,12 @@ struct OnboardingView: View {
             scene.folder = step == .work ? model.folders.contains { model.ticked.contains($0.id) } : !model.projects.isEmpty
             scene.tool = model.tools.contains { model.tickedTools.contains($0.id) }
         }
+        if step == .know { scene.note = !model.asksThem && !model.keptFacts.isEmpty }
+        if step == .start { scene.note = !model.remembered.isEmpty }
         scene.says = switch step {
         case .want: model.lastWant?.says
         case .plans: model.showsWays && !model.foundAny ? "Plenty of room in here." : nil
+        case .know: model.lookedForNotes && model.asksThem ? "I’m all ears." : nil
         case .start: "Pío!"
         default: nil
         }
@@ -154,13 +162,14 @@ struct OnboardingView: View {
         case .how: OnboardingHow(index: $how)
         case .want: OnboardingWants(model: model)
         case .plans: OnboardingPlans(model: model)
-        case .work: OnboardingWork(model: model) { go(.start) }
+        case .work: OnboardingWork(model: model) { go(.know) }
+        case .know: OnboardingKnow(model: model)
         case .start: OnboardingFirst(model: model, state: start, done: done)
         }
     }
 
     private func footer(_ model: OnboardingModel) -> some View {
-        let busy = model.saving || start.starting
+        let busy = model.saving || model.reading || start.starting
         return HStack(spacing: 14) {
             if let title = title(model) {
                 Button { next(model) } label: {
@@ -171,7 +180,7 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(NestButtonStyle())
                 .keyboardShortcut(.defaultAction)
-                .disabled(busy || (step == .start && model.conversation != nil && !start.canStart))
+                .disabled(busy || (step == .start && model.conversation != nil && !start.canStart) || (step == .know && model.asksThem && !model.hasAnswer))
             }
             if step.rawValue > startAt.rawValue || model.addingAnother {
                 Button("Back") { back(model) }.buttonStyle(NestLinkStyle()).disabled(busy)
@@ -194,6 +203,10 @@ struct OnboardingView: View {
         case .work:
             if OnboardingWork.isEmpty(model) { "Choose a Folder…" }
             else { model.saving ? "Saving…" : model.tickedCount > 0 ? "Bring these" : "Choose later" }
+        case .know:
+            if !model.lookedForNotes { nil }
+            else if model.asksThem { model.reading ? "Reading…" : "Read It" }
+            else { model.saving ? "Saving…" : model.keptCount > 0 ? "Remember \(model.keptCount)" : "Start Fresh" }
         case .start: model.conversation == nil ? "Choose One" : start.starting ? "Starting…" : "Start"
         }
     }
@@ -212,7 +225,7 @@ struct OnboardingView: View {
         if startAt == .plans { return "Close" }
         return switch step {
         case .hello, .how, .want: "Skip the introduction"
-        case .plans, .work: "Not now"
+        case .plans, .work, .know: "Not now"
         case .start: "Just look around"
         }
     }
@@ -235,7 +248,10 @@ struct OnboardingView: View {
             }
         case .work:
             if OnboardingWork.isEmpty(model) { OnboardingWork.choose(model) }
-            else { Task { if await model.applyWork() { go(.start) } } }
+            else { Task { if await model.applyWork() { go(.know) } } }
+        case .know:
+            if model.asksThem { Task { await model.readAnswer() } }
+            else { Task { if await model.applyKnow() { go(.start) } } }
         case .start:
             if model.conversation == nil { go(.plans) } else { start.go?() }
         }
@@ -262,6 +278,7 @@ struct OnboardingView: View {
     private func back(_ model: OnboardingModel) {
         model.error = nil
         if step == .plans, model.addingAnother { model.addingAnother = false; return }
+        if step == .know, model.asking, !model.facts.isEmpty { model.asking = false; return }
         go(Step(rawValue: step.rawValue - 1)!)
     }
 
@@ -274,12 +291,16 @@ struct OnboardingView: View {
             if model.addingAnother { model.addingAnother = false; return }
             model.skipPlans()
             go(.work)
-        case .work: go(.start)
+        case .work: go(.know)
+        case .know:
+            if model.asking, !model.facts.isEmpty { model.asking = false; return }
+            go(.start)
         case .start: done(.home)
         }
     }
 
     private func go(_ s: Step) {
+        if s == .know, let model { Task { await model.loadNotes() } }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { step = s }
         chick.hop()
         AccessibilityNotification.ScreenChanged().post()

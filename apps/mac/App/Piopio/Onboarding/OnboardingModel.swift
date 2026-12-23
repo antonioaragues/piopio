@@ -3,7 +3,7 @@ import PiopioKit
 import SwiftUI
 
 /// What onboarding found on this Mac and what you chose in it (docs/spec/54 §3, §4). Each step saves its own choices
-/// with its button (`applyPlans`, `applyWork`); Not now saves nothing. A key you paste, or a sign-in, is saved when
+/// with its button (`applyPlans`, `applyWork`, `applyKnow`); Not now saves nothing. A key you paste, or a sign-in, is saved when
 /// it's done, as in Settings.
 @MainActor @Observable final class OnboardingModel {
     enum Ping: Equatable { case checking, ok(Int), failed(String) }
@@ -58,6 +58,22 @@ import SwiftUI
     var addingAnother = false
     /// You went to install or sign in somewhere else: look again every few seconds.
     var waiting = false
+
+    // What other assistants know about you (54 §3.7)
+    /// Claude Code's notes, and what you pasted before them.
+    private(set) var facts: [OnboardingFact] = []
+    var keptFacts: Set<String> = []
+    private(set) var lookedForNotes = false
+    /// "Bring what Claude or ChatGPT know…" opened the question while there are facts already.
+    var asking = false
+    var asked = OnboardingAssistant.claude
+    var answer = ""
+    private(set) var reading = false
+    /// Saved here, by fact, as About me has it, so leaving one out after going back takes it out again.
+    private(set) var remembered: [String: String] = [:]
+    private var turnedOnAboutMe = false
+    /// How many show at first; no more of Claude Code's notes are kept without you asking.
+    static let fewFacts = 6
 
     private(set) var saving = false
     private(set) var plansApplied = false
@@ -150,15 +166,16 @@ import SwiftUI
     private func loadFolders() async {
         if demo == "demo" {
             let day = 86_400.0
-            folders = [("storefront", 1.0, true), ("piano-notes", 3, true), ("client-export", 40, false)].map {
-                CodeFolders.Folder(url: URL(fileURLWithPath: "/Users/you/Code/\($0.0)"), modified: Date(timeIntervalSinceNow: -$0.1 * day), git: $0.2, usedWithPi: false)
+            folders = [("storefront", 1.0, true, "T3 Code"), ("piano-notes", 3, true, nil), ("client-export", 40, false, nil)].map {
+                CodeFolders.Folder(url: URL(fileURLWithPath: "/Users/you/Code/\($0.0)"), modified: Date(timeIntervalSinceNow: -$0.1 * day), git: $0.2, usedWithPi: false, app: $0.3)
             }
             ticked = CodeFolders.ticked(folders)
             return
         }
         let known = Set(engine.projects.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path })
         let found = await Task.detached { CodeFolders.scan(limit: 12).folders }.value
-        folders = found.filter { !known.contains($0.url.standardizedFileURL.path) }
+        let apps = (try? await engine.client?.call("onboarding.projects", Empty(), as: OnboardingProjectsResult.self))?.projects ?? []
+        folders = CodeFolders.adding(apps.map { ($0.path, $0.app) }, to: found).filter { !known.contains($0.url.standardizedFileURL.path) }
         ticked = CodeFolders.ticked(folders)
     }
 
@@ -409,6 +426,85 @@ import SwiftUI
         }
         await engine.loadProjects()
         return error == nil
+    }
+
+    // MARK: What they know about you
+
+    /// The question shows, not the list: you asked for it, or there's nothing to go through.
+    var asksThem: Bool { asking || facts.isEmpty }
+    var hasAnswer: Bool { !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var keptCount: Int { facts.filter { keptFacts.contains($0.id) }.count }
+
+    /// Claude Code's notes, read as you get to the step. They go nowhere but this window.
+    func loadNotes() async {
+        guard !lookedForNotes else { return }
+        var notes: [OnboardingFact] = []
+        if demo == "demo" {
+            notes = ["Likes short answers, in Spanish", "Uses pnpm, never npm", "Ask before every commit", "Reviews every design before it’s built"].map { OnboardingFact(id: $0, text: $0, from: .claudeCode) }
+        } else if demo != "none", let found = try? await engine.client?.call("onboarding.notes", Empty(), as: OnboardingNotesResult.self).notes {
+            notes = found.map { OnboardingFact(id: $0.id, text: $0.text, from: .claudeCode) }
+        }
+        guard !lookedForNotes else { return }
+        facts = notes
+        keptFacts = Set(notes.prefix(Self.fewFacts).map(\.id))
+        lookedForNotes = true
+    }
+
+    func askAgain() {
+        error = nil
+        asking = true
+    }
+
+    /// "Read It": what you pasted becomes facts, above the ones there.
+    func readAnswer() async {
+        let text = String(answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60_000))
+        guard !text.isEmpty, !reading else { return }
+        reading = true
+        defer { reading = false }
+        error = nil
+        do {
+            guard let result = try await engine.client?.call("onboarding.facts", OnboardingFactsParams(text: text, model: conversation), as: OnboardingFactsResult.self) else { return }
+            let new = OnboardingFact.new(result.facts, from: asked, besides: facts)
+            guard !new.isEmpty else {
+                error = result.facts.isEmpty ? "I didn’t find anything about you in that. Is it the whole answer?" : "I already have all of that."
+                return
+            }
+            facts = new + facts
+            keptFacts.formUnion(new.map(\.id))
+            answer = ""
+            asking = false
+            if let problem = result.problem { error = "The model couldn’t read it (\(problem)), so these are its lines as they came." }
+        } catch { self.error = message(error) }
+    }
+
+    /// "Remember 3": the facts you keep go to About me, on from now if it wasn't; the ones an earlier press saved and
+    /// you now leave out come back out. False when it couldn't (`error` says why).
+    func applyKnow() async -> Bool {
+        let add = facts.filter { keptFacts.contains($0.id) && remembered[$0.id] == nil }
+        let remove = remembered.filter { !keptFacts.contains($0.key) }
+        guard !add.isEmpty || !remove.isEmpty else { return true }
+        saving = true
+        defer { saving = false }
+        error = nil
+        do {
+            guard let client = engine.client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+            let result = try await client.call("aboutMe.change", AboutMeChangeParams(add: add.map(\.text), remove: Array(remove.values)), as: AboutMeChangeResult.self)
+            for id in remove.keys { remembered[id] = nil }
+            // One About me had already isn't ours to take out later.
+            for fact in add where result.added.contains(fact.text) { remembered[fact.id] = fact.text }
+            if engine.settings == nil { await engine.loadSettings() }
+            if keptCount > 0, engine.settings?.aboutMe.enabled == false {
+                await engine.updateSettings(SettingsPatch(aboutMe: .init(enabled: true)))
+                turnedOnAboutMe = true
+            } else if keptCount == 0, turnedOnAboutMe {
+                await engine.updateSettings(SettingsPatch(aboutMe: .init(enabled: false)))
+                turnedOnAboutMe = false
+            }
+            return true
+        } catch {
+            self.error = message(error)
+            return false
+        }
     }
 
     /// The projects to start in: what you just brought, then what was there.
