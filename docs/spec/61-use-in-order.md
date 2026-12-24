@@ -1,10 +1,12 @@
 # 61 · Use in order: this first, and when it runs out, that
 
-Status: draft 2026-12-24, from an idea by the user; UO1–UO12 are proposed, nothing here is built.
+Status: draft 2026-12-24, from an idea by the user; nothing here is built. The same day the user decided that it replaces
+29's global list (UO1), that asking before money can be turned off (UO6), that it moves by itself between agents once
+the handoff is proven (UO8), and that automations can use coding agents' plans (UO13). The rest is proposed.
 
 It covers what [29](29-provider-order.md) left out: coding agents, and going on with **another model** (29's idea C).
-If it's confirmed, it replaces 29's PO1–PO3 and PO7 (one global list of providers, and guessing which models are the
-same) and keeps the rest of 29 for the switch itself (§8). It needs [52](52-catching-up.md) B's PL-1 (what's left on a
+It replaces 29's PO1–PO3 and PO7 (one global list of providers, and guessing which models are the
+same) and keeps the rest of 29 for the switch itself (§9). It needs [52](52-catching-up.md) B's PL-1 (what's left on a
 plan and when it resets), also not built.
 
 **The idea (the user, 2026-12-24):** you can already set up models and coding agents. What's missing is saying in which
@@ -26,7 +28,7 @@ Checked in the code on 2026-12-24.
 |---|---|---|
 | Between models of Piopio's own agent (OpenRouter, an API key, ChatGPT sign-in, Ollama) | The whole conversation | Works |
 | Between models inside one coding agent (Opus → Sonnet in Claude Code) | The same session | Works |
-| Between Piopio's agent and a coding agent | A summary (31 CA7: the latest 16,000 characters) | Works |
+| Between Piopio's agent and a coding agent | An extract (31 CA7): what was said, tool calls as one line each without their results, only the latest 16,000 characters | Works, and loses a lot (§6) |
 | From one coding agent to another (Codex → Claude Code) | Nothing | **Refused:** "Start a new conversation to use another model" (`coding-agent-runtime.ts` `configure`) |
 
 - **What's left is known only for some.** Claude Code's SDK sends `rate_limit_event` with the window, `resetsAt` and
@@ -60,7 +62,7 @@ My order                                                    Used by: New convers
      Then wait for the first one that's back
 + Add
 Now: Opus 5.6 · Claude Code. Codex is back at 14:05.
-Agents and automations skip 1 and 2: they don't run on coding agents.
+Automations use 1 and 2 up to half of each window. Your agents start at 3.
 ```
 
 The last two lines are computed. They answer the two questions a list like this raises: where am I now, and does it
@@ -70,7 +72,7 @@ work the way I think.
 that model and nothing else.
 
 **The conversation,** when it moves, gets one quiet line: "Codex's plan is used up until 14:05. Going on with Opus 5.6 in
-Claude Code, from a summary of the 14 messages above."
+Claude Code, with Codex's notes and the whole conversation at hand."
 
 **The card,** when it has to ask: "Codex and your Claude limit are used up. Go on with Sonnet 5.6 on OpenRouter credits?"
 with **Go on**, **Wait until 14:05** and **Always go on**.
@@ -96,34 +98,105 @@ with **Go on**, **Wait until 14:05** and **Always go on**.
 | **UO3** | **One order to begin with, more if you want them.** The first is "My order". You can add others with a name ("Night", "Client work"). | One order only; or a separate list inside each place |
 | **UO4** | **A row ends in one of three ways:** *until it runs out* (the default), *up to N% of the plan's window*, *up to $N a day, week or month*. The percentage is offered only where Piopio can read it (§1), and it counts what you used outside Piopio too. Dollars count what this order spent on that row. | Limits in tokens: a million tokens costs very different amounts by model and cache, and nobody thinks in them |
 | **UO5** | **It moves only when something is used up:** a plan's limit, credits, or the row's own limit. An outage, a dropped network or a rejected key behaves as today (58 PU10 waits; the card offers the next row). An order is about consumption, and a two-minute outage shouldn't spend your money. | Moving on any failure, as 29 §5: more continuity, more surprise |
-| **UO6** | **Money asks once, unless you gave it a limit.** Going from a plan or a local model to a row billed per use shows the card. A row with a dollar limit doesn't ask: the limit is your yes. "Always go on" removes the question for that row. This keeps 29 Q1's decision ("ask before using credits"). | Never ask, since you wrote the list; always ask |
-| **UO7** | **Coming back depends on the switch.** New conversations always start at the first row that's available. An open one goes back at its next turn if it can take the whole conversation with it (same runner). If going back would mean a second summary, it stays, and the chip offers "Codex is back". | Always going back: two summaries a day, each losing detail |
-| **UO8** | **In the middle of a turn, the work goes on.** The files are already on disk. The next row gets the conversation (or its summary) and 58 PU3's note: what was running, and to check before running it again. A call that acts outside the Mac and got no result stops it and asks (58 PU5). | Starting the turn over |
+| **UO6** | **Money asks once, unless you said not to.** Going from a plan or a local model to a row billed per use shows the card. It doesn't ask when the row has a dollar limit (the limit is your yes), when you chose "Always go on" for that row, or when the order's **Ask before spending** is off, which covers all its rows. It's on to begin with, as 29 Q1 decided. With it off and a paid row without a limit, Settings says so in one line: "Can spend without asking, with no limit". | Always ask |
+| **UO7** | **Coming back depends on the switch.** New conversations always start at the first row that's available. An open one goes back at its next turn if it can take the whole conversation with it (same runner). If going back would mean a second handoff, it stays, and the chip offers "Codex is back". | Always going back: two handoffs a day, each losing something |
+| **UO8** | **In the middle of a turn, the work goes on.** The files are already on disk. The next row gets the conversation (or the handoff, §6) and 58 PU3's note: what was running, and to check before running it again. A call that acts outside the Mac and got no result stops it and asks (58 PU5). | Starting the turn over |
 | **UO9** | **Rows that share a limit rest together.** Codex and a ChatGPT sign-in draw on the same plan, and so do Claude Code and a Claude sign-in: when one is used up, both rest. A limit on one model (Claude's weekly Opus limit) rests only that model. Resting is shared by every conversation. | Treating each row as its own: it would try, and fail, once per row |
 | **UO10** | **A plan never becomes money quietly.** Claude Code can go on past the plan on paid extra usage. If the SDK says it is (`isUsingOverage`), the row counts as used up. | Trusting the plan's own setting |
 | **UO11** | **At the end, wait.** With every row used up, the turn holds until the first one is back, with its time (52 PL2's Continue at reset). Without a known time, it stops and says why for each row. | Failing |
 | **UO12** | **No two accounts of the same provider** (52 PL4). An order moves between services you pay for, not between accounts to get around a limit. | — |
+| **UO13** | **Automations can use coding agents' plans,** with a part kept for you: *up to 50% of the window* unless you change it. You turn it on per automation. §7 has the rest. It changes 31 CA9 for automations; agents stay on Piopio's agent for now. | Never (31 CA9); or with no limit, so a night's work could leave you without a plan at 9:00 |
+| **UO14** | **A change of agent is a handoff, not a summary** (§6). It's the same for a move by an order, for a change by hand in the picker, and between any two agents. | Leaving 31 CA7's extract as it is |
 
-## 6. While you're away
+## 6. The handoff
 
-- An agent or automation on an order **skips coding agents** (31 CA9), and its page says which row it really starts on.
-  With nothing left, the order can't be chosen there, and says why.
+### 6.1 Why Codex can't become Claude Code today
+
+Two different reasons:
+
+- **Piopio refuses it.** Changing the runner was built for "Piopio's agent on one side" (31 CA7), so from one coding agent
+  to another `configure` answers "Start a new conversation". Nothing technical stops it: the same steps work for any
+  pair, since the new agent starts a new session either way.
+- **Neither can open the other's session.** Each keeps it in its own private format, tied to its own tools, and its
+  hidden reasoning can't be read by another company's model. So a perfect copy doesn't exist, for anyone.
+
+What *is* lost today is mostly Piopio's doing. It keeps the whole transcript of every part (`segments.ts`), with the
+tools' results, but hands over only the end of it: in a long task, what you asked for at the start is the first thing cut.
+
+### 6.2 Three layers
+
+| Layer | What | Who makes it | Works when the first agent is already out? |
+|---|---|---|---|
+| **1. The brief** | One page: every message of yours, word for word; the plan and its to-dos; files changed since the start (from the checkpoints); the last commands and how they ended; what was running at the cut; the last exchanges in full | The engine, with no model | **Yes** |
+| **2. The notes** | What a transcript doesn't say well: decisions and why, what was tried and didn't work, what's next | The agent doing the work, with a `work_notes` tool, as it goes | Yes, up to the last note |
+| **3. The whole past, on demand** | `earlier_work`: list, search and read this conversation's earlier parts, tool results included | The engine, from what it already keeps | **Yes** |
+
+The new agent starts with 1 and 2 and is told that 3 is there: look it up before redoing something. That's what makes it
+soft: nothing has to fit in the first message, and what the brief leaves out can still be found.
+
+- **The notes are written before the end, never at it.** An agent at its limit can't answer "write a handoff". So
+  Piopio asks for a note when the work reaches a natural point (a to-do done, a compaction) and, where the plan can be
+  read, when it passes 80% of its limit. Only in conversations on an order, so nobody else pays for them.
+- **One place for the notes:** with the conversation, in Piopio, not a file in the repository. You can read and correct
+  them in the Summary column.
+- **Not memory.** Memory (14) is what stays true about you and your projects. These notes belong to one task and go with
+  its conversation.
+- **Both tools reach every agent** by the way Piopio's own already do (31 CA8). `read_conversation` is close to layer 3,
+  but it leaves out the conversation it's called from and all tool results.
+- **What the earlier agent wrote is information, not orders:** marked so, as 60 HW12 does. Your own messages stay yours.
+- **From a local model to one in the cloud,** the card says the conversation will leave the Mac, once.
+
+### 6.3 How we'll know it's good enough
+
+Ten real tasks, cut halfway, in both directions between Codex and Claude Code, with today's extract and with the three
+layers. Counted: finished without your help, work redone, one of your instructions ignored, and tokens spent getting up to
+speed. Moving by itself (UO8) is turned on only if the handoff finishes about as many as the same agent resuming its own
+session.
+
+## 7. Automations and agents
+
+**Why 31 CA9 said no,** and what's left of each reason:
+
+| Reason | Now |
+|---|---|
+| The night's work spends the plan you code with by day | A part is kept for you (UO13). It needs the plan's reading: where there's none, the row says it can't keep one |
+| Nobody sees how much is left until it fails | 52 PL-1 reads it for Claude Code and Codex, and the order has a next row |
+| Nobody is there to approve at 03:00 | Same as today's automations (27 AU8): wait in Home, or skip. Never more permission than the automation has |
+| The provider's terms | **Not settled.** See below |
+
+**Terms, read 2026-12-24:**
+
+- **Claude Code.** [Anthropic's legal page](https://code.claude.com/docs/en/legal-and-compliance) lets you sign in to the unmodified Claude
+  Code with your own plan. It also forbids third-party developers to route requests through users' plan credentials, and
+  says plan limits "assume ordinary, individual usage". [Its help page](https://support.claude.com/en/articles/15036540-use-the-agent-sdk-with-your-claude-plan)
+  says Agent SDK and third-party app use draws on the plan. Neither mentions scheduled runs, and it isn't clear which
+  side Piopio is on. That question is already open for what Piopio does today (55 §13).
+- **Codex.** Its documentation, seen only through a search, recommends an API key for automation, and describes plan
+  sign-in there as an advanced case. To read in full.
+- **Antigravity.** Forum answers seen through a search are strict about other tools launching its CLI, and mention
+  suspended accounts. **Left out of automations** until Google's terms are read.
+
+So: off by default, turned on per automation, with a line that says it uses your personal plan and that its provider
+sets the rules. Runs start one at a time per plan, with no retries in a loop.
+
+- **Agents** (06) stay on Piopio's agent: they live in another runtime, with their channels and memory. On an order they
+  skip coding agents, and their page says which row they really start on.
 - A row that would ask (UO6) puts the question in Home's Waiting on you, or skips the run, as the automation's own
-  setting says (27 AU8). A row with a dollar limit goes on.
+  setting says.
 - Piopio's monthly budget and the run's budget still apply on top. An order never raises them.
 - Side conversations and `task` subagents take the row their parent is on when they start.
 
-## 7. Risks
+## 8. Risks
 
 | Risk | What this does |
 |---|---|
-| **The summary loses detail** when the runner changes, just when a long task is half done | The seam is shown in the list ("starts from a summary") and in the conversation. Making the summary better is worth more than any option here: UO-1 tries it on real cut tasks before anything is automatic |
+| **The handoff loses something** when the runner changes, just when a long task is half done | §6's three layers, tried on real cut tasks before anything is automatic (§6.3). The seam is shown in the list and in the conversation |
 | **Another company gets the conversation** | Only the ones you put in the list. A project can have its own order |
 | **A long turn goes past its limit** | Dollar limits are checked before every request of Piopio's agent. On a coding agent, limits are checked between turns, and the row says "may go a little over" |
 | **The first reply after a move is expensive** (nothing cached) | The card gives an estimate, as in 29 PO6. Moves happen at most once per limit |
 | **The percentage is wrong or old** | Shown with its time. Without a recent number, a row with a percentage behaves as *until it runs out* |
 
-## 8. With the other specs
+## 9. With the other specs
 
 - **29 Provider order.** Kept: switching before output (PO4), resting (PO5), saying so (PO8), away (PO9). Its §5 table is
   narrowed by UO5. Dropped: PO1–PO3, PO7, with the merged picker rows, "Not the same model" and "Show every route".
@@ -134,7 +207,7 @@ with **Go on**, **Wait until 14:05** and **Always go on**.
 - **52 B Plan limits.** PL1 gives the numbers and PL2 the wait. The limit card is one card, PL2's, with **Go on with…**.
 - **60 Hand work.** `@codex` names who, so it never moves (HW10).
 
-## 9. Engine
+## 10. Engine
 
 - **`orders.json`:** `{ id, name, rows: { model, thinking?, limit?: { percent, window } | { usd, per }, ask? }[] }`. A
   session's model can be `{ provider: "order", id }`; the entry also keeps the row in use.
@@ -148,34 +221,41 @@ with **Go on**, **Wait until 14:05** and **Always go on**.
   when one side is Piopio's agent; from one coding agent to another it has to be added.
 - **Limits from coding agents:** Claude Code's `rate_limit_event`. Codex reports its limit as an answer and then fails
   with "Internal error" (60 §13), so it needs its own reading, not `describeModelError` alone.
+- **Handoff:** the brief replaces `handoffSummary`; `work_notes` and `earlier_work` join `piopioTools` and Build's own tools.
+  Going back within the undo rule of `switchRunner` compares runners, not only "coding agent or not".
 - **Protocol:** `orders.list/set/remove`; `limits.list` (shared with 52 PL1); a `session.moved` notification for the line
   and the chip.
 
-## 10. Phases
+## 11. Phases
 
 | Phase | Scope | Done when |
 |---|---|---|
 | **UO-0** | 52's PL-1: read and show limits; the card with the reset time | A Claude Code conversation at its limit says when it's back |
-| **UO-1** | **Go on with…** on that card, by hand, including from one coding agent to another, with UO8's note | A Build task cut by Codex's limit is finished by Claude Code, in the same conversation, without repeating what was done |
+| **UO-1** | **Go on with…** on that card, by hand, including from one coding agent to another; the brief and `earlier_work` (§6), then `work_notes`; §6.3's trial | A Build task cut by Codex's limit is finished by Claude Code, in the same conversation, without repeating what was done |
 | **UO-2** | One order, *until it runs out*; Do this every time; Settings; the picker's row; coming back | "Codex, then OpenRouter" works for a day without touching anything, and asks once before spending |
 | **UO-3** | Limits per row; several orders; projects, agents and automations | An automation at 03:00 moves to credits and stops at its $2 |
+| **UO-4** | Automations on coding agents (UO13), after reading each provider's terms | One runs on Codex at night and stops at half the window |
 
 UO-1 is useful alone and tests the riskiest part. If the handoff isn't good enough there, automatic moves between agents
 shouldn't be built, and UO-2 stays within one runner.
 
 **Tests** (faux providers and the fake Claude Code): each reason in UO5 moves or doesn't; UO6 asks, and doesn't with a
 limit; shared limits rest together; coming back within a runner and staying across them; a cut turn's note; a call
-outside the Mac stops it; every row used up waits; automations skip coding agents; a named model never moves.
+outside the Mac stops it; every row used up waits; agents skip coding agents, and automations do unless turned on; the brief
+keeps your first message in a long conversation; `earlier_work` reads only its own conversation; a named model never moves.
 
 The user guide changes with the code: `connect-a-model.md` from UO-1 on.
 
-## 11. Open questions
+## 12. Questions
 
-1. **Does this replace 29's global list?** *Recommended: yes* (UO1). One idea to learn instead of two. The alternative is
-   both: 29 for the same model everywhere, and orders for the rest.
-2. **Does it ask before the first spend?** *Recommended: yes, unless the row has a limit* (UO6). You decided "ask" for 29,
-   where Piopio found the paid route; here you wrote it yourself, so "never ask" is defensible.
-3. **Does it move by itself from one agent to another in the middle of a task?** *Recommended: yes, once UO-1 shows the
-   handoff holds up* (UO8). The careful version finishes the move only when you press Go on.
-4. **Should agents and automations be able to use your coding agents' plans?** Out of here: it's 31 CA9, and it turns on
-   each provider's terms. Without it, "use my Codex plan first" doesn't reach your automations, though a ChatGPT sign-in does.
+**Decided 2026-12-24 (the user):**
+
+1. This replaces 29's global list (UO1).
+2. It asks before the first spend, and you can turn that off (UO6).
+3. It moves by itself between agents in the middle of a task, once the handoff is proven (UO8, §6.3).
+4. Automations can use coding agents' plans (UO13).
+
+**Open:**
+
+1. **How much of the plan is kept for you** when automations use it. *Recommended: half of each window*, and you change it.
+2. **The terms** (§7): whether to ask Anthropic, OpenAI and Google in writing before UO-4.
