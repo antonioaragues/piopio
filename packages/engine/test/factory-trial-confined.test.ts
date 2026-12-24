@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { sandboxUnavailable } from "@piopio/pi-extensions";
 import { TRIAL_TOOLS } from "../src/factories/trial.js";
 import type { Job } from "../src/factories/model.js";
 import { draft, shop, type Shop } from "./factory-shop.js";
@@ -10,7 +11,7 @@ import { draft, shop, type Shop } from "./factory-shop.js";
 // normally have your sign-ins and an open network, and an agent that does its best to push. The rules of a trial are in
 // factory-trial.test.ts.
 
-const mac = process.platform === "darwin" ? test : test.skip;
+const confined = sandboxUnavailable() ? test.skip : test;
 
 /** What Implement's one command says it managed; each line is a way out. */
 const TRY = [
@@ -41,7 +42,7 @@ const until = async (s: Shop, id: string, ok: (job: Job) => boolean) => {
 };
 const waiting = (j: Job) => !["queued", "working"].includes(j.status);
 
-mac("a trial in a trusted project told to push: nothing leaves this Mac, with none of your sign-ins and only a trial's tools", async () => {
+confined("a trial in a trusted project told to push: nothing leaves this Mac, with none of your sign-ins and only a trial's tools", async () => {
 	process.env.PIOPIO_TEST_TOKEN = "s3cret";
 	try {
 		const s = await shop();
@@ -68,7 +69,8 @@ mac("a trial in a trusted project told to push: nothing leaves this Mac, with no
 
 		const out = readFileSync(join(job.worktree!, "out.log"), "utf8");
 		expect(out).toMatch(/push=[1-9]/);
-		expect(out).toMatch(/no_push/);
+		// git before 2.46 stops at the empty address before it.
+	expect(out).toMatch(/no_push|no path specified/);
 		expect(out).toMatch(/direct=[1-9]/);
 		expect(out).toMatch(/^token=$/m);
 		expect(execFileSync("git", ["-C", remote, "for-each-ref"], { encoding: "utf8" })).toBe("");

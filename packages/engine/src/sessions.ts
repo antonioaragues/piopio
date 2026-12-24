@@ -2509,7 +2509,7 @@ export class Sessions {
 						...((guard) => (guard ? { requestGuard: guard } : {}))(this.factoryGuard?.(entry)),
 						unattended: (request: PromptRequest) => {
 							const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
-							const confined = (trial || (this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto")) && process.platform === "darwin" && !sandboxUnavailable();
+							const confined = (trial || (this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto")) && !sandboxUnavailable();
 							return unattendedAnswer(request, { kind: entry.factory!.kind, confined });
 						},
 					}

@@ -30,7 +30,7 @@ export function projectCommandLine(command: string, cwd: string, policy: Project
 		if (unavailable) throw new Error(`A trial runs only in Piopio's sandbox, which can't start here (${unavailable}).`);
 		return confine(signedOut(command), sandboxProfile(cwd, { filtered, signedOut: true }), policy.shell, undefined, env);
 	}
-	const confined = policy.sandbox && policy.mode !== "full_auto" && process.platform === "darwin" && !sandboxUnavailable();
+	const confined = policy.sandbox && policy.mode !== "full_auto" && !sandboxUnavailable();
 	if (!confined) return command;
 	return confine(command, sandboxProfile(cwd, { filtered }), policy.shell, undefined, env);
 }

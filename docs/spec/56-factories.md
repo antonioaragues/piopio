@@ -1,6 +1,6 @@
 # 56 · Factories: a project that takes work in and ships it
 
-Status: draft 2026-12-17; FA-0a and FA-0b are built (§16 says what is there), and FA-0b is waiting for its five real items (§11); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
+Status: draft 2026-12-17; FA-0a and FA-0b are built, and FA-5 is started (§16 says what is there), and FA-0b is waiting for its five real items (§11); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
 says which); the rest is proposed. Trackers and code hosts (SF31–SF36) were added on 2026-12-19, proposed. Written from a conversation
 with the user ("could you propose a spec for a section to build software factories? how would that be inside
 Piopio?"), merged the same day with the design proposal in
@@ -736,3 +736,28 @@ FA-0b doesn't wait for it.
     runs Check again, and Review too unless only the base or the issue changed and the job's own diff came out the same.
     The trial's conversations stay confined for good; work that comes back to Implement starts another.
   - **Try with Piopio's sandboxed Build instead** has no use yet: a station can't be bound to a coding agent at all.
+
+### FA-5, as it's built (from 2026-12-24)
+
+The user chose on 2026-12-24 to start with factories on a Piopio Server, before FA-1 to FA-4. **Not yet:** a factory
+doesn't run on a server. What's there is the first piece it needs.
+
+- **The sandbox on Linux** (extensions `sandbox-linux.ts`): the rules of the Mac's sandbox, kept by bubblewrap. A
+  command writes only in its project, temporary folders and caches; Piopio's data and sign-ins are hidden; it has its
+  own processes; a filtered network is none at all but the way to the filter's proxy, by a unix socket. Build sessions'
+  commands, `edit` and `write`, the project's own commands, the engine's git reads and a trial all use it where it can
+  start. Where it can't, a server's commands run as before, and a trial doesn't start.
+- **Different from the Mac's:** a filtered command doesn't reach a server another command started; an empty `.pi` and
+  `.git/hooks` are made when missing, so they can't be planted; `.pi` is read-only whole, and a `.pi` that's a symlink
+  stops the project's commands; the coding agents' files (`.mcp.json`…) are protected only when they exist.
+- **A server doesn't have it on yet.** The image has bubblewrap, but Docker's defaults don't let it start. Tried in
+  Docker 29 (no AppArmor on that machine), as the image's user and with no capability added, it starts with
+  `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`. With AppArmor it should also need
+  `apparmor=unconfined`, and Ubuntu from 23.10 may refuse it anyway (neither tried). Those loosen the container, so
+  `dockerRun` doesn't pass them until the user says so. A server already set up needs its container made again: Update
+  changes only Piopio's bundle.
+- **Before the line is turned on there:** a factory must refuse to run without the sandbox, since its project's checks
+  would run unconfined; then moving a factory (one side active at a time) and `factories.*` and its gates through the Mac.
+- **`git push` in a trial, before git 2.46:** an empty push address doesn't empty the list, so a repository with a push
+  address of its own could still be pushed to where no sign-in was needed. It has no program to receive it now
+  (`remote.origin.receivepack`).

@@ -16,7 +16,10 @@
  */
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { lookup } from "node:dns/promises";
-import { connect as tcpConnect, isIP, type Socket } from "node:net";
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
+import { connect as tcpConnect, createServer as createNetServer, isIP, type Server as NetServer, type Socket } from "node:net";
+import { filterSocket } from "@piopio/pi-extensions";
 import { isPrivateAddress } from "./tools/web.js";
 
 /** Hosts a project's commands reach without asking: where installs and builds get their packages, and GitHub (reads: commands are signed out of it in the sandbox). */
@@ -86,6 +89,7 @@ const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "::1"]);
 
 export class NetworkFilter {
 	private server?: Server;
+	private local?: NetServer;
 	private listening?: Promise<number>;
 	private readonly allowed = new Set<string>();
 	private readonly denied = new Set<string>();
@@ -105,7 +109,25 @@ export class NetworkFilter {
 				socket.on("close", () => this.sockets.delete(socket));
 			});
 			server.once("error", reject);
-			server.listen(0, "127.0.0.1", () => resolve((server.address() as { port: number }).port));
+			server.listen(0, "127.0.0.1", () => {
+				const { port } = server.address() as { port: number };
+				if (process.platform !== "linux") return resolve(port);
+				// A filtered command has no network on Linux: it reaches the proxy by this socket (extensions sandbox-linux.ts).
+				// Without it, it reaches nothing.
+				const path = filterSocket(port);
+				this.local = createNetServer((socket) => void server.emit("connection", socket));
+				this.local.once("error", () => resolve(port));
+				try {
+					mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+					rmSync(path, { force: true });
+				} catch {
+					return resolve(port);
+				}
+				this.local.listen(path, () => {
+					chmodSync(path, 0o600);
+					resolve(port);
+				});
+			});
 			this.server = server;
 		});
 		return this.listening;
@@ -119,6 +141,7 @@ export class NetworkFilter {
 	close(): void {
 		for (const s of this.sockets) s.destroy();
 		this.server?.close();
+		this.local?.close();
 	}
 
 	/** Whether reaching `host` would ask the user: not on a list, nor answered in this session. */
