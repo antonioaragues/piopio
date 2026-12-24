@@ -8,6 +8,9 @@ and 10 §7's "the same model through different providers is distinguishable" (PO
 routes is one choice). Everything else in 10 holds. It sits under [28](28-auto-model.md) (Auto model): 28 decides
 which model does a piece of work, this spec decides which of your providers serves that model (§11).
 
+> **2026-12-24:** [61](61-use-in-order.md) (draft) would replace PO1–PO3 and PO7 with lists you write yourself, which can also
+> go on with another model or a coding agent. The rest of this spec would stay as how the switch works.
+
 **The question (the user, 2026-11-18):** we can connect several providers, but can we order them? With more than one
 connected, what happens to the model picker? Can we say "spend from here first, then from there", for example "use my
 ChatGPT subscription first, then OpenRouter"?
