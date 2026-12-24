@@ -62,7 +62,7 @@ My order                                                    Used by: New convers
      Then wait for the first one that's back
 + Add
 Now: Opus 5.6 · Claude Code. Codex is back at 14:05.
-Automations use 1 and 2 up to half of each window. Your agents start at 3.
+Automations use 1 up to half of its window, and skip 2. Your agents start at 3.
 ```
 
 The last two lines are computed. They answer the two questions a list like this raises: where am I now, and does it
@@ -101,11 +101,11 @@ with **Go on**, **Wait until 14:05** and **Always go on**.
 | **UO6** | **Money asks once, unless you said not to.** Going from a plan or a local model to a row billed per use shows the card. It doesn't ask when the row has a dollar limit (the limit is your yes), when you chose "Always go on" for that row, or when the order's **Ask before spending** is off, which covers all its rows. It's on to begin with, as 29 Q1 decided. With it off and a paid row without a limit, Settings says so in one line: "Can spend without asking, with no limit". | Always ask |
 | **UO7** | **Coming back depends on the switch.** New conversations always start at the first row that's available. An open one goes back at its next turn if it can take the whole conversation with it (same runner). If going back would mean a second handoff, it stays, and the chip offers "Codex is back". | Always going back: two handoffs a day, each losing something |
 | **UO8** | **In the middle of a turn, the work goes on.** The files are already on disk. The next row gets the conversation (or the handoff, §6) and 58 PU3's note: what was running, and to check before running it again. A call that acts outside the Mac and got no result stops it and asks (58 PU5). | Starting the turn over |
-| **UO9** | **Rows that share a limit rest together.** Codex and a ChatGPT sign-in draw on the same plan, and so do Claude Code and a Claude sign-in: when one is used up, both rest. A limit on one model (Claude's weekly Opus limit) rests only that model. Resting is shared by every conversation. | Treating each row as its own: it would try, and fail, once per row |
+| **UO9** | **Rows that share a limit rest together.** Codex and a ChatGPT sign-in draw on the same plan: when the plan is used up, both rest. The weekly cap ChatGPT lets you set per app rests only the row it belongs to. A limit on one model (Claude's weekly Opus limit) rests only that model. Resting is shared by every conversation. | Treating each row as its own: it would try, and fail, once per row |
 | **UO10** | **A plan never becomes money quietly.** Claude Code can go on past the plan on paid extra usage. If the SDK says it is (`isUsingOverage`), the row counts as used up. | Trusting the plan's own setting |
 | **UO11** | **At the end, wait.** With every row used up, the turn holds until the first one is back, with its time (52 PL2's Continue at reset). Without a known time, it stops and says why for each row. | Failing |
 | **UO12** | **No two accounts of the same provider** (52 PL4). An order moves between services you pay for, not between accounts to get around a limit. | — |
-| **UO13** | **Automations can use coding agents' plans,** with a part kept for you: *up to 50% of the window* unless you change it. You turn it on per automation. §7 has the rest. It changes 31 CA9 for automations; agents stay on Piopio's agent for now. | Never (31 CA9); or with no limit, so a night's work could leave you without a plan at 9:00 |
+| **UO13** | **Automations can use coding agents' plans** (Codex and Antigravity; Claude Code's when Anthropic says so, §7), with a part kept for you: *up to 50% of the window* unless you change it. You turn it on per automation. §7 has the rest. It changes 31 CA9 for automations; agents stay on Piopio's agent for now. | Never (31 CA9); or with no limit, so a night's work could leave you without a plan at 9:00 |
 | **UO14** | **A change of agent is a handoff, not a summary** (§6). It's the same for a move by an order, for a change by hand in the picker, and between any two agents. | Leaving 31 CA7's extract as it is |
 
 ## 6. The handoff
@@ -162,22 +162,49 @@ session.
 | The night's work spends the plan you code with by day | A part is kept for you (UO13). It needs the plan's reading: where there's none, the row says it can't keep one |
 | Nobody sees how much is left until it fails | 52 PL-1 reads it for Claude Code and Codex, and the order has a next row |
 | Nobody is there to approve at 03:00 | Same as today's automations (27 AU8): wait in Home, or skip. Never more permission than the automation has |
-| The provider's terms | **Not settled.** See below |
+| The provider's terms | Clear enough for Codex and Antigravity, not for Claude Code. See below |
 
-**Terms, read 2026-12-24:**
+**The terms, 2026-12-24.** Not legal advice. *Read* means the page itself; *excerpt* means the provider's page seen only
+through a search, because this session's network couldn't open it: open those once before UO-4.
 
-- **Claude Code.** [Anthropic's legal page](https://code.claude.com/docs/en/legal-and-compliance) lets you sign in to the unmodified Claude
-  Code with your own plan. It also forbids third-party developers to route requests through users' plan credentials, and
-  says plan limits "assume ordinary, individual usage". [Its help page](https://support.claude.com/en/articles/15036540-use-the-agent-sdk-with-your-claude-plan)
-  says Agent SDK and third-party app use draws on the plan. Neither mentions scheduled runs, and it isn't clear which
-  side Piopio is on. That question is already open for what Piopio does today (55 §13).
-- **Codex.** Its documentation, seen only through a search, recommends an API key for automation, and describes plan
-  sign-in there as an advanced case. To read in full.
-- **Antigravity.** Forum answers seen through a search are strict about other tools launching its CLI, and mention
-  suspended accounts. **Left out of automations** until Google's terms are read.
+| | You start it, on your Mac | An automation runs it | How sure |
+|---|---|---|---|
+| **Codex, ChatGPT sign-in** | **Yes** | **Probably.** Not forbidden where we looked; an API key is what they recommend for automation | Excerpt |
+| **Antigravity CLI** | **Yes** | **Yes, by its FAQ,** which allows headless use and calls from another harness | Excerpt; older forum answers say the opposite |
+| **Claude Code** | **Probably.** The end user signing in to the unmodified program is allowed; a third-party app driving it isn't mentioned | **Unclear** | Read |
+| **Claude sign-in inside Piopio** (pi's, without Claude Code) | **No** | **No** | Read |
 
-So: off by default, turned on per automation, with a line that says it uses your personal plan and that its provider
-sets the rules. Runs start one at a time per plan, with no retries in a loop.
+- **OpenAI.** [Its app-server page](https://learn.chatgpt.com/docs/app-server) lets local and open-source apps built on Codex's sign-in go on, forbids it
+  for commercial or hosted services, and recommends moving to [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source), its official way for
+  open-source tools that run locally to use your plan. pi's ChatGPT sign-in already uses that flow
+  (`openai-chatgpt.js`). [Each app can have a weekly cap](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites) set in ChatGPT.
+  [For automation](https://developers.openai.com/codex/noninteractive) the default is an API key, and the plan is an advanced option.
+- **Google.** [Antigravity's FAQ](https://antigravity.google/docs/faq/) allows the unmodified CLI with a third party's interface over ACP, headless, and
+  as a tool of another harness. It forbids taking its credentials out, using it as a raw model for another agent's loop, and
+  sharing it between people. [Its docs](https://antigravity.google/docs/commands/automation/) suggest `agy -p` from the system's scheduler.
+- **Anthropic.** [The legal page](https://code.claude.com/docs/en/legal-and-compliance) says its rules don't prevent "an end user from signing in to
+  the unmodified Claude Code binary with their own Claude subscription". It forbids third-party developers "to offer
+  Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on
+  behalf of their users", and asks products built on the Agent SDK to use an API key.
+  [The consumer terms](https://www.anthropic.com/legal/consumer-terms) (§3) forbid access "through automated or non-human means" except with an API key
+  or where Anthropic explicitly permits it. [Claude Code's docs](https://code.claude.com/docs/en/headless) describe scheduled jobs, but don't say that a plan covers
+  them when another app starts them.
+
+None of the pages read or seen forbids going on with another provider when one runs out. UO12 (never two accounts of one
+provider) stays.
+
+**What follows:**
+
+1. **Automations** can use Codex and Antigravity plans. Claude Code's plan waits for Anthropic's written answer; on an API
+   key, Claude Code can run them.
+2. **Piopio's own Claude sign-in should go.** `connectMethods` offers whatever sign-in pi has, and pi's Anthropic one asks
+   for claude.ai access with Claude Code's own identity (`claude-cli` as its user agent). That is what the page forbids.
+   Claude stays through Claude Code and through an API key.
+3. **Never touch a coding agent's credentials,** never pass its model to another loop, and never offer any of this as a
+   hosted service. The first two hold today (31 CA2).
+
+Off by default, turned on per automation, with a line that says it uses your personal plan and that its provider sets the
+rules. Runs start one at a time per plan, with no retries in a loop.
 
 - **Agents** (06) stay on Piopio's agent: they live in another runtime, with their channels and memory. On an order they
   skip coding agents, and their page says which row they really start on.
@@ -234,7 +261,7 @@ sets the rules. Runs start one at a time per plan, with no retries in a loop.
 | **UO-1** | **Go on with…** on that card, by hand, including from one coding agent to another; the brief and `earlier_work` (§6), then `work_notes`; §6.3's trial | A Build task cut by Codex's limit is finished by Claude Code, in the same conversation, without repeating what was done |
 | **UO-2** | One order, *until it runs out*; Do this every time; Settings; the picker's row; coming back | "Codex, then OpenRouter" works for a day without touching anything, and asks once before spending |
 | **UO-3** | Limits per row; several orders; projects, agents and automations | An automation at 03:00 moves to credits and stops at its $2 |
-| **UO-4** | Automations on coding agents (UO13), after reading each provider's terms | One runs on Codex at night and stops at half the window |
+| **UO-4** | Automations on coding agents (UO13), Codex and Antigravity first (§7) | One runs on Codex at night and stops at half the window |
 
 UO-1 is useful alone and tests the riskiest part. If the handoff isn't good enough there, automatic moves between agents
 shouldn't be built, and UO-2 stays within one runner.
@@ -258,4 +285,7 @@ The user guide changes with the code: `connect-a-model.md` from UO-1 on.
 **Open:**
 
 1. **How much of the plan is kept for you** when automations use it. *Recommended: half of each window*, and you change it.
-2. **The terms** (§7): whether to ask Anthropic, OpenAI and Google in writing before UO-4.
+2. **Ask Anthropic in writing** (§7): may an open-source app on the user's Mac start the unmodified Claude Code, signed in
+   by the user, with the user there and on a schedule?
+3. **Take out Piopio's own Claude sign-in now?** *Recommended: yes*, apart from this spec, with a message that sends whoever
+   uses it to Claude Code.

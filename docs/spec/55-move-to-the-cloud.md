@@ -327,7 +327,7 @@ after Update, a real server, real Google, Notion and Linear servers.
   monthly Agent SDK credit for plans (from 2026-06-15) covering the Agent SDK, `claude -p` and third-party apps built
   on it. The two read differently; no clear resolution was found (2026-12-14). Piopio runs Claude Code through the
   Agent SDK **on the Mac today**, so this is a question for 31 as well, not only for the cloud. MV-0 settles it before
-  MV-5 and MV-6.
+  MV-5 and MV-6. *(2026-12-24: read again, with OpenAI's and Google's, for use on the Mac: [61](61-use-in-order.md) §7.)*
 - **Codex on a remote machine:** OpenAI documents `codex login --device-auth` (beta) for headless machines, turned on
   in ChatGPT's security settings, and copying `~/.codex/auth.json` as a fallback (which this spec doesn't use).
 - `claude setup-token` for a long-lived token on a server; Antigravity CLI's login without a browser on the machine.
