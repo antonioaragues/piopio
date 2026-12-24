@@ -1,6 +1,8 @@
 # 61 · More channels: Slack, Microsoft Teams, and what comes after
 
-Status: **draft 2026-12-24, not built. CN1–CN14 to confirm** (§3), and the questions in §10.
+Status: **draft 2026-12-24, not built.** Answered by the user the same day: it's for them **and their team**, a second
+channel asks before becoming the preferred one (CN8), and Discord comes third (§10). The rest of CN1–CN15 is to
+confirm (§3), and whether to build Teams waits for its spike.
 
 It comes from the user's question: which channels besides Telegram could we build? Slack and Teams were the first two
 named. It builds on 06 §5 (channels), 13 §5.3 (Telegram from the cloud), 19 S4 and CH-T0 (Telegram from the Mac), 27
@@ -54,8 +56,8 @@ Read in the code on 2026-12-24.
 | **CN2** | **The Mac and the server listen by themselves; Cloudflare takes webhooks.** Slack and Teams by socket on the Mac and on a Piopio Server, as Telegram by polling. A Durable Object holding a socket open can't sleep, so on Cloudflare they come by HTTPS. |
 | **CN3** | **One app per agent,** as Telegram has one bot per agent (AQ1). Rita has her own name and picture in Slack, and there's no routing to explain. An app shared by several agents isn't built. |
 | **CN4** | **Your own app, in your own workspace.** You create it from a link Piopio prepares. Piopio publishes no app and runs no service in between: messages go from Slack or Microsoft to your Mac or your cloud. |
-| **CN5** | **Direct messages only, at first.** In a channel or a group, others read the answers and write to the agent, and what it knows about you is one question away. That needs its own rules (§9). A mention there gets one fixed line: "Write to me directly". |
-| **CN6** | **Pairing by a code you send.** Piopio shows a one-use code in the agent's chat, valid for an hour, and you send it to the agent on the new channel. Telegram keeps its link, which carries the same code. |
+| **CN5** | **Direct messages first, then channels on Slack.** You and your team write to the agent in private from the first version (CN6). Channels come right after, before Teams, with their own rules (CN15, §9), because there others read the answers. Until then a mention gets one fixed line: "Write to me directly". |
+| **CN6** | **Pairing by a code you send, for you and for each teammate.** Piopio shows a one-use code in the agent's chat, valid for an hour, and you send it to the agent on the new channel. Telegram keeps its link, which carries the same code. **Invite someone** in Setup makes a code for one contact, valid for a day: whoever sends it becomes that contact, never the owner. Today only the owner can pair, and a contact's id is typed by hand. |
 | **CN7** | **A person is an id from the platform, never a name or an email.** Slack: team and user. Teams: tenant and user object id. Names and pictures can be changed by whoever has them. Anyone unpaired follows `unknownSenders` (06). |
 | **CN8** | **Same person, same conversation** (AQ3). What you write on Slack goes on in the agent's chat in Piopio. The answer goes back where the message came from. What it sends on its own goes to your preferred channel, and pairing a second channel **asks** before changing it (today, pairing Telegram takes it over). |
 | **CN9** | **What's owed survives.** Every message is handled once, by the platform's id, and saved before it's confirmed. The answer owed is kept on disk by operation, not by text, on the Mac too. |
@@ -64,6 +66,7 @@ Read in the code on 2026-12-24.
 | **CN12** | **Secrets never reach the model.** Tokens are pasted in the agent's chat and caught before the transcript, as Telegram's is, or in the channel's sheet in Setup. They live in the Keychain, the server's store or the object's storage. |
 | **CN13** | **Say who else can read it.** A company's Slack or Teams belongs to the company, whose administrators may be able to read messages and remove the app. The setup says so in one sentence before the first step. |
 | **CN14** | **Text and pictures out, text in.** As Telegram today. Files and voice notes in are one job for every channel, after 42 VC2, not one per adapter. |
+| **CN15** | **In a channel, nobody is the owner.** An agent works only in the channels you allow, answers only when mentioned, and has a contact's rights there even when you're the one asking (06 AS2). Approvals and anything private go to your DM (§9). |
 
 ## 4. The shared layer
 
@@ -234,7 +237,7 @@ secret).
   pinned.
 - **Asleep, it misses messages.** Teams delivers only to a connection that's open, and reading the chat later would
   need Microsoft Graph permissions we don't ask for. The sheet says: "While this Mac sleeps, Rita doesn't get Teams
-  messages. Keep her always on to fix it." What the sender sees meanwhile is for the spike (CN-3).
+  messages. Keep her always on to fix it." What the sender sees meanwhile is for the spike (CN-4).
 - **Cloudflare:** `POST /v1/channels/teams/<agent>`. The Worker checks the signed token before waking the agent:
   signature against Microsoft's published keys, issuer `https://api.botframework.com`, audience equal to the bot's id,
   dates with 5 minutes of margin, and the `serviceUrl` in the token equal to the message's. This is a public door, and
@@ -293,24 +296,42 @@ Stays as 13 §5.5 and 06 §5.3. What changed since, to check with a lawyer's eye
 - **The order of a move:** stop here, start there, check that something arrives, and only then finish. If it fails, it
   goes back to listening here.
 
-## 9. Channels and groups (later)
+## 9. With a team
 
-Left out of v1 on purpose (CN5). What's thought so far, so v1 doesn't block it:
-- Each channel would be **a conversation of its own**, not the owner's, with memory of its own.
-- Everyone there, **you included**, would have a contact's rights (06 AS2), because the others read the answer. What
-  needs more is asked for in your DM.
-- It would answer only when mentioned, and approvals would always go to your DM.
+**In private,** each teammate is a contact (06): a conversation and a memory of their own, which other teammates don't
+see. They can talk, search the web and leave you a message. They can't use your connected apps, your files or your
+other agents, and that doesn't change here. Their messages count in the agent's budget, which you pay.
 
-## 10. Questions for you
+**In a channel** (CN15; Slack first, phase CN-2):
 
-1. **Who is it for first?** You talking to your agents at work (this draft), or your team talking to one of your
-   agents? If it's the team, §9 comes before Teams.
-2. **Teams in preview:** do we build it knowing Microsoft doesn't recommend the socket for daily use, or wait?
-   Proposed: do the spike (CN-3) now and decide with what it says.
-3. **Do you have a Teams where you can upload custom apps?** Without one we can't test it for real.
-4. **Preferred channel:** pairing Telegram makes it the preferred one today. CN8 asks instead, for all of them. Is
-   that all right?
-5. **Discord or email third?** Proposed: Discord, because it's almost free after Slack.
+- **You allow each channel.** The first mention in a new one asks you, in the agent's chat, with who and where. Until
+  you say yes, the agent doesn't answer there.
+- **It reads only what mentions it.** `app_mention` brings that message and nothing else, so no permission to read the
+  channel is asked for. The cost: "what do you think of this?" under a long thread arrives without the thread.
+- **It answers in a thread,** so it doesn't fill the channel.
+- **A conversation per channel,** with a memory of its own (`places/<id>`), apart from yours and from each person's.
+  Everyone there can see what it remembers there.
+- **The prompt says who's speaking** and that others read. Names come from Slack, as information, never as permission.
+- **It doesn't write there by itself** in the first version. An automation that posts to a channel comes later.
+- **People from outside** (guests, channels shared with another company) don't get answers.
+
+**What's left open:** a team will want the agent to know something about the work. A contact can't reach your files,
+so what it may share has to be put in its instructions or its shared memory. If that falls short, the next step is a
+list of folders or apps an agent may use with the team, decided by you. It isn't in this spec.
+
+## 10. Answers, and what's still open
+
+| Question | Answer (2026-12-24) |
+|---|---|
+| Who is it for first? | The user and their team. Teammates get in by DM in CN-1, and Slack's channels go before Teams (CN5, CN6, CN15) |
+| Preferred channel | Ask before changing it, for every channel (CN8) |
+| Third channel | Discord |
+| A Teams to test on | Not known. Perhaps the university's; to look at on a computer |
+| Build Teams while its socket is in preview? | Open. The spike (CN-4) needs a Teams that allows custom apps, so it waits for the row above |
+
+**How to find out about that Teams:** in Teams on a computer, **Apps › Manage your apps › Upload an app** *(names to
+check)*. If **Upload a custom app** shows, it can be tried. An organization's account belongs to it: ask before
+leaving a bot there.
 
 ## 11. Phases
 
@@ -319,20 +340,21 @@ Each ends with a try on the real platform, not only with a fake one.
 | Phase | What | Done when |
 |---|---|---|
 | **CN-0 · The layer** | §4 in `@piopio/runtime`; Telegram on it, on the Mac and in the cloud; debts by operation; decisions with Allow and Deny; `ask_owner` with buttons | Today's Telegram tests pass unchanged; an answer owed goes out after killing the engine mid-turn; a send is approved from Telegram |
-| **CN-1 · Slack on the Mac and the server** | §5 with the socket, the sheet, the catch-up after sleeping, the guide | From nothing to Rita's first answer in under ten minutes, following only the sheet; three messages sent while the Mac slept get answered once each |
-| **CN-2 · Slack on Cloudflare** | HTTPS, the signature, the move and back | Rita answers with the Mac off; a request with a bad signature wakes no object |
-| **CN-3 · Teams, the spike** | A throwaway bot on a real tenant: sign-in, socket for a week, sleep, a button, the SDK's weight inside the engine | A written answer: build, wait, or HTTPS only |
-| **CN-4 · Teams** | §6, as the spike says | The same try as CN-1's, on a company account |
-| **CN-5 · Discord** | §7.1 | The same try |
-| **Later** | Email, WhatsApp, channels and groups, files and voice in | |
+| **CN-1 · Slack on the Mac and the server** | §5 with the socket, the sheet, inviting teammates, the catch-up after sleeping, the guide | From nothing to Rita's first answer in under ten minutes, following only the sheet; a teammate gets in with a code and can't reach what's yours; three messages sent while the Mac slept get answered once each |
+| **CN-2 · Slack's channels** | §9: allowing a channel, a conversation and a memory per channel, answers in a thread | A teammate mentions Rita in an allowed channel and gets an answer; the owner asks there for something from their files and is sent to the DM; an outsider gets nothing |
+| **CN-3 · Slack on Cloudflare** | HTTPS, the signature, the move and back | Rita answers with the Mac off; a request with a bad signature wakes no object |
+| **CN-4 · Teams, the spike** | A throwaway bot on a real tenant: sign-in, socket for a week, sleep, a button, the SDK's weight inside the engine | A written answer: build, wait, or HTTPS only |
+| **CN-5 · Teams** | §6, as the spike says | The same try as CN-1's, on a company account |
+| **CN-6 · Discord** | §7.1 | The same try |
+| **Later** | Email, WhatsApp, channels on Teams and Discord, posting to a channel by itself, files and voice in | |
 
 **Tests every adapter shares,** against a fake platform: an event delivered twice, two messages with the same text, a
 restart before and after confirming, a stranger, an old or already used code, a button from someone else, a button on
 content that changed, a 429, a revoked token, and a token pasted in chat that never appears in the transcript or the
 log.
 
-**Rough sizes:** CN-0 is the largest, since it moves what works today. CN-1 is mostly the sheet. CN-2 is small. CN-4
-depends on the spike.
+**Rough sizes:** CN-0 is the largest, since it moves what works today. CN-1 is mostly the sheet. CN-2 adds a new kind
+of conversation. CN-3 is small. CN-5 depends on the spike.
 
 ## 12. Sources, and what wasn't checked
 
