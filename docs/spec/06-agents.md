@@ -198,6 +198,9 @@ interface ChannelAdapter {
 - Works for both local (dev) and cloud (deployed) agents.
 
 ### 5.5 Later
+> 61 (a draft of 2026-12-24, not built) specifies Slack, Microsoft Teams and Discord, and one layer shared by every
+> channel, in place of §5.1's interface.
+
 Email (Cloudflare Email Routing in, Email Workers/Resend out), Slack, Discord, SMS (Twilio), iMessage (Mac Bridge only), Telegram/WhatsApp **groups**.
 
 ## 6. Proactivity & scheduling
