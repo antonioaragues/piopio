@@ -144,8 +144,7 @@ A send that fails halfway may repeat a part. A repeated part is better than a mi
 
 ### 5.1 Setting it up
 
-Two things to paste. It's more than Telegram's one; Slack has no shorter way without a
-published app.
+Two things to paste. It's more than Telegram's one; Slack has no shorter way without a published app.
 
 1. **Create Rita in Slack** opens `https://api.slack.com/apps?new_app=1&manifest_json=…` with everything filled in.
    You pick the workspace and press Create.
