@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Use in order</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --side:#f4f4f2; --card:#fff; --chip:rgba(0,0,0,.06); --bubble:#ededec; --track:rgba(0,0,0,.05); --seg:#fff;
+  --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#8c8c87; --line:rgba(0,0,0,.08); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6; --amber:#b7791f;
+  --pop:0 0 0 .5px rgba(0,0,0,.12), 0 12px 34px rgba(0,0,0,.16);
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --side:#191918; --card:#252524; --chip:rgba(255,255,255,.07); --bubble:#2b2b29; --track:rgba(255,255,255,.06); --seg:#3a3a38;
+  --fg:#ececea; --fg2:#a6a6a1; --fg3:#85857e; --line:rgba(255,255,255,.09); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211; --amber:#e0a955;
+  --pop:0 0 0 .5px rgba(255,255,255,.14), 0 12px 34px rgba(0,0,0,.5);
+}
+* { box-sizing:border-box; min-width:0; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+svg { flex:none; display:block; }
+main { max-width:1180px; margin:0 auto; padding:24px 20px 60px; }
+
+/* The mockup's own controls */
+.doc { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.doc button { padding:7px 11px; border-radius:8px; color:var(--fg2); }
+.doc button:hover { background:var(--chip); }
+.doc button.on { background:var(--inv); color:var(--invfg); }
+.doc .theme { margin-left:auto; }
+.about { color:var(--fg2); font-size:14px; margin:12px 2px 16px; max-width:78ch; min-height:42px; }
+
+.window { display:flex; height:800px; background:var(--win); border-radius:12px; overflow:hidden; box-shadow:0 0 0 .5px var(--line), 0 20px 50px rgba(0,0,0,.12); }
+.side { width:226px; flex:none; background:var(--side); border-right:.5px solid var(--line); padding:0 8px; }
+.lights { height:52px; display:flex; align-items:center; gap:8px; padding-left:8px; }
+.lights i { width:12px; height:12px; border-radius:50%; background:var(--bubble); box-shadow:inset 0 0 0 .5px var(--fg3); }
+.srow { display:flex; align-items:center; gap:9px; height:29px; padding:0 8px; border-radius:7px; white-space:nowrap; overflow:hidden; }
+.srow.on { background:var(--chip); }
+.srow svg { color:var(--fg2); }
+.srow .r { margin-left:auto; color:var(--fg3); font-size:12px; }
+.srow i { width:6px; height:6px; border-radius:50%; background:var(--accent); margin-left:auto; }
+.side h4 { margin:18px 8px 4px; font-size:12px; font-weight:400; color:var(--fg3); }
+.body { flex:1; display:flex; flex-direction:column; }
+.bar { height:52px; flex:none; display:flex; align-items:center; gap:8px; padding:0 20px; font-weight:600; font-size:13.5px; }
+.bar small { font-weight:400; font-size:12px; color:var(--fg3); }
+.scroll { flex:1; overflow-y:auto; }
+
+/* Conversation */
+.chat { max-width:700px; margin:0 auto; padding:12px 28px 24px; font-size:13.5px; line-height:1.55; }
+.mine { width:fit-content; max-width:82%; margin:0 0 20px auto; background:var(--bubble); border-radius:12px; padding:9px 14px; }
+.chat p { margin:0 0 12px; }
+.tool { display:flex; gap:8px; align-items:center; color:var(--fg2); font-size:12.5px; margin:0 0 7px; }
+.tool code, .given code { font:12px ui-monospace, "SF Mono", Menlo, monospace; }
+.by { font-size:12px; color:var(--fg3); margin:-4px 0 18px; }
+.seam { margin:20px 0; }
+.seam > button { display:flex; width:100%; align-items:center; gap:10px; color:var(--fg2); font-size:12.5px; }
+.seam > button::before, .seam > button::after { content:""; height:1px; background:var(--line); flex:1; min-width:12px; }
+.seam > button span { display:flex; align-items:center; gap:6px; flex:0 1 auto; }
+.given { margin:12px auto 0; border:1px solid var(--line); border-radius:12px; background:var(--card); font-size:12.5px; line-height:1.45; }
+.given div { display:grid; grid-template-columns:118px 1fr; gap:12px; padding:9px 14px; border-top:1px solid var(--line); }
+.given div:first-child { border-top:0; }
+.given dt, .given .k { color:var(--fg3); }
+
+/* Composer */
+.dock { flex:none; width:100%; max-width:700px; margin:0 auto; padding:0 28px 18px; position:relative; }
+.composer { background:var(--card); border-radius:14px; box-shadow:0 0 0 .5px var(--line), 0 2px 10px rgba(0,0,0,.05); }
+.notice { display:flex; align-items:center; gap:10px; padding:9px 10px 9px 14px; background:var(--win); border-radius:14px 14px 0 0; border-bottom:.5px solid var(--line); }
+.notice .w { flex:1; }
+.notice .w span { color:var(--fg2); }
+.notice .ic { color:var(--fg3); } .notice .ic.warn { color:var(--amber); }
+.btns { display:flex; gap:6px; align-items:center; flex:none; }
+.pill { border-radius:8px; padding:4px 10px; font-size:12.5px; font-weight:500; background:var(--seg); box-shadow:0 0 0 .5px var(--line), 0 1px 1px rgba(0,0,0,.05); white-space:nowrap; }
+.pill:hover { background:var(--bubble); }
+.pill.main { background:var(--inv); color:var(--invfg); box-shadow:none; }
+.pill.main:hover { opacity:.86; }
+.split { display:flex; position:relative; }
+.split .menu { right:0; bottom:calc(100% + 6px); } .or .menu { right:10px; top:calc(100% - 10px); }
+.split .pill:first-child { border-radius:8px 0 0 8px; } .split .pill:nth-child(2) { border-radius:0 8px 8px 0; padding:4px 7px; margin-left:1px; display:grid; place-items:center; }
+.x { width:22px; height:22px; display:grid; place-items:center; color:var(--fg3); border-radius:6px; }
+.x:hover { background:var(--chip); }
+.ph { padding:13px 16px 6px; color:var(--fg3); font-size:13.5px; }
+.tools { display:flex; align-items:center; gap:4px; padding:5px 9px 9px; color:var(--fg2); font-size:12.5px; }
+.tools .sel { padding:4px 7px; border-radius:6px; display:flex; align-items:center; gap:6px; }
+.tools .sel:hover, .tools .sel.on { background:var(--chip); }
+.tools .send { width:26px; height:26px; border-radius:50%; background:var(--chip); display:grid; place-items:center; color:var(--fg3); }
+.tools .m { margin-left:auto; }
+.sel b { font-weight:400; color:var(--fg); }
+
+/* Menus */
+.menu { position:absolute; z-index:5; background:var(--card); border-radius:10px; box-shadow:var(--pop); padding:5px; width:250px; }
+.menu button { display:flex; width:100%; align-items:center; gap:8px; padding:6px 9px; border-radius:6px; }
+.menu button:hover { background:var(--chip); }
+.menu hr { border:0; border-top:1px solid var(--line); margin:5px 9px; }
+.menu small { display:block; color:var(--fg2); font-size:12px; }
+.menu .note { padding:4px 9px 6px; color:var(--fg2); font-size:12px; }
+.menu .ck { width:12px; }
+
+/* Model picker, 340 as in the app */
+.picker { position:absolute; right:28px; bottom:64px; width:340px; max-width:calc(100% - 32px); background:var(--card); border-radius:12px; box-shadow:var(--pop); z-index:4; }
+.picker .q { padding:11px 16px; color:var(--fg3); font-size:13.5px; border-bottom:.5px solid var(--line); }
+.picker .l { padding:4px 6px 8px; }
+.picker h5 { margin:9px 10px 3px; font-size:12px; font-weight:400; color:var(--fg3); }
+.pr { display:flex; align-items:center; gap:10px; width:100%; padding:6px 10px; border-radius:7px; }
+.pr:hover, .pr.on { background:var(--chip); }
+.pr div { flex:1; } .pr small { display:block; font-size:12px; color:var(--fg2); }
+.pr.off div > span { color:var(--fg2); }
+.tile { width:26px; height:26px; border-radius:7px; background:var(--bubble); display:grid; place-items:center; color:var(--fg2); font-size:10.5px; font-weight:600; flex:none; }
+.picker footer { display:flex; justify-content:space-between; padding:10px 16px; border-top:.5px solid var(--line); color:var(--fg3); font-size:11.5px; }
+.link { color:var(--accent); font-size:12.5px; } .link:hover { text-decoration:underline; }
+
+/* Settings and pages */
+.pagecol { max-width:660px; margin:0 auto; padding:26px 28px 40px; }
+.pagecol h2 { font-size:20px; letter-spacing:-.01em; margin:0 0 2px; }
+.sub { color:var(--fg2); font-size:12.5px; }
+.ct { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:0 12px; margin:24px 0 8px; }
+.ct b { font-size:13px; font-weight:600; }
+.list { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+.or { position:relative; display:flex; align-items:center; gap:11px; padding:10px 14px 10px 6px; min-height:60px; border-top:1px solid var(--line); background:var(--card); }
+.or:first-child { border-top:0; border-radius:12px 12px 0 0; }
+.or.drag { box-shadow:var(--pop); border-radius:10px; position:relative; z-index:2; }
+.grip { width:22px; height:36px; display:grid; place-items:center; color:var(--fg3); cursor:grab; touch-action:none; border-radius:6px; }
+.grip:hover { background:var(--chip); }
+.or .t { flex:1; }
+.or .t > span { display:block; font-size:13.5px; }
+.or .t > span em { font-style:normal; color:var(--fg2); }
+.or small { display:flex; flex-wrap:wrap; align-items:center; gap:0 7px; color:var(--fg2); font-size:12px; }
+.meter { width:64px; height:4px; border-radius:2px; background:var(--track); position:relative; flex:none; }
+.meter i { position:absolute; inset:0 auto 0 0; border-radius:2px; background:var(--fg2); }
+.meter u { position:absolute; top:-2px; width:1.5px; height:8px; background:var(--fg); }
+.now { font-size:11.5px; font-weight:500; background:var(--inv); color:var(--invfg); border-radius:5px; padding:1px 6px; flex:none; }
+.lim { display:flex; align-items:center; gap:5px; padding:4px 8px; border-radius:6px; font-size:12.5px; white-space:nowrap; color:var(--fg2); }
+.lim:hover { background:var(--chip); }
+.lr { display:flex; align-items:center; gap:12px; padding:11px 14px; border-top:1px solid var(--line); min-height:46px; }
+.lr:first-child { border-top:0; }
+.lr > div:first-of-type { flex:1; } .lr small { display:block; color:var(--fg2); font-size:12px; }
+.lr .grey { color:var(--fg2); }
+.sw { width:34px; height:20px; border-radius:99px; background:var(--track); box-shadow:inset 0 0 0 .5px var(--line); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:left .12s; }
+.sw[aria-checked=true] { background:var(--accent); } .sw[aria-checked=true]::after { left:16px; }
+.warn { color:var(--amber); }
+.fine { color:var(--fg2); font-size:12px; margin:9px 2px 0; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--accent); flex:none; }
+@media (prefers-reduced-motion:reduce) { .sw::after { transition:none; } }
+@media (max-width:820px) {
+  main { padding:14px 8px 40px; } .side { display:none; } .window { height:780px; }
+  .doc { flex-wrap:nowrap; overflow-x:auto; } .doc button { flex:none; padding:10px 12px; }
+  .chat, .pagecol { padding-left:16px; padding-right:16px; } .dock { padding:0 10px 12px; } .picker { right:12px; }
+  .notice { flex-wrap:wrap; } .notice .w { flex:1 1 70%; } .btns { flex-wrap:wrap; }
+  .split .menu { right:auto; left:0; }
+}
+@media (max-width:520px) {
+  .or { flex-wrap:wrap; } .or .t { flex:1 1 60%; } .lim { margin-left:62px; margin-top:-6px; }
+  .given div { grid-template-columns:1fr; gap:1px; } .lr:has(.btns) { flex-wrap:wrap; } .lr:has(.btns) > div:first-of-type { flex:1 1 80%; }
+}
+</style>
+</head>
+<body>
+<main>
+  <nav class="doc" id="doc" aria-label="Screens"></nav>
+  <p class="about" id="about"></p>
+  <div class="window">
+    <nav class="side" id="side" aria-label="Sidebar"></nav>
+    <section class="body" id="body"></section>
+  </div>
+</main>
+<script>
+{
+const I = (d, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ic = {
+  order: s => I('<path d="M6.500 4h7M6.500 8h7M6.500 12h7"/><path d="M2.800 3v9.500M1.300 11l1.500 1.700L4.300 11"/>', s),
+  clock: I('<circle cx="8" cy="8" r="5.700"/><path d="M8 4.800V8l2.200 1.500"/>', 15), info: I('<circle cx="8" cy="8" r="5.700"/><path d="M8 7.300v3.500M8 5.100v.1"/>', 15),
+  coin: I('<circle cx="8" cy="8" r="5.700"/><path d="M9.800 6.200C9.300 5.500 8.700 5.300 8 5.300c-1 0-1.800.5-1.800 1.300 0 1.900 3.700.9 3.700 2.800 0 .8-.8 1.300-1.900 1.300-.8 0-1.500-.3-1.900-1M8 4.300v7.400"/>', 15),
+  x: I('<path d="m4 4 8 8M12 4l-8 8"/>', 11), down: I('<path d="m4 6 4 4 4-4"/>', 11), ud: I('<path d="m5 6.200 3-3 3 3M5 9.800l3 3 3-3"/>', 11), up: I('<path d="M8 13V3.500M4 7.300 8 3.300l4 4"/>', 13),
+  check: I('<path d="m3.500 8.500 3 3 6-7"/>', 13), grip: I('<path d="M4 6h8M4 10h8"/>', 14), file: I('<path d="M4 2.500h5l3 3v8H4z"/>', 13), term: I('<path d="m3.500 5 3 3-3 3M8.500 11.500h4"/>', 13),
+  home: I('<path d="M2.500 7.500 8 2.800l5.500 4.700M4 6.500V13h8V6.500"/>'), auto: I('<path d="M13 8a5 5 0 1 1-1.600-3.700M13 2.500v2.800h-2.800"/>'), folder: I('<path d="M2 12.500v-9h4l1.500 1.700H14v7.300z"/>'), gear: I('<path d="M2.500 5h6M11.500 5h2M2.500 11h2M7.500 11h6"/><circle cx="10" cy="5" r="1.500"/><circle cx="6" cy="11" r="1.500"/>'),
+};
+const root = document.documentElement, $ = id => document.getElementById(id);
+if (matchMedia('(prefers-color-scheme: dark)').matches) root.dataset.theme = 'dark';
+
+const ROWS = {
+  codex: { name: 'GPT-6 Sol', via: 'Codex', tile: 'Cx', bill: 'ChatGPT Plus plan', used: 100, back: '14:05', win: '5 hours', runner: 'codex' },
+  claude: { name: 'Opus 5.6', via: 'Claude Code', tile: 'CC', bill: 'Claude Pro plan', used: 34, win: 'the week', runner: 'claude' },
+  sonnet: { name: 'Sonnet 5.6', via: 'OpenRouter', tile: 'OR', bill: 'Credits · $1.20 today', paid: true, runner: 'piopio' },
+  local: { name: 'Qwen 3 Coder', via: 'Ollama', tile: 'Ol', bill: 'On this Mac · free', runner: 'piopio' },
+};
+const LIMITS = { out: 'Until it runs out', w80: 'Up to 80% of the week', w50: 'Up to half the week', h80: 'Up to 80% of 5 hours', h50: 'Up to half of 5 hours', d5: 'Up to $5 a day', d2: 'Up to $2 a day', m50: 'Up to $50 a month' };
+const forRow = k => ROWS[k].paid ? ['out', 'd2', 'd5', 'm50'] : k === 'codex' ? ['out', 'h80', 'h50'] : k === 'claude' ? ['out', 'w80', 'w50'] : ['out'];
+const S = { scene: 'limit', order: ['codex', 'claude', 'sonnet'], lim: { codex: 'out', claude: 'w80', sonnet: 'out', local: 'out' }, ask: true, menu: null, given: false, saved: false, auto: false, pinned: null, paid: null };
+
+const SCENES = {
+  limit: ['1 · It runs out', 'Codex stops halfway through a task. The notice above the message box says when it’s back and offers what comes next. Nothing had to be set up before.'],
+  moved: ['2 · Another goes on', 'Claude Code picks up the same work. The line in the conversation opens to show what it was given. Only now, once you’ve seen it work, does Piopio offer to do it every time.'],
+  picker: ['3 · Picking it', 'An order is one more thing you can pick, at the top of the model picker. Picking a model by its name still means that model and nothing else.'],
+  settings: ['4 · Changing it', 'Settings › Models. Drag the rows, or press ↑ and ↓ on a handle. Open the text on the right to set how far each one goes.'],
+  money: ['5 · Before money', 'Both plans are used up and the next one costs money. It asks once, with an estimate. The arrow has the answers that last longer.'],
+  away: ['6 · While you’re away', 'An automation on the same order. It takes part of your plan only if you let it, and always leaves some for you.'],
+};
+const row = k => ROWS[k], full = k => `${row(k).name} · ${row(k).via}`;
+const current = () => S.order.find(k => !row(k).back);
+const next = () => S.order.filter(k => k !== 'codex')[0];
+
+const side = () => {
+  const on = { settings: 'set', away: 'auto' }[S.scene] || 'conv';
+  const r = (id, icon, t, extra = '') => `<div class="srow ${on === id ? 'on' : ''}">${icon}${t}${extra}</div>`;
+  return `<div class="lights"><i></i><i></i><i></i></div>${r('home', ic.home, 'Home', S.scene === 'away' ? '<span class="r">1</span>' : '')}${r('auto', ic.auto, 'Automations')}
+    <h4>Projects</h4>${r('p', ic.folder, 'shop')}${r('conv', '<span style="width:16px"></span>', 'CSV export', S.scene === 'limit' || S.scene === 'money' ? '<i></i>' : '')}${r('c2', '<span style="width:16px"></span>', 'Checkout tests')}
+    <h4>This Mac</h4>${r('set', ic.gear, 'Settings')}`;
+};
+
+const start = `<div class="mine">Add a CSV export to the orders page. Dates in ISO, and don’t touch the API.</div>
+  <p>I’ll add an export button, build the file from the rows already loaded, and cover empty lists and quotes with tests.</p>
+  <div class="tool">${ic.file} <span>Edited <code>csv.ts</code>, <code>OrdersPage.tsx</code></span></div>
+  <div class="tool">${ic.term} Ran <code>pnpm test csv</code> · 1 of 6 failed</div>
+  <p>Quotes inside a field aren’t escaped yet. Fixing that in <code>csv.ts</code>…</p><div class="by">GPT-6 Sol · Codex</div>`;
+const seam = k => `<div class="seam"><button data-a="given" aria-expanded="${S.given}"><span>Codex ran out. ${row(k).name} goes on in ${row(k).runner === 'piopio' ? 'Piopio' : row(k).via} ${ic.down}</span></button>
+  ${S.given ? `<div class="given">
+    <div><span class="k">Your messages</span><span>“Add a CSV export to the orders page. Dates in ISO, and don’t touch the API.”</span></div>
+    <div><span class="k">Plan</span><span>3 of 5 done · next: escape quotes, then the empty list</span></div>
+    <div><span class="k">Files changed</span><span><code>csv.ts</code>, <code>OrdersPage.tsx</code>, <code>csv.test.ts</code></span></div>
+    <div><span class="k">When it stopped</span><span>Editing <code>csv.ts</code>. Last check: 1 of 6 tests failed</span></div>
+    <div><span class="k">Codex’s notes</span><span>Tried the papaparse package: too big for one button. Rows come sorted already.</span></div>
+    <div><span class="k">Everything else</span><span>It can look up any earlier message or result</span></div></div>` : ''}</div>`;
+
+const notice = (icon, warn, title, detail, btns, x = true) => `<div class="notice"><span class="ic ${warn ? 'warn' : ''}">${icon}</span><div class="w">${title} <span>· ${detail}</span></div><div class="btns">${btns}${x ? `<button class="x" data-a="nothing" aria-label="Dismiss">${ic.x}</button>` : ''}</div></div>`;
+const composer = (n, k, inOrder, ph) => `<div class="composer">${n}<div class="ph">${ph}</div><div class="tools"><span class="sel">Ask before edits</span>
+  <button class="sel m ${S.scene === 'picker' ? 'on' : ''}" data-a="pick" title="${inOrder ? 'My order' : ''}">${inOrder ? ic.order(14) : ''}<b>${row(k).name}</b> ${row(k).via}</button><span class="send">${ic.up}</span></div></div>`;
+const menu = items => `<div class="menu">${items}</div>`;
+const mi = (a, t, small = '', ck) => `<button data-a="${a}">${ck === undefined ? '' : `<span class="ck">${ck ? ic.check : ''}</span>`}<span>${t}${small ? `<small>${small}</small>` : ''}</span></button>`;
+
+const picker = () => {
+  const c = current(), other = ['codex', 'claude', 'sonnet', 'local'];
+  return `<div class="picker"><div class="q">Search models</div><div class="l"><h5>In order</h5>
+    <button class="pr ${S.pinned ? '' : 'on'}" data-a="order"><span class="tile">${ic.order(15)}</span><div><span>My order</span><small>${c ? `Now ${full(c)}` : 'Waiting for Codex, 14:05'}</small></div>${S.pinned ? '' : ic.check}</button>
+    <h5>Only this one</h5>${other.map(k => `<button class="pr ${row(k).back ? 'off' : ''} ${S.pinned === k ? 'on' : ''}" data-a="pin:${k}"><span class="tile">${row(k).tile}</span><div><span>${row(k).via}</span><small>${row(k).name}${row(k).back ? ` · used up, back at ${row(k).back}` : row(k).used ? ` · ${row(k).used}% of ${row(k).win} used` : ''}</small></div>${S.pinned === k ? ic.check : ''}</button>`).join('')}</div>
+    <footer><button class="link" data-go="settings">Change the order…</button><span>⌘↩ sets as default</span></footer></div>`;
+};
+
+function conversation() {
+  const s = S.scene, k = s === 'limit' ? 'codex' : s === 'money' ? (S.paid === 'go' ? 'sonnet' : 'claude') : s === 'picker' ? (S.pinned || current() || 'codex') : (S.goto || next());
+  let items = start, n = '', ph = `Message ${row(k).runner === 'piopio' ? 'Piopio' : row(k).via}…`, extra = '';
+  if (s === 'limit') {
+    n = S.wait ? notice(ic.clock, false, 'Continues at 14:06', 'when Codex is back', '<button class="pill" data-a="unwait">Cancel</button>', false)
+      : notice(ic.clock, true, 'Codex’s plan is used up', 'back at 14:05. Your work is kept', `<div class="split"><button class="pill main" data-a="go">Go On with ${row(next()).name}</button><button class="pill main" data-a="menu:go" aria-label="Choose another">${ic.down}</button>${S.menu === 'go' ? menu(`<div class="note">Go on with</div>${S.order.filter(x => x !== 'codex').concat(S.order.includes('local') ? [] : 'local').map(x => mi('goto:' + x, full(x), row(x).bill)).join('')}`) : ''}</div><button class="pill" data-a="wait">Wait</button>`);
+  } else {
+    items += seam(s === 'money' ? 'claude' : k) + `<div class="tool">${ic.file} <span>Read <code>csv.ts</code>, <code>csv.test.ts</code></span></div><div class="tool">${ic.file} Edited <code>csv.ts</code></div><div class="tool">${ic.term} Ran <code>pnpm test csv</code> · 6 passed</div>
+      <p>Quotes are escaped now, and all six tests pass. Dates are in ISO and the API is untouched, as you asked. Next, the message for an empty list.</p><div class="by">${full(s === 'money' ? 'claude' : k)}</div>`;
+    if (s === 'moved') n = S.saved ? notice(ic.order(15), false, 'Saved as My order', `Codex, then ${row(k).name}`, '<button class="pill" data-go="settings">Change…</button>') : notice(ic.order(15), false, `When Codex runs out, always go on with ${row(k).name}?`, 'new conversations start on Codex again', '<button class="pill main" data-a="save">Always</button>');
+    if (s === 'money') {
+      if (S.paid === 'go') items += `<div class="seam"><button data-a="nothing"><span>Claude is at your 80%. Sonnet 5.6 goes on with OpenRouter credits</span></button></div><p>The empty list now says “No orders to export”, and the button is off until there are some.</p><div class="by">Sonnet 5.6 · OpenRouter · $0.38</div>`;
+      else n = S.paid === 'wait' ? notice(ic.clock, false, 'Continues at 14:06', 'when Codex is back', '<button class="pill" data-a="payundo">Cancel</button>', false)
+        : notice(ic.coin, true, 'Your plans are used up', 'the next reply on OpenRouter costs about $0.40', `<div class="split"><button class="pill main" data-a="pay">Go On with Sonnet 5.6</button><button class="pill main" data-a="menu:pay" aria-label="More answers">${ic.down}</button>${S.menu === 'pay' ? menu(mi('pay', 'Go on this time') + '<hr>' + mi('pay5', 'Go on, up to $5 a day', 'Won’t ask again until then') + mi('payalways', 'Always go on', 'Won’t ask, with no limit')) : ''}</div><button class="pill" data-a="paywait">Wait until 14:05</button>`);
+    }
+    if (s === 'picker') extra = picker();
+  }
+  return `<div class="bar">CSV export <small>shop</small></div><div class="scroll"><div class="chat">${items}</div></div><div class="dock">${extra}${composer(n, k, s === 'picker' ? !S.pinned : s === 'money' || S.saved, ph)}</div>`;
+}
+
+function meter(k) { const r = row(k); if (r.used === undefined) return ''; const cap = { w80: 80, w50: 50, h80: 80, h50: 50 }[S.lim[k]]; return `<span class="meter"><i style="width:${r.used}%"></i>${cap ? `<u style="left:${cap}%"></u>` : ''}</span>`; }
+function orderRow(k, i) {
+  const r = row(k), prev = S.order[i - 1];
+  return `<div class="or" data-k="${k}"><button class="grip" data-grip="${k}" aria-label="Move ${full(k)}. Position ${i + 1}">${ic.grip}</button><span class="tile">${r.tile}</span>
+    <div class="t"><span>${r.name} <em>${r.via}</em></span><small>${r.bill}${meter(k)}${r.back ? `Used up, back at ${r.back}` : r.used !== undefined ? `${r.used}% of ${r.win}` : ''}</small></div>
+    ${k === current() ? '<span class="now">Now</span>' : ''}<button class="lim" data-a="menu:lim:${k}">${LIMITS[S.lim[k]]}${ic.ud}</button>
+    ${S.menu === 'lim:' + k ? menu(forRow(k).map(l => mi(`lim:${k}:${l}`, LIMITS[l], '', S.lim[k] === l)).join('') + `<hr>${mi('rm:' + k, 'Remove from the order')}`) : ''}</div>`;
+}
+function settings() {
+  const paidFree = S.order.some(k => row(k).paid && S.lim[k] === 'out'), rest = Object.keys(ROWS).filter(k => !S.order.includes(k));
+  return `<div class="bar">Settings <small>Models</small></div><div class="scroll"><div class="pagecol"><h2>Models</h2><div class="sub">2 providers · 2 agents · 38 models in the picker</div>
+    <div class="ct"><b>Use in order</b><span class="sub">When one is used up, the next goes on</span></div>
+    <div class="list">${S.order.map(orderRow).join('')}
+      <div class="lr"><div class="grey" style="padding-left:20px">Then wait for the first one that’s back</div>${rest.length ? `<button class="pill" data-a="add:${rest[0]}">Add ${row(rest[0]).name}</button>` : ''}</div></div>
+    <div class="list" style="margin-top:10px"><div class="lr"><div>Ask before spending<small class="${!S.ask && paidFree ? 'warn' : ''}">${S.ask ? 'Before going from a plan to credits. One with a dollar limit doesn’t ask' : paidFree ? 'Can spend without asking, with no limit' : 'Goes on without asking, up to each limit'}</small></div><button class="sw" role="switch" aria-checked="${S.ask}" aria-label="Ask before spending" data-a="ask"></button></div></div>
+    <p class="fine">Changing between Codex, Claude Code and Piopio hands the work over: your messages, the plan, the files and its notes.</p>
+    <div class="ct"><b>Which model does what</b><span class="sub">Any conversation can still switch</span></div>
+    <div class="list">${[['Build sessions', 1], ['Conversations', 1], ['Quick Chat', 0], ['New agents', 0]].map(([t, o]) => `<div class="lr"><div>${t}</div><span class="lim">${o ? ic.order(14) + '<span style="color:var(--fg)">My order</span>' : '<span style="color:var(--fg)">Haiku 5.5</span> OpenRouter'}${ic.ud}</span></div>`).join('')}</div></div></div>`;
+}
+function away() {
+  const runs = S.auto ? 'Codex up to half of its 5 hours, then Sonnet 5.6 with credits' : 'Starts on Sonnet 5.6 with credits: Codex and Claude are kept for you';
+  return `<div class="bar">Automations <small>Nightly dependency check</small></div><div class="scroll"><div class="pagecol"><h2>Nightly dependency check</h2><div class="sub">Every day at 03:00 · shop</div>
+    <div class="ct"><b>What it runs on</b></div><div class="list">
+      <div class="lr"><div>Model<small>${runs}</small></div><span class="lim">${ic.order(14)}<span style="color:var(--fg)">My order</span>${ic.ud}</span></div>
+      <div class="lr"><div>Use my Codex plan<small>It’s your personal plan, and OpenAI sets its rules</small></div><button class="sw" role="switch" aria-checked="${S.auto}" aria-label="Use my Codex plan" data-a="auto"></button></div>
+      ${S.auto ? `<div class="lr"><div>Keep for me<small>It stops at this point and goes on with the next</small></div><span class="lim">Half of each window${ic.ud}</span></div>` : ''}
+      <div class="lr"><div>Budget per run</div><span class="lim">$2${ic.ud}</span></div></div>
+    <p class="fine">Claude Code’s plan isn’t offered here. In your own conversations it is.</p>
+    <div class="ct"><b>On Home, when it has to ask</b></div>
+    <div class="list"><div class="lr"><span class="dot"></span><div>Nightly dependency check wants to use OpenRouter credits<small>${S.home || 'Codex is used up until 05:10 · about $0.30, up to $2'}</small></div>${S.home ? '' : `<div class="btns"><button class="pill" data-a="homewait">Wait until 05:10</button><button class="pill main" data-a="homego">Go On</button></div>`}</div></div>
+    <div class="ct"><b>Last runs</b></div><div class="list">
+      <div class="lr"><div>Today, 03:00<small>${S.auto ? 'Codex, then Sonnet 5.6 · 6 min' : 'Sonnet 5.6 · 6 min'}</small></div><span class="grey">${S.auto ? 'Plan + $0.12' : '$0.31'}</span></div>
+      <div class="lr"><div>Yesterday, 03:00<small>${S.auto ? 'Codex · 4 min' : 'Sonnet 5.6 · 5 min'}</small></div><span class="grey">${S.auto ? 'Plan' : '$0.27'}</span></div></div></div></div>`;
+}
+
+function draw(top) {
+  $('doc').innerHTML = Object.entries(SCENES).map(([k, [t]]) => `<button data-go="${k}" class="${k === S.scene ? 'on' : ''}" ${k === S.scene ? 'aria-current="true"' : ''}>${t}</button>`).join('') + `<button class="theme" data-a="theme">${root.dataset.theme === 'dark' ? 'Light' : 'Dark'}</button>`;
+  $('about').textContent = SCENES[S.scene][1];
+  $('side').innerHTML = side();
+  const old = document.querySelector('.scroll'), y = old ? old.scrollTop : 0;
+  $('body').innerHTML = S.scene === 'settings' ? settings() : S.scene === 'away' ? away() : conversation();
+  const sc = document.querySelector('.scroll');
+  sc.scrollTop = top ? (S.scene === 'settings' || S.scene === 'away' ? 0 : 1e5) : y;
+}
+function go(s) { S.scene = s; S.menu = null; if (s === 'limit') { S.wait = false; S.saved = false; S.goto = null; } if (s === 'money') S.paid = null; draw(true); }
+function move(k, to) { const i = S.order.indexOf(k); if (to < 0 || to >= S.order.length || to === i) return false; S.order.splice(i, 1); S.order.splice(to, 0, k); return true; }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-go],[data-a]');
+  if (!b) { if (S.menu) { S.menu = null; draw(); } return; }
+  if (b.dataset.go) return go(b.dataset.go);
+  const [a, x, y] = b.dataset.a.split(':');
+  const was = S.menu; S.menu = null;
+  if (a === 'theme') root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  else if (a === 'menu') { const m = y ? `${x}:${y}` : x; S.menu = was === m ? null : m; }
+  else if (a === 'go') { S.goto = null; return go('moved'); }
+  else if (a === 'goto') { S.goto = x; return go('moved'); }
+  else if (a === 'wait') S.wait = true; else if (a === 'unwait') S.wait = false;
+  else if (a === 'save') S.saved = true; else if (a === 'given') S.given = !S.given;
+  else if (a === 'pick') return go('picker');
+  else if (a === 'order') S.pinned = null; else if (a === 'pin') S.pinned = x;
+  else if (a === 'lim') S.lim[x] = y; else if (a === 'rm') { if (S.order.length > 1) S.order = S.order.filter(k => k !== x); } else if (a === 'add') S.order.push(x);
+  else if (a === 'ask') S.ask = !S.ask; else if (a === 'auto') S.auto = !S.auto;
+  else if (a === 'pay' || a === 'pay5' || a === 'payalways') { S.paid = 'go'; if (a === 'pay5') S.lim.sonnet = 'd5'; if (a === 'payalways') S.ask = false; return draw(true); }
+  else if (a === 'paywait') S.paid = 'wait'; else if (a === 'payundo') S.paid = null;
+  else if (a === 'homego') S.home = 'Running now on Sonnet 5.6'; else if (a === 'homewait') S.home = 'Waits until 05:10';
+  draw();
+});
+let drag = null;
+document.addEventListener('pointerdown', e => { const g = e.target.closest('[data-grip]'); if (g) { drag = g.dataset.grip; e.preventDefault(); } });
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const rows = [...document.querySelectorAll('.or')], to = rows.findIndex(r => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY < b.bottom; });
+  if (to >= 0 && move(drag, to)) draw();
+  document.querySelector(`.or[data-k=${drag}]`)?.classList.add('drag');
+});
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { if (drag) { drag = null; draw(); } });
+document.addEventListener('keydown', e => {
+  const g = e.target.closest?.('[data-grip]');
+  if (g && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const k = g.dataset.grip; move(k, S.order.indexOf(k) + (e.key === 'ArrowUp' ? -1 : 1)); draw(); document.querySelector(`[data-grip=${k}]`).focus(); }
+  if (e.key === 'Escape' && S.menu) { S.menu = null; draw(); }
+});
+draw(true);
+}
+</script>
+</body>
+</html>

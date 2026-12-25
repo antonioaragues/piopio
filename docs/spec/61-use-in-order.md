@@ -43,7 +43,7 @@ You never have to go past the one that's enough for you.
 | | You do | You get |
 |---|---|---|
 | **0** | Nothing | Today's Piopio. No new row, no new word |
-| **1** | Codex runs out. Its card offers **Go on with…**, with a box: **Do this every time** | An order, made from the moment you needed it |
+| **1** | Codex runs out. The notice offers **Go On with Opus**. Once it's working, Piopio asks if it should do that every time | An order, made from the moment you needed it |
 | **2** | Settings › Models › **Use in order**: drag rows | "Codex, then Sonnet on OpenRouter, then my Ollama" |
 | **3** | Give a row a limit | "Up to 80% of my Claude week", "up to $5 a day" |
 
@@ -51,6 +51,8 @@ Step 1 is how most people should meet this. Nobody opens Settings to plan for a 
 moment the question is concrete.
 
 ## 3. What it looks like
+
+The screens are in [docs/design/use-in-order](../design/use-in-order/README.md), a working mockup (2026-12-25, not confirmed).
 
 **Settings › Models › Use in order**
 
@@ -71,11 +73,12 @@ work the way I think.
 **The picker** has one more row at the top, "My order · now Opus 5.6 · Claude Code". Picking a model by name still means
 that model and nothing else.
 
-**The conversation,** when it moves, gets one quiet line: "Codex's plan is used up until 14:05. Going on with Opus 5.6 in
-Claude Code, with Codex's notes and the whole conversation at hand."
+**The conversation,** when it moves, gets one quiet line: "Codex ran out. Opus 5.6 goes on in Claude Code". It opens to show
+what was handed over (§6).
 
-**The card,** when it has to ask: "Codex and your Claude limit are used up. Go on with Sonnet 5.6 on OpenRouter credits?"
-with **Go on**, **Wait until 14:05** and **Always go on**.
+**The question,** when it has to ask, is the composer's notice: "Your plans are used up · the next reply on OpenRouter costs
+about $0.40", with **Go On with Sonnet 5.6** and **Wait until 14:05**. The arrow on the first adds "Go on, up to $5 a day" and
+"Always go on".
 
 ## 4. What people would write with it
 
@@ -197,9 +200,9 @@ provider) stays.
 
 1. **Automations** can use Codex and Antigravity plans. Claude Code's plan waits for Anthropic's written answer; on an API
    key, Claude Code can run them.
-2. **Piopio's own Claude sign-in should go.** `connectMethods` offers whatever sign-in pi has, and pi's Anthropic one asks
-   for claude.ai access with Claude Code's own identity (`claude-cli` as its user agent). That is what the page forbids.
-   Claude stays through Claude Code and through an API key.
+2. **Piopio's own Claude sign-in stays as it is** (the user, 2026-12-25), knowing what the page says. It comes from pi:
+   `connectMethods` offers whatever sign-in pi has. An order can use it like any other pick, in your conversations and not in
+   automations.
 3. **Never touch a coding agent's credentials,** never pass its model to another loop, and never offer any of this as a
    hosted service. The first two hold today (31 CA2).
 
@@ -227,8 +230,8 @@ rules. Runs start one at a time per plan, with no retries in a loop.
 
 - **29 Provider order.** Kept: switching before output (PO4), resting (PO5), saying so (PO8), away (PO9). Its §5 table is
   narrowed by UO5. Dropped: PO1–PO3, PO7, with the merged picker rows, "Not the same model" and "Show every route".
-  What's lost: with 29, *every* model you pick gets its backup for free. Here only an order does. The card's "Do this
-  every time" is what makes up for it.
+  What's lost: with 29, *every* model you pick gets its backup for free. Here only an order does. The offer to "always
+  go on" is what makes up for it.
 - **28 Auto model.** 28 says which model suits a *kind of work*; this says what pays for it, and what follows. A role can
   name an order. 28's AM9 ("no fallback between roles") holds.
 - **52 B Plan limits.** PL1 gives the numbers and PL2 the wait. The limit card is one card, PL2's, with **Go on with…**.
@@ -259,7 +262,7 @@ rules. Runs start one at a time per plan, with no retries in a loop.
 |---|---|---|
 | **UO-0** | 52's PL-1: read and show limits; the card with the reset time | A Claude Code conversation at its limit says when it's back |
 | **UO-1** | **Go on with…** on that card, by hand, including from one coding agent to another; the brief and `earlier_work` (§6), then `work_notes`; §6.3's trial | A Build task cut by Codex's limit is finished by Claude Code, in the same conversation, without repeating what was done |
-| **UO-2** | One order, *until it runs out*; Do this every time; Settings; the picker's row; coming back | "Codex, then OpenRouter" works for a day without touching anything, and asks once before spending |
+| **UO-2** | One order, *until it runs out*; the offer to do it every time; Settings; the picker's row; coming back | "Codex, then OpenRouter" works for a day without touching anything, and asks once before spending |
 | **UO-3** | Limits per row; several orders; projects, agents and automations | An automation at 03:00 moves to credits and stops at its $2 |
 | **UO-4** | Automations on coding agents (UO13), Codex and Antigravity first (§7) | One runs on Codex at night and stops at half the window |
 
@@ -287,5 +290,3 @@ The user guide changes with the code: `connect-a-model.md` from UO-1 on.
 1. **How much of the plan is kept for you** when automations use it. *Recommended: half of each window*, and you change it.
 2. **Ask Anthropic in writing** (§7): may an open-source app on the user's Mac start the unmodified Claude Code, signed in
    by the user, with the user there and on a schedule?
-3. **Take out Piopio's own Claude sign-in now?** *Recommended: yes*, apart from this spec, with a message that sends whoever
-   uses it to Claude Code.
