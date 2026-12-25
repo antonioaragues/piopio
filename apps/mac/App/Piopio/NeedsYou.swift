@@ -159,11 +159,10 @@ struct WaitingItem: View {
     private var isOpen: Bool { expanded == entry.id }
     private var thread: ThreadModel? { entry.kind == .buildPrompt ? entry.session.map { engine.thread($0.ref) } : nil }
 
-    /// Its tile (docs/design/home 3a): orange asks first, red failed or broken, the accent for the rest.
-    private var tone: StatusTone {
-        if entry.isApproval { return .approval }
-        return entry.kind == .runFailed || entry.kind == .problem ? .failed : .other
-    }
+    /// Its tile (docs/design/waiting): red failed or broken, yolk for everything that waits for your answer.
+    private var tone: StatusTone { entry.kind == .runFailed || entry.kind == .problem ? .failed : .waiting }
+    /// Open, what waits for you sits on the yolk tint.
+    private var tinted: Bool { isOpen && tone == .waiting }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -171,7 +170,7 @@ struct WaitingItem: View {
                 StatusTile(tone: tone)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(line).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.tail)
-                    Text("\(origin) · \(BuildSessionView.relative(entry.at))\(changed)").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    Text("\(origin) · \(BuildSessionView.relative(entry.at))\(changed)").font(.system(size: 12)).foregroundStyle(tinted ? Color.dsWaitingText : Color.dsFg3).lineLimit(1)
                 }
                 Spacer(minLength: 12)
                 AskAboutButton(engine: engine, entry: entry)
@@ -185,7 +184,7 @@ struct WaitingItem: View {
             if isOpen { detail.padding(.leading, 52).padding(.trailing, 12).padding(.bottom, 12).transition(.opacity) }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).padding(.leading, 52).padding(.bottom, 8) }
         }
-        .background(hovering ? Color.dsChip.opacity(0.45) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(tinted ? Color.dsWaitingTint : hovering ? Color.dsChip.opacity(0.45) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
         .disabled(busy)
         .task(id: entry.session?.ref.id) { if let thread { await thread.open() } }
@@ -306,7 +305,7 @@ struct WaitingItem: View {
                     .lineSpacing(5).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(tone == .waiting ? Color.dsWaitingWell : Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             // The Watchdog's and a reported problem's rows already have Open.
             if entry.kind != .watchdog && entry.kind != .problem && entry.kind != .decision {

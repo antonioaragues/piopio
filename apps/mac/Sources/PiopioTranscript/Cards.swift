@@ -664,7 +664,7 @@ struct DisclosureCardView: View {
     }
 
     /// One line, 13 fg3, no icon (chat v3, 14a): "Thought for 3s, edited [RESUMEN.md] +13 ›", or a spinner and what's
-    /// running now. A dot only when it waits for you (amber) or a step failed (red).
+    /// running now. A dot only when it waits for you (yolk) or a step failed (red).
     private var quietLine: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -673,7 +673,7 @@ struct DisclosureCardView: View {
                         if card.working {
                             RunningRing()
                         } else if card.waiting {
-                            Circle().fill(Color(nsColor: DS.accent)).frame(width: 6, height: 6)
+                            WaitingDot()
                         }
                         if card.parts.isEmpty {
                             Text(card.title).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1).truncationMode(.tail)
@@ -750,7 +750,7 @@ struct DisclosureCardView: View {
             Button(action: toggle) {
                 HStack(spacing: 8) {
                     if card.working { RunningRing() }
-                    if card.waiting { Circle().fill(Color(nsColor: DS.accent)).frame(width: 6, height: 6) }
+                    if card.waiting { WaitingDot() }
                     Text(card.title).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: card.failed ? DS.fg : DS.fg3))
                         .lineLimit(1).truncationMode(.tail)
                     if !card.detail.isEmpty {
@@ -876,7 +876,7 @@ struct LogStepView: View {
     private var glyph: some View {
         Group {
             if card.working { RunningRing() }
-            else if card.waiting { Circle().fill(Color(nsColor: DS.accent)).frame(width: 6, height: 6) }
+            else if card.waiting { WaitingDot() }
             else {
                 Image(systemName: card.failed ? "xmark" : card.glyph)
                     .font(.system(size: 10.5, weight: card.failed ? .bold : .regular))

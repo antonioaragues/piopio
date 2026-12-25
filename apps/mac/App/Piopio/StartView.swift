@@ -189,9 +189,9 @@ struct StartView: View {
     }
 }
 
-/// A new conversation (docs/spec/18 §4): the centered start page with Home's box. ⌘N and Conversations' + open it with
-/// no project, a project's + with that project chosen; the box's chip can still change where it goes. One page for
-/// both, so changing the chip keeps what's typed and attached.
+/// A new conversation (docs/spec/18 §4): one question and Home's box. ⌘N and Conversations' + open it with no project,
+/// a project's + with that project chosen; the box's chip can still change where it goes. One page for both, so changing
+/// the chip keeps what's typed and attached.
 struct ConversationStart: View {
     let engine: EngineController
     @Binding var item: SidebarItem
@@ -200,6 +200,8 @@ struct ConversationStart: View {
     @Environment(\.startBack) private var back
     /// A temporary chat (docs/spec/14 M4): the corner button, or New Temporary Chat (⌃⌘N) through the box.
     @State private var temporary = false
+    /// What's in the box: a suggestion fills it, and they step back once you write your own.
+    @State private var written = ""
 
     private var project: ProjectInfo? {
         guard targetRaw.hasPrefix("project:") else { return nil }
@@ -208,31 +210,18 @@ struct ConversationStart: View {
     }
 
     var body: some View {
-        // One question, centered (docs/spec/18 §20, design docs/design/new-conversation, proposal A): a mark, "What's next
-        // in Tesis?", the box, and a row of pills: conversations to pick up and what this one uses (linked folders,
-        // memory); with no project, your latest projects.
-        GeometryReader { g in
-            ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 48)
-                    mark.padding(.bottom, 18)
-                    title
-                        .multilineTextAlignment(.center)
-                        .padding(.bottom, 26)
-                    AskBox(engine: engine, item: $item, showsWhere: false, prominent: true, temporary: $temporary)
-                    pills.padding(.top, 18)
-                    // A project just made in the sidebar (docs/spec/18 §17): its instructions are written here, or later.
-                    if let project, ProjectNaming.shared.fresh.contains(project.id), engine.sessions(in: project).isEmpty {
-                        instructionsLine(project).padding(.top, 14)
-                    }
-                    Spacer(minLength: 48)
-                    // A little above the middle, where the eye lands.
-                    Color.clear.frame(height: g.size.height * 0.08)
-                }
-                .frame(width: 640)
-                .frame(minHeight: g.size.height)
-                .frame(maxWidth: .infinity)
+        // The question, the box, and where to begin (docs/spec/18 §20, docs/design/waiting): with no project, three
+        // suggestions and your latest projects; in one, its last conversations and what this one uses.
+        AskPage {
+            if temporary, project == nil {
+                TemporaryChatIcon(size: 19, weight: .light).foregroundStyle(Color.dsTemporary).frame(width: 44, height: 44)
+                    .background(Color.dsTemporaryTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 16)
             }
+            AskTitle(title)
+            AskBox(engine: engine, item: $item, showsWhere: false, prominent: true, temporary: $temporary, written: $written)
+            if let project { inProject(project) } else { noProject }
         }
         .temporaryCorner($temporary, shown: targetRaw == "chat")
         .onExitCommand { back?() }
@@ -245,85 +234,217 @@ struct ConversationStart: View {
         }
     }
 
-    /// The place's mark: a folder, or a conversation; a temporary chat's dashed bubble, tinted.
-    private var mark: some View {
-        let temp = temporary && project == nil
-        return Group {
-            if temp { TemporaryChatIcon(size: 19, weight: .light) } else { Image(systemName: project != nil ? "folder" : "bubble.left").font(.system(size: 19, weight: .light)) }
+    /// "What's next in Tesis?"; "What's on your mind?" with no project; "Temporary chat".
+    private var title: String {
+        if let project { return "What's next in \(project.name)?" }
+        return temporary ? "Temporary chat" : "What's on your mind?"
+    }
+
+    // MARK: In a project
+
+    /// Its last conversations, to pick up, and what this one uses: linked folders and memory, which open the project's
+    /// settings.
+    @ViewBuilder private func inProject(_ place: ProjectInfo) -> some View {
+        let recent = Array(engine.sessions(in: place).filter(\.listed).sorted { $0.updatedAt > $1.updatedAt }.prefix(3))
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                StartRowsLabel("Pick up where we left off")
+                ForEach(recent, id: \.ref.id) { s in
+                    StartRow(symbol: "bubble.left", title: s.title, trailing: BuildSessionView.relative(s.updatedAt), help: "Open “\(s.title)”") { item = .session(s.ref.id) }
+                }
+            }
+            .padding(.top, 22)
         }
-            .foregroundStyle(temp ? Color.dsTemporary : Color.dsFg2)
-            .frame(width: 44, height: 44)
-            .background(temp ? Color.dsTemporaryTint : Color.dsChip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .accessibilityHidden(true)
+        uses(place).padding(.top, 16).padding(.leading, 12)
+        // A project just made with no instructions (docs/spec/18 §17): they're written here, or later.
+        if FreshProjects.shared.ids.contains(place.id), engine.sessions(in: place).isEmpty {
+            instructionsLine(place).padding(.top, 14).padding(.leading, 12)
+        }
     }
 
-    /// "What's next in Tesis?", the place's name in grey; "What's on your mind?" with no project; "Temporary chat".
-    private var title: Text {
-        if temporary, project == nil { return Text("Temporary chat").font(.system(size: 30, weight: .semibold)) }
-        guard let name = project?.name else { return Text("What's on your mind?").font(.system(size: 30, weight: .semibold)) }
-        return (Text("What's next in ") + Text(name).foregroundColor(Color.dsFg3) + Text("?")).font(.system(size: 30, weight: .semibold))
-    }
-
-    /// The project the page is in.
-    private var place: ProjectInfo? { project }
-
-    /// "Pick up  Chapter 3 outline  Check the citations   Uses  2 folders  Memory"; with no project, "Or in" and your
-    /// three latest projects.
-    @ViewBuilder private var pills: some View {
-        if let place {
-            let recent = Array(engine.sessions(in: place).filter(\.listed).sorted { $0.updatedAt > $1.updatedAt }.prefix(2))
-            let linked = (place.folders ?? []).filter { $0.missing != true }.count
-            let memory = FileManager.default.fileExists(atPath: ProjectFile.memory.url(place).path)
-            if !recent.isEmpty || linked > 0 || memory {
-                PillRow {
-                    if !recent.isEmpty {
-                        PillLabel("Pick up")
-                        ForEach(recent, id: \.ref.id) { s in
-                            Pill(symbol: "bubble.left", text: s.title, help: "Open “\(s.title)”") { item = .session(s.ref.id) }
-                        }
+    /// "I'll also use 2 linked folders and what I remember from here."
+    @ViewBuilder private func uses(_ place: ProjectInfo) -> some View {
+        let linked = (place.folders ?? []).filter { $0.missing != true }.count
+        let memory = FileManager.default.fileExists(atPath: ProjectFile.memory.url(place).path)
+        if linked > 0 || memory {
+            HStack(spacing: 4) {
+                Text("I'll also use")
+                if linked > 0 {
+                    TextLink("\(linked) linked folder\(linked == 1 ? "" : "s")", help: "Every conversation here can use them") {
+                        NotificationCenter.default.post(name: .projectSettings, object: place.id)
                     }
-                    if linked > 0 || memory {
-                        PillLabel("Uses").padding(.leading, recent.isEmpty ? 0 : 10)
-                        if linked > 0 {
-                            Pill(symbol: "link", text: "\(linked) folder\(linked == 1 ? "" : "s")", help: "Linked folders: every conversation here can use them") {
-                                NotificationCenter.default.post(name: .projectSettings, object: place.id)
-                            }
-                        }
-                        if memory {
-                            Pill(symbol: "brain", text: "Memory", help: "What its conversations keep for each other (NOTES.md)") {
-                                NotificationCenter.default.post(name: .projectSettings, object: place.id + "|memory")
-                            }
-                        }
+                }
+                if linked > 0, memory { Text("and") }
+                if memory {
+                    TextLink("what I remember from here", help: "What its conversations keep for each other (NOTES.md)") {
+                        NotificationCenter.default.post(name: .projectSettings, object: place.id + "|memory")
                     }
                 }
             }
-        } else {
-            let latest = Array(engine.projects.filter { $0.missing != true }
-                .sorted { (engine.sessions(in: $0).map(\.updatedAt).max() ?? $0.addedAt) > (engine.sessions(in: $1).map(\.updatedAt).max() ?? $1.addedAt) }
-                .prefix(3))
-            if !latest.isEmpty {
-                PillRow {
-                    PillLabel("Or in")
-                    ForEach(latest) { p in
-                        Pill(symbol: "folder", text: p.name, help: "New conversation in \(p.name)") { targetRaw = "project:" + p.id }
-                    }
-                }
-            }
+            .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
         }
     }
 
     /// "Instructions for every conversation here go in AGENTS.md. Write them": the project's settings, on the editor
     /// (18 §19).
     private func instructionsLine(_ p: ProjectInfo) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text("Instructions for every conversation here go in AGENTS.md.").foregroundStyle(Color.dsFg2)
-            Button("Write them") { NotificationCenter.default.post(name: .projectSettings, object: p.id + "|instructions") }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-            .help("Edit \(p.name)'s AGENTS.md")
+        HStack(spacing: 4) {
+            Text("Instructions for every conversation here go in AGENTS.md.")
+            TextLink("Write them", help: "Edit \(p.name)'s AGENTS.md") { NotificationCenter.default.post(name: .projectSettings, object: p.id + "|instructions") }
         }
-        .font(.system(size: 12.5))
-        .padding(.leading, 14)
+        .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+    }
+
+    // MARK: With no project
+
+    private var latest: [ProjectInfo] {
+        Array(engine.projects.filter { $0.missing != true }
+            .sorted { (engine.sessions(in: $0).map(\.updatedAt).max() ?? $0.addedAt) > (engine.sessions(in: $1).map(\.updatedAt).max() ?? $1.addedAt) }
+            .prefix(3))
+    }
+
+    private var suggestions: [StartSuggestion] { StartSuggestion.all(latest: temporary ? nil : latest.first) }
+
+    @ViewBuilder private var noProject: some View {
+        let all = suggestions
+        let own = !written.isEmpty && !all.contains { $0.text == written }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(all) { s in
+                StartRow(symbol: s.symbol, title: s.title, detail: s.detail, on: written == s.text, help: "Writes it in the box; nothing is sent") {
+                    written = written == s.text ? "" : s.text
+                    // About a project: it goes there, so Piopio can read it.
+                    if let project = s.project { targetRaw = "project:" + project }
+                }
+            }
+        }
+        .padding(.top, 20)
+        // They'd replace what you wrote.
+        .disabled(own).opacity(own ? 0.45 : 1)
+        if !temporary, !latest.isEmpty {
+            FlowLayout(spacing: 8) {
+                Text("Or start in").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(height: 28)
+                ForEach(latest) { p in
+                    Pill(symbol: "folder", text: p.name, help: "New conversation in \(p.name)") { targetRaw = "project:" + p.id }
+                }
+            }
+            .padding(.top, 16).padding(.leading, 12)
+        }
+    }
+}
+
+/// A way to begin, under the New conversation page's box: choosing it writes `text` in the box, to change or send.
+struct StartSuggestion: Identifiable {
+    let symbol: String
+    let title: String
+    let detail: String
+    let text: String
+    var project: String?
+    var id: String { title }
+
+    /// The first is about your latest project, when there's one: code to explain, or a folder to look through.
+    static func all(latest: ProjectInfo?) -> [StartSuggestion] {
+        let first: StartSuggestion = if let latest {
+            latest.branch != nil
+                ? .init(symbol: "folder", title: "Explain \(latest.name)", detail: "how it's laid out and what looks fragile",
+                        text: "Explain this project to me: how it's laid out, how to run it and what looks fragile. Only read; don't change anything.", project: latest.id)
+                : .init(symbol: "folder", title: "Look through \(latest.name)", detail: "what's in it and what needs you",
+                        text: "Look through this folder and tell me what's in it and what needs my attention. Only read; don't change anything.", project: latest.id)
+        } else {
+            .init(symbol: "lightbulb", title: "Understand something", detail: "in plain words, at your pace",
+                  text: "Explain something to me in plain words, one step at a time. First ask me what, and how much I already know.")
+        }
+        return [
+            first,
+            .init(symbol: "doc.on.doc", title: "Sort out some documents", detail: "you attach them, I make sense of them",
+                  text: "Go through these documents and tell me what needs my attention."),
+            .init(symbol: "bubble.left", title: "Think something through", detail: "I ask, you answer, we end with a draft",
+                  text: "Help me think something through. Ask me one question at a time, and finish with a draft."),
+        ]
+    }
+}
+
+// MARK: One question (New conversation, New project)
+
+/// A page with one question (docs/design/waiting): a 640pt column, left-aligned, a little above the middle.
+struct AskPage<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        GeometryReader { g in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 48)
+                    VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: 640, alignment: .leading)
+                    Spacer(minLength: 48)
+                    // A little above the middle, where the eye lands.
+                    Color.clear.frame(height: g.size.height * 0.08)
+                }
+                .padding(.horizontal, 32)
+                .frame(minHeight: g.size.height)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+struct AskTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 32, weight: .semibold)).tracking(-0.8).foregroundStyle(Color.dsFg)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.bottom, 24)
+    }
+}
+
+struct StartRowsLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.leading, 12).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One way to begin: its glyph, what it is, a few words more, and when on the right.
+struct StartRow: View {
+    let symbol: String
+    let title: String
+    var detail = ""
+    var trailing = ""
+    var on = false
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18).accessibilityHidden(true)
+                (Text(title).fontWeight(.semibold).foregroundColor(Color.dsFg) + Text(detail.isEmpty ? "" : " · \(detail)").foregroundColor(Color.dsFg2))
+                    .font(.system(size: 14)).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 12)
+                if !trailing.isEmpty { Text(trailing).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize() }
+            }
+            .padding(.horizontal, 12).frame(height: 44)
+            .background(on || hovering ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+}
+
+/// An underlined word in a sentence that opens something.
+struct TextLink: View {
+    let title: String
+    let help: String
+    let action: () -> Void
+    init(_ title: String, help: String = "", action: @escaping () -> Void) { self.title = title; self.help = help; self.action = action }
+    var body: some View {
+        Button(action: action) { Text(title).underline().foregroundStyle(Color.dsFg) }.buttonStyle(.plain).help(help)
     }
 }
 
@@ -825,7 +946,9 @@ struct RecentFolder: Identifiable, Hashable, Sendable {
     var path: String { url.path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~") }
 
     nonisolated static func scan() -> [RecentFolder] {
-        CodeFolders.scan(limit: 40).folders.map { RecentFolder(url: $0.url, branch: branch($0.url), modified: $0.modified) }
+        // Not what apps keep in ~/Library, such as Piopio's own worktrees.
+        let library = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library").path + "/"
+        return CodeFolders.scan(limit: 40).folders.filter { !$0.url.path.hasPrefix(library) }.map { RecentFolder(url: $0.url, branch: branch($0.url), modified: $0.modified) }
     }
 
     /// The checked-out branch from .git/HEAD, or nil without git.
@@ -1055,23 +1178,7 @@ private struct TemplateGrid: View {
 }
 
 
-/// The New conversation page's pills (docs/spec/18 §20): hairline capsules, centered, wrapping when they don't fit.
-private struct PillRow<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        CenteredFlow(spacing: 8) { content }
-            .frame(maxWidth: .infinity)
-    }
-}
-
-private struct PillLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).frame(height: 28)
-    }
-}
-
+/// "Or start in": a project, as a hairline capsule.
 private struct Pill: View {
     let symbol: String
     let text: String
@@ -1087,56 +1194,13 @@ private struct Pill: View {
             }
             .font(.system(size: 12.5)).foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
             .padding(.horizontal, 11).frame(height: 28)
-            .frame(maxWidth: 220)
+            .frame(maxWidth: 220).fixedSize(horizontal: true, vertical: false)
             .background(hovering ? Color.dsChip : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.dsLine, lineWidth: 0.5))
+            .overlay(Capsule().strokeBorder(Color.dsLine, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(help)
-    }
-}
-
-/// Lays children in rows, centering each row, wrapping when the next one doesn't fit.
-private struct CenteredFlow: Layout {
-    var spacing: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let rows = rows(subviews, width: width)
-        let height = rows.map(\.height).reduce(0, +) + CGFloat(max(rows.count - 1, 0)) * spacing
-        return CGSize(width: width == .infinity ? (rows.map(\.width).max() ?? 0) : width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(subviews, width: bounds.width) {
-            var x = bounds.minX + (bounds.width - row.width) / 2
-            for i in row.items {
-                let size = subviews[i].sizeThatFits(.unspecified)
-                subviews[i].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-            y += row.height + spacing
-        }
-    }
-
-    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
-
-    private func rows(_ subviews: Subviews, width: CGFloat) -> [Row] {
-        var rows: [Row] = [Row()]
-        for i in subviews.indices {
-            let size = subviews[i].sizeThatFits(.unspecified)
-            let extra = rows[rows.count - 1].items.isEmpty ? size.width : size.width + spacing
-            if rows[rows.count - 1].width + extra > width, !rows[rows.count - 1].items.isEmpty {
-                rows.append(Row())
-            }
-            let w = rows[rows.count - 1].items.isEmpty ? size.width : size.width + spacing
-            rows[rows.count - 1].items.append(i)
-            rows[rows.count - 1].width += w
-            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
-        }
-        return rows.filter { !$0.items.isEmpty }
     }
 }

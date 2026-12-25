@@ -69,6 +69,9 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Settings has fewer pages, with text that says what each setting does.
 - An agent's details say first whether it's active and where it runs, and each of its automations has its own Run now.
 - A command that needs a new site asks once, for the command and the site together, and long commands show one step per line.
+- What waits for your answer is yellow everywhere: the dots, the counts and the question itself. Red is only for what failed.
+- A new conversation suggests ways to begin, and in a project it lists the last conversations to pick up.
+- New Project asks which folder: drop one, pick one you used lately, or start an empty one.
 - The box says where a new conversation will work, beside the project: in the folder, on a new branch or in a worktree. You see
   the new branch's name before you send, and can change it and where it starts.
 - The … menu of a project conversation has Push while there are commits to send, with how many and the branch.

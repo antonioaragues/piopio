@@ -492,17 +492,16 @@ struct BuildSessionView: View {
 
     private func viewButton(_ view: SessionPanel) -> some View {
         let on = panelShown && subagentOpen == nil && inspectorTab == view
-        // A blue dot on Inspector while something waits on you (an approval, a question, a command the sandbox stopped).
+        // A yolk dot on Inspector while something waits on you (an approval, a question, a command the sandbox stopped).
         let needsYou = view == .inspector && session.state?.status == .waitingApproval
-        // While the column doesn't show Summary, how many commands and subagents run (docs/spec/43 BG8); the blue
+        // While the column doesn't show Summary, how many commands and subagents run (docs/spec/43 BG8); the yolk
         // dot wins, since it asks for you.
         let running = view == .inspector && !on && !needsYou ? backgroundRunning : 0
         let help = on ? "Hide the \(view.title.lowercased())" : running > 0 ? "\(running) running in the background" : view.help
         return ToolbarIcon(symbol: view.symbol, label: view.title, on: on, help: help) { show(view) }
             .overlay(alignment: .topTrailing) {
                 if needsYou {
-                    Circle().fill(Color.accentColor).frame(width: 7, height: 7)
-                        .overlay(Circle().strokeBorder(Color.dsWin, lineWidth: 1.5))
+                    WaitingDot(size: 8)
                         .offset(x: -4, y: 3)
                         .accessibilityLabel("Waiting on you")
                 } else if running > 0 {
@@ -683,7 +682,7 @@ struct PromptCard: View {
     private var planBar: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                WaitingDot()
                 Text("Build this plan?").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Text(prompt.title.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 Spacer(minLength: 8)
@@ -714,12 +713,12 @@ struct PromptCard: View {
         if let reply = tray.takeReply() { answer(PromptResponse(decision: .deny, text: reply)) } else { tray.focusReply() }
     }
 
-    /// Approvals and questions (docs/design/grey 11c, 11d): a blue dot and the question, its context on the right,
+    /// Approvals and questions (docs/design/grey 11c, 11d; docs/design/waiting): a yolk dot and the question, its context on the right,
     /// what will happen, then the secondary actions as text and one black answer on the right.
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Circle().fill(Color.accentColor).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2.5 }
+                WaitingDot().alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                 Text(heading).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if let step { Text(step).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
@@ -746,7 +745,7 @@ struct PromptCard: View {
                     }
                     .frame(maxHeight: 180)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, -16)
+                    .modifier(PromptDetail(inTray: tray != nil, bleeds: true))
                 } else {
                     ScrollView {
                         Group {
@@ -757,6 +756,7 @@ struct PromptCard: View {
                     }
                     .frame(maxHeight: prompt.tool == "bash" ? 240 : 120)
                     .fixedSize(horizontal: false, vertical: true)
+                    .modifier(PromptDetail(inTray: tray != nil, bleeds: false))
                 }
             }
             if let sites = prompt.sites, !sites.isEmpty { connectsTo(sites) }
@@ -987,6 +987,19 @@ struct KeyBadge: View {
 }
 
 /// A card on its own (Needs you) gets the ask card; in the composer's tray, only the padding.
+/// What a prompt would do: inset in the yolk tray (docs/design/waiting); on a card, a diff runs edge to edge.
+private struct PromptDetail: ViewModifier {
+    let inTray: Bool
+    let bleeds: Bool
+    func body(content: Content) -> some View {
+        if inTray {
+            content.padding(.horizontal, bleeds ? 0 : 12).padding(.vertical, 9)
+                .background(Color.dsWaitingWell)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
+        } else { content.padding(.horizontal, bleeds ? -16 : 0) }
+    }
+}
+
 private struct PromptShell: ViewModifier {
     let inTray: Bool
     func body(content: Content) -> some View {

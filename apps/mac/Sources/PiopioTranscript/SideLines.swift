@@ -71,7 +71,7 @@ extension ItemRenderer {
     /// A proposal (side_propose): a card with Start and Dismiss while it's open; its side's line once started.
     /// Laid out as the grey approval card (docs/design/grey build-approval): the title, and what it is on the right;
     /// the model's reason; Dismiss on the left and Start on the right. It's Piopio's idea, not something waiting on
-    /// you, so it has no blue dot.
+    /// you, so it has no yolk dot.
     func sideProposal(_ t: ToolItem) -> NSAttributedString {
         let title = t.args["title"]?.stringValue ?? ""
         if let s = side(from: t.callId) { return sideLine(s) }
@@ -131,7 +131,7 @@ extension ItemRenderer {
     func sideLine(_ s: SideInfo, lead: String? = nil) -> NSAttributedString {
         let lead = lead ?? (coordinator ? "Thread · " : "Side conversation · ")
         let m = NSMutableAttributedString()
-        if s.state == "needs_you" { m.append(NSAttributedString(string: "●  ", attributes: [.font: NSFont.systemFont(ofSize: 7), .foregroundColor: DS.accent, .baselineOffset: 1.5])) }
+        if s.state == "needs_you" { m.append(WaitingDot.text()) }
         m.append(NSAttributedString(string: lead, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
         m.append(link(s.title, .open, s.id))
         let state = SideOfferModel.state(s)
