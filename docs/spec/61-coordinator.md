@@ -1,7 +1,8 @@
 # 61 · The coordinator: one conversation for a project's work
 
-Status: draft 2026-12-25, not built. The user chose the name, the two ways to add it (§4.4) and asked for this spec;
-decisions CO1–CO14 are proposed and §10's questions are open. Designs:
+Status: draft 2026-12-25, not built. The user chose the name, adding it from the project's menu, starting threads without
+asking (CO5), no section in the project's settings (CO15) and no board beside it (CO16). The other decisions are proposed;
+§10's question is open. Designs:
 [docs/design/coordinator](../design/coordinator/README.md).
 
 It comes from the user's question about Projects in Claude Code and the version T3 Code's author is building, whose goal
@@ -52,16 +53,18 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 | **CO2** | **It's Piopio, in an ordinary Build conversation marked as the project's coordinator.** It works in the project's folder with the project's permissions. It isn't one of your agents (26 CL1). | A new runtime, or an agent with a name |
 | **CO3** | **It does small things itself.** A question, a look at the code or a small single change is done there. A piece of work with its own result gets a thread. | A router that never works, dropped with Dispatch (17, 26 CL11) |
 | **CO4** | **A thread is a side conversation** (24), with its worktree, permissions and tools. What changes is who may start it and how it reports. | A second kind of child session |
-| **CO5** | **It starts threads for what you asked, without asking again.** Its own ideas stay proposals with Start and Dismiss. *Ask me each time* makes every thread a card. | Asking each time by default: it would bring back the work of keeping track |
+| **CO5** | **It starts threads for what you asked, without asking again.** Its own ideas stay proposals with Start and Dismiss. *Ask Before Starting Threads* makes every thread a card. | Asking each time by default: it would bring back the work of keeping track |
 | **CO6** | **What you asked is a record, not a memory.** The engine keeps a list of requests, each with its threads, state and decisions (§5.2). It's in every turn's context and survives compaction. | Trusting the transcript's summary |
 | **CO7** | **The thread that has the subject gets the follow-up.** A new one only for a new piece, or when the old one's branch is merged or discarded. The coordinator says which in a line. | A new thread per message |
 | **CO8** | **What needs you shows at once, with no model call.** The panel, the sidebar's dot, Home and the notification come from the engine. The coordinator hears about it too, in a turn of its own. | Learning it from the coordinator's next message |
 | **CO9** | **Reports don't wait for the other threads.** Those that arrive within a short window (20 s to start with) are one turn. | 24 SC7's wait for every sibling, which stays for ordinary conversations |
 | **CO10** | **It speaks when it has something to say.** A `tell_user` tool writes what you read; the rest of the turn folds into one grey line you can open. A turn with nothing new for you ends in silence. | Hiding its work, as T3 Code does: when it goes wrong you need to see why |
 | **CO11** | **It never merges, discards or approves on its own.** Those are yours, from the panel, the thread or Home. "Merge it" in the conversation counts for a merge, as in 24 §5; an approval is always the button. | Merging by itself when the tests pass |
-| **CO12** | **Two limits on going on without you:** money its threads and itself spend since you last wrote ($5 by default, editable) and 20 woken turns. At either, running threads finish their turn, nothing new starts, and it asks you. | A count of 5 |
+| **CO12** | **No limits to set.** Threads only come from what you asked (§5.3), so it runs out of work by itself. A fixed brake stays in the engine for a fault: after 20 turns in a row with no word from you, reports show without waking it, and it says it paused. Your next message clears it. | A budget and a turn limit in the settings, as first drafted: a guess you would have to understand to change |
 | **CO13** | **One level.** A thread of a coordinator starts no threads. It can say in its report that something else is worth doing. | Trees nobody can follow |
 | **CO14** | **Its threads aren't in the sidebar.** The Coordinator row stands for them, with how many need you. A thread shows there only if you pin it. | Every thread nested under it, as sides are |
+| **CO15** | **Its options live in it.** Its … menu has *Ask Before Starting Threads*, off, and *Remove Coordinator…*; the model is the composer's. Nothing to set up first, and nothing in the project's settings. | A Coordinator section in the project's settings, as first drafted: you'd add it in one place and set it up in another |
+| **CO16** | **A project with a coordinator has no board.** Threads do that job, so there aren't two places for work in parallel. | Both, side by side |
 
 ## 4. What you see
 
@@ -91,11 +94,11 @@ The app's words are *Coordinator* and *Threads*. Outside a coordinator, side con
 
 ### 4.4 Adding and removing it
 
-- **The project's menu** (right click): **Add Coordinator…**, under New Conversation. It's gone once there is one.
-- **The project's settings**, a Coordinator section: Add…, or its options (starting threads, threads at once, spending
-  without you, model) and Remove….
-- Both open the same sheet, which says what changes and what doesn't, and asks only how threads start. Adding it opens
-  its conversation with the composer ready.
+- **The project's menu** (right click): **Add Coordinator…**, under New Conversation. It's gone once there is one. This is
+  the one way to add it.
+- **The sheet it opens** says what changes and what doesn't, and asks nothing. Adding it opens its conversation with the
+  composer ready.
+- **Its … menu** has its two options (CO15).
 - **The + on a project doesn't change:** it starts an ordinary conversation. A new project isn't asked about it.
 - **Removing it** makes its threads ordinary conversations, with their branches and history. Working ones go on. Queued
   ones don't start, and the confirmation says how many. The coordinator's conversation stays too, as an ordinary one;
@@ -109,7 +112,7 @@ trial (§7) says it works.
 ### 5.1 The mark
 
 `CatalogEntry.coordinator: true` on a Build session, and `ProjectInfo.coordinator?: { ref }`. One per project, checked
-by the engine. The options live with the project. A Read only project can have one: its threads share the folder and
+by the engine. `askFirst` is kept on the same entry. A Read only project can have one: its threads share the folder and
 change nothing.
 
 ### 5.2 The record
@@ -133,7 +136,7 @@ the export is done, write its notes") while keeping 24 SC3's guarantee: a report
 request, so they can't start work you didn't ask for. With no open request the call is refused, and says to use
 `side_propose`.
 
-With *Ask me each time*, the call leaves 24's offer card and the thread starts when you press the button.
+With *Ask Before Starting Threads*, the call leaves 24's offer card and the thread starts when you press the button.
 
 ### 5.4 Reports
 
@@ -143,7 +146,7 @@ With *Ask me each time*, the call leaves 24's offer card and the thread starts w
 |---|---|---|
 | Waits for | Every working sibling | A window from the first report |
 | Text | 400 characters | 2,000, then `side_read` |
-| Quiet after | 5 woken turns | CO12's limits |
+| Quiet after | 5 woken turns | 20, and it says it paused (CO12) |
 | After a turn you drove in the thread | Quiet | Quiet, and the record's live state still changes |
 
 - An approval or question answered before the window closes is withdrawn from it, as `withdrawNote` does for tasks.
@@ -168,16 +171,24 @@ shown, so you always get an answer.
 ### 5.6 What threads get
 
 A line saying they work for the coordinator, and to end with what was done, how it was checked and what's left to decide.
-No side tools (CO13) and no board tools: one job isn't split in two places.
+No side tools (CO13) and no board tools (CO16).
 
-### 5.7 Beside the board
+### 5.7 In place of the board
 
-The board (26) splits one job inside a conversation; the coordinator keeps many jobs. In this version the coordinator has
-no board tools and the board works as today in the project's other conversations. CQ1 asks whether to join them.
+While a project has a coordinator, parallel work (26 §4) is off there: no conversation in it gets the board's tools or
+`offer_parallel`, and the Board row, its menu item and the Parallel work settings are hidden.
+
+- **Tasks already on the board** when you add it: the sheet says how many. They finish as they would, and the Board row
+  stays until the last one is done or closed.
+- **What the board did and threads don't:** a review by a helper with fresh eyes, the checks after each merge, and one
+  work branch for the whole job. The coordinator reads the diff and runs the checks before it says a thread is done
+  (§5.5); a second pair of eyes is a review you ask for. The trial says whether that's enough.
+- **Removing the coordinator** brings the project's way of working back as it was.
 
 ### 5.8 Protocol
 
-- `projects.coordinator.add({ project, start? })`, `.configure`, `.remove`; `projects.coordinator.get` for the record.
+- `projects.coordinator.add({ project })`, `.configure({ project, askFirst })`, `.remove`; `projects.coordinator.get` for
+  the record.
 - `SessionSummary.side.how` gains `coordinator`.
 - The panel uses what exists: `SessionSummary.side`, `decisions.list` filtered by thread, `decisions.answer`,
   `sessions.finish`.
@@ -195,9 +206,9 @@ no board tools and the board works as today in the project's other conversations
 
 | Phase | Scope | Done when | Size |
 |---|---|---|---|
-| **CO-0 · It coordinates** | The mark, the record, starting by request, reports, the prompt and `tell_user`; the menu, the sheet and the sidebar row. Threads show as today's lines in the transcript. | A week of real work on this repository goes through it, and §8's set passes | M |
-| **CO-1 · The panel** | Threads, a thread beside, answering and merging there, the settings section | Three requests at once are asked, answered, reviewed and merged without leaving the coordinator | M |
-| **CO-2 · After the trial** | The suggestion, moving a conversation into it, the phone's view, CQ1 | Decided from what CO-0 and CO-1 show | S |
+| **CO-0 · It coordinates** | The mark, the record, starting by request, reports, the prompt and `tell_user`; the menus, the sheet and the sidebar row; no board beside it. Threads show as today's lines in the transcript. | A week of real work on this repository goes through it, and §8's set passes | M |
+| **CO-1 · The panel** | Threads, a thread beside, answering and merging there | Three requests at once are asked, answered, reviewed and merged without leaving the coordinator | M |
+| **CO-2 · After the trial** | The suggestion, moving a conversation into it, the phone's view | Decided from what CO-0 and CO-1 show | S |
 
 CO-0 comes first because the judgement is the risk, not the panel. If a week of real use doesn't beat side conversations
 as they are, it stops there.
@@ -211,7 +222,9 @@ With the scripted model and a fake clock:
   that turn.
 - A finished thread reports while a sibling works. Two within the window are one turn. An approval answered inside it
   isn't reported.
-- At the money or turn limit nothing starts, and your next message clears it.
+- After 20 turns with no word from you, a report doesn't wake it and it says it paused; your next message clears it.
+- Adding one hides the board and takes its tools from the project's conversations; tasks under way still finish, and
+  removing it brings the way of working back.
 - A thread has no side or board tools. After compaction and after a restart, the record is whole.
 - A turn begun by you always shows an answer; one begun by a report may show none.
 - An ordinary conversation's side conversations behave exactly as before (`side.test.ts` unchanged).
@@ -228,14 +241,11 @@ those do.
 - No dependency graph. Order is the coordinator's, from the record.
 - No automations inside it. Pull request events go to the thread that owns the branch, as today (17 §5).
 
-## 10. Open questions
+## 10. Open question
 
-- **CQ1.** The board: leave both, as §5.7, or show the board's tasks in the Threads panel and drop the Board row in
-  projects with a coordinator? Proposed: leave both now and decide after the trial. Joining them early means merging two
-  ways of reviewing and merging.
-- **CQ2.** Is *On its own* right as the default (CO5)? Proposed: yes, with CO12's limits.
-- **CQ3.** Are $5 and 20 turns the right limits? They're guesses until CO-0 measures a normal day.
-- **CQ4.** On a subscription there are no dollars to count. Proposed: the turn limit alone, and say so in the settings.
+- **CQ1.** Does the board go from projects without a coordinator too? CO16 only hides it beside one. Taking it out of
+  Piopio would undo 26's helpers, reviews and playbooks, so it's a decision of its own. Proposed: after the trial, when
+  it's clear that threads cover what it did.
 
 ## 11. Sources
 

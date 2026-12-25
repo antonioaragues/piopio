@@ -9,6 +9,6 @@ links between the screens, is [here](https://claude.ai/artifact/TTQaHU8Es9bgHHgR
 - `Classic.dc.html`: a project without a coordinator, in the same sidebar.
 - `Menu.dc.html`: Add Coordinator… in the project's menu.
 - `AddCoordinator.dc.html`: the sheet it opens.
-- `Settings.dc.html`: the Coordinator section of the project's settings, with and without one. The rest of the sheet is
-  shortened.
+- `Options.dc.html`: the coordinator's own … menu: ask before starting threads, and removing it. There's nothing about it
+  in the project's settings (the user's call, 2026-12-25).
 - `canvas.json`: how the screens are laid out.

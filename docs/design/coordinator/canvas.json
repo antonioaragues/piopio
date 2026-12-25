@@ -43,18 +43,18 @@
    "is_interactive": true
   },
   "AddCoordinator.dc.html": {
-   "x": 0,
+   "x": 1360,
    "y": 1880,
    "w": 560,
-   "h": 560,
+   "h": 340,
    "title": "5 · La hoja que abre"
   },
-  "Settings.dc.html": {
-   "x": 640,
+  "Options.dc.html": {
+   "x": 0,
    "y": 1880,
-   "w": 600,
+   "w": 1280,
    "h": 820,
-   "title": "6 · Ajustes del proyecto",
+   "title": "6 · Sus opciones, en su propio menú",
    "is_interactive": true
   }
  },
@@ -64,7 +64,7 @@
   "Classic.dc.html",
   "Menu.dc.html",
   "AddCoordinator.dc.html",
-  "Settings.dc.html"
+  "Options.dc.html"
  ],
  "notes": {},
  "designSystems": []
