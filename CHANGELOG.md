@@ -67,6 +67,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Settings has fewer pages, with text that says what each setting does.
 - An agent's details say first whether it's active and where it runs, and each of its automations has its own Run now.
 - A command that needs a new site asks once, for the command and the site together, and long commands show one step per line.
+- The box says where a new conversation will work, beside the project: in the folder, on a new branch or in a worktree. You see
+  the new branch's name before you send, and can change it and where it starts.
 - The … menu of a project conversation has Push while there are commits to send, with how many and the branch.
 - An event's card says the year when it isn't this one.
 - An answered permission card is a small box that says what you decided, with Change to revisit it.

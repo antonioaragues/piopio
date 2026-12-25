@@ -2484,8 +2484,8 @@ export const methods = {
 	/** A commit message for `paths`, written by the utility model from the diff. */
 	"git.message": { params: Type.Object({ cwd: Type.String(), paths: Type.Optional(Type.Array(Type.String())) }), result: Type.Object({ message: Type.String() }) },
 	"git.sync": { params: Type.Object({ cwd: Type.String(), action: literals("push", "pull", "fetch") }), result: Type.Object({ output: Type.String() }) },
-	/** A branch name for a new session, from its prompt. */
-	"git.suggestBranch": { params: Type.Object({ prompt: Type.String() }), result: Type.Object({ branch: Type.String() }) },
+	/** A branch name for a new session, from its prompt; with `cwd`, one that repository doesn't have yet. */
+	"git.suggestBranch": { params: Type.Object({ prompt: Type.String(), cwd: Type.Optional(Type.String()) }), result: Type.Object({ branch: Type.String() }) },
 	/** Build: what `/` offers besides Piopio's own commands: pi prompt templates, skills and extension commands. */
 	"sessions.commands": {
 		params: Type.Object({ ref: ContainerRef }),

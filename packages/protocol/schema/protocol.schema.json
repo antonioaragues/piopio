@@ -64004,6 +64004,9 @@
 			"properties": {
 				"prompt": {
 					"type": "string"
+				},
+				"cwd": {
+					"type": "string"
 				}
 			}
 		},

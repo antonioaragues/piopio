@@ -497,7 +497,10 @@ struct AskBox: View {
     @State private var sending = false
     @State private var sendError: String?
     @State private var mode: ApprovalMode?
-    @State private var workOn: WorkOnChoice = .folder
+    @State private var workOn = WorkOnDraft()
+    @State private var placing = false
+    /// The project's git: its branches, and what isn't committed. Only for a project with git.
+    @State private var git: GitModel?
     @State private var recent: [RecentFolder] = []
     @State private var picking = false
     /// Start in Plan: the agent proposes a plan before it changes anything (folder projects).
@@ -677,7 +680,7 @@ struct AskBox: View {
             if restoring { restoring = false } else { perch?.model.typed(t) }
         }
         .onChange(of: attachments) { _, _ in saveHomeDraft() }
-        .onChange(of: targetRaw) { _, _ in mode = nil; workOn = .folder; plan = false; if target != .chat { temporary = false } }
+        .onChange(of: targetRaw) { _, _ in mode = nil; workOn = WorkOnDraft(); plan = false; if target != .chat { temporary = false } }
         // Turning temporary on or off moves the draft between memory and disk.
         .onChange(of: temporary) { _, on in if projectId == nil { StartDrafts.shared.temporaryChat = on; saveHomeDraft() } }
         // Only the box that made it temporary clears it: Home's box disappears after the New conversation page appears.
@@ -709,6 +712,20 @@ struct AskBox: View {
             focused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .focusHome)) { _ in focused = true }
+        // Read again when the project or its branch changes, and each time its menu opens.
+        .task(id: [project?.path, project?.branch, placing ? "open" : nil]) {
+            guard let project, project.branch != nil else { git = nil; return }
+            let model = git?.cwd == project.path ? git! : GitModel(cwd: project.path, engine: engine)
+            git = model
+            await model.refresh()
+        }
+        .task(id: [text, project?.path, workOn.choice.rawValue]) {
+            guard project != nil, workOn.choice != .folder else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let name = await suggestedBranch(text)
+            if !Task.isCancelled { workOn.suggested = name }
+        }
         .task {
             let known = Set(engine.projects.map(\.path))
             recent = await Task.detached { RecentFolder.scan().filter { !known.contains($0.url.path) } }.value
@@ -726,13 +743,66 @@ struct AskBox: View {
     /// Where this goes (docs/spec/18 §4, §16): in the bottom row, plain text with no chevron (grey ink, principle 6),
     /// naming the kind ("Chat with Piopio", "Project · storefront", "Agent · Rita") so it reads as the place you pick
     /// an agent too (ux-ui audit 2026-12-12); a popover with search over projects, agents and folders on this Mac.
+    /// A project with git has a second half: where in it the conversation works (CF11).
     private var targetMenu: some View {
-        Button { picking = true } label: { Text(targetLabel).lineLimit(1) }
+        HStack(spacing: 0) {
+            targetButton
+            if let folder = workOnFolder {
+                Rectangle().fill(Color.dsLine).frame(width: 1, height: 16)
+                workOnButton(folder)
+            }
+        }
+        .background(Color.dsChip, in: Capsule())
+        .clipShape(Capsule())
+    }
+
+    private var workOnFolder: WorkOnFolder? {
+        // While another project's git is being read, the last one's says nothing about it.
+        let git = git?.cwd == project?.path ? git : nil
+        guard let project, project.branch != nil, let branch = git?.status?.branch ?? project.branch else { return nil }
+        // Only those in the folder itself: a worktree's work doesn't meet this one's.
+        let busy = engine.sessions(in: project).contains { $0.cwd == project.path && [.running, .waitingApproval].contains(engine.liveStatus[$0.ref.id]) }
+        return WorkOnFolder(branch: branch, branches: git?.branches.map(\.name) ?? [branch], changes: git?.changedCount ?? 0, busy: busy)
+    }
+
+    private func workOnLabel(_ folder: WorkOnFolder) -> String {
+        switch workOn.choice {
+        case .folder: folder.branch
+        case .branch: workOn.branchName.isEmpty ? "New branch" : workOn.branchName
+        case .worktree: workOn.branchName.isEmpty ? "Worktree" : workOn.branchName
+        }
+    }
+
+    private func workOnButton(_ folder: WorkOnFolder) -> some View {
+        let label = workOnLabel(folder)
+        return Button { placing = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: workOn.choice == .worktree ? WorkOnChoice.worktree.symbol : WorkOnChoice.branch.symbol).font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                Text(label).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .buttonStyle(TargetPillStyle())
+        .help(workOn.choice == .folder ? "Works in the folder, on \(label)" : workOn.choice == .branch ? "On a new branch: \(label)" : "In a worktree: \(label)")
+        .accessibilityLabel(workOn.choice == .folder ? "Where it works: in the folder, on \(label)" : workOn.choice == .branch ? "Where it works: new branch \(workOn.branchName)" : "Where it works: worktree \(workOn.branchName)")
+        .popover(isPresented: $placing, arrowEdge: .bottom) {
+            WorkOnPicker(draft: $workOn, folder: folder) { placing = false; focused = true }
+        }
+    }
+
+    /// The name Piopio gives a branch from your message, one the project doesn't have; empty while there's no message.
+    private func suggestedBranch(_ message: String) async -> String {
+        let message = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty, let project else { return "" }
+        return (try? await engine.client?.call("git.suggestBranch", SuggestBranchParams(prompt: message, cwd: project.path), as: SuggestBranchResult.self).branch) ?? ""
+    }
+
+    private var targetButton: some View {
+        Button { picking = true } label: { Text(project?.name ?? targetLabel).lineLimit(1) }
         .buttonStyle(TargetPillStyle()).fixedSize()
         .help("Where this goes: Piopio, a project, or an agent")
         .accessibilityLabel("Where this goes: \(targetLabel)")
         .popover(isPresented: $picking, arrowEdge: .bottom) {
-            TargetPicker(engine: engine, recent: recent, current: target, workOn: project?.branch != nil ? $workOn : nil) { choice in
+            TargetPicker(engine: engine, recent: recent, current: target) { choice in
                 picking = false
                 switch choice {
                 case .target(let t): target = t
@@ -816,17 +886,19 @@ struct AskBox: View {
         return engine.model(ref)?.providerName ?? provider?.name ?? ref.provider
     }
 
-    /// "In piopio · can edit files; asks before commands", with linked folders, a branch or worktree, or plan first.
+    /// "In piopio, on main · can edit files; asks before commands", with linked folders, a new branch or a separate copy,
+    /// or plan first.
     private func projectLine(_ project: ProjectInfo) -> String {
-        let place = switch workOn {
-        case .folder: ""
-        case .branch: " · on a new branch"
-        case .worktree: " · in its own worktree"
-        }
         // Linked folders (18 §18): counted, so you see what a new conversation is given before you send.
         let linked = (project.folders ?? []).filter { $0.missing != true }.count
         let also = linked == 0 ? "" : " and \(linked) linked folder\(linked == 1 ? "" : "s")"
-        return "In \(project.name)\(also)\(place) · \(plan ? "plans first; changes only after you approve the plan" : effectiveMode.line)"
+        let place = switch workOnFolder.map({ (workOn.choice, $0.branch) }) {
+        case nil: "In \(project.name)\(also)"
+        case (.folder, let branch)?: "In \(project.name)\(also), on \(branch)"
+        case (.branch, _)?: "In \(project.name)\(also), on a new branch"
+        case (.worktree, _)?: linked == 0 ? "On a separate copy of \(project.name); your folder isn't touched" : "On a separate copy of \(project.name)\(also)"
+        }
+        return "\(place) · \(plan ? "plans first; changes only after you approve the plan" : effectiveMode.line)"
     }
 
     private var targetLabel: String {
@@ -931,19 +1003,24 @@ struct AskBox: View {
             sendConversation(message, about: about)
         case .project:
             guard let project else { sendError = "Choose an available project folder."; return }
+            let work = workOn
+            let taken = workOnFolder?.branches ?? []
+            // Said where it's fixed, before anything starts.
+            if work.choice != .folder, let name = work.name, BranchName.problem(name, existing: taken) != nil { placing = true; return }
             sending = true
-            let choice = workOn
             let chosenMode = effectiveMode
             let startInPlan = plan
             Task {
                 defer { sending = false }
                 let place: WorkOn
-                switch choice {
+                switch work.choice {
                 case .folder: place = .current
                 case .branch, .worktree:
-                    let suggested = try? await engine.client?.call("git.suggestBranch", SuggestBranchParams(prompt: message), as: SuggestBranchResult.self).branch
-                    let name = suggested?.isEmpty == false ? suggested! : "piopio/session-\(Int(Date().timeIntervalSince1970))"
-                    place = choice == .branch ? .branch(branch: name, base: nil) : .worktree(branch: name, base: nil)
+                    // Asked for again: the message may have changed since the last suggestion.
+                    var name = work.name ?? ""
+                    if name.isEmpty { name = await suggestedBranch(message) }
+                    if name.isEmpty { name = "piopio/session-\(Int(Date().timeIntervalSince1970))" }
+                    place = work.choice == .branch ? .branch(branch: name, base: work.base) : .worktree(branch: name, base: work.base)
                 }
                 do {
                     let ref = try await engine.createBuildSession(in: project, workOn: place, mode: chosenMode, model: model, planMode: startInPlan)
@@ -1012,13 +1089,12 @@ struct AskBox: View {
 }
 
 /// The target popover (docs/spec/18 §4): search, then No project, projects, folders on
-/// this Mac, Open folder…, New project…, where a git project works, and agents to message.
+/// this Mac, Open folder…, New project…, and agents to message.
 struct TargetPicker: View {
     enum Choice { case target(AskBox.Target), folder(URL), openFolder, newProject }
     let engine: EngineController
     let recent: [RecentFolder]
     let current: AskBox.Target
-    var workOn: Binding<WorkOnChoice>?
     let choose: (Choice) -> Void
     @State private var query = ""
     @FocusState private var searching: Bool
@@ -1060,10 +1136,6 @@ struct TargetPicker: View {
                         header("Folders on this Mac")
                         ForEach(Array(folders)) { f in row(f.url.lastPathComponent, detail: f.path, symbol: "folder.badge.plus", on: false) { choose(.folder(f.url)) } }
                     }
-                    if let workOn, query.isEmpty {
-                        header("Work on")
-                        ForEach(WorkOnChoice.allCases, id: \.self) { c in row(c.title, detail: c.summary, symbol: "arrow.triangle.branch", on: workOn.wrappedValue == c) { workOn.wrappedValue = c } }
-                    }
                     Divider().padding(.vertical, 4)
                     row("Open folder…", symbol: "folder", on: false) { choose(.openFolder) }
                     row("New project…", symbol: "plus", on: false) { choose(.newProject) }
@@ -1098,25 +1170,6 @@ struct TargetPicker: View {
     }
 }
 
-/// Where a conversation in a git project works (the old new-session page's choice, kept in Home's project menu).
-enum WorkOnChoice: String, CaseIterable {
-    case folder, branch, worktree
-    var title: String {
-        switch self {
-        case .folder: "In the folder"
-        case .branch: "New branch"
-        case .worktree: "Worktree"
-        }
-    }
-    var summary: String {
-        switch self {
-        case .folder: "Works on the folder as it is, on its current branch"
-        case .branch: "Switches the folder to a new branch first"
-        case .worktree: "A separate checkout, so your working copy isn't touched"
-        }
-    }
-}
-
 extension Notification.Name {
     /// Puts the cursor in the box (⌘N, a project's +).
     static let focusHome = Notification.Name("piopio.focusHome")
@@ -1142,7 +1195,7 @@ extension View {
     }
 }
 
-/// Where the start box sends (docs/design/home 3a): a grey pill, 13pt.
+/// A half of the pill that says where the start box sends (docs/design/home 3a), 13pt; the pill draws the grey.
 private struct TargetPillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { TargetPillBody(configuration: configuration) }
 }
@@ -1156,9 +1209,8 @@ private struct TargetPillBody: View {
             .font(.system(size: 13))
             .foregroundStyle(Color.dsFg)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.dsChip, in: Capsule())
-            .overlay { if hovering || configuration.isPressed { Capsule().fill(Color.dsChip) } }
-            .contentShape(Capsule())
+            .background(hovering || configuration.isPressed ? Color.dsChip : .clear)
+            .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }
 }

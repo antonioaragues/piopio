@@ -354,17 +354,28 @@ export async function removeWorktree(repo: string, path: string, branch: string,
 	await git(repo, ["branch", force ? "-D" : "-d", "--", branch]).catch(() => undefined);
 }
 
-/** `piopio/<slug>` from a prompt: lowercase words, at most 5. */
-export function branchName(prompt: string): string {
+/** Words that say nothing about the work, in the languages people write to Piopio most. */
+const FILLER = new Set([
+	..."the a an to and of for in on with please".split(" "),
+	..."el la los las un una unos unas de del al y o con para por en que se me mi favor".split(" "),
+]);
+
+/** `piopio/<slug>` from a prompt: lowercase words, at most 5; numbered when `taken` has it ("piopio/add-map-2"). */
+export function branchName(prompt: string, taken: readonly string[] = []): string {
 	const words = prompt
 		.toLowerCase()
 		.normalize("NFD")
 		.replace(/[̀-ͯ]/g, "")
 		.replace(/[^a-z0-9\s-]/g, " ")
 		.split(/\s+/)
-		.filter((w) => w && !["the", "a", "an", "to", "and", "of", "for", "in", "on", "with", "please"].includes(w))
+		.filter((w) => w && !FILLER.has(w))
 		.slice(0, 5);
-	return `piopio/${words.join("-") || "session"}`;
+	const name = `piopio/${words.join("-") || "session"}`;
+	// Git keeps branches as files, and a Mac's disk takes "Map" and "map" for the same one.
+	const used = new Set(taken.map((b) => b.toLowerCase()));
+	let free = name;
+	for (let n = 2; used.has(free); n++) free = `${name}-${n}`;
+	return free;
 }
 
 /**

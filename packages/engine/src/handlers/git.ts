@@ -47,7 +47,9 @@ export function gitHandlers(engine: Engine): Handlers<"git"> {
 		},
 		"git.suggestBranch": async (params, _call) => {
 			const p = params as Params<"git.suggestBranch">;
-			return { branch: gitOps.branchName(p.prompt) } satisfies Result<"git.suggestBranch">;
+			// A folder with no git has no names to avoid.
+			const taken = p.cwd ? await gitOps.branches(engine.folder({ cwd: p.cwd })).catch(() => []) : [];
+			return { branch: gitOps.branchName(p.prompt, taken.map((b) => b.name)) } satisfies Result<"git.suggestBranch">;
 		},
 	};
 }

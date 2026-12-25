@@ -7787,14 +7787,15 @@ public struct SubscribeResult: Codable, Sendable, Hashable {
 }
 
 /// The params of `git.suggestBranch`.
-/// A branch name for a new session, from its prompt.
+/// A branch name for a new session, from its prompt; with `cwd`, one that repository doesn't have yet.
 public struct SuggestBranchParams: Codable, Sendable, Hashable {
     public var prompt: String
-    public init(prompt: String) { self.prompt = prompt }
+    public var cwd: String?
+    public init(prompt: String, cwd: String? = nil) { self.prompt = prompt; self.cwd = cwd }
 }
 
 /// The result of `git.suggestBranch`.
-/// A branch name for a new session, from its prompt.
+/// A branch name for a new session, from its prompt; with `cwd`, one that repository doesn't have yet.
 public struct SuggestBranchResult: Codable, Sendable, Hashable {
     public var branch: String
     public init(branch: String) { self.branch = branch }

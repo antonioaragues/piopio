@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { addWorktree, checkout, diffForMessage, fileDiff, log, mergeWorktree, parseLog, parseNumstat, push, removeWorktree, status, validBranch } from "../src/git.js";
+import { addWorktree, branchName, checkout, diffForMessage, fileDiff, log, mergeWorktree, parseLog, parseNumstat, push, removeWorktree, status, validBranch } from "../src/git.js";
 import { GitHub } from "../src/github.js";
 
 test("numstat: counts per path, none for binary files", () => {
@@ -147,4 +147,13 @@ test("status: a branch with no upstream is ahead by the commits no remote has", 
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+test("a branch's name comes from the message, without filler words, and isn't one you have", () => {
+	expect(branchName("Add a map with the eclipse times")).toBe("piopio/add-map-eclipse-times");
+	expect(branchName("Añade un mapa con las horas del eclipse")).toBe("piopio/anade-mapa-horas-eclipse");
+	expect(branchName("Add a map", ["main", "piopio/add-map", "piopio/Add-Map-2"])).toBe("piopio/add-map-3");
+	expect(branchName("¿?", ["piopio/session"])).toBe("piopio/session-2");
+	// However it's written, git takes it.
+	for (const text of ["--help", "- - fix", "a..b ~^:", "日本語"]) expect(() => validBranch(branchName(text))).not.toThrow();
 });

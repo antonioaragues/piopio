@@ -298,7 +298,7 @@
 	"git.message.result": [{"message":"x"}],
 	"git.sync.params": [{"cwd":"x","action":"push"},{"cwd":"x","action":"pull"},{"cwd":"x","action":"fetch"}],
 	"git.sync.result": [{"output":"x"}],
-	"git.suggestBranch.params": [{"prompt":"x"}],
+	"git.suggestBranch.params": [{"prompt":"x"},{"prompt":"x","cwd":"x"}],
 	"git.suggestBranch.result": [{"branch":"x"}],
 	"sessions.commands.params": [{"ref":{"kind":"build","id":"x"}},{"ref":{"kind":"build","id":"x","conversationId":"x"}},{"ref":{"kind":"thread","id":"x","conversationId":"x"}},{"ref":{"kind":"agent","id":"x","conversationId":"x"}}],
 	"sessions.commands.result": [{"commands":[{"name":"x","description":"x","kind":"template"}]},{"commands":[{"name":"x","description":"x","kind":"template","hint":"x","source":"x"}]},{"commands":[{"name":"x","description":"x","kind":"skill","hint":"x","source":"x"}]},{"commands":[{"name":"x","description":"x","kind":"extension","hint":"x","source":"x"}]}],

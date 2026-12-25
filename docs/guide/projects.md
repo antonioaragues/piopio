@@ -44,7 +44,15 @@ After you create a pull request, you can ask Piopio to fix failed checks or answ
 
 ## Do several things at once
 
-Each conversation works separately, and the sidebar shows which are working and which need you. If two of them will change the same project, choose **Worktree** under **Work on** when you start the second. It works on a separate copy, and you add its changes when they’re ready.
+Each conversation works separately, and the sidebar shows which are working and which need you. Before you send the first message, the box shows the project and, if it uses Git, the branch it will work on. Press the branch to choose where it works:
+
+- **In the folder** changes your files as they are.
+- **New branch** switches your folder to a new branch when you send.
+- **Worktree** makes a separate copy on a new branch, and your folder isn’t touched. Uncommitted changes stay in your folder.
+
+For the last two, Piopio names the branch from your message. You can change the name and the branch it starts from.
+
+If two conversations will change the same project, choose **Worktree** for the second, and add its changes when they’re ready. The menu tells you when another conversation is already working in the folder.
 
 ## Ask another agent to help
 
