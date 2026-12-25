@@ -1035,7 +1035,7 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	 * A side conversation (docs/spec/24): the conversation it was started from, how (asked in words, or by hand with
 	 * /side), its state (queued while 4 others of its parent run), and while it works, a line on what it's doing.
 	 */
-	side: Type.Optional(Type.Object({ parent: Type.Object({ id: Type.String(), title: Type.String() }), how: literals("asked", "manual", "offered", "proposed", "handoff"), state: literals("queued", "working", "needs_you", "done", "failed", "stopped"), line: Type.Optional(Type.String()), from: Type.Optional(Type.String({ description: "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript" })) })),
+	side: Type.Optional(Type.Object({ parent: Type.Object({ id: Type.String(), title: Type.String() }), how: literals("asked", "manual", "offered", "proposed", "handoff", "coordinator"), state: literals("queued", "working", "needs_you", "done", "failed", "stopped"), line: Type.Optional(Type.String()), from: Type.Optional(Type.String({ description: "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript" })) })),
 	/** Side conversations Piopio proposed from here (docs/spec/24 §3): each a card you may start, until it expires. */
 	sideProposals: Type.Optional(Type.Array(Type.Object({ id: Type.String(), title: Type.String(), why: Type.String(), project: Type.Optional(Type.String()), expiresAt: Type.String() }))),
 	/** Its pull request (docs/spec/05-build G6–G7): the conversation that created it owns it. */
@@ -1242,6 +1242,8 @@ export const ProjectInfo = named("ProjectInfo", Type.Object({
 	network: Type.Optional(ProjectNetwork),
 	/** Where the project shows (04-chat P1): Build, Chat, or both. Detected when added; "Show in…" changes it. */
 	lenses: Type.Array(ProjectLens),
+	/** Its coordinator (docs/spec/61): the conversation that starts threads for what you ask here, and whether it asks first. */
+	coordinator: Type.Optional(Type.Object({ ref: ContainerRef, askFirst: Type.Boolean() })),
 	/** The folder no longer exists. */
 	missing: Type.Optional(Type.Boolean()),
 	/**
@@ -1251,6 +1253,19 @@ export const ProjectInfo = named("ProjectInfo", Type.Object({
 	folders: Type.Optional(Type.Array(Type.Object({ path: Type.String(), edit: Type.Boolean(), missing: Type.Optional(Type.Boolean()) }))),
 }));
 export type ProjectInfo = Static<typeof ProjectInfo>;
+
+/** What you asked a coordinator for (docs/spec/61 §5.2), in your words, with the threads that work on it. */
+export const CoordinatorRequest = named("CoordinatorRequest", Type.Object({
+	id: Type.String(),
+	words: Type.String(),
+	at: Type.String(),
+	state: literals("open", "done", "dropped"),
+	closedAt: Type.Optional(Type.String()),
+	/** Its threads' conversation ids, oldest first. */
+	threads: Type.Array(Type.String()),
+	decisions: Type.Array(Type.String()),
+}));
+export type CoordinatorRequest = Static<typeof CoordinatorRequest>;
 
 export const ProjectsChanged = named("ProjectsChanged", Type.Object({ projects: Type.Array(ProjectInfo) }));
 export type ProjectsChanged = Static<typeof ProjectsChanged>;
@@ -3166,6 +3181,29 @@ export const methods = {
 	"projects.remove": {
 		params: Type.Object({ id: Type.String() }),
 		result: Type.Object({}),
+	},
+	/**
+	 * A project's coordinator (docs/spec/61), one per project: a conversation that starts threads for what you ask and
+	 * follows them. `remove` makes it and its threads ordinary conversations: working ones go on, queued ones go
+	 * (`unstarted`), and its record is deleted. `get`: that record.
+	 */
+	"projects.coordinator.add": {
+		/** `model`: the one it starts on; a coding agent's, or none, takes one of Piopio's own agent's. */
+		params: Type.Object({ project: Type.String(), model: Type.Optional(ModelRef) }),
+		result: Type.Object({ ref: ContainerRef }),
+	},
+	/** `askFirst`: a thread waits for your Start on a card instead of starting. */
+	"projects.coordinator.configure": {
+		params: Type.Object({ project: Type.String(), askFirst: Type.Optional(Type.Boolean()) }),
+		result: Type.Object({}),
+	},
+	"projects.coordinator.remove": {
+		params: Type.Object({ project: Type.String() }),
+		result: Type.Object({ unstarted: Type.Integer() }),
+	},
+	"projects.coordinator.get": {
+		params: Type.Object({ project: Type.String() }),
+		result: Type.Object({ ref: ContainerRef, askFirst: Type.Boolean(), requests: Type.Array(CoordinatorRequest) }),
 	},
 	/** The client changed a secret (e.g. a new API key): drop cached copies. */
 	"secrets.changed": {

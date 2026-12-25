@@ -55,7 +55,27 @@ export function projectsHandlers(engine: Engine): Handlers<"projects"> {
 			const p = params as Params<"projects.remove">;
 			const project = engine.projects.remove(p.id);
 			await engine.sessions.forgetFolder(project.path);
+			engine.sessions.coordinators.forget(p.id);
 			return {};
+		},
+		"projects.coordinator.add": async (params, _call) => {
+			const p = params as Params<"projects.coordinator.add">;
+			const project = engine.projects.get(p.project);
+			return { ref: await engine.sessions.coordinators.add({ id: project.id, path: project.path }, p.model) } satisfies Result<"projects.coordinator.add">;
+		},
+		"projects.coordinator.configure": async (params, _call) => {
+			const p = params as Params<"projects.coordinator.configure">;
+			engine.sessions.coordinators.configure(p.project, p.askFirst !== undefined ? { askFirst: p.askFirst } : {});
+			return {} satisfies Result<"projects.coordinator.configure">;
+		},
+		"projects.coordinator.remove": async (params, _call) => {
+			const p = params as Params<"projects.coordinator.remove">;
+			return { unstarted: await engine.sessions.removeCoordinator(p.project) } satisfies Result<"projects.coordinator.remove">;
+		},
+		"projects.coordinator.get": async (params, _call) => {
+			const p = params as Params<"projects.coordinator.get">;
+			engine.sessions.coordinators.need(p.project);
+			return { ...engine.sessions.coordinators.info(p.project)!, requests: [...engine.sessions.coordinators.requests(p.project)] } satisfies Result<"projects.coordinator.get">;
 		},
 	};
 }

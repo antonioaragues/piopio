@@ -54,6 +54,8 @@ For the last two, Piopio names the branch from your message. You can change the 
 
 If two conversations will change the same project, choose **Worktree** for the second, and add its changes when they’re ready. The menu tells you when another conversation is already working in the folder.
 
+If you’d rather ask for everything in one conversation, [add a coordinator](coordinator.md) to the project.
+
 ## Ask another agent to help
 
 Type **@** in a message to bring in someone else: one of your agents, or Claude Code, Codex or Antigravity if you have them.

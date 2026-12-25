@@ -1,7 +1,8 @@
 # The coordinator of a project (2026-12-25)
 
 Designs for [spec 61](../../spec/61-coordinator.md): a project can have one conversation that starts a thread for each
-piece of work and tells you what needs you. Projects without one stay as they are. Not built. The canvas, with working
+piece of work and tells you what needs you. Projects without one stay as they are. The first phase (the menu, the sheet, the sidebar row and the options) is written; the Threads
+panel isn't. The canvas, with working
 links between the screens, is [here](https://claude.ai/artifact/TTQaHU8Es9bgHHgRVfoQyX). Its contents are invented.
 
 - `Main.dc.html`: the coordinator's conversation with the Threads panel.

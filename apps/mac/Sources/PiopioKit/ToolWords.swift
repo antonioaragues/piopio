@@ -324,6 +324,17 @@ public enum ToolWords {
             return (running ? "Writing to it" : "Wrote to it", t.args["message"]?.stringValue ?? "")
         case "task_merge":
             return (running ? "Merging its changes" : "Merged its changes", "")
+        // Side conversations, and a coordinator's threads and requests (docs/spec/24, 61).
+        case "side_read":
+            return (running ? "Reading its answer" : failed ? "Couldn't read its answer" : "Read its answer", "")
+        case "side_send":
+            return (running ? "Writing to it" : failed ? "Couldn't write to it" : "Wrote to it", t.args["message"]?.stringValue ?? "")
+        case "side_stop":
+            return (running ? "Stopping it" : failed ? "Couldn't stop it" : "Stopped it", "")
+        case "request_add":
+            return (failed ? "Didn't note a request" : "Noted what you asked for", t.args["words"]?.stringValue ?? "")
+        case "request_update":
+            return (failed ? "Couldn't update a request" : "Updated a request", t.args["decision"]?.stringValue ?? "")
         case "propose_plan":
             return (running ? "Proposed a plan" : "Plan", t.args["summary"]?.stringValue ?? "")
         case "show_visual":

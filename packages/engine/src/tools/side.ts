@@ -7,6 +7,7 @@
  * conversation that carries it on (`side_handoff`, SD4).
  */
 import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import type { CoordinatorRequest } from "@piopio/protocol";
 import { Type } from "typebox";
 import { promptSection, type PromptEvent } from "./prompt-sections.js";
 
@@ -41,6 +42,21 @@ export interface SideBridge {
 	stop(id: string): Promise<string>;
 	/** This conversation's side conversations now, for each turn's context. */
 	list(): SideLine[];
+	/** Set in a project's coordinator (docs/spec/61): its record, and starting threads for what's in it. */
+	coordinator?: CoordinatorBridge;
+}
+
+/** A coordinator's record as its tools and its context use it (tools/coordinator.ts). */
+export interface CoordinatorBridge {
+	/** False once you removed the coordinator while its conversation was open. */
+	active(): boolean;
+	askFirst(): boolean;
+	/** Open requests and the last closed ones, oldest first. */
+	requests(): readonly CoordinatorRequest[];
+	add(words: string): Promise<CoordinatorRequest>;
+	update(id: string, change: { state?: CoordinatorRequest["state"]; decision?: string }): Promise<CoordinatorRequest>;
+	/** Starts a thread for an open request, or leaves a card for it when you want to be asked first. */
+	start(input: { title: string; brief: string; request: string; workOn?: "worktree" | "here" }, callId: string): Promise<{ started: SideLine } | { asked: true }>;
 }
 
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], details: {}, ...(isError ? { isError: true } : {}) });
@@ -109,31 +125,7 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 			const note = `[The user wrote while you work. It's queued and comes to you after this turn:\n${quote}\nIf it's a new task and what you're doing isn't finished, call side_handoff now. Otherwise carry on, and don't mention this note.]`;
 			return { content: [...event.content, { type: "text" as const, text: note }] };
 		});
-		const run = async (work: () => Promise<string>) => {
-			try {
-				return text(await work());
-			} catch (error) {
-				return text((error as Error).message, true);
-			}
-		};
-		// The tools for side conversations that exist (MANAGE) wait until this one has one, or a proposal: from then on
-		// they're declared, for the next model call (performance plan 2026-12).
-		const bring = () => {
-			if (!bridge.list().length) return;
-			const active = pi.getActiveTools();
-			const known = new Set(pi.getAllTools().map((t) => t.name));
-			const missing = MANAGE.filter((name) => known.has(name) && !active.includes(name));
-			if (missing.length) pi.setActiveTools([...active, ...missing]);
-		};
-		pi.on("before_agent_start", () => {
-			bring();
-			return undefined;
-		});
-		const thenBring = async <T>(work: Promise<T>): Promise<T> => {
-			const out = await work;
-			bring();
-			return out;
-		};
+		const thenBring = bringing(pi, bridge);
 		pi.registerTool(
 			defineTool({
 				name: "side_start",
@@ -190,74 +182,112 @@ export function sideExtension(bridge: SideBridge, options: { handoff?: boolean }
 				},
 			}),
 		);
-		pi.registerTool(
-			defineTool({
-				name: "side_propose",
-				label: "Propose a side conversation",
-				description: "Leave a card proposing a follow-up you noticed, outside what the user asked: they may start it, as its own conversation, or dismiss it. It expires in a week. Returns at once.",
-				promptSnippet: "side_propose: propose a follow-up as a card",
-				parameters: Type.Object({
-					title: Type.String({ description: "A few words" }),
-					brief: Type.String({ description: "What to do, where, and what done looks like; it knows nothing of this conversation" }),
-					why: Type.String({ description: "One line: why it's worth doing" }),
-					project: Type.Optional(Type.String({ description: "Another of the user's projects, by name, when it's plainly about it" })),
-				}),
-				async execute(callId, params) {
-					return run(() => thenBring(bridge.propose(callId, params)));
-				},
-			}),
-		);
-		pi.registerTool(
-			defineTool({
-				name: "side_dismiss",
-				exposure: "deferred",
-				label: "Withdraw a proposal",
-				description: "Withdraw a proposal you made with side_propose that went stale (done here after all, or replaced by a better one), by its id.",
-				promptSnippet: "side_dismiss: withdraw a stale proposal",
-				parameters: Type.Object({ id: Type.String() }),
-				async execute(_id, params) {
-					return run(() => bridge.dismiss(params.id));
-				},
-			}),
-		);
-		pi.registerTool(
-			defineTool({
-				name: "side_send",
-				exposure: "deferred",
-				label: "Message a side conversation",
-				description: "Write to one of this conversation's side conversations: a follow-up, a correction, more context. Queued if it's busy.",
-				promptSnippet: "side_send: write to a side conversation",
-				parameters: Type.Object({ id: Type.String(), message: Type.String() }),
-				async execute(_id, params) {
-					return run(() => bridge.send(params.id, params.message));
-				},
-			}),
-		);
-		pi.registerTool(
-			defineTool({
-				name: "side_read",
-				exposure: "deferred",
-				label: "Read a side conversation",
-				description: "One of this conversation's side conversations: its state, branch, changed files and last answer, as text. Long answers are cut; `from` reads on.",
-				promptSnippet: "side_read: read a side conversation",
-				parameters: Type.Object({ id: Type.String(), from: Type.Optional(Type.Number({ description: "A character offset in its last answer" })) }),
-				async execute(_id, params) {
-					return run(() => bridge.read(params.id, params.from));
-				},
-			}),
-		);
-		pi.registerTool(
-			defineTool({
-				name: "side_stop",
-				exposure: "deferred",
-				label: "Stop a side conversation",
-				description: "Stop the running turn of one of this conversation's side conversations.",
-				promptSnippet: "side_stop: stop a side conversation's turn",
-				parameters: Type.Object({ id: Type.String() }),
-				async execute(_id, params) {
-					return run(() => bridge.stop(params.id));
-				},
-			}),
-		);
+		followTools(pi, bridge, thenBring);
 	};
+}
+
+/** A tool's work as its result: why it couldn't, as an error the model reads. */
+export const run = async (work: () => Promise<string>) => {
+	try {
+		return text(await work());
+	} catch (error) {
+		return text((error as Error).message, true);
+	}
+};
+
+/**
+ * The tools for side conversations that exist (MANAGE) wait until this one has one, or a proposal: from then on they're
+ * declared, for the next model call (performance plan 2026-12). Returns what a tool that may make the first one wraps
+ * its work in.
+ */
+export function bringing(pi: Parameters<ExtensionFactory>[0], bridge: SideBridge): <T>(work: Promise<T>) => Promise<T> {
+	const bring = () => {
+		if (!bridge.list().length) return;
+		const active = pi.getActiveTools();
+		const known = new Set(pi.getAllTools().map((t) => t.name));
+		const missing = MANAGE.filter((name) => known.has(name) && !active.includes(name));
+		if (missing.length) pi.setActiveTools([...active, ...missing]);
+	};
+	pi.on("before_agent_start", () => {
+		bring();
+		return undefined;
+	});
+	return async (work) => {
+		const out = await work;
+		bring();
+		return out;
+	};
+}
+
+/** Proposing a side conversation, and following the ones that exist: a coordinator's threads too (tools/coordinator.ts). */
+export function followTools(pi: Parameters<ExtensionFactory>[0], bridge: SideBridge, thenBring: <T>(work: Promise<T>) => Promise<T>): void {
+	pi.registerTool(
+		defineTool({
+			name: "side_propose",
+			label: "Propose a side conversation",
+			description: "Leave a card proposing a follow-up you noticed, outside what the user asked: they may start it, as its own conversation, or dismiss it. It expires in a week. Returns at once.",
+			promptSnippet: "side_propose: propose a follow-up as a card",
+			parameters: Type.Object({
+				title: Type.String({ description: "A few words" }),
+				brief: Type.String({ description: "What to do, where, and what done looks like; it knows nothing of this conversation" }),
+				why: Type.String({ description: "One line: why it's worth doing" }),
+				project: Type.Optional(Type.String({ description: "Another of the user's projects, by name, when it's plainly about it" })),
+			}),
+			async execute(callId, params) {
+				return run(() => thenBring(bridge.propose(callId, params)));
+			},
+		}),
+	);
+	pi.registerTool(
+		defineTool({
+			name: "side_dismiss",
+			exposure: "deferred",
+			label: "Withdraw a proposal",
+			description: "Withdraw a proposal you made with side_propose that went stale (done here after all, or replaced by a better one), by its id.",
+			promptSnippet: "side_dismiss: withdraw a stale proposal",
+			parameters: Type.Object({ id: Type.String() }),
+			async execute(_id, params) {
+				return run(() => bridge.dismiss(params.id));
+			},
+		}),
+	);
+	pi.registerTool(
+		defineTool({
+			name: "side_send",
+			exposure: "deferred",
+			label: "Message a side conversation",
+			description: "Write to one of this conversation's side conversations: a follow-up, a correction, more context. Queued if it's busy.",
+			promptSnippet: "side_send: write to a side conversation",
+			parameters: Type.Object({ id: Type.String(), message: Type.String() }),
+			async execute(_id, params) {
+				return run(() => bridge.send(params.id, params.message));
+			},
+		}),
+	);
+	pi.registerTool(
+		defineTool({
+			name: "side_read",
+			exposure: "deferred",
+			label: "Read a side conversation",
+			description: "One of this conversation's side conversations: its state, branch, changed files and last answer, as text. Long answers are cut; `from` reads on.",
+			promptSnippet: "side_read: read a side conversation",
+			parameters: Type.Object({ id: Type.String(), from: Type.Optional(Type.Number({ description: "A character offset in its last answer" })) }),
+			async execute(_id, params) {
+				return run(() => bridge.read(params.id, params.from));
+			},
+		}),
+	);
+	pi.registerTool(
+		defineTool({
+			name: "side_stop",
+			exposure: "deferred",
+			label: "Stop a side conversation",
+			description: "Stop the running turn of one of this conversation's side conversations.",
+			promptSnippet: "side_stop: stop a side conversation's turn",
+			parameters: Type.Object({ id: Type.String() }),
+			async execute(_id, params) {
+				return run(() => bridge.stop(params.id));
+			},
+		}),
+	);
 }

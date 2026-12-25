@@ -37,9 +37,11 @@ extension ItemRenderer {
     /// "Side conversation · Fix sidebar clipping · running tests", from side_start or an answered offer.
     func sideStarted(_ t: ToolItem) -> NSAttributedString {
         let title = t.args["title"]?.stringValue ?? "Side conversation"
-        if t.status == .running || t.status == .pendingApproval { return note("Starting a side conversation · \(title)") }
+        if t.status == .running || t.status == .pendingApproval { return note("\(coordinator ? "Starting a thread" : "Starting a side conversation") · \(title)") }
+        // A coordinator that asks first (docs/spec/61 CO5) leaves a card instead of starting it.
+        if coordinator, side(from: t.callId) == nil, t.output?.hasPrefix("Left a card") == true { return sideProposal(t) }
         // Started before sides kept where they came from: its title alone, as it was.
-        guard let s = side(from: t.callId) ?? sides.first(where: { t.output?.contains($0.id) == true }) else { return note("Started a side conversation · \(title)") }
+        guard let s = side(from: t.callId) ?? sides.first(where: { t.output?.contains($0.id) == true }) else { return note("\(coordinator ? "Started a thread" : "Started a side conversation") · \(title)") }
         return sideLine(s)
     }
 
@@ -73,13 +75,14 @@ extension ItemRenderer {
     func sideProposal(_ t: ToolItem) -> NSAttributedString {
         let title = t.args["title"]?.stringValue ?? ""
         if let s = side(from: t.callId) { return sideLine(s) }
-        guard let expires = openProposals[t.callId] else { return note("Proposed a side conversation · \(title) · closed") }
+        guard let expires = openProposals[t.callId] else { return note("\(coordinator ? "Proposed a thread" : "Proposed a side conversation") · \(title) · closed") }
         let project = t.args["project"]?.stringValue ?? ""
         let until = expires == .distantFuture ? nil : "until \(expires.formatted(.dateTime.day().month(.abbreviated)))"
-        let what = ["Proposed", project.isEmpty ? nil : "in \(project)", until].compactMap { $0 }.joined(separator: " · ")
-        return actionCard(dot: false, title: title, meta: what, lines: [(t.args["why"]?.stringValue ?? "", DS.fg2)],
-                          secondary: [CardButton(title: "Dismiss", action: .offer(kind: SideActionKind.dismiss, callId: t.callId), help: "Drop this proposal")],
-                          primary: CardButton(title: "Start", action: .offer(kind: SideActionKind.start, callId: t.callId), help: "Start it as its own conversation"))
+        let asksFirst = t.tool == "side_start"
+        let what = [asksFirst ? "Ready to start" : "Proposed", project.isEmpty ? nil : "in \(project)", until].compactMap { $0 }.joined(separator: " · ")
+        return actionCard(dot: false, title: title, meta: what, lines: [((asksFirst ? t.args["brief"] : t.args["why"])?.stringValue ?? "", DS.fg2)],
+                          secondary: [CardButton(title: "Dismiss", action: .offer(kind: SideActionKind.dismiss, callId: t.callId), help: asksFirst ? "Don't start it" : "Drop this proposal")],
+                          primary: CardButton(title: "Start", action: .offer(kind: SideActionKind.start, callId: t.callId), help: coordinator ? "Start its thread" : "Start it as its own conversation"))
     }
 
     /// One or more `[Side]` reports: a card while the side still waits on you, else a grey line that opens to the
@@ -90,7 +93,7 @@ extension ItemRenderer {
             let now = sides.first { $0.id == r.id }
             let name = now?.title ?? r.name
             if r.needsYou, now?.state == "needs_you" {
-                out.append(actionCard(title: name, after: " needs you", lines: [("It's waiting for an approval there.", DS.fg2)],
+                out.append(actionCard(title: name, after: " needs you", lines: [(Self.needs(text, r.id), DS.fg2)],
                                       primary: CardButton(title: "Open", action: .offer(kind: SideActionKind.open, callId: r.id))))
                 continue
             }
@@ -115,8 +118,18 @@ extension ItemRenderer {
         return out
     }
 
+    /// What one that needs you waits for: an approval, or in a coordinator (docs/spec/61 §5.4) its question or its plan.
+    static func needs(_ text: String, _ id: String) -> String {
+        let report = text.components(separatedBy: "[Side] ").first { $0.contains("(\(id)) needs the user") } ?? ""
+        let quoted = report.range(of: "there: “").map { String(report[$0.upperBound...].prefix { $0 != "”" }) }
+        if report.contains("it asked them a question") { return quoted ?? "It asked you a question there." }
+        if report.contains("it proposed a plan") { return "It proposed a plan there: \(quoted ?? "it waits for your yes")" }
+        return "It's waiting for an approval there."
+    }
+
     /// The side's grey line: its title (opens it) and where it stands now.
-    func sideLine(_ s: SideInfo, lead: String = "Side conversation · ") -> NSAttributedString {
+    func sideLine(_ s: SideInfo, lead: String? = nil) -> NSAttributedString {
+        let lead = lead ?? (coordinator ? "Thread · " : "Side conversation · ")
         let m = NSMutableAttributedString()
         if s.state == "needs_you" { m.append(NSAttributedString(string: "●  ", attributes: [.font: NSFont.systemFont(ofSize: 7), .foregroundColor: DS.accent, .baselineOffset: 1.5])) }
         m.append(NSAttributedString(string: lead, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))

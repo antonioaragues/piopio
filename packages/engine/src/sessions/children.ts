@@ -21,10 +21,11 @@ import type { Runtime } from "../runtimes/runtime.js";
 import type { Settings } from "../settings.js";
 import { AGENT_NAMES, agentSignIn, externalAgentOf, type ExternalAgent, isCodingAgent, isExternalAgent } from "../coding-agents.js";
 import { billedPerUse } from "../providers.js";
-import { NOTE_PREFIX, type SideBridge, type SideLine } from "../tools/side.js";
+import { type CoordinatorBridge, NOTE_PREFIX, type SideBridge, type SideLine } from "../tools/side.js";
 import type { WatchdogRule } from "../watchdog.js";
 import { progressLine } from "../progress-line.js";
 import type { CatalogEntry } from "./catalog-entry.js";
+import type { Coordinators } from "./coordinators.js";
 import type { Sessions } from "../sessions.js";
 
 /** At most this many subagents run at once per session (docs/spec/05-build §4). */
@@ -32,6 +33,15 @@ const MAX_SUBAGENTS = 3;
 /** Side conversations (docs/spec/24 §4–§5): at most this many of one parent run at once, and their notes wake it at most this many turns in a row without you. */
 const SIDE_MAX = 4;
 const WAKE_LIMIT = 5;
+/**
+ * A coordinator's reports (docs/spec/61 §5.4): they wait this long from the first one, so several cost one turn, never
+ * for the threads still working; they wake it at most this many turns in a row without you; and they carry this much of
+ * the thread's answer (an ordinary conversation's, SIDE_REPORT_CHARS).
+ */
+const REPORT_WINDOW_MS = 20_000;
+const COORDINATOR_WAKE_LIMIT = 20;
+const COORDINATOR_REPORT_CHARS = 2_000;
+const SIDE_REPORT_CHARS = 400;
 /** `context: "copy"` (docs/spec/24 §4): past this many tokens in the parent, a side conversation starts fresh instead. */
 const COPY_MAX_TOKENS = 30_000;
 /**
@@ -70,6 +80,8 @@ export interface ChildrenHost {
 	/** Entries changed: write the catalog; `changed` tells clients about one. */
 	save(): void;
 	changed(entry: CatalogEntry): void;
+	/** Projects' coordinators and their records (docs/spec/61). */
+	coordinators(): Coordinators;
 	touch(ref: ContainerRef, firstInput?: string): void;
 	/** The approval mode a child gets at `place` (never wider than `mode`), and a folder's default. */
 	modeAt(place: string, mode: ApprovalMode): ApprovalMode;
@@ -464,7 +476,9 @@ export class Children {
 	}
 
 	private sideLine(e: CatalogEntry): SideLine {
-		return { id: e.ref.id, title: e.title, state: e.side!.state.replace("_", " "), ...(e.worktree?.branch ? { branch: e.worktree.branch } : {}), ...(e.side!.line ? { line: e.side!.line } : {}) };
+		// A branch you merged or discarded is where a coordinator's thread stands (its panel says it so too).
+		const state = e.worktree?.finished && this.isThread(e) ? `${e.side!.state.replace("_", " ")}, ${e.worktree.finished}` : e.side!.state.replace("_", " ");
+		return { id: e.ref.id, title: e.title, state, ...(e.worktree?.branch ? { branch: e.worktree.branch } : {}), ...(e.side!.line ? { line: e.side!.line } : {}) };
 	}
 
 	/**
@@ -478,7 +492,8 @@ export class Children {
 		how: NonNullable<CatalogEntry["side"]>["how"],
 		from?: string,
 		// A hand-off (SD4): the copy stops before the call that made it, and its worktree starts at the parent's work in progress.
-		handoff: { before?: string; startAt?: string } = {},
+		// `request`: in a coordinator, the one this thread works on.
+		handoff: { before?: string; startAt?: string; request?: string } = {},
 	): Promise<CatalogEntry> {
 		const parent = this.host.entry(parentRef);
 		// Build sessions only (2026-12-12): chats have none.
@@ -511,8 +526,15 @@ export class Children {
 		if (copied) await this.host.copyHistory(parent, child, handoff.before);
 		const opening = copied
 			? `${brief}\n\n(This is a side conversation that goes on from a copy of “${parent.title}” (${parent.ref.id}): what's above is that conversation so far. It works on its own from here and reports back there.)`
-			: `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
+			: parent.coordinator
+				? `${brief}\n\n(You're a thread of this project's coordinator, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` Commit your work on ${child.worktree.branch}; don't merge it.` : ""} Read that conversation with read_conversation only if you need its background.)`
+				: `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
 		if (child.side.state === "queued") child.sideBrief = opening;
+		// A thread you started yourself (a proposal's Start, /side) is a request of yours too, so its next steps can be (§5.3).
+		if (parent.coordinator) {
+			const coordinators = this.host.coordinators();
+			coordinators.link(parent, handoff.request ?? coordinators.addRequest(parent, title, title).id, child.ref.id);
+		}
 		this.host.save();
 		this.host.changed(child);
 		if (child.side.state === "working") await this.childSubmit(child, opening);
@@ -618,12 +640,26 @@ export class Children {
 					delete child.parent.alert;
 					this.host.changed(child);
 				}
+				// A thread you answered works again, and what it needed isn't news any more (docs/spec/61 §5.4).
+				if (e.state.status === "running" && started && child.side?.state === "needs_you" && this.isThread(child)) {
+					this.setChildState(child, "working");
+					void this.withdrawNote(this.host.get(child.side.parent.id)!, child.ref.id).catch(() => undefined);
+				}
 				if (e.state.status === "running" && !started) {
 					started = true;
 					this.setChildState(child, "working");
 				} else if (e.state.status === "waiting_approval" && child.side && child.side.state !== "needs_you") {
 					this.setChildState(child, "needs_you");
-					void this.reportToParent(child, `[Side] “${child.title}” (${child.ref.id}) needs the user: it's waiting for an approval there.`, `Message from ${child.title} · needs you`).catch(() => undefined);
+					let what = "it's waiting for an approval there";
+					if (this.isThread(child)) {
+						const prompt = runtime.snapshot().state.prompts?.[0];
+						const about = prompt?.title.replace(/\s+/g, " ").trim().slice(0, 300);
+						const asks = !prompt || prompt.kind === "approval" ? what : prompt.kind === "plan" ? "it proposed a plan there and waits for their yes" : "it asked them a question there";
+						what = `${asks}${about ? `: “${about}”` : ""}`;
+					}
+					const note = `[Side] “${child.title}” (${child.ref.id}) needs the user: ${what}.`;
+					if (this.isThread(child)) this.taskNotes.set(child.ref.id, note);
+					void this.reportToParent(child, note, `Message from ${child.title} · needs you`).catch(() => undefined);
 				} else if (e.state.status === "idle" && started) {
 					// Another message waits for this turn's end (task_send while it worked): it isn't done, and that answer isn't the last.
 					const now = runtime.snapshot().state;
@@ -659,13 +695,18 @@ export class Children {
 		const end = endOf(runtime);
 		const answer = end.text.trim();
 		const state = end.status === "error" ? "failed" : end.status;
+		const parentId = child.side!.parent.id;
+		const max = this.isThread(child) ? COORDINATOR_REPORT_CHARS : SIDE_REPORT_CHARS;
 		this.setChildState(child, state);
+		// Stopped while it waited for you: that note has nothing to ask any more.
+		const parent = this.host.get(parentId);
+		if (parent?.coordinator) await this.withdrawNote(parent, child.ref.id);
 		const word = state === "done" ? "finished" : state === "failed" ? "failed" : "was stopped";
-		const cut = answer.length > 400 ? `${answer.slice(0, 400).trimEnd()}…` : answer;
+		const cut = answer.length > max ? `${answer.slice(0, max).trimEnd()}…` : answer;
 		const branch = child.worktree && !child.worktree.finished ? ` Its work is on ${child.worktree.branch}, not in this checkout until the user merges it.` : "";
 		const cost = snap.state.usage?.costUsd ? ` It cost $${snap.state.usage.costUsd.toFixed(2)}.` : "";
 		await this.reportToParent(child, `[Side] “${child.title}” (${child.ref.id}) ${word}.${branch}${cost}${cut ? `\n\n${cut.split("\n").map((l) => `> ${l}`).join("\n")}` : ""}`, `Message from ${child.title} · ${state}`);
-		await this.startNext(child.side!.parent.id);
+		await this.startNext(parentId);
 	}
 
 	/**
@@ -701,6 +742,8 @@ export class Children {
 			else this.setChildState(e, "stopped");
 		}
 		for (const id of parents) await this.startNext(id);
+		// Reports a coordinator's window held when the engine stopped go now (docs/spec/61 §5.4).
+		for (const e of [...this.host.all()]) if (e.coordinator && e.sidePending?.length) await this.sendReports(e.ref.id).catch(() => undefined);
 	}
 
 	/**
@@ -712,6 +755,7 @@ export class Children {
 	private async reportToParent(child: CatalogEntry, text: string, summary: string): Promise<void> {
 		const parent = this.host.get(this.parentIdOf(child) ?? "");
 		if (!parent) return;
+		if (parent.coordinator) return this.reportToCoordinator(parent, child, text, summary);
 		const quiet = child.sideBy === "you" || (parent.sideWoke ?? 0) >= WAKE_LIMIT || (!!child.side && this.host.chatSettings()?.sideWake === false);
 		if (quiet) {
 			await reader(await this.host.runtime(parent.ref))?.sideNote(text, summary);
@@ -727,6 +771,88 @@ export class Children {
 		const runtime = await this.host.runtime(parent.ref);
 		await runtime.submit(notes.join("\n\n"), { whenBusy: "followUp" });
 		this.host.touch(parent.ref);
+	}
+
+	/** How long a coordinator's reports wait for others (tests shorten it). */
+	reportWindowMs = REPORT_WINDOW_MS;
+	private readonly windows = new Map<string, ReturnType<typeof setTimeout>>();
+
+	/** A conversation a coordinator follows (docs/spec/61). */
+	isThread(entry: CatalogEntry): boolean {
+		return !!entry.side && !!this.host.get(entry.side.parent.id)?.coordinator;
+	}
+
+	/**
+	 * A thread's report (docs/spec/61 §5.4): it waits for others a moment from the first one, never for the threads still
+	 * working. It doesn't wake the coordinator when you drove that turn, or after COORDINATOR_WAKE_LIMIT turns in a row
+	 * without a word from you: then it says once that it paused, and your next message takes the reports in.
+	 */
+	private async reportToCoordinator(parent: CatalogEntry, child: CatalogEntry, text: string, summary: string): Promise<void> {
+		const paused = (parent.sideWoke ?? 0) >= COORDINATOR_WAKE_LIMIT;
+		if (child.sideBy === "you" || paused) {
+			const runtime = reader(await this.host.runtime(parent.ref));
+			if (paused && !parent.coordinator?.paused && parent.coordinator) {
+				parent.coordinator.paused = true;
+				this.host.save();
+				await runtime?.sideNote(`[Side] Paused: ${COORDINATOR_WAKE_LIMIT} turns went by on reports alone. Reports wait here until the user writes.`, `Paused after ${COORDINATOR_WAKE_LIMIT} turns without you. Write to go on.`);
+			}
+			await runtime?.sideNote(text, summary);
+			return;
+		}
+		parent.sidePending = [...(parent.sidePending ?? []), text];
+		this.host.save();
+		if (this.windows.has(parent.ref.id)) return;
+		const timer = setTimeout(() => void this.sendReports(parent.ref.id).catch(() => undefined), this.reportWindowMs);
+		timer.unref();
+		this.windows.set(parent.ref.id, timer);
+	}
+
+	/** The window closed: what's still pending goes to the coordinator, as one turn. */
+	private async sendReports(parentId: string): Promise<void> {
+		this.closeWindow(parentId);
+		const parent = this.host.get(parentId);
+		if (!parent?.coordinator || !parent.sidePending?.length) return;
+		const runtime = await this.host.runtime(parent.ref);
+		// Read after opening it: one answered meanwhile was withdrawn.
+		const notes = parent.sidePending ?? [];
+		if (!notes.length) return;
+		parent.sidePending = [];
+		parent.sideWoke = (parent.sideWoke ?? 0) + 1;
+		this.host.save();
+		await runtime.submit(notes.join("\n\n"), { whenBusy: "followUp" });
+		this.host.touch(parent.ref);
+	}
+
+	private closeWindow(parentId: string): void {
+		clearTimeout(this.windows.get(parentId));
+		this.windows.delete(parentId);
+	}
+
+	/** The engine stops: reports still in a window stay pending, and go after the next start. */
+	stop(): void {
+		for (const id of [...this.windows.keys()]) this.closeWindow(id);
+	}
+
+	/**
+	 * A coordinator you removed (docs/spec/61 §4.4): its threads are conversations of their own from now on, and the
+	 * working ones go on. Returns the ones that never started, which hold nothing, for the caller to delete.
+	 */
+	release(parent: CatalogEntry): CatalogEntry[] {
+		this.closeWindow(parent.ref.id);
+		delete parent.sidePending;
+		delete parent.sideWoke;
+		delete parent.sideFor;
+		const threads = this.sidesOf(parent.ref.id);
+		const unstarted = threads.filter((t) => t.side!.state === "queued");
+		for (const t of threads) {
+			this.taskNotes.delete(t.ref.id);
+			delete t.side;
+			delete t.sideBy;
+			delete t.sideBrief;
+		}
+		this.host.save();
+		for (const t of threads) if (!unstarted.includes(t)) this.host.changed(t);
+		return unstarted;
 	}
 
 	/**
@@ -781,6 +907,7 @@ export class Children {
 		const entry = this.host.get(ref.id);
 		if (!entry) return;
 		entry.sideWoke = 0;
+		if (entry.coordinator) delete entry.coordinator.paused;
 		if (entry.side) entry.sideBy = "you";
 		this.host.save();
 	}
@@ -835,9 +962,14 @@ export class Children {
 		const proposal = entry.sideProposals?.find((p) => p.id === id);
 		if (!proposal) throw new EngineError("NOT_FOUND", "That proposal is gone (started, dismissed or expired).");
 		const brief = entry.sideBriefs?.[id] ?? proposal.title;
+		const asked = entry.sideFor?.[id];
 		this.dropProposal(entry, id);
-		if (choice === "dismiss") return {};
-		const child = await this.startSide(ref, { title: proposal.title, brief, ...(proposal.project ? { project: proposal.project } : {}) }, "proposed", id);
+		if (choice === "dismiss") {
+			// The coordinator wanted to start it: it reads your no on its next turn.
+			if (entry.coordinator) await reader(await this.host.runtime(ref))?.sideNote(`[Side] The user dismissed “${proposal.title}”${asked?.request ? `, for ${asked.request}` : ""}. Don't start or propose it again unless they ask.`, `Dismissed: ${proposal.title}`);
+			return {};
+		}
+		const child = await this.startSide(ref, { title: proposal.title, brief, ...(asked?.workOn ? { workOn: asked.workOn } : {}), ...(proposal.project ? { project: proposal.project } : {}) }, "proposed", id, asked?.request && entry.coordinator ? { request: asked.request } : {});
 		return { ref: child.ref };
 	}
 
@@ -845,13 +977,53 @@ export class Children {
 		entry.sideProposals = entry.sideProposals?.filter((p) => p.id !== id);
 		if (!entry.sideProposals?.length) delete entry.sideProposals;
 		if (entry.sideBriefs) delete entry.sideBriefs[id];
+		if (entry.sideFor) delete entry.sideFor[id];
 		this.host.save();
 		this.host.changed(entry);
 	}
 
-	/** The side tools for one of your conversations (tools/side.ts). */
+	/** What you wrote that began the turn now running, or undefined when a note or a routine began it (a turn that goes on after a stop is still the one that was cut). */
+	private async yourWords(entry: CatalogEntry): Promise<string | undefined> {
+		const user = [...(await this.host.runtime(entry.ref)).snapshot().items].reverse().find((i) => i.kind === "user" && !i.text.startsWith("[Continue] "));
+		return user?.kind === "user" && !NOTE_PREFIX.test(user.text) ? user.text : undefined;
+	}
+
+	/** A coordinator's record and its threads' start (docs/spec/61 §5.2, §5.3). */
+	private coordinatorBridge(entry: CatalogEntry): CoordinatorBridge {
+		const coordinators = this.host.coordinators();
+		return {
+			active: () => !!entry.coordinator,
+			askFirst: () => entry.coordinator?.askFirst === true,
+			requests: () => (entry.coordinator ? coordinators.requests(entry.coordinator.project) : []),
+			add: async (words) => {
+				const said = await this.yourWords(entry);
+				if (said === undefined) throw new EngineError("INVALID", "Only the user's own message makes a request, and a report began this turn. To suggest work they didn't ask for, use side_propose.");
+				return coordinators.addRequest(entry, words, said);
+			},
+			update: async (id, change) => {
+				if (change.state === "open" && (await this.yourWords(entry)) === undefined) throw new EngineError("INVALID", "Only the user opens a request again.");
+				return coordinators.updateRequest(entry, id, change);
+			},
+			start: async (input, callId) => {
+				const request = coordinators.openRequest(entry, input.request.trim());
+				if (entry.coordinator?.askFirst) {
+					const title = input.title.trim() || request.words.slice(0, 60);
+					entry.sideProposals = [...(entry.sideProposals ?? []).filter((p) => Date.parse(p.expiresAt) > Date.now()), { id: callId, title, why: `For “${request.words.length > 160 ? `${request.words.slice(0, 159).trimEnd()}…` : request.words}”`, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() }];
+					entry.sideBriefs = { ...entry.sideBriefs, [callId]: input.brief.trim() || title };
+					entry.sideFor = { ...entry.sideFor, [callId]: { request: request.id, ...(input.workOn ? { workOn: input.workOn } : {}) } };
+					this.host.save();
+					this.host.changed(entry);
+					return { asked: true };
+				}
+				return { started: this.sideLine(await this.startSide(entry.ref, { title: input.title, brief: input.brief, ...(input.workOn ? { workOn: input.workOn } : {}) }, "coordinator", callId, { request: request.id })) };
+			},
+		};
+	}
+
+	/** The side tools for one of your conversations (tools/side.ts), or a project's coordinator (tools/coordinator.ts). */
 	sideBridge(entry: CatalogEntry): SideBridge {
 		return {
+			...(entry.coordinator ? { coordinator: this.coordinatorBridge(entry) } : {}),
 			settings: () => this.sideSettings(),
 			list: () => [
 				...this.sidesOf(entry.ref.id).map((s) => this.sideLine(s)),
@@ -870,6 +1042,7 @@ export class Children {
 				const open = (entry.sideProposals ?? []).filter((p) => Date.parse(p.expiresAt) > Date.now());
 				if (open.some((p) => p.title.toLowerCase() === input.title.trim().toLowerCase())) throw new EngineError("INVALID", "That's already proposed.");
 				if (open.length >= 6) throw new EngineError("INVALID", "Six proposals are waiting already: dismiss one first.");
+				if (input.project?.trim() && entry.coordinator) throw new EngineError("INVALID", "Threads work in this project only.");
 				if (input.project?.trim() && !this.host.projectNamed(input.project.trim())) throw new EngineError("NOT_FOUND", `No project called “${input.project.trim()}”.`);
 				entry.sideProposals = [...open, { id: callId, title: input.title.trim(), why: input.why.trim(), ...(input.project?.trim() ? { project: input.project.trim() } : {}), expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() }];
 				entry.sideBriefs = { ...entry.sideBriefs, [callId]: input.brief.trim() };

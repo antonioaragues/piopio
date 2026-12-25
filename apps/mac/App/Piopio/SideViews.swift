@@ -23,6 +23,8 @@ struct SideStartedBar: View {
 
     init(engine: EngineController, side: SessionSummary.Side) {
         self.engine = engine; parentId = side.parent.id; parentTitle = side.parent.title
+        // A coordinator's thread (docs/spec/61).
+        if engine.coordinated(by: side.parent.id) != nil { label = "Thread of" }
     }
 
     init(engine: EngineController, subagentOf parentId: String) {
@@ -88,6 +90,7 @@ struct SideOffers: ViewModifier {
 
     func body(content: Content) -> some View {
         let sides = sides, proposals = openProposals
+        let coordinator = engine.coordinated(by: ref.id) != nil
         let model = engine.thread(ref)
         content
             .onChange(of: learned, initial: true) { _, now in document.setLearned(now) }
@@ -98,8 +101,9 @@ struct SideOffers: ViewModifier {
                     Task { await model.learn(kind, edit.callId, items: items.isEmpty ? nil : items) }
                 } cancel: { model.editingLearn = nil }
             }
-            .onChange(of: sides, initial: true) { _, now in document.setSides(now, openProposals: proposals) }
-            .onChange(of: proposals) { _, now in document.setSides(sides, openProposals: now) }
+            .onChange(of: sides, initial: true) { _, now in document.setSides(now, openProposals: proposals, coordinator: coordinator) }
+            .onChange(of: proposals) { _, now in document.setSides(sides, openProposals: now, coordinator: coordinator) }
+            .onChange(of: coordinator) { _, now in document.setSides(sides, openProposals: proposals, coordinator: now) }
             // Automation cards (docs/spec/27): one that's gone reads "Removed".
             .onChange(of: engine.automationsGeneration, initial: true) { _, _ in document.setAutomations(Set(engine.automations.map(\.id))) }
             // A factory's draft card (docs/spec/56 §5.4): on once it's activated, gone once it's discarded.

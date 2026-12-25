@@ -27,6 +27,8 @@ struct MainSidebar: View {
     @State private var recentFolders: [RecentFolder] = []
     private var naming: ProjectNaming { ProjectNaming.shared }
     @State private var newTitle = ""
+    /// Add Coordinator… (docs/spec/61 §4.4): the project its sheet is about.
+    @State private var addingCoordinator: ProjectInfo?
     private var areas: AreaSet { Areas.shared.set }
     @Environment(\.sidebarControl) private var control
 
@@ -84,6 +86,12 @@ struct MainSidebar: View {
         .task(id: engine.projects.map(\.path)) {
             let known = Set(engine.projects.map(\.path))
             recentFolders = await Task.detached { RecentFolder.scan().filter { !known.contains($0.url.path) } }.value
+        }
+        .sheet(item: $addingCoordinator) { project in
+            AddCoordinatorSheet(engine: engine, project: project) { ref in
+                addingCoordinator = nil
+                if let ref { item = .session(ref.id) }
+            }
         }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $newTitle)
@@ -287,9 +295,11 @@ struct MainSidebar: View {
 
     /// What a folded project says of its conversations: how many are live, and whether one runs or needs you.
     private func glance(_ project: ProjectInfo) -> (live: Int, running: Bool, waiting: Bool) {
-        let live = split(engine.sessions(in: project).filter { $0.listed && areas.showsSession(chatProfile: $0.profile == .chat) }).0
+        let live = split(listed(in: project).filter { areas.showsSession(chatProfile: $0.profile == .chat) }).0
         let status = live.map(dotStatus)
-        return (live.count, status.contains(.running), status.contains(.waiting))
+        // A coordinator's threads aren't in the list: the folded project says they work or need you, too.
+        let threads = project.coordinator.map { engine.sides(of: $0.ref.id) } ?? []
+        return (live.count, status.contains(.running) || threads.contains { $0.side?.state == .working }, status.contains(.waiting) || threads.contains { $0.side?.state == .needsYou })
     }
 
     /// Makes ~/Piopio/<name> (with its AGENTS.md and NOTES.md) and opens its New conversation; or, when a conversation
@@ -332,12 +342,15 @@ struct MainSidebar: View {
     /// The project's conversations, nested under it on a hairline: the live ones and "N earlier". Hidden while the
     /// project is folded.
     @ViewBuilder private func projectSessions(_ project: ProjectInfo) -> some View {
-        let all = engine.sessions(in: project).filter { $0.listed && areas.showsSession(chatProfile: $0.profile == .chat) }
+        // The coordinator has the first row, and its threads are reached from it (docs/spec/61 §4.1).
+        let coordinator = engine.sessions(in: project).first { $0.ref.id == project.coordinator?.ref.id }
+        let all = listed(in: project).filter { $0.ref.id != coordinator?.ref.id && areas.showsSession(chatProfile: $0.profile == .chat) }
         let (live, earlier) = split(all)
         let showAll = showingEarlier.contains(project.id)
         // No draft row: the project's row is marked while its new conversation page is open.
-        if folds.isOpen(project.id), !all.isEmpty {
+        if folds.isOpen(project.id), !all.isEmpty || coordinator != nil {
             VStack(alignment: .leading, spacing: 1) {
+                if let coordinator { coordinatorRow(coordinator) }
                 // Side conversations sit one level under the conversation they came from (docs/spec/24 §6).
                 ForEach(Self.nested(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth in
                     Group { if s.ref.kind == .thread { chatRow(s) } else { sessionRow(s, indent: true) } }
@@ -379,7 +392,7 @@ struct MainSidebar: View {
     private func projectRow(_ project: ProjectInfo) -> some View {
         let plus: ProjectRow.Plus? = startsSessions(project) ? .session : nil
         let folded = !folds.isOpen(project.id)
-        let hasContent = !engine.sessions(in: project).filter { $0.listed }.isEmpty
+        let hasContent = !listed(in: project).isEmpty
         // The row folds or unfolds its conversations (docs/spec/18 §19); with nothing to show, it starts one there.
         return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, glance: hasContent && folded ? glance(project) : nil, factories: engine.factories.filter { $0.project == project.id && $0.state != .draft }.count,
                           toggle: {
@@ -409,6 +422,10 @@ struct MainSidebar: View {
                 }
                 .help("It starts from the project's branch on GitHub, not from this Mac's folder, on a branch of its own. Bring it back when you want its work here.")
             }
+            // One per project; gone once there is one (docs/spec/61 CO1).
+            if project.coordinator == nil, project.missing != true {
+                Button("Add Coordinator…") { addingCoordinator = project }
+            }
             Button("Project Settings…") { NotificationCenter.default.post(name: .projectSettings, object: project.id) }
             pinButton(.project(project.id))
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)]) }
@@ -427,6 +444,39 @@ struct MainSidebar: View {
         guard !dirs.isEmpty, project.missing != true else { return false }
         Task { for url in dirs { try? await engine.linkFolder(url, edit: false, to: project) } }
         return true
+    }
+
+    /// A project's conversations as its list shows them: not a coordinator's threads (docs/spec/61 CO14).
+    private func listed(in project: ProjectInfo) -> [SessionSummary] {
+        engine.sessions(in: project).filter { $0.listed && !engine.isThread($0) }
+    }
+
+    /// The project's coordinator (docs/spec/61 §4.1): how many of its threads need you with the blue dot, else the ring
+    /// while any works.
+    private func coordinatorRow(_ s: SessionSummary) -> some View {
+        let threads = engine.sides(of: s.ref.id)
+        let waiting = threads.filter { $0.side?.state == .needsYou }.count + (engine.liveStatus[s.ref.id] == .waitingApproval ? 1 : 0)
+        let working = threads.contains { $0.side?.state == .working } || engine.liveStatus[s.ref.id] == .running
+        return Button { item = .session(s.ref.id) } label: {
+            HStack(spacing: 8) {
+                Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Spacer(minLength: 4)
+                if waiting > 0 {
+                    Text("\(waiting)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                        .help(waiting == 1 ? "One thread needs you" : "\(waiting) threads need you")
+                }
+                SidebarDot(status: waiting > 0 || s.interrupted != nil ? .waiting : working ? .running : .idle)
+            }
+            .rowChrome(selected: item == .session(s.ref.id), height: 30)
+        }
+        .buttonStyle(.plain)
+        .help("Ask it for anything in this project: it starts a thread for each piece of work")
+        .contextMenu {
+            Button("Rename…") { newTitle = s.title; renaming = s }
+            pinButton(.session(s.ref.id))
+            Divider()
+            ExportMenuItems(engine: engine, ref: s.ref)
+        }
     }
 
     private func sessionRow(_ s: SessionSummary, indent: Bool) -> some View {

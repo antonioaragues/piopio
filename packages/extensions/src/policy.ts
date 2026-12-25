@@ -26,7 +26,7 @@ export type Decision = { action: "allow" } | { action: "ask"; reason?: string; r
 const READ_TOOLS = new Set(["read", "grep", "find", "ls", "search_conversations", "read_conversation"]);
 const WRITE_TOOLS = new Set(["edit", "write"]);
 /** Talking to the user is never something to approve; nor is changing what waits for their yes (59 WC9: it never sends). */
-const USER_TOOLS = new Set(["report_findings", "process_output", "process_stop", "process_list", "ask_user", "notify_user", "present_files", "show_visual", "update_goal", "create_task", "list_tasks", "message_task", "verdict", "schedule", "watch", "list_routines", "cancel_routine", "revise_waiting"]);
+const USER_TOOLS = new Set(["report_findings", "process_output", "process_stop", "process_list", "ask_user", "notify_user", "present_files", "show_visual", "update_goal", "create_task", "list_tasks", "message_task", "verdict", "schedule", "watch", "list_routines", "cancel_routine", "revise_waiting", "request_add", "request_update", "tell_user"]);
 /** Package runners and build tools: their rule keeps the subcommand ("pnpm vitest", "swift build"). */
 /** Programs that run whatever they're given: never an "always allow" of their own. */
 const SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "env", "xargs", "sudo", "su", "eval", "exec", "command", "builtin", "nohup", "time", "source", ".", "osascript", "open", "launchctl"]);

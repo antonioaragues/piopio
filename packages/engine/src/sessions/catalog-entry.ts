@@ -86,6 +86,13 @@ export type CatalogEntry = SessionSummary & {
 	/** Offer cards this conversation left (by tool call id), answered or not; and its proposals' briefs. */
 	sideOffers?: Record<string, { title: string; brief?: string; project?: string; answered?: "new" | "here" }>;
 	sideBriefs?: Record<string, string>;
+	/** A proposal's thread in a coordinator: the request it's for, and where it works (docs/spec/61 §5.3). */
+	sideFor?: Record<string, { request?: string; workOn?: "worktree" | "here" }>;
+	/**
+	 * A project's coordinator (docs/spec/61 §5.1): the project, whether it asks before starting threads, and whether it
+	 * said it paused after COORDINATOR_WAKE_LIMIT turns without you. Clients read it on the project (`ProjectInfo`).
+	 */
+	coordinator?: { project: string; askFirst?: true; paused?: true };
 	/** /learn saves (docs/spec/14 M5), by tool call: what each wrote, so Undo takes exactly that back. */
 	learnUndo?: Record<string, { project?: string; file?: string; created?: boolean; lines: string[]; facts: string[]; skillsMade?: string[]; skillsBefore?: { path: string; text: string }[] }>;
 	/**

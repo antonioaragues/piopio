@@ -448,8 +448,10 @@ public final class TranscriptDocument {
 
     /// Where this conversation's side conversations stand, and its open proposals (docs/spec/24 §6): their lines in
     /// the transcript are drawn again when that changes.
-    public func setSides(_ sides: [SideInfo], openProposals: [String: Date]) {
-        guard sides != renderer.sides || openProposals != renderer.openProposals else { return }
+    /// `coordinator`: this is its project's coordinator, whose side conversations are threads (docs/spec/61).
+    public func setSides(_ sides: [SideInfo], openProposals: [String: Date], coordinator: Bool = false) {
+        guard sides != renderer.sides || openProposals != renderer.openProposals || coordinator != renderer.coordinator else { return }
+        renderer.coordinator = coordinator
         renderer.sides = sides
         renderer.openProposals = openProposals
         guard !loading else { return }

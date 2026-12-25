@@ -3,6 +3,7 @@ import { Marked, type Tokens } from "marked";
 import type { ApprovalItem, ResultItem, TimelineItem, ToolItem } from "@piopio/protocol";
 import { escapeHtml } from "@piopio/runtime";
 import { replacedVisuals } from "./tools/visuals.js";
+import { toldMessage } from "./timeline/told.js";
 
 export type ExportFormat = "markdown" | "html" | "jsonl";
 
@@ -105,7 +106,9 @@ export function toMarkdown(title: string, items: readonly TimelineItem[], visual
 	const thinking = (text: string | undefined) => {
 		if (text?.trim()) out.push("<details><summary>Thinking</summary>", "", text.trim(), "", "</details>", "");
 	};
-	for (const item of items) {
+	for (const each of items) {
+		// What a coordinator told you is a message (docs/spec/61).
+		const item = toldMessage(each) ?? each;
 		switch (item.kind) {
 			case "user": {
 				out.push("## You", "");

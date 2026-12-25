@@ -41,7 +41,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 		"sessions.open": async (params, _call) => {
 			const p = params as Params<"sessions.open">;
 			const snapshot = (await engine.sessions.runtime(p.ref)).snapshot();
-			return (p.fold ? { ...snapshot, items: fold(snapshot.items) } : snapshot) satisfies Result<"sessions.open">;
+			return (p.fold ? { ...snapshot, items: fold(snapshot.items, engine.sessions.coordinates(p.ref)) } : snapshot) satisfies Result<"sessions.open">;
 		},
 		"sessions.subscribe": async (params, { conn, owned }) => {
 			const p = params as Params<"sessions.subscribe">;
@@ -49,7 +49,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			const subscriptionId = `sub_${randomUUID().slice(0, 8)}`;
 			let seq = 0;
 			// Folded: this subscription sees a turn's tool calls as one steps item.
-			const steps = p.fold ? new StepsView(fold) : undefined;
+			const steps = p.fold ? new StepsView((items) => fold(items, engine.sessions.coordinates(p.ref))) : undefined;
 			const snapshot = runtime.snapshot();
 			const first = steps ? { ...snapshot, items: steps.snapshot(snapshot.items) } : snapshot;
 			// A notification per token is a JSON line and a main-thread hop on the Mac per token: deltas go out a frame at a time.

@@ -39,6 +39,7 @@ import { chatProfileExtension, NOT_HERE, READ_ONLY_OFF, READ_ONLY_ON, WEB_TOOLS 
 import { skillSource } from "../tools/chat-resources.js";
 import type { WebOptions } from "../tools/web.js";
 import { buildPromptExtension } from "../tools/build-prompt.js";
+import { coordinatorExtension } from "../tools/coordinator.js";
 import { NOTE_PREFIX, sideExtension, type SideBridge } from "../tools/side.js";
 import { automationsExtension, type PiopioAutomationsBridge } from "../automations/tools.js";
 import { factoriesExtension, type FactoryMaker } from "../factories/tools.js";
@@ -432,7 +433,7 @@ export class BuildRuntime implements Runtime {
 				earlierExtension(),
 				...(o.learn ? [learnSdkExtension(o.learn)] : []),
 				...(o.waiting ? [waitingExtension(o.waiting)] : []),
-				...(o.side ? [sideExtension(o.side)] : []),
+				...(o.side ? [o.side.coordinator ? coordinatorExtension({ ...o.side, coordinator: o.side.coordinator }) : sideExtension(o.side)] : []),
 				...(o.automations ? [automationsExtension(o.automations)] : []),
 				...(o.factories ? [factoriesExtension(o.factories)] : []),
 				planExtension(

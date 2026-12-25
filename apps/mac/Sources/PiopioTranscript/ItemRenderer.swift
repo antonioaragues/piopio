@@ -33,6 +33,8 @@ nonisolated struct ItemRenderer: Sendable {
     /// In a subagent's transcript: who wrote its first message (Piopio), and that message's id.
     var briefFrom: String?
     var briefId: String?
+    /// This is its project's coordinator (docs/spec/61): its side conversations are threads.
+    var coordinator = false
     /// Open proposals (side_propose call ids) and when each expires.
     var openProposals: [String: Date] = [:]
     /// Offers (side_offer call ids) you answered with Do it here: the question and your answer instead of the card.

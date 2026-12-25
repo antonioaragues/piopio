@@ -80,13 +80,17 @@ export class Projects {
 		return this.entries.map((p) => this.describe(p));
 	}
 
+	/** A project's coordinator (docs/spec/61), by its id; set by the engine. */
+	coordinatorOf?: (id: string) => ProjectInfo["coordinator"];
+
 	private describe(p: StoredProject): ProjectInfo {
+		const coordinator = this.coordinatorOf?.(p.id);
 		const exists = existsSync(p.path);
 		const decision = exists ? this.trust.get(p.path) : null;
 		// Its own pi setup, or a coding agent's hooks and MCP servers that the agent itself wasn't told to trust.
 		const needsTrust = exists && (hasTrustRequiringProjectResources(p.path) || CODING_AGENTS.some((agent) => agentSetupIn(p.path, agent).length > 0 && !agentTrusted(agent, p.path)));
 		const scriptsWait = Boolean(p.scripts) && !(exists && this.trustedElsewhere(p.path));
-		return { ...describe(p), trust: decision === true ? "trusted" : decision === false ? "untrusted" : "undecided", needsTrust, network: p.network ?? "open", ...(scriptsWait ? { scriptsWaitForTrust: true } : {}) };
+		return { ...describe(p), trust: decision === true ? "trusted" : decision === false ? "untrusted" : "undecided", needsTrust, network: p.network ?? "open", ...(scriptsWait ? { scriptsWaitForTrust: true } : {}), ...(coordinator ? { coordinator } : {}) };
 	}
 
 	/**

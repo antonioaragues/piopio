@@ -98,3 +98,24 @@ import Testing
     r.sides[0].state = "working"
     #expect(r.render(report).string.contains("Logo · needed you"))
 }
+
+@Test func aCoordinatorsSidesAreThreadsAndOneThatAsksFirstLeavesACard() {
+    // docs/spec/61: the same lines, in a coordinator's words.
+    let start = TimelineItem.tool(ToolItem(id: "t1", at: "", callId: "c1", tool: "side_start", args: .object(["title": .string("Export"), "brief": .string("Fix the export")]), status: .done, output: "Left a card for “Export”: it starts when the user presses Start."))
+    var r = ItemRenderer()
+    r.coordinator = true
+    r.openProposals = ["c1": .distantFuture]
+    let card = r.render(start).string
+    #expect(card.contains("Export") && card.contains("Fix the export") && card.contains("Start"))
+    r.openProposals = [:]
+    #expect(r.render(start).string.contains("Proposed a thread · Export · closed"))
+    r.sides = [SideInfo(id: "bld_1", title: "Export", state: "working", from: "c1")]
+    #expect(r.render(start).string.contains("Thread · Export · working"))
+
+    let question = "[Side] “Export” (bld_1) needs the user: it asked them a question there: “Which format?”."
+    #expect(ItemRenderer.needs(question, "bld_1") == "Which format?")
+    #expect(ItemRenderer.needs("[Side] “Logo” (thr_2) needs the user: it's waiting for an approval there.", "thr_2") == "It's waiting for an approval there.")
+    r.sides[0].state = "needs_you"
+    let report = r.render(.user(UserItem(id: "u1", at: "", text: question))).string
+    #expect(report.contains("Export needs you") && report.contains("Which format?"))
+}

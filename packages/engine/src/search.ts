@@ -4,6 +4,7 @@
  */
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { ContainerRef, TimelineItem } from "@piopio/protocol";
+import { toldMessage } from "./timeline/told.js";
 
 /** Bump to rebuild every session's rows (e.g. when indexed text changes shape). 2: which providers answered. */
 export const INDEX_VERSION = 2;
@@ -146,6 +147,9 @@ export class SearchIndex {
 
 /** What a timeline item contributes to search (nothing while it streams). */
 export function indexText(item: TimelineItem): string | undefined {
+	// What a coordinator told you is a message (docs/spec/61).
+	const message = toldMessage(item);
+	if (message) return message.parts[0]!.text;
 	if (item.kind === "user") return [item.text, ...(item.attachments ?? []).map((a) => a.name)].join("\n");
 	if (item.kind === "assistant" && item.status !== "streaming") {
 		const text = item.parts.filter((p) => p.type === "text").map((p) => p.text).join("");

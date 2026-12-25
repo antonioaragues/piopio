@@ -37,6 +37,9 @@ scripts/release.env
 # The side-conversation replay set and its results are real messages from the owner's conversations: local only (docs/spec/24 §11).
 packages/engine/test/replay/side-offers.json
 packages/engine/test/replay/results/side-*.json
+# The coordinator's, the same (docs/spec/61 §8).
+packages/engine/test/replay/coordinator.json
+packages/engine/test/replay/results/coordinator-*.json
 
 # Planning notes and research: kept on this Mac for agents, not published.
 docs/spec/09-roadmap.md

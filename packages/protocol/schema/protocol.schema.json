@@ -17630,6 +17630,10 @@
 								{
 									"type": "string",
 									"const": "handoff"
+								},
+								{
+									"type": "string",
+									"const": "coordinator"
 								}
 							]
 						},
@@ -29588,6 +29592,10 @@
 											{
 												"type": "string",
 												"const": "handoff"
+											},
+											{
+												"type": "string",
+												"const": "coordinator"
 											}
 										]
 									},
@@ -46205,6 +46213,10 @@
 											{
 												"type": "string",
 												"const": "handoff"
+											},
+											{
+												"type": "string",
+												"const": "coordinator"
 											}
 										]
 									},
@@ -55456,6 +55468,10 @@
 								{
 									"type": "string",
 									"const": "handoff"
+								},
+								{
+									"type": "string",
+									"const": "coordinator"
 								}
 							]
 						},
@@ -56556,6 +56572,10 @@
 								{
 									"type": "string",
 									"const": "handoff"
+								},
+								{
+									"type": "string",
+									"const": "coordinator"
 								}
 							]
 						},
@@ -57717,6 +57737,10 @@
 								{
 									"type": "string",
 									"const": "handoff"
+								},
+								{
+									"type": "string",
+									"const": "coordinator"
 								}
 							]
 						},
@@ -62278,6 +62302,51 @@
 									"title": "ProjectLens"
 								}
 							},
+							"coordinator": {
+								"type": "object",
+								"required": [
+									"ref",
+									"askFirst"
+								],
+								"properties": {
+									"ref": {
+										"type": "object",
+										"required": [
+											"kind",
+											"id"
+										],
+										"properties": {
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "build"
+													},
+													{
+														"type": "string",
+														"const": "thread"
+													},
+													{
+														"type": "string",
+														"const": "agent"
+													}
+												],
+												"title": "ContainerKind"
+											},
+											"id": {
+												"type": "string"
+											},
+											"conversationId": {
+												"type": "string"
+											}
+										},
+										"title": "ContainerRef"
+									},
+									"askFirst": {
+										"type": "boolean"
+									}
+								}
+							},
 							"missing": {
 								"type": "boolean"
 							},
@@ -62539,6 +62608,51 @@
 									}
 								],
 								"title": "ProjectLens"
+							}
+						},
+						"coordinator": {
+							"type": "object",
+							"required": [
+								"ref",
+								"askFirst"
+							],
+							"properties": {
+								"ref": {
+									"type": "object",
+									"required": [
+										"kind",
+										"id"
+									],
+									"properties": {
+										"kind": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "build"
+												},
+												{
+													"type": "string",
+													"const": "thread"
+												},
+												{
+													"type": "string",
+													"const": "agent"
+												}
+											],
+											"title": "ContainerKind"
+										},
+										"id": {
+											"type": "string"
+										},
+										"conversationId": {
+											"type": "string"
+										}
+									},
+									"title": "ContainerRef"
+								},
+								"askFirst": {
+									"type": "boolean"
+								}
 							}
 						},
 						"missing": {
@@ -62877,6 +62991,51 @@
 									}
 								],
 								"title": "ProjectLens"
+							}
+						},
+						"coordinator": {
+							"type": "object",
+							"required": [
+								"ref",
+								"askFirst"
+							],
+							"properties": {
+								"ref": {
+									"type": "object",
+									"required": [
+										"kind",
+										"id"
+									],
+									"properties": {
+										"kind": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "build"
+												},
+												{
+													"type": "string",
+													"const": "thread"
+												},
+												{
+													"type": "string",
+													"const": "agent"
+												}
+											],
+											"title": "ContainerKind"
+										},
+										"id": {
+											"type": "string"
+										},
+										"conversationId": {
+											"type": "string"
+										}
+									},
+									"title": "ContainerRef"
+								},
+								"askFirst": {
+									"type": "boolean"
+								}
 							}
 						},
 						"missing": {
@@ -63251,6 +63410,51 @@
 									}
 								],
 								"title": "ProjectLens"
+							}
+						},
+						"coordinator": {
+							"type": "object",
+							"required": [
+								"ref",
+								"askFirst"
+							],
+							"properties": {
+								"ref": {
+									"type": "object",
+									"required": [
+										"kind",
+										"id"
+									],
+									"properties": {
+										"kind": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "build"
+												},
+												{
+													"type": "string",
+													"const": "thread"
+												},
+												{
+													"type": "string",
+													"const": "agent"
+												}
+											],
+											"title": "ContainerKind"
+										},
+										"id": {
+											"type": "string"
+										},
+										"conversationId": {
+											"type": "string"
+										}
+									},
+									"title": "ContainerRef"
+								},
+								"askFirst": {
+									"type": "boolean"
+								}
 							}
 						},
 						"missing": {
@@ -70003,6 +70207,51 @@
 									}
 								],
 								"title": "ProjectLens"
+							}
+						},
+						"coordinator": {
+							"type": "object",
+							"required": [
+								"ref",
+								"askFirst"
+							],
+							"properties": {
+								"ref": {
+									"type": "object",
+									"required": [
+										"kind",
+										"id"
+									],
+									"properties": {
+										"kind": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "build"
+												},
+												{
+													"type": "string",
+													"const": "thread"
+												},
+												{
+													"type": "string",
+													"const": "agent"
+												}
+											],
+											"title": "ContainerKind"
+										},
+										"id": {
+											"type": "string"
+										},
+										"conversationId": {
+											"type": "string"
+										}
+									},
+									"title": "ContainerRef"
+								},
+								"askFirst": {
+									"type": "boolean"
+								}
 							}
 						},
 						"missing": {
@@ -79930,6 +80179,228 @@
 		"projects.remove.result": {
 			"type": "object",
 			"properties": {}
+		},
+		"projects.coordinator.add.params": {
+			"type": "object",
+			"required": [
+				"project"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				},
+				"model": {
+					"type": "object",
+					"required": [
+						"provider",
+						"id"
+					],
+					"properties": {
+						"provider": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"title": "ModelRef"
+				}
+			}
+		},
+		"projects.coordinator.add.result": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"projects.coordinator.configure.params": {
+			"type": "object",
+			"required": [
+				"project"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				},
+				"askFirst": {
+					"type": "boolean"
+				}
+			}
+		},
+		"projects.coordinator.configure.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"projects.coordinator.remove.params": {
+			"type": "object",
+			"required": [
+				"project"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				}
+			}
+		},
+		"projects.coordinator.remove.result": {
+			"type": "object",
+			"required": [
+				"unstarted"
+			],
+			"properties": {
+				"unstarted": {
+					"type": "integer"
+				}
+			}
+		},
+		"projects.coordinator.get.params": {
+			"type": "object",
+			"required": [
+				"project"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				}
+			}
+		},
+		"projects.coordinator.get.result": {
+			"type": "object",
+			"required": [
+				"ref",
+				"askFirst",
+				"requests"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"askFirst": {
+					"type": "boolean"
+				},
+				"requests": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"words",
+							"at",
+							"state",
+							"threads",
+							"decisions"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"words": {
+								"type": "string"
+							},
+							"at": {
+								"type": "string"
+							},
+							"state": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "open"
+									},
+									{
+										"type": "string",
+										"const": "done"
+									},
+									{
+										"type": "string",
+										"const": "dropped"
+									}
+								]
+							},
+							"closedAt": {
+								"type": "string"
+							},
+							"threads": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"decisions": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"title": "CoordinatorRequest"
+					}
+				}
+			}
 		},
 		"secrets.changed.params": {
 			"type": "object",
@@ -93002,6 +93473,10 @@
 											{
 												"type": "string",
 												"const": "handoff"
+											},
+											{
+												"type": "string",
+												"const": "coordinator"
 											}
 										]
 									},
@@ -93612,6 +94087,51 @@
 										}
 									],
 									"title": "ProjectLens"
+								}
+							},
+							"coordinator": {
+								"type": "object",
+								"required": [
+									"ref",
+									"askFirst"
+								],
+								"properties": {
+									"ref": {
+										"type": "object",
+										"required": [
+											"kind",
+											"id"
+										],
+										"properties": {
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "build"
+													},
+													{
+														"type": "string",
+														"const": "thread"
+													},
+													{
+														"type": "string",
+														"const": "agent"
+													}
+												],
+												"title": "ContainerKind"
+											},
+											"id": {
+												"type": "string"
+											},
+											"conversationId": {
+												"type": "string"
+											}
+										},
+										"title": "ContainerRef"
+									},
+									"askFirst": {
+										"type": "boolean"
+									}
 								}
 							},
 							"missing": {

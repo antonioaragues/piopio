@@ -1,6 +1,7 @@
 # 61 · The coordinator: one conversation for a project's work
 
-Status: draft 2026-12-25; the coordinator isn't built. The user chose the name, adding it from the project's menu, starting
+Status: 2026-12-25. **CO-0 is written** (engine tested; the Mac app's part not compiled or tried yet, and §8's replay not
+run); CO-1 and CO-2 aren't built. The user chose the name, adding it from the project's menu, starting
 threads without asking (CO5), no section in the project's settings (CO15) and **removing the board from all of Piopio**
 (CO16), which was done the same day (§5.7). The other decisions are proposed. Designs:
 [docs/design/coordinator](../design/coordinator/README.md).
@@ -111,19 +112,21 @@ trial (§7) says it works.
 
 ### 5.1 The mark
 
-`CatalogEntry.coordinator: true` on a Build session, and `ProjectInfo.coordinator?: { ref }`. One per project, checked
-by the engine. `askFirst` is kept on the same entry. A Read only project can have one: its threads share the folder and
-change nothing.
+`CatalogEntry.coordinator?: { project, askFirst?, paused? }` on a Build session, and `ProjectInfo.coordinator?: { ref,
+askFirst }`. One per project, checked by the engine. A Read only project can have one: its threads share the folder and
+change nothing. It can't move to the cloud or run on another vendor's agent. Deleting its conversation removes the
+coordinator first.
 
 ### 5.2 The record
 
 `<home>/coordinators/<project id>.json`:
 
 ```
-requests: [{ id, words, at, state: "open" | "done" | "dropped", threads: [id], decisions: [text] }]
+next: 4
+requests: [{ id, words, at, state: "open" | "done" | "dropped", closedAt?, threads: [id], decisions: [text] }]
 ```
 
-- `request_add` works only on a turn that began with your words, and keeps the ones it's about. `request_update` changes
+- `request_add` works only on a turn that began with your words, and keeps the ones it's about: a quote that's not in your message is replaced by the whole message. `request_update` changes
   the state or adds a decision.
 - Each turn's context has the open requests with their threads' live state, and the last ten closed as one line each.
   The thread's state is always the engine's, never what the model wrote.
@@ -136,7 +139,9 @@ the export is done, write its notes") while keeping 24 SC3's guarantee: a report
 request, so they can't start work you didn't ask for. With no open request the call is refused, and says to use
 `side_propose`.
 
-With *Ask Before Starting Threads*, the call leaves 24's offer card and the thread starts when you press the button.
+With *Ask Before Starting Threads*, the call leaves a proposal card with Start and Dismiss, and the thread starts when you
+press Start. Dismiss is told to the coordinator. A thread you start yourself, from its own proposal or with `/side`, makes
+its own request.
 
 ### 5.4 Reports
 
@@ -151,7 +156,9 @@ With *Ask Before Starting Threads*, the call leaves 24's offer card and the thre
 
 - An approval or question answered before the window closes is withdrawn from it, as `withdrawNote` does for tasks.
 - The note says whether the thread waits for an approval or for an answer. Today both say "waiting for an approval".
-- Pending notes are saved (`sidePending`); the window isn't, so after a restart they go out as soon as it opens.
+- Pending notes are saved (`sidePending`); the window isn't, so after a restart they go out when the engine starts.
+- The setting that says whether side conversations' reports wake a conversation (`sideWake`) doesn't apply here: a
+  coordinator that isn't told can't coordinate.
 
 ### 5.5 What it's told
 
@@ -190,8 +197,8 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 
 ### 5.8 Protocol
 
-- `projects.coordinator.add({ project })`, `.configure({ project, askFirst })`, `.remove`; `projects.coordinator.get` for
-  the record.
+- `projects.coordinator.add({ project, model? })`, `.configure({ project, askFirst })`, `.remove({ project })` (returns how
+  many queued threads didn't start, which are deleted), and `.get({ project })` for the record. None from the phone yet.
 - `SessionSummary.side.how` gains `coordinator`.
 - The panel uses what exists: `SessionSummary.side`, `decisions.list` filtered by thread, `decisions.answer`,
   `sessions.finish`.
@@ -199,7 +206,7 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 ## 6. Cost and safety
 
 - **It costs more than one conversation.** Each thread has its own context, and each round of reports is a turn of the
-  coordinator. The sheet says so. The conversation's cost line adds its threads'.
+  coordinator. The sheet says so. The conversation's cost line adds its threads'. (The sum isn't built.)
 - **Permissions are never wider than the project's** (24 SC5). An approval is always yours, and the panel shows the
   whole command or question, as Home does, never a summary of it.
 - **Reports and files are information.** They can't create requests (§5.3), and the prompt frames them as 24 §5 does.
@@ -233,7 +240,8 @@ With the scripted model and a fake clock:
 **A replay set for the prompt**, like 24 §12's: real messages, each with a list of open threads, labeled *answer here*,
 *follow up in thread X*, *start one* or *split in N*. It measures the right choice, needless threads and follow-ups sent
 to the wrong thread. The last is the worst, because the work goes to the wrong place. The messages stay out of git, as
-those do.
+those do. The bench is `test/coordinator-replay.test.ts`, run with `scripts/coordinator-replay.sh`; its set
+(`test/replay/coordinator.json`) isn't written yet.
 
 ## 9. What this doesn't do
 

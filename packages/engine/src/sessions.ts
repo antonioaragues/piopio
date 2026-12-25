@@ -41,6 +41,7 @@ import type { Apps, MakeContext } from "./apps.js";
 import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
 import { sideExtension } from "./tools/side.js";
+import { Coordinators } from "./sessions/coordinators.js";
 import { broughtInNote, consultExtension, handedTo, handNote, otherAgentsSection } from "./consult.js";
 import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
@@ -193,6 +194,7 @@ export class Sessions {
 		runtime: (ref) => this.runtime(ref),
 		save: () => this.save(),
 		changed: (entry) => this.changed(entry),
+		coordinators: () => this.coordinators,
 		touch: (ref, firstInput) => this.touch(ref, firstInput),
 		modeAt: (place, mode) => this.modeAt(place, mode),
 		defaultMode: (cwd) => this.policy.modeFor(cwd),
@@ -204,13 +206,7 @@ export class Sessions {
 			const recent = [...this.entries.values()].filter((e) => e.model).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((e) => e.model!);
 			return taskModel(agent, models, near, recent);
 		},
-		piopioModel: async () => {
-			const models = (await this.hub.listModels().catch(() => [])).filter((m) => !m.agent);
-			const here = (ref: ModelRef | undefined) => ref && models.some((m) => m.provider === ref.provider && m.id === ref.id);
-			const recent = [...this.entries.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((e) => e.model);
-			const found = [this.hub.defaultModel, ...recent].find(here) ?? models[0];
-			return found && { provider: found.provider, id: found.id };
-		},
+		piopioModel: () => this.piopioModel(),
 		billingOf: async (model) => (await this.hub.listModels().catch(() => [])).find((m) => m.provider === model.provider && m.id === model.id)?.billing,
 		subagentNamed: (place, name) => this.subagentsAt(place).find((a) => a.name === name),
 		modelNamed: async (text, near) => matchModel(text, await this.hub.listModels().catch(() => []), near?.provider),
@@ -266,6 +262,10 @@ export class Sessions {
 		changed: (entry) => this.changed(entry),
 		reloadResources: () => this.reloadResources(),
 	});
+	/** Projects' coordinators and their records (sessions/coordinators.ts). */
+	readonly coordinators: Coordinators;
+	/** Which conversation coordinates a project changed; set by the engine (`projects.changed`). */
+	onCoordinatorsChanged?: () => void;
 	/** Conversations' pull requests (sessions/pull-requests.ts). */
 	readonly prs = new PullRequests({
 		entry: (ref) => this.entry(ref),
@@ -438,6 +438,15 @@ export class Sessions {
 				if (origin) this.library?.observeItem(origin, item);
 			},
 			deleted: (id) => this.library?.forget(id),
+		});
+		this.coordinators = new Coordinators({
+			dir: join(paths.home, "coordinators"),
+			all: () => this.entries.values(),
+			create: (params) => this.create(params),
+			entry: (ref) => this.entry(ref),
+			model: (wanted) => this.piopioModel(wanted),
+			save: () => this.save(),
+			changed: () => this.onCoordinatorsChanged?.(),
 		});
 		this.checkpoints = new CheckpointStore(join(paths.home, "checkpoints"));
 		this.marks = new TurnMarks(paths.home);
@@ -760,6 +769,7 @@ export class Sessions {
 		}
 		let replaced = false;
 		const current = entry.model ?? this.hub.defaultModel;
+		if (change.model && entry.coordinator && isCodingAgent(change.model.provider)) throw new EngineError("INVALID", "The coordinator runs on Piopio's own agent: choose one of your providers' models.");
 		if (change.model && entry.ref.kind !== "agent" && isCodingAgent(change.model.provider) !== isCodingAgent(current.provider)) {
 			// Piopio's agent ⇄ a coding agent (docs/spec/31 CA7): a new runner, from a summary of what came before.
 			await this.switchRunner(entry, current);
@@ -1376,6 +1386,8 @@ export class Sessions {
 	async delete(ref: ContainerRef): Promise<void> {
 		const entry = this.entry(ref);
 		this.notMoving(ref);
+		// A coordinator's threads stay, as conversations of their own (docs/spec/61 §4.4).
+		if (entry.coordinator) await this.removeCoordinator(entry.coordinator.project);
 		// On your server: deleted there, then forgotten here (it has no files here). One left behind on a cloud this Mac
 		// disconnected from is only forgotten here.
 		if (entry.remote) {
@@ -1972,6 +1984,46 @@ export class Sessions {
 		this.changed(entry);
 	}
 
+	/** A model for Piopio's own agent: `wanted` when it is one, else the default one, else the last used, else any; none with no provider connected. */
+	private async piopioModel(wanted?: ModelRef): Promise<ModelRef | undefined> {
+		const models = (await this.hub.listModels().catch(() => [])).filter((m) => !m.agent);
+		const here = (ref: ModelRef | undefined) => ref && models.some((m) => m.provider === ref.provider && m.id === ref.id);
+		const recent = [...this.entries.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((e) => e.model);
+		const found = [wanted, this.hub.defaultModel, ...recent].find(here) ?? models[0];
+		return found && { provider: found.provider, id: found.id };
+	}
+
+	/** Whether a conversation is its project's coordinator (docs/spec/61). */
+	coordinates(ref: ContainerRef): boolean {
+		return Boolean(this.entries.get(ref.id)?.coordinator);
+	}
+
+	/**
+	 * Removes a project's coordinator (docs/spec/61 §4.4): its conversation and its threads stay, as ordinary ones; the
+	 * threads that never started go, with their empty branches. Returns how many those were.
+	 */
+	async removeCoordinator(project: string): Promise<number> {
+		const entry = this.coordinators.need(project);
+		delete entry.coordinator;
+		const unstarted = this.children.release(entry);
+		this.coordinators.forget(project);
+		this.changed(entry);
+		this.onCoordinatorsChanged?.();
+		for (const thread of unstarted) {
+			if (thread.worktree && !thread.worktree.finished) await this.finish(thread.ref, "discard").catch((error: unknown) => this.log(`${named(thread)}: ${(error as Error).message}`));
+			await this.delete(thread.ref).catch((error: unknown) => this.log(`${named(thread)}: ${(error as Error).message}`));
+		}
+		// Idle, it opens again with an ordinary conversation's tools; working, its next turn has none of the coordinator's.
+		const open = this.open.get(entry.ref.id);
+		if (open && !(await this.answering(entry.ref))) {
+			this.open.delete(entry.ref.id);
+			await (await open.catch(() => undefined))?.close();
+			await this.runtime(entry.ref);
+			this.onRuntimeReplaced?.(entry.ref);
+		}
+		return unstarted.length;
+	}
+
 	/** Folders git may run in: a project, or a Build session's worktree. */
 	knowsFolder(cwd: string): boolean {
 		return Boolean(this.policy.projectFor(cwd)) || [...this.entries.values()].some((e) => e.ref.kind === "build" && e.cwd === cwd);
@@ -2178,6 +2230,7 @@ export class Sessions {
 	async closeAll(): Promise<void> {
 		clearInterval(this.expiry);
 		this.networkWait.stop();
+		this.children.stop();
 		this.saveTimes.flush();
 		this.watcher?.close();
 		const runtimes = await Promise.allSettled(this.open.values());
@@ -2434,7 +2487,8 @@ export class Sessions {
 			...(entry.subagent ? { subagent: entry.subagent } : {}),
 			...(entry.reviewFor ? { codeReview: this.reviewBridge(entry) } : {}),
 			// Side conversations (docs/spec/24): your own conversations, not a helper's or a subagent's.
-			...(!entry.parent && !entry.helper ? { side: this.children.sideBridge(entry) } : {}),
+			// A coordinator's thread has none (docs/spec/61 CO13): one level of delegation.
+			...(!entry.parent && !entry.helper && !this.children.isThread(entry) ? { side: this.children.sideBridge(entry) } : {}),
 			...(!entry.parent && !entry.helper && this.automations ? { automations: this.automationsBridge(entry) } : {}),
 			...this.factoriesBridge(entry),
 			// Your agents, from your conversations (not a helper's task or a subagent): ask_agent and @Name.
@@ -2650,6 +2704,7 @@ export class Sessions {
 		if (entry.remote) throw new EngineError("INVALID", `“${entry.title}” is in your cloud already.`);
 		const why = cannotMove(entry);
 		if (why) throw new EngineError("INVALID", why);
+		if (entry.coordinator) throw new EngineError("INVALID", "A coordinator works on this Mac, where its threads are.");
 		this.remote(entry.ref);
 		if (this.onWorker && entry.ref.kind === "thread" && entry.segments?.length) throw new EngineError("INVALID", "This chat changed who runs it partway, so it moves to your own server, not to Cloudflare.");
 	}
@@ -3324,7 +3379,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, sideFor: _sf, coordinator: _co, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

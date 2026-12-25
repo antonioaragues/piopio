@@ -98,7 +98,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"outside.grants.revoke": "no", "outside.grants.update": "no", "outside.local": "no", "outside.status": "no", "packages.install": "no",
 	"packages.list": "no", "packages.preview": "no", "packages.remove": "no", "packages.setEnabled": "no", "packages.setResource": "no",
 	"packages.update": "no", "phones.cancelPair": "no", "phones.list": "no", "phones.pair": "no", "phones.remove": "no", "projects.add": "no",
-	"projects.configure": "no", "projects.create": "no", "projects.files": "no", "projects.listDir": "no", "projects.readFile": "no",
+	"projects.configure": "no", "projects.coordinator.add": "no", "projects.coordinator.configure": "no", "projects.coordinator.get": "no", "projects.coordinator.remove": "no", "projects.create": "no", "projects.files": "no", "projects.listDir": "no", "projects.readFile": "no",
 	"projects.remove": "no", "projects.writeFile": "no", "providers.answer": "no", "providers.cancelLogin": "no", "providers.list": "no",
 	"providers.login": "no", "providers.logout": "no", "providers.models": "no", "providers.saveKey": "no", "providers.setHidden": "no",
 	"providers.verifyKey": "no", "secrets.changed": "no", "server.private": "no", "server.secrets": "no", "sessions.adopt": "no",

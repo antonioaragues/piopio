@@ -723,6 +723,38 @@ final class EngineController {
         _ = try? await client?.call("projects.remove", ProjectsRemoveParams(id: project.id), as: Empty.self)
     }
 
+    // MARK: Coordinators (docs/spec/61)
+
+    /// Makes the project's coordinator, on the model new Build sessions use, and returns its conversation.
+    func addCoordinator(to project: ProjectInfo) async throws -> ContainerRef {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+        let ref = try await client.call("projects.coordinator.add", ProjectsCoordinatorAddParams(project: project.id, model: model(for: .build)), as: ProjectsCoordinatorAddResult.self).ref
+        try? await refreshCatalog()
+        return ref
+    }
+
+    /// Whether a thread waits for your Start before it runs.
+    func setCoordinator(of project: ProjectInfo, askFirst: Bool) async {
+        _ = try? await client?.call("projects.coordinator.configure", ProjectsCoordinatorConfigureParams(project: project.id, askFirst: askFirst), as: Empty.self)
+    }
+
+    /// It and its threads are ordinary conversations after this.
+    func removeCoordinator(from project: ProjectInfo) async throws {
+        _ = try await client?.call("projects.coordinator.remove", ProjectsCoordinatorRemoveParams(project: project.id), as: ProjectsCoordinatorRemoveResult.self)
+        try? await refreshCatalog()
+    }
+
+    /// The project a conversation coordinates; nil for any other.
+    func coordinated(by id: String) -> ProjectInfo? {
+        projects.first { $0.coordinator?.ref.id == id }
+    }
+
+    /// A conversation its project's coordinator follows: reached from there, not from the sidebar (CO14).
+    func isThread(_ s: SessionSummary) -> Bool {
+        guard let parent = s.side?.parent.id else { return false }
+        return coordinated(by: parent) != nil
+    }
+
     func sessions(in project: ProjectInfo) -> [SessionSummary] {
         buildSessions.filter { ($0.projectPath ?? $0.cwd) == project.path }
     }

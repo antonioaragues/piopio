@@ -15,6 +15,7 @@ import { defineTool as defineSdkTool, type ExtensionFactory } from "@earendil-wo
 import type { TimelineItem, ToolDetails } from "@piopio/protocol";
 import { formatGap, keepEnds } from "@piopio/runtime";
 import { MARK_END, MARK_START } from "../search.js";
+import { toldMessage } from "../timeline/told.js";
 
 /** A conversation the model may look into. */
 export type HistoryHit = { id: string; title: string; at: string; kind: "thread" | "build"; snippet?: string };
@@ -54,7 +55,9 @@ export function formatHits(query: string, scope: string, hits: readonly HistoryH
 /** A conversation as plain text: who said what (thinking, tools and notes left out). */
 export function conversationText(items: readonly TimelineItem[]): string {
 	const out: string[] = [];
-	for (const item of items) {
+	for (const each of items) {
+		// What a coordinator told the user is a message (docs/spec/61).
+		const item = toldMessage(each) ?? each;
 		if (item.kind === "user") out.push(`User: ${item.text.trim()}`);
 		else if (item.kind === "assistant") {
 			const text = item.parts.filter((p) => p.type === "text").map((p) => p.text).join("").trim();

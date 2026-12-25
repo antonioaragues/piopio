@@ -2325,6 +2325,23 @@ public struct ContinueInParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, cwd: String, approvalMode: ApprovalMode? = nil) { self.ref = ref; self.cwd = cwd; self.approvalMode = approvalMode }
 }
 
+/// What you asked a coordinator for (docs/spec/61 §5.2), in your words, with the threads that work on it.
+public struct CoordinatorRequest: Codable, Sendable, Hashable, Identifiable {
+    public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case `open`, done, dropped
+        public var description: String { rawValue }
+    }
+    public var id: String
+    public var words: String
+    public var at: String
+    public var state: State
+    public var closedAt: String?
+    /// Its threads' conversation ids, oldest first.
+    public var threads: [String]
+    public var decisions: [String]
+    public init(id: String, words: String, at: String, state: State, closedAt: String? = nil, threads: [String], decisions: [String]) { self.id = id; self.words = words; self.at = at; self.state = state; self.closedAt = closedAt; self.threads = threads; self.decisions = decisions }
+}
+
 /// The params of `agents.create`.
 /// `instructions` replaces the template's; `schedule` (a cron, or null for none) replaces its first schedule.
 public struct CreateAgentParams: Codable, Sendable, Hashable {
@@ -5868,6 +5885,11 @@ public struct ProjectInfo: Codable, Sendable, Hashable, Identifiable {
         case trusted, untrusted, undecided
         public var description: String { rawValue }
     }
+    public struct Coordinator: Codable, Sendable, Hashable {
+        public var ref: ContainerRef
+        public var askFirst: Bool
+        public init(ref: ContainerRef, askFirst: Bool) { self.ref = ref; self.askFirst = askFirst }
+    }
     public struct LinkedFolder: Codable, Sendable, Hashable {
         public var path: String
         public var edit: Bool
@@ -5906,12 +5928,14 @@ public struct ProjectInfo: Codable, Sendable, Hashable, Identifiable {
     public var network: ProjectNetwork?
     /// Where the project shows (04-chat P1): Build, Chat, or both. Detected when added; "Show in…" changes it.
     public var lenses: [ProjectLens]
+    /// Its coordinator (docs/spec/61): the conversation that starts threads for what you ask here, and whether it asks first.
+    public var coordinator: Coordinator?
     /// The folder no longer exists.
     public var missing: Bool?
     /// Other folders on the Mac linked to the project (docs/spec/18 §18): every conversation here is told about them and
     /// @ finds their files. `edit`: they follow the project's permissions like its own folder; otherwise read only.
     public var folders: [LinkedFolder]?
-    public init(id: String, path: String, name: String, addedAt: String, branch: String? = nil, contextFile: String? = nil, piConfig: Bool, approvalMode: ApprovalMode, prEvents: PrEvents? = nil, rules: [ApprovalRule], check: Check? = nil, scripts: Scripts? = nil, scriptsWaitForTrust: Bool? = nil, trust: Trust, needsTrust: Bool, network: ProjectNetwork? = nil, lenses: [ProjectLens], missing: Bool? = nil, folders: [LinkedFolder]? = nil) { self.id = id; self.path = path; self.name = name; self.addedAt = addedAt; self.branch = branch; self.contextFile = contextFile; self.piConfig = piConfig; self.approvalMode = approvalMode; self.prEvents = prEvents; self.rules = rules; self.check = check; self.scripts = scripts; self.scriptsWaitForTrust = scriptsWaitForTrust; self.trust = trust; self.needsTrust = needsTrust; self.network = network; self.lenses = lenses; self.missing = missing; self.folders = folders }
+    public init(id: String, path: String, name: String, addedAt: String, branch: String? = nil, contextFile: String? = nil, piConfig: Bool, approvalMode: ApprovalMode, prEvents: PrEvents? = nil, rules: [ApprovalRule], check: Check? = nil, scripts: Scripts? = nil, scriptsWaitForTrust: Bool? = nil, trust: Trust, needsTrust: Bool, network: ProjectNetwork? = nil, lenses: [ProjectLens], coordinator: Coordinator? = nil, missing: Bool? = nil, folders: [LinkedFolder]? = nil) { self.id = id; self.path = path; self.name = name; self.addedAt = addedAt; self.branch = branch; self.contextFile = contextFile; self.piConfig = piConfig; self.approvalMode = approvalMode; self.prEvents = prEvents; self.rules = rules; self.check = check; self.scripts = scripts; self.scriptsWaitForTrust = scriptsWaitForTrust; self.trust = trust; self.needsTrust = needsTrust; self.network = network; self.lenses = lenses; self.coordinator = coordinator; self.missing = missing; self.folders = folders }
 }
 
 /// Where a project shows (04-chat P1): Build, Chat, or both.
@@ -5970,6 +5994,60 @@ public struct ProjectsConfigureParams: Codable, Sendable, Hashable, Identifiable
     /// Its commands' network (docs/spec/39). Trusting the project also opens a filtered one, not one that's off.
     public var network: ProjectNetwork?
     public init(id: String, approvalMode: ApprovalMode? = nil, removeRule: String? = nil, trust: Nullable<Bool>? = nil, linkFolder: LinkFolder? = nil, unlinkFolder: String? = nil, prEvents: PrEvents? = nil, check: Nullable<String>? = nil, setup: Nullable<String>? = nil, archive: Nullable<String>? = nil, network: ProjectNetwork? = nil) { self.id = id; self.approvalMode = approvalMode; self.removeRule = removeRule; self.trust = trust; self.linkFolder = linkFolder; self.unlinkFolder = unlinkFolder; self.prEvents = prEvents; self.check = check; self.setup = setup; self.archive = archive; self.network = network }
+}
+
+/// The params of `projects.coordinator.add`.
+/// A project's coordinator (docs/spec/61), one per project: a conversation that starts threads for what you ask and
+/// follows them. `remove` makes it and its threads ordinary conversations: working ones go on, queued ones go
+/// (`unstarted`), and its record is deleted. `get`: that record.
+/// `model`: the one it starts on; a coding agent's, or none, takes one of Piopio's own agent's.
+public struct ProjectsCoordinatorAddParams: Codable, Sendable, Hashable {
+    public var project: String
+    public var model: ModelRef?
+    public init(project: String, model: ModelRef? = nil) { self.project = project; self.model = model }
+}
+
+/// The result of `projects.coordinator.add`.
+/// A project's coordinator (docs/spec/61), one per project: a conversation that starts threads for what you ask and
+/// follows them. `remove` makes it and its threads ordinary conversations: working ones go on, queued ones go
+/// (`unstarted`), and its record is deleted. `get`: that record.
+public struct ProjectsCoordinatorAddResult: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The params of `projects.coordinator.configure`.
+/// `askFirst`: a thread waits for your Start on a card instead of starting.
+public struct ProjectsCoordinatorConfigureParams: Codable, Sendable, Hashable {
+    public var project: String
+    public var askFirst: Bool?
+    public init(project: String, askFirst: Bool? = nil) { self.project = project; self.askFirst = askFirst }
+}
+
+/// The params of `projects.coordinator.get`.
+public struct ProjectsCoordinatorGetParams: Codable, Sendable, Hashable {
+    public var project: String
+    public init(project: String) { self.project = project }
+}
+
+/// The result of `projects.coordinator.get`.
+public struct ProjectsCoordinatorGetResult: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public var askFirst: Bool
+    public var requests: [CoordinatorRequest]
+    public init(ref: ContainerRef, askFirst: Bool, requests: [CoordinatorRequest]) { self.ref = ref; self.askFirst = askFirst; self.requests = requests }
+}
+
+/// The params of `projects.coordinator.remove`.
+public struct ProjectsCoordinatorRemoveParams: Codable, Sendable, Hashable {
+    public var project: String
+    public init(project: String) { self.project = project }
+}
+
+/// The result of `projects.coordinator.remove`.
+public struct ProjectsCoordinatorRemoveResult: Codable, Sendable, Hashable {
+    public var unstarted: Int
+    public init(unstarted: Int) { self.unstarted = unstarted }
 }
 
 /// The params of `projects.create`.
@@ -6837,7 +6915,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     }
     public struct Side: Codable, Sendable, Hashable {
         public enum How: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case asked, manual, offered, proposed, handoff
+            case asked, manual, offered, proposed, handoff, coordinator
             public var description: String { rawValue }
         }
         public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -8398,6 +8476,10 @@ public enum ProtocolTypes {
         "phones.remove": PhonesRemoveParams.self,
         "projects.add": ProjectsAddParams.self,
         "projects.configure": ProjectsConfigureParams.self,
+        "projects.coordinator.add": ProjectsCoordinatorAddParams.self,
+        "projects.coordinator.configure": ProjectsCoordinatorConfigureParams.self,
+        "projects.coordinator.get": ProjectsCoordinatorGetParams.self,
+        "projects.coordinator.remove": ProjectsCoordinatorRemoveParams.self,
         "projects.create": ProjectsCreateParams.self,
         "projects.files": FilesParams.self,
         "projects.list": Empty.self,
@@ -8710,6 +8792,10 @@ public enum ProtocolTypes {
         "phones.remove": PhonesRemoveResult.self,
         "projects.add": ProjectsAddResult.self,
         "projects.configure": ProjectsAddResult.self,
+        "projects.coordinator.add": ProjectsCoordinatorAddResult.self,
+        "projects.coordinator.configure": Empty.self,
+        "projects.coordinator.get": ProjectsCoordinatorGetResult.self,
+        "projects.coordinator.remove": ProjectsCoordinatorRemoveResult.self,
         "projects.create": ProjectsAddResult.self,
         "projects.files": FilesResult.self,
         "projects.list": ProjectsListResult.self,

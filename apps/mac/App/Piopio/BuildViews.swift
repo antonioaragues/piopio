@@ -121,7 +121,11 @@ struct BuildSessionView: View {
     /// When you last cleared Background's finished rows in this conversation (docs/spec/43 BG11).
     @State private var backgroundClearedAt: Date?
 
+    @State private var removingCoordinator = false
+
     private var project: ProjectInfo? { engine.projects.first { $0.path == (summary.projectPath ?? summary.cwd) } }
+    /// The project this conversation coordinates (docs/spec/61); nil for any other.
+    private var coordinated: ProjectInfo? { engine.coordinated(by: summary.ref.id) }
 
     /// The column's leading edge: drag to resize it, between its narrowest and what leaves the conversation its room.
     private var panelResizeHandle: some View {
@@ -298,6 +302,7 @@ struct BuildSessionView: View {
             }
         }
         .modifier(SideOffers(engine: engine, ref: summary.ref, document: session.document))
+        .modifier(CoordinatorRemoval(engine: engine, project: coordinated, asking: $removingCoordinator))
         // Its subagents' rows say where each stands, and which one is open beside (docs/spec/37).
         .onChange(of: subagents, initial: true) { _, now in
             session.document.setSubagents(now, open: subagentShown)
@@ -535,6 +540,7 @@ struct BuildSessionView: View {
             }
             ToolbarDivider()
             Menu {
+                if let coordinated { CoordinatorAskFirst(engine: engine, project: coordinated); Divider() }
                 Button("Review All Changes") { review(nil) }
                 if !chatLens {
                     Button("Ask an Agent to Review") { Task { _ = await session.review() } }
@@ -559,9 +565,11 @@ struct BuildSessionView: View {
                     }
                 }
                 Divider()
-                CloudMoveButton(engine: engine, summary: summary)
+                // A coordinator stays on this Mac, where its threads are (docs/spec/61).
+                if coordinated == nil { CloudMoveButton(engine: engine, summary: summary) }
                 ExportMenuItems(engine: engine, ref: summary.ref)
                 Divider()
+                if coordinated != nil { Button("Remove Coordinator…") { removingCoordinator = true } }
                 Button("Turn into an Agent…") { run { try await engine.turnIntoAgent(summary.ref) } }
             } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.button).buttonStyle(IconButtonStyle()).menuIndicator(.hidden).fixedSize()
