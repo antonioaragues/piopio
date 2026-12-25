@@ -81,7 +81,7 @@ public enum TranscriptAction: Equatable, Sendable {
     /// An app made in the conversation (docs/spec/35 §17): open its page, or pin it in the Library.
     case openApp(path: String)
     case pinApp(path: String)
-    /// One of Piopio's offers taken: "parallel" (work in parallel).
+    /// An offer's button on an older card: "agent" or "routine".
     case offer(kind: String, callId: String)
     /// An automation's card (docs/spec/27 §4): open it in Automations, or take it out again (Undo, where the card has
     /// no undo record of its own).

@@ -1,7 +1,7 @@
 /**
  * Work that must not overlap on one key, run in the order it came (roadmap PAR10): two Build sessions starting at once
  * on your server for the same repository must not both clone it, and git refuses a second `worktree add`, `fetch` or
- * `branch -D` in a repository while another holds its lock (the work board met it first, work/runner.ts). Keys are
+ * `branch -D` in a repository while another holds its lock. Keys are
  * `repo:<owner/name>` for a clone and `git:<project folder>` for git's own work in a project.
  */
 const tails = new Map<string, Promise<unknown>>();

@@ -76,7 +76,6 @@ import SwiftUI
         case .chat(let id): return engine.threads.contains { $0.ref.id == id }
         case .session(let id): return engine.buildSessions.contains { $0.ref.id == id }
         case .agent(let id): return engine.agents.contains { $0.ref.id == id }
-        case .board(let id): return engine.projects.contains { $0.id == id }
         case .automation(let id): return engine.automations.contains { $0.id == id }
         case .factory(let id): return engine.factories.contains { $0.id == id }
         case .app(let path): return FileManager.default.fileExists(atPath: path)
@@ -90,7 +89,6 @@ import SwiftUI
         switch item {
         case .home: return ("Home", "house")
         case .index(let section): return (section.title, "list.bullet")
-        case .board(let id): return ((engine?.projects.first { $0.id == id }?.name).map { "\($0) Board" } ?? "Board", "rectangle.split.3x1")
         case .session(let id): return (engine?.buildSessions.first { $0.ref.id == id }?.title ?? "Session", "bubble.left")
         case .chat(let id): return (engine?.threads.first { $0.ref.id == id }?.title ?? "Conversation", "bubble.left")
         case .agent(let id): return (engine?.agents.first { $0.ref.id == id }?.title ?? "Agent", "person.crop.circle")

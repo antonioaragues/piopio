@@ -113,9 +113,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"skills.delete": "no", "skills.get": "no", "skills.list": "no", "skills.save": "no", "stats.activity": "no", "stats.budget.release": "no",
 	"stats.budget.set": "no", "stats.budgets": "no", "stats.export": "no", "stats.items": "no", "stats.setup": "no", "stats.spend": "no",
 	"stats.storage": "no", "stats.storage.clean": "no", "subagents.delete": "no", "subagents.get": "no", "subagents.list": "no", "subagents.save": "no",
-	"usage.extras": "no", "usage.summary": "no", "watchdog.dismiss": "no", "watchdog.list": "no", "work.accept": "no", "work.addTask": "no",
-	"work.configure": "no", "work.createPR": "no", "work.fitCheck": "no", "work.get": "no", "work.job": "no", "work.land": "no", "work.landing": "no",
-	"work.list": "no", "work.playbooks": "no", "work.updateTask": "no",
+	"usage.extras": "no", "usage.summary": "no", "watchdog.dismiss": "no", "watchdog.list": "no",
 };
 
 /** The notifications a phone gets; any other stays on the Mac. */

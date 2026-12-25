@@ -245,10 +245,8 @@ struct RootView: View {
         case .index(.projects):
             ProjectsIndex(engine: engine, item: itemBinding)
         case .project:
-            // Redirected at once (below): its New conversation page, board or settings.
+            // Redirected at once (below): its New conversation page, or settings.
             ConversationStart(engine: engine, item: itemBinding)
-        case .board(let id):
-            ProjectBoardPage(engine: engine, projectId: id, item: itemBinding)
         case .automations(let filter):
             AutomationsPage(engine: engine, filter: filter, item: itemBinding)
         case .automation(let id):
@@ -420,13 +418,12 @@ struct RootView: View {
     }
 
     /// No project page (docs/spec/18 §19): a project opens its New conversation page, or what "projectTab" asked for
-    /// (Review on Home: the board; Project Settings: the sheet over its page).
+    /// (Project Settings: the sheet over its page).
     private func openProject(_ id: String) {
         let asked = UserDefaults.standard.string(forKey: "projectTab")
         UserDefaults.standard.removeObject(forKey: "projectTab")
         if asked == "settings" { projectSheet = ProjectSheet(note: id) }
-        let next: SidebarItem = asked == "board" ? .board(id) : .newSession(id)
-        itemRaw = next.raw
+        itemRaw = SidebarItem.newSession(id).raw
     }
 
     /// A new conversation with no project, with the cursor in its box.

@@ -1029,7 +1029,7 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	 * of its parent run, docs/spec/17 §3) and, while it works, a line on what it's doing.
 	 */
 	parent: Type.Optional(Type.Object({ id: Type.String(), callId: Type.String(), state: Type.Optional(literals("queued", "working", "done", "failed", "stopped")), line: Type.Optional(Type.String()), startedAt: Type.Optional(Type.String({ description: "When its latest turn started (docs/spec/37)" })), endedAt: Type.Optional(Type.String({ description: "When its latest turn ended" })), costUsd: Type.Optional(Type.Number({ description: "What the subagent has cost so far" })), brief: Type.Optional(Type.String({ description: "While queued: what it will be told when it starts" })), alert: Type.Optional(Type.String({ description: "The Watchdog's note while it looks stuck or repeats itself" })), agent: Type.Optional(Type.String({ description: "A custom subagent's name, when the task went to one (roadmap PAR12), or the coding agent's (Claude Code, docs/spec/31 CA14)" })), files: Type.Optional(Type.Integer({ description: "A task that changes files in its own worktree (docs/spec/60 HW7): how many it has changed, as of its latest turn" })) })),
-	/** A helper's session (docs/spec/26 CL4): made by Piopio for a task on a project's board; not listed with yours. */
+	/** A helper's session, from when projects had a board (docs/spec/26, removed 2026-12-25). None are made now; old ones stay out of your lists. */
 	helper: Type.Optional(Type.Object({ project: Type.String(), kind: literals("build", "review"), taskId: Type.String() })),
 	/**
 	 * A side conversation (docs/spec/24): the conversation it was started from, how (asked in words, or by hand with
@@ -1313,32 +1313,6 @@ export const GitStatus = named("GitStatus", Type.Object({
 }));
 export type GitStatus = Static<typeof GitStatus>;
 
-/**
- * A project's work (docs/spec/26): its way of working, its board and its branch. Every conversation in a project is
- * with Piopio, which puts parallel work on the board for helpers it makes (a kind, a brief, a model).
- */
-export const WorkTask = named("WorkTask", Type.Object({
-	id: Type.String(),
-	title: Type.String(),
-	brief: Type.String(),
-	done: Type.Optional(Type.String()),
-	helper: Type.String({ description: "What the helper is called on the board: “Builder”, “Researcher”" }),
-	state: literals("todo", "doing", "review", "integrating", "done", "blocked"),
-	by: literals("piopio", "you"),
-	conversationId: Type.Optional(Type.String({ description: "The conversation that made it; its updates go there" })),
-	sessionId: Type.Optional(Type.String()),
-	reviewSessionId: Type.Optional(Type.String()),
-	branch: Type.Optional(Type.String()),
-	cwd: Type.Optional(Type.String()),
-	report: Type.Optional(Type.String()),
-	review: Type.Optional(Type.String()),
-	attempts: Type.Integer(),
-	blocked: Type.Optional(Type.String()),
-	landed: Type.Optional(Type.String({ description: "When its work was merged into the project's branch" })),
-	createdAt: Type.String(),
-	updatedAt: Type.String(),
-}));
-export type WorkTask = Static<typeof WorkTask>;
 /** A pull request as Piopio sees it (docs/spec/05-build G7): state, checks and the comments on it. */
 export const PrStatus = named("PrStatus", Type.Object({
 	repo: Type.String(),
@@ -1355,20 +1329,6 @@ export const PrStatus = named("PrStatus", Type.Object({
 	comments: Type.Array(Type.Object({ id: Type.String(), author: Type.String(), bot: Type.Boolean(), trusted: Type.Optional(Type.Boolean({ description: "Written by the repository's owner, a member or a collaborator: someone Piopio may act for" })), body: Type.String(), at: Type.String(), url: Type.Optional(Type.String()), path: Type.Optional(Type.String()), line: Type.Optional(Type.Integer()), kind: literals("review", "comment", "verdict") })),
 }));
 export type PrStatus = Static<typeof PrStatus>;
-/** What the project's work branch would bring to its branch (the merge card). */
-export const WorkLanding = named("WorkLanding", Type.Object({
-	base: Type.String(),
-	branch: Type.String(),
-	ahead: Type.Integer(),
-	behind: Type.Integer(),
-	files: Type.Array(Type.Object({ path: Type.String(), added: Type.Integer(), removed: Type.Integer() })),
-	tasks: Type.Array(Type.Object({ id: Type.String(), title: Type.String() })),
-	open: Type.Integer(),
-	checkedOut: Type.Optional(Type.String()),
-	remote: Type.Optional(Type.String()),
-	compareUrl: Type.Optional(Type.String()),
-}));
-export type WorkLanding = Static<typeof WorkLanding>;
 /** What starts an automation (docs/spec/27). */
 export const AutomationTrigger = named("AutomationTrigger", literals("time", "folder", "email", "webhook"));
 export type AutomationTrigger = Static<typeof AutomationTrigger>;
@@ -1542,30 +1502,6 @@ export const AutomationChange = named("AutomationChange", Type.Object({
 	enabled: Type.Optional(Type.Boolean()),
 }));
 export type AutomationChange = Static<typeof AutomationChange>;
-/** How work is done in a project (docs/spec/26 §4). */
-export const WayOfWorking = named("WayOfWorking", Type.Object({
-	parallel: Type.Boolean({ description: "Piopio may split work onto the board" }),
-	review: Type.Boolean({ description: "Every task is reviewed by a helper with fresh eyes" }),
-	reviewLimit: Type.Integer({ description: "Times a task may be sent back before you're asked" }),
-	testCommand: Type.Optional(Type.String({ description: "The checks, run after each merge" })),
-	maxParallel: Type.Integer({ description: "Tasks at once" }),
-	buildModel: Type.Optional(Type.String({ description: "The helpers' model for doing tasks; unset: the project's" })),
-	reviewModel: Type.Optional(Type.String({ description: "The reviewers' model; unset: the build model" })),
-	helperMode: ApprovalMode,
-	budgetPerJob: Type.Optional(Type.Number({ description: "USD one conversation's tasks may spend" })),
-	playbook: Type.String({ description: "The playbook Piopio plans with: development, research, writing, or a project's own" }),
-}));
-export type WayOfWorking = Static<typeof WayOfWorking>;
-export const WorkInfo = named("WorkInfo", Type.Object({
-	project: Type.String(),
-	cwd: Type.String(),
-	way: WayOfWorking,
-	git: Type.Optional(Type.Object({ base: Type.String(), branch: Type.String(), integration: Type.String() })),
-	tasks: Type.Array(WorkTask),
-	createdAt: Type.String(),
-}));
-export type WorkInfo = Static<typeof WorkInfo>;
-
 export const GitBranch = named("GitBranch", Type.Object({ name: Type.String(), upstream: Type.Optional(Type.String()), lastCommitAt: Type.Optional(Type.String()), current: Type.Boolean() }));
 export type GitBranch = Static<typeof GitBranch>;
 export const GitCommitFile = named("GitCommitFile", Type.Object({ path: Type.String(), added: Type.Integer(), removed: Type.Integer() }));
@@ -2810,7 +2746,7 @@ export const methods = {
 		}),
 	},
 	/**
-	 * Home's agenda (docs/spec/21 D2): today's timeline (runs, what's next, event routines and work in progress) across
+	 * Home's agenda (docs/spec/21 D2): today's timeline (runs, what's next, event routines) across
 	 * agents and projects, and what happened since `since` (your last visit), one line per agent or project.
 	 */
 	"home.agenda": {
@@ -2821,7 +2757,6 @@ export const methods = {
 			held: Type.Integer({ description: "Messages held by quiet hours or limits, across agents" }),
 		}),
 	},
-	/** Every project's work (docs/spec/26): its way of working, board and branch. */
 	/** GitHub (docs/spec/05-build G4): signed in or not, how (`gh` or a token you added), and as whom. */
 	"github.status": { params: Type.Object({}), result: GitHubStatus },
 	/** A personal access token, checked, then kept in the app's Keychain. */
@@ -2854,51 +2789,6 @@ export const methods = {
 	"sessions.pr.address": { params: Type.Object({ ref: ContainerRef, what: literals("comments", "ci") }), result: Type.Object({}) },
 	/** A side conversation by hand (docs/spec/24 §6, `/side <what>`): your words are its brief. */
 	"sessions.side.start": { params: Type.Object({ ref: ContainerRef, brief: Type.String({ minLength: 1 }), title: Type.Optional(Type.String()) }), result: Type.Object({ ref: ContainerRef }) },
-	"work.list": { params: Type.Object({}), result: Type.Object({ work: Type.Array(WorkInfo) }) },
-	/** A project's work; none until parallel work was first switched on there. */
-	"work.get": { params: Type.Object({ project: Type.String() }), result: Type.Object({ work: Type.Optional(WorkInfo) }) },
-	/**
-	 * How work is done here (docs/spec/26 §4). Switching parallel work on the first time runs the fit check and prefills
-	 * the checks. null clears an optional field.
-	 */
-	"work.configure": {
-		params: Type.Object({
-			project: Type.String(),
-			parallel: Type.Optional(Type.Boolean()),
-			review: Type.Optional(Type.Boolean()),
-			reviewLimit: Type.Optional(Type.Integer({ minimum: 1, maximum: 10 })),
-			testCommand: Type.Optional(Type.String({ description: "Empty removes it" })),
-			maxParallel: Type.Optional(Type.Integer({ minimum: 1, maximum: 8 })),
-			buildModel: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-			reviewModel: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-			helperMode: Type.Optional(ApprovalMode),
-			budgetPerJob: Type.Optional(Type.Union([Type.Number({ minimum: 0 }), Type.Null()])),
-			playbook: Type.Optional(Type.String()),
-			initGit: Type.Optional(Type.Boolean({ description: "A folder without git: make it a repo first, so tasks get branches" })),
-		}),
-		result: Type.Object({ work: WorkInfo }),
-	},
-	/** "Work in parallel" on Piopio's offer (docs/spec/26 CL9): parallel work goes on, and that conversation plans it. */
-	"work.accept": { params: Type.Object({ project: Type.String(), sessionId: Type.String() }), result: Type.Object({ work: WorkInfo }) },
-	/** The playbooks a project can plan with: built in, and the project's own (docs/spec/26 CL6). */
-	"work.playbooks": { params: Type.Object({ project: Type.String() }), result: Type.Object({ playbooks: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), description: Type.String(), source: literals("builtin", "project") })) }) },
-	/** What parallel work needs in a project (docs/spec/21 D6): git, checks it can run, AGENTS.md. */
-	"work.fitCheck": {
-		params: Type.Object({ cwd: Type.String() }),
-		result: Type.Object({ git: Type.Boolean(), checks: Type.Optional(Type.String({ description: "The test command found in the folder" })), agentsMd: Type.Boolean(), language: Type.Optional(Type.String()) }),
-	},
-	/** What a conversation's tasks have cost (a job), against the budget per job. */
-	"work.job": { params: Type.Object({ project: Type.String(), conversationId: Type.String() }), result: Type.Object({ cost: Type.Number(), tasks: Type.Integer(), budget: Type.Optional(Type.Number()) }) },
-	/** You add a card to the board. */
-	"work.addTask": { params: Type.Object({ project: Type.String(), title: Type.String(), brief: Type.String(), done: Type.Optional(Type.String()) }), result: Type.Object({ task: WorkTask }) },
-	/** You move or edit a card. */
-	"work.updateTask": { params: Type.Object({ project: Type.String(), taskId: Type.String(), state: Type.Optional(literals("todo", "blocked", "done")), title: Type.Optional(Type.String()), brief: Type.Optional(Type.String()) }), result: Type.Object({}) },
-	/** What the project's work branch would bring to its branch. */
-	"work.landing": { params: Type.Object({ project: Type.String() }), result: WorkLanding },
-	/** You land the work: merge the work branch into the project's, or push it for a pull request. */
-	"work.land": { params: Type.Object({ project: Type.String(), action: literals("merge", "push") }), result: Type.Object({ commit: Type.Optional(Type.String()), compareUrl: Type.Optional(Type.String()), output: Type.Optional(Type.String()) }) },
-	/** The project's work branch as a pull request into its base (G6 from the Board). */
-	"work.createPR": { params: Type.Object({ project: Type.String(), title: Type.String(), body: Type.String(), draft: Type.Optional(Type.Boolean()) }), result: Type.Object({ pr: PrStatus }) },
 	/** Automations (docs/spec/27): every one, or those a runner or a project has. */
 	"automations.list": {
 		params: Type.Object({ runsAs: Type.Optional(Type.String()), project: Type.Optional(Type.String()) }),
@@ -3495,8 +3385,6 @@ export const notifications = {
 		github: Type.Optional(GitHubStatus),
 		problem: Type.Optional(Type.String()),
 	}),
-	/** A project's work or its board changed (docs/spec/26). */
-	"work.changed": Type.Object({ project: Type.String() }),
 	/** An automation or one of its runs changed (docs/spec/27): list them again. */
 	"automations.changed": Type.Object({}),
 	/** The Library changed (docs/spec/35): list it again. */

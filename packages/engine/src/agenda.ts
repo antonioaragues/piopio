@@ -1,6 +1,6 @@
 /**
  * Home's agenda (docs/spec/21 D2, design 5e; docs/spec/27 AU10): one place for what happened while you were away and
- * today's timeline. It reads automations (their next times, their events and their runs) and projects' boards. Each
+ * today's timeline. It reads automations (their next times, their events and their runs). Each
  * line names its automation, so the app can open it. Built from plain inputs so it can be tested without an engine;
  * `home.agenda` gathers them.
  */
@@ -16,15 +16,13 @@ export type AgendaInput = {
 	since?: number;
 	automations: { id: string; name: string; source: Source; on: "time" | "folder" | "email" | "webhook"; label: string; next?: number; enabled: boolean }[];
 	runs: { automation: string; firedAt: string; status: "running" | "done" | "quiet" | "waiting" | "skipped" | "failed" | "interrupted"; summary?: string; costUsd?: number }[];
-	/** Projects' boards (docs/spec/26): their tasks show under the project's name. */
-	boards: { project: { id: string; name: string }; tasks: { id: string; title: string; state: string; attempts: number; updatedAt: string }[] }[];
 	/** Messages held by quiet hours or limits, across agents. */
 	held: number;
 };
 
 /** A row of today's timeline: a time (or none for an event automation), what, whose, and how it went. */
 export type TodayItem = { at?: string; label: string; source: Source; automation?: string; state: "done" | "failed" | "skipped" | "running" | "upcoming" | "event"; tomorrow?: boolean };
-/** A line of "While you were away": one per automation (or project board). Quiet runs (nothing new) are marked. */
+/** A line of "While you were away": one per automation. Quiet runs (nothing new) are marked. */
 export type AwayItem = { at: string; source: Source; automation?: string; text: string; costUsd?: number; quiet: boolean; failed?: boolean };
 
 export type Agenda = { today: TodayItem[]; away: AwayItem[]; held: number };
@@ -69,21 +67,6 @@ export function buildAgenda(input: AgendaInput): Agenda {
 		const what = failed ? `A run failed: ${short(last.summary ?? "no reason given")}` : quiet ? "had nothing new" : last.status === "waiting" ? "waits for your OK" : last.status === "skipped" ? `skipped: ${short(last.summary ?? "it needed your OK")}` : short(last.summary ?? "ran", 90);
 		const text = `${a.name}: ${what}${recent.length > 1 ? ` (${recent.length} runs)` : ""}`;
 		away.push({ at: last.firedAt, source: a.source, automation: a.id, text, ...(cost ? { costUsd: cost } : {}), quiet, ...(failed ? { failed: true } : {}) });
-	}
-
-	for (const t of input.boards) {
-		const source: Source = { kind: "project", id: t.project.id, name: t.project.name };
-		const doing = t.tasks.filter((x) => ["doing", "review", "integrating"].includes(x.state));
-		if (doing.length) items.push({ at: new Date(input.now).toISOString(), label: doing.length === 1 ? short(doing[0]!.title).toLowerCase() : `${doing.length} tasks`, source, state: "running" });
-		const changed = t.tasks.filter((x) => after(x.updatedAt));
-		const done = changed.filter((x) => x.state === "done").length;
-		const blocked = changed.filter((x) => x.state === "blocked").length;
-		const sentBack = changed.filter((x) => x.attempts > 0).length;
-		if (done || blocked) {
-			const parts = [done ? `finished ${done === 1 ? "a task" : `${done} tasks`}` : "", blocked ? `${blocked === 1 ? "a task is" : `${blocked} tasks are`} blocked` : "", sentBack ? `the reviewer sent ${sentBack === 1 ? "one" : sentBack} back` : ""].filter(Boolean);
-			const at = changed.map((x) => x.updatedAt).sort().pop()!;
-			away.push({ at, source, text: parts.join("; "), quiet: false, ...(blocked ? { failed: true } : {}) });
-		}
 	}
 
 	// Timed rows by time; event automations ("any time") last.

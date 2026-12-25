@@ -39,12 +39,10 @@ import { chatProfileExtension, NOT_HERE, READ_ONLY_OFF, READ_ONLY_ON, WEB_TOOLS 
 import { skillSource } from "../tools/chat-resources.js";
 import type { WebOptions } from "../tools/web.js";
 import { buildPromptExtension } from "../tools/build-prompt.js";
-import { boardExtension, type BoardBridge } from "../work/extension.js";
 import { NOTE_PREFIX, sideExtension, type SideBridge } from "../tools/side.js";
 import { automationsExtension, type PiopioAutomationsBridge } from "../automations/tools.js";
 import { factoriesExtension, type FactoryMaker } from "../factories/tools.js";
 import { consultExtension, MENTION_ENTRY, type ConsultBridge } from "../consult.js";
-import { offersExtension, type OffersBridge } from "../offers.js";
 import { guardsExtension } from "../tools/guards.js";
 import { attachmentReadExtension } from "../tools/attachment-read.js";
 import { CONVERSATION_MIME, formatConversation, historySdkExtension, type HistoryBridge } from "../tools/history.js";
@@ -178,14 +176,10 @@ export type BuildOpenOptions = {
 	runTask?: SubagentBridge["run"];
 	/** Non-blocking `task`, `task_wait`, `task_stop`, `task_send` and `task_merge` (docs/spec/17 §3). */
 	tasks?: Required<Pick<SubagentBridge, "start" | "wait" | "stop" | "send" | "merge" | "any" | "credits">>;
-	/** The board's tools: Piopio's in a project with parallel work on, or a reviewer helper's verdict (docs/spec/26). */
-	board?: BoardBridge;
 	/** A review by an agent (05-build "Review by an agent"): this session reports its findings with report_findings. */
 	codeReview?: ReviewBridge;
 	/** Your agents, asked from this conversation with ask_agent or @Name (docs/spec/21 D6). */
 	consult?: { bridge: ConsultBridge; from: () => string; reserved?: boolean };
-	/** Piopio's offers in a project: parallel work for divisible work, an agent or a routine for repeated work. */
-	offers?: OffersBridge;
 	/** Side conversations (docs/spec/24): your conversations, not a helper's or a subagent's. */
 	side?: SideBridge;
 	/** Automations (docs/spec/27 AU4): Piopio makes them by asking, in your conversations. */
@@ -352,11 +346,9 @@ export class BuildRuntime implements Runtime {
 						]
 					: []),
 				guardsExtension(),
-				...(o.board ? [boardExtension(o.board)] : []),
 				...(o.codeReview ? [codeReviewExtension(o.codeReview)] : []),
 				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from, o.consult.reserved)] : []),
 				handNoteExtension(() => runtime),
-				...(o.offers ? [offersExtension(o.offers)] : []),
 				// Full access runs commands as before; otherwise they write only inside the project.
 				sandboxExtension(
 					{

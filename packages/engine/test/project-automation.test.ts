@@ -8,8 +8,8 @@ import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
 
-// Piopio offers (docs/spec/26 CL9): parallel work in a project that doesn't have it yet; "Work in
-// parallel" switches it on, and the same conversation plans the work with the board.
+// Piopio in a project's conversation: it makes the automations you ask for there, and has no board to split work onto
+// (removed 2026-12-25, docs/spec/26).
 
 type Ctx = { engine: Engine; client: TestClient };
 const open: Ctx[] = [];
@@ -51,7 +51,7 @@ function project(): string {
 
 const call = (tool: string, args: object) => `call: ${tool} | ${JSON.stringify(args)}`;
 
-test("Piopio offers parallel work in a project and makes automations when asked; Work in parallel switches it on and the conversation plans with the board", async () => {
+test("Piopio makes a project's automations when asked, and has no board or parallel work to offer", async () => {
 	const a = await start();
 	const folder = project();
 	const { project: added } = await a.client.call("projects.add", { path: folder });
@@ -61,36 +61,15 @@ test("Piopio offers parallel work in a project and makes automations when asked;
 	const tool = (xs: Snapshot["items"], name: string) => xs.flatMap((i) => (i.kind === "steps" ? (i.tools as Tool[]) : [i])).filter((i): i is Tool => i.kind === "tool" && i.tool === name);
 	const idle = () => until(() => a.client.call("sessions.open", { ref }).then((x: Snapshot) => x.state.status), (st) => st === "idle");
 
-	// The offers are Piopio's tools here; the board's aren't yet.
-	await a.client.call("sessions.submit", { ref, input: { text: call("offer_parallel", { why: "Three screens can be built at once.", parts: ["Settings", "Profile", "Search"] }) } });
-	let xs = await until(items, (x) => tool(x, "offer_parallel").some((t) => t.status === "done") && x.at(-1)?.kind === "assistant");
-	expect(tool(xs, "offer_parallel")[0]).toMatchObject({ output: expect.stringContaining("Offered"), args: { parts: ["Settings", "Profile", "Search"] } });
-	// Something to repeat isn't an offer: Piopio makes the automation, here in the project (docs/spec/27 AU4, AU6).
+	// Something to repeat is an automation Piopio makes the automation, here in the project (docs/spec/27 AU4, AU6).
 	await a.client.call("sessions.submit", { ref, input: { text: call("automate", { when: "0 9 * * 1-5", prompt: "Summarize yesterday's commits" }) } });
-	xs = await until(items, (x) => tool(x, "automate").some((t) => t.status === "done") && x.at(-1)?.kind === "assistant");
+	let xs = await until(items, (x) => tool(x, "automate").some((t) => t.status === "done") && x.at(-1)?.kind === "assistant");
 	expect(tool(xs, "automate")[0]).toMatchObject({ output: expect.stringContaining("Every weekday at 09:00") });
 	expect((await a.client.call("automations.list", { project: added.id })).automations).toEqual([expect.objectContaining({ runsAs: "piopio", project: added.id, by: "piopio", result: "conversation", runnerName: `Piopio in ${added.name}` })]);
 	await idle();
 
-	// Another project's conversation can't accept for this one.
-	const other = project();
-	await a.client.call("projects.add", { path: other });
-	const { ref: elsewhere } = await a.client.call("sessions.create", { kind: "build", cwd: other, approvalMode: "full_auto" });
-	await expect(a.client.call("work.accept", { project: added.id, sessionId: elsewhere.id })).rejects.toThrow(/another project/);
-
-	// Work in parallel: it's on, with the fit check's checks, and this conversation is told to plan.
-	const { work } = await a.client.call("work.accept", { project: added.id, sessionId: ref.id });
-	expect(work.way).toMatchObject({ parallel: true, testCommand: "npm test", playbook: "development" });
-	expect(work.git).toMatchObject({ base: "main" });
-	xs = await until(items, (x) => x.some((i) => i.kind === "user" && i.text.startsWith("[Board] The user chose to work in parallel")) && x.at(-1)?.kind === "assistant");
-	await idle();
-	await a.client.call("sessions.submit", { ref, input: { text: call("list_tasks", {}) } });
-	xs = await until(items, (x) => tool(x, "list_tasks").some((t) => t.status !== "running") && x.at(-1)?.kind === "assistant");
-	expect(tool(xs, "list_tasks")[0]).toMatchObject({ status: "done" });
-
-	// With parallel work on, Piopio no longer offers it.
-	await idle();
-	await a.client.call("sessions.submit", { ref, input: { text: call("offer_parallel", { why: "x", parts: ["a", "b"] }) } });
-	xs = await until(items, (x) => tool(x, "offer_parallel").length === 2 && tool(x, "offer_parallel")[1]!.status !== "running" && x.at(-1)?.kind === "assistant");
-	expect(tool(xs, "offer_parallel")[1]).toMatchObject({ status: "error" });
-}, 90_000);
+	// The board's tools and its offer are gone.
+	await a.client.call("sessions.submit", { ref, input: { text: `${call("offer_parallel", { why: "x", parts: ["a", "b"] })}\n${call("create_task", { title: "x", brief: "y" })}` } });
+	xs = await until(items, (x) => tool(x, "create_task").some((t) => t.status !== "running") && x.at(-1)?.kind === "assistant");
+	expect([...tool(xs, "offer_parallel"), ...tool(xs, "create_task")].map((t) => t.status)).toEqual(["error", "error"]);
+}, 60_000);

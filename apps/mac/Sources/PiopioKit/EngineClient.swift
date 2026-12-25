@@ -197,8 +197,6 @@ public actor EngineClient {
                     }
                 } else if method == "connectors.changed" {
                     providersContinuation.yield(.connectorsChanged)
-                } else if method == "work.changed" {
-                    providersContinuation.yield(.workChanged)
                 } else if method == "automations.changed" {
                     providersContinuation.yield(.automationsChanged)
                 } else if method == "decisions.changed" {

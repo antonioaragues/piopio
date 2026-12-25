@@ -1,10 +1,10 @@
 /**
  * How the engine runs a project's own command by itself, with no tool call and nobody asked: the check after the
- * agent's edits (diagnostics) and the work board's checks after a merge. Both run the repository's scripts
+ * agent's edits (diagnostics) and a factory's trial. They run the repository's scripts
  * (`npm test` is whatever its package.json says, and a sandboxed agent may have just edited it), so they run inside
  * the same sandbox and network as the project's commands (packages/extensions sandbox.ts), never unconfined unless
  * the project is in Full access or the sandbox is off. One place, so a new way of running project code starts here
- * (security audit 2026-12-11, H-5: the work board ran its checks unconfined).
+ * (security audit 2026-12-11, H-5).
  */
 import { confine, proxyEnv, sandboxCacheEnv, sandboxProfile, sandboxUnavailable, signedOut, type ApprovalMode } from "@piopio/pi-extensions";
 

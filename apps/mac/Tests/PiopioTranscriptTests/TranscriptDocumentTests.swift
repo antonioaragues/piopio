@@ -407,7 +407,7 @@ private func thinker(_ thought: String, text: String = "", status: AssistantItem
 /// with Piopio behind another app, Allow did nothing the first time (2026-12-10). On an action link the first click
 /// counts, as it does on a button; on plain text it only activates the window.
 @MainActor @Test func aCardsButtonsTakeTheClickThatActivatesTheWindow() async {
-    let card = TimelineItem.tool(ToolItem(id: "t1", at: "", callId: "c1", tool: "offer_parallel", args: .object(["why": .string("Three parts"), "parts": .array([.string("a"), .string("b")])]), status: .done))
+    let card = TimelineItem.tool(ToolItem(id: "t1", at: "", callId: "c1", tool: "offer_repeat", args: .object(["what": .string("Write the brief"), "when": .string("Every Monday")]), status: .done))
     let doc = await loaded([user("1", "Draft a note to Sam"), card])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = doc.scrollView
@@ -437,13 +437,13 @@ private func thinker(_ thought: String, text: String = "", status: AssistantItem
         guard let url = value as? URL, TranscriptAction(url: url) != nil, let p = point(of: range) else { return }
         buttons.append(((storage.string as NSString).substring(with: range).trimmingCharacters(in: .whitespaces), p))
     }
-    #expect(buttons.map(\.0).contains("Do it here, one by one"))
-    #expect(buttons.contains { $0.0.contains("Work in parallel") })
+    #expect(buttons.map(\.0).contains("No"))
+    #expect(buttons.contains { $0.0.contains("Make it an agent") })
     for (title, p) in buttons {
         #expect(firstClick(at: p), "\(title) takes the first click")
         let action = view.actionLink(at: view.convert(p, from: nil))
-        if title.contains("Work in parallel") { #expect(action == .offer(kind: "parallel", callId: "c1")) }
-        else { #expect(action == .reply(text: "Do it here, one by one.")) }
+        if title.contains("Make it an agent") { #expect(action == .offer(kind: "agent", callId: "c1")) }
+        else { #expect(action == .reply(text: "No, just this once.")) }
     }
     let message = (storage.string as NSString).range(of: "Draft a note to Sam")
     #expect(!firstClick(at: point(of: message)!), "plain text only activates the window")

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
@@ -7,10 +7,9 @@ import { afterEach, expect, test } from "vitest";
 import { mentioned } from "../src/consult.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
-import { detectChecks } from "../src/work/fit.js";
 import { TestClient } from "./client.js";
 
-// Your agents in a conversation (docs/spec/21 D6, 26 CL8: @Name, ask_agent) and the fit check for parallel work.
+// Your agents in a conversation (docs/spec/21 D6, 26 CL8: @Name, ask_agent).
 
 type Ctx = { engine: Engine; client: TestClient };
 const open: Ctx[] = [];
@@ -135,22 +134,3 @@ test("a conversation asks one of your agents: it answers in its conversation wit
 	const people = (await a.client.call("agents.conversations", { ref: rita })).people as { role: string }[];
 	expect(people.filter((p) => p.role === "agent")).toEqual([]);
 }, 60_000);
-
-test("the fit check: git, the checks it can run, AGENTS.md", async () => {
-	const a = await start();
-	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-d6-f-")));
-	expect(await a.client.call("work.fitCheck", { cwd: folder })).toEqual({ git: false, agentsMd: false });
-	mkdirSync(join(folder, ".git"));
-	writeFileSync(join(folder, "AGENTS.md"), "# Agents\n");
-	writeFileSync(join(folder, "package.json"), JSON.stringify({ scripts: { test: "vitest run" } }));
-	writeFileSync(join(folder, "pnpm-lock.yaml"), "");
-	expect(await a.client.call("work.fitCheck", { cwd: folder })).toEqual({ git: true, checks: "pnpm test", agentsMd: true, language: "JavaScript" });
-
-	const other = realpathSync(mkdtempSync(join(tmpdir(), "piopio-d6-g-")));
-	writeFileSync(join(other, "package.json"), JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
-	expect(detectChecks(other)).toBeUndefined();
-	writeFileSync(join(other, "Package.swift"), "// swift-tools-version:5.9\n");
-	expect(detectChecks(other)).toBe("swift test");
-	writeFileSync(join(other, "Makefile"), "build:\n\tcc x.c\ntest:\n\t./run\n");
-	expect(detectChecks(other)).toBe("swift test");
-});

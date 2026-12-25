@@ -410,7 +410,7 @@ final class ThreadModel {
         case .pinApp(let path):
             Task { do { try await engine?.pinApp(path) } catch { report(error) } }
         case .offer(let kind, let callId):
-            // Piopio's offers (docs/spec/26 CL9): the conversation's page acts on them (parallel work).
+            // An older card's offer: the conversation's page acts on it.
             NotificationCenter.default.post(name: .transcriptOffer, object: ref.id, userInfo: ["kind": kind, "call": callId])
         case .openAutomation(let id):
             NotificationCenter.default.post(name: .selectItem, object: SidebarItem.automation(id).raw)

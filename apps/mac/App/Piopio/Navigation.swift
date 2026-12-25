@@ -8,10 +8,8 @@ enum SidebarItem: Hashable {
     /// A section's full list ("Projects · 6", "N more ›").
     case index(SidebarSection)
     /// A project (its id). There's no project page (docs/spec/18 §19): it opens the project's New conversation page, or
-    /// its board or settings when asked through "projectTab".
+    /// its settings when asked through "projectTab".
     case project(String)
-    /// A project's board (the project's id, docs/spec/26): the "Board" row under the project.
-    case board(String)
     /// A Build session or a project chat session.
     case session(String)
     case agent(String)
@@ -57,7 +55,6 @@ enum SidebarItem: Hashable {
         case .update: "update"
         case .index(let s): "index:\(s.rawValue)"
         case .project(let id): "project:\(id)"
-        case .board(let id): "board:\(id)"
         case .session(let id): "session:\(id)"
         case .agent(let id): "agent:\(id)"
         case .chat(let id): "chat:\(id)"
@@ -74,7 +71,8 @@ enum SidebarItem: Hashable {
         case "needs": self = .home
         case "index": self = SidebarSection(rawValue: value).map { .index($0) } ?? .home
         case "project": self = .project(value)
-        case "board": self = .board(value)
+        // Projects had a board until 2026-12-25 (docs/spec/26): one left open opens its project.
+        case "board": self = .project(value)
         case "session": self = .session(value)
         case "agent": self = .agent(value)
         case "chat": self = .chat(value)

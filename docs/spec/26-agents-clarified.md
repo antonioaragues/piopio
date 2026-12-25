@@ -7,6 +7,10 @@ review, merging, project routines) and takes teams away as something you make an
 ("simple first") still hold, more strictly, except what CL2 and CL12 overturn: S1's sentence that a team is an agent
 too, and S5's agent that leads a team.
 
+> **2026-12-25: the board is gone** ([61](61-coordinator.md) CO16, §5.7), by the user's decision. What this spec says of
+> parallel work in a project (CL4, CL6, CL9's offer, §4's way of working, §5's board, helpers and playbooks) is history.
+> CL3 (a project's conversations are with Piopio) and what it says of agents hold.
+
 **The idea:** an agent is someone who lives with you. Work in a project is Piopio's to organize: it splits the work
 and creates helpers for it itself, and they go away when the work is done.
 

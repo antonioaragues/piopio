@@ -22,7 +22,6 @@ import { aboutMeHandlers } from "./aboutMe.js";
 import { agentsHandlers } from "./agents.js";
 import { homeHandlers } from "./home.js";
 import { githubHandlers } from "./github.js";
-import { workHandlers } from "./work.js";
 import { automationsHandlers } from "./automations.js";
 import { factoriesHandlers } from "./factories.js";
 import { decisionsHandlers } from "./decisions.js";
@@ -64,7 +63,6 @@ export function handlersFor(engine: Engine): AllHandlers {
 		...agentsHandlers(engine),
 		...homeHandlers(engine),
 		...githubHandlers(engine),
-		...workHandlers(engine),
 		...automationsHandlers(engine),
 		...factoriesHandlers(engine),
 		...decisionsHandlers(engine),

@@ -74,8 +74,6 @@ import type { TelegramChannels } from "./channels/manager.js";
 import type { AgentWatchers } from "./watchers.js";
 import { projectCommandLine } from "./project-commands.js";
 import { mergeAndTearDown, needsSetup, runSetup, setupNote, tearDownWorktree, type ProjectScripts, type WorktreeHost } from "./worktree-setup.js";
-import { runCommand, type WorkHost, type WorkRunner } from "./work/runner.js";
-import type { BoardBridge } from "./work/extension.js";
 import { restoreGitLink } from "./task-changes.js";
 import type { Watchdog } from "./watchdog.js";
 import type { GitHub } from "./github.js";
@@ -199,7 +197,6 @@ export class Sessions {
 		modeAt: (place, mode) => this.modeAt(place, mode),
 		defaultMode: (cwd) => this.policy.modeFor(cwd),
 		chatSettings: () => this.chat?.settings.get().chat,
-		noteHelper: (project, taskId, text) => (this.work ? this.work.noteHelper(project, taskId, text) : Promise.resolve()),
 		agentModel: async (agent, near, named) => {
 			const models = await this.hub.listModels().catch(() => []);
 			if (named) return agentModelNamed(agent, named, models);
@@ -382,14 +379,10 @@ export class Sessions {
 	onInbox?: (change: { count: number; approval?: { agent: ContainerRef; agentName: string; approvalId: string; title: string } }) => void;
 	/** Agents on Telegram from this Mac (channels/manager.ts), set by the engine. */
 	telegram?: TelegramChannels;
-	/** Projects' work (docs/spec/26): their boards, set by the engine. */
-	work?: WorkRunner;
 	/** The Watchdog (docs/spec/17 §4), set by the engine: it follows every open Build session and chat. */
 	watchdog?: Watchdog;
 	/** GitHub (docs/spec/05-build G4–G8), set by the engine. */
 	github?: GitHub;
-	/** A project's work changed (the app refreshes its board). */
-	onWork?: (project: string) => void;
 	/** Event routines on this Mac (watchers.ts), and a webhook's local URL; set by the engine. */
 	watchers?: AgentWatchers;
 	hookUrl?: (agentId: string, triggerId: string) => string;
@@ -521,12 +514,14 @@ export class Sessions {
 
 	/**
 	 * At startup, once the engine is ready (docs/spec/58 PU4, PU5): what the last stop cut goes on by itself, side
-	 * conversations, subagents and the board's helpers first (their parents may wait for them), `gapMs` apart so they
+	 * conversations and subagents first (their parents may wait for them), `gapMs` apart so they
 	 * don't all start at once. One that stays (cut again after going on once, or during a call that acts outside) waits
-	 * for a person: a child's parent hears, a helper's task, and you get a notification for your own.
+	 * for a person: a child's parent hears, and you get a notification for your own.
 	 */
 	async continueCut(gapMs = 1500): Promise<void> {
-		const child = (e: CatalogEntry) => Boolean(e.side || e.parent || e.helper);
+		const child = (e: CatalogEntry) => Boolean(e.side || e.parent);
+		// The board's helpers don't go on: nothing collects their work since the board was removed (docs/spec/61 CO16).
+		for (const e of [...this.entries.values()]) if (e.helper && e.interrupted) this.dismissInterruption(e.ref);
 		const cut = [...this.entries.values()].filter((e) => e.interrupted).sort((a, b) => Number(child(b)) - Number(child(a)));
 		// Your own conversations ask first unless After a restart says Continue (§16); work nobody watches goes on.
 		const ask = this.afterRestart() === "ask";
@@ -569,7 +564,7 @@ export class Sessions {
 		await this.children.startQueued().catch((error: unknown) => this.log(`Queued side conversations after the stop: ${(error as Error).message}`));
 	}
 
-	/** A cut turn that waits for a person (PU5): a child's parent hears, a helper's task; your own asks (§16). */
+	/** A cut turn that waits for a person (PU5): a child's parent hears; your own asks (§16). */
 	private waitsAfterStop(entry: CatalogEntry, why: string): void {
 		const text = `stopped in the middle when Piopio stopped, and won't go on by itself: ${why}. It goes on with Continue in its conversation.`;
 		if (this.children.stoppedInMiddle(entry, text) === "elsewhere") return;
@@ -738,7 +733,7 @@ export class Sessions {
 		return mode === "full_auto" && (this.policy.networkFor?.(place) ?? "open") !== "open" ? "auto_edit" : mode;
 	}
 
-	/** The project folder a session works for: its own, a worktree's project, or a Board helper's (its worktree is elsewhere). */
+	/** The project folder a session works for: its own, a worktree's project, or an old board helper's (its worktree is elsewhere). */
 	private placeOf(entry: CatalogEntry): string {
 		return entry.projectPath ?? (entry.helper ? this.projectNamed?.(entry.helper.project)?.path : undefined) ?? entry.cwd!;
 	}
@@ -1782,20 +1777,6 @@ export class Sessions {
 		return { factories: { ...this.factoryMaker, project: () => this.projectOf(entry) } };
 	}
 
-	/** A conversation with Piopio in this project (not a helper's or a subagent's), or an error saying why not. */
-	plannerIn(ref: ContainerRef, projectPath: string): void {
-		const entry = this.entry(ref);
-		if (entry.ref.kind !== "build" || entry.parent || entry.helper) throw new EngineError("INVALID", "Only a conversation with Piopio in a project can plan parallel work.");
-		if ((entry.projectPath ?? entry.cwd) !== projectPath) throw new EngineError("INVALID", "That conversation is in another project.");
-	}
-
-	/** "Work in parallel" on Piopio's offer: that conversation plans what was asked, now with the board. */
-	async planInParallel(ref: ContainerRef): Promise<void> {
-		const runtime = await this.runtime(ref);
-		await runtime.submit("[Board] The user chose to work in parallel. Plan what they asked above: put the independent parts on the board as tasks, then tell them in a sentence or two.", { whenBusy: "followUp" });
-		this.touch(ref);
-	}
-
 	private aboutMeFor(kind: "thread" | "agent"): Extension | undefined {
 		if (!this.chat) return undefined;
 		let aboutMe = this.aboutMeExtensions.get(kind);
@@ -1964,7 +1945,7 @@ export class Sessions {
 	 */
 	private async suggestFollowUps(entry: CatalogEntry, runtime: Runtime): Promise<void> {
 		if (this.chat?.settings.get().chat.followUps === false) return;
-		// Nobody reads a subagent's, a board helper's or a reviewer's: asking the utility model for them was spending for nothing.
+		// Nobody reads a subagent's, an old board helper's or a reviewer's: asking the utility model for them was spending for nothing.
 		if (entry.parent || entry.helper || entry.reviewFor) return;
 		const items = runtime.snapshot().items;
 		const answer = [...items].reverse().find((i) => i.kind === "assistant" && i.status === "done" && i.parts.some((p) => p.type === "text" && p.text.trim()));
@@ -1994,90 +1975,6 @@ export class Sessions {
 	/** Folders git may run in: a project, or a Build session's worktree. */
 	knowsFolder(cwd: string): boolean {
 		return Boolean(this.policy.projectFor(cwd)) || [...this.entries.values()].some((e) => e.ref.kind === "build" && e.cwd === cwd);
-	}
-
-	// ── Projects' work (docs/spec/26) ─────────────────────────────────────
-
-	/**
-	 * The board's tools: Piopio's in a conversation in a project with parallel work on, or a reviewer helper's verdict.
-	 * Piopio's brief is read each turn, so it's empty once parallel work goes off.
-	 */
-	private boardBridge(entry: CatalogEntry, kind: BoardBridge["kind"]): BoardBridge {
-		const work = this.work!;
-		const project = () => {
-			const p = this.policy.projectFor(entry.projectPath ?? entry.cwd!);
-			if (!p) throw new EngineError("NOT_FOUND", "This conversation isn't in a project.");
-			return p.id;
-		};
-		return {
-			kind,
-			brief: () => (work.find(project())?.way.parallel ? work.brief(project()) : ""),
-			createTask: async (task) => {
-				const t = await work.createTask(project(), task, "piopio", entry.ref.id);
-				return `Added ${t.id} “${t.title}” for a ${t.helper}: ${t.state === "doing" ? "started" : "waits for a free slot"}.`;
-			},
-			board: () => work.board(project(), entry.ref.id),
-			message: (taskId, text) => work.message(project(), taskId, text),
-			verdict: (pass, notes) => work.verdict(entry.ref.id, pass, notes),
-		};
-	}
-
-	/** What the work runner needs from the catalog: sessions, their turns, git and the checks. */
-	workHost(options: { stateFile: string; worktreesDir: string; log: (line: string) => void; project: WorkHost["project"] }): WorkHost {
-		const answerOf = (runtime: Runtime) => {
-			const last = [...runtime.snapshot().items].reverse().find((i) => i.kind === "assistant");
-			return last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("") : "";
-		};
-		return {
-			createSession: async ({ cwd, title, model, approvalMode, helper }) => {
-				const ref = await this.create({ kind: "build", cwd, title, ...(approvalMode ? { approvalMode } : {}), ...(model ? { model: model.includes(":") ? { provider: model.split(":")[0]!, id: model.split(":").slice(1).join(":") } : { provider: "openrouter", id: model } } : {}) });
-				const entry = this.entry(ref);
-				if (helper) entry.helper = helper;
-				this.save();
-				this.changed(entry);
-				return ref.id;
-			},
-			submit: async (id, text) => {
-				const runtime = await this.runtime({ kind: "build", id });
-				await runtime.submit(text, { whenBusy: "followUp" });
-				this.touch({ kind: "build", id });
-			},
-			onSettled: async (id, settled) => {
-				const runtime = await this.runtime({ kind: "build", id });
-				let running = runtime.snapshot().state.status === "running";
-				return runtime.onEvents((events) => {
-					for (const e of events) {
-						if (e.type !== "state") continue;
-						if (e.state.status === "running") running = true;
-						else if (e.state.status === "idle" && running) {
-							running = false;
-							settled(answerOf(runtime));
-						}
-					}
-				});
-			},
-			peek: async (id) => {
-				const runtime = await this.runtime({ kind: "build", id });
-				return { idle: runtime.snapshot().state.status === "idle", answer: answerOf(runtime) };
-			},
-			git: (cwd, args) => runGit(cwd, args),
-			isRepo: async (cwd) => (await gitStatus(cwd)).repo,
-			branchOf: async (cwd) => (await gitStatus(cwd)).branch,
-			addWorktree: (repo, path, branch, base) => addWorktree(repo, path, branch, base),
-			removeWorktree: (repo, path, branch, force) => removeWorktree(repo, path, branch, force),
-			// The project's own scripts, run by the engine with nobody asked: sandboxed like its commands (project-commands.ts).
-			// No network filter proxy here: a filtered project's checks reach only this Mac.
-			run: (cwd, command) => {
-				const shell = process.env.SHELL || "/bin/zsh";
-				return runCommand(cwd, projectCommandLine(command, cwd, { sandbox: this.chat?.settings.get().build?.sandbox !== false, mode: this.modeAt(cwd, this.policy.modeFor(cwd)), network: this.policy.networkFor?.(cwd) ?? "open", shell }));
-			},
-			project: options.project,
-			cost: async (id) => (await this.runtime({ kind: "build", id })).snapshot().state.usage?.costUsd ?? 0,
-			worktreesDir: options.worktreesDir,
-			stateFile: options.stateFile,
-			changed: (project) => this.onWork?.(project),
-			log: options.log,
-		};
 	}
 
 	/** pi's resources changed (packages): open conversations read them again. */
@@ -2535,19 +2432,13 @@ export class Sessions {
 					}),
 			// A custom subagent (PAR12): its instructions and the only tools it gets.
 			...(entry.subagent ? { subagent: entry.subagent } : {}),
-			// The board (docs/spec/26): Piopio's tools where parallel work is on, a reviewer's verdict.
-			...(entry.helper?.kind === "review" && this.work ? { board: this.boardBridge(entry, "review") } : {}),
 			...(entry.reviewFor ? { codeReview: this.reviewBridge(entry) } : {}),
-			// Piopio's board tools are declared each turn only while parallel work is on in the project (work/extension.ts).
-			...(!entry.parent && !entry.helper && this.work && this.policy.projectFor(entry.projectPath ?? entry.cwd!) ? { board: this.boardBridge(entry, "piopio") } : {}),
 			// Side conversations (docs/spec/24): your own conversations, not a helper's or a subagent's.
 			...(!entry.parent && !entry.helper ? { side: this.children.sideBridge(entry) } : {}),
 			...(!entry.parent && !entry.helper && this.automations ? { automations: this.automationsBridge(entry) } : {}),
 			...this.factoriesBridge(entry),
 			// Your agents, from your conversations (not a helper's task or a subagent): ask_agent and @Name.
 			...(!entry.parent && !entry.helper ? { consult: { bridge: this.agents.consultBridge(), from: () => entry.title, reserved: true } } : {}),
-			// Piopio's offers: in a project conversation with Piopio, not a helper's.
-			...(!entry.parent && !entry.helper && this.policy.projectFor(entry.projectPath ?? entry.cwd!) ? { offers: { canOfferParallel: () => !!this.work && !this.work.parallelAt(entry.projectPath ?? entry.cwd!) } } : {}),
 			onAttention: (kind, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind, message }),
 			onProblem: (problem) => this.reportProblem(entry, problem),
 			// /goal's cap counts its subagents too (roadmap HL8): their requests are in the ledger under their own ids.
@@ -3482,7 +3373,7 @@ function buildMode(approvalMode: ApprovalMode): { approvalMode: ApprovalMode; pr
 }
 
 /** Tools whose card already asks the user for their answer: suggestions under it would ask a second time. */
-const ASKS_ON_A_CARD = new Set(["ask_user", "ask_owner", "side_offer", "side_propose", "offer_parallel", "propose_plan", "propose_learnings"]);
+const ASKS_ON_A_CARD = new Set(["ask_user", "ask_owner", "side_offer", "side_propose", "propose_plan", "propose_learnings"]);
 
 /**
  * Whether a turn's end may get suggested replies: not when it ended on a card that waits for the user (it asks

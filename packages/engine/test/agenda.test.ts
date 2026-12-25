@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { buildAgenda } from "../src/agenda.js";
 
 /** Home's agenda (docs/spec/21 D2, 27 AU10): a Tuesday morning in Madrid, back at 10:00 after leaving at 22:00. */
-test("Home's agenda: today's timeline from automations and boards, and what happened while you were away, one line per automation", () => {
+test("Home's agenda: today's timeline from automations, and what happened while you were away, one line per automation", () => {
 	const tz = "Europe/Madrid";
 	const at = (h: number, m = 0, day = 10) => new Date(Date.UTC(2026, 10, day, h - 1, m)).toISOString(); // CET = UTC+1
 	const brief = { kind: "agent" as const, id: "agt_brief", name: "Morning briefing" };
@@ -24,13 +24,11 @@ test("Home's agenda: today's timeline from automations and boards, and what happ
 			{ automation: "a_check", firedAt: at(21, 0, 9), status: "quiet", costUsd: 0.0004 },
 			{ automation: "a_check", firedAt: at(6, 30), status: "quiet" },
 		],
-		boards: [{ project: { id: "prj_p", name: "piopio" }, tasks: [{ id: "T1", title: "Fix crash reports", state: "doing", attempts: 0, updatedAt: at(9, 30) }, { id: "T2", title: "Settings screen", state: "done", attempts: 1, updatedAt: at(9) }] }],
 		held: 2,
 	});
 	expect(agenda.today.map((x) => [x.at?.slice(11, 16), x.source.name, x.label, x.state])).toEqual([
 		["05:30", "Habit coach", "Check-in", "done"],
 		["07:00", "Morning briefing", "Morning briefing", "done"],
-		["09:00", "piopio", "fix crash reports", "running"],
 		["10:00", "piopio", "Weekly brief", "upcoming"],
 		["20:00", "Habit coach", "Check-in", "upcoming"],
 		// Within the next 24 hours: tomorrow's 8:00 briefing, after a "Tomorrow" divider.
@@ -40,7 +38,6 @@ test("Home's agenda: today's timeline from automations and boards, and what happ
 	expect(agenda.today.find((x) => x.at?.startsWith("2026-11-11T07"))?.tomorrow).toBe(true);
 	expect(agenda.today.find((x) => x.label === "Weekly brief")?.automation).toBe("a_week");
 	expect(agenda.away.map((x) => [x.source.name, x.text, x.quiet])).toEqual([
-		["piopio", "finished a task; the reviewer sent one back", false],
 		["Morning briefing", "Morning briefing: Sent you today's briefing", false],
 		["Habit coach", "Check-in: had nothing new", true],
 	]);

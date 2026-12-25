@@ -3,7 +3,7 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// GitHub in the app (docs/spec/05-build G4–G8): Create PR from a conversation or the Board, the pull request above
+// GitHub in the app (docs/spec/05-build G4–G8): Create PR from a conversation, the pull request above
 // the composer with its checks and comments (Fix CI, Address comments), Settings › Connectors › GitHub, and Clone.
 
 extension Notification.Name {
@@ -167,53 +167,6 @@ struct PullRequestBlock: View {
         if state == "merged" { return Color.purple }
         if state == "closed" { return Color.dsFg3 }
         return checks == "failing" ? Color.dsRed : checks == "passing" ? Color.dsGreen : Color.dsFg2
-    }
-}
-
-/// The Board's work branch as a pull request (G6): a title and body, then it opens on GitHub.
-struct WorkPRSheet: View {
-    let engine: EngineController
-    let work: WorkInfo
-    let done: () -> Void
-    @State private var title = ""
-    @State private var prBody = ""
-    @State private var draft = false
-    @State private var busy = false
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Create pull request").font(.system(size: 15, weight: .semibold))
-            Text("\(work.git?.branch ?? "") → \(work.git?.base ?? "")").font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Color.dsFg2)
-            TextField("Title", text: $title).textFieldStyle(.roundedBorder)
-            TextEditor(text: $prBody).font(.system(size: 13)).scrollContentBackground(.hidden).padding(6).frame(height: 140)
-                .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.dsLine, lineWidth: 0.5))
-            Toggle("Open as a draft", isOn: $draft).toggleStyle(.checkbox)
-            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn) }
-            HStack {
-                Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                Button("Create pull request") {
-                    busy = true
-                    Task {
-                        defer { busy = false }
-                        do {
-                            let pr = try await engine.createWorkPR(work, title: title, body: prBody, draft: draft)
-                            if let url = URL(string: pr.url), ContentLink.allows(url) { NSWorkspace.shared.open(url) }
-                            done()
-                        } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
-                    }
-                }
-                .keyboardShortcut(.defaultAction).disabled(busy || title.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(20)
-        .frame(width: 520)
-        .onAppear {
-            let done = work.tasks.filter { $0.state == .done && $0.landed == nil }
-            title = done.count == 1 ? done[0].title : "\(done.count) tasks from the board"
-            prBody = done.map { "- \($0.id) \($0.title)" }.joined(separator: "\n")
-        }
     }
 }
 

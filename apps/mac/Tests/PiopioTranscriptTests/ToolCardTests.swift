@@ -168,7 +168,7 @@ import Testing
     #expect(ItemRenderer.splitLine(":12") == (":12", nil))
 }
 
-/// Board updates and routines in a conversation are events, not your messages (docs/spec/20 §4).
+/// An older conversation's board updates and routines are events, not your messages (docs/spec/20 §4).
 @Test @MainActor func boardUpdatesAreEventRowsNotBubbles() {
     let renderer = ItemRenderer()
     // A done task shows in the plan block, not as a line (docs/spec/21 AD9).

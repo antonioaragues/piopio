@@ -5,10 +5,10 @@ import SwiftUI
 
 // A project's settings (docs/spec/18 §19, design docs/design/project-settings): a sheet, opened from the settings
 // button on the project's sidebar row, its context menu, or "Write them" on a new project's page. There's no project
-// page: the row folds its conversations, + starts one, and its board is a row under the project.
+// page: the row folds its conversations, + starts one.
 //
 // The sheet has Folders (its own and linked ones), Instructions (AGENTS.md) and Memory (NOTES.md), How it works
-// (permissions for new conversations, and how work is done here: docs/spec/26 §4) and Automations. Changes apply as
+// (permissions for new conversations) and Automations. Changes apply as
 // they're made; Done closes. Instructions and Memory are edited in the sheet itself or in your editor.
 
 extension Notification.Name {
@@ -130,12 +130,6 @@ struct ProjectSettingsSheet: View {
                         folders(project)
                         files(project)
                         how(project)
-                        VStack(alignment: .leading, spacing: 0) {
-                            CardTitle("How work is done here")
-                            WayOfWorkingSection(engine: engine, project: project)
-                                .padding(.horizontal, 14).padding(.vertical, 12)
-                                .settingsRows()
-                        }
                         permissions(project).id("permissions")
                         VStack(alignment: .leading, spacing: 0) {
                             CardTitle("Automations")
@@ -175,7 +169,6 @@ struct ProjectSettingsSheet: View {
             Button("Remove", role: .destructive) {
                 close()
                 if case .newSession(let id) = item, id == project.id { item = .home }
-                if case .board(let id) = item, id == project.id { item = .home }
                 Task { await engine.removeProject(project) }
             }
             Button("Cancel", role: .cancel) {}
@@ -790,53 +783,40 @@ struct ProjectFileEditor: View {
     }
 }
 
-// MARK: The board
+// MARK: Automations here
 
-/// A project's board (docs/spec/26 §5), from the "Board" row under the project. Until parallel work is on there, it
-/// says what goes here and has the switch.
-struct ProjectBoardPage: View {
+/// What starts work in a project on its own (docs/spec/27 AU10): automations Piopio runs here. They live in
+/// Automations; the project's settings show them and lead there.
+struct ProjectAutomationsLink: View {
     let engine: EngineController
-    let projectId: String
-    @Binding var item: SidebarItem
-    @State private var fitting = false
+    let project: ProjectInfo
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let project = engine.projects.first { $0.id == projectId }
-        let work = project.flatMap { engine.work(in: $0) }
-        VStack(spacing: 0) {
-            PageHeader {
-                PageTitle(name: "Board", subtitle: project?.name ?? "")
-            } actions: {
-                if let project {
-                    Button { NotificationCenter.default.post(name: .projectSettings, object: project.id) } label: { Image(systemName: "slider.horizontal.3") }
-                        .buttonStyle(IconButtonStyle()).help("Project settings").accessibilityLabel("Project settings")
+        let mine = engine.automations.filter { $0.project == project.id }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(mine.isEmpty
+                 ? "Nothing starts work here on its own yet. Ask Piopio in a conversation here (“every Monday, a brief on our competitors”), or make one in Automations."
+                 : "Each run is a new conversation with Piopio in this project. Ask Piopio to change them, or open one.")
+                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            ForEach(mine) { a in
+                Button { select(.automation(a.id)) } label: {
+                    HStack(spacing: 8) {
+                        Text(a.name).font(.system(size: 13)).foregroundStyle(a.enabled ? Color.dsFg : Color.dsFg2).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(a.enabled ? a.label : "Paused").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
-            if let project, let work, work.way.parallel || !work.tasks.isEmpty {
-                WorkBoard(engine: engine, project: project, work: work, item: $item)
-            } else if let project {
-                empty(project, work: work)
-            } else {
-                Text("This project is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            Button(mine.isEmpty ? "Open Automations ›" : "\(mine.count) automation\(mine.count == 1 ? "" : "s") work here ›") { select(.automations(project.id)) }
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12.5))
         }
-        .task(id: projectId) { await engine.loadWork() }
     }
 
-    /// The empty Board (design 4b, 26 §5): what goes here, and the switch for parallel work.
-    private func empty(_ project: ProjectInfo, work: WorkInfo?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Piopio puts parallel work here").font(.system(size: 15, weight: .semibold))
-            Text("When something you ask splits into parts that can be done at once, Piopio makes a helper for each part and puts it here. Each part is reviewed, then merged; you merge the whole into \(project.name) when it's ready. Small things Piopio still does in the conversation.")
-                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-            Button(work == nil ? "Switch on parallel work…" : "Switch on parallel work") {
-                if work == nil { fitting = true } else { Task { try? await engine.configureWork(ConfigureWorkParams(project: project.id, parallel: true)) } }
-            }
-            .buttonStyle(PillStyle(kind: .primary))
-        }
-        .frame(maxWidth: 520, alignment: .leading)
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .sheet(isPresented: $fitting) { ParallelFitSheet(engine: engine, project: project) { fitting = false } }
+    private func select(_ item: SidebarItem) {
+        dismiss()
+        NotificationCenter.default.post(name: .selectItem, object: item.raw)
     }
 }

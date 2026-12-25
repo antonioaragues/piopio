@@ -43,14 +43,6 @@ public struct AboutWaiting: Codable, Sendable, Hashable, Identifiable {
     public init(id: String, title: String, text: String? = nil) { self.id = id; self.title = title; self.text = text }
 }
 
-/// The params of `work.accept`.
-/// "Work in parallel" on Piopio's offer (docs/spec/26 CL9): parallel work goes on, and that conversation plans it.
-public struct AcceptWorkParams: Codable, Sendable, Hashable {
-    public var project: String
-    public var sessionId: String
-    public init(project: String, sessionId: String) { self.project = project; self.sessionId = sessionId }
-}
-
 public struct ActivityDay: Codable, Sendable, Hashable {
     public var day: String
     public var count: Double
@@ -98,16 +90,6 @@ public struct ActivityRow: Codable, Sendable, Hashable, Identifiable {
     /// A word on what it is ("Morning briefing failed most", "read_file, bash, edit").
     public var detail: String?
     public init(id: String, label: String, value: Double, previous: Double? = nil, unit: Unit? = nil, detail: String? = nil) { self.id = id; self.label = label; self.value = value; self.previous = previous; self.unit = unit; self.detail = detail }
-}
-
-/// The params of `work.addTask`.
-/// You add a card to the board.
-public struct AddWorkTaskParams: Codable, Sendable, Hashable {
-    public var project: String
-    public var title: String
-    public var brief: String
-    public var done: String?
-    public init(project: String, title: String, brief: String, done: String? = nil) { self.project = project; self.title = title; self.brief = brief; self.done = done }
 }
 
 /// The params of `sessions.pr.address`.
@@ -2184,27 +2166,6 @@ public struct ConfigureParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, model: ModelRef? = nil, thinking: String? = nil, web: Bool? = nil, approvalMode: ApprovalMode? = nil, planMode: Bool? = nil, toolsOff: [String]? = nil) { self.ref = ref; self.model = model; self.thinking = thinking; self.web = web; self.approvalMode = approvalMode; self.planMode = planMode; self.toolsOff = toolsOff }
 }
 
-/// The params of `work.configure`.
-/// How work is done here (docs/spec/26 §4). Switching parallel work on the first time runs the fit check and prefills
-/// the checks. null clears an optional field.
-public struct ConfigureWorkParams: Codable, Sendable, Hashable {
-    public var project: String
-    public var parallel: Bool?
-    public var review: Bool?
-    public var reviewLimit: Int?
-    /// Empty removes it
-    public var testCommand: String?
-    public var maxParallel: Int?
-    public var buildModel: Nullable<String>?
-    public var reviewModel: Nullable<String>?
-    public var helperMode: ApprovalMode?
-    public var budgetPerJob: Nullable<Double>?
-    public var playbook: String?
-    /// A folder without git: make it a repo first, so tasks get branches
-    public var initGit: Bool?
-    public init(project: String, parallel: Bool? = nil, review: Bool? = nil, reviewLimit: Int? = nil, testCommand: String? = nil, maxParallel: Int? = nil, buildModel: Nullable<String>? = nil, reviewModel: Nullable<String>? = nil, helperMode: ApprovalMode? = nil, budgetPerJob: Nullable<Double>? = nil, playbook: String? = nil, initGit: Bool? = nil) { self.project = project; self.parallel = parallel; self.review = review; self.reviewLimit = reviewLimit; self.testCommand = testCommand; self.maxParallel = maxParallel; self.buildModel = buildModel; self.reviewModel = reviewModel; self.helperMode = helperMode; self.budgetPerJob = budgetPerJob; self.playbook = playbook; self.initGit = initGit }
-}
-
 /// The params of `connectors.disconnect` and `connectors.calendars`.
 public struct ConnectorAccountParams: Codable, Sendable, Hashable {
     public var accountId: String
@@ -3924,24 +3885,6 @@ public struct FinishParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, action: Action) { self.ref = ref; self.action = action }
 }
 
-/// The result of `work.fitCheck`.
-/// What parallel work needs in a project (docs/spec/21 D6): git, checks it can run, AGENTS.md.
-public struct FitCheck: Codable, Sendable, Hashable {
-    public var git: Bool
-    /// The test command found in the folder
-    public var checks: String?
-    public var agentsMd: Bool
-    public var language: String?
-    public init(git: Bool, checks: String? = nil, agentsMd: Bool, language: String? = nil) { self.git = git; self.checks = checks; self.agentsMd = agentsMd; self.language = language }
-}
-
-/// The params of `work.fitCheck`.
-/// What parallel work needs in a project (docs/spec/21 D6): git, checks it can run, AGENTS.md.
-public struct FitCheckParams: Codable, Sendable, Hashable {
-    public var cwd: String
-    public init(cwd: String) { self.cwd = cwd }
-}
-
 public struct GitBranch: Codable, Sendable, Hashable {
     public var name: String
     public var upstream: String?
@@ -4204,7 +4147,7 @@ public struct HelloResult: Codable, Sendable, Hashable {
 }
 
 /// The result of `home.agenda`.
-/// Home's agenda (docs/spec/21 D2): today's timeline (runs, what's next, event routines and work in progress) across
+/// Home's agenda (docs/spec/21 D2): today's timeline (runs, what's next, event routines) across
 /// agents and projects, and what happened since `since` (your last visit), one line per agent or project.
 public struct HomeAgenda: Codable, Sendable, Hashable {
     public struct Today: Codable, Sendable, Hashable {
@@ -4251,7 +4194,7 @@ public struct HomeAgenda: Codable, Sendable, Hashable {
 }
 
 /// The params of `home.agenda`.
-/// Home's agenda (docs/spec/21 D2): today's timeline (runs, what's next, event routines and work in progress) across
+/// Home's agenda (docs/spec/21 D2): today's timeline (runs, what's next, event routines) across
 /// agents and projects, and what happened since `since` (your last visit), one line per agent or project.
 public struct HomeAgendaParams: Codable, Sendable, Hashable {
     public var since: String?
@@ -5789,25 +5732,6 @@ public struct PiopioBudget: Codable, Sendable, Hashable {
     public init(month: String, limitUsd: Double? = nil, spentUsd: Double, resets: String, state: State, held: [Held]) { self.month = month; self.limitUsd = limitUsd; self.spentUsd = spentUsd; self.resets = resets; self.state = state; self.held = held }
 }
 
-public struct Playbook: Codable, Sendable, Hashable, Identifiable {
-    public enum Source: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case builtin, project
-        public var description: String { rawValue }
-    }
-    public var id: String
-    public var name: String
-    public var description: String
-    public var source: Source
-    public init(id: String, name: String, description: String, source: Source) { self.id = id; self.name = name; self.description = description; self.source = source }
-}
-
-/// The result of `work.playbooks`.
-/// The playbooks a project can plan with: built in, and the project's own (docs/spec/26 CL6).
-public struct PlaybooksResult: Codable, Sendable, Hashable {
-    public var playbooks: [Playbook]
-    public init(playbooks: [Playbook]) { self.playbooks = playbooks }
-}
-
 /// A pull request's checks, summed up.
 public enum PrChecks: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
     case pending, passing, failing, none
@@ -5830,7 +5754,7 @@ public enum PrEvents: String, Codable, Sendable, Hashable, CaseIterable, CustomS
     public var description: String { rawValue }
 }
 
-/// The result of `sessions.pr.create`, `sessions.pr.get` and `work.createPR`.
+/// The result of `sessions.pr.create` and `sessions.pr.get`.
 public struct PrResult: Codable, Sendable, Hashable {
     public var pr: PrStatus
     public init(pr: PrStatus) { self.pr = pr }
@@ -6000,12 +5924,6 @@ public enum ProjectLens: String, Codable, Sendable, Hashable, CaseIterable, Cust
 public enum ProjectNetwork: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
     case `open`, filtered, off
     public var description: String { rawValue }
-}
-
-/// The params of `work.playbooks` and `work.landing`.
-public struct ProjectParams: Codable, Sendable, Hashable {
-    public var project: String
-    public init(project: String) { self.project = project }
 }
 
 /// The params of `projects.add`.
@@ -6989,7 +6907,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// A subagent's session: the parent session and the `task` call that started it; its state (queued while 3 others
     /// of its parent run, docs/spec/17 §3) and, while it works, a line on what it's doing.
     public var parent: Parent?
-    /// A helper's session (docs/spec/26 CL4): made by Piopio for a task on a project's board; not listed with yours.
+    /// A helper's session, from when projects had a board (docs/spec/26, removed 2026-12-25). None are made now; old ones stay out of your lists.
     public var helper: Helper?
     /// A side conversation (docs/spec/24): the conversation it was started from, how (asked in words, or by hand with
     /// /side), its state (queued while 4 others of its parent run), and while it works, a line on what it's doing.
@@ -8097,21 +8015,6 @@ public struct UnsubscribeParams: Codable, Sendable, Hashable {
     public init(subscriptionId: String) { self.subscriptionId = subscriptionId }
 }
 
-/// The params of `work.updateTask`.
-/// You move or edit a card.
-public struct UpdateWorkTaskParams: Codable, Sendable, Hashable {
-    public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case todo, blocked, done
-        public var description: String { rawValue }
-    }
-    public var project: String
-    public var taskId: String
-    public var state: State?
-    public var title: String?
-    public var brief: String?
-    public init(project: String, taskId: String, state: State? = nil, title: String? = nil, brief: String? = nil) { self.project = project; self.taskId = taskId; self.state = state; self.title = title; self.brief = brief }
-}
-
 public struct Usage: Codable, Sendable, Hashable {
     public var inputTokens: Double
     public var outputTokens: Double
@@ -8218,144 +8121,6 @@ public struct WatchdogNote: Codable, Sendable, Hashable, Identifiable {
     public init(id: String, ref: ContainerRef, title: String, rule: Rule, text: String, at: String) { self.id = id; self.ref = ref; self.title = title; self.rule = rule; self.text = text; self.at = at }
 }
 
-/// How work is done in a project (docs/spec/26 §4).
-public struct WayOfWorking: Codable, Sendable, Hashable {
-    /// Piopio may split work onto the board
-    public var parallel: Bool
-    /// Every task is reviewed by a helper with fresh eyes
-    public var review: Bool
-    /// Times a task may be sent back before you're asked
-    public var reviewLimit: Int
-    /// The checks, run after each merge
-    public var testCommand: String?
-    /// Tasks at once
-    public var maxParallel: Int
-    /// The helpers' model for doing tasks; unset: the project's
-    public var buildModel: String?
-    /// The reviewers' model; unset: the build model
-    public var reviewModel: String?
-    public var helperMode: ApprovalMode
-    /// USD one conversation's tasks may spend
-    public var budgetPerJob: Double?
-    /// The playbook Piopio plans with: development, research, writing, or a project's own
-    public var playbook: String
-    public init(parallel: Bool, review: Bool, reviewLimit: Int, testCommand: String? = nil, maxParallel: Int, buildModel: String? = nil, reviewModel: String? = nil, helperMode: ApprovalMode, budgetPerJob: Double? = nil, playbook: String) { self.parallel = parallel; self.review = review; self.reviewLimit = reviewLimit; self.testCommand = testCommand; self.maxParallel = maxParallel; self.buildModel = buildModel; self.reviewModel = reviewModel; self.helperMode = helperMode; self.budgetPerJob = budgetPerJob; self.playbook = playbook }
-}
-
-/// The result of `work.addTask`.
-/// You add a card to the board.
-public struct WorkAddTaskResult: Codable, Sendable, Hashable {
-    public var task: WorkTask
-    public init(task: WorkTask) { self.task = task }
-}
-
-/// The notification of `work.changed`.
-/// A project's work or its board changed (docs/spec/26).
-public struct WorkChangedNotification: Codable, Sendable, Hashable {
-    public var project: String
-    public init(project: String) { self.project = project }
-}
-
-/// The params of `work.get`.
-/// A project's work; none until parallel work was first switched on there.
-public struct WorkGetParams: Codable, Sendable, Hashable {
-    public var project: String
-    public init(project: String) { self.project = project }
-}
-
-/// The result of `work.get`.
-/// A project's work; none until parallel work was first switched on there.
-public struct WorkGetResult: Codable, Sendable, Hashable {
-    public var work: WorkInfo?
-    public init(work: WorkInfo? = nil) { self.work = work }
-}
-
-public struct WorkInfo: Codable, Sendable, Hashable {
-    public struct Git: Codable, Sendable, Hashable {
-        public var base: String
-        public var branch: String
-        public var integration: String
-        public init(base: String, branch: String, integration: String) { self.base = base; self.branch = branch; self.integration = integration }
-    }
-    public var project: String
-    public var cwd: String
-    public var way: WayOfWorking
-    public var git: Git?
-    public var tasks: [WorkTask]
-    public var createdAt: String
-    public init(project: String, cwd: String, way: WayOfWorking, git: Git? = nil, tasks: [WorkTask], createdAt: String) { self.project = project; self.cwd = cwd; self.way = way; self.git = git; self.tasks = tasks; self.createdAt = createdAt }
-}
-
-/// The result of `work.job`.
-/// What a conversation's tasks have cost (a job), against the budget per job.
-public struct WorkJob: Codable, Sendable, Hashable {
-    public var cost: Double
-    public var tasks: Int
-    public var budget: Double?
-    public init(cost: Double, tasks: Int, budget: Double? = nil) { self.cost = cost; self.tasks = tasks; self.budget = budget }
-}
-
-/// The params of `work.job`.
-/// What a conversation's tasks have cost (a job), against the budget per job.
-public struct WorkJobParams: Codable, Sendable, Hashable {
-    public var project: String
-    public var conversationId: String
-    public init(project: String, conversationId: String) { self.project = project; self.conversationId = conversationId }
-}
-
-/// The params of `work.land`.
-/// You land the work: merge the work branch into the project's, or push it for a pull request.
-public struct WorkLandParams: Codable, Sendable, Hashable {
-    public enum Action: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case merge, push
-        public var description: String { rawValue }
-    }
-    public var project: String
-    public var action: Action
-    public init(project: String, action: Action) { self.project = project; self.action = action }
-}
-
-/// The result of `work.land`.
-/// You land the work: merge the work branch into the project's, or push it for a pull request.
-public struct WorkLandResult: Codable, Sendable, Hashable {
-    public var commit: String?
-    public var compareUrl: String?
-    public var output: String?
-    public init(commit: String? = nil, compareUrl: String? = nil, output: String? = nil) { self.commit = commit; self.compareUrl = compareUrl; self.output = output }
-}
-
-/// What the project's work branch would bring to its branch (the merge card).
-public struct WorkLanding: Codable, Sendable, Hashable {
-    public struct File: Codable, Sendable, Hashable {
-        public var path: String
-        public var added: Int
-        public var removed: Int
-        public init(path: String, added: Int, removed: Int) { self.path = path; self.added = added; self.removed = removed }
-    }
-    public struct Task: Codable, Sendable, Hashable, Identifiable {
-        public var id: String
-        public var title: String
-        public init(id: String, title: String) { self.id = id; self.title = title }
-    }
-    public var base: String
-    public var branch: String
-    public var ahead: Int
-    public var behind: Int
-    public var files: [File]
-    public var tasks: [Task]
-    public var `open`: Int
-    public var checkedOut: String?
-    public var remote: String?
-    public var compareUrl: String?
-    public init(base: String, branch: String, ahead: Int, behind: Int, files: [File], tasks: [Task], open: Int, checkedOut: String? = nil, remote: String? = nil, compareUrl: String? = nil) { self.base = base; self.branch = branch; self.ahead = ahead; self.behind = behind; self.files = files; self.tasks = tasks; self.`open` = `open`; self.checkedOut = checkedOut; self.remote = remote; self.compareUrl = compareUrl }
-}
-
-/// The result of `work.list`.
-public struct WorkListResult: Codable, Sendable, Hashable {
-    public var work: [WorkInfo]
-    public init(work: [WorkInfo]) { self.work = work }
-}
-
 /// Where a new Build session works: the project as it is, a new branch in it, or a new worktree.
 public enum WorkOn: Codable, Sendable, Hashable {
     case current
@@ -8379,58 +8144,6 @@ public enum WorkOn: Codable, Sendable, Hashable {
         case .worktree(let branch, let base): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("worktree", forKey: .kind); try c.encode(branch, forKey: .branch); try c.encodeIfPresent(base, forKey: .base)
         }
     }
-}
-
-/// The params of `work.createPR`.
-/// The project's work branch as a pull request into its base (G6 from the Board).
-public struct WorkPrParams: Codable, Sendable, Hashable {
-    public var project: String
-    public var title: String
-    public var body: String
-    public var draft: Bool?
-    public init(project: String, title: String, body: String, draft: Bool? = nil) { self.project = project; self.title = title; self.body = body; self.draft = draft }
-}
-
-/// The result of `work.configure` and `work.accept`.
-public struct WorkResult: Codable, Sendable, Hashable {
-    public var work: WorkInfo
-    public init(work: WorkInfo) { self.work = work }
-}
-
-/// A project's work (docs/spec/26): its way of working, its board and its branch. Every conversation in a project is
-/// with Piopio, which puts parallel work on the board for helpers it makes (a kind, a brief, a model).
-public struct WorkTask: Codable, Sendable, Hashable, Identifiable {
-    public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case todo, doing, review, integrating, done, blocked
-        public var description: String { rawValue }
-    }
-    public enum By: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case piopio, you
-        public var description: String { rawValue }
-    }
-    public var id: String
-    public var title: String
-    public var brief: String
-    public var done: String?
-    /// What the helper is called on the board: “Builder”, “Researcher”
-    public var helper: String
-    public var state: State
-    public var by: By
-    /// The conversation that made it; its updates go there
-    public var conversationId: String?
-    public var sessionId: String?
-    public var reviewSessionId: String?
-    public var branch: String?
-    public var cwd: String?
-    public var report: String?
-    public var review: String?
-    public var attempts: Int
-    public var blocked: String?
-    /// When its work was merged into the project's branch
-    public var landed: String?
-    public var createdAt: String
-    public var updatedAt: String
-    public init(id: String, title: String, brief: String, done: String? = nil, helper: String, state: State, by: By, conversationId: String? = nil, sessionId: String? = nil, reviewSessionId: String? = nil, branch: String? = nil, cwd: String? = nil, report: String? = nil, review: String? = nil, attempts: Int, blocked: String? = nil, landed: String? = nil, createdAt: String, updatedAt: String) { self.id = id; self.title = title; self.brief = brief; self.done = done; self.helper = helper; self.state = state; self.by = by; self.conversationId = conversationId; self.sessionId = sessionId; self.reviewSessionId = reviewSessionId; self.branch = branch; self.cwd = cwd; self.report = report; self.review = review; self.attempts = attempts; self.blocked = blocked; self.landed = landed; self.createdAt = createdAt; self.updatedAt = updatedAt }
 }
 
 /// A Build session in its own worktree (docs/spec/05-build BP5).
@@ -8780,18 +8493,6 @@ public enum ProtocolTypes {
         "usage.summary": UsageParams.self,
         "watchdog.dismiss": IdParams.self,
         "watchdog.list": Empty.self,
-        "work.accept": AcceptWorkParams.self,
-        "work.addTask": AddWorkTaskParams.self,
-        "work.configure": ConfigureWorkParams.self,
-        "work.createPR": WorkPrParams.self,
-        "work.fitCheck": FitCheckParams.self,
-        "work.get": WorkGetParams.self,
-        "work.job": WorkJobParams.self,
-        "work.land": WorkLandParams.self,
-        "work.landing": ProjectParams.self,
-        "work.list": Empty.self,
-        "work.playbooks": ProjectParams.self,
-        "work.updateTask": UpdateWorkTaskParams.self,
     ]
     /// What each method answers.
     public static let results: [String: any (Codable & Sendable).Type] = [
@@ -9104,18 +8805,6 @@ public enum ProtocolTypes {
         "usage.summary": UsageSummary.self,
         "watchdog.dismiss": Empty.self,
         "watchdog.list": WatchdogListResult.self,
-        "work.accept": WorkResult.self,
-        "work.addTask": WorkAddTaskResult.self,
-        "work.configure": WorkResult.self,
-        "work.createPR": PrResult.self,
-        "work.fitCheck": FitCheck.self,
-        "work.get": WorkGetResult.self,
-        "work.job": WorkJob.self,
-        "work.land": WorkLandResult.self,
-        "work.landing": WorkLanding.self,
-        "work.list": WorkListResult.self,
-        "work.playbooks": PlaybooksResult.self,
-        "work.updateTask": Empty.self,
     ]
     /// What each notification carries.
     public static let notifications: [String: any (Codable & Sendable).Type] = [
@@ -9144,7 +8833,6 @@ public enum ProtocolTypes {
         "session.events": SessionEventsNotification.self,
         "session.live": SessionLiveNotification.self,
         "watchdog.changed": Empty.self,
-        "work.changed": WorkChangedNotification.self,
     ]
     /// What each request from the engine to the app carries.
     public static let reverseParams: [String: any (Codable & Sendable).Type] = [

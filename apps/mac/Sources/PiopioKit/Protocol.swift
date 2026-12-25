@@ -90,7 +90,6 @@ extension CustomSubagentInfo: Identifiable { public var id: String { path } }
 extension FileChange: Identifiable { public var id: String { path } }
 extension AgentPerson: Identifiable { public var id: String { contactId } }
 extension AgentFile: Identifiable { public var id: String { name } }
-extension WorkInfo: Identifiable { public var id: String { project } }
 extension GitHubRepo: Identifiable { public var id: String { fullName } }
 extension GitCommitFile: Identifiable { public var id: String { path } }
 extension GitCommit: Identifiable { public var id: String { hash } }
@@ -152,7 +151,7 @@ extension SubmitParams {
 }
 
 /// What the engine tells the app unasked, as the app's controllers take it.
-public enum ProviderNotification: Sendable { case auth(ProviderAuthNotification), changed, connectorAuth(ConnectorAuthNotification), connectorsChanged, gitHubAuth(GitHubAuthNotification), workChanged, watchdogChanged, automationsChanged, factoryChanged(String), decisionsChanged(DecisionsChangedNotification), decisionFinished(DecisionsFinishedNotification), libraryChanged, appData(AppView), budgetChanged(BudgetChanged), onboardingFound(OnboardingFoundNotification), liveFrame(BrowserLiveFrameNotification), liveEnded(BrowserLiveEndedNotification), cloudOperation(CloudOperation), cloudAuth(ProviderAuthEvent), phonesChanged(PhonesChangedNotification) }
+public enum ProviderNotification: Sendable { case auth(ProviderAuthNotification), changed, connectorAuth(ConnectorAuthNotification), connectorsChanged, gitHubAuth(GitHubAuthNotification), watchdogChanged, automationsChanged, factoryChanged(String), decisionsChanged(DecisionsChangedNotification), decisionFinished(DecisionsFinishedNotification), libraryChanged, appData(AppView), budgetChanged(BudgetChanged), onboardingFound(OnboardingFoundNotification), liveFrame(BrowserLiveFrameNotification), liveEnded(BrowserLiveEndedNotification), cloudOperation(CloudOperation), cloudAuth(ProviderAuthEvent), phonesChanged(PhonesChangedNotification) }
 
 extension PresentedFile {
     /// It wasn't where the agent said (the card says so, and doesn't open it).

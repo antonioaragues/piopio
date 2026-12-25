@@ -75,8 +75,6 @@ export interface ChildrenHost {
 	modeAt(place: string, mode: ApprovalMode): ApprovalMode;
 	defaultMode(cwd: string): ApprovalMode;
 	chatSettings(): ReturnType<Settings["get"]>["chat"] | undefined;
-	/** A Watchdog note for a board helper, to the task that made it. */
-	noteHelper(project: string, taskId: string, text: string): Promise<void>;
 	/** The model a task to a coding agent runs on: the one named, else `taskModel`'s; undefined when that agent has none here. */
 	agentModel(agent: ExternalAgent, near?: ModelRef, named?: string): Promise<ModelRef | undefined>;
 	/** The model Piopio's own agent runs on for a parent on a coding agent; undefined when no provider is connected. */
@@ -733,7 +731,7 @@ export class Children {
 
 	/**
 	 * Where a Watchdog note goes (docs/spec/17 §4): a side conversation's or a subagent's to its parent (as its
-	 * report), a board helper's to the conversation that made the task, yours to Needs you.
+	 * report), yours to Needs you.
 	 */
 	watchdogNote(ref: ContainerRef, rule: WatchdogRule, text: string): "elsewhere" | "you" {
 		const e = this.host.get(ref.id);
@@ -748,26 +746,18 @@ export class Children {
 			void this.reportToParent(e, `[${kind}] “${e.title}” (${e.ref.id}) ${text}`, `${e.side ? "Message" : "Result"} from ${e.title} · ${rule === "silent" ? "looks stuck" : "repeating itself"}`).catch(() => undefined);
 			return "elsewhere";
 		}
-		if (e.helper && this.host.noteHelper) {
-			void this.host.noteHelper(e.helper.project, e.helper.taskId, text).catch(() => undefined);
-			return "elsewhere";
-		}
 		return "you";
 	}
 
 	/**
-	 * A child cut by a stop that won't go on by itself (docs/spec/58 PU5, PU8): its parent hears, as a report; a board
-	 * helper's task hears. "you" for your own conversations.
+	 * A child cut by a stop that won't go on by itself (docs/spec/58 PU5, PU8): its parent hears, as a report.
+	 * "you" for your own conversations.
 	 */
 	stoppedInMiddle(e: CatalogEntry, text: string): "elsewhere" | "you" {
 		if (e.side || e.parent) {
 			if (e.side) this.setChildState(e, "needs_you");
 			const kind = e.side ? "Side" : "Task";
 			void this.reportToParent(e, `[${kind}] “${e.title}” (${e.ref.id}) ${text}`, `${e.side ? "Message" : "Result"} from ${e.title} · stopped in the middle`).catch(() => undefined);
-			return "elsewhere";
-		}
-		if (e.helper && this.host.noteHelper) {
-			void this.host.noteHelper(e.helper.project, e.helper.taskId, text).catch(() => undefined);
 			return "elsewhere";
 		}
 		return "you";
@@ -810,7 +800,7 @@ export class Children {
 		return { onUnrelated: chat?.sideOnUnrelated ?? "ask", propose: chat?.sidePropose !== false };
 	}
 
-	/** Whether the turn now running began with your own words (not a note, the board or a routine). */
+	/** Whether the turn now running began with your own words (not a note or a routine). */
 	private async yourTurn(entry: CatalogEntry): Promise<boolean> {
 		const user = [...(await this.host.runtime(entry.ref)).snapshot().items].reverse().find((i) => i.kind === "user");
 		return !!user && user.kind === "user" && !NOTE_PREFIX.test(user.text);
@@ -898,7 +888,7 @@ export class Children {
 				return inner instanceof BuildRuntime ? inner.queuedWords() : [];
 			},
 			start: async (input, callId) => {
-				// Only on the user's own words: a turn a note, the board or a routine started can't start one (§4).
+				// Only on the user's own words: a turn a note or a routine started can't start one (§4).
 				if (!(await this.yourTurn(entry))) throw new EngineError("INVALID", "Start a side conversation only when the user asks for separate work in their own message.");
 				return this.sideLine(await this.startSide(entry.ref, input, "asked", callId));
 			},

@@ -97,13 +97,12 @@ nonisolated struct ItemRenderer: Sendable {
             let body = text.components(separatedBy: "\n\n").dropFirst().joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
             return thinkingCard(DisclosureCard(kind: .thinking, title: "Automation · \(name)", body: body.isEmpty ? first : body))
         case .user(let u) where u.text.hasPrefix("[Board] ") || u.text.hasPrefix("[Routine] "):
-            // A board update or a routine firing (docs/spec/20 §4): an event, not something you wrote. Its first line
+            // An older conversation's board update (projects had one until 2026-12-25) or a routine firing (docs/spec/20 §4): an event, not something you wrote. Its first line
             // shows; the report opens under it.
             if compact { return NSAttributedString() }
             let routine = u.text.hasPrefix("[Routine] ")
             let text = String(u.text.dropFirst(routine ? 10 : 8))
-            // The plan block above the composer shows each task's state (docs/spec/21 AD9): only what's notable stays a
-            // line here, a task sent back or blocked.
+            // Only what was notable stays a line, a task sent back or blocked (docs/spec/21 AD9).
             // You chose to work in parallel (docs/spec/26 CL9): one line says so.
             if !routine, text.hasPrefix("The user chose to work in parallel") {
                 return note("Working in parallel · Piopio puts the parts on the board")
@@ -162,7 +161,7 @@ nonisolated struct ItemRenderer: Sendable {
             return sideOffer(t)
         case .tool(let t) where t.tool == "propose_learnings" && t.status == .done && !compact:
             return learnCard(t)
-        case .tool(let t) where (t.tool == "offer_parallel" || t.tool == "offer_repeat") && t.status == .done:
+        case .tool(let t) where t.tool == "offer_repeat" && t.status == .done:
             return offerCard(t)
         case .tool(let t) where (t.tool == "automate" || t.tool == "change_automation") && t.status == .done:
             // Piopio made or changed an automation (docs/spec/27 §4): its card, Open in Automations, and Undo for a new one.
@@ -391,18 +390,10 @@ nonisolated struct ItemRenderer: Sendable {
         return card(m, .link, lineHeight: 1.5)
     }
 
-    /// Piopio's offers (docs/spec/26 CL9, 21 design 5d-3): parallel work for work that divides, or a way to repeat
-    /// something.
+    /// An older conversation's offer to repeat something (docs/spec/21 design 5d-3).
     private func offerCard(_ t: ToolItem) -> NSAttributedString {
         let reply = { (text: String) in TranscriptAction.reply(text: text) }
         func offer(_ kind: String) -> TranscriptAction { .offer(kind: kind, callId: t.callId) }
-        if t.tool == "offer_parallel" {
-            var parts = ""
-            if case .array(let list)? = t.args["parts"] { parts = list.compactMap(\.stringValue).joined(separator: " · ") }
-            return actionCard(title: "This could go faster in parallel", lines: [(t.args["why"]?.stringValue ?? "", DS.fg2), (parts, DS.fg3)],
-                              secondary: [CardButton(title: "Do it here, one by one", action: reply("Do it here, one by one."))],
-                              primary: CardButton(title: "Work in parallel", action: offer("parallel")))
-        }
         let what = t.args["what"]?.stringValue ?? ""
         let when = t.args["when"]?.stringValue ?? ""
         var others: [CardButton] = [CardButton(title: "No", action: reply("No, just this once."))]

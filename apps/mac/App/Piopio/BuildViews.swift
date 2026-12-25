@@ -4,6 +4,11 @@ import PiopioTranscript
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension Notification.Name {
+    /// An offer's button on an older card, or a subagent's row (object: the session id; userInfo: kind, call).
+    static let transcriptOffer = Notification.Name("piopio.transcriptOffer")
+}
+
 // Build mode (docs/spec/05-build, docs/design 2a): projects with their sessions in the sidebar, and a
 // session view with tool cards. Approvals, checkpoints, the inspector and git arrive in milestones 2.2–2.4.
 
@@ -282,8 +287,6 @@ struct BuildSessionView: View {
                     JumpToLatestButton { session.scrollToLatest() }
                 }
                 // What the session waits on you for is the composer's tray (docs/design/grey "Composer tray").
-                // This conversation's tasks on the board (docs/spec/26 §5), live, then the merge card.
-                if let work = project.flatMap({ engine.work(in: $0) }) { ConversationPlan(engine: engine, work: work, conversationId: summary.ref.id) }
                 // Its pull request (docs/spec/05-build G7): checks, comments, Fix CI and Address comments.
                 PullRequestBlock(engine: engine, summary: summary)
                 Composer(engine: engine, thread: session).frame(maxWidth: DS.column)
@@ -335,18 +338,10 @@ struct BuildSessionView: View {
         }
     }
 
-    /// Piopio's offers (docs/spec/26 CL9): parallel work in this project, an agent of its own, or a routine here.
+    /// Piopio's older offers in a conversation: an agent of its own, or a routine here.
     private func takeOffer(_ kind: String, call: String) {
         guard case .tool(let t)? = session.document.item("tool:\(call)") else { return }
         switch kind {
-        case "parallel":
-            // Already taken: parallel work is on here, and this conversation was told to plan.
-            guard let project, engine.work(in: project)?.way.parallel != true else { return }
-            Task {
-                do { try await engine.acceptParallel(summary.ref, in: project) } catch {
-                    await session.send("Switching on parallel work failed: \((error as? EngineError)?.message ?? error.localizedDescription)")
-                }
-            }
         case "agent":
             // An older card's "Make it an agent" (offer_repeat is gone: Piopio makes automations, docs/spec/27 AU4).
             Task { try? await engine.turnIntoAgent(summary.ref) }

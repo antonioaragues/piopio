@@ -178,7 +178,7 @@ const INSIDE_TOOLS = new Set([
 	"computer_apps", "computer_find", "computer_see", "computer_wait",
 	// Piopio's own: plans, memory, conversations, helpers, processes, the simulator.
 	"todo", "update_goal", "propose_plan", "propose_learnings", "learn", "remember", "recall", "recall_memory", "forget", "read_skill",
-	"ask_user", "notify_user", "report_problem", "report_findings", "offer_parallel", "verdict", "revise_waiting",
+	"ask_user", "notify_user", "report_problem", "report_findings", "verdict", "revise_waiting",
 	"read_conversation", "read_this_conversation", "search_conversations", "search_this_conversation", "list_conversations", "list_projects", "list_agents", "list_tasks", "list_automations",
 	"task", "task_wait", "task_stop", "task_send", "side_start", "side_read", "side_send", "side_stop", "side_offer", "side_propose", "side_dismiss", "side_handoff",
 	"process_list", "process_output", "process_stop",

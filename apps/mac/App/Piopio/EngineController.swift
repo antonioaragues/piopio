@@ -15,8 +15,6 @@ final class EngineController {
     private(set) var threads: [SessionSummary] = []
     /// Agents (docs/spec/06-agents).
     private(set) var agents: [SessionSummary] = []
-    /// Projects' work (docs/spec/26): each one's way of working and board.
-    private(set) var work: [WorkInfo] = []
     /// Automations (docs/spec/27): what starts on its own, run as Piopio or one of your agents. Bumps
     /// `automationsGeneration` on every change, so open pages read their runs again.
     private(set) var automations: [Automation] = []
@@ -501,7 +499,7 @@ final class EngineController {
             }
         }
         Task { [weak self] in await self?.loadInbox() }
-        Task { [weak self] in await self?.loadWork(); await self?.loadWatchdog(); await self?.loadAutomations(); await self?.loadFactories(); await self?.loadDecisions(); await self?.loadLibrary(); await self?.loadBudget() }
+        Task { [weak self] in await self?.loadWatchdog(); await self?.loadAutomations(); await self?.loadFactories(); await self?.loadDecisions(); await self?.loadLibrary(); await self?.loadBudget() }
         Task { [weak self] in
             for await note in client.providerEvents {
                 guard let self else { return }
@@ -513,8 +511,6 @@ final class EngineController {
                     if self.login?.loginId == auth.loginId { self.login?.apply(auth.event) }
                 case .connectorsChanged:
                     await self.loadConnectors()
-                case .workChanged:
-                    await self.loadWork()
                 case .watchdogChanged:
                     await self.loadWatchdog()
                 case .cloudAuth(let event):
@@ -1256,12 +1252,6 @@ final class EngineController {
         _ = try await client.call("sessions.pr.address", AddressPrParams(ref: ref, what: what), as: Empty.self)
     }
 
-    /// The project's work branch as a pull request (the Board's merge card).
-    func createWorkPR(_ work: WorkInfo, title: String, body: String, draft: Bool) async throws -> PrStatus {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        return try await client.call("work.createPR", WorkPrParams(project: work.project, title: title, body: body, draft: draft), as: PrResult.self).pr
-    }
-
     func setPrEvents(_ value: PrEvents, for project: ProjectInfo) async {
         _ = try? await client?.call("projects.configure", ProjectsConfigureParams(id: project.id, prEvents: value), as: ProjectsAddResult.self)
         await loadProjects()
@@ -1332,50 +1322,6 @@ final class EngineController {
     /// A conversation's side conversations, oldest first.
     func sides(of id: String) -> [SessionSummary] {
         (buildSessions + threads).filter { $0.side?.parent.id == id }.sorted { $0.createdAt < $1.createdAt }
-    }
-
-    // MARK: A project's work (docs/spec/26)
-
-    func loadWork() async {
-        if let list = try? await client?.call("work.list", Empty(), as: WorkListResult.self).work { work = list }
-    }
-
-    /// A project's work: its way of working and board; nil until parallel work was first switched on there.
-    func work(in project: ProjectInfo) -> WorkInfo? {
-        work.first { $0.project == project.id }
-    }
-
-    /// How work is done here (docs/spec/26 §4). "" clears a model or the checks; a budget of 0 clears it.
-    @discardableResult
-    func configureWork(_ params: ConfigureWorkParams) async throws -> WorkInfo {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        let result = try await client.call("work.configure", params, as: WorkResult.self).work
-        await loadWork()
-        return result
-    }
-
-    /// "Work in parallel" on Piopio's offer: parallel work goes on, and that conversation plans it.
-    func acceptParallel(_ ref: ContainerRef, in project: ProjectInfo) async throws {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        _ = try await client.call("work.accept", AcceptWorkParams(project: project.id, sessionId: ref.id), as: WorkResult.self)
-        await loadWork()
-    }
-
-    /// The playbooks a project can plan with.
-    func playbooks(in project: ProjectInfo) async -> [Playbook] {
-        (try? await client?.call("work.playbooks", ProjectParams(project: project.id), as: PlaybooksResult.self).playbooks) ?? []
-    }
-
-    func addTask(_ project: ProjectInfo, title: String, brief: String) async throws {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        _ = try await client.call("work.addTask", AddWorkTaskParams(project: project.id, title: title, brief: brief), as: WorkAddTaskResult.self)
-        await loadWork()
-    }
-
-    func updateTask(_ project: ProjectInfo, _ task: WorkTask, state: UpdateWorkTaskParams.State? = nil) async throws {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        _ = try await client.call("work.updateTask", UpdateWorkTaskParams(project: project.id, taskId: task.id, state: state), as: Empty.self)
-        await loadWork()
     }
 
     /// A model's display name from its "provider:id".
@@ -1588,30 +1534,6 @@ final class EngineController {
     /// its own schedules; what the Mac still lists for it is parked, off, until it comes back.
     func runsInCloud(_ runsAs: String) -> Bool {
         agents.first { $0.ref.id == runsAs }?.agent?.location == .cloud
-    }
-
-    /// What the work branch would bring to the project's; nil for a project whose work isn't on a branch.
-    func landing(_ work: WorkInfo) async -> WorkLanding? {
-        guard work.git != nil else { return nil }
-        return try? await client?.call("work.landing", ProjectParams(project: work.project), as: WorkLanding.self)
-    }
-
-    /// What a conversation's tasks cost so far, and the budget per job.
-    func job(_ work: WorkInfo, conversationId: String) async -> WorkJob? {
-        try? await client?.call("work.job", WorkJobParams(project: work.project, conversationId: conversationId), as: WorkJob.self)
-    }
-
-    /// Before parallel work goes on in a folder (docs/spec/21 D6): git, checks, AGENTS.md.
-    func fitCheck(_ cwd: String) async -> FitCheck? {
-        try? await client?.call("work.fitCheck", FitCheckParams(cwd: cwd), as: FitCheck.self)
-    }
-
-    /// Merges the work branch into the project's ("merge"), or pushes it for a pull request ("push").
-    func land(_ work: WorkInfo, action: WorkLandParams.Action) async throws -> WorkLandResult {
-        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
-        let result = try await client.call("work.land", WorkLandParams(project: work.project, action: action), as: WorkLandResult.self)
-        await loadWork()
-        return result
     }
 
     /// What changed when an agent's schedules became automations (docs/spec/27 §6), until you dismiss it.

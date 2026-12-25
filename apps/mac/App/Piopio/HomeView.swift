@@ -156,7 +156,7 @@ struct HomeView: View {
 
     private var hasAway: Bool { !(agenda?.away ?? []).isEmpty }
     private var hasToday: Bool { !(agenda?.today ?? []).isEmpty || (agenda?.held ?? 0) > 0 }
-    private var waitingCount: Int { engine.needsYou.count + readyToMerge.count }
+    private var waitingCount: Int { engine.needsYou.count }
 
     /// The tabs with something in them.
     private var tabs: [Tab] {
@@ -193,16 +193,6 @@ struct HomeView: View {
 
     // MARK: Waiting on you
 
-    /// Projects whose finished board work waits to be merged (open the project's Board).
-    private var readyToMerge: [(work: WorkInfo, project: ProjectInfo, tasks: Int)] {
-        engine.work.compactMap { w in
-            guard w.git != nil, !w.tasks.contains(where: { [.todo, .doing, .review, .integrating].contains($0.state) }),
-                  let p = engine.projects.first(where: { $0.id == w.project }) else { return nil }
-            let n = w.tasks.filter { $0.state == .done && $0.branch != nil && $0.landed == nil }.count
-            return n > 0 ? (w, p, n) : nil
-        }
-    }
-
     /// What waits, and what you answered this visit where its row was (docs/spec/59 §2.3).
     private enum Row: Identifiable {
         case waiting(NeedsYouEntry), answered(AnsweredLine)
@@ -227,7 +217,6 @@ struct HomeView: View {
 
     @ViewBuilder private var waiting: some View {
         let entries = Array(engine.needsYou.reversed())
-        let ready = readyToMerge
         ForEach(rows(showAll ? entries : Array(entries.prefix(Self.shown)))) { row in
             switch row {
             case .waiting(let entry): WaitingItem(engine: engine, entry: entry, item: $item, expanded: $expanded).id(entry.id)
@@ -240,19 +229,6 @@ struct HomeView: View {
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                 .contentShape(Rectangle())
-        }
-        if !ready.isEmpty {
-            if !entries.isEmpty { Rectangle().fill(Color.dsTrack).frame(height: 1).padding(.top, 2) }
-            ForEach(ready, id: \.work.id) { r in
-                HStack(spacing: 12) {
-                    StatusTile(tone: .ready)
-                    Text("\(r.project.name) · \(r.tasks) task\(r.tasks == 1 ? "" : "s") ready for \(r.work.git?.base ?? "main")")
-                        .font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    Spacer(minLength: 12)
-                    Button("Review") { item = .board(r.project.id) }.buttonStyle(PillStyle(kind: .outline, compact: true))
-                }
-                .padding(.horizontal, 12).padding(.vertical, 11)
-            }
         }
     }
 
@@ -306,7 +282,7 @@ struct HomeView: View {
         let now = row.state == .running
         // An agent's own schedule has no label: the row is the agent.
         let label = row.label.isEmpty ? row.source.name : row.label.capitalizedFirst
-        let origin = row.label.isEmpty ? row.source.kind.rawValue : row.source.name + (now && row.source.kind == .project ? " · board" : "")
+        let origin = row.label.isEmpty ? row.source.kind.rawValue : row.source.name
         let mark = row.state == .done ? " ✓" : row.state == .failed ? " ⚠" : ""
         return Button { open(row.source, automation: row.automation) } label: {
             HStack(spacing: 12) {
@@ -327,7 +303,7 @@ struct HomeView: View {
         .buttonStyle(HomeRowStyle())
     }
 
-    /// A line that belongs to an automation opens it (docs/spec/27 AU10); a board's opens the project.
+    /// A line that belongs to an automation opens it (docs/spec/27 AU10); else its agent or project.
     private func open(_ source: HomeAgenda.Source, automation: String? = nil) {
         if let automation { item = .automation(automation); return }
         switch source.kind {

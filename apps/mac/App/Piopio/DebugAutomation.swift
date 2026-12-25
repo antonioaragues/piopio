@@ -494,23 +494,6 @@ enum DebugAutomation {
                 if let prompt = env["PIOPIO_DEMO_BUILD_PROMPT"] { await session.send(prompt) }
             }
         }
-        // PIOPIO_DEMO_PARALLEL=<folder>: the folder as a project with parallel work on (docs/spec/26), PIOPIO_DEMO_PARALLEL_TEST
-        // as its checks; then PIOPIO_DEMO_PARALLEL_TAB: "board", "settings", or a new conversation there that gets
-        // PIOPIO_DEMO_PARALLEL_GOAL.
-        if let folder = env["PIOPIO_DEMO_PARALLEL"], engine.status == .ready {
-            Task {
-                guard let project = await engine.addProject(URL(fileURLWithPath: folder)) else { return }
-                _ = try? await engine.configureWork(ConfigureWorkParams(project: project.id, parallel: true, testCommand: env["PIOPIO_DEMO_PARALLEL_TEST"]))
-                switch env["PIOPIO_DEMO_PARALLEL_TAB"] {
-                case "board": NotificationCenter.default.post(name: .selectItem, object: SidebarItem.board(project.id).raw)
-                case "settings": NotificationCenter.default.post(name: .projectSettings, object: project.id)
-                default:
-                    guard let ref = await engine.createBuildSession(in: project) else { return }
-                    NotificationCenter.default.post(name: .selectItem, object: SidebarItem.session(ref.id).raw)
-                    if let goal = env["PIOPIO_DEMO_PARALLEL_GOAL"] { _ = await engine.thread(ref).send(goal) }
-                }
-            }
-        }
         // PIOPIO_DEMO_PROJECT: add this folder in Build and open a session there; PIOPIO_DEMO_BUILD_PROMPT: send it.
         if let folder = env["PIOPIO_DEMO_PROJECT"], engine.status == .ready {
             Task {

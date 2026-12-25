@@ -132,6 +132,28 @@ test("a turn cut by a stop goes on by itself at the next start, with what was qu
 	expect((await summaryOf(c, ref.id))!.interrupted).toBeUndefined();
 }, 30_000);
 
+test("a helper of the board that was removed doesn't go on by itself after a stop (docs/spec/61 CO16)", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
+	const ref = await cutTurn(home);
+	// As an engine that still had the board saved it.
+	const file = enginePaths(home).catalogIndex;
+	const saved = readFileSync(file, "utf8");
+	const mark = (x: unknown): void => {
+		if (!x || typeof x !== "object") return;
+		if ((x as { ref?: ContainerRef }).ref?.id === ref.id) (x as { helper?: unknown }).helper = { project: "prj_x", kind: "build", taskId: "T1" };
+		for (const v of Object.values(x)) mark(v);
+	};
+	const catalog = JSON.parse(saved) as unknown;
+	mark(catalog);
+	writeFileSync(file, JSON.stringify(catalog));
+	const b = await start(home, [fauxAssistantMessage("Should not run by itself.")]);
+	await until(() => summaryOf(b, ref.id), (x) => Boolean(x?.helper) && !x!.interrupted);
+	await new Promise((r) => setTimeout(r, 500));
+	const said = lines(await snapshot(b, ref));
+	expect(said).not.toContain("Should not run by itself.");
+	expect(said.some((l) => l.startsWith("> [Continue] "))).toBe(false);
+}, 30_000);
+
 test("cut again after going on by itself, it waits for Continue (PU5's once)", async () => {
 	const home = mkdtempSync(join(tmpdir(), "piopio-pickup-"));
 	const ref = await cutTurn(home);

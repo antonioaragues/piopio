@@ -1,8 +1,8 @@
 # 61 · The coordinator: one conversation for a project's work
 
-Status: draft 2026-12-25, not built. The user chose the name, adding it from the project's menu, starting threads without
-asking (CO5), no section in the project's settings (CO15) and no board beside it (CO16). The other decisions are proposed;
-§10's question is open. Designs:
+Status: draft 2026-12-25; the coordinator isn't built. The user chose the name, adding it from the project's menu, starting
+threads without asking (CO5), no section in the project's settings (CO15) and **removing the board from all of Piopio**
+(CO16), which was done the same day (§5.7). The other decisions are proposed. Designs:
 [docs/design/coordinator](../design/coordinator/README.md).
 
 It comes from the user's question about Projects in Claude Code and the version T3 Code's author is building, whose goal
@@ -64,7 +64,7 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 | **CO13** | **One level.** A thread of a coordinator starts no threads. It can say in its report that something else is worth doing. | Trees nobody can follow |
 | **CO14** | **Its threads aren't in the sidebar.** The Coordinator row stands for them, with how many need you. A thread shows there only if you pin it. | Every thread nested under it, as sides are |
 | **CO15** | **Its options live in it.** Its … menu has *Ask Before Starting Threads*, off, and *Remove Coordinator…*; the model is the composer's. Nothing to set up first, and nothing in the project's settings. | A Coordinator section in the project's settings, as first drafted: you'd add it in one place and set it up in another |
-| **CO16** | **A project with a coordinator has no board.** Threads do that job, so there aren't two places for work in parallel. | Both, side by side |
+| **CO16** | **Piopio has no board** (the user's call, 2026-12-25). Work in parallel is threads, so there's one way to do it and nothing to switch on. | Hiding it only beside a coordinator, or keeping both, as earlier drafts said |
 
 ## 4. What you see
 
@@ -171,19 +171,22 @@ shown, so you always get an answer.
 ### 5.6 What threads get
 
 A line saying they work for the coordinator, and to end with what was done, how it was checked and what's left to decide.
-No side tools (CO13) and no board tools (CO16).
+No side tools (CO13).
 
-### 5.7 In place of the board
+### 5.7 The board, removed
 
-While a project has a coordinator, parallel work (26 §4) is off there: no conversation in it gets the board's tools or
-`offer_parallel`, and the Board row, its menu item and the Parallel work settings are hidden.
+Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side conversations and subagents.
 
-- **Tasks already on the board** when you add it: the sheet says how many. They finish as they would, and the Board row
-  stays until the last one is done or closed.
+- **Gone:** the Board page, its row and menu item, *How work is done here* in the project's settings, the plan and merge
+  card over the composer, "ready to merge" on Home, `offer_parallel`, the board's tools, the reviewer, the playbooks for
+  parallel work and every `work.*` method. A factory's playbooks are another thing and stay.
+- **What was on a board stays on disk.** Work not merged yet is on its branches (`work/<project>-<id>` and one per task)
+  and in `<home>/worktrees/work`; `<home>/work.json` still has the tasks. Nothing reads or deletes them.
+- **Helpers' old sessions** stay out of the lists, as they were, and one cut halfway doesn't go on by itself.
+- **Old conversations** still show their board notes. A Board page left open opens its project.
 - **What the board did and threads don't:** a review by a helper with fresh eyes, the checks after each merge, and one
   work branch for the whole job. The coordinator reads the diff and runs the checks before it says a thread is done
   (§5.5); a second pair of eyes is a review you ask for. The trial says whether that's enough.
-- **Removing the coordinator** brings the project's way of working back as it was.
 
 ### 5.8 Protocol
 
@@ -206,7 +209,7 @@ While a project has a coordinator, parallel work (26 §4) is off there: no conve
 
 | Phase | Scope | Done when | Size |
 |---|---|---|---|
-| **CO-0 · It coordinates** | The mark, the record, starting by request, reports, the prompt and `tell_user`; the menus, the sheet and the sidebar row; no board beside it. Threads show as today's lines in the transcript. | A week of real work on this repository goes through it, and §8's set passes | M |
+| **CO-0 · It coordinates** | The mark, the record, starting by request, reports, the prompt and `tell_user`; the menus, the sheet and the sidebar row. Threads show as today's lines in the transcript. | A week of real work on this repository goes through it, and §8's set passes | M |
 | **CO-1 · The panel** | Threads, a thread beside, answering and merging there | Three requests at once are asked, answered, reviewed and merged without leaving the coordinator | M |
 | **CO-2 · After the trial** | The suggestion, moving a conversation into it, the phone's view | Decided from what CO-0 and CO-1 show | S |
 
@@ -223,9 +226,7 @@ With the scripted model and a fake clock:
 - A finished thread reports while a sibling works. Two within the window are one turn. An approval answered inside it
   isn't reported.
 - After 20 turns with no word from you, a report doesn't wake it and it says it paused; your next message clears it.
-- Adding one hides the board and takes its tools from the project's conversations; tasks under way still finish, and
-  removing it brings the way of working back.
-- A thread has no side or board tools. After compaction and after a restart, the record is whole.
+- A thread has no side tools. After compaction and after a restart, the record is whole.
 - A turn begun by you always shows an answer; one begun by a report may show none.
 - An ordinary conversation's side conversations behave exactly as before (`side.test.ts` unchanged).
 
@@ -241,13 +242,7 @@ those do.
 - No dependency graph. Order is the coordinator's, from the record.
 - No automations inside it. Pull request events go to the thread that owns the branch, as today (17 §5).
 
-## 10. Open question
-
-- **CQ1.** Does the board go from projects without a coordinator too? CO16 only hides it beside one. Taking it out of
-  Piopio would undo 26's helpers, reviews and playbooks, so it's a decision of its own. Proposed: after the trial, when
-  it's clear that threads cover what it did.
-
-## 11. Sources
+## 10. Sources
 
 - Claude Code, *Let Claude coordinate ongoing work with Projects*:
   <https://code.claude.com/docs/en/claude-projects>, read 2026-12-24.

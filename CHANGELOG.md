@@ -76,6 +76,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Each message sends less: tools few answers need (most of the browser's, making apps and images, changing
   automations) load when a request needs them. Answers start sooner on local models and cost less.
 - Side conversations are for Build sessions now; chats stay one conversation.
+- Projects have no Board or parallel work any more. Ask for a side conversation when you want something done apart. Work
+  the Board hadn't merged is still on its git branches, whose names start with `work/`.
 
 ### Fixes
 

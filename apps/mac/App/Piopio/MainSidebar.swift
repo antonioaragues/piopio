@@ -289,8 +289,7 @@ struct MainSidebar: View {
     private func glance(_ project: ProjectInfo) -> (live: Int, running: Bool, waiting: Bool) {
         let live = split(engine.sessions(in: project).filter { $0.listed && areas.showsSession(chatProfile: $0.profile == .chat) }).0
         let status = live.map(dotStatus)
-        let blocked = engine.work(in: project)?.tasks.contains { $0.state == .blocked } == true
-        return (live.count, status.contains(.running), blocked || status.contains(.waiting))
+        return (live.count, status.contains(.running), status.contains(.waiting))
     }
 
     /// Makes ~/Piopio/<name> (with its AGENTS.md and NOTES.md) and opens its New conversation; or, when a conversation
@@ -320,7 +319,7 @@ struct MainSidebar: View {
     private var openProjectId: String? {
         switch item {
         case .session(let id): engine.buildSessions.first { $0.ref.id == id }.flatMap { engine.project(of: $0) }?.id
-        case .project(let id), .newSession(let id), .board(let id): id
+        case .project(let id), .newSession(let id): id
         default: nil
         }
     }
@@ -336,12 +335,9 @@ struct MainSidebar: View {
         let all = engine.sessions(in: project).filter { $0.listed && areas.showsSession(chatProfile: $0.profile == .chat) }
         let (live, earlier) = split(all)
         let showAll = showingEarlier.contains(project.id)
-        // No draft row: the project's row is marked while its new conversation page is open. Its board is the first
-        // row once it has one (docs/spec/18 §19, 26 §5).
-        let work = engine.work(in: project).flatMap { $0.way.parallel || !$0.tasks.isEmpty ? $0 : nil }
-        if folds.isOpen(project.id), !all.isEmpty || work != nil {
+        // No draft row: the project's row is marked while its new conversation page is open.
+        if folds.isOpen(project.id), !all.isEmpty {
             VStack(alignment: .leading, spacing: 1) {
-                if let work { boardRow(project, work) }
                 // Side conversations sit one level under the conversation they came from (docs/spec/24 §6).
                 ForEach(Self.nested(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth in
                     Group { if s.ref.kind == .thread { chatRow(s) } else { sessionRow(s, indent: true) } }
@@ -365,26 +361,6 @@ struct MainSidebar: View {
         }
     }
 
-    /// "Board  2 doing ◌": the project's board, with what's moving (or the blue dot when a task is blocked).
-    private func boardRow(_ project: ProjectInfo, _ work: WorkInfo) -> some View {
-        let doing = work.tasks.filter { [.doing, .review, .integrating].contains($0.state) }.count
-        let blocked = work.tasks.contains { $0.state == .blocked }
-        return Button { item = .board(project.id) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "rectangle.split.3x1").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).frame(width: 16)
-                Text("Board").font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                Spacer(minLength: 4)
-                if doing > 0 {
-                    Text("\(doing) doing").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
-                    SidebarDot(status: .running)
-                } else if blocked { SidebarDot(status: .waiting).help("A task is blocked") }
-            }
-            .rowChrome(selected: item == .board(project.id), height: 30)
-        }
-        .buttonStyle(.plain)
-        .help("\(project.name)'s board")
-    }
-
     /// Live sessions (running, waiting on you, or recent; those that need you first) and the rest.
     private func split(_ sessions: [SessionSummary]) -> ([SessionSummary], [SessionSummary]) {
         let now = Date()
@@ -403,11 +379,9 @@ struct MainSidebar: View {
     private func projectRow(_ project: ProjectInfo) -> some View {
         let plus: ProjectRow.Plus? = startsSessions(project) ? .session : nil
         let folded = !folds.isOpen(project.id)
-        let work = engine.work(in: project)
-        let hasContent = !engine.sessions(in: project).filter { $0.listed }.isEmpty || work.map { $0.way.parallel || !$0.tasks.isEmpty } == true
-        let working = work?.tasks.filter { [.doing, .review, .integrating].contains($0.state) }.count ?? 0
+        let hasContent = !engine.sessions(in: project).filter { $0.listed }.isEmpty
         // The row folds or unfolds its conversations (docs/spec/18 §19); with nothing to show, it starts one there.
-        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, glance: hasContent && folded ? glance(project) : nil, working: working, factories: engine.factories.filter { $0.project == project.id && $0.state != .draft }.count,
+        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, glance: hasContent && folded ? glance(project) : nil, factories: engine.factories.filter { $0.project == project.id && $0.state != .draft }.count,
                           toggle: {
                               if hasContent { withAnimation(.easeOut(duration: 0.15)) { toggleProject(project.id) } }
                               else if plus != nil { NotificationCenter.default.post(name: .newBuildSession, object: project.id) }
@@ -436,7 +410,6 @@ struct MainSidebar: View {
                 .help("It starts from the project's branch on GitHub, not from this Mac's folder, on a branch of its own. Bring it back when you want its work here.")
             }
             Button("Project Settings…") { NotificationCenter.default.post(name: .projectSettings, object: project.id) }
-            Button("Board") { item = .board(project.id) }
             pinButton(.project(project.id))
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)]) }
             Divider()
@@ -1020,8 +993,6 @@ private struct ProjectRow: View {
     let folded: Bool?
     /// While it's folded: its live conversations, and whether one runs or needs you.
     var glance: (live: Int, running: Bool, waiting: Bool)?
-    /// Its board's tasks in progress (a dot, in place of the branch).
-    var working = 0
     /// Factories that work here (docs/spec/56 §5.1): a small glyph after the name.
     var factories = 0
     let toggle: () -> Void
@@ -1063,13 +1034,11 @@ private struct ProjectRow: View {
                     } else if let glance, !showsPlus || glance.waiting {
                         HStack(spacing: 6) {
                             if glance.waiting { SidebarDot(status: .waiting).help("A conversation here needs you") }
-                            else if glance.running || working > 0 { SidebarDot(status: .running) }
+                            else if glance.running { SidebarDot(status: .running) }
                             if !showsPlus, glance.live > 0 {
                                 Text("\(glance.live) open").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).help("Running, waiting on you, or used in the last 3 days")
                             }
                         }
-                    } else if !showsPlus, working > 0 {
-                        SidebarDot(status: .running).help("\(working) task\(working == 1 ? "" : "s") in progress")
                     } else if !showsPlus, let branch = project.branch {
                         Text(branch).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg3).lineLimit(1)
                     }

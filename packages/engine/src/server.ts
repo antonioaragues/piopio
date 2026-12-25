@@ -59,7 +59,6 @@ import { interruptedDecisions } from "./interrupted-decisions.js";
 import { Library } from "./library.js";
 import { Apps } from "./apps.js";
 import { REPORT_FILE as AUTOMATIONS_REPORT, reportOf as automationsReport } from "./automations/migrate.js";
-import { WorkRunner } from "./work/runner.js";
 import { Watchdog, type WatchdogOptions } from "./watchdog.js";
 import { WakeWatch } from "./wake.js";
 import { NetworkSense } from "./network-sense.js";
@@ -161,7 +160,6 @@ export class Engine {
 	readonly outside: Outside;
 	readonly telegram: TelegramChannels;
 	readonly watchers: AgentWatchers;
-	readonly work: WorkRunner;
 	readonly automations: Automations;
 	/** Factories (docs/spec/56): lines a project keeps running, from a queue to a draft pull request. */
 	readonly factories: Factories;
@@ -276,9 +274,6 @@ export class Engine {
 			for (const conn of this.authed) conn.notify("session.live", { ref, status });
 		};
 		this.sessions.onWaitingChanged = () => void this.decisions?.refresh("conversation");
-		this.sessions.onWork = (project) => {
-			for (const conn of this.authed) conn.notify("work.changed", { project });
-		};
 		this.sessions.onAttention = (change) => {
 			// A Piopio run set to skip what needs your OK (docs/spec/27 AU8) stops there and ends as skipped.
 			if (change.kind === "waiting" && this.automations?.runOf({ conversation: change.ref.id })?.automation?.approval === "skip") {
@@ -635,27 +630,6 @@ export class Engine {
 			...(options.watchers?.settleMs !== undefined ? { settleMs: options.watchers.settleMs } : {}),
 		});
 		this.sessions.watchers = this.watchers;
-		// Projects' work (docs/spec/26): the way of working, the board and the routines of each project.
-		this.work = new WorkRunner(
-			this.sessions.workHost({
-				stateFile: join(options.paths.home, "work.json"),
-				worktreesDir: join(options.paths.home, "worktrees", "work"),
-				log: this.log,
-				// A project by id or by folder (a worktree's is its project's).
-				project: (x) => {
-					if (x.startsWith("prj_")) {
-						try {
-							const p = this.projects.get(x);
-							return { id: p.id, path: p.path };
-						} catch {
-							return undefined;
-						}
-					}
-					return this.projects.projectFor(x);
-				},
-			}),
-		);
-		this.sessions.work = this.work;
 		// The Watchdog (docs/spec/17 §4): notes on conversations that look stuck or repeat themselves.
 		this.watchdog = new Watchdog(
 			{
@@ -833,7 +807,6 @@ export class Engine {
 		this.cloudTick = setInterval(() => void this.sessions.agents.refreshCloudAgents(), 60_000);
 		this.cloudTick.unref?.();
 		void this.sessions.agents.refreshCloudAgents();
-		void this.work.resume().catch((error: unknown) => this.log(`Work: ${(error as Error).message}`));
 		// What the last stop cut goes on by itself, or waits for you (docs/spec/58 PU4, PU5).
 		void this.sessions.continueCut().catch((error: unknown) => this.log(`Picking up after the stop: ${(error as Error).message}`));
 		// Open pull requests: what happens on them goes to the conversation that owns them (docs/spec/17 §5).
@@ -965,7 +938,6 @@ export class Engine {
 		this.watchers?.stop();
 		await this.automations?.stop().catch(() => undefined);
 		this.apps?.stop();
-		this.work?.stop();
 		this.watchdog?.stop();
 		clearInterval(this.prTimer);
 		clearInterval(this.factoryTimer);

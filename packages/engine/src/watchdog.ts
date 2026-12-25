@@ -6,9 +6,9 @@
  * - **W2 Looping:** the same tool call with the same arguments 3 times in a turn, or the same failing command 3 times.
  * - **W3 Waiting on you:** an approval or question unanswered for `waitingMs` (30 min): one reminder, not repeated.
  *
- * Where a note goes is the host's call (sessions.ts): a side conversation's or a subagent's to its parent, a board
- * helper's to the conversation that made the task, yours to Needs you, with a notification. W4 (parked or faulted)
- * and W5 (over budget) are already the agents' Inbox and the board's and agents' budgets.
+ * Where a note goes is the host's call (sessions.ts): a side conversation's or a subagent's to its parent,
+ * yours to Needs you, with a notification. W4 (parked or faulted)
+ * and W5 (over budget) are already the agents' Inbox and budgets.
  *
  * Besides its own rules it keeps what a conversation reported itself (`report_problem`, roadmap HL2): something wrong
  * with the task or its setup, from a run nobody was watching. Those notes are the run's word, not the Watchdog's
@@ -36,7 +36,7 @@ export type WatchdogOptions = {
 };
 
 export interface WatchdogHost {
-	/** Sends the note where it belongs (a parent, a board's conversation); "you" when it's one of your own. */
+	/** Sends the note where it belongs (a parent); "you" when it's one of your own. */
 	deliver(ref: ContainerRef, rule: WatchdogRule, text: string): "elsewhere" | "you";
 	title(ref: ContainerRef): string;
 	/** A notification on the Mac. */

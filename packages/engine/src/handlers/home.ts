@@ -33,11 +33,7 @@ export function homeHandlers(engine: Engine): Handlers<"home"> {
 							: { kind: "piopio" as const, id: PIOPIO, name: "Piopio" },
 			}));
 			const runs = await engine.automations.runsOf(undefined, 500);
-			const boards = engine.work.list().flatMap((w) => {
-				const name = all.find((x) => x.id === w.project)?.name;
-				return name ? [{ project: { id: w.project, name }, tasks: w.tasks }] : [];
-			});
-			return buildAgenda({ now: Date.now(), tz: systemZone(), ...(p.since ? { since: Date.parse(p.since) } : {}), automations, runs, boards, held }) satisfies Result<"home.agenda">;
+			return buildAgenda({ now: Date.now(), tz: systemZone(), ...(p.since ? { since: Date.parse(p.since) } : {}), automations, runs, held }) satisfies Result<"home.agenda">;
 		},
 	};
 }
