@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { ApprovalMode, ContainerRef, ModelRef, WorkOn } from "@piopio/protocol";
 import type { Subagent } from "../custom-subagents.js";
 import { EngineError } from "../models.js";
-import { git as runGit, status as gitStatus } from "../git.js";
+import { changedSince, git as runGit, status as gitStatus } from "../git.js";
 import { commitTaskWork, gitDirOf, type Landed, landTaskWork, workInProgress } from "../task-changes.js";
 import { gitKey, oneAtATime } from "./one-at-a-time.js";
 import { BuildRuntime } from "../runtimes/build.js";
@@ -24,6 +24,7 @@ import { billedPerUse } from "../providers.js";
 import { type CoordinatorBridge, NOTE_PREFIX, type SideBridge, type SideLine } from "../tools/side.js";
 import type { WatchdogRule } from "../watchdog.js";
 import { progressLine } from "../progress-line.js";
+import { CONTINUE_PREFIX } from "./turn-marks.js";
 import type { CatalogEntry } from "./catalog-entry.js";
 import type { Coordinators } from "./coordinators.js";
 import type { Sessions } from "../sessions.js";
@@ -40,6 +41,8 @@ const WAKE_LIMIT = 5;
  */
 const REPORT_WINDOW_MS = 20_000;
 const COORDINATOR_WAKE_LIMIT = 20;
+/** How the note Piopio adds to a thread's brief begins; the app hides it from the brief it shows. */
+export const THREAD_NOTE = "(You're a thread of this project's coordinator";
 const COORDINATOR_REPORT_CHARS = 2_000;
 const SIDE_REPORT_CHARS = 400;
 /** `context: "copy"` (docs/spec/24 §4): past this many tokens in the parent, a side conversation starts fresh instead. */
@@ -527,7 +530,7 @@ export class Children {
 		const opening = copied
 			? `${brief}\n\n(This is a side conversation that goes on from a copy of “${parent.title}” (${parent.ref.id}): what's above is that conversation so far. It works on its own from here and reports back there.)`
 			: parent.coordinator
-				? `${brief}\n\n(You're a thread of this project's coordinator, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` Commit your work on ${child.worktree.branch}; don't merge it.` : ""} Read that conversation with read_conversation only if you need its background.)`
+				? `${brief}\n\n${THREAD_NOTE}, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` Commit your work on ${child.worktree.branch}; don't merge it.` : ""} Read that conversation with read_conversation only if you need its background.)`
 				: `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
 		if (child.side.state === "queued") child.sideBrief = opening;
 		// A thread you started yourself (a proposal's Start, /side) is a request of yours too, so its next steps can be (§5.3).
@@ -675,6 +678,7 @@ export class Children {
 		if (child.side) {
 			child.side.state = state;
 			if (state !== "working") delete child.side.line;
+			if (state === "working" || state === "queued") delete child.side.files;
 		} else if (child.parent && state !== "needs_you") {
 			child.parent.state = state;
 			// When its turn started and ended, for its row (docs/spec/37 SB2).
@@ -697,6 +701,7 @@ export class Children {
 		const state = end.status === "error" ? "failed" : end.status;
 		const parentId = child.side!.parent.id;
 		const max = this.isThread(child) ? COORDINATOR_REPORT_CHARS : SIDE_REPORT_CHARS;
+		if (this.isThread(child)) await this.countFiles(child);
 		this.setChildState(child, state);
 		// Stopped while it waited for you: that note has nothing to ask any more.
 		const parent = this.host.get(parentId);
@@ -891,15 +896,46 @@ export class Children {
 
 	/**
 	 * A message to a subagent still queued adds to its brief and doesn't start it: it starts in its turn, with the
-	 * brief and what you added (docs/spec/37). False when it isn't queued.
+	 * brief and what you added (docs/spec/37). A coordinator's queued thread, the same (docs/spec/61). False when it
+	 * isn't queued.
 	 */
 	addToQueuedBrief(ref: ContainerRef, text: string): boolean {
 		const entry = this.host.get(ref.id);
-		if (entry?.parent?.state !== "queued" || !text.trim()) return false;
+		const queued = entry?.parent?.state === "queued" || (entry?.side?.state === "queued" && this.isThread(entry));
+		if (!entry || !queued || !text.trim()) return false;
 		entry.sideBrief = `${entry.sideBrief ?? entry.title}\n\n${text.trim()}`;
 		this.host.save();
 		this.host.changed(entry);
 		return true;
+	}
+
+	/** How many files a thread's branch changes, for Ready to review (docs/spec/61 §5.9): none when git can't say. */
+	private async countFiles(child: CatalogEntry): Promise<void> {
+		if (!child.worktree || child.worktree.finished || !child.cwd) return;
+		child.side!.files = await changedSince(child.cwd, child.worktree.base).then((files) => files.length).catch(() => 0);
+	}
+
+	/** Your answer about a thread that failed, stopped halfway or hasn't started (docs/spec/61 §5.9). */
+	async resolveThread(ref: ContainerRef, action: "continue" | "leave"): Promise<void> {
+		const child = this.host.entry(ref);
+		if (!child.side || !this.isThread(child)) throw new EngineError("INVALID", "That isn't one of a coordinator's threads.");
+		if (action === "leave" && child.side.state === "queued") {
+			delete child.sideBrief;
+			this.setChildState(child, "stopped");
+			return;
+		}
+		if (!["failed", "needs_you", "stopped"].includes(child.side.state)) throw new EngineError("CONFLICT", "It isn't stopped.");
+		const runtime = await this.host.runtime(ref);
+		if (runtime.snapshot().state.status !== "idle" && runtime.snapshot().state.status !== "error") throw new EngineError("CONFLICT", "It's waiting for an answer there, or already working.");
+		if (action === "leave") {
+			await this.countFiles(child);
+			this.setChildState(child, "stopped");
+			await this.withdrawNote(this.host.get(child.side.parent.id)!, ref.id);
+			return;
+		}
+		// Not a message of yours: its report wakes the coordinator, which checks the work.
+		child.sideBy = "parent";
+		await this.childSubmit(child, `${CONTINUE_PREFIX}Your last turn ended before it was done. Go on with what you were doing, from where it stopped; check what already happened before doing it again.`);
 	}
 
 	/** You wrote in a conversation yourself: its side conversations may wake it again, and a side conversation you drive doesn't wake its parent. */

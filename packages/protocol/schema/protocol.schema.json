@@ -17668,6 +17668,14 @@
 						"line": {
 							"type": "string"
 						},
+						"files": {
+							"type": "integer",
+							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+						},
+						"brief": {
+							"type": "string",
+							"description": "A coordinator's thread still queued: what it will be asked"
+						},
 						"from": {
 							"type": "string",
 							"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
@@ -29629,6 +29637,14 @@
 									},
 									"line": {
 										"type": "string"
+									},
+									"files": {
+										"type": "integer",
+										"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+									},
+									"brief": {
+										"type": "string",
+										"description": "A coordinator's thread still queued: what it will be asked"
 									},
 									"from": {
 										"type": "string",
@@ -46251,6 +46267,14 @@
 									"line": {
 										"type": "string"
 									},
+									"files": {
+										"type": "integer",
+										"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+									},
+									"brief": {
+										"type": "string",
+										"description": "A coordinator's thread still queued: what it will be asked"
+									},
 									"from": {
 										"type": "string",
 										"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
@@ -55506,6 +55530,14 @@
 						"line": {
 							"type": "string"
 						},
+						"files": {
+							"type": "integer",
+							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+						},
+						"brief": {
+							"type": "string",
+							"description": "A coordinator's thread still queued: what it will be asked"
+						},
 						"from": {
 							"type": "string",
 							"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
@@ -56609,6 +56641,14 @@
 						},
 						"line": {
 							"type": "string"
+						},
+						"files": {
+							"type": "integer",
+							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+						},
+						"brief": {
+							"type": "string",
+							"description": "A coordinator's thread still queued: what it will be asked"
 						},
 						"from": {
 							"type": "string",
@@ -57774,6 +57814,14 @@
 						},
 						"line": {
 							"type": "string"
+						},
+						"files": {
+							"type": "integer",
+							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+						},
+						"brief": {
+							"type": "string",
+							"description": "A coordinator's thread still queued: what it will be asked"
 						},
 						"from": {
 							"type": "string",
@@ -70878,6 +70926,64 @@
 			}
 		},
 		"sessions.pr.address.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"sessions.side.resolve.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"action"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"action": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "continue"
+						},
+						{
+							"type": "string",
+							"const": "leave"
+						}
+					]
+				}
+			}
+		},
+		"sessions.side.resolve.result": {
 			"type": "object",
 			"properties": {}
 		},
@@ -93510,6 +93616,14 @@
 									},
 									"line": {
 										"type": "string"
+									},
+									"files": {
+										"type": "integer",
+										"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+									},
+									"brief": {
+										"type": "string",
+										"description": "A coordinator's thread still queued: what it will be asked"
 									},
 									"from": {
 										"type": "string",

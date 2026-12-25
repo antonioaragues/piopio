@@ -24,19 +24,28 @@ In a project that uses Git, each thread that changes files works in its own copy
 
 ## See what needs you
 
-The number and the blue dot on the **Coordinator** row say how many need you. The threads aren’t listed in the sidebar: open one from its line in the coordinator’s conversation, and answer its question or permission there.
+The number on the **Coordinator** row says how many things wait for your answer. The threads aren’t listed in the sidebar. They’re in **Threads**, beside the coordinator’s conversation:
+
+- **Needs you** has their questions and permissions, and you answer right there. A thread that failed or stopped halfway has **Continue**.
+- **Ready to review** has the finished ones with changes to merge.
+- **Working** says what each one is doing, and which wait their turn.
+- **Done** has the ones merged, discarded or with nothing to merge.
+
+Press a thread’s title to open it in the same place. What you write there goes to that thread, not to the coordinator. The **Threads** button at the top hides the panel or brings it back.
+
+## Review and merge
 
 When a thread finishes, the coordinator is asked to check the work before it tells you it’s done. The rest of what it does folds into one line you can open.
 
-Merging is yours: press **Merge** or **Discard** on the thread’s line, or tell the coordinator to merge that one.
+Press **Review** to see everything a thread changed. Press a line to say what you’d do differently, and the thread gets it. **Merge** brings all its changes into the project, and **Discard Changes…**, in its **…** menu, removes them for good. You can also tell the coordinator to merge one.
 
 If its threads report many times in a row without a word from you, it pauses and says so. Write to it and it goes on.
 
 ## Decide before each thread starts
 
-It starts threads for what you ask without asking again. To approve each one first, open the **…** menu in its conversation and turn on **Ask Before Starting Threads**. Each thread is then a card with **Start** and **Dismiss**.
+It starts threads for what you ask without asking again. To approve each one first, open the **…** menu in its conversation and turn on **Ask Before Starting Threads**. Each thread then waits under **Needs you** with **Start** and **Dismiss**.
 
-Its own ideas are always cards: it doesn’t start work you didn’t ask for.
+Its own ideas always wait there too: it doesn’t start work you didn’t ask for.
 
 ## Remove it
 

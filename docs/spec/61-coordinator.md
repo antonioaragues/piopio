@@ -1,7 +1,8 @@
 # 61 · The coordinator: one conversation for a project's work
 
-Status: 2026-12-25. **CO-0 is written** (engine tested; the Mac app builds; the week of real use and §8's replay are
-still to do); CO-1 and CO-2 aren't built. The user chose the name, adding it from the project's menu, starting
+Status: 2026-12-25. **CO-0 is built** (the week of real use and §8's replay are
+still to do). **CO-1, the panel, is written** (engine tested; the Mac app's part not compiled or tried yet): the user
+asked for it before that week was over. CO-2 isn't built. The user chose the name, adding it from the project's menu, starting
 threads without asking (CO5), no section in the project's settings (CO15) and **removing the board from all of Piopio**
 (CO16), which was done the same day (§5.7). The other decisions are proposed. Designs:
 [docs/design/coordinator](../design/coordinator/README.md).
@@ -71,7 +72,7 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 
 ### 4.1 The sidebar
 
-**Coordinator** is the first row in its project, with a count and the blue dot when threads need you, or the ring while
+**Coordinator** is the first row in its project, with how many wait on you, in yolk ([waiting](../design/waiting/README.md)), or the ring while
 any works. Under it are your own conversations. The coordinator doesn't read, steer or list them, except through
 `read_conversation` as any conversation can.
 
@@ -87,7 +88,11 @@ any works. Under it are your own conversations. The coordinator doesn't read, st
   - **Done:** merged, discarded, or finished with nothing to merge. Folded.
 - **A thread opens in the panel's place**, with its brief on top ("The coordinator asked"), its transcript and its own
   composer. What you write there goes to the thread. ↗ opens it as a full page.
-- **In a narrow window** the panel is a toolbar button with the count.
+- **In a narrow window** the panel is a toolbar button with the count, and a thread opens as its page.
+- **Hiding it** is remembered for each coordinator. Another panel (Summary, Files, Browser) takes its place, and the
+  Threads button brings it back.
+- **Review** shows the thread's changes where the conversation is; a comment on a line goes to the thread.
+- **A thread that failed or stopped halfway** has Leave It beside Continue: it stops asking, and what it did stays.
 
 ### 4.3 Its words
 
@@ -202,6 +207,18 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 - `SessionSummary.side.how` gains `coordinator`.
 - The panel uses what exists: `SessionSummary.side`, `decisions.list` filtered by thread, `decisions.answer`,
   `sessions.finish`.
+
+### 5.9 What the panel needs from the engine
+
+- **`side.files`**, on a coordinator's thread that isn't working: how many files differ from where its branch left its base,
+  committed or not. More than none and not merged is *Ready to review*. It's counted when a turn ends.
+- **`side.brief`**, on a queued one, without the note Piopio adds for the thread. What you write to a queued thread joins
+  its brief, as with subagents, and doesn't start it.
+- **Merge takes everything you reviewed:** what the thread left uncommitted is committed on its branch first. Other
+  conversations' Merge still refuses with uncommitted changes.
+- **`sessions.side.resolve({ ref, action })`:** `continue` a thread that failed or stopped halfway, whose report then
+  reaches the coordinator, since it isn't a message of yours; or `leave` it, which also keeps a queued one from starting.
+- The coordinator isn't woken when you merge, discard or answer in the panel: its next turn's record says so.
 
 ## 6. Cost and safety
 

@@ -290,8 +290,8 @@ struct MainSidebar: View {
         let live = split(listed(in: project).filter { areas.showsSession(chatProfile: $0.profile == .chat) }).0
         let status = live.map(dotStatus)
         // A coordinator's threads aren't in the list: the folded project says they work or need you, too.
-        let threads = project.coordinator.map { engine.sides(of: $0.ref.id) } ?? []
-        return (live.count, status.contains(.running) || threads.contains { $0.side?.state == .working }, status.contains(.waiting) || threads.contains { $0.side?.state == .needsYou })
+        let threads = engine.sessions(in: project).first { $0.ref.id == project.coordinator?.ref.id }.map { engine.threads(of: $0) }
+        return (live.count, status.contains(.running) || threads?.isWorking == true, status.contains(.waiting) || (threads?.waiting ?? 0) > 0)
     }
 
     /// The project whose session (or new session page, or project page) is open.
@@ -420,23 +420,24 @@ struct MainSidebar: View {
         engine.sessions(in: project).filter { $0.listed && !engine.isThread($0) }
     }
 
-    /// The project's coordinator (docs/spec/61 §4.1): how many of its threads need you with the blue dot, else the ring
+    /// The project's coordinator (docs/spec/61 §4.1): how much waits on you there, in yolk, else the ring
     /// while any works.
     private func coordinatorRow(_ s: SessionSummary) -> some View {
-        let threads = engine.sides(of: s.ref.id)
-        let waiting = threads.filter { $0.side?.state == .needsYou }.count + (engine.liveStatus[s.ref.id] == .waitingApproval ? 1 : 0)
-        let working = threads.contains { $0.side?.state == .working } || engine.liveStatus[s.ref.id] == .running
+        let threads = engine.threads(of: s)
+        // Its own question counts with its threads'.
+        let waiting = threads.waiting + (engine.liveStatus[s.ref.id] == .waitingApproval || s.interrupted != nil ? 1 : 0)
+        let working = threads.isWorking || engine.liveStatus[s.ref.id] == .running
+        // A thread open as a page is still its coordinator's: this is the row you're under.
+        let selected = if case .session(let id) = item { id == s.ref.id || engine.sides(of: s.ref.id).contains { $0.ref.id == id } } else { false }
         return Button { item = .session(s.ref.id) } label: {
             HStack(spacing: 8) {
                 Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Spacer(minLength: 4)
                 if waiting > 0 {
-                    Text("\(waiting)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
-                        .help(waiting == 1 ? "One thread needs you" : "\(waiting) threads need you")
-                }
-                SidebarDot(status: waiting > 0 || s.interrupted != nil ? .waiting : working ? .running : .idle)
+                    WaitingCount(waiting, size: 10).help("\(waiting) waiting on you").accessibilityLabel("\(waiting) waiting on you")
+                } else if working { SidebarDot(status: .running) }
             }
-            .rowChrome(selected: item == .session(s.ref.id), height: 30)
+            .rowChrome(selected: selected, height: 30)
         }
         .buttonStyle(.plain)
         .help("Ask it for anything in this project: it starts a thread for each piece of work")

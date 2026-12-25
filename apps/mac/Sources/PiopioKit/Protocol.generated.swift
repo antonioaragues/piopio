@@ -6926,9 +6926,13 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var how: How
         public var state: State
         public var line: String?
+        /// A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)
+        public var files: Int?
+        /// A coordinator's thread still queued: what it will be asked
+        public var brief: String?
         /// The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript
         public var from: String?
-        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.from = from }
+        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, files: Int? = nil, brief: String? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.files = files; self.brief = brief; self.from = from }
     }
     public struct Link: Codable, Sendable, Hashable, Identifiable {
         public var id: String
@@ -7134,6 +7138,19 @@ public struct SessionsProcessStopResult: Codable, Sendable, Hashable {
 public struct SessionsRetireParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The params of `sessions.side.resolve`.
+/// A coordinator's thread that failed, stopped halfway or hasn't started (docs/spec/61 §5.9): `continue` goes on from
+/// where it was, and its report reaches the coordinator; `leave` stops asking you about it, or keeps it from starting.
+public struct SessionsSideResolveParams: Codable, Sendable, Hashable {
+    public enum Action: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case `continue`, leave
+        public var description: String { rawValue }
+    }
+    public var ref: ContainerRef
+    public var action: Action
+    public init(ref: ContainerRef, action: Action) { self.ref = ref; self.action = action }
 }
 
 /// The params of `sessions.startFromRepo`.
@@ -8543,6 +8560,7 @@ public enum ProtocolTypes {
         "sessions.review": ReviewParams.self,
         "sessions.reviewFinding": ReviewFindingParams.self,
         "sessions.rewind": RewindParams.self,
+        "sessions.side.resolve": SessionsSideResolveParams.self,
         "sessions.side.start": StartSideParams.self,
         "sessions.startFromRepo": SessionsStartFromRepoParams.self,
         "sessions.startOnCloud": SessionsStartOnCloudParams.self,
@@ -8859,6 +8877,7 @@ public enum ProtocolTypes {
         "sessions.review": CreateSessionResult.self,
         "sessions.reviewFinding": Empty.self,
         "sessions.rewind": RewindResult.self,
+        "sessions.side.resolve": Empty.self,
         "sessions.side.start": CreateSessionResult.self,
         "sessions.startFromRepo": SessionsStartFromRepoResult.self,
         "sessions.startOnCloud": SessionSummary.self,

@@ -70,7 +70,7 @@ nonisolated struct ItemRenderer: Sendable {
         switch item {
         case .user(let u) where u.id == briefId && briefFrom != nil && !compact:
             // A subagent's brief (docs/spec/37): Piopio wrote it, not you. Open while it's short.
-            let card = DisclosureCard(kind: .thinking, title: "From \(briefFrom!) · the brief", body: u.text)
+            let card = DisclosureCard(kind: .thinking, title: "From \(briefFrom!) · the brief", body: threadBrief(u.text))
             card.expanded = u.text.count <= 600
             return thinkingCard(card)
         case .user(let u) where u.text.hasPrefix("[Side] "):
