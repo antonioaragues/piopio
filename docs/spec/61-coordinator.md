@@ -1,7 +1,7 @@
 # 61 · The coordinator: one conversation for a project's work
 
-Status: 2026-12-25. **CO-0 is written** (engine tested; the Mac app's part not compiled or tried yet, and §8's replay not
-run); CO-1 and CO-2 aren't built. The user chose the name, adding it from the project's menu, starting
+Status: 2026-12-25. **CO-0 is written** (engine tested; the Mac app builds; the week of real use and §8's replay are
+still to do); CO-1 and CO-2 aren't built. The user chose the name, adding it from the project's menu, starting
 threads without asking (CO5), no section in the project's settings (CO15) and **removing the board from all of Piopio**
 (CO16), which was done the same day (§5.7). The other decisions are proposed. Designs:
 [docs/design/coordinator](../design/coordinator/README.md).
