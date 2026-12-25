@@ -81,7 +81,7 @@ covered by Antigravity plans. So the Google agent is Antigravity CLI, phase A3.
   `mcpServers` of ACP's `session/new` for the others).
 - **CA9 Agents and automations stay on Piopio's agent** for now. Unattended scheduled runs on a personal plan need their
   own decision (plan limits, terms, who approves at 03:00). *(Decided 2026-12-24 for automations, not agents: yes, opt-in
-  and with part of the plan kept for you, [61](61-use-in-order.md) UO13. Not built.)*
+  and with part of the plan kept for you, [61](61-use-in-order.md) §6. Not built.)*
 - **CA10 The `task` helper stays.** A conversation on Piopio's agent can still hand a task to Claude Code or Codex.
   *(Revisited by CA14, decided 2026-11-23: the helper stays, but its separate integration goes.)*
 
