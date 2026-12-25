@@ -24,6 +24,13 @@ extension Color {
     /// Warnings read in ink, not amber (docs/design/grey principle 3).
     static let dsAmber = Color(nsColor: DS.fg2)
     static let dsRed = Color(nsColor: DS.red)
+    /// What waits for your answer (docs/design/waiting).
+    static let dsWaiting = Color(nsColor: DS.waiting)
+    static let dsWaitingInk = Color(nsColor: DS.waitingInk)
+    static let dsWaitingTint = Color(nsColor: DS.waitingTint)
+    static let dsWaitingLine = Color(nsColor: DS.waitingLine)
+    static let dsWaitingText = Color(nsColor: DS.waitingText)
+    static let dsWaitingWell = Color(nsColor: DS.waitingWell)
     /// Changed or uncommitted (the Inspector's timeline and Files' "M").
     static let dsWarn = Color(nsColor: DS.amber)
     /// Read by the agent (Files' "R").
@@ -434,7 +441,20 @@ struct SectionLabel: View {
     }
 }
 
-/// Status (docs/design/grey): a 6pt blue dot = waiting on you, a 10pt grey ring = running; nothing else gets a color.
+/// How many things wait for you (docs/design/waiting): ink on yolk.
+struct WaitingCount: View {
+    let count: Int
+    var size: CGFloat = 11
+    init(_ count: Int, size: CGFloat = 11) { self.count = count; self.size = size }
+
+    var body: some View {
+        Text("\(count)").font(.system(size: size, weight: .semibold)).monospacedDigit().foregroundStyle(Color.dsWaitingInk)
+            .padding(.horizontal, size > 10 ? 6 : 4.5).frame(minWidth: size + 5, minHeight: size + 5)
+            .background(Color.dsWaiting, in: Capsule())
+    }
+}
+
+/// Status (docs/design/waiting): a yolk dot = waiting on you, a 10pt grey ring = running; nothing else gets a color.
 struct StatusDot: View {
     enum Status { case waiting, running, done, idle, failed }
     let status: Status
@@ -445,7 +465,7 @@ struct StatusDot: View {
         case .running:
             RunningRing(size: size + 3)
         case .waiting:
-            Circle().fill(Color.accentColor).frame(width: min(size, 6), height: min(size, 6))
+            WaitingDot(size: min(size, 7))
         case .failed:
             Circle().strokeBorder(Color.dsFg3, lineWidth: 1).frame(width: size, height: size)
         case .done, .idle:
@@ -523,31 +543,26 @@ struct InfoMark: View {
     }
 }
 
-/// Home's status tiles (docs/design/home): a tinted 28pt tile with an 8pt dot. Orange asks first, red failed, green is
-/// ready; everything else follows the system accent. Tints are the dot at low strength in dark mode.
+/// Home's status tiles (docs/design/home): a tinted 28pt tile with an 8pt dot. Yolk waits for your
+/// answer (docs/design/waiting), red failed, green is ready. Tints are the dot at low strength in dark mode.
 enum StatusTone {
-    case approval, failed, ready, other
+    case waiting, failed, ready
 
     var dot: Color {
         switch self {
-        case .approval: Color(nsColor: Self.dynamic(0xE87F25, 0xF0954A))
+        case .waiting: Color(nsColor: DS.waiting)
         case .failed: Color(nsColor: Self.dynamic(0xDA534F, 0xEF7D72))
         case .ready: Color(nsColor: Self.dynamic(0x4FA866, 0x6CC28A))
-        case .other: .accentColor
         }
     }
 
     var tint: Color {
         switch self {
-        case .approval: Color(nsColor: Self.dynamic(0xFFE8D6, 0xF0954A, darkAlpha: 0.18))
+        case .waiting: Color(nsColor: DS.waitingTint)
         case .failed: Color(nsColor: Self.dynamic(0xFFE7E4, 0xEF7D72, darkAlpha: 0.18))
         case .ready: Color(nsColor: Self.dynamic(0xDCF7E1, 0x6CC28A, darkAlpha: 0.18))
-        case .other: Color(nsColor: NSColor(name: nil) { a in NSColor.controlAccentColor.withAlphaComponent(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.22 : 0.12) })
         }
     }
-
-    /// The "Waiting on you" count: white on orange.
-    static let badge = Color(nsColor: dynamic(0xEE8A3C, 0xEE8A3C))
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32, darkAlpha: CGFloat = 1) -> NSColor {
         func rgb(_ hex: UInt32, _ alpha: CGFloat) -> NSColor {

@@ -221,12 +221,11 @@ struct ApprovalCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: model.symbol)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(nsColor: DS.fg2))
+                WaitingDot(size: 8)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                     .frame(width: 15)
                     .accessibilityHidden(true)
-                Text(AttributedString(ApprovalWords.sentence(words.question, size: 14, base: DS.fg2, strong: DS.fg)))
+                Text(AttributedString(ApprovalWords.sentence(words.question, size: 14, base: DS.waitingText, strong: DS.fg)))
                     .lineSpacing(ApprovalCardModel.sentenceSpacing)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
@@ -238,8 +237,8 @@ struct ApprovalCardView: View {
         .padding(.top, ApprovalCardModel.top).padding(.bottom, ApprovalCardModel.bottom)
         .padding(.leading, ApprovalCardModel.side).padding(.trailing, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: DS.card), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Color(nsColor: DS.line), lineWidth: 0.5))
+        .background(Color(nsColor: DS.waitingTint), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Color(nsColor: DS.waitingLine), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Waiting for you: \(words.plainQuestion)")
     }
@@ -253,7 +252,7 @@ struct ApprovalCardView: View {
                     .help(heading)
             }
             if let text = words.text {
-                Text(text).font(Font(ApprovalCardModel.textFont)).foregroundStyle(Color(nsColor: DS.fg2))
+                Text(text).font(Font(ApprovalCardModel.textFont)).foregroundStyle(Color(nsColor: DS.waitingText))
                     .lineSpacing(ApprovalCardModel.textSpacing).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, words.heading == nil ? 0 : 3)
                     .help(text)
@@ -262,7 +261,7 @@ struct ApprovalCardView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(words.rows.enumerated()), id: \.offset) { _, row in
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
-                            Text(row.label).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: ApprovalCardModel.rowLabel, alignment: .leading)
+                            Text(row.label).foregroundStyle(Color(nsColor: DS.waitingText)).frame(width: ApprovalCardModel.rowLabel, alignment: .leading)
                             Text(row.value).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         }
                         .font(Font(ApprovalCardModel.textFont))
@@ -274,14 +273,14 @@ struct ApprovalCardView: View {
         .padding(.top, ApprovalCardModel.quotePad.top).padding(.bottom, ApprovalCardModel.quotePad.bottom)
         .padding(.horizontal, ApprovalCardModel.quotePad.side)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background(Color(nsColor: DS.waitingWell), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
     private var footer: some View {
         HStack(spacing: 4) {
             if let context = words.context, !context.isEmpty {
-                Text(context).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1).truncationMode(.middle)
+                Text(context).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.waitingText)).lineLimit(1).truncationMode(.middle)
             }
             if let fields = item.ask?.fields, !fields.isEmpty {
                 TextButton(title: "Show all", help: "Everything it would send or write") { showsAll = true }

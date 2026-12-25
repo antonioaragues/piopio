@@ -1,4 +1,5 @@
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 /// Something that waits, in Home's box as a token (docs/spec/59 §2.2). It stays if you answer it meanwhile, and says so.
@@ -60,7 +61,7 @@ struct AskingTokens: View {
             HStack(spacing: 6) {
                 ForEach(engine.asking) { a in
                     HStack(spacing: 6) {
-                        Circle().fill(still.contains(a.id) ? StatusTone.approval.dot : Color.dsFg3).frame(width: 6, height: 6)
+                        if still.contains(a.id) { WaitingDot() } else { Circle().fill(Color.dsFg3).frame(width: 6, height: 6) }
                         // Its own text, so a long title is cut and this isn't.
                         HStack(spacing: 0) {
                             Text(verbatim: a.about.title).foregroundStyle(still.contains(a.id) ? Color.dsFg : Color.dsFg2).lineLimit(1).truncationMode(.tail).frame(maxWidth: 230, alignment: .leading).fixedSize(horizontal: true, vertical: false)

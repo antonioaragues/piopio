@@ -519,17 +519,10 @@ private struct StartSheets: ViewModifier {
             // Every New Agent opens the start page: a template, your words, or nothing, which makes an empty agent
             // that asks what it's for (docs/spec/21 D4).
             .onReceive(NotificationCenter.default.publisher(for: .newAgent)) { _ in item = .start(.agent) }
-            // New project is named in the sidebar (docs/spec/18 §17); its object, when a conversation asked, is that
-            // conversation. The page stays for when the Projects section is hidden.
+            // New project opens its page (docs/design/waiting); its object, when a conversation asked, is that conversation.
             .onReceive(NotificationCenter.default.publisher(for: .newProject)) { note in
-                let from = note.object as? ContainerRef
-                if Areas.shared.set.showsProjects {
-                    UserDefaults.standard.set(false, forKey: "sidebarCollapsed")
-                    ProjectNaming.shared.begin(continuing: from)
-                } else {
-                    continuing = from
-                    item = .start(.project)
-                }
+                continuing = note.object as? ContainerRef
+                item = .start(.project)
             }
             // File › Turn Conversation into Agent…: the open conversation (docs/spec/18 phase 3).
             .onReceive(NotificationCenter.default.publisher(for: .turnIntoAgent)) { _ in

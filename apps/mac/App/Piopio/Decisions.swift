@@ -183,7 +183,7 @@ struct DecisionCard: View {
                 .padding(.horizontal, 12).padding(.vertical, 10)
             }
             .frame(maxHeight: decision.isReviewed ? 360 : 260)
-            .background(canEdit ? Color.dsWin : Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(canEdit ? Color.dsWin : Color.dsWaitingWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(canEdit ? Color.dsLine : .clear, lineWidth: 1))
             if let locked = decision.content.locked { Text(locked).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             if let writing {

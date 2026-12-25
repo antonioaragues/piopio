@@ -684,7 +684,7 @@ nonisolated struct ItemRenderer: Sendable {
         return card(m, .link, lineHeight: 1.5)
     }
 
-    /// A grey line in the transcript (docs/design/grey 11h). Only something waiting on you gets the blue dot.
+    /// A grey line in the transcript (docs/design/grey 11h). Only something waiting on you gets the yolk dot.
     /// A picture make_image is changing, as the call names it: a path, or a name in the project, its images/ or
     /// ~/Piopio/Images (where the engine looks too, docs/spec/44). Nil when it isn't found (an attachment, say).
     static func picturePath(_ named: String, root: String?) -> URL? {
@@ -880,7 +880,7 @@ nonisolated struct ItemRenderer: Sendable {
         var help: String? = nil
     }
 
-    /// A card that asks (docs/design/grey build-approval), one layout for all of them: an optional blue dot and the
+    /// A card that asks (docs/design/grey build-approval), one layout for all of them: an optional waiting dot and the
     /// title, with what it is on the right; a few lines; then the other choices as text on the left and the main one
     /// as a dark button on the right. Without buttons (Quick Chat) it stops after the lines.
     func actionCard(dot: Bool = true, title: String, after: String? = nil, meta: String? = nil, lines: [(text: String, color: NSColor)] = [],
@@ -889,7 +889,7 @@ nonisolated struct ItemRenderer: Sendable {
         func flat(_ s: String) -> String { s.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") }
         let text = NSFont.systemFont(ofSize: 13)
         let m = NSMutableAttributedString()
-        if dot { m.append(NSAttributedString(string: "●  ", attributes: [.font: NSFont.systemFont(ofSize: 7), .foregroundColor: DS.accent, .baselineOffset: 1.5])) }
+        if dot { m.append(WaitingDot.text()) }
         m.append(NSAttributedString(string: flat(title), attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: DS.fg]))
         if let after { m.append(NSAttributedString(string: flat(after), attributes: [.font: text, .foregroundColor: DS.fg3])) }
         if let meta, !meta.isEmpty { m.append(NSAttributedString(string: "\t" + flat(meta), attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg3])) }

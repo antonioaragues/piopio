@@ -10,7 +10,7 @@
 ## Principles
 1. **Grey ink.** The answer text is the only thing at full contrast. Process (thinking, tool calls, results, system notes) is `fg3`, one line, expandable.
 2. **One black action per view** (`inv` fill, radius 8). Secondary actions are plain text in `fg2`; they take a hairline only in a list's rows or on a page of their own (Button shapes, below).
-3. **Blue (`accent`) for links, the caret and the "needs you" dot (6pt) only.** No other status colors in chrome. Diff +/− green/red are allowed only on code.
+3. **Blue (`accent`) for links and the caret only; yolk for what waits for your answer** ([waiting](../waiting/README.md), 2026-12-25; it was a blue dot, and the blue dots below are now yolk). No other status colors in chrome. Diff +/− green/red are allowed only on code.
 4. **Hairlines, not boxes.** 0.5pt `line` separators. Cards only for things that need you (approval, question) and for code blocks.
 5. **No decoration.** No colored tiles, chips with backgrounds, pills or badges. Icons are 16pt outline glyphs (use SF Symbols) in `fg2`.
 6. **Selectors have no chevrons.** Composer and toolbar selectors (mode, model, Unified…) are plain text. On hover they get a `sel` background, radius 6, 3×6 padding, like a borderless button; a click opens the menu.
