@@ -23,8 +23,10 @@ export class Settings {
 		// Notebook settings from before docs/spec/18 phase 2, still in older files.
 		delete (saved.chat as Record<string, unknown> | undefined)?.suggestSpaces;
 		delete (saved.aboutMe as Record<string, unknown> | undefined)?.inSpaces;
-		// Only `utility` and `images` (a `learning` choice existed for a day, 2026-11-06).
-		const models = saved.models?.utility || saved.models?.images ? { ...(saved.models.utility ? { utility: saved.models.utility } : {}), ...(saved.models.images ? { images: saved.models.images } : {}) } : undefined;
+		// Only the ones there are now (a `learning` choice existed for a day, 2026-11-06).
+		const { utility, images, next, askBeforeCredits, automations } = saved.models ?? {};
+		const kept = { ...(utility ? { utility } : {}), ...(images ? { images } : {}), ...(next?.length ? { next } : {}), ...(askBeforeCredits !== undefined ? { askBeforeCredits } : {}), ...(automations ? { automations } : {}) };
+		const models = Object.keys(kept).length ? kept : undefined;
 		this.value = { ...(saved.afterRestart ? { afterRestart: saved.afterRestart } : {}), ...(models ? { models } : {}), ...(saved.build ? { build: saved.build } : {}), chat: { ...DEFAULT_SETTINGS.chat, ...saved.chat }, aboutMe: { ...DEFAULT_SETTINGS.aboutMe, ...saved.aboutMe }, memory: { ...DEFAULT_SETTINGS.memory, ...saved.memory } };
 	}
 

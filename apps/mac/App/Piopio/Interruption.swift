@@ -10,11 +10,26 @@ enum InterruptionText {
 
     /// The question (docs/spec/58 §16): "Continue where it left off?", or what it waits for: "Waiting for OpenRouter".
     static func title(_ cut: Interruption, provider: String? = nil) -> String {
-        cut.reason == .offline ? "Waiting for \(provider ?? "the model")" : "Continue where it left off?"
+        if cut.reason == .limit {
+            let out = cut.out ?? "Your plan"
+            if needsYes(cut) { return cut.next == nil || cut.outside == true ? "\(out) ran out" : "Your plans are used up" }
+            return "Waiting for \(out)"
+        }
+        return cut.reason == .offline ? "Waiting for \(provider ?? "the model")" : "Continue where it left off?"
+    }
+
+    /// A plan ran out (docs/spec/61): it asks, before credits or after a call that may have happened; otherwise it only
+    /// waits for the plan to be back.
+    static func needsYes(_ cut: Interruption) -> Bool { cut.reason != .limit || cut.next != nil || cut.outside == true }
+
+    /// "Wait until 14:05": the plan instead of the credits, when the provider said when it's back.
+    static func waitTitle(_ cut: Interruption) -> String? {
+        guard cut.reason == .limit, cut.next != nil, cut.outside != true, let until = cut.until.flatMap(date) else { return nil }
+        return "Wait until \(short(until))"
     }
 
     /// The notice's button: Offline goes on by itself, so its button tries now.
-    static func continueTitle(_ cut: Interruption) -> String { cut.reason == .offline ? "Try Now" : "Continue" }
+    static func continueTitle(_ cut: Interruption) -> String { cut.reason == .offline ? "Try Now" : cut.reason == .limit ? "Go On" : "Continue" }
 
     /// "it quit at 14:32 · “npm test” got no result · 1 queued message kept". One that didn't go on by itself (PU5) says
     /// why: "“git push” may already have happened", "stopped again after going on by itself".
@@ -24,6 +39,14 @@ enum InterruptionText {
             let since = date(cut.at)
             let checking = since.map { Date().timeIntervalSince($0) < offlineChecksFor } ?? true
             return "since\(since.map { " \(short($0))" } ?? " a moment ago") · \(checking ? "goes on when it's back" : "stopped checking")"
+        }
+        if cut.reason == .limit {
+            var parts: [String] = []
+            if cut.outside == true, let tool = cut.tool { parts.append("“\(tool.replacingOccurrences(of: "`", with: ""))” may already have happened") }
+            if let next = cut.next { parts.append("\(next) can go on") }
+            else if let until = cut.until.flatMap(date) { parts.append("goes on at \(short(until))") }
+            if let n = cut.queued, n > 0 { parts.append(n == 1 ? "1 queued message kept" : "\(n) queued messages kept") }
+            return parts.joined(separator: " · ")
         }
         var parts = [when(cut)]
         if (cut.continued ?? 0) > 0 { parts.append("stopped again after going on by itself") }

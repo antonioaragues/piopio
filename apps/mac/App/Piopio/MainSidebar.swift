@@ -511,7 +511,7 @@ struct MainSidebar: View {
         // A parent shows that one of its side conversations needs you (docs/spec/24 §6).
         if engine.liveStatus[s.ref.id] != .running, engine.sides(of: s.ref.id).contains(where: { $0.side?.state == .needsYou }) { return .waiting }
         // Cut by a stop (docs/spec/58 PU2): it waits for your Continue.
-        if s.interrupted != nil, engine.liveStatus[s.ref.id] != .running { return .waiting }
+        if let cut = s.interrupted, InterruptionText.needsYes(cut), engine.liveStatus[s.ref.id] != .running { return .waiting }
         return switch engine.liveStatus[s.ref.id] {
         case .running?: .running
         case .waitingApproval?: .waiting

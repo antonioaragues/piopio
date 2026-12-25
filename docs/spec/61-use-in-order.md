@@ -1,7 +1,7 @@
 # 61 · Use in order: when one runs out, go on with the next
 
-Status: draft 2026-12-24, from an idea by the user. **Built: UO-1, the handoff (§5), 2026-12-25**; its trial with the real
-agents (§5.3) isn't done. **Cut down 2026-12-25** after the first design
+Status: draft 2026-12-24, from an idea by the user. **Built 2026-12-25: UO-1, the handoff (§5), and UO-2, the list (§7)**;
+the trial with the real agents (§5.3) isn't done, and until someone makes a list nothing moves. **Cut down 2026-12-25** after the first design
 (§9): the user asked for something simpler. Decided by the user: it replaces 29's global list of providers, asking before
 money can be turned off, it moves by itself between agents once the handoff is proven, and automations may use coding
 agents' plans. The rest is proposed.
@@ -12,7 +12,7 @@ needs [52](52-catching-up.md) B's PL-1 (when a plan resets), also not built.
 **In one line:** one list in Settings. You pick a model as always; when it's used up, Piopio goes on with the first one in
 the list that isn't.
 
-## 1. Today
+## 1. Before this
 
 Checked in the code on 2026-12-24.
 
@@ -28,7 +28,7 @@ Checked in the code on 2026-12-24.
 | From one coding agent to another (Codex → Claude Code) | The same | Works since 2026-12-25; refused before |
 
 - **What's left is known only for some.** Claude Code's SDK sends `rate_limit_event` with the window, `resetsAt` and
-  sometimes `utilization` (in 0.3.319's types; Piopio ignores it). Codex has an equivalent, to be checked. Antigravity
+  sometimes `utilization` (in 0.3.319's types; Piopio ignored it). Codex has an equivalent, to be checked. Antigravity
   has none known. pi's sign-ins only say so when they fail (52 B.2).
 - **An automation has no choice of model.** One that runs as Piopio gets the engine's own default
   (`automationConversation` → `hub.defaultModel`), not what you chose in "Which model does what", which only the app
@@ -42,20 +42,18 @@ The screens are in [docs/design/use-in-order](../design/use-in-order/README.md).
 
 ```
 When one runs out                              Go on with the first one that isn't used up
-⠿  GPT-6 Sol     Codex          ChatGPT Plus plan · used up, back at 14:05
+⠿  GPT-6 Sol     Codex          ChatGPT Plus plan
 ⠿  Opus 5.6      Claude Code    Claude Pro plan
 ⠿  Sonnet 5.6    OpenRouter     Credits
    Add…
 Ask before using credits                                                      [on]
 ```
 
-**The conversation** gets one line: "Codex ran out. Opus 5.6 goes on in Claude Code". It opens to show what was handed over.
-Nothing to answer.
+**The conversation** gets one line: "Codex ran out. Opus 5.6 goes on in Claude Code". Nothing to answer.
 
 **The model picker doesn't change.** The message box shows the model that's working, as today.
 
-**Without a list,** everything is as today. The error at a plan's limit gets a link, "Choose what goes on next…", to
-Settings.
+**Without a list,** everything is as before.
 
 ## 3. Decisions
 
@@ -64,7 +62,7 @@ Settings.
 | **UO1** | **One list, in Settings, and nowhere else.** No named lists, none per project, nothing in the picker. Each row is something the picker offers: a model through a provider or inside a coding agent. Empty by default |
 | **UO2** | **It only says what comes next.** What you start with is still what you picked, or your default. The list is read from the top each time: the first row that isn't used up goes on |
 | **UO3** | **Only running out moves it:** a plan's limit or no credits. An outage or a rejected key behaves as today. A model on your Mac never runs out, so it never moves to the cloud by itself |
-| **UO4** | **One switch: Ask before using credits.** On to begin with. It's the only thing that can stop to ask, and only when the next row costs money: "Your plans are used up · about $0.40 for the next reply", **Go On** or **Wait until 14:05**. Your yes holds for that conversation until a plan is back. Off, it never asks. Piopio's monthly budget (34) doesn't stop your own conversations, so with it off nothing does, and the switch says so |
+| **UO4** | **One switch: Ask before using credits.** On to begin with. It's the only thing that can stop to ask, and only when the next row costs money: "Your plans are used up · Sonnet 5.6 on OpenRouter credits can go on", **Go On** or **Wait until 14:05**. Your yes holds for that conversation until a plan is back. Off, it never asks. Piopio's monthly budget (34) doesn't stop your own conversations, so with it off nothing does, and the switch says so |
 | **UO5** | **The work goes on where it was,** also in the middle of a turn, with the handoff (§5) when the agent changes. A call that acts outside the Mac and got no result stops it and asks (58 PU5) |
 | **UO6** | **It goes back by itself.** Your next message after the reset goes to the model you picked. You never have to remember to switch back, or keep paying for what your plan covers |
 | **UO7** | **With everything used up, it waits** for the first one back, and says when: "Waiting for Codex · 14:05" |
@@ -105,14 +103,14 @@ last 16,000 characters. In a long task, what you asked for at the start was the 
 |---|---|---|---|
 | **1. The brief** | Your messages, word for word; the to-do list; the files changed since the start (from the checkpoints); the last commands and how they ended; what was cut; the latest messages | The engine, with no model, so it works when the first agent is already out | **Built** |
 | **2. The whole past, on demand** | `search_this_conversation` and `read_this_conversation`, which already existed for after a compaction, over the earlier parts, tool results included. The brief gives message numbers | The engine, from what it already keeps | **Built** |
-| **3. The notes** | What a transcript doesn't say well: decisions and why, what was tried and didn't work, what's next | The agent doing the work, with a `work_notes` tool, as it goes | UO-2 |
+| **3. The notes** | What a transcript doesn't say well: decisions and why, what was tried and didn't work, what's next | The agent doing the work, with a `work_notes` tool, as it goes | Not built |
 
 **As built (2026-12-25):** `runtimes/handoff.ts` makes the brief, `tools/earlier.ts` serves both kinds of looking back, and
 `sessions.ts` `switchRunner` takes any pair. The picker already offered it. In a very long conversation the brief keeps your
 first message and the latest ones, up to 24,000 characters, and says which are missing. Codex's plan is now kept with its
 transcript, because it isn't one of its tool calls. The brief goes with your first message as "Conversation so far.md".
 
-Still to do, in UO-2:
+Not built, to see first if the trial (§5.3) needs them:
 
 - **The notes are written before the end, never at it.** An agent at its limit can't answer "write a handoff". So
   Piopio asks for a note when the work reaches a natural point (a to-do done, a compaction). Only when there's a list, so
@@ -127,8 +125,8 @@ Still to do, in UO-2:
 
 Ten real tasks, cut halfway, in both directions between Codex and Claude Code, with the old extract and with the
 brief. Counted: finished without your help, work redone, one of your instructions ignored, and tokens spent getting up to
-speed. Moving by itself between agents (UO5) is turned on only if the handoff finishes about as many as the same agent resuming its own
-session.
+speed. The list is empty until you fill it, so moving between agents by itself (UO5) is off for everyone else. If the handoff
+finishes clearly fewer than the same agent resuming its own session, the list stops offering that pair.
 
 ## 6. Automations and your plans
 
@@ -176,18 +174,30 @@ a limit (52 PL4).
 
 Runs start one at a time per plan, with no retries in a loop. Agents (06) stay on Piopio's agent and skip coding agents.
 
-## 7. Engine
+## 7. Engine, as built
 
-- **The list** goes in the engine's settings: `models.next: ModelRef[]` and `models.askBeforeCredits`. "Which model does
-  what" has to move there too, from the app's `UserDefaults`, or automations can't read it (UO8).
-- **One function,** `nextModel(entry)`: the first row that isn't used up, runs here, and fits the conversation (context,
-  images). What's used up, and until when, is shared by all conversations and survives a restart.
-- **The entry keeps two models:** the one you picked and the one working now. UO6 compares them when a turn starts.
-- **Moving** is one path for every case, when a turn fails with `credits`: `configure` inside the same runner, `switchRunner`
-  between two, then a turn with 58 PU3's note. No virtual models: 29 §7's router isn't needed for this.
-- **Knowing it ran out:** `describeModelError` for providers; Claude Code's `rate_limit_event`; Codex says it as an answer and
-  then fails with "Internal error" (60 §13), so it needs its own reading.
-- **The handoff:** built (§5.2), except `work_notes`, which joins `piopioTools` and Build's tools.
+`sessions/when-out.ts` decides, `used-up.ts` remembers what's used up, and `sessions.ts` moves.
+
+- **The list** is in the engine's settings: `models.next`, `models.askBeforeCredits` and `models.automations`. The other rows
+  of "Which model does what" stay in the app's `UserDefaults`: only automations run without the app.
+- **What's used up** is kept in `used-up.json`, by plan: Codex and a ChatGPT sign-in are one, and Claude's weekly limits for
+  Opus or Sonnet hold only those. Until when comes from Claude Code's `rate_limit_event`, or is read from the provider's words
+  ("Try again at 1:58 PM", "resets Mon 9am"). When nobody says, it rests an hour, and no time is shown. Any answer from it
+  clears it.
+- **The first row** that isn't used up and is connected goes on, starting with the model you picked. Whether it fits the
+  conversation (context, images) isn't checked: a model that doesn't fails as it does when you pick it.
+- **The entry keeps two models:** `picked`, yours, and `model`, the one working now. UO6 compares them before a message of
+  yours goes. It never moves to credits there: the message goes as it is, and its failure asks.
+- **Moving:** `configure` inside the same runner, `switchRunner` between two, then a turn with 58 PU3's `[Continue]` note,
+  whose first line is what the conversation shows. Messages that waited go after it.
+- **Asking and waiting** are 58's Interruption with the reason `limit`, so Home, the notice, the phone and a restart need
+  almost nothing new. Waiting looks at the clock every 20 seconds, since a sleeping Mac stops timers. With everything used
+  up and no known time, the error stays.
+- **Knowing it ran out:** `describeModelError` for providers; Claude Code's `rate_limit_event`; for other agents, their words
+  (Codex says it as an answer and then fails with "Internal error", 60 §13).
+- **Not covered:** a Claude sign-in through pi answers its plan's limit as an ordinary rate limit, so it waits as for an
+  outage (58 PU10) and doesn't move. Agents, subagents, a board's helpers, factories and conversations on your server don't
+  follow the list.
 
 **29** is replaced: its list, merged models, pins and router. What stays from it is resting until the reset, one line that
 says it, and asking before credits. **28** (Auto model) is still about which model suits a kind of work.
@@ -197,16 +207,12 @@ says it, and asking before credits. **28** (Auto model) is still about which mod
 | Phase | Scope | Done when |
 |---|---|---|
 | **UO-1**, built except the trial | Changing from one coding agent to another by hand, in the picker that exists, with the handoff; §5.3's trial | A Build task cut by Codex's limit is finished by Claude Code in the same conversation, without repeating what was done |
-| **UO-2** | The list, the switch, moving, going back (each agent resumes its own session) and waiting; Automations' row; the notes | "Codex, then Claude Code, then OpenRouter" works for a day, and asks once |
+| **UO-2**, built 2026-12-25, not tried with the real agents | The list, the switch, moving, going back and waiting; Automations' row | "Codex, then Claude Code, then OpenRouter" works for a day, and asks once |
 | **UO-3** | Automations on coding agents' plans: Codex and Antigravity first (§6) | One runs on Codex at night and stops at half the window |
 
-If §5.3's trial fails, UO-2 doesn't move between agents by itself.
+If §5.3's trial fails, the list stops moving between agents by itself.
 
-**Tests** (faux providers and the fake Claude Code): only running out moves it; the first available row is chosen; asking on
-and off; going back after the reset; everything used up waits; a local model never moves; an empty list is today's Piopio;
-an automation starts on its row and skips coding agents.
-
-UO-1's are in `handoff.test.ts`. The user guide changes with the code: `connect-a-model.md`.
+**Tests:** `when-out.test.ts` (the scripted model, and the pretend Codex and Claude Code) and `handoff.test.ts`. The user guide changes with the code: `connect-a-model.md`.
 
 **Open:** ask Anthropic in writing about the user's own plan in Claude Code, started by an open-source app, with the user
 there and on a schedule (§6).

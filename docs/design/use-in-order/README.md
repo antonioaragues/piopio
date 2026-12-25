@@ -1,6 +1,6 @@
 # Use in order: the screens
 
-The design for [spec 61](../../spec/61-use-in-order.md). Second version, 2026-12-25, not built. Open [Order.html](Order.html)
+The design for [spec 61](../../spec/61-use-in-order.md). Second version, built 2026-12-25 except what spec 61 §4 to §7 say. Open [Order.html](Order.html)
 in a browser: a working mockup, light and dark, with sample data.
 
 1. **Set it up.** Settings › Models: **When one runs out**, a list you drag, and one switch, **Ask before using credits**.

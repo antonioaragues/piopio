@@ -77,7 +77,12 @@ export abstract class CodingAgentRuntime implements Runtime {
 	/** What this turn failed with, said by the agent; read when it ends. */
 	protected turnError?: string;
 	/** How the latest turn ended: a coding agent's answers don't say (a subagent's report does, docs/spec/60). */
-	lastEnd?: { status: "done" | "stopped" } | { status: "error"; error: string };
+	lastEnd?: { status: "done" | "stopped" } | { status: "error"; error: string; /** The messages that waited and were dropped with it. */ unsent?: string[] };
+	/**
+	 * What the agent said about its plan in this turn (docs/spec/61): refused at the limit, or past it on paid extra
+	 * usage, when it's back, and the only models it holds for ("opus"), if not all.
+	 */
+	planLimit?: { rejected?: boolean; overage?: boolean; resetsAt?: number; family?: string };
 	/** What Piopio's `task` said beside its text (the subagent it started), by tool call: MCP carries only the text. */
 	private readonly taskDetails = new Map<string, unknown>();
 	/** Ends the agent's process when the conversation has been idle a while (`endIdle`). */
@@ -187,6 +192,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 	private async start(input: Input): Promise<void> {
 		this.idle.disarm();
 		this.busy = true;
+		delete this.planLimit;
 		const index = this.stored.messages.length;
 		const attachments: AttachmentInfo[] = input.attachments.map((a) => ({ name: a.name, kind: a.kind, ...(a.mimeType ? { mimeType: a.mimeType } : {}), ...(a.stored ? { stored: a.stored } : {}) }));
 		const now = Date.now();
@@ -390,7 +396,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 	protected fail(message: string): void {
 		this.checkpointAfter();
 		this.endAssistant();
-		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: this.reasonFor(message) };
+		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: this.reasonFor(message), ...(this.followUps.length ? { unsent: this.followUps.map((f) => f.text) } : {}) };
 		delete this.turnError;
 		this.builder.system(`e${Date.now()}`, "error", `${this.agentName}: ${message}`);
 		this.busy = false;

@@ -94,6 +94,8 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			// A subagent still queued: your words join its brief; it starts in its turn (docs/spec/37).
 			if (engine.sessions.children.addToQueuedBrief(p.ref, p.input.text)) return { accepted: true, disposition: "queued" } satisfies Result<"sessions.submit">;
 			engine.sessions.notMoving(p.ref);
+			// Back to the model you picked if its plan has room again (docs/spec/61 UO6).
+			await engine.sessions.beforeSending(p.ref);
 			const runtime = await engine.sessions.runtime(p.ref);
 			const isFirst = runtime.snapshot().items.length === 0;
 			// An app's conversation: the page's changes from now on are this request's, for Undo (docs/spec/35 §15).

@@ -2832,7 +2832,13 @@ public struct EngineSettings: Codable, Sendable, Hashable {
         public var utility: UtilityChoice?
         /// make_image (docs/spec/44 IG4): this model, or "off". Unset: Nano Banana 2 when its provider is connected.
         public var images: Images?
-        public init(utility: UtilityChoice? = nil, images: Images? = nil) { self.utility = utility; self.images = images }
+        /// When one runs out (docs/spec/61): what goes on, in order. Empty or unset: nothing does.
+        public var next: [ModelRef]?
+        /// Ask before going on with one that costs money. Unset: ask.
+        public var askBeforeCredits: Bool?
+        /// What automations that run as Piopio start with. Unset: what new conversations use.
+        public var automations: ModelRef?
+        public init(utility: UtilityChoice? = nil, images: Images? = nil, next: [ModelRef]? = nil, askBeforeCredits: Bool? = nil, automations: ModelRef? = nil) { self.utility = utility; self.images = images; self.next = next; self.askBeforeCredits = askBeforeCredits; self.automations = automations }
     }
     public struct Chat: Codable, Sendable, Hashable {
         /// Before per-server choices: every global server that's on is used in chats too.
@@ -4441,11 +4447,13 @@ public struct InboxReadParams: Codable, Sendable, Hashable {
 /// at the next start (PU4); those that don't wait for you (PU5).
 public struct Interruption: Codable, Sendable, Hashable {
     public enum Reason: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case quit, crash, offline
+        case quit, crash, offline, limit
         public var description: String { rawValue }
     }
     public var at: String
     /// `offline`: pi's retries ran out on the network or the provider (PU10); it goes on when the network is back.
+    /// `limit`: a plan or credits ran out and the list in Settings has nothing it may use yet (docs/spec/61): with `next`
+    /// it asks before going on with it, otherwise it waits until `until`.
     public var reason: Reason
     public var startedAt: String
     public var running: Bool
@@ -4453,7 +4461,13 @@ public struct Interruption: Codable, Sendable, Hashable {
     public var outside: Bool?
     public var queued: Int?
     public var continued: Int?
-    public init(at: String, reason: Reason, startedAt: String, running: Bool, tool: String? = nil, outside: Bool? = nil, queued: Int? = nil, continued: Int? = nil) { self.at = at; self.reason = reason; self.startedAt = startedAt; self.running = running; self.tool = tool; self.outside = outside; self.queued = queued; self.continued = continued }
+    /// `limit`: what ran out ("Codex"), or what it waits for.
+    public var out: String?
+    /// `limit`: what would go on, and what pays for it ("Sonnet 5.6 with OpenRouter credits"). Your yes is needed.
+    public var next: String?
+    /// `limit`: when the first one is back, if the provider said.
+    public var until: String?
+    public init(at: String, reason: Reason, startedAt: String, running: Bool, tool: String? = nil, outside: Bool? = nil, queued: Int? = nil, continued: Int? = nil, out: String? = nil, next: String? = nil, until: String? = nil) { self.at = at; self.reason = reason; self.startedAt = startedAt; self.running = running; self.tool = tool; self.outside = outside; self.queued = queued; self.continued = continued; self.out = out; self.next = next; self.until = until }
 }
 
 /// The params of `sessions.regenerate` and `sessions.fork`.
@@ -7213,7 +7227,10 @@ public struct SettingsPatch: Codable, Sendable, Hashable {
         }
         public var utility: UtilityChoice?
         public var images: Images?
-        public init(utility: UtilityChoice? = nil, images: Images? = nil) { self.utility = utility; self.images = images }
+        public var next: [ModelRef]?
+        public var askBeforeCredits: Bool?
+        public var automations: ModelRef?
+        public init(utility: UtilityChoice? = nil, images: Images? = nil, next: [ModelRef]? = nil, askBeforeCredits: Bool? = nil, automations: ModelRef? = nil) { self.utility = utility; self.images = images; self.next = next; self.askBeforeCredits = askBeforeCredits; self.automations = automations }
     }
     public struct Build: Codable, Sendable, Hashable {
         public var sandbox: Bool?
