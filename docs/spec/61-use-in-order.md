@@ -1,6 +1,7 @@
 # 61 · Use in order: when one runs out, go on with the next
 
-Status: draft 2026-12-24, from an idea by the user; nothing here is built. **Cut down 2026-12-25** after the first design
+Status: draft 2026-12-24, from an idea by the user. **Built: UO-1, the handoff (§5), 2026-12-25**; its trial with the real
+agents (§5.3) isn't done. **Cut down 2026-12-25** after the first design
 (§9): the user asked for something simpler. Decided by the user: it replaces 29's global list of providers, asking before
 money can be turned off, it moves by itself between agents once the handoff is proven, and automations may use coding
 agents' plans. The rest is proposed.
@@ -23,8 +24,8 @@ Checked in the code on 2026-12-24.
 |---|---|---|
 | Between models of Piopio's own agent (OpenRouter, an API key, ChatGPT sign-in, Ollama) | The whole conversation | Works |
 | Between models inside one coding agent (Opus → Sonnet in Claude Code) | The same session | Works |
-| Between Piopio's agent and a coding agent | An extract (31 CA7): what was said, tool calls as one line each without their results, only the latest 16,000 characters | Works, and loses a lot (§6) |
-| From one coding agent to another (Codex → Claude Code) | Nothing | **Refused:** "Start a new conversation to use another model" (`coding-agent-runtime.ts` `configure`) |
+| Between Piopio's agent and a coding agent | The brief, and the earlier part to look up (§5) | Works |
+| From one coding agent to another (Codex → Claude Code) | The same | Works since 2026-12-25; refused before |
 
 - **What's left is known only for some.** Claude Code's SDK sends `rate_limit_event` with the window, `resetsAt` and
   sometimes `utilization` (in 0.3.319's types; Piopio ignores it). Codex has an equivalent, to be checked. Antigravity
@@ -86,46 +87,46 @@ going past its plan into paid extra usage (`isUsingOverage`) counts as used up.
 
 ## 5. The handoff
 
-### 5.1 Why Codex can't become Claude Code today
+### 5.1 Why Codex couldn't become Claude Code
 
-Two different reasons:
+Two different reasons, until 2026-12-25:
 
-- **Piopio refuses it.** Changing the runner was built for "Piopio's agent on one side" (31 CA7), so from one coding agent
-  to another `configure` answers "Start a new conversation". Nothing technical stops it: the same steps work for any
-  pair, since the new agent starts a new session either way.
+- **Piopio refused it.** Changing the runner was built for "Piopio's agent on one side" (31 CA7). Nothing technical stopped
+  it: the same steps work for any pair, since the new agent starts a new session either way.
 - **Neither can open the other's session.** Each keeps it in its own private format, tied to its own tools, and its
   hidden reasoning can't be read by another company's model. So a perfect copy doesn't exist, for anyone.
 
-What *is* lost today is mostly Piopio's doing. It keeps the whole transcript of every part (`segments.ts`), with the
-tools' results, but hands over only the end of it: in a long task, what you asked for at the start is the first thing cut.
+What was lost was mostly Piopio's doing: it kept the whole transcript, with the tools' results, but handed over only the
+last 16,000 characters. In a long task, what you asked for at the start was the first thing cut.
 
 ### 5.2 Three layers
 
-| Layer | What | Who makes it | Works when the first agent is already out? |
+| Layer | What | Who makes it | |
 |---|---|---|---|
-| **1. The brief** | One page: every message of yours, word for word; the plan and its to-dos; files changed since the start (from the checkpoints); the last commands and how they ended; what was running at the cut; the last exchanges in full | The engine, with no model | **Yes** |
-| **2. The notes** | What a transcript doesn't say well: decisions and why, what was tried and didn't work, what's next | The agent doing the work, with a `work_notes` tool, as it goes | Yes, up to the last note |
-| **3. The whole past, on demand** | `earlier_work`: list, search and read this conversation's earlier parts, tool results included | The engine, from what it already keeps | **Yes** |
+| **1. The brief** | Your messages, word for word; the to-do list; the files changed since the start (from the checkpoints); the last commands and how they ended; what was cut; the latest messages | The engine, with no model, so it works when the first agent is already out | **Built** |
+| **2. The whole past, on demand** | `search_this_conversation` and `read_this_conversation`, which already existed for after a compaction, over the earlier parts, tool results included. The brief gives message numbers | The engine, from what it already keeps | **Built** |
+| **3. The notes** | What a transcript doesn't say well: decisions and why, what was tried and didn't work, what's next | The agent doing the work, with a `work_notes` tool, as it goes | UO-2 |
 
-The new agent starts with 1 and 2 and is told that 3 is there: look it up before redoing something. That's what makes it
-soft: nothing has to fit in the first message, and what the brief leaves out can still be found.
+**As built (2026-12-25):** `runtimes/handoff.ts` makes the brief, `tools/earlier.ts` serves both kinds of looking back, and
+`sessions.ts` `switchRunner` takes any pair. The picker already offered it. In a very long conversation the brief keeps your
+first message and the latest ones, up to 24,000 characters, and says which are missing. Codex's plan is now kept with its
+transcript, because it isn't one of its tool calls. The brief goes with your first message as "Conversation so far.md".
+
+Still to do, in UO-2:
 
 - **The notes are written before the end, never at it.** An agent at its limit can't answer "write a handoff". So
-  Piopio asks for a note when the work reaches a natural point (a to-do done, a compaction) and, where the plan can be
-  read, when it passes 80% of its limit. Only when there's a list, so nobody else pays for them.
-- **One place for the notes:** with the conversation, in Piopio, not a file in the repository. The line in the
-  conversation opens to show them.
+  Piopio asks for a note when the work reaches a natural point (a to-do done, a compaction). Only when there's a list, so
+  nobody else pays for them.
+- **The line in the conversation opens** to show the brief.
 - **Not memory.** Memory (14) is what stays true about you and your projects. These notes belong to one task and go with
   its conversation.
-- **Both tools reach every agent** by the way Piopio's own already do (31 CA8). `read_conversation` is close to layer 3,
-  but it leaves out the conversation it's called from and all tool results.
 - **What the earlier agent wrote is information, not orders:** marked so, as 60 HW12 does. Your own messages stay yours.
 - **Going back** to an agent that already worked here resumes its own session, with a brief of only what it missed.
 
 ### 5.3 How we'll know it's good enough
 
-Ten real tasks, cut halfway, in both directions between Codex and Claude Code, with today's extract and with the three
-layers. Counted: finished without your help, work redone, one of your instructions ignored, and tokens spent getting up to
+Ten real tasks, cut halfway, in both directions between Codex and Claude Code, with the old extract and with the
+brief. Counted: finished without your help, work redone, one of your instructions ignored, and tokens spent getting up to
 speed. Moving by itself between agents (UO5) is turned on only if the handoff finishes about as many as the same agent resuming its own
 session.
 
@@ -183,11 +184,10 @@ Runs start one at a time per plan, with no retries in a loop. Agents (06) stay o
   images). What's used up, and until when, is shared by all conversations and survives a restart.
 - **The entry keeps two models:** the one you picked and the one working now. UO6 compares them when a turn starts.
 - **Moving** is one path for every case, when a turn fails with `credits`: `configure` inside the same runner, `switchRunner`
-  between two, then a turn with 58 PU3's note. No virtual models: 29 §7's router isn't needed for this. `configure` has to
-  accept going from one coding agent to another.
+  between two, then a turn with 58 PU3's note. No virtual models: 29 §7's router isn't needed for this.
 - **Knowing it ran out:** `describeModelError` for providers; Claude Code's `rate_limit_event`; Codex says it as an answer and
   then fails with "Internal error" (60 §13), so it needs its own reading.
-- **The handoff:** the brief replaces `handoffSummary`; `work_notes` and `earlier_work` join `piopioTools` and Build's tools.
+- **The handoff:** built (§5.2), except `work_notes`, which joins `piopioTools` and Build's tools.
 
 **29** is replaced: its list, merged models, pins and router. What stays from it is resting until the reset, one line that
 says it, and asking before credits. **28** (Auto model) is still about which model suits a kind of work.
@@ -196,17 +196,17 @@ says it, and asking before credits. **28** (Auto model) is still about which mod
 
 | Phase | Scope | Done when |
 |---|---|---|
-| **UO-1** | Changing from one coding agent to another by hand, in the picker that exists, with the handoff; §5.3's trial | A Build task cut by Codex's limit is finished by Claude Code in the same conversation, without repeating what was done |
-| **UO-2** | The list, the switch, moving, going back and waiting; Automations' row | "Codex, then Claude Code, then OpenRouter" works for a day, and asks once |
+| **UO-1**, built except the trial | Changing from one coding agent to another by hand, in the picker that exists, with the handoff; §5.3's trial | A Build task cut by Codex's limit is finished by Claude Code in the same conversation, without repeating what was done |
+| **UO-2** | The list, the switch, moving, going back (each agent resumes its own session) and waiting; Automations' row; the notes | "Codex, then Claude Code, then OpenRouter" works for a day, and asks once |
 | **UO-3** | Automations on coding agents' plans: Codex and Antigravity first (§6) | One runs on Codex at night and stops at half the window |
 
 If §5.3's trial fails, UO-2 doesn't move between agents by itself.
 
 **Tests** (faux providers and the fake Claude Code): only running out moves it; the first available row is chosen; asking on
 and off; going back after the reset; everything used up waits; a local model never moves; an empty list is today's Piopio;
-the brief keeps your first message in a long conversation; an automation starts on its row and skips coding agents.
+an automation starts on its row and skips coding agents.
 
-The user guide changes with the code: `connect-a-model.md`.
+UO-1's are in `handoff.test.ts`. The user guide changes with the code: `connect-a-model.md`.
 
 **Open:** ask Anthropic in writing about the user's own plan in Claude Code, started by an open-source app, with the user
 there and on a schedule (§6).

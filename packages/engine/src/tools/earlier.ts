@@ -5,6 +5,8 @@
  *
  * - Offered only once the branch has a compaction (before, everything is in context), with one line in the prompt that
  *   says to search before answering about earlier work. A compaction mid-turn turns them on at once.
+ * - Offered too, from the start, when another agent ran the conversation before (docs/spec/61 §5): `past` is what was
+ *   said and done then. A coding agent gets the same tools through MCP, for those parts only.
  * - Read-only, this conversation's own branch, nothing else: `search_conversations` is for the others (14 M4).
  */
 import { buildContextEntries, defineTool, type ExtensionFactory, type SessionEntry } from "@earendil-works/pi-coding-agent";
@@ -24,10 +26,21 @@ export function earlierMessages(branch: SessionEntry[]): EarlierMessage[] {
 	return earlierFrom(branch.flatMap((e) => (e.type === "message" ? [{ id: e.id, at: e.timestamp, message: e.message as never, summarized: !inContext.has(e.id) }] : [])));
 }
 
-type Ctx = { sessionManager: { getBranch(): SessionEntry[] } };
+/** A coding agent's calls come without a session (claude-code-tools.ts): its own turns are in its context. */
+type Ctx = { sessionManager?: { getBranch(): SessionEntry[] } } | undefined;
+const branchOf = (ctx: unknown): SessionEntry[] => (ctx as Ctx)?.sessionManager?.getBranch() ?? [];
 
-export function earlierExtension(): ExtensionFactory {
+export const PARTS_SECTION =
+	"Another assistant ran the first part of this conversation. Its messages and tool results are kept: search them with search_this_conversation and read around a match with read_this_conversation before redoing something, or asking the user what they already said.";
+
+export function earlierExtension(past?: () => EarlierMessage[]): ExtensionFactory {
 	return (pi) => {
+		let read: EarlierMessage[] | undefined;
+		const parts = () => (read ??= past?.() ?? []);
+		const messages = (ctx: unknown) => {
+			const before = parts();
+			return [...before, ...earlierMessages(branchOf(ctx)).map((m) => ({ ...m, n: before.length + m.n }))];
+		};
 		const offer = (on: boolean) => {
 			const active = new Set(pi.getActiveTools());
 			for (const name of EARLIER_TOOLS) {
@@ -37,13 +50,14 @@ export function earlierExtension(): ExtensionFactory {
 			pi.setActiveTools([...active]);
 		};
 		pi.on("session_start", (_event, ctx) => {
-			offer(compacted((ctx as Ctx).sessionManager.getBranch()));
+			offer(parts().length > 0 || compacted(branchOf(ctx)));
 			return undefined;
 		});
 		pi.on("before_agent_start", (event, ctx) => {
-			const on = compacted((ctx as Ctx).sessionManager.getBranch());
-			offer(on);
-			promptSection(event as unknown as PromptEvent, "earlier", on ? EARLIER_SECTION : undefined);
+			const shorter = compacted(branchOf(ctx));
+			const before = parts().length > 0;
+			offer(shorter || before);
+			promptSection(event as unknown as PromptEvent, "earlier", [...(before ? [PARTS_SECTION] : []), ...(shorter ? [EARLIER_SECTION] : [])].join("\n\n"));
 			return undefined;
 		});
 		// A compaction in the middle of a turn: the turn's next request can look back already.
@@ -56,8 +70,7 @@ export function earlierExtension(): ExtensionFactory {
 				...SEARCH_EARLIER,
 				promptSnippet: "search_this_conversation: search this conversation's earlier messages, also the summarized ones",
 				async execute(_id, params, _signal, _onUpdate, ctx) {
-					const messages = earlierMessages((ctx as unknown as Ctx).sessionManager.getBranch());
-					return { content: [{ type: "text", text: formatSearch(params.query, messages) }], details: {} };
+					return { content: [{ type: "text", text: formatSearch(params.query, messages(ctx)) }], details: {} };
 				},
 			}),
 		);
@@ -66,8 +79,7 @@ export function earlierExtension(): ExtensionFactory {
 				...READ_EARLIER,
 				promptSnippet: "read_this_conversation: read earlier messages of this conversation by number",
 				async execute(_id, params, _signal, _onUpdate, ctx) {
-					const messages = earlierMessages((ctx as unknown as Ctx).sessionManager.getBranch());
-					return { content: [{ type: "text", text: formatRead(messages, params.from, params.to) }], details: {} };
+					return { content: [{ type: "text", text: formatRead(messages(ctx), params.from, params.to) }], details: {} };
 				},
 			}),
 		);

@@ -28,6 +28,8 @@ Open **Settings** and choose **Models**.
 
 Press the model’s name in the message box. You can change it halfway through a conversation, for example to start with a fast one and finish with a stronger one.
 
+You can also change who does the work, for example from Codex to Claude Code when your plan runs out. The new one gets what you asked for, the to-do list, the files that changed and the latest messages, and it can look up the rest of the conversation. Until you send the next message, **Undo** takes you back.
+
 The same menu sets how long it thinks. More thinking helps with hard problems, and it takes longer and costs more.
 
 To choose what new conversations start with, use **Which model does what** in **Settings** › **Models**. Projects, conversations, Quick Chat and agents can each have their own.

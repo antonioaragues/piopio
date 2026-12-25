@@ -1,9 +1,9 @@
 /**
- * A conversation that changed who runs it (docs/spec/31 CA7): Piopio's agent ⇄ a coding agent. Each runner keeps its own
+ * A conversation that changed who runs it (docs/spec/31 CA7): Piopio's agent and the coding agents, in any order. Each runner keeps its own
  * history file, so the conversation is a list of segments: the earlier ones (`Segment`, kept in the catalog) and the
  * current one (the entry's own `sessionFile` or `agentFile`). The transcript shows every segment in order, with a line
- * where it switched; the new runner starts from a summary of what came before, sent once as a text attachment
- * ("Conversation so far.md") with the first message after the switch.
+ * where it switched; the new runner starts from a brief of where the work stands (handoff.ts), sent once as a text
+ * attachment ("Conversation so far.md") with the first message after the switch.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -18,6 +18,9 @@ export type Segment = { model: ModelRef; sessionFile?: string; agentFile?: strin
 
 /** Who runs a model: Piopio's agent, or a coding agent by name. */
 export const runnerName = (model: ModelRef): string => (isCodingAgent(model.provider) ? agentName(model.provider) : "Piopio's agent");
+
+/** Whether two models are run by the same agent, so changing between them keeps its session. */
+export const sameRunner = (a: ModelRef, b: ModelRef): boolean => (isCodingAgent(a.provider) || isCodingAgent(b.provider) ? a.provider === b.provider : true);
 
 /** A history file's items as the transcript shows them (pi session or a coding agent's copy), without opening a runtime. */
 export function fileItems(ref: ContainerRef, files: { sessionFile?: string; agentFile?: string }): TimelineItem[] {
@@ -85,31 +88,6 @@ export function pastItems(ref: ContainerRef, segments: readonly Segment[], curre
 		out.push({ kind: "system", id: `switch:${i}`, at: segments[i + 1]?.at ?? segment.at, level: "info", text: `${into} · it starts from a summary of the ${count} message${count === 1 ? "" : "s"} above` });
 	});
 	return out;
-}
-
-/** What came before, for the next runner: who said what, tool calls as one line each, the most recent part kept. */
-export function handoffSummary(items: readonly TimelineItem[], limit = 16_000): string {
-	const lines: string[] = [];
-	// The line about this very switch closes the earlier parts: it's news to nobody.
-	const last = items.at(-1)?.kind === "system" && items.at(-1)!.id.startsWith("switch:") ? items.length - 1 : items.length;
-	for (const item of items.slice(0, last)) {
-		if (item.kind === "user") lines.push(`User: ${item.text}`);
-		else if (item.kind === "assistant") {
-			const text = item.parts.filter((p) => p.type === "text").map((p) => p.text).join("").trim();
-			if (text) lines.push(`Assistant (${item.model ?? "earlier assistant"}): ${text}`);
-		} else if (item.kind === "tool") {
-			const args = item.args as { path?: unknown; command?: unknown } | undefined;
-			const what = typeof args?.command === "string" ? args.command : typeof args?.path === "string" ? args.path : "";
-			lines.push(`(${item.tool}${what ? ` ${what.slice(0, 160)}` : ""}${item.status === "done" ? "" : ` · ${item.status}`})`);
-		} else if (item.kind === "system" && item.id.startsWith("switch:")) lines.push(`— ${item.text} —`);
-	}
-	let body = lines.join("\n\n");
-	if (body.length > limit) body = `…(the earlier part is left out)\n\n${body.slice(body.length - limit)}`;
-	return [
-		"This conversation was run by another assistant until now (or by you, in an earlier session you no longer have). Here is what was said, with tool calls as one line each. Carry on from it; you don't have its tool results, so check files again before relying on them.",
-		"",
-		body,
-	].join("\n");
 }
 
 /** The handoff as the attachment the first message after a switch carries. */

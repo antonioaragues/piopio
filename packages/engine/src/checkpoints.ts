@@ -11,6 +11,8 @@ import { git as userGit } from "./git.js";
 import { EngineError } from "./models.js";
 
 export type FileChange = { path: string; status: "added" | "modified" | "deleted"; added: number; removed: number; binary?: boolean };
+/** pi session entry type for checkpoints (kept in the session file, not sent to the model). */
+export const CHECKPOINT_ENTRY = "piopio.checkpoint";
 export type Checkpoint = { id: string; files: number };
 
 /** Never snapshotted, even without a .gitignore. */

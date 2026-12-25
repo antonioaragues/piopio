@@ -38,12 +38,14 @@ import { appConversationExtension, codingAppsExtension } from "./tools/apps-tool
 import { imagesExtension, type ImagesBridge } from "./tools/images-tool.js";
 import { imageModel, makeImages } from "./images.js";
 import type { Apps, MakeContext } from "./apps.js";
+import { earlierExtension, type EarlierMessage } from "./tools/earlier.js";
 import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
 import { sideExtension } from "./tools/side.js";
 import { broughtInNote, consultExtension, handedTo, handNote, otherAgentsSection } from "./consult.js";
 import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
-import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
+import { earlierParts, firstCheckpoint, handoffBrief } from "./runtimes/handoff.js";
+import { fileAnswers, fileItems, innerOf, pastItems, runnerName, sameRunner, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
 import type { PromptRequest } from "./runtimes/prompts.js";
 import { unattendedAnswer } from "./factories/unattended.js";
@@ -765,9 +767,9 @@ export class Sessions {
 		}
 		let replaced = false;
 		const current = entry.model ?? this.hub.defaultModel;
-		if (change.model && entry.ref.kind !== "agent" && isCodingAgent(change.model.provider) !== isCodingAgent(current.provider)) {
-			// Piopio's agent ⇄ a coding agent (docs/spec/31 CA7): a new runner, from a summary of what came before.
-			await this.switchRunner(entry, current);
+		if (change.model && entry.ref.kind !== "agent" && !sameRunner(change.model, current)) {
+			// Another agent takes over (docs/spec/31 CA7, 61 §5): a new runner, from a brief of where the work stands.
+			await this.switchRunner(entry, current, change.model);
 			replaced = true;
 		}
 		if (this.open.has(ref.id) && !replaced) await (await this.runtime(ref)).configure(change);
@@ -923,10 +925,10 @@ export class Sessions {
 
 	/**
 	 * Closes the conversation's runner so the next open uses the new one (the caller sets the model). With messages, the
-	 * current part becomes an earlier segment and the next one starts from its summary. Without any, it's dropped; and
+	 * current part becomes an earlier segment and the next one starts from a brief of it. Without any, it's dropped; and
 	 * when the part before it ran on the runner you're going back to, that part is the current one again (an undo).
 	 */
-	private async switchRunner(entry: CatalogEntry, from: ModelRef): Promise<void> {
+	private async switchRunner(entry: CatalogEntry, from: ModelRef, to: ModelRef): Promise<void> {
 		const open = this.open.get(entry.ref.id);
 		this.open.delete(entry.ref.id);
 		const runtime = open ? await open.catch(() => undefined) : undefined;
@@ -945,7 +947,7 @@ export class Sessions {
 		delete entry.agentFile;
 		delete entry.sessionFile;
 		const previous = entry.segments?.at(-1);
-		if (previous && isCodingAgent(previous.model.provider) !== isCodingAgent(from.provider)) {
+		if (previous && sameRunner(previous.model, to)) {
 			entry.segments!.pop();
 			if (previous.sessionFile) entry.sessionFile = previous.sessionFile;
 			if (previous.agentFile) entry.agentFile = previous.agentFile;
@@ -2292,7 +2294,7 @@ export class Sessions {
 
 	private async openRuntime(entry: CatalogEntry): Promise<Runtime> {
 		if (entry.ref.kind !== "build") await this.chat?.resources.ready();
-		const runtime = this.withSegments(entry, await this.createRuntime(entry));
+		const runtime = await this.withSegments(entry, await this.createRuntime(entry));
 		if (!this.search.isIndexed(entry.ref.id)) this.search.replaceSession(entry.ref.id, entry.title, entry.updatedAt, runtime.snapshot().items);
 		this.usage.record(entry, runtime.snapshot().items);
 		// What it waits on you for, from now on (docs/spec/57 PP6); an agent's approvals come from its Inbox instead.
@@ -2326,13 +2328,13 @@ export class Sessions {
 	}
 
 	/** A conversation that changed who runs it: its earlier parts before the current runtime's (docs/spec/31 CA7). */
-	private withSegments(entry: CatalogEntry, runtime: Runtime): Runtime {
+	private async withSegments(entry: CatalogEntry, runtime: Runtime): Promise<Runtime> {
 		if (!entry.segments?.length) return runtime;
 		const past = pastItems(entry.ref, entry.segments, entry.model ?? this.hub.defaultModel);
 		const handoff = entry.handoff
 			? {
 					from: entry.segments.at(-1)!.model,
-					summary: handoffSummary(past),
+					summary: handoffBrief(entry.segments, runnerName(entry.segments.at(-1)!.model), await this.changedSince(entry, firstCheckpoint(entry.segments))),
 					sent: () => {
 						delete entry.handoff;
 						this.save();
@@ -2340,6 +2342,17 @@ export class Sessions {
 				}
 			: undefined;
 		return new SegmentedRuntime(runtime, past, handoff);
+	}
+
+	/** The project's files that differ from a checkpoint; undefined without one, or when it's gone. */
+	private async changedSince(entry: CatalogEntry, checkpoint: string | undefined) {
+		return checkpoint && entry.cwd ? this.checkpoints.changes(entry.cwd, checkpoint).catch(() => undefined) : undefined;
+	}
+
+	/** What other agents said and did earlier in this conversation, for the tools that look it up (docs/spec/61 §5). */
+	private earlierOf(entry: CatalogEntry): { earlier?: () => EarlierMessage[] } {
+		const segments = entry.segments;
+		return segments?.length ? { earlier: () => earlierParts(segments) } : {};
 	}
 
 	/** A conversation's items from its files (every part), without opening it. */
@@ -2522,6 +2535,7 @@ export class Sessions {
 			},
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
 			...(!entry.parent && !entry.helper && !entry.factory ? { waiting: this.about.bridge(entry) } : {}),
+			...this.earlierOf(entry),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			...(entry.projectPath ? { trustPath: entry.projectPath } : {}),
 			plan: { initial: () => entry.planMode ?? false },
@@ -3192,6 +3206,7 @@ export class Sessions {
 			...this.imagesFor(entry),
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
 			...(!entry.parent && !entry.helper && !entry.factory ? { waiting: this.about.bridge(entry) } : {}),
+			...this.earlierOf(entry),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			// No side conversations in a chat (2026-12-12, docs/spec/24): Build sessions only.
 			...(this.automations ? { automations: this.automationsBridge(entry) } : {}),
@@ -3309,6 +3324,7 @@ export class Sessions {
 			// The simulator without simulator_build: a coding agent builds with its own commands, in its own sandbox.
 			...(this.simulatorFor(entry) && entry.cwd ? [simulatorExtension({ cwd: entry.cwd })] : []),
 			...(history && !history.off() ? [historySdkExtension(history)] : []),
+			...(entry.segments?.length ? [earlierExtension(this.earlierOf(entry).earlier)] : []),
 			...(entry.ref.kind === "thread" && this.aboutMeReadOnly && !entry.temporary ? [this.aboutMeReadOnly] : []),
 			// A review on a coding agent reports its findings the same way (05-build "Review by an agent").
 			...(entry.reviewFor ? [codeReviewExtension(this.reviewBridge(entry))] : []),

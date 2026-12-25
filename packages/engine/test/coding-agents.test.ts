@@ -178,7 +178,7 @@ describe("switching between Piopio's agent and Claude Code (docs/spec/31 CA7)", 
 		const first = snap.items.find((i) => i.kind === "user" && i.text === "now claude");
 		expect(first).toMatchObject({ attachments: [{ name: "Conversation so far.md", kind: "text" }] });
 		const echoed = snap.items.at(-1)!;
-		expect(echoed.kind === "assistant" && echoed.parts[0]!.text).toContain("User: first on pi");
+		expect(echoed.kind === "assistant" && echoed.parts[0]!.text).toContain("> first on pi");
 
 		await a.client.call("sessions.configure", { ref, model: FAUX });
 		await a.client.call("sessions.submit", { ref, input: { text: "back on pi" } });
