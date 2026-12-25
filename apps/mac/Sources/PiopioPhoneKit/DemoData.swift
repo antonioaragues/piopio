@@ -5,7 +5,8 @@ import PiopioKit
 struct DemoData {
     let now: Date
 
-    static func stamp(_ d: Date) -> String { d.formatted(.iso8601.time(includingFractionalSeconds: true)) }
+    /// With its day, as the engine writes it: the time alone put yesterday's chats above today's in the mornings.
+    static func stamp(_ d: Date) -> String { d.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
     private func ago(_ minutes: Double) -> String { Self.stamp(now.addingTimeInterval(-minutes * 60)) }
 
     static func state(_ status: SessionStatus, mode: ApprovalMode? = nil) -> SessionState {

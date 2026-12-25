@@ -37,6 +37,13 @@ private let always = DecisionAnswer(id: "always", label: "Always allow npm", rol
     #expect(list.projects.map(\.sessions.count) == [2, 1])
     #expect(list.agents.map(\.title) == ["Reading list", "Trip planner"])
     #expect(list.chats.map(\.title) == ["Three days in Lisbon", "Why my bread is dense"])
+    // The same at any time of day.
+    let midnight = ISO8601DateFormatter().date(from: "2026-12-24T00:00:00Z")!
+    for hour in 0..<24 {
+        let demo = await DemoClient(pace: .zero, now: midnight.addingTimeInterval(Double(hour) * 3600)).home()
+        let list = HomeList(sessions: demo.sessions, projects: demo.projects, decisions: demo.decisions, live: demo.live)
+        #expect(list.chats.map(\.title) == ["Three days in Lisbon", "Why my bread is dense"], "at \(hour):00")
+    }
 }
 
 /// Waits for the store to catch up with the example's events.
