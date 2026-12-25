@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a coordinator to a project</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1F1F1E}a:hover{color:#2F6FDE}
+</style>
+</helmet>
+<div style="width: 560px; height: 560px; box-sizing: border-box; padding: 28px; background: #FCFCFB; color: #1F1F1E; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, sans-serif; font-size: 13.5px; line-height: 1.5; border: 1px solid rgba(0,0,0,0.14); border-radius: 12px; display: flex; flex-direction: column">
+<h1 style="margin: 0 0 6px; font-size: 20px; line-height: 1.25">Add a coordinator to wiki</h1>
+<p style="margin: 0 0 18px; color: #5F5F5B">One conversation to ask for everything in this project. Piopio starts a thread for each piece of work there and tells you what needs you.</p>
+<div style="display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-top: 1px solid rgba(0,0,0,0.09)"><span style="font-weight: 500">What you have</span><span style="color: #5F5F5B">Your 3 conversations stay as they are.</span></div><div style="display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-top: 1px solid rgba(0,0,0,0.09)"><span style="font-weight: 500">Its threads</span><span style="color: #5F5F5B">Each works on its own copy, so they don’t overwrite each other. You decide what to merge.</span></div><div style="display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-top: 1px solid rgba(0,0,0,0.09)"><span style="font-weight: 500">If you remove it</span><span style="color: #5F5F5B">Its threads become normal conversations.</span></div>
+<div style="height: 1px; background: rgba(0,0,0,0.09); margin-bottom: 12px"></div><fieldset style="margin: 0; padding: 0; border: 0; min-width: 0"><legend style="padding: 0 0 4px; font-weight: 500">Starting threads</legend><label style="display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; cursor: pointer"><input type="radio" name="start" checked style="accent-color: #1F1F1E; margin: 3px 0 0"><span>On its own<br><span style="font-size: 12.5px; color: #5F5F5B">For what you ask. Its own ideas wait for you to start them.</span></span></label><label style="display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; cursor: pointer"><input type="radio" name="start"  style="accent-color: #1F1F1E; margin: 3px 0 0"><span>Ask me each time<br><span style="font-size: 12.5px; color: #5F5F5B">You confirm every thread before it starts.</span></span></label></fieldset>
+<div style="flex: 1"></div><div style="display: flex; justify-content: flex-end; gap: 8px"><button type="button"  style="height: 28px; padding: 0 11px; border-radius: 8px; font: 500 12.5px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer; background: none; color: #5F5F5B; border: 0">Cancel</button><button type="button"  style="height: 28px; padding: 0 11px; border-radius: 8px; font: 500 12.5px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer; background: #1F1F1E; color: #fff; border: 0">Add Coordinator</button></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":560}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -6,6 +6,8 @@ Status: decisions SC1â€“SC9 confirmed by the user 2026-11-12; the questions of Â
 Build session still sends one to another project with `project`. Existing chats' side conversations stay as they are.
 `side_send`, `side_read`, `side_stop` and `side_dismiss`, and the rules about reports, are declared only once the
 session has a side conversation or a proposal (`MANAGE` in tools/side.ts).
+**2026-12-25: 61 (draft, not built)** would make a project's coordinator start them for what you asked and hear their reports
+sooner. Other conversations keep the rules here.
 Reference: the Claude
 desktop app, which opens a separate session when a request has nothing to do with the one you're in
 ([the card](../design/side-conversations/reference-card.png), [the note back](../design/side-conversations/reference-note.png)).

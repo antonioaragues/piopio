@@ -1,0 +1,71 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T16:24:48Z"
+ },
+ "title": "Piopio: el coordinador de un proyecto",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 820,
+   "title": "1 · Proyecto con coordinador",
+   "is_interactive": true
+  },
+  "Thread.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 820,
+   "title": "2 · Un hilo abierto al lado",
+   "is_interactive": true
+  },
+  "Classic.dc.html": {
+   "x": 0,
+   "y": 940,
+   "w": 1280,
+   "h": 820,
+   "title": "3 · Proyecto clásico, misma barra lateral",
+   "is_interactive": true
+  },
+  "Menu.dc.html": {
+   "x": 1360,
+   "y": 940,
+   "w": 1280,
+   "h": 820,
+   "title": "4 · Añadirlo: menú del proyecto",
+   "is_interactive": true
+  },
+  "AddCoordinator.dc.html": {
+   "x": 0,
+   "y": 1880,
+   "w": 560,
+   "h": 560,
+   "title": "5 · La hoja que abre"
+  },
+  "Settings.dc.html": {
+   "x": 640,
+   "y": 1880,
+   "w": 600,
+   "h": 820,
+   "title": "6 · Ajustes del proyecto",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Thread.dc.html",
+  "Classic.dc.html",
+  "Menu.dc.html",
+  "AddCoordinator.dc.html",
+  "Settings.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
