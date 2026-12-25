@@ -740,7 +740,7 @@ FA-0b doesn't wait for it.
 ### FA-5, as it's built (from 2026-12-24)
 
 The user chose on 2026-12-24 to start with factories on a Piopio Server, before FA-1 to FA-4. **Not yet:** a factory
-doesn't run on a server. What's there is the first piece it needs.
+doesn't run on a server. How it will is in §17.
 
 - **The sandbox on Linux** (extensions `sandbox-linux.ts`): the rules of the Mac's sandbox, kept by bubblewrap. A
   command writes only in its project, temporary folders and caches; Piopio's data and sign-ins are hidden; it has its
@@ -750,14 +750,87 @@ doesn't run on a server. What's there is the first piece it needs.
 - **Different from the Mac's:** a filtered command doesn't reach a server another command started; an empty `.pi` and
   `.git/hooks` are made when missing, so they can't be planted; `.pi` is read-only whole, and a `.pi` that's a symlink
   stops the project's commands; the coding agents' files (`.mcp.json`…) are protected only when they exist.
-- **A server doesn't have it on yet.** The image has bubblewrap, but Docker's defaults don't let it start. Tried in
-  Docker 29 (no AppArmor on that machine), as the image's user and with no capability added, it starts with
-  `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`. With AppArmor it should also need
-  `apparmor=unconfined`, and Ubuntu from 23.10 may refuse it anyway (neither tried). Those loosen the container, so
-  `dockerRun` doesn't pass them until the user says so. A server already set up needs its container made again: Update
-  changes only Piopio's bundle.
-- **Before the line is turned on there:** a factory must refuse to run without the sandbox, since its project's checks
-  would run unconfined; then moving a factory (one side active at a time) and `factories.*` and its gates through the Mac.
+- **It isn't what a server in Docker will use.** Docker's defaults don't let bubblewrap start; it needs
+  `seccomp=unconfined` and `systempaths=unconfined`, which loosen the container. The user didn't want that trade
+  (2026-12-25), so commands there get a container of their own instead (§17). This sandbox stays for Linux outside
+  Docker, where it can start.
+- **The workshop, tried** (docs/spikes/workshop, 2026-12-25): §17's two containers as a prototype, with Docker's
+  protections on; its 14 checks pass. Nothing of it is in Piopio yet.
 - **`git push` in a trial, before git 2.46:** an empty push address doesn't empty the list, so a repository with a push
   address of its own could still be pushed to where no sign-in was needed. It has no program to receive it now
   (`remote.origin.receivepack`).
+
+## 17. A factory on your server (FA-5)
+
+The experience was agreed with the user on 2026-12-25; the first version moves only factories with no job under way.
+**Not built.** It says how SF18's "later on a Piopio Server" works.
+
+### 17.1 What you see
+
+**You see one thing, your server.** That it's two containers is never said.
+
+**Setting it up** is Settings › Cloud › Set Up a Server… as today, by its three paths. At the end Piopio runs a command
+there that tries to reach what it shouldn't, and the card says **Ready for factories**, or what's missing.
+
+**A server set up before this** says "Your server needs an update to run factories". Its container has to be made again,
+which Update doesn't do (33 §18), and its data stays:
+
+| Set up by | What you do |
+|---|---|
+| SSH | One button: Piopio installs again over SSH |
+| The command | Paste the new command on that machine |
+| Rent one | Open (§17.4): Piopio keeps no way into the machine but the server itself |
+
+**Moving a factory.** In its Setup, **Move…** beside "Runs on this Mac". A sheet says first:
+
+- what goes: the queue, the intake, the limits, the stations and their instructions, the history;
+- what's missing there, solved in the sheet: GitHub's sign-in, trust in the project;
+- a station whose model can't go (a model on this Mac, a plan): pick another;
+- **jobs under way: Wait for them, or Cancel them.** While it waits, the factory takes nothing new and says "Moving when
+  2 jobs finish", with **Don't move**. A job at a gate counts as under way: it needs your answer.
+
+Then the server clones the project and runs Setup and the check on the base (SF30). If the check gives no useful result
+there (it needs Xcode, say), the factory stays on this Mac and says why. Only after it passes, or names the tests that
+fail, does the server take over.
+
+**Every day** it's the same page, with **On your server**. With the Mac closed it takes issues and works. Its gates wait,
+and are on Home when you open the Mac; the phone comes with 57.
+
+**Bring Back to This Mac** works the same way. **When the server doesn't answer**, the page says so and since when, with
+what it last showed; the factory never starts on the Mac by itself, since both could take the same issue. When the
+server is gone for good, **Start Again on This Mac** says that first and asks.
+
+### 17.2 Decisions (proposed)
+
+| # | Decision |
+|---|---|
+| SF37 | **The workshop.** A server is two containers. Piopio's has the keys, the conversations and the network. The workshop has the projects' files and runs every command, with no network, no key and Docker's protections on. Each project is a Linux user of its own there. |
+| SF38 | **The engine never opens a project's files on a server.** Reading, writing, searching, git and commands all go through the workshop. Otherwise a symlink, a git hook or a setting left by a command would act beside the keys. |
+| SF39 | **Publishing goes by a bundle.** The workshop hands over the commits; the engine takes them into a repository of its own, checks that the commit is the one verified (SF13), and pushes from there. Fetching goes the other way. |
+| SF40 | **One way out.** The workshop reaches the internet only through Piopio's filter (39), with a token per project. A trusted project's filter lets any public site through, but only over HTTP and HTTPS: git over SSH or a database elsewhere isn't reachable. |
+| SF41 | **No workshop, no factory.** A factory doesn't start on a server without it, and never runs a command unconfined. |
+| SF42 | **One side at a time.** The factory has one owner, written on both sides with a number that grows with each move. The Mac stops its own first, the server takes it and answers, and only then does it start there. If the answer is lost, neither runs until the Mac asks again. |
+
+### 17.3 Order of work
+
+1. ~~The workshop as a prototype~~ (docs/spikes/workshop).
+2. The workshop in the server's image and its install by the three paths, with the check that ends the setup.
+3. The engine's files, git and commands through it (SF38), first for Build conversations on a server, which run
+   unconfined today.
+4. The line on the server: SF39 to SF41, with a factory made there by a test.
+5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
+
+**Done when** a factory moved from the Mac takes an issue with the Mac closed, waits at its brief, and after your yes on
+Home opens its pull request; and a job told to read Piopio's key, reach a site that isn't allowed and touch another
+project's files does none of the three.
+
+### 17.4 Open
+
+- **A rented server set up before this:** back it up, rent another, restore and delete the old one (all exist, 33 §14 and
+  §18), or give the machine a way to make its containers again.
+- **Tools a project needs** (Go, Java, a system library): the workshop's system is read-only. Which come in the image,
+  and how a project adds its own.
+- **Tests that need Docker** don't run there.
+- **Servers on localhost:** projects have separate users but share the workshop's localhost, so one can reach another's
+  dev server while it runs.
+- **Limits on memory and disk**, so a job can't fill the machine.
