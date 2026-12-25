@@ -18,8 +18,9 @@ no key, environment, engine socket or Docker socket within reach; one project ca
 Node, Python, git and npm go through the filter with a token per project, and nothing goes round it; a commit is
 published from a bundle without its hooks or settings running beside the keys. A command costs about 2.5 ms more.
 
-With the two barriers taken away (the engine's data mounted and the same user) the checks on keys fail, as they should;
-with only the data mounted they still pass, since the user is another.
+With the two barriers taken away (the engine's data mounted and the same user) the first check on keys fails, as it
+should, and the run was stopped there: it hung. With only the data mounted they all still pass, since the user is
+another.
 
 - **`--init` is needed:** without it, what commands leave behind stays as zombies.
 
