@@ -1,0 +1,58 @@
+/** Runs a job's command (Check's, the base's): its output's end, its exit and whether its time ran out. */
+import { spawn } from "node:child_process";
+import type { CommandRun } from "./runner.js";
+
+const MAX_OUTPUT = 1_000_000;
+/** From asking a command to end to ending it. */
+const GRACE_MS = 5_000;
+
+/**
+ * Its time, or a stop, ends everything it started: ending only the shell left a hung test runner going, and the job
+ * waited for it for as long as it held the output open.
+ */
+export function runCommand(shell: string, line: string, cwd: string, o: { timeoutMs: number; signal: AbortSignal; graceMs?: number }): Promise<CommandRun> {
+	const started = Date.now();
+	return new Promise((resolve) => {
+		const child = spawn(shell, ["-c", line], { cwd, env: { ...process.env, CI: "1" }, detached: true });
+		let output = "";
+		let timedOut = false;
+		let forced: NodeJS.Timeout | undefined;
+		const add = (chunk: Buffer) => {
+			output += chunk.toString("utf8");
+			if (output.length > MAX_OUTPUT) output = output.slice(-MAX_OUTPUT);
+		};
+		child.stdout.on("data", add);
+		child.stderr.on("data", add);
+		const signal = (name: NodeJS.Signals) => {
+			try {
+				if (child.pid) process.kill(-child.pid, name);
+			} catch {
+				// Nothing of it is left.
+			}
+		};
+		const end = () => {
+			if (forced) return;
+			signal("SIGTERM");
+			forced = setTimeout(() => {
+				signal("SIGKILL");
+				// One that moved to a group of its own still holds the output; the job doesn't wait for it.
+				child.stdout.destroy();
+				child.stderr.destroy();
+			}, o.graceMs ?? GRACE_MS);
+		};
+		const timer = setTimeout(() => {
+			timedOut = true;
+			end();
+		}, o.timeoutMs);
+		const done = (exit: number | null, more = "") => {
+			clearTimeout(timer);
+			clearTimeout(forced);
+			o.signal.removeEventListener("abort", end);
+			resolve({ exit, output: output + more, ms: Date.now() - started, timedOut });
+		};
+		o.signal.addEventListener("abort", end, { once: true });
+		if (o.signal.aborted) end();
+		child.on("close", (code) => done(code));
+		child.on("error", (error) => done(null, `\n${error.message}`));
+	});
+}

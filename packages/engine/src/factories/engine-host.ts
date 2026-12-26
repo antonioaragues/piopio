@@ -14,6 +14,7 @@ import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Engine } from "../server.js";
 import { setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
+import { runCommand } from "./command.js";
 import type { Job } from "./model.js";
 import type { CommandRun, RunnerHost, Turn } from "./runner.js";
 import { stationMode } from "./unattended.js";
@@ -25,7 +26,6 @@ import type { CatalogEntry } from "../sessions/catalog-entry.js";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
 /** Output a command keeps (its tail): enough for evidence, not a log file in memory. */
-const MAX_OUTPUT = 1_000_000;
 
 /** "openrouter/anthropic/claude-x" → { provider: "openrouter", id: "anthropic/claude-x" }. */
 export function modelOf(runtime: string): ModelRef {
@@ -122,33 +122,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		async run(command, cwd, repo, o): Promise<CommandRun> {
 			const host = await worktrees(repo, o.trial);
 			const line = host.commandLine(command, cwd, repo);
-			const started = Date.now();
-			return new Promise((resolve) => {
-				const child = spawn(host.shell, ["-c", line], { cwd, env: { ...process.env, CI: "1" } });
-				let output = "";
-				let timedOut = false;
-				const add = (chunk: Buffer) => {
-					output += chunk.toString("utf8");
-					if (output.length > MAX_OUTPUT) output = output.slice(-MAX_OUTPUT);
-				};
-				child.stdout.on("data", add);
-				child.stderr.on("data", add);
-				const kill = () => child.kill("SIGTERM");
-				const timer = setTimeout(() => {
-					timedOut = true;
-					kill();
-				}, o.timeoutMs);
-				o.signal.addEventListener("abort", kill, { once: true });
-				child.on("close", (code) => {
-					clearTimeout(timer);
-					o.signal.removeEventListener("abort", kill);
-					resolve({ exit: code, output, ms: Date.now() - started, timedOut });
-				});
-				child.on("error", (error) => {
-					clearTimeout(timer);
-					resolve({ exit: null, output: `${output}\n${error.message}`, ms: Date.now() - started, timedOut });
-				});
-			});
+			return runCommand(host.shell, line, cwd, o);
 		},
 		// Without hooks: they'd run outside the sandbox with nobody watching, and a job's agent can edit them (husky keeps
 		// them in the project). What they check, Check does.
