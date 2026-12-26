@@ -307,7 +307,7 @@ struct CommitSheet: View {
                     .buttonStyle(PillStyle())
                     .disabled(!canCommit)
                 Button("Commit \(selected.count == 1 ? "1 file" : "\(selected.count) files")") { Task { await commit(push: false) } }
-                    .buttonStyle(PillStyle(kind: .strong))
+                    .buttonStyle(PillStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canCommit)
             }

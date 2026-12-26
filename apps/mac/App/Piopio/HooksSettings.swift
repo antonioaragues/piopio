@@ -84,7 +84,7 @@ struct HooksCard: View {
             }
             HStack {
                 Spacer()
-                Button("Import \(claude.count) hook\(claude.count == 1 ? "" : "s")") { importClaude(project) }.buttonStyle(PillStyle(kind: .strong, compact: true))
+                Button("Import \(claude.count) hook\(claude.count == 1 ? "" : "s")") { importClaude(project) }.buttonStyle(PillStyle(kind: .primary, compact: true))
             }
         }
         .padding(12)
@@ -184,7 +184,7 @@ struct HookSheet: View {
                             .buttonStyle(.plain).foregroundStyle(Color.dsFg2)
                     }
                     Button("Cancel", action: done).buttonStyle(.plain).foregroundStyle(Color.dsFg2).keyboardShortcut(.cancelAction)
-                    Button(info == nil ? "Add" : "Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(PillStyle(kind: .strong, compact: true)).disabled(!valid)
+                    Button(info == nil ? "Add" : "Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(PillStyle(kind: .primary, compact: true)).disabled(!valid)
                 }
                 .font(.system(size: 12.5))
                 if let tried, !tried.output.isEmpty {

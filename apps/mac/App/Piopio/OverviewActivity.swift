@@ -37,7 +37,7 @@ struct OverviewActivityTab: View {
             } else if let error {
                 Text(error).font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.top, 20)
             } else {
-                ProgressView().controlSize(.small).padding(.top, 30).frame(maxWidth: .infinity)
+                loading.skeleton()
             }
             disk
         }
@@ -73,6 +73,26 @@ struct OverviewActivityTab: View {
         case .month: "last month"
         case .lastMonth: "the month before"
         case .twelveMonths: "the year before"
+        }
+    }
+
+    /// The three highlights and the grid of days, grey, while they come.
+    private var loading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                ForEach(0..<3, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 0) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.dsTrack).frame(width: 28, height: 28)
+                        Ghost("000", size: 28).padding(.top, 10)
+                        Ghost("messages you sent", size: 13)
+                        Ghost("+00 vs last month", size: 12).padding(.top, 1)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+                }
+            }
+            YearOfDays(days: []).padding(.top, 22)
         }
     }
 

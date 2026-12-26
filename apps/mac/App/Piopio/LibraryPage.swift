@@ -160,15 +160,7 @@ struct LibraryPage: View {
     }
 
     private func chip(_ id: LibraryKind?, _ title: String) -> some View {
-        let on = id == kind
-        return Button { kind = id } label: {
-            Text(title)
-                .font(.system(size: 12.5)).foregroundStyle(on ? Color.dsInvFg : Color.dsFg)
-                .padding(.horizontal, 11).frame(height: 26)
-                .background(Capsule().fill(on ? Color.dsInv : Color.dsChip))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        FilterChip(title, on: id == kind) { kind = id }
     }
 
     private func shelf(_ pins: [LibraryEntry]) -> some View {

@@ -1211,7 +1211,7 @@ struct TrustBanner: View {
 
     @ViewBuilder private var buttons: some View {
         Button("Don't Trust") { Task { await engine.setTrust(false, for: project) } }.buttonStyle(PillStyle(compact: true))
-        Button("Trust Project") { Task { await engine.setTrust(true, for: project) } }.buttonStyle(PillStyle(kind: .strong, compact: true))
+        Button("Trust Project") { Task { await engine.setTrust(true, for: project) } }.buttonStyle(PillStyle(kind: .primary, compact: true))
     }
 
     /// What waits for trust: the project's own setup, its commands' network (docs/spec/39), or both.

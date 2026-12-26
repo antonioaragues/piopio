@@ -428,14 +428,7 @@ struct AgentDefinitionView: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            SetupRow("Memory") {
-                HStack(spacing: 4) {
-                    Text(learned.map { $0 == 0 ? "Nothing learned yet" : "\($0) thing\($0 == 1 ? "" : "s") learned" } ?? "…").foregroundStyle(Color.dsFg)
-                    Text("·").foregroundStyle(Color.dsFg3)
-                    Button("View") { showingMemory = true }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                }
-                .font(.system(size: 12.5))
-            }
+            SetupLink("Memory", value: learned.map { $0 == 0 ? "Nothing learned yet" : "\($0) thing\($0 == 1 ? "" : "s") learned" } ?? "…") { showingMemory = true }
             // Its learning switch lives on the agent (spec 45 SR1); Settings › Memory only lists it.
             if def?.tools.builtin.contains("memory") == true {
                 SetupRow("Learns facts by itself", subtitle: ownMemory ? "What it learns shows in its conversation, with Undo" : "Its MCP memory decides what it keeps") {
@@ -443,13 +436,11 @@ struct AgentDefinitionView: View {
                 }
             }
             if def?.tools.builtin.contains("files") == true {
-                SetupRow("Files", subtitle: fileCount == 0 ? "Send them in its chat" : nil) {
-                    HStack(spacing: 4) {
-                        Text(fileCount.map { $0 == 0 ? "No files yet" : "\($0) file\($0 == 1 ? "" : "s")" } ?? "…").foregroundStyle(Color.dsFg)
-                        Text("·").foregroundStyle(Color.dsFg3)
-                        Button("View") { showingFiles = true }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    }
-                    .font(.system(size: 12.5))
+                // With no files there's nothing to open: it only says how they get there.
+                if fileCount == 0 {
+                    SetupRow("Files", subtitle: "Send them in its chat") { Text("No files yet").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+                } else {
+                    SetupLink("Files", value: fileCount.map { "\($0) file\($0 == 1 ? "" : "s")" } ?? "…") { showingFiles = true }
                 }
             }
         }
@@ -723,6 +714,32 @@ struct SetupRow<Control: View>: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: subtitle == nil ? 40 : 48)
+    }
+}
+
+/// A setup row that opens something: the whole row is the button.
+struct SetupLink: View {
+    let title: String
+    let value: String
+    let open: () -> Void
+
+    init(_ title: String, value: String, open: @escaping () -> Void) {
+        self.title = title
+        self.value = value
+        self.open = open
+    }
+
+    var body: some View {
+        Button(action: open) {
+            SetupRow(title) {
+                HStack(spacing: 8) {
+                    Text(value).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(HoverRowStyle())
     }
 }
 

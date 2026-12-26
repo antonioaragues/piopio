@@ -334,8 +334,8 @@ struct HomeView: View {
     }
 }
 
-/// Home's tabs (design 3a): a segmented control on the left, the selected tab white with a soft shadow; "Waiting on
-/// you" carries its count.
+/// Home's tabs (design 3a): a segmented control on the left, "Waiting on you" carries its
+/// count.
 private struct HomeTabs: View {
     let tabs: [HomeView.Tab]
     let selected: HomeView.Tab
@@ -348,9 +348,7 @@ private struct HomeTabs: View {
             HStack(spacing: 6) {
                 Text(only.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg2)
                 if only == .waiting, count > 0 {
-                    Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(StatusTone.badge, in: Capsule())
+                    CountBadge(count: count)
                 }
             }
             .padding(.leading, 4)
@@ -361,35 +359,9 @@ private struct HomeTabs: View {
     }
 
     private var segments: some View {
-        HStack(spacing: 4) {
-            ForEach(tabs, id: \.self) { t in
-                let on = t == selected
-                Button { withAnimation(.snappy(duration: 0.18)) { select(t) } } label: {
-                    HStack(spacing: 6) {
-                        Text(t.title)
-                        if t == .waiting, count > 0 {
-                            Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(StatusTone.badge, in: Capsule())
-                        }
-                    }
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.dsFg)
-                    .padding(.horizontal, 14).padding(.vertical, 6)
-                    .background {
-                        if on {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.dsSeg)
-                                .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(Color.dsTrack, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        NeutralSegmented(selection: Binding(get: { selected }, set: { t in withAnimation(.snappy(duration: 0.18)) { select(t) } }),
+                         options: tabs.map { ($0, $0.title) }, count: { $0 == .waiting ? count : 0 })
+            .fixedSize()
     }
 }
 

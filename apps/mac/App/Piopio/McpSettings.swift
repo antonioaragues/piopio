@@ -715,8 +715,7 @@ struct AddMcpServerView: View {
                 }
                 .padding(.top, 10)
             }
-            Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14).padding(.bottom, 12)
+            NeutralSegmented(selection: $mode, options: Mode.allCases.map { ($0, $0.rawValue) }).fixedSize().padding(.top, 14).padding(.bottom, 12)
             // Paste JSON takes the form's place at the form's size, so the sheet doesn't jump between tabs.
             if mode == .json { form.hidden().overlay(alignment: .topLeading) { jsonForm } } else { form }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 8) }
@@ -767,8 +766,7 @@ struct AddMcpServerView: View {
                     if onServer {
                         Text("Your server's conversations").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
                     } else {
-                        Picker("", selection: $oneProject) { Text("All projects").tag(false); Text("One project…").tag(true) }
-                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        NeutralSegmented(selection: $oneProject, options: [(false, "All projects"), (true, "One project…")]).fixedSize()
                     }
                     if oneProject && !onServer {
                         Picker("", selection: $projectId) {

@@ -215,7 +215,7 @@ struct TemporaryStrip: View {
                 .font(.system(size: 12))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Keep", action: keep).buttonStyle(PillStyle(kind: .strong, compact: true))
+            Button("Keep", action: keep).buttonStyle(PillStyle(kind: .primary, compact: true))
             Button(action: close) { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
                 .buttonStyle(.plain).foregroundStyle(Color.dsFg3)
                 .help("Hide until you come back")

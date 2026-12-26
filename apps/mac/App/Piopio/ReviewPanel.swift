@@ -48,7 +48,7 @@ struct ReviewPanel: View {
                 .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             if review.status == .done, open.count > 1 {
                 Button("Fix all \(open.count)") { Task { await session.fix(open, from: review) } }
-                    .buttonStyle(PillStyle(kind: .strong, compact: true))
+                    .buttonStyle(PillStyle(kind: .primary, compact: true))
             }
             if review.status == .done, !shown.isEmpty {
                 Button { folded.toggle() } label: { Image(systemName: folded ? "chevron.down" : "chevron.up").font(.system(size: 10, weight: .semibold)) }

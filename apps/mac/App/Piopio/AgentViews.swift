@@ -558,10 +558,7 @@ struct AgentMemoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Picker("", selection: $partition) {
-                    ForEach(info?.partitions ?? []) { Text($0.label).tag($0.id) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                NeutralSegmented(selection: $partition, options: (info?.partitions ?? []).map { ($0.id, $0.label) }).fixedSize()
                 Toggle("Facts only", isOn: $factsOnly).toggleStyle(.checkbox).font(.system(size: 12))
                 Spacer()
                 Text(info?.provider == "builtin" ? "Built-in memory" : info?.provider == "cloud" ? "Kept in your cloud" : "Provider: \(info?.provider ?? "")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)

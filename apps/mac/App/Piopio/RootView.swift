@@ -485,7 +485,7 @@ struct EngineBanner: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(Color.dsFg)
             Spacer()
-            Button("Restart") { Task { await engine.start() } }.buttonStyle(PillStyle(kind: .strong, compact: true))
+            Button("Restart") { Task { await engine.start() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
             Button("Logs") { engine.revealLogs() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
         .padding(.horizontal, 14)
@@ -563,7 +563,7 @@ private struct MigrationReportHost: ViewModifier {
                     }
                     HStack {
                         Spacer()
-                        Button("Done", action: close).buttonStyle(PillStyle(kind: .strong)).keyboardShortcut(.defaultAction)
+                        Button("Done", action: close).buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
                     }
                 }
                 .padding(24)

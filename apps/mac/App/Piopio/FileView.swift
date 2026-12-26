@@ -514,7 +514,7 @@ struct VisualSheet: View {
                 Text(visual.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                 if let note = visual.note { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail) }
                 Spacer()
-                Button("Done", action: close).buttonStyle(PillStyle(kind: .strong, compact: true)).keyboardShortcut(.cancelAction)
+                Button("Done", action: close).buttonStyle(PillStyle(kind: .primary, compact: true)).keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 16)
             .frame(height: 48)
@@ -594,7 +594,7 @@ struct FileSheet: View {
                     .buttonStyle(IconButtonStyle()).help(LibraryMembership.contains(url.path) ? "Show in Library" : "Add to Library")
                     .accessibilityLabel(LibraryMembership.contains(url.path) ? "Show in Library" : "Add to Library")
                 Button("Open") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(compact: true)).help("Open in its default app")
-                Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .strong, compact: true)).keyboardShortcut(.cancelAction)
+                Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .primary, compact: true)).keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 16)
             .frame(height: 48)

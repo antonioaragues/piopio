@@ -87,16 +87,10 @@ struct AutomationsPage: View {
                         chip(nil, "All")
                         ForEach(runners, id: \.self) { id in chip(id, engine.runnerName(id), tile: id) }
                         if let project {
-                            Button { item = .automations(nil) } label: {
-                                HStack(spacing: 5) {
-                                    Text("In \(project.name)")
-                                    Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold))
-                                }
-                                .font(.system(size: 12)).foregroundStyle(Color.dsInvFg)
-                                .padding(.horizontal, 11).frame(height: 26)
-                                .background(Capsule().fill(Color.dsInv))
+                            FilterChip(on: true) { item = .automations(nil) } label: {
+                                Text("In \(project.name)")
+                                Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold))
                             }
-                            .buttonStyle(.plain)
                             .help("Show every project's")
                         }
                         Spacer(minLength: 12)
@@ -131,20 +125,12 @@ struct AutomationsPage: View {
         .animation(.easeOut(duration: 0.2), value: toast?.id)
     }
 
-    /// A filter chip: inverse when chosen, the field grey otherwise; an agent's has its tile.
+    /// A filter chip; an agent's has its tile.
     private func chip(_ id: String?, _ title: String, tile: String? = nil) -> some View {
-        let on = id == filter
-        return Button { item = .automations(id) } label: {
-            HStack(spacing: 6) {
-                if let tile { RunnerTile(engine: engine, runsAs: tile, size: 18) }
-                Text(title)
-            }
-            .font(.system(size: 12.5)).foregroundStyle(on ? Color.dsInvFg : Color.dsFg)
-            .padding(.leading, tile == nil ? 11 : 4).padding(.trailing, 11).frame(height: 26)
-            .background(Capsule().fill(on ? Color.dsInv : Color.dsChip))
-            .contentShape(Capsule())
+        FilterChip(on: id == filter, leading: tile == nil ? 11 : 4) { item = .automations(id) } label: {
+            if let tile { RunnerTile(engine: engine, runsAs: tile, size: 18) }
+            Text(title)
         }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder private func group(_ title: String, tone: Color, _ list: [Automation]) -> some View {
@@ -810,7 +796,7 @@ struct AutomationPage: View {
                     if !isDraft, prompt != a.prompt {
                         HStack {
                             Button("Cancel") { prompt = a.prompt }.buttonStyle(PillStyle(compact: true))
-                            Button("Save") { save(AutomationChange(prompt: prompt)) }.buttonStyle(PillStyle(kind: .strong, compact: true))
+                            Button("Save") { save(AutomationChange(prompt: prompt)) }.buttonStyle(PillStyle(kind: .primary, compact: true))
                                 .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -957,7 +943,7 @@ struct AutomationPage: View {
             HStack {
                 Spacer()
                 Button("Cancel") { trigger = TriggerChoice(a); pop = nil }.buttonStyle(PillStyle(compact: true))
-                Button("Save") { save(trigger.change); pop = nil }.buttonStyle(PillStyle(kind: .strong, compact: true))
+                Button("Save") { save(trigger.change); pop = nil }.buttonStyle(PillStyle(kind: .primary, compact: true))
                     .disabled(!trigger.isComplete || trigger == TriggerChoice(a))
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -1068,13 +1054,7 @@ struct AutomationPage: View {
     }
 
     private func budgetChip(_ title: String, picked: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(picked ? Color.dsInvFg : Color.dsFg)
-                .padding(.horizontal, 11).frame(height: 26)
-                .background(Capsule().fill(picked ? Color.dsInv : Color.dsChip))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        FilterChip(title, on: picked, action: action).monospacedDigit()
     }
 
     /// The runner's tools, and where they're set: the agent's Setup, or the project's settings.
@@ -1451,13 +1431,7 @@ struct TriggerEditor: View {
 
     var body: some View {
         SetupRow("Starts") {
-            Picker("", selection: $choice.kind) {
-                Text("At a time").tag(TriggerChoice.Kind.time)
-                Text("An email").tag(TriggerChoice.Kind.email)
-                Text("A file").tag(TriggerChoice.Kind.folder)
-                Text("A URL").tag(TriggerChoice.Kind.webhook)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            NeutralSegmented(selection: $choice.kind, options: [(.time, "At a time"), (.email, "An email"), (.folder, "A file"), (.webhook, "A URL")]).fixedSize()
         }
         switch choice.kind {
         case .time:

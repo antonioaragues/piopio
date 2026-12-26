@@ -31,7 +31,7 @@ struct ProjectsIndex: View {
                     }
                     Spacer()
                     Button("Open Folder… ⌘O") { BuildActions.addProject(engine: engine) { item = .session($0) } }
-                        .buttonStyle(PillStyle(kind: .strong))
+                        .buttonStyle(PillStyle(kind: .primary))
                 }
                 HStack(spacing: 10) {
                     HStack(spacing: 7) {
@@ -208,7 +208,7 @@ struct SectionIndex: View {
                         Text("\(rows.count) \(rows.count == 1 ? String(section.title.lowercased().dropLast()) : section.title.lowercased())").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     }
                     Spacer()
-                    Button(newTitle) { NotificationCenter.default.post(name: newName, object: nil) }.buttonStyle(PillStyle(kind: .strong))
+                    Button(newTitle) { NotificationCenter.default.post(name: newName, object: nil) }.buttonStyle(PillStyle(kind: .primary))
                 }
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Color.dsFg3)

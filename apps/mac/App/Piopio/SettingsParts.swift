@@ -36,7 +36,7 @@ struct AddButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) { Label(title, systemImage: "plus").font(.system(size: 12.5, weight: .semibold)) }
-            .buttonStyle(PillStyle(kind: .strong))
+            .buttonStyle(PillStyle(kind: .primary))
     }
 }
 

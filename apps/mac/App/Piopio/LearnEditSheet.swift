@@ -49,7 +49,7 @@ struct LearnEditSheet: View {
                 // Dismiss only once you've dropped everything; while something's unfinished, Save waits for it.
                 Button(rows.isEmpty ? "Dismiss" : "Save \(kept.count)") { save(kept) }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(PillStyle(kind: .strong, compact: true))
+                    .buttonStyle(PillStyle(kind: .primary, compact: true))
                     .disabled(!rows.isEmpty && kept.isEmpty)
             }
             .padding(.horizontal, 20).padding(.vertical, 12)

@@ -106,11 +106,7 @@ struct SubagentSheet: View {
             }
             field("Tools", hint: someTools ? "Never more than the conversation that hands it the task has" : "The same tools and permissions as the conversation that hands it the task") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Picker("", selection: $someTools) {
-                        Text("The conversation's").tag(false)
-                        Text("Only these").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    NeutralSegmented(selection: $someTools, options: [(false, "The conversation's"), (true, "Only these")]).fixedSize()
                     if someTools {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), alignment: .leading, spacing: 6) {
                             ForEach(Self.common, id: \.self) { tool in
@@ -133,7 +129,7 @@ struct SubagentSheet: View {
                 }
                 Spacer()
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                Button("Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(PillStyle(kind: .strong, compact: true))
+                Button("Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(PillStyle(kind: .primary, compact: true))
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || usedFor.trimmingCharacters(in: .whitespaces).isEmpty || (someTools && chosenTools.isEmpty))
             }
         }

@@ -527,11 +527,7 @@ struct McpMemoryEditor: View {
                 Button("Use the Hindsight preset") { hindsight() }.buttonStyle(PillStyle(compact: true))
             }
             TextField("Name", text: $provider.name).textFieldStyle(.roundedBorder)
-            Picker("", selection: $useURL) {
-                Text("MCP server").tag(false)
-                Text("URL").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+            NeutralSegmented(selection: $useURL, options: [(false, "MCP server"), (true, "URL")]).frame(width: 220)
             HStack {
                 if useURL {
                     TextField("http://127.0.0.1:8888/mcp", text: Binding(get: { provider.url ?? "" }, set: { provider.url = $0; provider.server = nil }))

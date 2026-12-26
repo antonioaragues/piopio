@@ -280,7 +280,7 @@ private struct AgentSheet<Content: View>: View {
             HStack {
                 Text(title).font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .strong, compact: true)).keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .primary, compact: true)).keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 16).padding(.top, 16)
             content

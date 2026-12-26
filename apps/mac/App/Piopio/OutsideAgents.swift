@@ -112,10 +112,7 @@ struct OutsideConsentSheet: View {
     @ViewBuilder private var levelAndReach: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Access").font(.system(size: 13, weight: .semibold))
-            Picker("", selection: $access) {
-                ForEach(OutsideAccess.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 300)
+            NeutralSegmented(selection: $access, options: OutsideAccess.allCases.map { ($0, $0.title) }).frame(width: 300)
             Text(access.summary).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
         }
         VStack(alignment: .leading, spacing: 6) {

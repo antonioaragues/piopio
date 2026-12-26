@@ -94,7 +94,7 @@ struct SkillSheet: View {
                 }
                 Spacer()
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                Button("Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(PillStyle(kind: .strong, compact: true))
+                Button("Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(PillStyle(kind: .primary, compact: true))
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || usedWhen.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

@@ -417,11 +417,7 @@ struct FactorySetupView: View {
             Text("Limits").font(.system(size: 13.5, weight: .semibold))
             VStack(spacing: 0) {
                 limitRow("Jobs at once", note: "a job waiting for you doesn't hold a place") {
-                    Picker("", selection: $limits.atOnce) {
-                        Text("1").tag(1)
-                        Text("2").tag(2)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    NeutralSegmented(selection: $limits.atOnce, options: [(1, "1"), (2, "2")]).fixedSize()
                 }
                 Divider()
                 limitRow("Budget per job") { field($limits.perJobUsd, prefix: "$") }

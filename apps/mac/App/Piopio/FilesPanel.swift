@@ -325,7 +325,7 @@ struct FilePreviewPane: View {
                 if let kind = SessionDigest.kind(of: path) { Text("· \(kind)").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 Spacer(minLength: 6)
                 if change != nil {
-                    MiniSegmented(left: "Diff", right: "File", leftOn: Binding(get: { showDiff }, set: { showDiff = $0; chosen = true }))
+                    NeutralSegmented(selection: Binding(get: { showDiff }, set: { showDiff = $0; chosen = true }), options: [(true, "Diff"), (false, "File")]).fixedSize()
                 }
             }
         }
@@ -361,32 +361,6 @@ struct DiffRowsView: View {
             }
             .padding(.vertical, 8)
         }
-    }
-}
-
-/// A two-option control the size of a chip ("Diff | File").
-struct MiniSegmented: View {
-    let left: String
-    let right: String
-    @Binding var leftOn: Bool
-
-    var body: some View {
-        HStack(spacing: 0) {
-            segment(left, on: leftOn) { leftOn = true }
-            segment(right, on: !leftOn) { leftOn = false }
-        }
-        .padding(2)
-        .background(Color.dsTrack, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-
-    private func segment(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 12)).foregroundStyle(on ? Color.dsFg : Color.dsFg2)
-                .padding(.horizontal, 7).frame(height: 18)
-                .background(on ? Color.dsSeg : .clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 

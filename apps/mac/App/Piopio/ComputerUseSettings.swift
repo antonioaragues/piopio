@@ -284,7 +284,7 @@ struct ComputerUseIntro: View {
             HStack {
                 Spacer()
                 Button("Not now", action: cancel).buttonStyle(PillStyle(compact: true)).keyboardShortcut(.cancelAction)
-                Button("Turn on", action: turnOn).buttonStyle(PillStyle(kind: .strong, compact: true)).keyboardShortcut(.defaultAction)
+                Button("Turn on", action: turnOn).buttonStyle(PillStyle(kind: .primary, compact: true)).keyboardShortcut(.defaultAction)
             }
             .padding(.top, 18)
         }

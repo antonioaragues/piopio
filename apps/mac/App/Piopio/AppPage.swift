@@ -301,7 +301,7 @@ struct AppConversationPanel: View {
                     .textFieldStyle(.plain).font(.system(size: 13.5)).lineLimit(1...6).focused($focused)
                     .onSubmit(start)
                 Button(action: start) { Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold)) }
-                    .buttonStyle(PillStyle(kind: .strong, compact: true))
+                    .buttonStyle(PillStyle(kind: .primary, compact: true))
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || starting)
                     .accessibilityLabel("Send")
             }

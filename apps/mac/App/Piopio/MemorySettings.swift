@@ -450,8 +450,7 @@ struct MemoryBrowser: View {
             }
             .padding(.horizontal, 9).frame(height: 28)
             .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8))
-            Picker("", selection: $filter) { ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            NeutralSegmented(selection: $filter, options: Filter.allCases.map { ($0, $0.rawValue) }).fixedSize()
             Toggle("Replaced", isOn: $showReplaced).toggleStyle(.checkbox).font(.system(size: 12))
                 .disabled(!query.isEmpty)
                 .help("Facts that a newer fact replaced, or that stopped being true")

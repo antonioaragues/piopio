@@ -99,8 +99,43 @@ struct OverviewPage: View {
                 } else if let error {
                     Text(error).font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.top, 20)
                 } else {
-                    ProgressView().controlSize(.small).padding(.top, 30).frame(maxWidth: .infinity)
+                    loading.skeleton()
                 }
+        }
+    }
+
+    /// The page's shape while its numbers come: the same rows at the same heights, all grey and all alike, so none of it
+    /// reads as data.
+    private var loading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 7) {
+                Ghost("$000.00 so far this month", size: 30)
+                Ghost("00.0M tokens on your plan", size: 13)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .bottom, spacing: 5) {
+                    ForEach(0..<(range == .twelveMonths ? 12 : range == .sevenDays ? 7 : 30), id: \.self) { _ in
+                        UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4).fill(Color.dsTrack).frame(height: 54)
+                    }
+                }
+                .frame(height: 146, alignment: .bottom)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+                Text(" ").font(.system(size: 11))
+            }
+            .padding(.top, 26)
+            plainSection("Where it went") {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(0..<5, id: \.self) { _ in
+                        HStack(spacing: 12) {
+                            Ghost("Some conversation", size: 13).frame(width: 250, alignment: .leading)
+                            Meter(value: 0, fill: DataColor.seq[3])
+                            Ghost("$00.00", size: 13).frame(width: 76, alignment: .trailing)
+                            Ghost("00%", size: 12).frame(width: 38, alignment: .trailing)
+                        }
+                        .padding(.vertical, 7)
+                    }
+                }
+            }
         }
     }
 

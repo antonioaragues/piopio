@@ -469,7 +469,7 @@ private struct DetectedBanner: View {
             }
             Spacer()
             Button("Not now", action: dismiss).buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
-            Button("Add", action: add).buttonStyle(PillStyle(kind: .strong, compact: true))
+            Button("Add", action: add).buttonStyle(PillStyle(kind: .primary, compact: true))
         }
         .padding(.horizontal, 14).frame(minHeight: 60)
         .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -562,8 +562,7 @@ struct ProviderDetailView: View {
                         TextField("Search \(models.count) models", text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
                     }
                     .padding(.horizontal, 9).frame(height: 28).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8))
-                    Picker("", selection: $filter) { Text("All").tag(0); Text("Shown").tag(1); Text("Hidden").tag(2) }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    NeutralSegmented(selection: $filter, options: [(0, "All"), (1, "Shown"), (2, "Hidden")]).fixedSize()
                     Menu("Show only…") {
                         Button("Show all") { setAll(hidden: false) }
                         Button("Hide all") { setAll(hidden: true) }
@@ -1020,7 +1019,7 @@ struct AddProviderSheet: View {
                         done()
                     }
                 }
-                .buttonStyle(PillStyle(kind: .strong, compact: true))
+                .buttonStyle(PillStyle(kind: .primary, compact: true))
             } else {
                 Label("Added", systemImage: "checkmark").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
             }
@@ -1248,8 +1247,8 @@ private struct CustomEndpointPage: View {
             }
             HStack(spacing: 6) {
                 Text("Start from").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                ForEach(EndpointPreset.all) { p in capsule(p.name, selected: chosen == p) { apply(p) } }
-                capsule("Blank", selected: chosen == nil && !url.isEmpty && name.isEmpty == false && false) { apply(nil) }
+                ForEach(EndpointPreset.all) { p in FilterChip(p.name, on: chosen == p) { apply(p) } }
+                FilterChip("Blank", on: false) { apply(nil) }
             }
             ListCard {
                 row("Name") { TextField("My server", text: $name).textFieldStyle(.plain) }
@@ -1260,8 +1259,7 @@ private struct CustomEndpointPage: View {
                     }
                 }
                 row("API format") {
-                    Picker("", selection: $format) { Text("OpenAI-compatible").tag("openai"); Text("Anthropic").tag("anthropic") }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    NeutralSegmented(selection: $format, options: [(.openai, "OpenAI-compatible"), (.anthropic, "Anthropic")]).fixedSize()
                     Spacer()
                 }
                 row("API key") {
@@ -1309,14 +1307,6 @@ private struct CustomEndpointPage: View {
         if check?.error == .auth { return "Required — the server wants a key" }
         if check?.ok == true, key.isEmpty { return "Optional — not needed for this server" }
         return "Optional"
-    }
-
-    private func capsule(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(selected ? Color.dsWin : Color.dsFg)
-                .padding(.horizontal, 10).frame(height: 24).background(selected ? Color.dsFg : Color.dsChip, in: Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     private func row<Content: View>(_ label: String, highlight: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {

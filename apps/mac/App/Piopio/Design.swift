@@ -251,7 +251,7 @@ extension View {
     }
 }
 
-/// Buttons (docs/design/grey): one black action per view (`.primary` / `.strong`: inv, radius 8); everything else is
+/// Buttons (docs/design/grey): one black action per view (`.primary`: inv, radius 8); everything else is
 /// plain text in fg2 (`.secondary`) or a ghost button that gets a grey fill on hover (`.toolbar`, radius 6).
 /// "Jump to latest" over the thread: an opaque pill with a hairline and a soft shadow, so it reads over the text
 /// scrolling under it.
@@ -280,7 +280,7 @@ struct JumpToLatestButton: View {
 /// The app's text buttons (docs/design/grey, "Button shapes"): radius 8, never a capsule. `primary` is the view's one black
 /// action, `secondary` plain text, and `outline` a hairline for actions in a list's rows or on a page of their own.
 struct PillStyle: ButtonStyle {
-    enum Kind { case toolbar, secondary, outline, primary, strong }
+    enum Kind { case toolbar, secondary, outline, primary }
     var kind: Kind = .secondary
     var compact = false
 
@@ -312,14 +312,14 @@ private struct PillBody: View {
             .onHover { hovering = $0 }
     }
 
-    private var solid: Bool { kind == .primary || kind == .strong }
+    private var solid: Bool { kind == .primary }
     /// Has a shape at rest (a fill or a hairline), so it takes the button's radius and padding.
     private var boxed: Bool { solid || kind == .outline }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: boxed ? DS.Radius.button : DS.Radius.selector, style: .continuous) }
 
     private var foreground: Color {
         switch kind {
-        case .primary, .strong: .dsInvFg
+        case .primary: .dsInvFg
         case .outline: .dsFg
         case .toolbar: hovering ? .dsFg : .dsFg2
         case .secondary: hovering ? .dsFg : .dsFg2
@@ -328,7 +328,7 @@ private struct PillBody: View {
 
     private var background: Color {
         switch kind {
-        case .primary, .strong: .dsInv
+        case .primary: .dsInv
         case .toolbar, .outline: hovering && isEnabled ? .dsChip : .clear
         case .secondary: .clear
         }
@@ -401,27 +401,95 @@ struct ToolbarDivider: View {
     var body: some View { Rectangle().fill(Color.dsLine).frame(width: 0.5, height: 18).padding(.horizontal, 4).accessibilityHidden(true) }
 }
 
-/// The neutral segmented control (docs/design/grey): a `track` fill, the selected segment on `seg` with a hairline.
+/// The one segmented control (docs/design/grey): a `track` fill, the selected segment on `seg` with a hairline. It fills
+/// the width it's given; `.fixedSize()` makes it as wide as its words. `count` puts a badge beside an option.
 struct NeutralSegmented<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, title: String)]
+    var count: (Value) -> Int = { _ in 0 }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.value) { option in
                 Button { selection = option.value } label: {
-                    Text(option.title).font(.system(size: 12, weight: selection == option.value ? .medium : .regular))
-                        .foregroundStyle(selection == option.value ? Color.dsFg : Color.dsFg2)
+                    HStack(spacing: 6) {
+                        Text(option.title).font(.system(size: 12, weight: selection == option.value ? .medium : .regular)).lineLimit(1)
+                            .foregroundStyle(selection == option.value ? Color.dsFg : Color.dsFg2)
+                        if count(option.value) > 0 { CountBadge(count: count(option.value)) }
+                    }
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity).frame(height: 22)
                         .background(selection == option.value ? Color.dsSeg : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(selection == option.value ? Color.dsLine : .clear, lineWidth: 0.5))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option.value ? .isSelected : [])
             }
         }
         .padding(2)
         .background(Color.dsTrack, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// "Waiting on you"'s count: white on orange.
+struct CountBadge: View {
+    let count: Int
+    var body: some View {
+        Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(StatusTone.badge, in: Capsule())
+    }
+}
+
+/// The one filter chip: inverse when chosen, the field grey otherwise.
+struct FilterChip<Label: View>: View {
+    let on: Bool
+    /// Less room before a tile than before words.
+    var leading: CGFloat = 11
+    let action: () -> Void
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) { label }
+                .font(.system(size: 12.5)).foregroundStyle(on ? Color.dsInvFg : Color.dsFg).lineLimit(1)
+                .padding(.leading, leading).padding(.trailing, 11).frame(height: 26)
+                .background(Capsule().fill(on ? Color.dsInv : Color.dsChip))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+extension FilterChip where Label == Text {
+    init(_ title: String, on: Bool, action: @escaping () -> Void) { self.init(on: on, action: action) { Text(title) } }
+}
+
+/// The grey shape of something that's loading, as big as `sample` in its font, so nothing moves when it arrives.
+struct Ghost: View {
+    let sample: String
+    let size: CGFloat
+    init(_ sample: String, size: CGFloat) { self.sample = sample; self.size = size }
+    var body: some View {
+        Text(sample).font(.system(size: size)).lineLimit(1).hidden()
+            .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.dsTrack).padding(.vertical, size * 0.12) }
+    }
+}
+
+extension View {
+    /// A page's skeleton: it takes its place at once and shows after a moment, so a quick load doesn't flash.
+    func skeleton() -> some View { modifier(Skeleton()) }
+}
+
+private struct Skeleton: ViewModifier {
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        content.opacity(shown ? 1 : 0).allowsHitTesting(false)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+            .task { try? await Task.sleep(for: .milliseconds(200)); if !Task.isCancelled { shown = true } }
     }
 }
 

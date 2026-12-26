@@ -127,12 +127,7 @@ struct AboutMeEditor: View {
                     HStack {
                         Text("Share with").font(.system(size: 13))
                         Spacer()
-                        Picker("", selection: Binding(get: { share }, set: { setShare($0) })) {
-                            Text("Conversations").tag(Share.chats)
-                            Text("+ Agents").tag(Share.agents)
-                            Text("Nobody").tag(Share.nobody)
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        NeutralSegmented(selection: Binding(get: { share }, set: { setShare($0) }), options: [(.chats, "Conversations"), (.agents, "+ Agents"), (.nobody, "Nobody")]).fixedSize()
                     }
                     .padding(.horizontal, 14).frame(minHeight: 46)
                     RowDivider(inset: 14)

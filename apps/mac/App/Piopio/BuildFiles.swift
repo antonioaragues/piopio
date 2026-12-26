@@ -99,7 +99,7 @@ struct FileViewer: View {
                     } label: { Image(systemName: "books.vertical") }
                         .buttonStyle(IconButtonStyle()).help(LibraryMembership.contains(url.path) ? "Show in Library" : "Add to Library")
                         .accessibilityLabel(LibraryMembership.contains(url.path) ? "Show in Library" : "Add to Library")
-                    Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .strong, compact: true)).keyboardShortcut(.cancelAction)
+                    Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .primary, compact: true)).keyboardShortcut(.cancelAction)
                 }
             }
             .padding(.horizontal, 16)

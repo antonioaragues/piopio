@@ -160,7 +160,7 @@ struct ProjectSettingsSheet: View {
                     .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg3)
                 if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2) }
                 Spacer()
-                Button("Done", action: close).buttonStyle(PillStyle(kind: .strong)).keyboardShortcut(.defaultAction)
+                Button("Done", action: close).buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
@@ -296,7 +296,8 @@ struct ProjectSettingsSheet: View {
     private func fileRow(_ kind: ProjectFile, _ project: ProjectInfo) -> some View {
         let url = kind.url(project)
         let text = try? String(contentsOf: url, encoding: .utf8)
-        return HStack(spacing: 10) {
+        // The whole row edits it here; the arrow, a button of its own over the row, opens it in your editor.
+        return Button { file = kind } label: { HStack(spacing: 10) {
             Image(systemName: kind.symbol).font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -306,9 +307,14 @@ struct ProjectSettingsSheet: View {
                 Text(Self.detail(kind, text)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Button("Edit") { file = kind }
-                .buttonStyle(ChipStyle()).font(.system(size: 12.5))
-                .help("Edit \(kind.name(project)) here")
+            Color.clear.frame(width: 26, height: 26)
+            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .contentShape(Rectangle()) }
+        .buttonStyle(HoverRowStyle())
+        .help("Edit \(kind.name(project)) here")
+        .overlay(alignment: .trailing) {
             Button {
                 if !FileManager.default.fileExists(atPath: url.path) { try? kind.starter(project).write(to: url, atomically: true, encoding: .utf8) }
                 openInEditor(url)
@@ -316,8 +322,8 @@ struct ProjectSettingsSheet: View {
                 .buttonStyle(IconButtonStyle(size: 26))
                 .help("Open in \(Editor.preferred?.name ?? "its default app")")
                 .accessibilityLabel("Open \(kind.name(project)) in \(Editor.preferred?.name ?? "its default app")")
+                .padding(.trailing, 30)
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
     }
 
     /// "What every conversation here is told · “A PhD thesis…”", or "· 12 lines, all read every turn" for memory.
@@ -394,13 +400,7 @@ struct ProjectSettingsSheet: View {
                     }
                     // docs/spec/39: Filtered for a project you added or cloned until you trust it; Off only by hand.
                     SettingRow(title: "Commands' network", subtitle: Self.networkSubtitle(project.network ?? .open), last: true) {
-                        Picker("", selection: Binding(get: { project.network ?? .open }, set: { value in Task { await engine.setNetwork(value, for: project) } })) {
-                            Text("Open").tag(ProjectNetwork.open)
-                            Text("Filtered").tag(ProjectNetwork.filtered)
-                            Text("Off").tag(ProjectNetwork.off)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                        NeutralSegmented(selection: Binding(get: { project.network ?? .open }, set: { value in Task { await engine.setNetwork(value, for: project) } }), options: [(.open, "Open"), (.filtered, "Filtered"), (.off, "Off")])
                         .accessibilityLabel("Commands' network")
                         .fixedSize()
                     }
@@ -654,7 +654,7 @@ struct ProjectFileEditor: View {
                     .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(text == original ? Color.dsFg3 : Color.dsFg2)
                     .disabled(text == original)
                     .help("Put back what was there when you opened it")
-                Button("Done", action: finish).buttonStyle(PillStyle(kind: .strong))
+                Button("Done", action: finish).buttonStyle(PillStyle(kind: .primary))
                     .keyboardShortcut(.return, modifiers: .command)
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
