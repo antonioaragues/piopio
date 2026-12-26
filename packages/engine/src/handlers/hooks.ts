@@ -91,8 +91,11 @@ async function tryHook(engine: Engine, spec: HookSpec, project?: string): Promis
 		// Its own process group, so at the limit the command and what it started stop together.
 		const child = spawn("/bin/sh", ["-c", spec.run!], { cwd, detached: true, env: { ...process.env, ...(file ? { FILE: file } : {}), COMMAND: spec.command?.replace(/\*/g, "") ?? "" } });
 		let output = "";
-		const take = (b: Buffer) => {
-			if (output.length < 8000) output += b.toString();
+		// Each stream decodes its own bytes, so a character cut between two writes comes out whole.
+		child.stdout.setEncoding("utf8");
+		child.stderr.setEncoding("utf8");
+		const take = (b: string) => {
+			if (output.length < 8000) output += b;
 		};
 		child.stdout.on("data", take);
 		child.stderr.on("data", take);
