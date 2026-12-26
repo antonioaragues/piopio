@@ -9,7 +9,6 @@ import { homedir } from "node:os";
 import { type Params, type Result } from "@piopio/protocol";
 import { physical, projectPath } from "@piopio/pi-extensions";
 import { EngineError } from "../models.js";
-import { moveToTrash } from "../sessions.js";
 import { claudeHooks, hookSentence, listHooks, sampleFile, toggleHook, writeHook } from "../user-hooks.js";
 import type { HookSpec } from "@piopio/protocol";
 import type { Engine } from "../server.js";
@@ -44,9 +43,9 @@ export function hooksHandlers(engine: Engine): Handlers<"hooks"> {
 		"hooks.delete": async (params, _call) => {
 			const p = params as Params<"hooks.delete">;
 			ownHook(engine, p.path);
-			moveToTrash(p.path, engine.options.trashDir ?? join(homedir(), ".Trash"));
+			const undo = engine.trash.move(p.path, engine.options.trashDir ?? join(homedir(), ".Trash"));
 			await engine.skillsChanged();
-			return {} satisfies Result<"hooks.delete">;
+			return { undo } satisfies Result<"hooks.delete">;
 		},
 		"hooks.try": async (params, _call) => {
 			return (await tryHook(engine, (params as Params<"hooks.try">).spec, (params as Params<"hooks.try">).project)) satisfies Result<"hooks.try">;

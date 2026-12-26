@@ -17,6 +17,7 @@ import { packagesHandlers } from "./packages.js";
 import { hooksHandlers } from "./hooks.js";
 import { skillsHandlers } from "./skills.js";
 import { subagentsHandlers } from "./subagents.js";
+import { trashHandlers } from "./trash.js";
 import { settingsHandlers } from "./settings.js";
 import { aboutMeHandlers } from "./aboutMe.js";
 import { agentsHandlers } from "./agents.js";
@@ -58,6 +59,7 @@ export function handlersFor(engine: Engine): AllHandlers {
 		...hooksHandlers(engine),
 		...skillsHandlers(engine),
 		...subagentsHandlers(engine),
+		...trashHandlers(engine),
 		...settingsHandlers(engine),
 		...aboutMeHandlers(engine),
 		...agentsHandlers(engine),

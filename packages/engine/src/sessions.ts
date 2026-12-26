@@ -3396,13 +3396,14 @@ function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, s
 	return rest;
 }
 
-/** Moves a file into the Trash folder under a free name (same volume: a rename). */
-export function moveToTrash(file: string, trash: string): void {
+/** Moves a file into the Trash folder under a free name (same volume: a rename), and says where it went. */
+export function moveToTrash(file: string, trash: string): string {
 	mkdirSync(trash, { recursive: true });
 	const name = basename(file);
 	let target = join(trash, name);
 	for (let i = 2; existsSync(target); i++) target = join(trash, name.replace(/(\.[^.]*)?$/, ` ${i}$1`));
 	renameSync(file, target);
+	return target;
 }
 
 /** A short plain-text title from a first message: markdown markup removed, first line, ≤ 60 chars. */

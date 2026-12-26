@@ -282,9 +282,14 @@ describe("earlier conversations as background", () => {
 		expect(existsSync(join(yours, "monthly-invoices"))).toBe(false);
 		expect(readFileSync(made.path, "utf8")).not.toContain("Upload the DMG");
 		// Delete: to the Trash, and off the list.
-		await a.client.call("skills.delete", { path: made.path });
+		const { undo } = await a.client.call("skills.delete", { path: made.path });
 		expect(existsSync(made.path)).toBe(false);
 		expect((await a.client.call("skills.list", {})).skills.some((x: { name: string }) => x.name === "release-piopio")).toBe(false);
+		// Undo: its folder is back, and only once.
+		await a.client.call("trash.restore", { id: undo });
+		expect(readFileSync(made.path, "utf8")).toContain("1. Bump the version.");
+		expect((await a.client.call("skills.list", {})).skills.some((x: { name: string }) => x.name === "release-piopio")).toBe(true);
+		await expect(a.client.call("trash.restore", { id: undo })).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
 	}, 30_000);
 
 	test("a temporary chat isn't searched, looks in no other, and goes after 24 hours unless kept (14 M4)", async () => {

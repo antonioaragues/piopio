@@ -7,6 +7,7 @@ struct YourSkillsCard: View {
     let engine: EngineController
     @State private var skills: [SkillInfo] = []
     @State private var editing: SkillEditTarget?
+    @State private var undoing: TrashedItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -46,7 +47,9 @@ struct YourSkillsCard: View {
         .task { await load() }
         .sheet(item: $editing) { target in
             SkillSheet(engine: engine, path: target.path) { editing = nil; Task { await load() } }
+                trashed: { editing = nil; undoing = $0; Task { await load() } }
         }
+        .undoesTrash($undoing, engine: engine, restored: load)
     }
 
     private func load() async {
@@ -66,12 +69,12 @@ struct SkillSheet: View {
     let engine: EngineController
     let path: String?
     let done: () -> Void
+    let trashed: (TrashedItem) -> Void
     @State private var name = ""
     @State private var usedWhen = ""
     @State private var body_ = ""
     @State private var manual = false
     @State private var error: String?
-    @State private var confirmDelete = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -90,7 +93,7 @@ struct SkillSheet: View {
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             HStack(spacing: 10) {
                 if path != nil {
-                    Button("Delete…", role: .destructive) { confirmDelete = true }
+                    Button("Move to Trash", role: .destructive, action: delete)
                 }
                 Spacer()
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
@@ -101,9 +104,6 @@ struct SkillSheet: View {
         .padding(20)
         .frame(width: 560)
         .task { await load() }
-        .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete) {
-            Button("Move to Trash", role: .destructive, action: delete)
-        } message: { Text("Its folder goes to the Trash; conversations stop loading it.") }
     }
 
     private func field(_ title: String, hint: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -131,7 +131,10 @@ struct SkillSheet: View {
     private func delete() {
         guard let path else { return }
         Task {
-            do { try await engine.spaceCall("skills.delete", SkillPathParams(path: path)); done() }
+            do {
+                let undo = try await engine.moveToTrash("skills.delete", SkillPathParams(path: path))
+                trashed(TrashedItem(name: name, undo: undo))
+            }
             catch { self.error = (error as? EngineError)?.message ?? String(describing: error) }
         }
     }

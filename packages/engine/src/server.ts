@@ -39,6 +39,7 @@ import type { ContainerRef, SpendRange } from "@piopio/protocol";
 
 import { AppServices } from "./app-services.js";
 import { BrowserSites } from "./tools/browser-tools.js";
+import { UndoableTrash } from "./trash.js";
 import { ComputerUse } from "./tools/computer-tools.js";
 import { TelegramChannels } from "./channels/manager.js";
 import { AgentWatchers } from "./watchers.js";
@@ -149,6 +150,8 @@ export class Engine {
 	readonly browserSites: BrowserSites;
 	/** Settings › Computer use and each conversation's grants (docs/spec/23). */
 	readonly computerUse: ComputerUse;
+	/** Undo for hooks, skills and subagents moved to the Trash. */
+	readonly trash = new UndoableTrash();
 	readonly settings: Settings;
 	readonly aboutMe: AboutMe;
 	readonly mcpStatus = new McpStatus();
@@ -928,6 +931,7 @@ export class Engine {
 	}
 
 	async stop(): Promise<void> {
+		this.trash.close();
 		// First: what's running now stays marked as cut (closing conversations below stops their turns), and the stop was clean (docs/spec/58 PU1).
 		this.sessions.marks.stopping();
 		this.wake.stop();

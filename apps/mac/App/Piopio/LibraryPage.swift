@@ -85,7 +85,7 @@ struct LibraryPage: View {
         }
         .overlay(alignment: .bottom) {
             if let undoing {
-                LibraryUndoToast(name: undoing.name) {
+                UndoToast(text: "Removed “\(undoing.name)” from the Library") {
                     let id = undoing.id
                     self.undoing = nil
                     run { try await engine.restoreLibraryItem(id) }
@@ -391,25 +391,6 @@ struct LibraryDragPreview: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Color.dsWin, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
-    }
-}
-
-/// "Removed … from the Library · Undo", at the foot of the page for a few seconds.
-private struct LibraryUndoToast: View {
-    let name: String
-    let undo: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text("Removed “\(name)” from the Library").font(.system(size: 13)).foregroundStyle(Color.dsInvFg).lineLimit(1)
-            Button("Undo", action: undo).buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsInvFg)
-            Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.dsInvFg.opacity(0.7)) }
-                .buttonStyle(.plain).accessibilityLabel("Dismiss")
-        }
-        .padding(.horizontal, 16).frame(height: 38)
-        .background(Capsule().fill(Color.dsInv))
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
     }
 }
 

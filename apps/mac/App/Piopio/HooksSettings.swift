@@ -12,6 +12,7 @@ struct HooksCard: View {
     @State private var hooks: [HookInfo] = []
     @State private var claude: [HooksResult.Claude] = []
     @State private var editing: HookEditTarget?
+    @State private var undoing: TrashedItem?
     @State private var error: String?
 
     private var mine: [HookInfo] { hooks.filter { $0.where == (project == nil ? .yours : .project) } }
@@ -42,14 +43,24 @@ struct HooksCard: View {
         }
         .task {
             await load()
-            // PIOPIO_DEMO_HOOK_SHEET=edit|new (captures): the first hook's sentence, or a new one.
-            if project == nil, let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_HOOK_SHEET"] {
+            // PIOPIO_DEMO_HOOK_SHEET=edit|new|trash|undo (captures): the first hook's sentence, a new one, or that hook
+            // moved to the Trash, with its Undo, or undone. (Set HOME too, or it's your own Trash.)
+            if project == nil, DebugAutomation.enabled, let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_HOOK_SHEET"] {
+                if demo == "trash" || demo == "undo" {
+                    guard let first = mine.first, let undo = try? await engine.moveToTrash("hooks.delete", SkillPathParams(path: first.path)) else { return }
+                    await load()
+                    if demo == "trash" { undoing = TrashedItem(name: first.name, undo: undo) }
+                    else { try? await engine.restoreTrashed(undo); await load() }
+                    return
+                }
                 editing = HookEditTarget(info: demo == "edit" ? mine.first { $0.spec?.when == .after } : nil)
             }
         }
         .sheet(item: $editing) { target in
             HookSheet(engine: engine, project: project, info: target.info) { editing = nil; Task { await load() } }
+                trashed: { editing = nil; undoing = $0; Task { await load() } }
         }
+        .undoesTrash($undoing, engine: engine, restored: load)
     }
 
     private func row(_ hook: HookInfo) -> some View {
@@ -68,7 +79,7 @@ struct HooksCard: View {
             Toggle("", isOn: Binding(get: { hook.on }, set: { on in toggle(hook, on) })).labelsHidden().toggleStyle(.switch).controlSize(.small)
                 .help(hook.on ? "On: pi loads it" : "Off: the file is set aside")
         }
-        .padding(.horizontal, 14).frame(minHeight: 52)
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 52)
     }
 
     private func importBanner(_ project: String) -> some View {
@@ -131,6 +142,7 @@ struct HookSheet: View {
     let engine: EngineController
     let info: HookInfo?
     let done: () -> Void
+    let trashed: (TrashedItem) -> Void
 
     enum Target: String, CaseIterable { case files = "edits or writes", command = "runs a command", any = "uses any tool" }
     enum Action: String, CaseIterable { case stop = "stop it", run = "run" }
@@ -146,12 +158,12 @@ struct HookSheet: View {
     @State private var tried: (ok: Bool, text: String, output: String)?
     @State private var trying = false
     @State private var error: String?
-    @State private var confirmDelete = false
 
-    init(engine: EngineController, project: String?, info: HookInfo?, done: @escaping () -> Void) {
+    init(engine: EngineController, project: String?, info: HookInfo?, done: @escaping () -> Void, trashed: @escaping (TrashedItem) -> Void) {
         self.engine = engine
         self.info = info
         self.done = done
+        self.trashed = trashed
         _scope = State(initialValue: project)
     }
 
@@ -199,16 +211,13 @@ struct HookSheet: View {
             Text(hint).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             if info != nil {
-                Button("Delete…", role: .destructive) { confirmDelete = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsRed)
+                Button("Move to Trash", role: .destructive, action: delete).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsRed)
             }
         }
         .padding(20)
         .frame(width: 600)
         .onAppear(perform: fill)
         .onChange(of: spec) { _, _ in tried = nil }
-        .confirmationDialog("Delete this hook?", isPresented: $confirmDelete) {
-            Button("Move to Trash", role: .destructive, action: delete)
-        } message: { Text("Its file goes to the Trash; Piopio and the pi CLI stop running it.") }
     }
 
     // MARK: The sentence
@@ -340,7 +349,10 @@ struct HookSheet: View {
     private func delete() {
         guard let path = info?.path else { return }
         Task {
-            do { try await engine.spaceCall("hooks.delete", SkillPathParams(path: path)); done() }
+            do {
+                let undo = try await engine.moveToTrash("hooks.delete", SkillPathParams(path: path))
+                trashed(TrashedItem(name: info?.name ?? "hook", undo: undo))
+            }
             catch { self.error = (error as? EngineError)?.message ?? String(describing: error) }
         }
     }

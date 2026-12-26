@@ -4308,6 +4308,7 @@ public struct HookTryResult: Codable, Sendable, Hashable {
 }
 
 /// The params of `hooks.delete`.
+/// Moves a hook's file to the Trash; `undo` brings it back (`trash.restore`).
 public struct HooksDeleteParams: Codable, Sendable, Hashable {
     public var path: String
     public init(path: String) { self.path = path }
@@ -7399,7 +7400,7 @@ public struct SkillSaveResult: Codable, Sendable, Hashable {
 }
 
 /// The params of `skills.delete`.
-/// Moves one of your skills' folder to the Trash.
+/// Moves one of your skills' folder to the Trash; `undo` brings it back (`trash.restore`).
 public struct SkillsDeleteParams: Codable, Sendable, Hashable {
     public var path: String
     public init(path: String) { self.path = path }
@@ -7717,7 +7718,7 @@ public struct SubagentSaveResult: Codable, Sendable, Hashable {
 }
 
 /// The params of `subagents.delete`.
-/// Moves a subagent's file to the Trash.
+/// Moves a subagent's file to the Trash; `undo` brings it back (`trash.restore`).
 public struct SubagentsDeleteParams: Codable, Sendable, Hashable {
     public var path: String
     public init(path: String) { self.path = path }
@@ -8068,6 +8069,19 @@ public enum ToolStatus: String, Codable, Sendable, Hashable, CaseIterable, Custo
 public struct TraceParams: Codable, Sendable, Hashable {
     public var traceId: String
     public init(traceId: String) { self.traceId = traceId }
+}
+
+/// The params of `trash.restore`.
+/// Undoes one of those: what it moved goes back where it was. For 10 minutes, while this engine runs.
+public struct TrashRestoreParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// What went to the Trash can come back for a while: `trash.restore` with this id.
+public struct Trashed: Codable, Sendable, Hashable {
+    public var undo: String
+    public init(undo: String) { self.undo = undo }
 }
 
 public struct TreeNode: Codable, Sendable, Hashable {
@@ -8571,6 +8585,7 @@ public enum ProtocolTypes {
         "subagents.get": SubagentPathParams.self,
         "subagents.list": SubagentsListParams.self,
         "subagents.save": SubagentSaveParams.self,
+        "trash.restore": TrashRestoreParams.self,
         "usage.extras": ExtraCostParams.self,
         "usage.summary": UsageParams.self,
         "watchdog.dismiss": IdParams.self,
@@ -8724,7 +8739,7 @@ public enum ProtocolTypes {
         "github.signOut": Empty.self,
         "github.status": GitHubStatus.self,
         "home.agenda": HomeAgenda.self,
-        "hooks.delete": Empty.self,
+        "hooks.delete": Trashed.self,
         "hooks.importClaude": HookImportResult.self,
         "hooks.list": HooksResult.self,
         "hooks.save": HookPathResult.self,
@@ -8869,7 +8884,7 @@ public enum ProtocolTypes {
         "sessions.unsubscribe": Empty.self,
         "settings.get": EngineSettings.self,
         "settings.set": EngineSettings.self,
-        "skills.delete": Empty.self,
+        "skills.delete": Trashed.self,
         "skills.get": SkillResult.self,
         "skills.list": SkillsResult.self,
         "skills.save": SkillSaveResult.self,
@@ -8883,10 +8898,11 @@ public enum ProtocolTypes {
         "stats.spend": SpendResult.self,
         "stats.storage": StorageResult.self,
         "stats.storage.clean": StorageCleanResult.self,
-        "subagents.delete": Empty.self,
+        "subagents.delete": Trashed.self,
         "subagents.get": SubagentResult.self,
         "subagents.list": SubagentsResult.self,
         "subagents.save": SubagentSaveResult.self,
+        "trash.restore": Empty.self,
         "usage.extras": ExtraCostSummary.self,
         "usage.summary": UsageSummary.self,
         "watchdog.dismiss": Empty.self,

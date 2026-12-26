@@ -907,6 +907,14 @@ final class EngineController {
         _ = try await client.call(method, params, as: Empty.self)
     }
 
+    /// Moves a hook, skill or subagent to the Trash; the id undoes it.
+    func moveToTrash(_ method: String, _ params: some Encodable & Sendable) async throws -> String {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call(method, params, as: Trashed.self).undo
+    }
+
+    func restoreTrashed(_ id: String) async throws { try await spaceCall("trash.restore", TrashRestoreParams(id: id)) }
+
     // MARK: Agents
 
     // MARK: Onboarding (docs/spec/54)

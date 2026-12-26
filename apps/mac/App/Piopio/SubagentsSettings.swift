@@ -8,6 +8,7 @@ struct YourSubagentsCard: View {
     let engine: EngineController
     @State private var subagents: [CustomSubagentInfo] = []
     @State private var editing: SubagentEditTarget?
+    @State private var undoing: TrashedItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -52,7 +53,9 @@ struct YourSubagentsCard: View {
         }
         .sheet(item: $editing) { target in
             SubagentSheet(engine: engine, path: target.path) { editing = nil; Task { await load() } }
+                trashed: { editing = nil; undoing = $0; Task { await load() } }
         }
+        .undoesTrash($undoing, engine: engine, restored: load)
     }
 
     /// "read, grep · haiku": its tools and model, when it narrows them.
@@ -78,6 +81,7 @@ struct SubagentSheet: View {
     let engine: EngineController
     let path: String?
     let done: () -> Void
+    let trashed: (TrashedItem) -> Void
     @State private var name = ""
     @State private var usedFor = ""
     @State private var instructions = ""
@@ -86,7 +90,6 @@ struct SubagentSheet: View {
     @State private var otherTools = ""
     @State private var model = ""
     @State private var error: String?
-    @State private var confirmDelete = false
 
     /// pi's and Piopio's common tools, offered as boxes; any other name goes in the field below them.
     static let common = ["read", "grep", "find", "ls", "bash", "edit", "write", "web_search", "web_fetch"]
@@ -125,7 +128,7 @@ struct SubagentSheet: View {
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             HStack(spacing: 10) {
                 if path != nil {
-                    Button("Delete…", role: .destructive) { confirmDelete = true }
+                    Button("Move to Trash", role: .destructive, action: delete)
                 }
                 Spacer()
                 Button("Cancel", action: done).keyboardShortcut(.cancelAction)
@@ -136,9 +139,6 @@ struct SubagentSheet: View {
         .padding(20)
         .frame(width: 560)
         .task { await load() }
-        .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete) {
-            Button("Move to Trash", role: .destructive, action: delete)
-        } message: { Text("Its file goes to the Trash; conversations stop offering it.") }
     }
 
     private var chosenTools: [String] {
@@ -177,7 +177,10 @@ struct SubagentSheet: View {
     private func delete() {
         guard let path else { return }
         Task {
-            do { try await engine.spaceCall("subagents.delete", SubagentPathParams(path: path)); done() }
+            do {
+                let undo = try await engine.moveToTrash("subagents.delete", SubagentPathParams(path: path))
+                trashed(TrashedItem(name: name, undo: undo))
+            }
             catch { self.error = (error as? EngineError)?.message ?? String(describing: error) }
         }
     }

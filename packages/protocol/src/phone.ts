@@ -112,7 +112,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"sessions.startOnCloud": "no", "sessions.switchBranch": "no", "sessions.tree": "no", "settings.get": "no", "settings.set": "no",
 	"skills.delete": "no", "skills.get": "no", "skills.list": "no", "skills.save": "no", "stats.activity": "no", "stats.budget.release": "no",
 	"stats.budget.set": "no", "stats.budgets": "no", "stats.export": "no", "stats.items": "no", "stats.setup": "no", "stats.spend": "no",
-	"stats.storage": "no", "stats.storage.clean": "no", "subagents.delete": "no", "subagents.get": "no", "subagents.list": "no", "subagents.save": "no",
+	"stats.storage": "no", "stats.storage.clean": "no", "subagents.delete": "no", "subagents.get": "no", "subagents.list": "no", "subagents.save": "no", "trash.restore": "no",
 	"usage.extras": "no", "usage.summary": "no", "watchdog.dismiss": "no", "watchdog.list": "no",
 };
 

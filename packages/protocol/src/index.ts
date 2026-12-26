@@ -125,6 +125,9 @@ export const HookSpec = named("HookSpec", Type.Object({
 	stop: Type.Optional(Type.String()),
 }));
 export type HookSpec = Static<typeof HookSpec>;
+/** What went to the Trash can come back for a while: `trash.restore` with this id. */
+export const Trashed = named("Trashed", Type.Object({ undo: Type.String() }));
+
 export const HookInfo = named("HookInfo", Type.Object({
 	path: Type.String(),
 	name: Type.String(),
@@ -1894,10 +1897,10 @@ export const methods = {
 		params: Type.Object({ path: Type.Optional(Type.String()), project: Type.Optional(Type.String()), name: Type.String(), description: Type.String(), tools: Type.Optional(Type.Array(Type.String())), model: Type.Optional(Type.String()), instructions: Type.String() }),
 		result: Type.Object({ path: Type.String() }),
 	},
-	/** Moves a subagent's file to the Trash. */
+	/** Moves a subagent's file to the Trash; `undo` brings it back (`trash.restore`). */
 	"subagents.delete": {
 		params: Type.Object({ path: Type.String() }),
-		result: Type.Object({}),
+		result: Trashed,
 	},
 	/** Your hooks (PAR6), and a project's with `project`; `claude`: that project's Claude Code hooks, to import. */
 	"hooks.list": {
@@ -1913,9 +1916,10 @@ export const methods = {
 		params: Type.Object({ path: Type.String(), on: Type.Boolean() }),
 		result: Type.Object({ path: Type.String() }),
 	},
+	/** Moves a hook's file to the Trash; `undo` brings it back (`trash.restore`). */
 	"hooks.delete": {
 		params: Type.Object({ path: Type.String() }),
-		result: Type.Object({}),
+		result: Trashed,
 	},
 	/** Runs a hook's command once, on a file it would match when there is one. */
 	"hooks.try": {
@@ -1927,9 +1931,14 @@ export const methods = {
 		params: Type.Object({ project: Type.String() }),
 		result: Type.Object({ paths: Type.Array(Type.String()) }),
 	},
-	/** Moves one of your skills' folder to the Trash. */
+	/** Moves one of your skills' folder to the Trash; `undo` brings it back (`trash.restore`). */
 	"skills.delete": {
 		params: Type.Object({ path: Type.String() }),
+		result: Trashed,
+	},
+	/** Undoes one of those: what it moved goes back where it was. For 10 minutes, while this engine runs. */
+	"trash.restore": {
+		params: Type.Object({ id: Type.String() }),
 		result: Type.Object({}),
 	},
 	/** Not now (folds it), Dismiss, or Undo a save (it's back to waiting). */

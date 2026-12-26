@@ -10,7 +10,6 @@ import { type Params, type Result } from "@piopio/protocol";
 import { projectPath } from "@piopio/pi-extensions";
 import { EngineError } from "../models.js";
 import { loadSkills, type Skill } from "@earendil-works/pi-coding-agent";
-import { moveToTrash } from "../sessions.js";
 import { skillSource } from "../tools/chat-resources.js";
 import { editable, parseSkill, skillsRoot, writeSkill } from "../skills.js";
 import type { SkillInfo } from "@piopio/protocol";
@@ -39,9 +38,9 @@ export function skillsHandlers(engine: Engine): Handlers<"skills"> {
 		"skills.delete": async (params, _call) => {
 			const p = params as Params<"skills.delete">;
 			if (!editable(p.path, skillRoots(engine, engine.projectOf(p.path)))) throw new EngineError("INVALID", "Only your own skills can be deleted here.");
-			moveToTrash(dirname(p.path), engine.options.trashDir ?? join(homedir(), ".Trash"));
+			const undo = engine.trash.move(dirname(p.path), engine.options.trashDir ?? join(homedir(), ".Trash"));
 			await engine.skillsChanged();
-			return {} satisfies Result<"skills.delete">;
+			return { undo } satisfies Result<"skills.delete">;
 		},
 	};
 }

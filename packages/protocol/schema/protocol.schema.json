@@ -47278,7 +47278,15 @@
 		},
 		"subagents.delete.result": {
 			"type": "object",
-			"properties": {}
+			"required": [
+				"undo"
+			],
+			"properties": {
+				"undo": {
+					"type": "string"
+				}
+			},
+			"title": "Trashed"
 		},
 		"hooks.list.params": {
 			"type": "object",
@@ -47596,7 +47604,15 @@
 		},
 		"hooks.delete.result": {
 			"type": "object",
-			"properties": {}
+			"required": [
+				"undo"
+			],
+			"properties": {
+				"undo": {
+					"type": "string"
+				}
+			},
+			"title": "Trashed"
 		},
 		"hooks.try.params": {
 			"type": "object",
@@ -47728,6 +47744,29 @@
 			}
 		},
 		"skills.delete.result": {
+			"type": "object",
+			"required": [
+				"undo"
+			],
+			"properties": {
+				"undo": {
+					"type": "string"
+				}
+			},
+			"title": "Trashed"
+		},
+		"trash.restore.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"trash.restore.result": {
 			"type": "object",
 			"properties": {}
 		},

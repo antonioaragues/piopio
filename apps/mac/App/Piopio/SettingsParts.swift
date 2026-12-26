@@ -319,3 +319,74 @@ struct ToggleRow: View {
         }
     }
 }
+
+/// "Moved “hook-lint” to the Trash · Undo", at the foot of a page for a few seconds.
+struct UndoToast: View {
+    let text: String
+    let undo: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(text).font(.system(size: 13)).foregroundStyle(Color.dsInvFg).lineLimit(1).truncationMode(.middle)
+            Button("Undo", action: undo).buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsInvFg)
+            Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.dsInvFg.opacity(0.7)) }
+                .buttonStyle(.plain).accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 16).frame(height: 38)
+        .background(Capsule().fill(Color.dsInv))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+    }
+}
+
+/// A hook, skill or subagent that just went to the Trash.
+struct TrashedItem: Equatable {
+    let name: String
+    /// What `trash.restore` takes.
+    let undo: String
+}
+
+extension View {
+    /// The toast that undoes a move to the Trash, under the list it left, for 10 seconds.
+    func undoesTrash(_ item: Binding<TrashedItem?>, engine: EngineController, restored: @escaping () async -> Void) -> some View {
+        modifier(TrashUndo(item: item, engine: engine, restored: restored))
+    }
+}
+
+private struct TrashUndo: ViewModifier {
+    @Binding var item: TrashedItem?
+    let engine: EngineController
+    let restored: () async -> Void
+    @State private var problem: String?
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            content
+            // In its own room: over the list it would cover the note under it.
+            if let trashed = item {
+                UndoToast(text: "Moved “\(trashed.name)” to the Trash") { undo(trashed) } dismiss: { item = nil }
+                    .padding(.top, 14).frame(maxWidth: .infinity)
+                    .transition(.opacity)
+                    .id(trashed.undo)
+            }
+        }
+            .animation(.easeOut(duration: 0.2), value: item)
+            .task(id: item) {
+                guard item != nil else { return }
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled { item = nil }
+            }
+            .alert("Couldn't undo that", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(problem ?? "") }
+    }
+
+    private func undo(_ trashed: TrashedItem) {
+        item = nil
+        Task {
+            do { try await engine.restoreTrashed(trashed.undo) }
+            catch { problem = (error as? EngineError)?.message ?? error.localizedDescription }
+            await restored()
+        }
+    }
+}

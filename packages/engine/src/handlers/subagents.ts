@@ -8,7 +8,6 @@ import { readFileSync, unlinkSync } from "node:fs";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { type Params, type Result, type SubagentInfo } from "@piopio/protocol";
 import { EngineError } from "../models.js";
-import { moveToTrash } from "../sessions.js";
 import { editableSubagent, listSubagents, parseSubagent, subagentsRoot, writeSubagent, type Subagent } from "../custom-subagents.js";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
@@ -39,9 +38,9 @@ export function subagentsHandlers(engine: Engine): Handlers<"subagents"> {
 		"subagents.delete": async (params, _call) => {
 			const p = params as Params<"subagents.delete">;
 			if (!editableSubagent(p.path, roots(engine.projectOf(p.path)))) throw new EngineError("INVALID", "Only subagents in your agents folder or a project's .pi/agents can be deleted here.");
-			moveToTrash(p.path, engine.options.trashDir ?? join(homedir(), ".Trash"));
+			const undo = engine.trash.move(p.path, engine.options.trashDir ?? join(homedir(), ".Trash"));
 			await engine.skillsChanged();
-			return {} satisfies Result<"subagents.delete">;
+			return { undo } satisfies Result<"subagents.delete">;
 		},
 	};
 }

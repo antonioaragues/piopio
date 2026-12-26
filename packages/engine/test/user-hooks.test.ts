@@ -232,3 +232,12 @@ test("a project whose .pi/extensions links outside it gets no hooks, and its Cla
 	expect(readdirSync(yours)).toEqual([]);
 	expect((await a.client.call("hooks.list", { project: folder })).hooks).toEqual([]);
 });
+
+test("a hook you delete goes to the Trash, and Undo puts it back", async () => {
+	const a = await start();
+	const { path } = await a.client.call("hooks.save", { spec: { when: "end", run: "echo x" } });
+	const { undo } = await a.client.call("hooks.delete", { path });
+	expect(existsSync(path)).toBe(false);
+	await a.client.call("trash.restore", { id: undo });
+	expect((await a.client.call("hooks.list", {})).hooks.map((h: { path: string }) => h.path)).toEqual([path]);
+});
