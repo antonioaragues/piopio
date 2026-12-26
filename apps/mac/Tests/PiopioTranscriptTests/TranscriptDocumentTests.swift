@@ -92,6 +92,52 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     #expect(spacing() == [4, 14])
 }
 
+/// A panel opening beside the conversation makes it narrower, so its text takes more lines (2026-12-26: opening Threads
+/// in a small window left the conversation in the middle).
+@MainActor @Test func aNewWidthKeepsTheEndOrTheLineYouWereReading() async throws {
+    let words = String(repeating: "Words that wrap into more lines when the column is narrow. ", count: 6)
+    let doc = await loaded((0..<40).map { answer("a\($0)", "Paragraph \($0). \(words)") })
+    let clip = doc.scrollView.contentView, layout = doc.textView.textLayoutManager!
+    func settle() async { for _ in 0..<5 { try? await Task.sleep(for: .milliseconds(20)) } }
+    func resize(_ width: CGFloat) async {
+        doc.scrollView.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+        await settle()
+    }
+    func line(at y: CGFloat) -> String {
+        let fragment = layout.textLayoutFragment(for: CGPoint(x: 0, y: y - doc.textView.textContainerOrigin.y))
+        return String(((fragment?.textElement as? NSTextParagraph)?.attributedString.string ?? "").prefix(13))
+    }
+    func endIsInView() -> Bool {
+        var bottom: CGFloat = 0
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { f in
+            guard (f.textElement as? NSTextParagraph)?.attributedString.string.hasPrefix("Paragraph 39") == true else { return true }
+            bottom = f.layoutFragmentFrame.maxY + doc.textView.textContainerOrigin.y
+            return false
+        }
+        return bottom > clip.bounds.minY && bottom <= clip.bounds.maxY + 1
+    }
+    doc.scrollToLatest()
+    await settle()
+    #expect(endIsInView())
+    for width in [600.0, 460, 380, 800] {
+        await resize(width)
+        #expect(endIsInView(), "the end at \(width)")
+        #expect(doc.isFollowing)
+    }
+    // Reading further up.
+    clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - 1500))
+    doc.scrollView.reflectScrolledClipView(clip)
+    await settle()
+    #expect(!doc.isFollowing)
+    let reading = line(at: clip.bounds.minY + 1)
+    #expect(reading.hasPrefix("Paragraph"))
+    for width in [600.0, 420, 800] {
+        await resize(width)
+        #expect(line(at: clip.bounds.minY + 1) == reading, "at \(width)")
+        #expect(!doc.isFollowing)
+    }
+}
+
 /// The cards drawn in the document (top level), in order.
 @MainActor
 private func drawnCards(_ doc: TranscriptDocument) -> [DisclosureCard] {

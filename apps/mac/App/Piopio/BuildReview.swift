@@ -88,6 +88,8 @@ struct DiffReview: View {
     let close: () -> Void
     @State private var since: ChangesSince = .session
     @State private var files: [FileChange] = []
+    /// The changes were read: until then, none isn't said.
+    @State private var loaded = false
     @AppStorage("diffSplit") private var split = false
     @State private var diff = UnifiedDiff("")
     @State private var commentLine: UnifiedDiff.Row?
@@ -124,7 +126,7 @@ struct DiffReview: View {
                         }
                     }
                 }
-                if files.isEmpty { Text(since == .session ? "No changes in this session." : "No changes since the last checkpoint.").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                if loaded, files.isEmpty { Text(since == .session ? "No changes in this session." : "No changes since the last checkpoint.").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 Spacer(minLength: 0)
             }
             .padding(12)
@@ -155,7 +157,11 @@ struct DiffReview: View {
         }
         .background(Color.dsWin)
         .task(id: since) {
-            files = await session.changes(since: since)
+            loaded = false
+            let read = await session.changes(since: since)
+            guard !Task.isCancelled else { return }
+            files = read
+            loaded = true
             if selected == nil || !files.contains(where: { $0.path == selected }) { selected = files.first?.path }
             await loadDiff()
         }

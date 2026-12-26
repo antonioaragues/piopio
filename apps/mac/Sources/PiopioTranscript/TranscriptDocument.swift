@@ -92,8 +92,12 @@ public final class TranscriptDocument {
         didSet { if oldValue != isFollowing { onFollowingChange?(isFollowing) } }
     }
     public var onFollowingChange: ((Bool) -> Void)?
-    /// The visible height last seen: a change is a resize (a panel opening above, the terminal drawer), not a scroll.
-    private var followHeight: CGFloat = 0
+    /// The visible size last seen: a change is a resize (a panel opening above or beside, the terminal drawer), not a
+    /// scroll. `resizing` until the transcript is back in its place after one.
+    private var followSize = NSSize.zero
+    private var resizing = false
+    /// What you were reading, when it isn't the end (see `rememberPlace`).
+    private var place: (location: any NSTextLocation, into: CGFloat, height: CGFloat)?
     /// Set while the transcript scrolls itself to keep the end in view, so that scroll doesn't count as yours.
     private var keepingEnd = false
     /// Where Remember this saves ("About me", "Daily briefing's memory"); nil hides it (Quick Chat).
@@ -148,19 +152,21 @@ public final class TranscriptDocument {
         scrollView.contentView.postsBoundsChangedNotifications = true
         scrollView.contentView.postsFrameChangedNotifications = true
         observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.layoutColumn(); self?.keepEndAfterResize() }
+            MainActor.assumeIsolated { self?.layoutColumn(); self?.keepPlaceAfterResize() }
         })
         // The scroll view itself can be resized (an inspector opening) without its clip view posting first.
         scrollView.postsFrameChangedNotifications = true
         observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scrollView, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.layoutColumn(); self?.keepEndAfterResize() }
+            MainActor.assumeIsolated { self?.layoutColumn(); self?.keepPlaceAfterResize() }
         })
         textView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: hover, userInfo: nil))
         hover.document = self
         observers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.keepingEnd else { return }
+                // Not while a new width wraps the text again: that isn't you scrolling.
+                guard let self, !self.keepingEnd, !self.resizing, abs(self.scrollView.contentView.bounds.width - self.laidOutWidth) <= 0.5 else { return }
                 self.isFollowing = self.atBottom
+                self.rememberPlace()
                 self.loadOlderIfNeeded()
             }
         })
@@ -350,14 +356,51 @@ public final class TranscriptDocument {
         prefetchOlder()
     }
 
-    /// A panel opening above the transcript shrinks it by its frame, and no bounds change follows: if the end was in
-    /// view, it stays in view (above the composer) instead of sliding under it.
-    private func keepEndAfterResize() {
-        let height = scrollView.contentView.bounds.height
-        guard abs(height - followHeight) > 0.5 else { return }
-        followHeight = height
-        guard isFollowing else { return }
-        DispatchQueue.main.async { [weak self] in self?.showLastLine() }
+    /// A panel opening above the transcript shrinks it by its frame, and one beside it wraps its text again: if the end
+    /// was in view, it stays in view (above the composer); if you were reading further up, the same line stays on top.
+    private func keepPlaceAfterResize() {
+        let size = scrollView.contentView.bounds.size
+        let widthChanged = abs(size.width - followSize.width) > 0.5
+        guard widthChanged || abs(size.height - followSize.height) > 0.5 else { return }
+        followSize = size
+        guard isFollowing || (widthChanged && place != nil), !resizing else { return }
+        resizing = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.isFollowing { self.showLastLine() } else { self.showPlace() }
+            self.resizing = false
+        }
+    }
+
+    /// The paragraph at the top of the view, and how far into it the view starts.
+    private func rememberPlace() {
+        let y = scrollView.contentView.bounds.minY - textView.textContainerOrigin.y
+        guard !isFollowing, let fragment = layoutManager.textLayoutFragment(for: CGPoint(x: 0, y: max(0, y))) else { place = nil; return }
+        place = (fragment.rangeInElement.location, y - fragment.layoutFragmentFrame.minY, fragment.layoutFragmentFrame.height)
+    }
+
+    /// The text view grows with its text only when it draws again: after a new width it still has its old height, and
+    /// there's nowhere to scroll to.
+    private func fitHeight() {
+        let height = ceil(layoutManager.usageBoundsForTextContainer.maxY + 2 * textView.textContainerInset.height)
+        if height > textView.frame.height + 0.5 { textView.setFrameSize(NSSize(width: textView.frame.width, height: height)) }
+    }
+
+    private func showPlace() {
+        guard let place else { return }
+        layoutManager.ensureLayout(for: NSTextRange(location: place.location))
+        layoutManager.enumerateTextLayoutFragments(from: place.location, options: [.ensuresLayout]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            // As far into the paragraph as before, whatever number of lines it takes now.
+            let into = place.into > 0 && place.height > 0 ? place.into * frame.height / place.height : place.into
+            let clip = scrollView.contentView
+            keepingEnd = true
+            defer { keepingEnd = false }
+            fitHeight()
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: max(-scrollView.contentInsets.top, textView.textContainerOrigin.y + frame.minY + into)))
+            scrollView.reflectScrolledClipView(clip)
+            return false
+        }
     }
 
     /// The last line of text just above the composer. Not `scrollToEndOfDocument`: the text view keeps blank room
@@ -382,6 +425,7 @@ public final class TranscriptDocument {
         let clip = scrollView.contentView
         keepingEnd = true
         defer { keepingEnd = false }
+        fitHeight()
         let y = textView.textContainerOrigin.y + bottom + 16 + scrollView.contentInsets.bottom - clip.bounds.height
         clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: min(max(-scrollView.contentInsets.top, y), textView.frame.height - clip.bounds.height + scrollView.contentInsets.bottom)))
         scrollView.reflectScrolledClipView(clip)

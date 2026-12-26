@@ -255,7 +255,8 @@ struct FilePreviewPane: View {
     @State private var showDiff: Bool
     /// You picked Diff or File; until then it follows whether the file changed (its change may arrive after it opens).
     @State private var chosen = false
-    @State private var rows: [UnifiedDiff.Row] = []
+    /// Nil until the diff was read.
+    @State private var rows: [UnifiedDiff.Row]?
 
     init(engine: EngineController, session: ThreadModel, cwd: String, path: String, change: FileChange?, mark: TouchMark?, back: @escaping () -> Void, mention: @escaping (String) -> Void) {
         self.engine = engine; self.session = session; self.cwd = cwd; self.path = path; self.change = change; self.mark = mark
@@ -332,7 +333,7 @@ struct FilePreviewPane: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
-    private var diff: some View { DiffRowsView(rows: rows, empty: "No changes in this session.") }
+    private var diff: some View { DiffRowsView(rows: rows ?? [], empty: rows == nil ? "" : "No changes in this session.") }
 }
 
 /// A unified diff's lines, numbered and tinted: the Files panel's Diff and the commit sheet's Review diff.
