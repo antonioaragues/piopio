@@ -176,6 +176,17 @@ test("Claude Code subagents: tools translate to Piopio's, and what has no equiva
 	expect(parseClaudeSubagent("---\nname: half\ntools: Read\n---\nx")).toBeUndefined();
 });
 
+test("Claude Code subagents: a forbidden tool with no Piopio name", () => {
+	const file = (frontmatter: string) => claudeFile(`name: guard\ndescription: Watches\n${frontmatter}`);
+	// Without a tools line the subagent would keep the parent's connector tools: a forbidden one it can't be stopped from
+	// using isn't offered. Only the names a subagent here never has (Task, NotebookEdit) can be ignored.
+	expect(parseClaudeSubagent(file("disallowedTools: mcp__github__create_issue"))).toBeUndefined();
+	expect(parseClaudeSubagent(file("disallowedTools: Write, SomethingNew"))).toBeUndefined();
+	expect(parseClaudeSubagent(file("disallowedTools: Task, NotebookEdit"))).toEqual({ name: "guard", description: "Watches", instructions: "Body." });
+	// With a tools line, a forbidden tool that isn't among the listed ones changes nothing: still offered, as listed.
+	expect(parseClaudeSubagent(file("tools: Read, Grep\ndisallowedTools: mcp__github__create_issue, SomethingNew"))?.tools).toEqual(["read", "grep"]);
+});
+
 test("Claude Code subagents: no tools line", async () => {
 	// Without a tools line it keeps all of the parent's tools, taking away its disallowedTools (none of them listed).
 	expect(parseClaudeSubagent(claudeFile("name: doer\ndescription: Makes small edits\ndisallowedTools: Write, Edit, Task"))).toEqual({ name: "doer", description: "Makes small edits", instructions: "Body.", denied: ["write", "edit"] });

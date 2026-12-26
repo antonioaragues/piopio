@@ -79,11 +79,15 @@ function claudeToolNames(value: unknown): string[] {
 /** A Claude Code tool name's Piopio tools: none when it has no equivalent or is limited to some uses (`Bash(git diff:*)`). */
 const claudeTool = (name: string): string[] => (name.includes("(") ? [] : (CLAUDE_TOOLS[name] ?? []));
 
+/** Forbidden names with no Piopio tool that a subagent here never has anyway: they can be ignored. */
+const NEVER_HAS = new Set(["Task", "NotebookEdit"]);
+
 /**
  * A Claude Code agent file (`.claude/agents/*.md`) as a subagent: its tools as Piopio's, the disallowedTools taken away.
  * Without a tools line it keeps all of the parent's tools, less `denied` (Piopio's names). Undefined when it can't be
- * offered: no name or description, a disallowedTools entry limited to some uses (it can't be taken away whole), or
- * listed tools that leave none. Its other frontmatter (hooks, permissionMode, ...) isn't Piopio's to run.
+ * offered: no name or description, a disallowedTools entry limited to some uses (it can't be taken away whole), a
+ * forbidden tool Piopio has no name for (an MCP tool, an unknown name) when there's no tools line, or listed tools that
+ * leave none. Its other frontmatter (hooks, permissionMode, ...) isn't Piopio's to run.
  */
 export function parseClaudeSubagent(text: string): (SubagentDraft & { denied?: string[] }) | undefined {
 	let parsed: { frontmatter: { name?: unknown; description?: unknown; tools?: unknown; disallowedTools?: unknown; model?: unknown }; body: string };
@@ -100,6 +104,7 @@ export function parseClaudeSubagent(text: string): (SubagentDraft & { denied?: s
 	const listed = claudeToolNames(frontmatter.tools);
 	const tools = listed.length ? [...new Set(listed.flatMap(claudeTool))].filter((t) => !denied.includes(t)) : undefined;
 	if (tools && !tools.length) return undefined;
+	if (!tools && disallowed.some((t) => !claudeTool(t).length && !NEVER_HAS.has(t))) return undefined;
 	const model = typeof frontmatter.model === "string" && frontmatter.model.trim() ? frontmatter.model.trim() : undefined;
 	return {
 		name: frontmatter.name.trim(),
