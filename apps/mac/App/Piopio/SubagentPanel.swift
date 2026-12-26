@@ -125,7 +125,7 @@ struct SubagentConversation: View {
                 thread.document.bottomInset = height + 24
             }
         }
-        .task { await thread.open() }
+        .task(id: ObjectIdentifier(thread)) { await thread.open() }
     }
 
     private func queued(_ brief: String) -> some View {

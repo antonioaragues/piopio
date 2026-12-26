@@ -240,7 +240,8 @@ struct BuildSessionView: View {
             guard count != nil else { return }
             withAnimation(.easeOut(duration: 0.15)) { reveal(.browser) }
         }
-        .task { await session.open() }
+        // Keyed by the model: after a merge, a discard or a move the app makes a new one, which must open.
+        .task(id: ObjectIdentifier(session)) { await session.open() }
         .task(id: summary.ref.id) {
             backgroundClearedAt = BackgroundBlock.clearedAt(summary.ref.id)
             threadsOn = !Self.threadsHidden.contains(summary.ref.id)

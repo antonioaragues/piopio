@@ -778,6 +778,7 @@ export class Engine {
 		}
 		// Index older threads for search in the background.
 		this.backfill = this.sessions.backfillSearch().catch(() => 0);
+		void this.sessions.children.countUncounted().catch((error: unknown) => this.log(`Counting threads' changes: ${(error as Error).message}`));
 		// The Mac Bridge, when a Cloudflare cloud is connected (a server has no use for it).
 		if (!this.hosting) this.bridge.start();
 		// Pick up pi CLI sessions in project folders: what changed while the engine was off, then live.

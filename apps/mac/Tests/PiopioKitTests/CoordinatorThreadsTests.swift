@@ -17,6 +17,10 @@ struct CoordinatorThreadsTests {
         #expect(thread("a", .done, files: 2).threadGroup == .ready)
         #expect(thread("a", .stopped, files: 1).threadGroup == .ready)
         #expect(thread("a", .done, files: 0).threadGroup == .done)
+        // Nobody could count them: that isn't nothing to merge.
+        #expect(thread("a", .done).threadGroup == .ready)
+        #expect(thread("a", .stopped).threadGroup == .ready)
+        #expect(thread("a", .done, worktree: nil).threadGroup == .done)
         #expect(thread("a", .done, files: 2, worktree: nil).threadGroup == .done)
         #expect(thread("a", .done, files: 2, worktree: WorktreeInfo(branch: "side/x", base: "main", finished: .merged)).threadGroup == .done)
     }
@@ -34,7 +38,7 @@ struct CoordinatorThreadsTests {
 
     @Test func whatWaitsKeepsItsPlaceAndWhatEndedComesLatestFirst() {
         let early = "2026-12-25T09:00:00.000Z", late = "2026-12-25T11:00:00.000Z"
-        let threads = CoordinatorThreads(threads: [thread("late", .done, at: late), thread("early", .done, at: early), thread("w2", .working, at: late), thread("w1", .working, at: early)])
+        let threads = CoordinatorThreads(threads: [thread("late", .done, files: 0, at: late), thread("early", .done, files: 0, at: early), thread("w2", .working, at: late), thread("w1", .working, at: early)])
         #expect(threads[.done].map(\.title) == ["late", "early"])
         #expect(threads[.working].map(\.title) == ["w1", "w2"])
         #expect(threads[.ready].isEmpty)

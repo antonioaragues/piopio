@@ -20,7 +20,7 @@ struct ThreadView: View {
 
     var body: some View {
         conversation
-            .task { await thread.open() }
+            .task(id: ObjectIdentifier(thread)) { await thread.open() }
     }
 
     private var browserOpen: Bool { BrowserCenter.shared.openPanels.contains(summary.ref.id) }

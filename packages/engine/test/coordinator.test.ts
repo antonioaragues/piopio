@@ -431,20 +431,49 @@ test("a finished thread says how many files it changed; Merge brings in all of t
 	const threads = await until(() => ctx.threads(ref), (t) => t.length === 2 && t.every((x) => x.side!.state === "done"));
 	const writes = threads.find((t) => t.title === "Writes")!;
 	expect(writes.side!.files).toBe(3);
-	expect(threads.find((t) => t.title === "Reads")!.side!.files).toBe(0);
+	const reads = threads.find((t) => t.title === "Reads")!;
+	expect(reads.side!.files).toBe(0);
+	// Git can't say (its base is gone): that isn't none.
+	const inside = ctx.engine.sessions.children["host"].get(reads.ref.id)!;
+	const base = inside.worktree!.base;
+	inside.worktree!.base = "gone";
+	await ctx.ask(reads.ref, "And now?");
+	await until(() => ctx.threads(ref), (t) => t.find((x) => x.title === "Reads")!.side!.state === "done" && t.find((x) => x.title === "Reads")!.side!.files === undefined);
+	inside.worktree!.base = base;
 	// The project moved on meanwhile: that isn't the thread's.
 	writeFileSync(join(path, "mine.txt"), "mine\n");
 	execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", "add", "-A"], { cwd: path });
 	execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qm", "mine"], { cwd: path });
 	await ctx.ask(writes.ref, "Anything else?");
 	await until(() => ctx.threads(ref), (t) => t.find((x) => x.title === "Writes")!.side!.files === 3);
+	const { subscriptionId } = (await ctx.client.call("sessions.subscribe", { ref: writes.ref })) as { subscriptionId: string };
 	await ctx.client.call("sessions.finish", { ref: writes.ref, action: "merge" });
+	// What was showing it goes on with it in the project folder: all it said, then what comes next.
+	const seen = (text: string) => (n: { subscriptionId: string; events: { type: string }[] }) => n.subscriptionId === subscriptionId && n.events.some((e) => e.type === "resnapshot" && JSON.stringify(e).includes(text));
+	await ctx.client.waitFor(seen("Anything else?"));
+	const before = ctx.client.events.length;
+	await ctx.ask(writes.ref, "Still there?");
+	await until(async () => ctx.client.events.slice(before), (all) => all.some((n) => n.subscriptionId === subscriptionId && JSON.stringify(n.events).includes("Still there?")));
 	expect(readFileSync(join(path, "one.txt"), "utf8")).toBe("one\n");
 	expect(readFileSync(join(path, "two.txt"), "utf8")).toBe("two\n");
 	expect(readFileSync(join(path, "README.md"), "utf8")).toContain("more");
 	const merged = (await ctx.threads(ref)).find((t) => t.title === "Writes")!;
 	expect(merged).toMatchObject({ worktree: { finished: "merged" }, side: { state: "done" } });
 	expect(merged.side!.files).toBeUndefined();
+}, 60_000);
+
+test("a thread that ended without its changes counted is counted when the engine starts", async () => {
+	const ctx = await Ctx.start(60_000);
+	const { id } = await ctx.project();
+	const ref = await ctx.add(id);
+	await ctx.ask(ref, `Go\n${call("request_add", { words: "Go" })}\n${start("Writes", bash("echo one > one.txt"))}`);
+	const [writes] = await until(() => ctx.threads(ref), (t) => t.length === 1 && t[0]!.side!.state === "done");
+	expect(writes!.side!.files).toBe(1);
+	// As one from before Piopio counted.
+	delete ctx.engine.sessions.children["host"].get(writes!.ref.id)!.side!.files;
+	ctx.engine.sessions.children["host"].save();
+	const next = await ctx.again(60_000);
+	await until(() => next.threads(ref), (t) => t[0]!.side!.files === 1);
 }, 60_000);
 
 test("a queued thread shows its brief and takes what you add; one that stopped goes on and reports, or is left", async () => {

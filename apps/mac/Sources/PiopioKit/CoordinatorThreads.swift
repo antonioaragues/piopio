@@ -4,7 +4,7 @@ import Foundation
 public enum ThreadGroup: String, CaseIterable, Sendable {
     /// It asks something, failed, or stopped halfway.
     case needsYou = "Needs you"
-    /// Not working, with changes on a branch nobody merged or discarded.
+    /// Not working, with changes (or nobody could count them) on a branch nobody merged or discarded.
     case ready = "Ready to review"
     case working = "Working"
     /// Merged, discarded, or ended with nothing to merge.
@@ -18,7 +18,8 @@ extension SessionSummary {
         switch side.state {
         case .needsYou, .failed: return .needsYou
         case .queued, .working: return .working
-        case .done, .stopped: return worktree != nil && worktree?.finished == nil && (side.files ?? 0) > 0 ? .ready : .done
+        // Not counted isn't none: its branch may have work nobody has seen.
+        case .done, .stopped: return worktree != nil && worktree?.finished == nil && side.files != 0 ? .ready : .done
         }
     }
 }

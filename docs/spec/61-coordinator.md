@@ -216,7 +216,9 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 ### 5.9 What the panel needs from the engine
 
 - **`side.files`**, on a coordinator's thread that isn't working: how many files differ from where its branch left its base,
-  committed or not. More than none and not merged is *Ready to review*. It's counted when a turn ends.
+  committed or not. More than none and not merged is *Ready to review*. It's counted when a turn ends. When git can't say,
+  it's unset, never none: the thread is in *Ready to review* with "Changes not counted", and it's counted again when the
+  engine starts.
 - **`side.brief`**, on a queued one, without the note Piopio adds for the thread. What you write to a queued thread joins
   its brief, as with subagents, and doesn't start it.
 - **Merge takes everything you reviewed:** what the thread left uncommitted is committed on its branch first. Other

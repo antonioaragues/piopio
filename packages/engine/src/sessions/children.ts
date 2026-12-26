@@ -909,10 +909,31 @@ export class Children {
 		return true;
 	}
 
-	/** How many files a thread's branch changes, for Ready to review (docs/spec/61 §5.9): none when git can't say. */
+	/** How many files a thread's branch changes, for Ready to review (docs/spec/61 §5.9): unset when git can't say, never none. */
 	private async countFiles(child: CatalogEntry): Promise<void> {
 		if (!child.worktree || child.worktree.finished || !child.cwd) return;
-		child.side!.files = await changedSince(child.cwd, child.worktree.base).then((files) => files.length).catch(() => 0);
+		const files = await changedSince(child.cwd, child.worktree.base).then((changed) => changed.length, () => undefined);
+		// Merged or discarded while git counted: there's nothing to review any more.
+		if (child.worktree.finished) return;
+		if (files === undefined) delete child.side!.files;
+		else child.side!.files = files;
+	}
+
+	/**
+	 * At the engine's start: counts the ended threads nobody counted (they ended before Piopio counted, git couldn't say,
+	 * or the engine stopped in the middle), so their work doesn't pass for nothing to merge.
+	 */
+	async countUncounted(): Promise<void> {
+		const ended = (e: CatalogEntry) => (e.side?.state === "done" || e.side?.state === "stopped") && e.side.files === undefined;
+		for (const e of [...this.host.all()]) {
+			if (!ended(e) || !this.isThread(e) || !e.worktree || e.worktree.finished) continue;
+			await this.countFiles(e);
+			// It went on meanwhile: its count comes when it ends.
+			if (e.side!.state !== "done" && e.side!.state !== "stopped") delete e.side!.files;
+			if (e.side!.files === undefined || this.host.get(e.ref.id) !== e) continue;
+			this.host.save();
+			this.host.changed(e);
+		}
 	}
 
 	/** Your answer about a thread that failed, stopped halfway or hasn't started (docs/spec/61 §5.9). */

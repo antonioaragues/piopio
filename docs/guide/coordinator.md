@@ -27,7 +27,7 @@ In a project that uses Git, each thread that changes files works in its own copy
 The number on the **Coordinator** row says how many things wait for your answer. The threads aren’t listed in the sidebar. They’re in **Threads**, beside the coordinator’s conversation:
 
 - **Needs you** has their questions and permissions, and you answer right there. A thread that failed or stopped halfway has **Continue**.
-- **Ready to review** has the finished ones with changes to merge.
+- **Ready to review** has the finished ones with changes to merge. If Git can’t tell what a thread changed, it’s here too, with **Changes not counted**.
 - **Working** says what each one is doing, and which wait their turn.
 - **Done** has the ones merged, discarded or with nothing to merge.
 

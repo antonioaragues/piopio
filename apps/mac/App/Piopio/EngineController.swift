@@ -787,10 +787,12 @@ final class EngineController {
     /// Worktree sessions: merge into the base branch, or discard.
     func finish(_ ref: ContainerRef, _ action: FinishParams.Action) async throws {
         guard let client else { return }
-        openThreads[ref.id]?.close()
-        openThreads[ref.id] = nil
         _ = try await client.call("sessions.finish", FinishParams(ref: ref, action: action), as: Empty.self)
         try? await refreshCatalog()
+        // It works in the project's folder now, and an open conversation keeps the folder it was made with: the page asks
+        // for a new one, which opens. Only once it's done: one that couldn't finish stays as it was.
+        try? await openThreads[ref.id]?.flushDraft()
+        forget(ref.id)
     }
 
     /// A conversation with no folder; `temporary`: deleted 24 hours after its last message unless kept (docs/spec/14 M4).

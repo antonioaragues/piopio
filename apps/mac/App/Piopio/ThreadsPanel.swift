@@ -215,9 +215,8 @@ struct ThreadReviewBar: View {
     @State private var discarding = false
 
     var body: some View {
-        let files = thread.side?.files ?? 0
         VStack(alignment: .leading, spacing: 7) {
-            Text("\(thread.side?.state == .stopped ? "Stopped · " : "")\(files) file\(files == 1 ? "" : "s") changed")
+            Text("\(thread.side?.state == .stopped ? "Stopped · " : "")\(thread.side?.files.map { "\($0) file\($0 == 1 ? "" : "s") changed" } ?? "Changes not counted")")
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             ThreadActions { act in
                 Menu {
@@ -329,7 +328,7 @@ struct ThreadReview: View {
 
     var body: some View {
         DiffReview(session: thread, title: title, selected: nil, commit: nil, close: close)
-            .task { await thread.open() }
+            .task(id: ObjectIdentifier(thread)) { await thread.open() }
             .sheet(item: Binding(get: { thread.restoring }, set: { thread.restoring = $0 })) { checkpoint in
                 RestoreSheet(session: thread, checkpoint: checkpoint)
             }

@@ -1605,6 +1605,8 @@ export class Sessions {
 		entry.updatedAt = new Date().toISOString();
 		this.save();
 		this.changed(entry);
+		// What's showing it goes on with it in the project folder: its runtime in the worktree was closed.
+		this.onRuntimeReplaced?.(ref);
 		const files = landed ? `${landed.files.length === 1 ? "1 file" : `${landed.files.length} files`} (${landed.files.slice(0, 20).join(", ")}${landed.files.length > 20 ? "…" : ""})` : "";
 		const said =
 			action === "discard"
