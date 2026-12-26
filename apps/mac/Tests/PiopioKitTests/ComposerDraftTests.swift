@@ -31,13 +31,13 @@ import Testing
     let old = store.url("thread:old")
     try JSONEncoder().encode(ComposerDraft(text: "Old")).write(to: old, options: [.atomic, .completeFileProtectionUnlessOpen])
     guard try protection(old) == .completeUnlessOpen else { return } // a volume without data protection classes
-    do {
-        #expect(try store.load("thread:old")?.text == "Old")
-    } catch {
+    let loaded: ComposerDraft?
+    do { loaded = try store.load("thread:old") } catch {
         // Mac locked: this old draft can't be opened yet, so only the read-and-move check is skipped. Other errors rethrow.
         guard (try? protection(old)) == .completeUnlessOpen else { throw error }
         try Test.cancel("the old draft can't be read while the Mac is locked")
     }
+    #expect(loaded?.text == "Old")
     #expect(try protection(old) == protection(plain))
 }
 
