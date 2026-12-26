@@ -192,15 +192,19 @@ test("Claude Code subagents: no tools line", async () => {
 	await client.call("projects.configure", { id: project.id, trust: true });
 
 	const { ref } = (await client.call("sessions.create", { kind: "build", cwd: dir, approvalMode: "auto_edit" })) as { ref: { kind: "build"; id: string } };
+	// What the parent has: the child keeps all of it but the disallowed ones (which tools a platform offers varies).
+	const parentActive = ((await engine.sessions.runtime(ref)) as unknown as { session: { getActiveToolNames(): string[] } }).session.getActiveToolNames();
+	expect(parentActive).toEqual(expect.arrayContaining(["write", "edit"]));
 	await client.call("sessions.submit", { ref, input: { text: `call: task | ${JSON.stringify({ description: "Edit a little", prompt: "hello", agent: "doer" })}` } });
 	type Child = { ref: { kind: "build"; id: string }; parent?: { id: string; agent?: string } };
 	const [child] = await until(async () => ((await client.call("sessions.list", { kind: "build" })).sessions as Child[]).filter((s) => s.parent?.id === ref.id), (c) => c.length === 1);
 	expect(child!.parent?.agent).toBe("doer");
 	const session = ((await engine.sessions.runtime(child!.ref)) as unknown as { session: { getActiveToolNames(): string[] } }).session;
 	const active = session.getActiveToolNames();
-	expect(active).toEqual(expect.arrayContaining(["read", "bash"]));
+	expect(active).toContain("read");
 	expect(active).not.toContain("write");
 	expect(active).not.toContain("edit");
+	expect(active.filter((name) => !parentActive.includes(name))).toEqual([]);
 }, 60_000);
 
 test("Claude Code subagents: clash", () => {
