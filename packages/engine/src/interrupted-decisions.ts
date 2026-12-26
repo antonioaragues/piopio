@@ -18,6 +18,8 @@ export type InterruptedHost = {
 	pending(): { ref: ContainerRef; title: string; cut: Interruption }[];
 	continue(ref: ContainerRef): Promise<void>;
 	always(ref: ContainerRef): Promise<void>;
+	/** A plan ran out and credits are next (docs/spec/61 UO4): wait for the plan instead. */
+	wait(ref: ContainerRef): void;
 	notNow(ref: ContainerRef): void;
 };
 
@@ -25,6 +27,10 @@ const hashOf = (parts: unknown) => createHash("sha256").update(JSON.stringify(pa
 
 /** One line on what happened, for any screen: "It stopped while running “npm test”, when Piopio quit." */
 export function interruptionLine(cut: Interruption): string {
+	if (cut.reason === "limit") {
+		const cutCall = cut.outside && cut.tool ? ` “${cut.tool.replaceAll("`", "")}” was running and may already have happened.` : "";
+		return `${cut.out ?? "The model"} ran out.${cutCall}${cut.next ? ` ${cut.next} can go on.` : ""}`;
+	}
 	if (cut.reason === "offline") return "Piopio couldn't reach the model, and the retries ran out.";
 	const when = cut.reason === "quit" ? "when Piopio quit" : "when Piopio stopped unexpectedly";
 	const tool = cut.tool ? `“${cut.tool.replaceAll("`", "")}”` : undefined;
@@ -42,18 +48,20 @@ export function interruptedDecisions(host: InterruptedHost): DecisionSource {
 				const source: Decision["source"] = { kind: "conversation", ref: ref.id, title, place: "mac" };
 				const offline = cut.reason === "offline";
 				// Always only where the setting held it: PU5's reasons, and the network, aren't the setting's.
-				const always = !offline && !staysAfterStop(cut);
+				const limit = cut.reason === "limit";
+				const always = !offline && !limit && !staysAfterStop(cut);
 				const answers: DecisionAnswer[] = [
 					{ id: "not_now", label: "Not Now", role: "deny", phone: !cut.queued },
 					...(always ? [{ id: "always", label: "Always Continue", role: "other" as const, phone: false }] : []),
-					{ id: "continue", label: offline ? "Try Now" : "Continue", role: "allow", phone: true },
+					...(limit && cut.next && cut.until && !cut.outside ? [{ id: "wait", label: "Wait", role: "other" as const, phone: true }] : []),
+					{ id: "continue", label: offline ? "Try Now" : limit ? "Go On" : "Continue", role: "allow", phone: true },
 				];
 				const content: Decision["content"] = { type: "text", body: interruptionLine(cut) };
 				return {
 					id: `interrupted:${ref.id}`,
 					source,
 					kind: "select",
-					title: offline ? "Continue when the model answers?" : "Continue where it left off?",
+					title: offline ? "Continue when the model answers?" : limit ? (cut.next ? `Go on with ${cut.next}?` : "Go on?") : "Continue where it left off?",
 					line: content.body,
 					content,
 					answers,
@@ -65,6 +73,7 @@ export function interruptedDecisions(host: InterruptedHost): DecisionSource {
 			const waiting = host.pending().find((p) => p.ref.id === decision.source.ref);
 			if (!waiting) throw new Error("That was already answered.");
 			if (answer === "continue") await host.continue(waiting.ref);
+			else if (answer === "wait") host.wait(waiting.ref);
 			else if (answer === "always") await host.always(waiting.ref);
 			else host.notNow(waiting.ref);
 		},

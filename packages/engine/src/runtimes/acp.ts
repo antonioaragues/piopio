@@ -372,7 +372,10 @@ export class AcpRuntime extends CodingAgentRuntime {
 				break;
 			case "plan": {
 				const entries = (u.entries as { content?: string; status?: string }[] | undefined) ?? [];
-				this.builder.setState({ todos: entries.map((e) => ({ text: e.content ?? "", status: e.status === "completed" ? ("done" as const) : e.status === "in_progress" ? ("in_progress" as const) : ("pending" as const) })) });
+				const todos = entries.map((e) => ({ text: e.content ?? "", status: e.status === "completed" ? ("done" as const) : e.status === "in_progress" ? ("in_progress" as const) : ("pending" as const) }));
+				this.stored.todos = todos; // for whoever takes the conversation over (handoff.ts)
+				this.save();
+				this.builder.setState({ todos });
 				break;
 			}
 			case "usage_update":

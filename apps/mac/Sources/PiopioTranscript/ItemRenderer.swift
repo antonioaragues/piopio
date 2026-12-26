@@ -88,6 +88,9 @@ nonisolated struct ItemRenderer: Sendable {
             // Continue after a stop (docs/spec/58 PU3), or after the network came back (PU10): Piopio's note to the model,
             // not your words.
             if compact { return NSAttributedString() }
+            // One ran out and another goes on, or it's back (docs/spec/61): the note's first line says which.
+            let line = u.text.dropFirst(11).prefix { $0 != "\n" }
+            if line.hasSuffix(" goes on.") || line.contains(" ran out. ") && line.contains(" goes on ") { return note(String(line.dropLast())) }
             return note(u.text.contains("model couldn't be reached") ? "Continued once the model answered again" : "Continued after the stop")
         case .user(let u) where u.text.hasPrefix("[Automation] "):
             // An automation started this conversation (docs/spec/27 §5): "Automation · Weekly brief", what it was told

@@ -21,6 +21,7 @@ const DIRECT_READS: Record<string, { count: number; why: string }> = {
 	"other-apps.ts": { count: 1, why: "Orca's orca-data.json, only read" },
 	"packages.ts": { count: 1, why: "an installed package's package.json" },
 	"project-trust.ts": { count: 1, why: "Claude Code's ~/.claude.json, only read" },
+	"runtimes/handoff.ts": { count: 1, why: "a coding agent's store, read for the brief its successor gets; its runtime owns the file" },
 	"runtimes/segments.ts": { count: 2, why: "a coding agent's store, read for the timeline; its runtime owns the file" },
 	"sessions.ts": { count: 1, why: "a coding agent's store, read for its session id; its runtime owns the file" },
 	"user-hooks.ts": { count: 1, why: "a project's .claude/settings.json, only read" },

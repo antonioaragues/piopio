@@ -28,9 +28,27 @@ Open **Settings** and choose **Models**.
 
 Press the model’s name in the message box. You can change it halfway through a conversation, for example to start with a fast one and finish with a stronger one.
 
+You can also change who does the work, for example from Codex to Claude Code when your plan runs out. The new one gets what you asked for, the to-do list, the files that changed and the latest messages, and it can look up the rest of the conversation. Until you send the next message, **Undo** takes you back.
+
+To have that happen by itself, see [When one runs out](#when-one-runs-out).
+
 The same menu sets how long it thinks. More thinking helps with hard problems, and it takes longer and costs more.
 
-To choose what new conversations start with, use **Which model does what** in **Settings** › **Models**. Projects, conversations, Quick Chat and agents can each have their own.
+To choose what new conversations start with, use **Which model does what** in **Settings** › **Models**. Projects, conversations, Quick Chat, agents and automations can each have their own.
+
+## When one runs out
+
+When your plan reaches its limit, or an account runs out of credits, Piopio can go on with another model or coding agent. Choose which in **Settings** › **Models** › **When one runs out**: press **Choose a model or agent…**, and drag the rows into the order you want. For example, Claude Code first and a model on OpenRouter after it.
+
+You still pick a model as always. If it’s used up, the conversation goes on with the first one in the list that isn’t, from where it stopped, and a line says so. Once your plan has room again, your next message goes back to the model you picked.
+
+- **Before spending money, it asks.** If the next one is paid by use, press **Go On**, or wait for your plan. Your yes counts for that conversation until it’s back on a plan. To never be asked, turn off **Ask before using credits**; nothing limits the spending of your conversations then.
+- **If everything is used up, it waits** when it knows the time, for example “Waiting for Codex · goes on at 14:05”. Press **Cancel** to leave it.
+- **If a command that acts outside your Mac was cut,** such as a push, it asks before going on, because it may already have happened.
+- **Automations** follow the same list, but skip the coding agents in it.
+- **A project’s coordinator** skips them too, because it runs only on Piopio’s own agent.
+
+A model on your Mac never runs out, so it never moves to another one. With the list empty, a limit stops the conversation, and you choose what to do.
 
 ## Know what you’re spending
 
@@ -45,6 +63,6 @@ Piopio also makes small requests of its own, for titles, summaries and suggestio
 Your message is kept, and Piopio says what happened. The usual reasons:
 
 - **You were signed out:** sign in again from **Settings** › **Models**.
-- **The account is out of credit:** add some on the provider’s website.
+- **The account is out of credit, or your plan is at its limit:** add credit on the provider’s website, or choose [what goes on next](#when-one-runs-out).
 - **The model isn’t available:** press **Use another model** to go on with a different one.
 - **A model on your Mac doesn’t respond:** check that Ollama or LM Studio is open.

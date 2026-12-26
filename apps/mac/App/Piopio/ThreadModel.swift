@@ -155,6 +155,11 @@ final class ThreadModel {
         do { try await engine?.answerDecision(id: "interrupted:\(ref.id)", answer: "always") } catch { report(error) }
     }
 
+    /// Waits for the plan to be back instead of going on with credits (docs/spec/61), through its decision.
+    func waitForPlan() async {
+        do { try await engine?.answerDecision(id: "interrupted:\(ref.id)", answer: "wait") } catch { report(error) }
+    }
+
     /// Leaves it as it is; what was queued comes back to the box, unsent, after what you'd typed (PU6).
     func dismissInterruption() async {
         guard let client = engine?.client else { return }

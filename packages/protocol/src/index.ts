@@ -689,6 +689,12 @@ export const EngineSettings = named("EngineSettings", Type.Object({
 			utility: Type.Optional(UtilityChoice),
 			/** make_image (docs/spec/44 IG4): this model, or "off". Unset: Nano Banana 2 when its provider is connected. */
 			images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])),
+			/** When one runs out (docs/spec/61): what goes on, in order. Empty or unset: nothing does. */
+			next: Type.Optional(Type.Array(ModelRef)),
+			/** Ask before going on with one that costs money. Unset: ask. */
+			askBeforeCredits: Type.Optional(Type.Boolean()),
+			/** What automations that run as Piopio start with. Unset: what new conversations use. */
+			automations: Type.Optional(ModelRef),
 		}),
 	),
 	chat: Type.Object({
@@ -977,14 +983,24 @@ export type OutsideAccess = Static<typeof OutsideAccess>;
  */
 export const Interruption = named("Interruption", Type.Object({
 	at: Type.String(),
-	/** `offline`: pi's retries ran out on the network or the provider (PU10); it goes on when the network is back. */
-	reason: literals("quit", "crash", "offline"),
+	/**
+	 * `offline`: pi's retries ran out on the network or the provider (PU10); it goes on when the network is back.
+	 * `limit`: a plan or credits ran out and the list in Settings has nothing it may use yet (docs/spec/61): with `next`
+	 * it asks before going on with it, otherwise it waits until `until`.
+	 */
+	reason: literals("quit", "crash", "offline", "limit"),
 	startedAt: Type.String(),
 	running: Type.Boolean(),
 	tool: Type.Optional(Type.String()),
 	outside: Type.Optional(Type.Boolean()),
 	queued: Type.Optional(Type.Integer()),
 	continued: Type.Optional(Type.Integer()),
+	/** `limit`: what ran out ("Codex"), or what it waits for. */
+	out: Type.Optional(Type.String()),
+	/** `limit`: what would go on, and what pays for it ("Sonnet 5.6 with OpenRouter credits"). Your yes is needed. */
+	next: Type.Optional(Type.String()),
+	/** `limit`: when the first one is back, if the provider said. */
+	until: Type.Optional(Type.String()),
 }));
 export type Interruption = Static<typeof Interruption>;
 
@@ -2611,7 +2627,7 @@ export const methods = {
 	},
 	"settings.get": { params: Type.Object({}), result: EngineSettings },
 	"settings.set": {
-		params: Type.Object({ afterRestart: Type.Optional(AfterRestart), models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice), images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
+		params: Type.Object({ afterRestart: Type.Optional(AfterRestart), models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice), images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])), next: Type.Optional(Type.Array(ModelRef)), askBeforeCredits: Type.Optional(Type.Boolean()), automations: Type.Optional(ModelRef) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
 		result: EngineSettings,
 	},
 	/** The "About me" memory and its history, newest first. */

@@ -218,6 +218,7 @@ export function staysAfterStop(cut: Interruption): string | undefined {
 
 /** What Continue tells the model (docs/spec/58 PU3), after the `[Continue] ` the app draws as a line. */
 export function continuationNote(cut: Interruption): string {
+	if (cut.reason === "limit") return `${cut.out ?? "The model"} ran out in the middle of your last turn. Go on with what you were doing, from where it stopped.`;
 	if (cut.reason === "offline") return "The model couldn't be reached during your last turn, and the retries ran out. It answers again now: go on with what you were doing, from where it stopped.";
 	const how = cut.reason === "quit" ? "Piopio quit" : "Piopio stopped unexpectedly (a crash, or the Mac lost power)";
 	const what = cut.tool

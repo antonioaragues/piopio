@@ -17117,6 +17117,10 @@
 								{
 									"type": "string",
 									"const": "offline"
+								},
+								{
+									"type": "string",
+									"const": "limit"
 								}
 							]
 						},
@@ -17137,6 +17141,15 @@
 						},
 						"continued": {
 							"type": "integer"
+						},
+						"out": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						},
+						"until": {
+							"type": "string"
 						}
 					},
 					"title": "Interruption"
@@ -29087,6 +29100,10 @@
 											{
 												"type": "string",
 												"const": "offline"
+											},
+											{
+												"type": "string",
+												"const": "limit"
 											}
 										]
 									},
@@ -29107,6 +29124,15 @@
 									},
 									"continued": {
 										"type": "integer"
+									},
+									"out": {
+										"type": "string"
+									},
+									"next": {
+										"type": "string"
+									},
+									"until": {
+										"type": "string"
 									}
 								},
 								"title": "Interruption"
@@ -45716,6 +45742,10 @@
 											{
 												"type": "string",
 												"const": "offline"
+											},
+											{
+												"type": "string",
+												"const": "limit"
 											}
 										]
 									},
@@ -45736,6 +45766,15 @@
 									},
 									"continued": {
 										"type": "integer"
+									},
+									"out": {
+										"type": "string"
+									},
+									"next": {
+										"type": "string"
+									},
+									"until": {
+										"type": "string"
 									}
 								},
 								"title": "Interruption"
@@ -55018,6 +55057,10 @@
 								{
 									"type": "string",
 									"const": "offline"
+								},
+								{
+									"type": "string",
+									"const": "limit"
 								}
 							]
 						},
@@ -55038,6 +55081,15 @@
 						},
 						"continued": {
 							"type": "integer"
+						},
+						"out": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						},
+						"until": {
+							"type": "string"
 						}
 					},
 					"title": "Interruption"
@@ -56130,6 +56182,10 @@
 								{
 									"type": "string",
 									"const": "offline"
+								},
+								{
+									"type": "string",
+									"const": "limit"
 								}
 							]
 						},
@@ -56150,6 +56206,15 @@
 						},
 						"continued": {
 							"type": "integer"
+						},
+						"out": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						},
+						"until": {
+							"type": "string"
 						}
 					},
 					"title": "Interruption"
@@ -57303,6 +57368,10 @@
 								{
 									"type": "string",
 									"const": "offline"
+								},
+								{
+									"type": "string",
+									"const": "limit"
 								}
 							]
 						},
@@ -57323,6 +57392,15 @@
 						},
 						"continued": {
 							"type": "integer"
+						},
+						"out": {
+							"type": "string"
+						},
+						"next": {
+							"type": "string"
+						},
+						"until": {
+							"type": "string"
 						}
 					},
 					"title": "Interruption"
@@ -67210,6 +67288,44 @@
 									"title": "ModelRef"
 								}
 							]
+						},
+						"next": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"provider",
+									"id"
+								],
+								"properties": {
+									"provider": {
+										"type": "string"
+									},
+									"id": {
+										"type": "string"
+									}
+								},
+								"title": "ModelRef"
+							}
+						},
+						"askBeforeCredits": {
+							"type": "boolean"
+						},
+						"automations": {
+							"type": "object",
+							"required": [
+								"provider",
+								"id"
+							],
+							"properties": {
+								"provider": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							},
+							"title": "ModelRef"
 						}
 					}
 				},
@@ -67539,6 +67655,44 @@
 									"title": "ModelRef"
 								}
 							]
+						},
+						"next": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"provider",
+									"id"
+								],
+								"properties": {
+									"provider": {
+										"type": "string"
+									},
+									"id": {
+										"type": "string"
+									}
+								},
+								"title": "ModelRef"
+							}
+						},
+						"askBeforeCredits": {
+							"type": "boolean"
+						},
+						"automations": {
+							"type": "object",
+							"required": [
+								"provider",
+								"id"
+							],
+							"properties": {
+								"provider": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							},
+							"title": "ModelRef"
 						}
 					}
 				},
@@ -67860,6 +68014,44 @@
 									"title": "ModelRef"
 								}
 							]
+						},
+						"next": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"provider",
+									"id"
+								],
+								"properties": {
+									"provider": {
+										"type": "string"
+									},
+									"id": {
+										"type": "string"
+									}
+								},
+								"title": "ModelRef"
+							}
+						},
+						"askBeforeCredits": {
+							"type": "boolean"
+						},
+						"automations": {
+							"type": "object",
+							"required": [
+								"provider",
+								"id"
+							],
+							"properties": {
+								"provider": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								}
+							},
+							"title": "ModelRef"
 						}
 					}
 				},
@@ -93105,6 +93297,10 @@
 											{
 												"type": "string",
 												"const": "offline"
+											},
+											{
+												"type": "string",
+												"const": "limit"
 											}
 										]
 									},
@@ -93125,6 +93321,15 @@
 									},
 									"continued": {
 										"type": "integer"
+									},
+									"out": {
+										"type": "string"
+									},
+									"next": {
+										"type": "string"
+									},
+									"until": {
+										"type": "string"
 									}
 								},
 								"title": "Interruption"

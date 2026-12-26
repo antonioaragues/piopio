@@ -61,6 +61,11 @@ menus, then checks the result before it answers. It asks before using each app, 
 
 ### Improvements
 
+- **When one runs out, the next goes on:** in Settings › Models, list the models and coding agents to use after a plan's
+  limit or with no credits left. The conversation goes on from where it stopped, asks before spending credits, and goes
+  back to the one you picked when its plan has room again. Automations have a model of their own there too.
+- **From Codex to Claude Code, halfway:** change the coding agent in the middle of a conversation. The new one knows what
+  you asked, what's done and which files changed, and can look up the rest.
 - The sidebar keeps its top in place, folds projects and shows agents as contacts, and there's back and forward.
 - After a long conversation is summarised, Piopio can still look up what was said before the summary.
 - Automations see their budget as they run, and say when their setup is broken.

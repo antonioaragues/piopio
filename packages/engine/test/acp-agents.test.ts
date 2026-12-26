@@ -166,7 +166,7 @@ test("Codex: Piopio's modes are Codex's own; a chat on Piopio's agent switches t
 	await turn(a, ref, sub, "fix it");
 	let snap: Snapshot = await a.client.call("sessions.open", { ref });
 	expect(snap.items.some((i) => i.kind === "system" && i.text.startsWith("Now running in Codex"))).toBe(true);
-	expect(answers(snap).at(-1)).toContain("User: the export breaks on folders");
+	expect(answers(snap).at(-1)).toContain("> the export breaks on folders");
 	await turn(a, ref, sub, "mode?");
 	snap = await a.client.call("sessions.open", { ref });
 	expect(answers(snap).at(-1)).toBe("Mode: workspace-write");

@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { ApprovalMode, Attachment, AttachmentInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionEvent, Snapshot } from "@piopio/protocol";
+import type { ApprovalMode, Attachment, AttachmentInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionEvent, Snapshot, Todo } from "@piopio/protocol";
 import { contentText, TimelineBuilder, type PiContentBlock, type PiMessage, type ToolImageKeeper } from "@piopio/runtime";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import type { CheckpointStore } from "../checkpoints.js";
@@ -24,9 +24,9 @@ import { agentIdleMs, Emitter, IdleTimer, type Runtime, type SubmitOptions, with
 /**
  * Piopio's copy of the conversation: pi-shaped messages, as `TimelineBuilder` reads them, and the agent's session id;
  * its checkpoints (`before`: the message one precedes), the folder as the latest turn found it (`turnBase`), and the
- * reports that wait for your next message (`notes`).
+ * reports that wait for your next message (`notes`); the agent's plan, when it isn't one of its tool calls (`todos`).
  */
-export type Stored = { version: 1; sessionId?: string; messages: PiMessage[]; checkpoints?: (CheckpointItem & { before?: string })[]; turnBase?: string; notes?: string[] };
+export type Stored = { version: 1; sessionId?: string; messages: PiMessage[]; checkpoints?: (CheckpointItem & { before?: string })[]; turnBase?: string; notes?: string[]; todos?: Todo[] };
 /** A message from the user, with its attachments and where Piopio keeps each. */
 export type Input = { text: string; attachments: (Attachment & { stored?: string })[]; note?: string };
 
@@ -77,7 +77,12 @@ export abstract class CodingAgentRuntime implements Runtime {
 	/** What this turn failed with, said by the agent; read when it ends. */
 	protected turnError?: string;
 	/** How the latest turn ended: a coding agent's answers don't say (a subagent's report does, docs/spec/60). */
-	lastEnd?: { status: "done" | "stopped" } | { status: "error"; error: string };
+	lastEnd?: { status: "done" | "stopped" } | { status: "error"; error: string; /** The messages that waited and were dropped with it. */ unsent?: string[] };
+	/**
+	 * What the agent said about its plan in this turn (docs/spec/61): refused at the limit, or past it on paid extra
+	 * usage, when it's back, and the only models it holds for ("opus"), if not all.
+	 */
+	planLimit?: { rejected?: boolean; overage?: boolean; resetsAt?: number; family?: string };
 	/** What Piopio's `task` said beside its text (the subagent it started), by tool call: MCP carries only the text. */
 	private readonly taskDetails = new Map<string, unknown>();
 	/** Ends the agent's process when the conversation has been idle a while (`endIdle`). */
@@ -85,7 +90,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 
 	/** Who runs it, in what the user reads ("Claude Code", "Codex"). */
 	protected abstract get agentName(): string;
-	/** The provider its models are listed under: another provider's model can't take this conversation over. */
+	/** The provider its models are listed under: another provider's model needs another runner (Sessions `switchRunner`). */
 	protected abstract get provider(): string;
 	/** Hands the user's message (already in the transcript) to the agent. The turn ends in `finishTurn` or `fail`. */
 	protected abstract send(input: Input): Promise<void>;
@@ -144,6 +149,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 			...(Array.isArray(s.checkpoints) ? { checkpoints: s.checkpoints } : {}),
 			...(s.turnBase ? { turnBase: s.turnBase } : {}),
 			...(Array.isArray(s.notes) && s.notes.length ? { notes: s.notes } : {}),
+			...(Array.isArray(s.todos) ? { todos: s.todos } : {}),
 		};
 	}
 
@@ -186,6 +192,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 	private async start(input: Input): Promise<void> {
 		this.idle.disarm();
 		this.busy = true;
+		delete this.planLimit;
 		const index = this.stored.messages.length;
 		const attachments: AttachmentInfo[] = input.attachments.map((a) => ({ name: a.name, kind: a.kind, ...(a.mimeType ? { mimeType: a.mimeType } : {}), ...(a.stored ? { stored: a.stored } : {}) }));
 		const now = Date.now();
@@ -389,7 +396,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 	protected fail(message: string): void {
 		this.checkpointAfter();
 		this.endAssistant();
-		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: this.reasonFor(message) };
+		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: this.reasonFor(message), ...(this.followUps.length ? { unsent: this.followUps.map((f) => f.text) } : {}) };
 		delete this.turnError;
 		this.builder.system(`e${Date.now()}`, "error", `${this.agentName}: ${message}`);
 		this.busy = false;

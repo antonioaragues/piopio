@@ -197,6 +197,9 @@ class Inbox implements AsyncIterable<AgentUserMessage> {
 	}
 }
 
+/** The SDK's `rate_limit_event`: how the plan is doing. `resetsAt` is in seconds. */
+type RateLimitInfo = { status?: string; resetsAt?: number; rateLimitType?: string; isUsingOverage?: boolean };
+
 type Streaming = { id: string; index: number; messageId?: string; blocks: PiContentBlock[]; usage?: PiUsage; error?: string };
 
 export class ClaudeCodeRuntime extends CodingAgentRuntime {
@@ -331,10 +334,19 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			}
 			return;
 		}
+		if (m.type === "rate_limit_event") return this.rateLimit(m.rate_limit_info as RateLimitInfo | undefined);
 		if (m.type === "stream_event") return this.streamEvent(m.event as { type: string; index?: number; delta?: { type: string; text?: string; thinking?: string }; message?: { id?: string } });
 		if (m.type === "assistant") return this.assistant(m);
 		if (m.type === "user") return this.toolResults(m);
 		if (m.type === "result") return this.result(m);
+	}
+
+	/** How its plan is doing (docs/spec/61): only refused, or going on with paid extra usage, matters. */
+	private rateLimit(info: RateLimitInfo | undefined): void {
+		const rejected = info?.status === "rejected" && !info.isUsingOverage;
+		if (!info || (!rejected && !info.isUsingOverage)) return;
+		const family = /^seven_day_(opus|sonnet)$/.exec(info.rateLimitType ?? "")?.[1];
+		this.planLimit = { ...(rejected ? { rejected } : { overage: true }), ...(info.resetsAt ? { resetsAt: info.resetsAt * 1000 } : {}), ...(family ? { family } : {}) };
 	}
 
 	private beginAssistant(messageId?: string): Streaming {

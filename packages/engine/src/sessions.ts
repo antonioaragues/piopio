@@ -38,13 +38,15 @@ import { appConversationExtension, codingAppsExtension } from "./tools/apps-tool
 import { imagesExtension, type ImagesBridge } from "./tools/images-tool.js";
 import { imageModel, makeImages } from "./images.js";
 import type { Apps, MakeContext } from "./apps.js";
+import { earlierExtension, type EarlierMessage } from "./tools/earlier.js";
 import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
 import { sideExtension } from "./tools/side.js";
 import { Coordinators } from "./sessions/coordinators.js";
 import { broughtInNote, consultExtension, handedTo, handNote, otherAgentsSection } from "./consult.js";
 import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
-import { fileAnswers, fileItems, handoffSummary, innerOf, pastItems, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
+import { earlierParts, firstCheckpoint, handoffBrief } from "./runtimes/handoff.js";
+import { fileAnswers, fileItems, innerOf, pastItems, runnerName, sameRunner, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
 import type { PromptRequest } from "./runtimes/prompts.js";
 import { unattendedAnswer } from "./factories/unattended.js";
@@ -91,6 +93,8 @@ import { cannotMove, chatFiles, LOCAL_FOR_REMOTE, mirror, packRef, packSession, 
 import type { SecretBroker } from "./secrets.js";
 import { portsServedIn } from "./ports.js";
 import { readJsonFile, writeFileAtomic } from "./atomic.js";
+import { asksAboutLimit, WhenOut } from "./sessions/when-out.js";
+import { UsedUp } from "./used-up.js";
 import { SaveTimes } from "./save-times.js";
 import { TEMPORARY_TITLE, type CatalogEntry } from "./sessions/catalog-entry.js";
 import { PullRequests } from "./sessions/pull-requests.js";
@@ -147,6 +151,8 @@ export type CatalogListener = (change: { upserted: SessionSummary[]; removed: Co
 export function agentBrowserProfile(id: string, setting: { profile?: string } | undefined): string | undefined {
 	return setting?.profile === "yours" ? undefined : `agent:${id}`;
 }
+
+type SessionChange = { model?: ModelRef; thinking?: string; web?: boolean; approvalMode?: ApprovalMode; planMode?: boolean; toolsOff?: string[] };
 
 export class Sessions {
 	private entries = new Map<string, CatalogEntry>();
@@ -293,6 +299,10 @@ export class Sessions {
 	readonly marks: TurnMarks;
 	/** Conversations whose turn the network cut after pi's retries, waiting for it to come back (docs/spec/58 PU10). */
 	readonly networkWait: NetworkWait;
+	/** What goes on when a plan or credits run out (docs/spec/61). */
+	readonly whenOut: WhenOut;
+	/** An automation's run asks for credits: true when its own setting skips it instead (engine hook). */
+	onCreditsAsked?: (ref: ContainerRef, next: string) => boolean;
 	/** When each Offline conversation first lost the network, kept across its tries until one answers. */
 	private readonly offlineSince = new Map<string, string>();
 	/** Your conversations the startup sweep didn't send on: they ask "Continue where it left off?" (docs/spec/58 §16). */
@@ -467,6 +477,32 @@ export class Sessions {
 			name: (id) => named(this.entries.get(id)),
 			log: (line) => this.log(line),
 		});
+		this.whenOut = new WhenOut(
+			{
+				list: () => {
+					const models = this.chat?.settings.get().models;
+					return { next: models?.next ?? [], ask: models?.askBeforeCredits ?? true };
+				},
+				models: () => this.hub.listModels(),
+				defaultModel: () => this.hub.defaultModel,
+				entries: () => this.entries.values(),
+				runtime: (ref) => this.runtime(ref),
+				apply: (entry, model) => this.applyChange(entry.ref, { model }),
+				automation: (entry) => this.isRun(entry),
+				resumeQueued: (entry, runtime) => this.resumeQueued(entry, runtime),
+				changed: (entry) => {
+					this.save();
+					this.changed(entry);
+				},
+				ask: (entry) => {
+					const next = entry.interrupted?.next;
+					if (next && this.onCreditsAsked?.(entry.ref, next)) return void this.dismissInterruption(entry.ref);
+					this.ask(entry);
+				},
+				log: (line) => this.log(line),
+			},
+			new UsedUp(paths.home),
+		);
 		// Temporary chats past their 24 hours go, checked now and every ten minutes (docs/spec/14 M4).
 		this.expiry = setInterval(() => void this.expireTemporary(), 10 * 60_000);
 		this.expiry.unref();
@@ -554,6 +590,11 @@ export class Sessions {
 				this.networkWait.wait(entry.ref.id);
 				continue;
 			}
+			// Its plan ran out (docs/spec/61): it still asks, or waits for its time (`whenOut` looks at the clock).
+			if (entry.interrupted!.reason === "limit") {
+				if (asksAboutLimit(entry.interrupted!)) this.ask(entry);
+				continue;
+			}
 			const why = staysAfterStop(entry.interrupted!);
 			if (why) {
 				this.log(`${named(entry)} waits for a person: ${why}.`);
@@ -587,9 +628,14 @@ export class Sessions {
 
 	/** One you started and watch: not a side conversation, subagent, helper, factory station or automation run. */
 	private yours(entry: CatalogEntry): boolean {
-		if (entry.side || entry.parent || entry.helper || entry.factory) return false;
-		return !this.automations?.allRuns().some((r) => !r.agent && r.conversation === entry.ref.id);
+		return !(entry.side || entry.parent || entry.helper || entry.factory || this.isRun(entry));
 	}
+
+	/** An automation's run as Piopio, from when its conversation is made (its record comes a moment later). */
+	private isRun(entry: CatalogEntry): boolean {
+		return this.runs.has(entry.ref.id) || Boolean(this.automations?.allRuns().some((r) => !r.agent && r.conversation === entry.ref.id));
+	}
+	private readonly runs = new Set<string>();
 
 	/** It waits for your answer: Home, a notification and its own notice ask (the "interrupted" decisions). */
 	private ask(entry: CatalogEntry): void {
@@ -601,7 +647,7 @@ export class Sessions {
 	interruptedPending(): { ref: ContainerRef; title: string; cut: NonNullable<CatalogEntry["interrupted"]> }[] {
 		return [...this.entries.values()].flatMap((e) => {
 			const cut = e.interrupted;
-			if (!cut || (!this.asking.has(e.ref.id) && cut.reason !== "offline")) return [];
+			if (!cut || (cut.reason === "limit" ? !asksAboutLimit(cut) : !this.asking.has(e.ref.id) && cut.reason !== "offline")) return [];
 			return [{ ref: e.ref, title: e.title, cut }];
 		});
 	}
@@ -623,6 +669,10 @@ export class Sessions {
 		if (!cut) throw new EngineError("INVALID", "This conversation wasn't interrupted.");
 		const runtime = await this.runtime(ref);
 		if (runtime.snapshot().state.status === "running") throw new EngineError("BUSY", "It's already working.");
+		if (cut.reason === "limit") {
+			await this.whenOut.continue(entry, Boolean(cut.next));
+			return this.touch(ref);
+		}
 		this.marks.continuing(ref.id, options.auto ? (cut.continued ?? 0) + 1 : 0);
 		if (cut.running) {
 			await runtime.submit(`${CONTINUE_PREFIX}${continuationNote(cut)}`, { whenBusy: "reject" });
@@ -635,6 +685,19 @@ export class Sessions {
 		this.log(`${named(entry)} ${options.auto ? "goes on by itself" : options.by === "network" ? "continues: the model answers again" : "continues (Continue)"}${entry.interruptedQueue?.length ? `, then ${entry.interruptedQueue.length} queued` : ""}.`);
 		await this.resumeQueued(entry, runtime);
 		this.touch(ref);
+	}
+
+	/** Wait for the plan instead of going on with credits (docs/spec/61 UO4). */
+	waitForPlan(ref: ContainerRef): void {
+		this.whenOut.wait(this.entry(ref));
+		this.asking.delete(ref.id);
+		this.onAsking?.();
+	}
+
+	/** Before a message of yours goes: the model it should go to (docs/spec/61 UO6). A change that fails doesn't stop it. */
+	async beforeSending(ref: ContainerRef): Promise<void> {
+		const entry = this.entries.get(ref.id);
+		if (entry) await this.whenOut.beforeSending(entry).catch((error: unknown) => this.log(`“${entry.title}”: ${(error as Error).message}`));
 	}
 
 	/** Dismiss (PU6): Interrupted no more, and what was queued comes back unsent, for the composer. */
@@ -658,6 +721,7 @@ export class Sessions {
 	 * waits for the network; one that answered ends any waiting.
 	 */
 	private turnEnded(entry: CatalogEntry, runtime: Runtime): void {
+		if (this.whenOut.ended(entry, runtime)) return;
 		const failed = networkFailure(runtime.snapshot().items);
 		if (!failed) {
 			this.offlineSince.delete(entry.ref.id);
@@ -747,7 +811,12 @@ export class Sessions {
 		return entry.projectPath ?? (entry.helper ? this.projectNamed?.(entry.helper.project)?.path : undefined) ?? entry.cwd!;
 	}
 
-	async configure(ref: ContainerRef, change: { model?: ModelRef; thinking?: string; web?: boolean; approvalMode?: ApprovalMode; planMode?: boolean; toolsOff?: string[] }): Promise<void> {
+	async configure(ref: ContainerRef, change: SessionChange): Promise<void> {
+		if (change.model) this.whenOut.picked(this.entry(ref));
+		await this.applyChange(ref, change);
+	}
+
+	private async applyChange(ref: ContainerRef, change: SessionChange): Promise<void> {
 		const entry = this.entry(ref);
 		if (change.approvalMode === "full_auto" && entry.cwd && this.modeAt(this.placeOf(entry), "full_auto") !== "full_auto") {
 			throw new EngineError("INVALID", "Full access needs a trusted project: this one's commands run in the sandbox until you trust it (the project's settings › Permissions, or the banner above the conversation).");
@@ -770,9 +839,9 @@ export class Sessions {
 		let replaced = false;
 		const current = entry.model ?? this.hub.defaultModel;
 		if (change.model && entry.coordinator && isCodingAgent(change.model.provider)) throw new EngineError("INVALID", "The coordinator runs on Piopio's own agent: choose one of your providers' models.");
-		if (change.model && entry.ref.kind !== "agent" && isCodingAgent(change.model.provider) !== isCodingAgent(current.provider)) {
-			// Piopio's agent ⇄ a coding agent (docs/spec/31 CA7): a new runner, from a summary of what came before.
-			await this.switchRunner(entry, current);
+		if (change.model && entry.ref.kind !== "agent" && !sameRunner(change.model, current)) {
+			// Another agent takes over (docs/spec/31 CA7, 61 §5): a new runner, from a brief of where the work stands.
+			await this.switchRunner(entry, current, change.model);
 			replaced = true;
 		}
 		if (this.open.has(ref.id) && !replaced) await (await this.runtime(ref)).configure(change);
@@ -928,10 +997,10 @@ export class Sessions {
 
 	/**
 	 * Closes the conversation's runner so the next open uses the new one (the caller sets the model). With messages, the
-	 * current part becomes an earlier segment and the next one starts from its summary. Without any, it's dropped; and
+	 * current part becomes an earlier segment and the next one starts from a brief of it. Without any, it's dropped; and
 	 * when the part before it ran on the runner you're going back to, that part is the current one again (an undo).
 	 */
-	private async switchRunner(entry: CatalogEntry, from: ModelRef): Promise<void> {
+	private async switchRunner(entry: CatalogEntry, from: ModelRef, to: ModelRef): Promise<void> {
 		const open = this.open.get(entry.ref.id);
 		this.open.delete(entry.ref.id);
 		const runtime = open ? await open.catch(() => undefined) : undefined;
@@ -950,7 +1019,7 @@ export class Sessions {
 		delete entry.agentFile;
 		delete entry.sessionFile;
 		const previous = entry.segments?.at(-1);
-		if (previous && isCodingAgent(previous.model.provider) !== isCodingAgent(from.provider)) {
+		if (previous && sameRunner(previous.model, to)) {
 			entry.segments!.pop();
 			if (previous.sessionFile) entry.sessionFile = previous.sessionFile;
 			if (previous.agentFile) entry.agentFile = previous.agentFile;
@@ -1733,7 +1802,12 @@ export class Sessions {
 	 * it, with its message. Its id.
 	 */
 	async automationConversation(automation: Automation, text: string, projectPath?: string, budgetUsd?: number): Promise<string> {
-		const ref = projectPath ? await this.create({ kind: "build", cwd: projectPath, title: automation.name }) : await this.create({ kind: "thread", title: automation.name });
+		// Settings › Models › Automations (docs/spec/61 UO8), while it's still there to use.
+		const chosen = this.chat?.settings.get().models?.automations;
+		const model = chosen && (await this.hub.listModels()).some((m) => m.provider === chosen.provider && m.id === chosen.id) ? { model: chosen } : {};
+		const ref = await this.create({ ...(projectPath ? { kind: "build" as const, cwd: projectPath } : { kind: "thread" as const }), title: automation.name, ...model });
+		this.runs.add(ref.id);
+		await this.beforeSending(ref);
 		const runtime = await this.runtime(ref);
 		// Its budget, after the first paragraph, only where Piopio counts this route in dollars (roadmap HL1).
 		if (budgetUsd && (await this.countsDollars(runtime))) {
@@ -1761,17 +1835,22 @@ export class Sessions {
 		const entry = this.entries.get(id);
 		if (!entry) return undefined;
 		const { state, items } = (await this.runtime(entry.ref)).snapshot();
-		const running = state.status === "running";
+		// Going on with another model, or waiting for a plan to be back, isn't the end (docs/spec/61).
+		const cut = entry.interrupted;
+		const limit = cut?.reason === "limit";
+		const running = state.status === "running" || this.whenOut.busy(id) || (limit && !asksAboutLimit(cut!));
 		const error = running ? undefined : turnError(items);
 		// Cut by a stop (docs/spec/58 PU8): not done, whatever its last item says.
-		const interrupted = !running && Boolean(entry.interrupted);
-		return { running, waiting: (state.prompts?.length ?? 0) > 0, costUsd: state.usage?.costUsd ?? 0, ...(error ? { error } : {}), ...(interrupted ? { interrupted } : {}) };
+		const interrupted = !running && Boolean(cut) && !limit;
+		return { running, waiting: (state.prompts?.length ?? 0) > 0 || (!running && limit), costUsd: state.usage?.costUsd ?? 0, ...(error ? { error } : {}), ...(interrupted ? { interrupted } : {}) };
 	}
 
 	/** Stops a conversation's turn (an automation's budget or skip). */
 	async stopSession(id: string): Promise<void> {
 		const entry = this.entries.get(id);
-		if (entry) await (await this.runtime(entry.ref)).abort();
+		if (!entry) return;
+		if (entry.interrupted?.reason === "limit") this.dismissInterruption(entry.ref);
+		await (await this.runtime(entry.ref)).abort();
 	}
 
 	/** Piopio's automation tools in a conversation (docs/spec/27 AU4): its project, and your agents by name. */
@@ -2236,6 +2315,7 @@ export class Sessions {
 		clearInterval(this.expiry);
 		this.networkWait.stop();
 		this.children.stop();
+		this.whenOut.stop();
 		this.saveTimes.flush();
 		this.watcher?.close();
 		const runtimes = await Promise.allSettled(this.open.values());
@@ -2247,7 +2327,7 @@ export class Sessions {
 
 	private async openRuntime(entry: CatalogEntry): Promise<Runtime> {
 		if (entry.ref.kind !== "build") await this.chat?.resources.ready();
-		const runtime = this.withSegments(entry, await this.createRuntime(entry));
+		const runtime = await this.withSegments(entry, await this.createRuntime(entry));
 		if (!this.search.isIndexed(entry.ref.id)) this.search.replaceSession(entry.ref.id, entry.title, entry.updatedAt, runtime.snapshot().items);
 		this.usage.record(entry, runtime.snapshot().items);
 		// What it waits on you for, from now on (docs/spec/57 PP6); an agent's approvals come from its Inbox instead.
@@ -2262,6 +2342,7 @@ export class Sessions {
 			// Its turn's mark (docs/spec/58 PU1); a turn that starts on an Interrupted one ends the interruption.
 			if (entry.ref.kind !== "agent" && !entry.remote) {
 				this.marks.observe(entry.ref.id, events);
+				if (events.some((e) => e.type === "state" && e.state.status === "running")) this.whenOut.started(entry.ref.id);
 				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
 				if (events.some((e) => e.type === "state" && e.state.status === "idle") && !entry.interrupted) this.turnEnded(entry, runtime);
 				if (entry.move?.state === "waiting" && events.some((e) => e.type === "state" && e.state.status === "idle")) void this.moveWaiting(entry);
@@ -2281,13 +2362,13 @@ export class Sessions {
 	}
 
 	/** A conversation that changed who runs it: its earlier parts before the current runtime's (docs/spec/31 CA7). */
-	private withSegments(entry: CatalogEntry, runtime: Runtime): Runtime {
+	private async withSegments(entry: CatalogEntry, runtime: Runtime): Promise<Runtime> {
 		if (!entry.segments?.length) return runtime;
 		const past = pastItems(entry.ref, entry.segments, entry.model ?? this.hub.defaultModel);
 		const handoff = entry.handoff
 			? {
 					from: entry.segments.at(-1)!.model,
-					summary: handoffSummary(past),
+					summary: handoffBrief(entry.segments, runnerName(entry.segments.at(-1)!.model), await this.changedSince(entry, firstCheckpoint(entry.segments))),
 					sent: () => {
 						delete entry.handoff;
 						this.save();
@@ -2295,6 +2376,17 @@ export class Sessions {
 				}
 			: undefined;
 		return new SegmentedRuntime(runtime, past, handoff);
+	}
+
+	/** The project's files that differ from a checkpoint; undefined without one, or when it's gone. */
+	private async changedSince(entry: CatalogEntry, checkpoint: string | undefined) {
+		return checkpoint && entry.cwd ? this.checkpoints.changes(entry.cwd, checkpoint).catch(() => undefined) : undefined;
+	}
+
+	/** What other agents said and did earlier in this conversation, for the tools that look it up (docs/spec/61 §5). */
+	private earlierOf(entry: CatalogEntry): { earlier?: () => EarlierMessage[] } {
+		const segments = entry.segments;
+		return segments?.length ? { earlier: () => earlierParts(segments) } : {};
 	}
 
 	/** A conversation's items from its files (every part), without opening it. */
@@ -2477,6 +2569,7 @@ export class Sessions {
 			},
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
 			...(!entry.parent && !entry.helper && !entry.factory ? { waiting: this.about.bridge(entry) } : {}),
+			...this.earlierOf(entry),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			...(entry.projectPath ? { trustPath: entry.projectPath } : {}),
 			plan: { initial: () => entry.planMode ?? false },
@@ -3143,6 +3236,7 @@ export class Sessions {
 			...this.imagesFor(entry),
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
 			...(!entry.parent && !entry.helper && !entry.factory ? { waiting: this.about.bridge(entry) } : {}),
+			...this.earlierOf(entry),
 			...(this.learn.bridge(entry) ? { learn: this.learn.bridge(entry)! } : {}),
 			// No side conversations in a chat (2026-12-12, docs/spec/24): Build sessions only.
 			...(this.automations ? { automations: this.automationsBridge(entry) } : {}),
@@ -3260,6 +3354,7 @@ export class Sessions {
 			// The simulator without simulator_build: a coding agent builds with its own commands, in its own sandbox.
 			...(this.simulatorFor(entry) && entry.cwd ? [simulatorExtension({ cwd: entry.cwd })] : []),
 			...(history && !history.off() ? [historySdkExtension(history)] : []),
+			...(entry.segments?.length ? [earlierExtension(this.earlierOf(entry).earlier)] : []),
 			...(entry.ref.kind === "thread" && this.aboutMeReadOnly && !entry.temporary ? [this.aboutMeReadOnly] : []),
 			// A review on a coding agent reports its findings the same way (05-build "Review by an agent").
 			...(entry.reviewFor ? [codeReviewExtension(this.reviewBridge(entry))] : []),
@@ -3384,7 +3479,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, sideFor: _sf, coordinator: _co, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, sideFor: _sf, coordinator: _co, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, picked: _pk, creditsOk: _ck, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());

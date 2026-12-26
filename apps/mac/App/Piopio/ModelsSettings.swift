@@ -48,6 +48,7 @@ struct ModelsPane: View {
     @State private var adding: AddProviderRoute?
     @State private var detected: [EndpointsDetectResult.Found] = []
     @State private var picking: EngineController.ModelRole?
+    @State private var pickingAutomations = false
     @State private var onDevice: OnDeviceStatus?
     @State private var imageModels: ModelsImagesResult?
     @AppStorage("dismissedLocalServers") private var dismissedRaw = ""
@@ -155,6 +156,7 @@ struct ModelsPane: View {
                 roleRow(.chat, "Conversations")
                 roleRow(.quick, "Quick Chat")
                 if Areas.shared.contains(.agents) { roleRow(.agent, "New agents") }
+                automationsRow
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Background work").font(.system(size: 13))
@@ -188,6 +190,27 @@ struct ModelsPane: View {
                 .padding(.horizontal, 14).frame(minHeight: 54)
             }
             .padding(.bottom, 22)
+            WhenOneRunsOut(engine: engine).padding(.bottom, 22)
+        }
+    }
+
+    /// What automations that run as Piopio start with (docs/spec/61 UO8). In the engine's settings, not the app's: they
+    /// run with the window closed. Coding agents aren't offered: automations don't use their plans yet.
+    private var automationsRow: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Automations").font(.system(size: 13))
+                Spacer()
+                let chosen = engine.settings?.models?.automations ?? engine.defaultModel
+                ModelButton(engine: engine, model: chosen, isOpen: $pickingAutomations) {
+                    ModelPicker(engine: engine, selected: chosen) { m in
+                        pickingAutomations = false
+                        Task { await engine.updateSettings(SettingsPatch(models: .init(automations: m))) }
+                    }
+                }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 46)
+            RowDivider(inset: 14)
         }
     }
 
@@ -233,20 +256,7 @@ struct ModelsPane: View {
             HStack {
                 Text(title).font(.system(size: 13))
                 Spacer()
-                Button { picking = role } label: {
-                    HStack(spacing: 5) {
-                        if let m = engine.model(engine.model(for: role)) {
-                            Text(ModelChip.short(m)).foregroundStyle(Color.dsFg)
-                            Text(ModelPicker.providerTag(m)).foregroundStyle(Color.dsFg3)
-                        } else {
-                            Text(engine.model(for: role)?.id ?? "Choose…")
-                        }
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                }
-                .buttonStyle(PillStyle(compact: true))
-                .popover(isPresented: Binding(get: { picking == role }, set: { if !$0 { picking = nil } })) {
+                ModelButton(engine: engine, model: engine.model(for: role), isOpen: Binding(get: { picking == role }, set: { picking = $0 ? role : nil })) {
                     ModelPicker(engine: engine, selected: engine.model(for: role), role: role, agents: role == .build || role == .chat) { m in engine.setModel(m, for: role); picking = nil }
                 }
             }
@@ -318,6 +328,130 @@ struct ModelsPane: View {
             Button(action, action: perform).buttonStyle(PillStyle(compact: true))
         }
         .padding(.horizontal, 14).frame(minHeight: 56)
+    }
+}
+
+/// A model as a button that opens the picker: "Opus 5.6 Claude Code ⌃⌄".
+private struct ModelButton<Picker: View>: View {
+    let engine: EngineController
+    let model: ModelRef?
+    @Binding var isOpen: Bool
+    @ViewBuilder var picker: () -> Picker
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            HStack(spacing: 5) {
+                if let m = engine.model(model) {
+                    Text(ModelChip.short(m)).foregroundStyle(Color.dsFg)
+                    Text(ModelPicker.providerTag(m)).foregroundStyle(Color.dsFg3)
+                } else {
+                    Text(model?.id ?? "Choose…")
+                }
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            }
+            .font(.system(size: 12, weight: .medium))
+        }
+        .buttonStyle(PillStyle(compact: true))
+        .popover(isPresented: $isOpen) { picker() }
+    }
+}
+
+/// When one runs out (docs/spec/61): the models that go on, in order, and whether credits ask first. Empty: a limit
+/// stops the conversation, as before. Rows are dragged, or moved with ↑ and ↓ on the focused one.
+private struct WhenOneRunsOut: View {
+    let engine: EngineController
+    @State private var adding = false
+    @State private var over: String?
+    @FocusState private var focused: String?
+
+    private var rows: [ModelRef] { engine.settings?.models?.next ?? [] }
+    private static func key(_ m: ModelRef) -> String { "\(m.provider)/\(m.id)" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle(title: "When one runs out") {
+                Text("Go on with the first one that isn’t used up").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            }
+            ListCard {
+                ForEach(Array(rows.enumerated()), id: \.element) { i, ref in
+                    row(ref, at: i)
+                    RowDivider(inset: 14)
+                }
+                HStack {
+                    Button { adding = true } label: { Label(rows.isEmpty ? "Choose a model or agent…" : "Add…", systemImage: "plus").font(.system(size: 12, weight: .medium)) }
+                        .buttonStyle(PillStyle(compact: true))
+                        .popover(isPresented: $adding) {
+                            ModelPicker(engine: engine, selected: nil, agents: true) { m in
+                                adding = false
+                                if !rows.contains(m) { save(rows + [m]) }
+                            }
+                        }
+                    Spacer()
+                    if rows.isEmpty { Text("Now a limit stops the conversation").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                }
+                .padding(.horizontal, 14).frame(minHeight: 46)
+                if !rows.isEmpty {
+                    RowDivider(inset: 14)
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ask before using credits").font(.system(size: 13))
+                            Text(asks ? "Only when the next one costs money" : "Goes on without asking, with no limit").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        }
+                        Spacer()
+                        Toggle("Ask before using credits", isOn: Binding(get: { asks }, set: { on in
+                            Task { await engine.updateSettings(SettingsPatch(models: .init(askBeforeCredits: on))) }
+                        }))
+                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 54)
+                }
+            }
+        }
+    }
+
+    private var asks: Bool { engine.settings?.models?.askBeforeCredits ?? true }
+
+    private func row(_ ref: ModelRef, at i: Int) -> some View {
+        let model = engine.model(ref), key = Self.key(ref)
+        return HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg3).accessibilityHidden(true)
+            Text("\(i + 1)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg2)
+            Text(model.map(ModelChip.short) ?? ref.id).font(.system(size: 13))
+            Text(model.map(ModelPicker.providerTag) ?? "Not available").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            Spacer()
+            if let billing = model?.billing { Text(billing).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+            Button { save(rows.filter { $0 != ref }) } label: {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.dsFg3).frame(width: 20, height: 20).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Remove").accessibilityLabel("Remove \(model.map(ModelChip.short) ?? ref.id)")
+        }
+        .padding(.horizontal, 14).frame(minHeight: 46)
+        .background(over == key ? Color.dsLine : .clear)
+        .contentShape(Rectangle())
+        .draggable(key)
+        .dropDestination(for: String.self) { dropped, _ in
+            guard let from = rows.firstIndex(where: { Self.key($0) == dropped.first }) else { return false }
+            move(from, to: i)
+            return true
+        } isTargeted: { over = $0 ? key : over == key ? nil : over }
+        .focusable().focused($focused, equals: key)
+        .onKeyPress(.upArrow) { move(i, to: i - 1) ? .handled : .ignored }
+        .onKeyPress(.downArrow) { move(i, to: i + 1) ? .handled : .ignored }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Move up") { move(i, to: i - 1) }
+        .accessibilityAction(named: "Move down") { move(i, to: i + 1) }
+    }
+
+    @discardableResult private func move(_ from: Int, to: Int) -> Bool {
+        var next = rows
+        guard next.indices.contains(from), next.indices.contains(to), from != to else { return false }
+        next.insert(next.remove(at: from), at: to)
+        save(next)
+        return true
+    }
+
+    private func save(_ next: [ModelRef]) {
+        Task { await engine.updateSettings(SettingsPatch(models: .init(next: next))) }
     }
 }
 

@@ -29,7 +29,7 @@ import { approvalsExtension, checkpointsExtension, goalExtension, type GoalBridg
 import type { ApprovalAsk, ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import type { CheckpointStore } from "../checkpoints.js";
+import { CHECKPOINT_ENTRY, type CheckpointStore } from "../checkpoints.js";
 import { EngineError, type ModelHub } from "../models.js";
 import { contentText, fieldsText, TimelineBuilder, type PiContentBlock, type PiMessage, type ToolImageKeeper } from "@piopio/runtime";
 import { sdkMessages, SdkEventMapper } from "../timeline/pi-sdk.js";
@@ -47,7 +47,7 @@ import { consultExtension, MENTION_ENTRY, type ConsultBridge } from "../consult.
 import { guardsExtension } from "../tools/guards.js";
 import { attachmentReadExtension } from "../tools/attachment-read.js";
 import { CONVERSATION_MIME, formatConversation, historySdkExtension, type HistoryBridge } from "../tools/history.js";
-import { earlierExtension } from "../tools/earlier.js";
+import { earlierExtension, type EarlierMessage } from "../tools/earlier.js";
 import { runBudgetExtension, type RunBudgetBridge } from "../tools/run-budget.js";
 import { learnSdkExtension, type LearnBridge } from "../tools/learn.js";
 import { withPiopioPrompts } from "./piopio-commands.js";
@@ -79,8 +79,6 @@ export type ChatProfile = {
 	extensions?: ExtensionFactory[];
 };
 
-/** pi session entry type for checkpoints (kept in the session file, not sent to the model). */
-const CHECKPOINT_ENTRY = "piopio.checkpoint";
 /** pi session entry type for auto review's reason on a command it let run (shown on the command's card). */
 const REVIEW_ENTRY = "piopio.review";
 /** How long an answer thought (`at`: its message's timestamp), measured live; pi keeps no such time. */
@@ -156,6 +154,8 @@ export type BuildOpenOptions = {
 	history?: HistoryBridge;
 	/** /learn's card (tools/learn.ts, docs/spec/14 M5): where rules go, and whether About me takes facts. */
 	learn?: LearnBridge;
+	/** What another agent said and did earlier in this conversation (docs/spec/61 §5), for the tools that look it up. */
+	earlier?: () => EarlierMessage[];
 	/** What waits on Home that this conversation was asked about (docs/spec/59 §4.5). */
 	waiting?: WaitingBridge;
 	/** Shell commands run in macOS's sandbox (piopio-sandbox); read on every command. Default on. */
@@ -430,7 +430,7 @@ export class BuildRuntime implements Runtime {
 				goalExtension(o.goal),
 				...(o.history && !o.history.off() ? [historySdkExtension(o.history)] : []),
 				// This conversation's own earlier turns, once a compaction summarized them (roadmap HL6): not a Settings › Memory switch.
-				earlierExtension(),
+				earlierExtension(o.earlier),
 				...(o.learn ? [learnSdkExtension(o.learn)] : []),
 				...(o.waiting ? [waitingExtension(o.waiting)] : []),
 				...(o.side ? [o.side.coordinator ? coordinatorExtension({ ...o.side, coordinator: o.side.coordinator }) : sideExtension(o.side)] : []),
@@ -1662,7 +1662,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		// Off in Settings › Memory: no tools (docs/spec/14 M4); @conversation still works.
 		...(o.history && !o.history.off() ? [historySdkExtension(o.history)] : []),
 		// This conversation's own earlier turns, once a compaction summarized them (roadmap HL6): not a Settings › Memory switch.
-		earlierExtension(),
+		earlierExtension(o.earlier),
 		// /learn (docs/spec/14 M5): in a chat, facts about you and skills.
 		...(o.learn ? [learnSdkExtension(o.learn)] : []),
 		...(o.waiting ? [waitingExtension(o.waiting)] : []),

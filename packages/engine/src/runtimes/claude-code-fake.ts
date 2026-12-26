@@ -96,6 +96,14 @@ class FakeQuery implements AgentQuery {
 	private async *turn(text: string): AsyncGenerator<AgentMessage> {
 		const canUseTool = this.options.canUseTool as CanUseTool | undefined;
 		const cwd = (this.options.cwd as string | undefined) ?? process.cwd();
+		// At its plan's limit, or PIOPIO_FAKE_CLAUDE_LIMIT (when it resets, in seconds): refused, as the real one says it.
+		if (/^limit!/m.test(text) || process.env.PIOPIO_FAKE_CLAUDE_LIMIT) {
+			const words = "You've hit your limit · resets 3pm";
+			yield { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", ...(process.env.PIOPIO_FAKE_CLAUDE_LIMIT ? { resetsAt: Number(process.env.PIOPIO_FAKE_CLAUDE_LIMIT) } : {}) } };
+			yield* this.message([{ type: "text", text: words }], true);
+			yield { type: "result", subtype: "success", is_error: true, result: words, session_id: this.sessionId };
+			return;
+		}
 		for (const line of text.split("\n")) {
 			if (this.interrupted) break;
 			const call = scripted(line, cwd);
