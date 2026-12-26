@@ -122,6 +122,55 @@ function commandMatches(line: string): boolean {
 const WHOLE_LINE = "glob(HOOK.command, true).test(command.trim())";
 const ANY_COMMAND = "commandMatches(command)";
 
+/**
+ * The hook's command runner, as the generated file has it: at 60 s its whole process group stops and the answer
+ * comes then. RUN_OLD is the runner before that; readHook still knows those files and refreshHooks brings them up to date.
+ */
+const RUN = `/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
+function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
+\treturn new Promise((done) => {
+\t\tconst child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env }, detached: true });
+\t\tlet output = "";
+\t\tconst take = (b: Buffer) => { if (output.length < 8000) output += b.toString(); };
+\t\tchild.stdout.on("data", take);
+\t\tchild.stderr.on("data", take);
+\t\t// At 60 s the command's group stops (the shell and what it started), and the answer comes then: it doesn't wait
+\t\t// for a child that still holds the output open.
+\t\tconst timer = setTimeout(() => {
+\t\t\tif (child.pid) {
+\t\t\t\ttry {
+\t\t\t\t\tprocess.kill(-child.pid, "SIGKILL");
+\t\t\t\t} catch {
+\t\t\t\t\t/* already gone */
+\t\t\t\t}
+\t\t\t}
+\t\t\tchild.stdout.destroy();
+\t\t\tchild.stderr.destroy();
+\t\t\toutput += "\\n(stopped after 60 s)";
+\t\t\tdone({ code: 1, output: output.trim() });
+\t\t}, 60_000);
+\t\tchild.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
+\t\tchild.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
+${INPUT_UNREAD}\t\tchild.stdin.end(JSON.stringify(input));
+\t});
+}
+`;
+const RUN_OLD = `/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
+function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
+\treturn new Promise((done) => {
+\t\tconst child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env } });
+\t\tlet output = "";
+\t\tconst take = (b: Buffer) => { if (output.length < 8000) output += b.toString(); };
+\t\tchild.stdout.on("data", take);
+\t\tchild.stderr.on("data", take);
+\t\tconst timer = setTimeout(() => { child.kill("SIGKILL"); output += "\\n(stopped after 60 s)"; }, 60_000);
+\t\tchild.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
+\t\tchild.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
+${INPUT_UNREAD}\t\tchild.stdin.end(JSON.stringify(input));
+\t});
+}
+`;
+
 /** The extension file for a hook: self-contained, so the pi CLI runs it without Piopio. */
 export function hookSource(h: HookSpec): string {
 	const spec = lineJson({ when: h.when, ...(h.tools ? { tools: h.tools } : {}), ...(h.files ? { files: h.files } : {}), ...(h.command ? { command: h.command } : {}), ...(h.run ? { run: h.run } : {}), ...(h.stop ? { stop: h.stop } : {}) });
@@ -143,21 +192,7 @@ function glob(pattern: string, anything = false): RegExp {
 const fileMatches = (path: string) => !HOOK.files || glob(HOOK.files).test(HOOK.files.includes("/") ? path : path.split("/").pop() ?? path);
 const toolMatches = (name: string) => !HOOK.tools?.length || HOOK.tools.includes("any") || HOOK.tools.includes(name);
 ${h.command ? EACH_COMMAND : ""}
-/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
-function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
-\treturn new Promise((done) => {
-\t\tconst child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env } });
-\t\tlet output = "";
-\t\tconst take = (b: Buffer) => { if (output.length < 8000) output += b.toString(); };
-\t\tchild.stdout.on("data", take);
-\t\tchild.stderr.on("data", take);
-\t\tconst timer = setTimeout(() => { child.kill("SIGKILL"); output += "\\n(stopped after 60 s)"; }, 60_000);
-\t\tchild.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
-\t\tchild.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
-${INPUT_UNREAD}\t\tchild.stdin.end(JSON.stringify(input));
-\t});
-}
-
+${RUN}
 function target(toolName: string, input: Record<string, unknown>): { ok: boolean; env: Record<string, string> } {
 \tif (!toolMatches(toolName)) return { ok: false, env: {} };
 \tif (toolName === "bash") {
@@ -224,9 +259,15 @@ export function readHook(source: string): HookSpec | undefined {
 	try {
 		const spec = JSON.parse(line.slice(MARK.length)) as HookSpec;
 		const now = hookSource(spec);
-		// As Piopio wrote it before each change to the code, so an older file is still Piopio's.
-		const wholeLine = now.replace(EACH_COMMAND, "").replace(ANY_COMMAND, WHOLE_LINE);
-		return [now, wholeLine, wholeLine.replace(INPUT_UNREAD, "")].includes(source) ? spec : undefined;
+		// As Piopio wrote it before each change to the code (in any mix of them), so an older file is still Piopio's. The
+		// run line changed first, the input line last: the input line is in the runner before the time limit.
+		const earlier = [
+			(s: string) => s.replace(RUN, RUN_OLD),
+			(s: string) => s.replace(EACH_COMMAND, "").replace(ANY_COMMAND, WHOLE_LINE),
+			(s: string) => s.replace(INPUT_UNREAD, ""),
+		];
+		const forms = earlier.reduce<string[]>((all, change) => all.flatMap((s) => [s, change(s)]), [now]);
+		return forms.includes(source) ? spec : undefined;
 	} catch {
 		return undefined;
 	}
