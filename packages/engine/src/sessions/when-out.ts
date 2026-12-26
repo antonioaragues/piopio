@@ -1,5 +1,5 @@
 /**
- * When a plan or credits run out (docs/spec/61): the conversation goes on with the first model of your list that isn't
+ * When a plan or credits run out (docs/spec/62): the conversation goes on with the first model of your list that isn't
  * used up, asks before one that costs money, or waits for the first one back. With no list, nothing here runs.
  *
  * What asks and what waits is an `Interruption` with the reason `limit`, so Home, the conversation's notice and a
@@ -54,6 +54,8 @@ export class WhenOut {
 	private readonly moving = new Map<string, symbol>();
 	/** Conversations whose turn is running, so an old failure read again isn't a new one. */
 	private readonly ran = new Set<string>();
+	/** Turns that ran out, by conversation: whether it goes on, asks or waits, or (false) stays at its error. */
+	private readonly taken = new Map<string, Promise<boolean>>();
 	private readonly timer: ReturnType<typeof setInterval>;
 
 	constructor(
@@ -74,8 +76,14 @@ export class WhenOut {
 		return this.moving.has(id);
 	}
 
+	/** Its latest turn ran out: whether it goes on, asks or waits, once that's known. Undefined when it ended otherwise. */
+	afterRunningOut(id: string): Promise<boolean> | undefined {
+		return this.taken.get(id);
+	}
+
 	started(id: string): void {
 		this.ran.add(id);
+		this.taken.delete(id);
 	}
 
 	/** A turn ended. True when it ran out and this takes care of it. */
@@ -88,16 +96,20 @@ export class WhenOut {
 			void this.noteAnswer(entry, runtime, Boolean(overage)).catch(() => undefined);
 			return false;
 		}
-		void this.whileMoving(entry, () => this.goOn(entry, runtime, out)).catch((error: unknown) => this.host.log(`“${entry.title}” ran out and couldn't go on: ${(error as Error).message}`));
+		const goesOn = this.whileMoving(entry, () => this.goOn(entry, runtime, out)).catch((error: unknown) => {
+			this.host.log(`“${entry.title}” ran out and couldn't go on: ${(error as Error).message}`);
+			return false;
+		});
+		this.taken.set(entry.ref.id, goesOn);
 		return true;
 	}
 
 	/** Busy while `work` runs. The next turn can end, and move again, before `work` does: the last one says when it's over. */
-	private async whileMoving(entry: CatalogEntry, work: () => Promise<void>): Promise<void> {
+	private async whileMoving<T>(entry: CatalogEntry, work: () => Promise<T>): Promise<T> {
 		const mine = Symbol();
 		this.moving.set(entry.ref.id, mine);
 		try {
-			await work();
+			return await work();
 		} finally {
 			if (this.moving.get(entry.ref.id) === mine) this.moving.delete(entry.ref.id);
 			this.host.changed(entry);
@@ -114,22 +126,29 @@ export class WhenOut {
 		else this.usedUp.works(m);
 	}
 
-	private async goOn(entry: CatalogEntry, runtime: Runtime, out: Out): Promise<void> {
+	/** False: it stays at its error, as without a list. */
+	private async goOn(entry: CatalogEntry, runtime: Runtime, out: Out): Promise<boolean> {
 		const models = await this.host.models();
 		const current = find(models, entry.model ?? this.host.defaultModel());
-		if (!current || isLocal(current)) return;
+		if (!current || isLocal(current)) return false;
 		this.usedUp.mark(current, out.until, out.family);
 		// Something of yours that was queued already started another turn: that one's end decides.
-		if (runtime.snapshot().state.status === "running") return void this.ran.add(entry.ref.id);
+		if (runtime.snapshot().state.status === "running") {
+			this.ran.add(entry.ref.id);
+			return true;
+		}
 		if (out.unsent.length) entry.interruptedQueue = [...(entry.interruptedQueue ?? []), ...out.unsent.map((text) => ({ text, mode: "followUp" as const }))];
 		const outside = cutOutside(runtime.snapshot().items);
 		const target = this.first(entry, models);
-		if (target && !outside && !this.needsYes(entry, current, target)) return this.move(entry, current, target);
+		if (target && !outside && !this.needsYes(entry, current, target)) {
+			await this.move(entry, current, target);
+			return true;
+		}
 		const until = target ? this.usedUp.until(current) : this.firstBack(entry, models);
 		// Nothing else to use, and nobody said when one is back: the error stays, as without a list.
 		if (!target && !until) {
 			this.host.log(`“${entry.title}”: everything in the list is used up, and nobody said until when.`);
-			return;
+			return false;
 		}
 		const at = new Date(this.now()).toISOString();
 		entry.interrupted = {
@@ -146,6 +165,7 @@ export class WhenOut {
 		this.host.log(`“${entry.title}”: ${accountOf(current)} ran out; ${target ? `it asks before going on with ${withWhat(target)}` : `it waits until ${entry.interrupted.until}`}.`);
 		this.host.changed(entry);
 		if (target) this.host.ask(entry);
+		return true;
 	}
 
 	/** Go On, or its time came: the first one that can, which may be the one it was on. */

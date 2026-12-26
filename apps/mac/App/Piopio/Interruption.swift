@@ -18,7 +18,7 @@ enum InterruptionText {
         return cut.reason == .offline ? "Waiting for \(provider ?? "the model")" : "Continue where it left off?"
     }
 
-    /// A plan ran out (docs/spec/61): it asks, before credits or after a call that may have happened; otherwise it only
+    /// A plan ran out (docs/spec/62): it asks, before credits or after a call that may have happened; otherwise it only
     /// waits for the plan to be back.
     static func needsYes(_ cut: Interruption) -> Bool { cut.reason != .limit || cut.next != nil || cut.outside == true }
 

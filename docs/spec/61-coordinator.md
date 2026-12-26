@@ -161,6 +161,8 @@ its own request.
 
 - An approval or question answered before the window closes is withdrawn from it, as `withdrawNote` does for tasks.
 - The note says whether the thread waits for an approval or for an answer. Today both say "waiting for an approval".
+- A turn that ends because its plan or credits ran out ([62](62-use-in-order.md)) isn't reported as failed when the thread goes on
+  with the next in the list or waits for its plan. If it asks before going on, the thread needs you, and the note says so.
 - Pending notes are saved (`sidePending`); the window isn't, so after a restart they go out when the engine starts.
 - The setting that says whether side conversations' reports wake a conversation (`sideWake`) doesn't apply here: a
   coordinator that isn't told can't coordinate.

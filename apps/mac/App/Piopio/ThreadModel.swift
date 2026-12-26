@@ -155,7 +155,7 @@ final class ThreadModel {
         do { try await engine?.answerDecision(id: "interrupted:\(ref.id)", answer: "always") } catch { report(error) }
     }
 
-    /// Waits for the plan to be back instead of going on with credits (docs/spec/61), through its decision.
+    /// Waits for the plan to be back instead of going on with credits (docs/spec/62), through its decision.
     func waitForPlan() async {
         do { try await engine?.answerDecision(id: "interrupted:\(ref.id)", answer: "wait") } catch { report(error) }
     }

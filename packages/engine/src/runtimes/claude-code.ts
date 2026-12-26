@@ -341,7 +341,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		if (m.type === "result") return this.result(m);
 	}
 
-	/** How its plan is doing (docs/spec/61): only refused, or going on with paid extra usage, matters. */
+	/** How its plan is doing (docs/spec/62): only refused, or going on with paid extra usage, matters. */
 	private rateLimit(info: RateLimitInfo | undefined): void {
 		const rejected = info?.status === "rejected" && !info.isUsingOverage;
 		if (!info || (!rejected && !info.isUsingOverage)) return;

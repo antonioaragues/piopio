@@ -28,7 +28,7 @@ The number on the **Coordinator** row says how many things wait for your answer.
 
 - **Needs you** has their questions and permissions, and you answer right there. A thread that failed or stopped halfway has **Continue**.
 - **Ready to review** has the finished ones with changes to merge. If Git can’t tell what a thread changed, it’s here too, with **Changes not counted**.
-- **Working** says what each one is doing, and which wait their turn.
+- **Working** says what each one is doing, and which wait their turn. One whose plan ran out stays here if it goes on with [the next in your list](connect-a-model.md#when-one-runs-out) or waits for its plan, and moves to **Needs you** if it asks first.
 - **Done** has the ones merged, discarded or with nothing to merge.
 
 Press a thread’s title, there or in the conversation, to open it in the same place. What you write there goes to that thread, not to the coordinator. The **Threads** button at the top hides the panel or brings it back.

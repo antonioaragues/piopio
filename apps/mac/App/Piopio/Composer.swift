@@ -175,7 +175,7 @@ struct Composer: View {
                 secondary: thread.lastFailure != .network ? .init(title: "Use Another Model") { thread.showModelPicker = true } : nil,
                 dismiss: { Task { await thread.dismissInterruption() } })
         }
-        // A plan ran out (docs/spec/61): credits need a yes, or it waits for the plan; the list itself lives in Settings.
+        // A plan ran out (docs/spec/62): credits need a yes, or it waits for the plan; the list itself lives in Settings.
         if let cut = thread.interruption, cut.reason == .limit, !thread.isRunning, !thread.isSubmitting {
             let asks = InterruptionText.needsYes(cut)
             let cancel = ComposerNotice.Action(title: "Cancel") { Task { await thread.dismissInterruption() } }

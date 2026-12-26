@@ -2810,7 +2810,7 @@ public struct EngineSettings: Codable, Sendable, Hashable {
         public var utility: UtilityChoice?
         /// make_image (docs/spec/44 IG4): this model, or "off". Unset: Nano Banana 2 when its provider is connected.
         public var images: Images?
-        /// When one runs out (docs/spec/61): what goes on, in order. Empty or unset: nothing does.
+        /// When one runs out (docs/spec/62): what goes on, in order. Empty or unset: nothing does.
         public var next: [ModelRef]?
         /// Ask before going on with one that costs money. Unset: ask.
         public var askBeforeCredits: Bool?
@@ -4413,7 +4413,7 @@ public struct Interruption: Codable, Sendable, Hashable {
     }
     public var at: String
     /// `offline`: pi's retries ran out on the network or the provider (PU10); it goes on when the network is back.
-    /// `limit`: a plan or credits ran out and the list in Settings has nothing it may use yet (docs/spec/61): with `next`
+    /// `limit`: a plan or credits ran out and the list in Settings has nothing it may use yet (docs/spec/62): with `next`
     /// it asks before going on with it, otherwise it waits until `until`.
     public var reason: Reason
     public var startedAt: String

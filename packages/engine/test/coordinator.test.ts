@@ -16,7 +16,7 @@ import { answerDecision, TestClient } from "./client.js";
 // their reports reach it, and what you read of its turns.
 
 type Ref = { kind: string; id: string };
-type Summary = { ref: Ref; title: string; cwd?: string; worktree?: { branch: string; finished?: string }; side?: { parent: { id: string }; how: string; state: string; from?: string; files?: number; brief?: string }; sideProposals?: { id: string; title: string; why: string }[] };
+type Summary = { ref: Ref; title: string; cwd?: string; worktree?: { branch: string; finished?: string }; side?: { parent: { id: string }; how: string; state: string; from?: string; files?: number; brief?: string; line?: string }; sideProposals?: { id: string; title: string; why: string }[] };
 type Item = { kind: string; text?: string; tool?: string; status?: string; output?: string; callId?: string; parts?: { type: string; text: string }[] };
 type Entry = { sideWoke?: number; sidePending?: string[]; coordinator?: { paused?: true } };
 /** What the scripted model does on a turn that began with this text; undefined: the text's own `call:` lines. */
@@ -74,6 +74,7 @@ class Ctx {
 			const done = messages.slice(at + 1).filter((m) => m.role === "toolResult").length;
 			const tools = [...active];
 			if (!done) this.turns.push({ text, system, tools });
+			if (text.startsWith("Out of credits")) return fauxAssistantMessage("", { stopReason: "error", errorMessage: "402 insufficient credits. Try again in 90 minutes" });
 			const calls = this.react(text, tools) ?? text.split("\n").filter((l) => l.startsWith("call: ")).map((l): [string, Record<string, unknown>] => [l.slice(6, l.indexOf("|")).trim(), JSON.parse(l.slice(l.indexOf("|") + 1)) as Record<string, unknown>]);
 			const next = calls[done];
 			return next ? fauxAssistantMessage([fauxToolCall(next[0], next[1] as never)], { stopReason: "toolUse" }) : fauxAssistantMessage([fauxText(`Echo: ${text.split("\n")[0]}`)]);
@@ -507,4 +508,69 @@ test("a queued thread shows its brief and takes what you add; one that stopped g
 	await resolve(one.ref, "leave");
 	expect((await named("T1")).side!.state).toBe("stopped");
 	await expect(resolve(ref, "leave")).rejects.toThrow(/coordinator's threads/);
+}, 60_000);
+
+// When a thread's plan or credits run out (docs/spec/62), that isn't its end while the list has something to do about it.
+async function withList(next: object[]) {
+	process.env.PIOPIO_FAKE_CLAUDE_CODE = "1";
+	const ctx = await Ctx.start().finally(() => delete process.env.PIOPIO_FAKE_CLAUDE_CODE);
+	const list = ctx.engine.hub.listModels.bind(ctx.engine.hub);
+	// The scripted model is on a plan, and Claude Code on credits when a test says so.
+	const paid = { claude: false };
+	ctx.engine.hub.listModels = async (refresh) =>
+		(await list(refresh)).map((m) => (m.provider === "faux" ? { ...m, billing: "ChatGPT subscription" } : paid.claude && m.provider === "claude-code" ? { ...m, billing: "Anthropic API billing" } : m));
+	await ctx.client.call("settings.set", { models: { next } });
+	const { id } = await ctx.project();
+	const ref = await ctx.add(id);
+	const go = () => ctx.ask(ref, `Go\n${call("request_add", { words: "Go" })}\n${start("Writes", "Out of credits")}`);
+	const thread = async () => (await ctx.threads(ref))[0];
+	return { ctx, ref, go, thread, paid };
+}
+const CLAUDE = { provider: "claude-code", id: "opus" };
+
+test("a thread whose plan runs out and goes on with the next model reports once, when it's done", async () => {
+	const { ctx, ref, go, thread } = await withList([CLAUDE]);
+	const states: string[] = [];
+	const set = ctx.engine.sessions.children["setChildState"].bind(ctx.engine.sessions.children);
+	ctx.engine.sessions.children["setChildState"] = (child, state) => (states.push(state), set(child, state));
+	await go();
+	await until(thread, (t) => t?.side!.state === "done");
+	await until(() => ctx.reports(ref), (r) => r.length > 0);
+	await pause(800);
+	expect(states).not.toContain("failed");
+	const reports = await ctx.reports(ref);
+	expect(reports).toHaveLength(1);
+	expect(reports[0]).toContain("finished");
+}, 60_000);
+
+test("with nothing in the list, a thread whose plan runs out failed, as before", async () => {
+	const { ctx, ref, go, thread } = await withList([]);
+	await go();
+	await until(thread, (t) => t?.side!.state === "failed");
+	expect((await until(() => ctx.reports(ref), (r) => r.length === 1))[0]).toContain("failed");
+}, 60_000);
+
+test("a thread that asks before credits needs you; Wait keeps it working, and Not Now leaves it failed", async () => {
+	const { ctx, ref, go, thread, paid } = await withList([CLAUDE]);
+	paid.claude = true;
+	await go();
+	const t = (await until(thread, (x) => x?.side!.state === "needs_you"))!;
+	const reports = await until(() => ctx.reports(ref), (r) => r.length === 1);
+	expect(reports[0]).toMatch(/needs the user: .* ran out/);
+	const asked = async () => ((await ctx.client.call("decisions.list", {})) as { decisions: { id: string; hash: string }[] }).decisions.find((d) => d.id === `interrupted:${t.ref.id}`);
+	const d = (await until(asked, Boolean))!;
+	await ctx.client.call("decisions.answer", { decision: d.id, answer: "wait", hash: d.hash });
+	expect((await thread())!.side).toMatchObject({ state: "working", line: expect.stringMatching(/^Waiting for /) });
+	await ctx.client.call("sessions.dismissInterruption", { ref: t.ref });
+	await until(thread, (x) => x?.side!.state === "failed");
+	expect((await until(() => ctx.reports(ref), (r) => r.length === 2))[1]).toContain("failed");
+}, 60_000);
+
+test("a thread waiting for its plan still works after a restart", async () => {
+	// The only thing in the list is the one that ran out.
+	const { ctx, go, thread } = await withList([{ provider: "faux", id: "faux-1" }]);
+	await go();
+	const t = (await until(thread, (x) => x?.side!.state === "working" && x.side!.line?.startsWith("Waiting for ") === true))!;
+	const again = await ctx.again();
+	expect((await again.sessions()).find((s) => s.ref.id === t.ref.id)!.side).toMatchObject({ state: "working" });
 }, 60_000);

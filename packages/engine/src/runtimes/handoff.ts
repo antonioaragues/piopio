@@ -1,5 +1,5 @@
 /**
- * What a conversation's new runner gets when it changes hands (docs/spec/61 §5): a brief of where the work stands, made
+ * What a conversation's new runner gets when it changes hands (docs/spec/62 §5): a brief of where the work stands, made
  * by the engine from what it already keeps, so it works when the one before has already run out. Your messages go word
  * for word, first to last; the rest is short, and what it leaves out can be looked up by number with
  * search_this_conversation and read_this_conversation (tools/earlier.ts), tool results included.

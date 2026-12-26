@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { ApprovalMode, ContainerRef, ModelRef, WorkOn } from "@piopio/protocol";
 import type { Subagent } from "../custom-subagents.js";
 import { EngineError } from "../models.js";
-import { changedSince, git as runGit, status as gitStatus } from "../git.js";
+import { changedSince, git as runGit, identity, status as gitStatus } from "../git.js";
 import { commitTaskWork, gitDirOf, type Landed, landTaskWork, workInProgress } from "../task-changes.js";
 import { gitKey, oneAtATime } from "./one-at-a-time.js";
 import { BuildRuntime } from "../runtimes/build.js";
@@ -107,6 +107,8 @@ export interface ChildrenHost {
 	finish(ref: ContainerRef, action: "merge" | "discard", by: "you" | "lead"): Promise<string>;
 	/** `child` goes on from a copy of `parent`'s active branch, cut before the answer that made `beforeCall` (docs/spec/24 §4). */
 	copyHistory(parent: CatalogEntry, child: CatalogEntry, beforeCall?: string): Promise<void>;
+	/** Its latest turn ended because its plan ran out (docs/spec/62): whether it goes on, asks or waits. Undefined otherwise. */
+	afterRunningOut(id: string): Promise<boolean> | undefined;
 }
 
 export class Children {
@@ -562,9 +564,8 @@ export class Children {
 		if (parent.worktree && !parent.worktree.finished && parent.cwd) {
 			if ((await runGit(parent.cwd, ["status", "--porcelain"])).trim()) {
 				// Piopio makes this commit, not you: with no git identity set (git won't guess one on Linux), it signs as Piopio.
-				const who = (await runGit(parent.cwd, ["config", "user.email"]).catch(() => "")).trim() ? [] : ["-c", "user.name=Piopio", "-c", "user.email=piopio@localhost"];
 				await runGit(parent.cwd, ["add", "-A"]);
-				await runGit(parent.cwd, [...who, "commit", "-q", "-m", `Work in progress on “${title}”, handed off to a side conversation`]);
+				await runGit(parent.cwd, [...(await identity(parent.cwd)), "commit", "-q", "-m", `Work in progress on “${title}”, handed off to a side conversation`]);
 			}
 			startAt = (await runGit(parent.cwd, ["rev-parse", "HEAD"])).trim();
 		}
@@ -650,6 +651,8 @@ export class Children {
 				}
 				if (e.state.status === "running" && !started) {
 					started = true;
+					// You answered about its plan (`sideRanOut`): that isn't news any more either.
+					if (child.side?.state === "needs_you" && this.isThread(child)) void this.withdrawNote(this.host.get(child.side.parent.id)!, child.ref.id).catch(() => undefined);
 					this.setChildState(child, "working");
 				} else if (e.state.status === "waiting_approval" && child.side && child.side.state !== "needs_you") {
 					this.setChildState(child, "needs_you");
@@ -668,6 +671,12 @@ export class Children {
 					const now = runtime.snapshot().state;
 					if (child.parent && (now.queue?.length || now.status !== "idle")) continue;
 					started = false;
+					// Its plan ran out: that isn't its end when it goes on with another model, asks or waits (docs/spec/62).
+					const goesOn = child.side && this.host.afterRunningOut(child.ref.id);
+					if (goesOn) {
+						void goesOn.then((yes) => (yes ? this.sideRanOut(child) : this.sideSettled(child, runtime))).catch(() => undefined);
+						continue;
+					}
 					void (child.side ? this.sideSettled(child, runtime) : this.taskSettled(child, runtime)).catch(() => undefined);
 				}
 			}
@@ -691,6 +700,33 @@ export class Children {
 		} else return;
 		this.host.save();
 		this.host.changed(child);
+	}
+
+	/**
+	 * A side conversation whose plan ran out (docs/spec/62) and isn't over: it needs you when it asks (before credits, or
+	 * after a call that may have happened), and works while it waits for the plan. One that went on says so itself.
+	 */
+	async sideRanOut(child: CatalogEntry): Promise<void> {
+		const cut = child.interrupted;
+		if (!child.side || cut?.reason !== "limit") return;
+		if (cut.next || cut.outside) {
+			this.setChildState(child, "needs_you");
+			const note = `[Side] “${child.title}” (${child.ref.id}) needs the user: ${cut.out ?? "its model"} ran out, and it asks before going on${cut.next ? ` with ${cut.next}` : ""}.`;
+			if (this.isThread(child)) this.taskNotes.set(child.ref.id, note);
+			return this.reportToParent(child, note, `Message from ${child.title} · needs you`);
+		}
+		const asked = child.side.state === "needs_you";
+		this.setChildState(child, "working");
+		child.side.line = `Waiting for ${cut.out ?? "its plan"}`;
+		this.host.save();
+		this.host.changed(child);
+		const parent = this.host.get(child.side.parent.id);
+		if (asked && parent?.coordinator) await this.withdrawNote(parent, child.ref.id);
+	}
+
+	/** You said no to going on, or stopped the wait: its turn ended where its plan ran out. */
+	async sideGaveUp(child: CatalogEntry): Promise<void> {
+		if (child.side) await this.sideSettled(child, await this.host.runtime(child.ref));
 	}
 
 	/** A side conversation's turn ended: its state, a note to its parent, and the next queued sibling starts. */

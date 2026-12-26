@@ -337,9 +337,10 @@ export async function mergeWorktree(repo: string, path: string, branch: string, 
 	if (tree.files.length) throw new EngineError("CONFLICT", `Commit or discard the ${tree.files.length === 1 ? "change" : `${tree.files.length} changes`} in the worktree first.`);
 	const main = await status(repo);
 	if (main.branch !== base) throw new EngineError("CONFLICT", `The project is on ${main.branch ?? "a detached HEAD"}, not ${base}. Switch it to ${base} to merge.`);
-	await git(repo, ["merge", "--no-edit", "--", branch]).catch(async (error) => {
+	await git(repo, [...(await identity(repo)), "merge", "--no-edit", "--", branch]).catch(async (error) => {
+		const conflicts = (await git(repo, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "")).trim();
 		await git(repo, ["merge", "--abort"]).catch(() => undefined);
-		throw new EngineError("CONFLICT", `The merge has conflicts; nothing was changed. ${String((error as Error).message).split("\n")[0]}`);
+		throw new EngineError("CONFLICT", `${conflicts ? "The merge has conflicts" : "Git couldn't merge"}; nothing was changed. ${String((error as Error).message).split("\n")[0]}`);
 	});
 	await beforeRemove?.();
 	await removeWorktree(repo, path, branch, false);
@@ -353,12 +354,16 @@ export async function changedSince(cwd: string, base: string): Promise<string[]>
 	return [...new Set([...tracked, ...fresh].filter(Boolean))];
 }
 
-/** Commits what a worktree has uncommitted, if anything. Piopio makes this commit: with no git identity set, it signs as Piopio. */
+/** For the commits Piopio makes: yours, or Piopio's where git has no identity set (git won't guess one on Linux). */
+export async function identity(cwd: string): Promise<string[]> {
+	return (await git(cwd, ["config", "user.email"]).catch(() => "")).trim() ? [] : ["-c", "user.name=Piopio", "-c", "user.email=piopio@localhost"];
+}
+
+/** Commits what a worktree has uncommitted, if anything. */
 export async function commitRest(cwd: string, message: string): Promise<void> {
 	if (!(await git(cwd, ["status", "--porcelain"])).trim()) return;
-	const who = (await git(cwd, ["config", "user.email"]).catch(() => "")).trim() ? [] : ["-c", "user.name=Piopio", "-c", "user.email=piopio@localhost"];
 	await git(cwd, ["add", "-A"]);
-	await git(cwd, [...who, "commit", "-q", "--no-verify", "-m", message]);
+	await git(cwd, [...(await identity(cwd)), "commit", "-q", "--no-verify", "-m", message]);
 }
 
 /** Removes the worktree and its branch (`force`: even with unmerged or uncommitted work). */

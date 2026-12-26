@@ -73,7 +73,7 @@ covered by Antigravity plans. So the Google agent is Antigravity CLI, phase A3.
   Claude Code's `init` says its `apiKeySource` is a key (anything but `none` or `oauth`), what each result's
   `total_cost_usd` adds to the query's running total is spending, on that turn's answer, so budgets and limits see it.
 - **CA7 Switching between Piopio's agent and a coding agent** works at any point, and since 2026-12-25 between two coding
-  agents too, with a better summary and the earlier part to look up ([61](61-use-in-order.md) §5). The new runner starts from a summary of
+  agents too, with a better summary and the earlier part to look up ([62](62-use-in-order.md) §5). The new runner starts from a summary of
   the conversation, shown as a line in the transcript ("Now running in Claude Code · it starts from a summary of the 14
   messages above"). Switching back before sending anything is an undo. Switching models inside the same agent keeps its
   session.
@@ -82,7 +82,7 @@ covered by Antigravity plans. So the Google agent is Antigravity CLI, phase A3.
   `mcpServers` of ACP's `session/new` for the others).
 - **CA9 Agents and automations stay on Piopio's agent** for now. Unattended scheduled runs on a personal plan need their
   own decision (plan limits, terms, who approves at 03:00). *(Decided 2026-12-24 for automations, not agents: yes, opt-in
-  and with part of the plan kept for you, [61](61-use-in-order.md) §6. Not built.)*
+  and with part of the plan kept for you, [62](62-use-in-order.md) §6. Not built.)*
 - **CA10 The `task` helper stays.** A conversation on Piopio's agent can still hand a task to Claude Code or Codex.
   *(Revisited by CA14, decided 2026-11-23: the helper stays, but its separate integration goes.)*
 
@@ -197,7 +197,7 @@ Decided 2026-11-20 with the user on [picker.html](../design/agent-runtimes/picke
   the same Claude Code session continued after an engine restart.
 - **Switching (CA7):** a conversation keeps its earlier parts as segments in the catalog (`runtimes/segments.ts`), each
   with its own history file; the transcript shows them in order with the switch line between them. The summary goes
-  with the first message after a switch as a text attachment, "Conversation so far.md" (`runtimes/handoff.ts`, 61 §5.2). Folder sync knows earlier parts' pi files, so they don't show up as sessions
+  with the first message after a switch as a text attachment, "Conversation so far.md" (`runtimes/handoff.ts`, 62 §5.2). Folder sync knows earlier parts' pi files, so they don't show up as sessions
   of their own; deleting a conversation removes every part.
 - **App:** the two-part picker, the chip with the glyph, the toolbar's "runs in Claude Code", Settings › Models'
   "Agents on this Mac". Captures: `PIOPIO_FAKE_CLAUDE_CODE=1`, `PIOPIO_DEMO_PROMPT_MODEL`, `PIOPIO_DEMO_SWITCH_MODEL`,

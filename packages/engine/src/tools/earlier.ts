@@ -5,7 +5,7 @@
  *
  * - Offered only once the branch has a compaction (before, everything is in context), with one line in the prompt that
  *   says to search before answering about earlier work. A compaction mid-turn turns them on at once.
- * - Offered too, from the start, when another agent ran the conversation before (docs/spec/61 §5): `past` is what was
+ * - Offered too, from the start, when another agent ran the conversation before (docs/spec/62 §5): `past` is what was
  *   said and done then. A coding agent gets the same tools through MCP, for those parts only.
  * - Read-only, this conversation's own branch, nothing else: `search_conversations` is for the others (14 M4).
  */

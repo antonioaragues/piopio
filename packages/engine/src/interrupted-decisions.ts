@@ -18,7 +18,7 @@ export type InterruptedHost = {
 	pending(): { ref: ContainerRef; title: string; cut: Interruption }[];
 	continue(ref: ContainerRef): Promise<void>;
 	always(ref: ContainerRef): Promise<void>;
-	/** A plan ran out and credits are next (docs/spec/61 UO4): wait for the plan instead. */
+	/** A plan ran out and credits are next (docs/spec/62 UO4): wait for the plan instead. */
 	wait(ref: ContainerRef): void;
 	notNow(ref: ContainerRef): void;
 };

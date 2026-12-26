@@ -194,7 +194,7 @@ struct ModelsPane: View {
         }
     }
 
-    /// What automations that run as Piopio start with (docs/spec/61 UO8). In the engine's settings, not the app's: they
+    /// What automations that run as Piopio start with (docs/spec/62 UO8). In the engine's settings, not the app's: they
     /// run with the window closed. Coding agents aren't offered: automations don't use their plans yet.
     private var automationsRow: some View {
         VStack(spacing: 0) {
@@ -356,7 +356,7 @@ private struct ModelButton<Picker: View>: View {
     }
 }
 
-/// When one runs out (docs/spec/61): the models that go on, in order, and whether credits ask first. Empty: a limit
+/// When one runs out (docs/spec/62): the models that go on, in order, and whether credits ask first. Empty: a limit
 /// stops the conversation, as before. Rows are dragged, or moved with ↑ and ↓ on the focused one.
 private struct WhenOneRunsOut: View {
     let engine: EngineController

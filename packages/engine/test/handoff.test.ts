@@ -1,5 +1,5 @@
 /**
- * A conversation changes from one coding agent to another (docs/spec/61 §5): the brief the new one starts from, and
+ * A conversation changes from one coding agent to another (docs/spec/62 §5): the brief the new one starts from, and
  * looking up what the brief leaves out. The brief on made-up parts first, then the pretend Codex and Claude Code.
  */
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";

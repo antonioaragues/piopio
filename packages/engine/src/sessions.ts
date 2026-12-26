@@ -227,6 +227,7 @@ export class Sessions {
 		},
 		finish: (ref, action, by) => this.finish(ref, action, by),
 		copyHistory: (parent, child, beforeCall) => this.copyHistory(parent, child, beforeCall),
+		afterRunningOut: (id) => this.whenOut.afterRunningOut(id),
 	});
 
 	/**
@@ -299,7 +300,7 @@ export class Sessions {
 	readonly marks: TurnMarks;
 	/** Conversations whose turn the network cut after pi's retries, waiting for it to come back (docs/spec/58 PU10). */
 	readonly networkWait: NetworkWait;
-	/** What goes on when a plan or credits run out (docs/spec/61). */
+	/** What goes on when a plan or credits run out (docs/spec/62). */
 	readonly whenOut: WhenOut;
 	/** An automation's run asks for credits: true when its own setting skips it instead (engine hook). */
 	onCreditsAsked?: (ref: ContainerRef, next: string) => boolean;
@@ -519,7 +520,8 @@ export class Sessions {
 				delete (e as { debate?: unknown }).debate;
 				// A side conversation or subagent the engine stopped in the middle of (a quit, a crash) is stopped until it goes on
 				// (docs/spec/58 PU8: `continueCut`, then working again); one still queued stays queued, and starts after (§14).
-				if (e.side?.state === "working") e.side.state = "stopped";
+				// One that waited for its plan wasn't cut: it goes on waiting (docs/spec/62).
+				if (e.side?.state === "working" && e.interrupted?.reason !== "limit") e.side.state = "stopped";
 				if (e.parent?.state === "working") e.parent.state = "stopped";
 				// A move to your cloud the stop cut: it's there already, or it stayed here (docs/spec/55 §4.4).
 				if (e.move && e.move.state !== "failed") {
@@ -590,7 +592,7 @@ export class Sessions {
 				this.networkWait.wait(entry.ref.id);
 				continue;
 			}
-			// Its plan ran out (docs/spec/61): it still asks, or waits for its time (`whenOut` looks at the clock).
+			// Its plan ran out (docs/spec/62): it still asks, or waits for its time (`whenOut` looks at the clock).
 			if (entry.interrupted!.reason === "limit") {
 				if (asksAboutLimit(entry.interrupted!)) this.ask(entry);
 				continue;
@@ -687,14 +689,16 @@ export class Sessions {
 		this.touch(ref);
 	}
 
-	/** Wait for the plan instead of going on with credits (docs/spec/61 UO4). */
+	/** Wait for the plan instead of going on with credits (docs/spec/62 UO4). */
 	waitForPlan(ref: ContainerRef): void {
-		this.whenOut.wait(this.entry(ref));
+		const entry = this.entry(ref);
+		this.whenOut.wait(entry);
+		void this.children.sideRanOut(entry).catch(() => undefined);
 		this.asking.delete(ref.id);
 		this.onAsking?.();
 	}
 
-	/** Before a message of yours goes: the model it should go to (docs/spec/61 UO6). A change that fails doesn't stop it. */
+	/** Before a message of yours goes: the model it should go to (docs/spec/62 UO6). A change that fails doesn't stop it. */
 	async beforeSending(ref: ContainerRef): Promise<void> {
 		const entry = this.entries.get(ref.id);
 		if (entry) await this.whenOut.beforeSending(entry).catch((error: unknown) => this.log(`“${entry.title}”: ${(error as Error).message}`));
@@ -704,6 +708,7 @@ export class Sessions {
 	dismissInterruption(ref: ContainerRef): string[] {
 		const entry = this.entry(ref);
 		const queued = (entry.interruptedQueue ?? []).map((q) => q.text);
+		const ranOut = entry.interrupted?.reason === "limit";
 		if (!entry.interrupted && queued.length === 0) return [];
 		this.log(`${named(entry)}: Not now${queued.length ? ` (${queued.length} queued back to the composer)` : ""}.`);
 		delete entry.interrupted;
@@ -713,6 +718,7 @@ export class Sessions {
 		this.networkWait.done(ref.id);
 		this.save();
 		this.changed(entry);
+		if (ranOut) void this.children.sideGaveUp(entry).catch(() => undefined);
 		return queued;
 	}
 
@@ -840,7 +846,7 @@ export class Sessions {
 		const current = entry.model ?? this.hub.defaultModel;
 		if (change.model && entry.coordinator && isCodingAgent(change.model.provider)) throw new EngineError("INVALID", "The coordinator runs on Piopio's own agent: choose one of your providers' models.");
 		if (change.model && entry.ref.kind !== "agent" && !sameRunner(change.model, current)) {
-			// Another agent takes over (docs/spec/31 CA7, 61 §5): a new runner, from a brief of where the work stands.
+			// Another agent takes over (docs/spec/31 CA7, 62 §5): a new runner, from a brief of where the work stands.
 			await this.switchRunner(entry, current, change.model);
 			replaced = true;
 		}
@@ -1802,7 +1808,7 @@ export class Sessions {
 	 * it, with its message. Its id.
 	 */
 	async automationConversation(automation: Automation, text: string, projectPath?: string, budgetUsd?: number): Promise<string> {
-		// Settings › Models › Automations (docs/spec/61 UO8), while it's still there to use.
+		// Settings › Models › Automations (docs/spec/62 UO8), while it's still there to use.
 		const chosen = this.chat?.settings.get().models?.automations;
 		const model = chosen && (await this.hub.listModels()).some((m) => m.provider === chosen.provider && m.id === chosen.id) ? { model: chosen } : {};
 		const ref = await this.create({ ...(projectPath ? { kind: "build" as const, cwd: projectPath } : { kind: "thread" as const }), title: automation.name, ...model });
@@ -1835,7 +1841,7 @@ export class Sessions {
 		const entry = this.entries.get(id);
 		if (!entry) return undefined;
 		const { state, items } = (await this.runtime(entry.ref)).snapshot();
-		// Going on with another model, or waiting for a plan to be back, isn't the end (docs/spec/61).
+		// Going on with another model, or waiting for a plan to be back, isn't the end (docs/spec/62).
 		const cut = entry.interrupted;
 		const limit = cut?.reason === "limit";
 		const running = state.status === "running" || this.whenOut.busy(id) || (limit && !asksAboutLimit(cut!));
@@ -2383,7 +2389,7 @@ export class Sessions {
 		return checkpoint && entry.cwd ? this.checkpoints.changes(entry.cwd, checkpoint).catch(() => undefined) : undefined;
 	}
 
-	/** What other agents said and did earlier in this conversation, for the tools that look it up (docs/spec/61 §5). */
+	/** What other agents said and did earlier in this conversation, for the tools that look it up (docs/spec/62 §5). */
 	private earlierOf(entry: CatalogEntry): { earlier?: () => EarlierMessage[] } {
 		const segments = entry.segments;
 		return segments?.length ? { earlier: () => earlierParts(segments) } : {};

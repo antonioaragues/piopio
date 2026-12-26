@@ -1,5 +1,5 @@
 /**
- * Going on when a plan or credits run out (docs/spec/61): the list in Settings, asking before credits, waiting, and
+ * Going on when a plan or credits run out (docs/spec/62): the list in Settings, asking before credits, waiting, and
  * going back. The words providers use first, then whole conversations with the pretend Codex and Claude Code, and the
  * scripted model standing in for one paid by credits.
  */

@@ -79,7 +79,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 	/** How the latest turn ended: a coding agent's answers don't say (a subagent's report does, docs/spec/60). */
 	lastEnd?: { status: "done" | "stopped" } | { status: "error"; error: string; /** The messages that waited and were dropped with it. */ unsent?: string[] };
 	/**
-	 * What the agent said about its plan in this turn (docs/spec/61): refused at the limit, or past it on paid extra
+	 * What the agent said about its plan in this turn (docs/spec/62): refused at the limit, or past it on paid extra
 	 * usage, when it's back, and the only models it holds for ("opus"), if not all.
 	 */
 	planLimit?: { rejected?: boolean; overage?: boolean; resetsAt?: number; family?: string };

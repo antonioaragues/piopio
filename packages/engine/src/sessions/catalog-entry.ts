@@ -21,9 +21,9 @@ export type CatalogEntry = SessionSummary & {
 	agentFile?: string;
 	/** Earlier parts of a conversation that changed who runs it (docs/spec/31 CA7), oldest first. */
 	segments?: Segment[];
-	/** The model you picked, while another of your list goes on for it (docs/spec/61 UO6): it goes back when it can. */
+	/** The model you picked, while another of your list goes on for it (docs/spec/62 UO6): it goes back when it can. */
 	picked?: ModelRef;
-	/** You said yes to credits here; it holds until a plan is back (docs/spec/61 UO4). */
+	/** You said yes to credits here; it holds until a plan is back (docs/spec/62 UO4). */
 	creditsOk?: boolean;
 	/** A worktree just made whose clones and Setup script haven't run yet (docs/spec/52 PJ1): they run once, when it opens. */
 	setupPending?: boolean;

@@ -388,7 +388,7 @@ export class Engine {
 				notNow: (ref) => void this.sessions.dismissInterruption(ref),
 			}),
 		);
-		// An automation's run set to skip what needs your OK (docs/spec/27 AU8): credits are one of those (61 UO8).
+		// An automation's run set to skip what needs your OK (docs/spec/27 AU8): credits are one of those (62 UO8).
 		this.sessions.onCreditsAsked = (ref, next) => {
 			if (this.automations?.runOf({ conversation: ref.id })?.automation?.approval !== "skip") return false;
 			this.automations.skipped({ conversation: ref.id }, `Skipped: your plans are used up, and ${next} needed your OK`);

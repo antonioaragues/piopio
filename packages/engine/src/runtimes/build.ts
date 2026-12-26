@@ -154,7 +154,7 @@ export type BuildOpenOptions = {
 	history?: HistoryBridge;
 	/** /learn's card (tools/learn.ts, docs/spec/14 M5): where rules go, and whether About me takes facts. */
 	learn?: LearnBridge;
-	/** What another agent said and did earlier in this conversation (docs/spec/61 §5), for the tools that look it up. */
+	/** What another agent said and did earlier in this conversation (docs/spec/62 §5), for the tools that look it up. */
 	earlier?: () => EarlierMessage[];
 	/** What waits on Home that this conversation was asked about (docs/spec/59 §4.5). */
 	waiting?: WaitingBridge;

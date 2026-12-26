@@ -213,7 +213,7 @@ before Past chats (M4) starts indexing more of your data.
   > **Since 2026-12-13 (roadmap HL6):** the conversation in front of the model is apart from M4. After a compaction,
   > a Build session or a chat gets `search_this_conversation` and `read_this_conversation` over its own earlier turns,
   > the ones the summary took over included, and one line in its prompt to search before answering about earlier
-  > work (`engine/src/tools/earlier.ts`). They come only once there's a compaction (or, since 2026-12-25, when another agent ran the conversation before, 61 §5), and Settings › Memory doesn't turn
+  > work (`engine/src/tools/earlier.ts`). They come only once there's a compaction (or, since 2026-12-25, when another agent ran the conversation before, 62 §5), and Settings › Memory doesn't turn
   > them off: it's the same conversation, so nothing reaches another model. Piopio's own extension, not proposed to
   > pi. **Agents too since 2026-12-13** (`runtime/src/agents/earlier.ts`, on the Mac and in your cloud): the same two
   > tools over the conversation's pi-durable entries, offered to a conversation once it's compacted (checked before

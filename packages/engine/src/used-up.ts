@@ -1,5 +1,5 @@
 /**
- * Which plans and accounts are used up, and until when (docs/spec/61 §7). Shared by every conversation and kept in
+ * Which plans and accounts are used up, and until when (docs/spec/62 §7). Shared by every conversation and kept in
  * `<home>/used-up.json`, so a restart doesn't ask an empty plan again. Two ways into one plan count as one: Codex and a
  * ChatGPT sign-in empty the same one.
  */
