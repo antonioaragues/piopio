@@ -607,7 +607,11 @@ screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATI
   content (the brief; the Ship card's evidence, changed tests first), its answers (which ones a glance may give:
   Approve, Decline, Send back with your words) and a hash; an answer is taken only for that content, and the first
   answer counts. Home's Waiting on you draws them with no factory code: the row offers what a glance may answer, the
-  card the content and every answer, and Open goes to the job. Each new decision posts one notification, withdrawn when
+  card the content and every answer, and Open goes to the job. *(Since 2026-12-27 the Mac's card for a finished job
+  has code of its own, `ShipGlanceView`: it reads the job and its brief, as the job's page does, and shows first what
+  wants your eyes (what failed or isn't proved and why, the existing tests changed, a base that moved), then what's
+  proved, folded to one line that opens to each requirement and its command. The decision's text is unchanged: the
+  phone and notifications use it, and the card does until the job is read or if the job isn't at that gate.)* Each new decision posts one notification, withdrawn when
   it's answered; it carries answer buttons only when its whole content fits (57 PP8), otherwise it opens the job.
   Approvals, questions and plans still use their older methods; they join `decisions.*` when the app moves over.
 

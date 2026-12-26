@@ -1,3 +1,4 @@
+import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
@@ -47,6 +48,13 @@ extension Color {
     static let dsTemporaryTint = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.85, green: 0.77, blue: 0.54, alpha: 0.12) : NSColor(srgbRed: 0.965, green: 0.937, blue: 0.851, alpha: 1)
     })
+}
+
+extension Text {
+    /// Text an agent or a brief wrote, its code in mono and nothing in it a link (docs/spec/57 §7).
+    static func withCode(_ text: String, size: CGFloat = 13) -> Text {
+        CodeSpans.split(text).reduce(Text(verbatim: "")) { $0 + Text(verbatim: $1.text).font($1.code ? .system(size: size - 1, design: .monospaced) : .system(size: size)) }
+    }
 }
 
 /// A temporary chat's mark (docs/spec/14 M4): the conversation bubble, dashed. SF Symbols has no dashed bubble, so

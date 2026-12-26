@@ -44,6 +44,7 @@ import { ComputerUse } from "./tools/computer-tools.js";
 import { Channels } from "./channels/manager.js";
 import { AgentWatchers } from "./watchers.js";
 import { Automations } from "./automations/service.js";
+import { FINISHED } from "./factories/model.js";
 import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
@@ -329,6 +330,10 @@ export class Engine {
 			// Stop reaches the jobs in flight at once; a job that ends gives up its worktree (SF16, SF22).
 			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
 			ended: (job) => void factoryHost.endWorktree(job).catch((error: unknown) => this.log(`Factory job ${job.id}: ${(error as Error).message}`)),
+			// What its conversations reported goes with it. A failed job's stays: it may say why.
+			finished: (job) => {
+				if (job.status !== "failed") this.watchdog?.settled(this.sessions.list().filter((s) => s.factory?.job === job.id).map((s) => s.ref.id));
+			},
 		});
 		this.factoryTrials = trialHost(this);
 		this.sessions.trialHost = (repo) => this.factoryTrials.host(repo);
@@ -662,6 +667,9 @@ export class Engine {
 		// A deleted conversation's notes go with it; the ones it left behind before this go on start.
 		const known = new Set(this.sessions.list().map((s) => s.ref.id));
 		this.watchdog.prune((id) => known.has(id));
+		// And a finished job's, from before they went with it.
+		const over = new Set(this.factories.list().flatMap((f) => [...this.factories.jobs(f.id), ...this.factories.trials(f.id)]).filter((j) => FINISHED.has(j.status) && j.status !== "failed").map((j) => j.id));
+		this.watchdog.settled(this.sessions.list().filter((s) => s.factory && over.has(s.factory.job)).map((s) => s.ref.id));
 		this.sessions.onChange((change) => {
 			if (change.removed.length) this.watchdog.forget(change.removed.map((r) => r.id));
 			// A deleted agent's automations, its Telegram bot, state and token go with it: they ran, or polled, for nobody.
