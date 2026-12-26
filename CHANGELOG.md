@@ -85,6 +85,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - The box says where a new conversation will work, beside the project: in the folder, on a new branch or in a worktree. You see
   the new branch's name before you send, and can change it and where it starts.
 - The … menu of a project conversation has Push while there are commits to send, with how many and the branch.
+- A conversation's Summary says when an app needs you to sign in, and you do it there. In a project, Runs on is a menu that
+  takes the conversation to your cloud and back.
 - An event's card says the year when it isn't this one.
 - An answered permission card is a small box that says what you decided, with Change to revisit it.
 - Text in an app that looks like a key or a token is hidden before the model sees it.
@@ -96,6 +98,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 
 ### Fixes
 
+- This session, in a project conversation's Summary, counts only that conversation's files and commits. In a folder that
+  others also use, it counted everyone's.
 - Your Cloudflare cloud shows its real version (it always said 0.0.0), and Update appears when there's a newer one. Setting
   it up shows one line of progress.
 - Agents ask every time before deleting anything in a connected app, and “Always allow” isn't offered for it.

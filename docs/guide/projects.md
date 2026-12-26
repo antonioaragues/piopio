@@ -30,7 +30,9 @@ You don’t have to wait for it to finish. Write another message and it’s next
 
 Open the **…** menu and choose **Review** › **All Changes**. You see every change, line by line, and you can press a line to say what you’d do differently.
 
-**Ask an Agent**, in the same place, gives you a second opinion: it looks for problems and offers to fix each one.
+**This session**, in the **Summary** column, counts the files this conversation edited, what isn’t committed yet and its commits. Open it to see them one by one. In a folder that other conversations also use, their work isn’t counted, and neither is a file that only a command changed, until it’s committed.
+
+**Review** › **Ask an Agent**, in the **…** menu, gives you a second opinion: it looks for problems and offers to fix each one.
 
 If you’re making a website or an app, Piopio offers a preview once it’s running, so you can try it without leaving the window.
 

@@ -45,7 +45,9 @@ struct ReadBlock: View {
     }
 
     private func list(_ found: SessionDigest.Inputs, files: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Files alone need no heading: the head says "1 file". What you gave does, since it isn't what it read by itself.
+        let headed = !found.attachments.isEmpty || !found.mentions.isEmpty || !found.pages.isEmpty
+        return VStack(alignment: .leading, spacing: 0) {
             if !found.attachments.isEmpty || !found.mentions.isEmpty {
                 BlockSubheading("You gave")
                 ForEach(found.attachments, id: \.name) { file in
@@ -62,7 +64,7 @@ struct ReadBlock: View {
                 }
             }
             if !files.isEmpty {
-                BlockSubheading("Files")
+                if headed { BlockSubheading("Files") }
                 ForEach(files.prefix(Self.shortList), id: \.self) { path in
                     let (dir, name) = Self.split(path)
                     ReadRow(icon: "doc", title: name, detail: dir, trailing: Self.kind(path), help: "Open \(path)") { openRead(path) }

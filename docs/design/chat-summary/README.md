@@ -31,6 +31,9 @@ that opens the block at full width.
 - SummaryCard.swift keeps only `SummaryLink`. The old card parts (GroupHeader, CardRow, UsesRow, SkillsRow,
   NowGroup…) are gone.
 
+Since 2026-12-26 a skill is one line, with what it's for in its tooltip, and a single group has no heading; Tools says
+which app needs you to sign in ([inspector](../inspector/as-built.md)).
+
 Checked with captures (`app/`): a chat that read three pages with a file attached (Read open, then Tools open too),
 and a Build session showing the new Skills block. Not checked: the panel with apps, MCP servers or skills present
 (the capture home had none), clicking rows, and dark mode. In a window that isn't key, the web switch draws grey.

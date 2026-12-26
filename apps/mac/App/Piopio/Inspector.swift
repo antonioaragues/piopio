@@ -23,6 +23,7 @@ struct InspectorPanel: View {
     /// What the conversation left running and ran (docs/spec/43): the column's last block, nil when there's none.
     let background: BackgroundBlock?
     @State private var changesOpen: Bool
+    /// What differs in the folder since the session started, whoever changed it.
     @State private var files: [FileChange] = []
 
     init(engine: EngineController, session: ThreadModel, summary: SessionSummary, project: ProjectInfo?, git: GitModel?, chatLens: Bool,
@@ -139,8 +140,8 @@ extension View {
 
 // MARK: Session
 
-/// Setup, Tools and Skills, then what it read, what it changed (not in a chat's lens), then the plan (4a's order);
-/// with uncommitted files, what it changed comes first.
+/// Setup, Tools and Skills, then what it read, what it changed (not in a chat's lens), then the plan (4a's order).
+/// Blocks keep their place: what waits for you says so on its own line, and nothing moves up.
 struct SessionTab: View {
     let engine: EngineController
     let session: ThreadModel
@@ -149,7 +150,7 @@ struct SessionTab: View {
     let git: GitModel?
     let chatLens: Bool
     @Binding var committing: Bool
-    /// What the session changed since it started (committed or not).
+    /// What differs in the folder since the session started (committed or not), whoever changed it.
     let files: [FileChange]
     @Binding var changesOpen: Bool
     let onReview: (String?) -> Void
@@ -163,30 +164,17 @@ struct SessionTab: View {
             // there is any, is always the last (docs/spec/43 BG5).
             let plan = PlanBlock.shown(session) != nil
             let tail = plan || background != nil
-            // Uncommitted files are what's waiting for you: the session's changes come first, on a card, above the
-            // rows that rarely change (ux-ui audit 2026-12-12). Once committed, back to 4a's order.
-            if waiting {
-                changes
-                    .padding(.horizontal, 12).padding(.vertical, 12)
-                    .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
-                    .padding(.horizontal, -6).padding(.top, 14).padding(.bottom, 4)
-            }
             setup.inspectorBlock()
             ToolsBlock(engine: engine, thread: session, summary: summary).inspectorBlock()
             SkillsBlock(thread: session).inspectorBlock()
             ReadBlock(thread: session, cwd: summary.cwd, openFile: onOpenFile, showInFiles: onShowInFiles)
-                .inspectorBlock(last: (chatLens || waiting) && !tail)
-            if !chatLens && !waiting { changes.inspectorBlock(last: !tail) }
+                .inspectorBlock(last: chatLens && !tail)
+            if !chatLens { changes.inspectorBlock(last: !tail) }
             if plan { PlanBlock(session: session).inspectorBlock(last: background == nil) }
             if let background { background.inspectorBlock(last: true) }
         }
         .padding(.horizontal, 18)
-        // It opens by itself when files become uncommitted (closed, the card hid them); you can close it again.
-        .onChange(of: waiting, initial: true) { _, now in if now { changesOpen = true } }
     }
-
-    private var waiting: Bool { !chatLens && git?.status?.repo == true && (git?.changedCount ?? 0) > 0 }
 
     private var changes: some View {
         ChangesBlock(engine: engine, session: session, summary: summary, git: git, files: files,
@@ -204,7 +192,7 @@ struct SessionTab: View {
                 }
                 GridRow {
                     label("Runs on")
-                    Text(summary.location == .cloud ? (engine.cloudIsServer ? "Your server" : "Your cloud") : "This Mac").font(.system(size: 13))
+                    RunsOnMenu(engine: engine, summary: summary, thread: session)
                 }
             }
         }
@@ -238,6 +226,51 @@ struct SessionTab: View {
     }
 }
 
+/// "This Mac ⌄": where the conversation runs, and the menu that takes it to your cloud or brings it back.
+struct RunsOnMenu: View {
+    let engine: EngineController
+    let summary: SessionSummary
+    let thread: ThreadModel
+    @State private var hovering = false
+
+    private var place: String { summary.location == .cloud ? (engine.cloudIsServer ? "Your server" : "Your cloud") : "This Mac" }
+
+    var body: some View {
+        // The menu lies over the text: its own button would sit the row lower than Project's (see `projectValue`).
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(place).font(.system(size: 13)).lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+        }
+        .accessibilityHidden(true)
+        // Lit under the pointer, as the branch's chevron is.
+        .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Color.dsChip : .clear).padding(.horizontal, -6).padding(.vertical, -4) }
+        .onHover { hovering = $0 }
+        .overlay {
+            Menu {
+                Toggle(place, isOn: .constant(true))
+                Divider()
+                if let stays { Text(stays) } else { CloudMoveButton(engine: engine, summary: summary) }
+            } label: { Color.clear.contentShape(Rectangle()) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .padding(-5)
+                .help("Where it runs")
+                .accessibilityLabel("Runs on").accessibilityValue(place)
+        }
+    }
+
+    /// Why it can't leave this Mac, as the engine would say (`cannotMove`, packages/engine/src/sessions/remote.ts).
+    private var stays: String? {
+        if summary.location == .cloud { return nil }
+        if engine.coordinated(by: summary.ref.id) != nil { return "A coordinator stays on this Mac, with its threads" }
+        if summary.temporary != nil { return "A temporary chat stays on this Mac" }
+        if summary.app != nil { return "A chat with an app stays on this Mac" }
+        if summary.parent != nil { return "It moves with the conversation it belongs to" }
+        if summary.helper != nil { return "It stays on this Mac" }
+        if engine.model(thread.state?.model)?.agent == true { return "A coding agent runs it on this Mac, so it stays here" }
+        return nil
+    }
+}
+
 /// Tools, a block of its own (docs/design/tools-panel, option A): folded, how many of its switches are on; open, at
 /// full width, what this conversation can switch (only for itself): web search in chats, then apps and MCP servers.
 /// Connected apps or servers that Settings keeps off aren't switches here: one grey line at the end names them. Skills
@@ -257,7 +290,10 @@ struct ToolsBlock: View {
         let off = Set(summary.toolsOff ?? [])
         let switchable = choices.filter(\.available)
         let unavailable = choices.filter { !$0.available }
-        let on = switchable.filter { !off.contains($0.id) }.count + (web && thread.webEnabled ? 1 : 0)
+        let mine = switchable.filter { !off.contains($0.id) }
+        // An app with no account signed in isn't on: it can't do anything.
+        let on = mine.filter { $0.signedOut?.all != true }.count + (web && thread.webEnabled ? 1 : 0)
+        let ended = mine.filter { $0.signedOut != nil }.map(\.title)
         let total = switchable.count + (web ? 1 : 0)
         VStack(alignment: .leading, spacing: 0) {
             if total == 0 {
@@ -269,8 +305,11 @@ struct ToolsBlock: View {
                         .help("Connect apps and MCP servers in Settings")
                 }
             } else {
-                BlockFold(title: "Tools", line: Self.line(on: on, of: total), open: $open,
-                          help: open ? "Hide the tools" : "What it can use, and switches for this conversation")
+                // Folded, the head says what needs you; open, each row does.
+                let needs = open ? nil : Self.needs(ended)
+                BlockFold(title: "Tools", line: needs ?? Self.line(on: on, of: total), waiting: needs != nil, open: $open,
+                          help: open ? "Hide the tools" : needs != nil ? "Sign in again: \(ListFormatter.localizedString(byJoining: ended))"
+                              : "What it can use, and switches for this conversation")
                 if open { list(switchable: switchable, unavailable: unavailable, off: off).padding(.top, 10) }
             }
         }
@@ -281,9 +320,11 @@ struct ToolsBlock: View {
 
     private func list(switchable: [ToolChoice], unavailable: [ToolChoice], off: Set<String>) -> some View {
         let apps = switchable.filter { $0.group == .app }, mcp = switchable.filter { $0.group == .mcp }
+        // One kind of tool needs no heading.
+        let headed = [web, !apps.isEmpty, !mcp.isEmpty].filter { $0 }.count > 1
         return VStack(alignment: .leading, spacing: 0) {
             if web {
-                BlockSubheading("Web")
+                if headed { BlockSubheading("Web") }
                 HStack(spacing: 9) {
                     Image(systemName: "globe").font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 18)
                     Text("Web search").font(.system(size: 13)).foregroundStyle(thread.webEnabled ? Color.dsFg : Color.dsFg2)
@@ -292,15 +333,15 @@ struct ToolsBlock: View {
                         .toggleStyle(.switch).controlSize(.mini).labelsHidden()
                         .accessibilityLabel("Web search in this conversation")
                 }
-                .frame(minHeight: 26)
+                .frame(height: 30)
             }
             if !apps.isEmpty {
-                BlockSubheading("Apps")
-                ForEach(apps) { ToolChoiceRow(choice: $0, off: off, thread: thread) }
+                if headed { BlockSubheading("Apps") }
+                ForEach(apps) { ToolChoiceRow(engine: engine, choice: $0, off: off, thread: thread) }
             }
             if !mcp.isEmpty {
-                BlockSubheading("MCP servers")
-                ForEach(mcp) { ToolChoiceRow(choice: $0, off: off, thread: thread) }
+                if headed { BlockSubheading("MCP servers") }
+                ForEach(mcp) { ToolChoiceRow(engine: engine, choice: $0, off: off, thread: thread) }
             }
             HStack(spacing: 6) {
                 Text("For this \(summary.ref.kind == .build ? "session" : "chat") only.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -327,6 +368,11 @@ struct ToolsBlock: View {
         return "\(ListFormatter.localizedString(byJoining: names)) \(names.count == 1 ? "is" : "are") off in Settings."
     }
 
+    /// "Gmail needs sign-in", "2 need sign-in": one line, however many there are.
+    static func needs(_ ended: [String]) -> String? {
+        ended.isEmpty ? nil : ended.count == 1 ? "\(ended[0]) needs sign-in" : "\(ended.count) need sign-in"
+    }
+
     /// "3 on", "2 of 3 on".
     static func line(on: Int, of total: Int) -> String { on == total ? "\(on) on" : "\(on) of \(total) on" }
 }
@@ -334,7 +380,7 @@ struct ToolsBlock: View {
 /// Skills, a block of its own (docs/design/chat-summary): instructions the model loads by itself when a task needs
 /// them, or that you call with / (pi's skills: SKILL.md folders in pi's and the shared agent skill folders, and in pi
 /// packages). They aren't switches, so they don't share Tools' count. None: one line with Add…; otherwise a fold with
-/// each one and what it's for.
+/// each one on a line, what it's for in its tooltip.
 struct SkillsBlock: View {
     let thread: ThreadModel
     @State private var skills: [SessionCommand] = []
@@ -364,25 +410,25 @@ struct SkillsBlock: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(skills) { skill in
-                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                HStack(spacing: 9) {
                     Image(systemName: "text.book.closed").font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 18)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(Self.name(skill)).font(.system(size: 13)).lineLimit(1)
-                        if !skill.description.isEmpty {
-                            Text(skill.description).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    Text(Self.name(skill)).font(.system(size: 13)).lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .padding(.vertical, 4)
-                .help("Type /\(skill.name) to use it\(skill.source.map { " · from \($0)" } ?? "")")
+                .frame(height: 30)
+                .contentShape(Rectangle())
+                .help(Self.about(skill))
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(skill.description)
             }
-            HStack(spacing: 6) {
-                Text("Loaded when a task needs one, or with /.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                SummaryLink("Manage…") { openSettings(.skills) }
-            }
-            .padding(.top, 10)
+            SummaryLink("Manage…") { openSettings(.skills) }.padding(.top, 8)
         }
+    }
+
+    /// What it's for, how to call it and where it comes from.
+    private static func about(_ skill: SessionCommand) -> String {
+        let use = "Type /\(skill.name) to use it\(skill.source.map { " · from \($0)" } ?? "")"
+        return skill.description.isEmpty ? use : "\(skill.description)\n\n\(use)"
     }
 
     /// pi names skill commands "skill:<name>"; the block shows the name.
@@ -391,10 +437,12 @@ struct SkillsBlock: View {
     }
 }
 
-/// A block's head that folds: the bold title, then the answer in grey and a chevron on the right.
+/// A block's head that folds: the bold title, then the answer in grey and a chevron on the right. `waiting`: the answer
+/// is something that needs you, after the dot that says so everywhere.
 struct BlockFold: View {
     let title: String
     let line: String
+    var waiting = false
     @Binding var open: Bool
     let help: String
 
@@ -403,7 +451,10 @@ struct BlockFold: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title).font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 8)
-                Text(line).font(.system(size: 13)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                HStack(spacing: 6) {
+                    if waiting { WaitingDot() }
+                    Text(line).font(.system(size: 13)).foregroundStyle(waiting ? Color.dsFg2 : Color.dsFg3).lineLimit(1)
+                }
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
                     .rotationEffect(.degrees(open ? 90 : 0))
             }

@@ -14,7 +14,9 @@ Then ask as usual:
 
 By default, reading runs without asking, changes and sending ask first, and deleting is off. Open the connected app in **Connectors** to adjust each one. Sending and deleting can never run without asking.
 
-If an app’s sign-in ends, Piopio marks it in **Connectors**. When a conversation runs into it, **Sign In Again** appears above the message box. Sign in, then ask again.
+If an app’s sign-in ends, it stops working until you sign in again. **Tools**, in a conversation’s **Summary** column, says which one needs it: open **Tools** and press **Sign In** beside the app. If you don’t need it there, right-click **Sign In** and choose **Turn Off in This Conversation**.
+
+When a conversation runs into it, **Sign In Again** also appears above the message box. Sign in, then ask again.
 
 To remove it, open the app there and choose **Disconnect…**.
 
