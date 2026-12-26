@@ -134,7 +134,8 @@ struct RootView: View {
             case .project(let id): openProject(id)
             case .newSession(let id): UserDefaults.standard.set("project:" + id, forKey: "homeTarget")
             // ⌘N and compose start with no project: a project (or, before docs/spec/26, a team) left chosen doesn't stick.
-            case .start(.chat) where target.hasPrefix("project:") || target.hasPrefix("team:"): UserDefaults.standard.set("chat", forKey: "homeTarget")
+            // Conversations with none yet is that page too.
+            case .start(.chat) where target.hasPrefix("project:") || target.hasPrefix("team:"), .index(.chats) where engine.threads.isEmpty: UserDefaults.standard.set("chat", forKey: "homeTarget")
             default: break
             }
         }
@@ -236,12 +237,9 @@ struct RootView: View {
         switch item {
         case .home:
             HomeView(engine: engine, item: itemBinding)
-        case .index(.projects) where engine.projects.isEmpty && !Areas.shared.contains(.build):
-            HatchEmpty(title: "Chat about a folder", message: "Add a folder and ask about what's in it: notes, documents, a project. Chats read its files; they don't run commands.") {
-                Button("Add a Folder…") { BuildActions.addFolderToChat(engine: engine) { itemRaw = SidebarItem.session($0).raw } }.buttonStyle(PillStyle(kind: .primary))
-            }
-        case .index(.projects) where engine.projects(in: .build).isEmpty:
-            BuildFirstRun(engine: engine, item: itemBinding)
+        case .index(.projects) where engine.projects.isEmpty:
+            // Nowhere to go back to: Esc stays.
+            NewProjectPage(engine: engine, continuing: nil) { project in if let project { startConversation(target: "project:" + project.id) } }
         case .index(.projects):
             ProjectsIndex(engine: engine, item: itemBinding)
         case .project:
@@ -281,7 +279,7 @@ struct RootView: View {
         case .index(.agents) where engine.agents.isEmpty:
             AgentsFirstRun(engine: engine, item: itemBinding)
         case .index(.chats) where engine.threads.isEmpty:
-            ChatFirstRun(engine: engine, item: itemBinding)
+            ConversationStart(engine: engine, item: itemBinding)
         case .index(let section):
             SectionIndex(engine: engine, section: section, item: itemBinding)
         case .session(let id):

@@ -21,6 +21,8 @@ struct LibraryPage: View {
     @State private var showsRemoved = false
     /// The pin a dragged pin is over: it lights up where the dragged one will land.
     @State private var dropTarget: String?
+    /// A file is over the empty page's drop zone.
+    @State private var dropping = false
 
     private var filtering: Bool { kind != nil || place != nil || !query.isEmpty }
 
@@ -40,35 +42,7 @@ struct LibraryPage: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    header
-                    if engine.libraryFailed {
-                        failed
-                    } else if engine.library.isEmpty && engine.libraryRemoved.isEmpty {
-                        if engine.libraryLoaded { empty }
-                    } else {
-                        filters
-                        let pins = engine.pinnedLibrary.filter { p in shown.contains { $0.id == p.id } }
-                        if !pins.isEmpty { shelf(pins) }
-                        if shown.isEmpty {
-                            HStack(spacing: 10) {
-                                Text(filtering ? "Nothing matches." : "Everything here was removed.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                                if filtering { Button("Clear Filters", action: clearFilters).buttonStyle(PillStyle(compact: true)) }
-                            }
-                            .padding(.top, 8)
-                        } else {
-                            ForEach(LibraryText.groups(shown), id: \.0) { title, items in group(title, items) }
-                        }
-                        if !engine.libraryRemoved.isEmpty { removed }
-                    }
-                }
-                .padding(.horizontal, 48)
-                .padding(.top, 44)
-                .padding(.bottom, 90)
-                .frame(maxWidth: 1080)
-                .frame(maxWidth: .infinity)
-            }
+            if engine.library.isEmpty, engine.libraryRemoved.isEmpty, engine.libraryLoaded, !engine.libraryFailed { empty } else { list }
             if let picked {
                 LibraryPreview(engine: engine, item: picked, actions: actions) { selected = nil }
                     .frame(width: 300)
@@ -114,27 +88,29 @@ struct LibraryPage: View {
 
     // MARK: Parts
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Library").font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.dsFg)
-                // What the page is for, only while there's nothing on it.
-                if engine.library.isEmpty {
-                    Text("What Piopio and your agents made: files where they live, and visuals in their conversations.")
-                        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer()
-            if !engine.library.isEmpty {
-                Button("Add File…", action: addFiles).buttonStyle(PillStyle(kind: .outline)).padding(.top, 4)
+    private var list: some View {
+        SectionPage(title: "Library", state: engine.library.isEmpty ? "" : "Kept from your conversations and agents") {
+            if engine.libraryLoaded, !engine.libraryFailed {
+                Button("Add File…", action: addFiles).buttonStyle(PillStyle(kind: .outline))
                     .help("Add any file to the Library; it stays where it is")
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
-                    TextField("Search the Library", text: $query).textFieldStyle(.plain).font(.system(size: 13))
+            }
+        } content: {
+            if engine.libraryFailed {
+                failed
+            } else if engine.libraryLoaded || !engine.library.isEmpty {
+                if !engine.library.isEmpty { filters }
+                let pins = engine.pinnedLibrary.filter { p in shown.contains { $0.id == p.id } }
+                if !pins.isEmpty { shelf(pins) }
+                if shown.isEmpty {
+                    HStack(spacing: 10) {
+                        Text(filtering ? "Nothing matches." : "Everything here was removed.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                        if filtering { Button("Clear Filters", action: clearFilters).buttonStyle(PillStyle(compact: true)) }
+                    }
+                    .padding(.leading, 12).padding(.top, 24)
+                } else {
+                    ForEach(LibraryText.groups(shown), id: \.0) { title, items in group(title, items) }
                 }
-                .padding(.horizontal, 10).frame(minWidth: 120, idealWidth: 220, maxWidth: 220).frame(height: 28)
-                .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
-                .padding(.top, 4)
+                if !engine.libraryRemoved.isEmpty { removed }
             }
         }
     }
@@ -142,20 +118,17 @@ struct LibraryPage: View {
     private var filters: some View {
         // The kinds there are, and the one you picked even when nothing of it is left.
         let kinds = LibraryKind.filters.filter { f in f == kind || engine.library.contains { $0.kind.filter == f } }
-        return HStack(spacing: 6) {
+        return SectionFilters {
             chip(nil, "All")
             ForEach(kinds, id: \.self) { f in chip(f, f.plural) }
-            Spacer(minLength: 12)
-            Menu {
+        } trailing: {
+            SectionMenu(title: place?.label(engine) ?? "All places", help: "Show what one project, agent or the free conversations made") {
                 Button("All places") { place = nil }
                 let places = LibraryPlace.all(engine.library)
                 if !places.isEmpty { Divider() }
                 ForEach(places, id: \.self) { p in Button(p.label(engine)) { place = p } }
-            } label: {
-                Text(place?.label(engine) ?? "All places").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Show what one project, agent or the free conversations made")
+            SectionSearch("Search the Library", text: $query)
         }
     }
 
@@ -164,15 +137,16 @@ struct LibraryPage: View {
     }
 
     private func shelf(_ pins: [LibraryEntry]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Pinned").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg3)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionGroupLabel("Pinned")
+            // Four across, as many as fit beside the preview.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], alignment: .leading, spacing: 16) {
                 ForEach(pins) { p in
                     LibraryTile(engine: engine, item: p, selected: selected == p.id) { open(p) } select: { selected = p.id }
                         .contextMenu { menu(p) }
                         // Drag a pin onto another to change their order (the sidebar follows).
                         .draggable(LibraryPinDrag.text(p.id)) { LibraryDragPreview(item: p) }
-                        .modifier(LibraryDropTarget(targeted: dropTarget == p.id, radius: DS.Radius.card - 2))
+                        .modifier(LibraryDropTarget(targeted: dropTarget == p.id, radius: 12))
                         .dropDestination(for: String.self) { drops, _ in
                             dropTarget = nil
                             guard let id = LibraryPinDrag.id(drops) else { return false }
@@ -190,8 +164,7 @@ struct LibraryPage: View {
 
     private func group(_ title: String, _ items: [LibraryEntry]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg3)
-                .padding(.horizontal, 10).padding(.bottom, 6)
+            SectionGroupLabel(title)
             ForEach(items) { i in
                 LibraryRow(engine: engine, item: i, selected: selected == i.id, compact: selected != nil, actions: actions) {
                     selected = selected == i.id ? nil : i.id
@@ -201,22 +174,52 @@ struct LibraryPage: View {
         }
     }
 
+    /// Nothing yet: what will be kept, in grey, and the one thing there is to do, listing a file you have.
     private var empty: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "books.vertical")
-                .font(.system(size: 21)).foregroundStyle(Color.dsFg2)
-                .frame(width: 52, height: 52)
-                .background(Circle().fill(Color.dsChip))
-                .accessibilityHidden(true)
-            Text("Nothing made yet").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 14)
-            Text("When Piopio or an agent hands you a file, writes a document in a chat or draws a visual, it shows here, with where it came from.")
-                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
-                .frame(maxWidth: 420).padding(.top, 6)
-            Button("Add File…", action: addFiles).buttonStyle(PillStyle(kind: .outline)).padding(.top, 16)
-                .help("Add a file you already have; it stays where it is")
+        AskPage {
+            AskTitle("What we make will be kept here")
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(LibraryShape.allCases, id: \.self) { shape in
+                    VStack(alignment: .leading, spacing: 2) {
+                        LibrarySilhouette(shape: shape).padding(.bottom, 8)
+                        Text(shape.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+                        Text(shape.about).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            dropZone.padding(.top, 26)
+            Text("Nothing to set up: each thing shows with the conversation it came from.")
+                .fixedSize(horizontal: false, vertical: true)
+                .askFoot()
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 70)
+        .background(Color.dsWin)
+    }
+
+    private var dropZone: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "doc").font(.system(size: 18)).foregroundStyle(Color.dsFg2).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Drop a file you already have").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text("It's listed here and stays where it is.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+            }
+            Spacer(minLength: 12)
+            Button("Add File…", action: addFiles).buttonStyle(PillStyle(kind: .outline))
+        }
+        .padding(.horizontal, 18).frame(minHeight: 70)
+        .background(dropping ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(dropping ? Color.dsFg2 : Color.dsFg3, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter { $0.isFileURL && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
+            guard !files.isEmpty else {
+                problem = "Only files can go in the Library. To work in a folder, make it a project."
+                return false
+            }
+            add(files)
+            return true
+        } isTargeted: { dropping = $0 }
     }
 
     private var failed: some View {
@@ -224,7 +227,7 @@ struct LibraryPage: View {
             Text("The Library couldn't be read.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             Button("Retry") { Task { await engine.loadLibrary() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
         }
-        .padding(.top, 8)
+        .padding(.top, 26)
     }
 
     /// What you removed, folded at the end, each with Put Back.
@@ -235,8 +238,8 @@ struct LibraryPage: View {
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(showsRemoved ? 90 : 0))
                     Text("Removed · \(engine.libraryRemoved.count)")
                 }
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg3)
-                .padding(.horizontal, 10).contentShape(Rectangle())
+                .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                .padding(.horizontal, 12).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if showsRemoved {
@@ -250,11 +253,11 @@ struct LibraryPage: View {
                         Spacer()
                         Button("Put Back") { run { try await engine.restoreLibraryItem(r.id) } }.buttonStyle(PillStyle(compact: true))
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
                 }
             }
         }
-        .padding(.top, 10)
+        .padding(.top, 24)
     }
 
     private func clearFilters() {
@@ -270,7 +273,11 @@ struct LibraryPage: View {
         panel.message = "Add to the Library. Files stay where they are."
         panel.prompt = "Add"
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
-        let paths = panel.urls.map(\.path)
+        add(panel.urls)
+    }
+
+    private func add(_ files: [URL]) {
+        let paths = files.map(\.path)
         run {
             var last: LibraryEntry?
             for path in paths { last = try await engine.addToLibrary(path) }
@@ -476,7 +483,7 @@ private struct LibraryRow: View {
     @State private var width: CGFloat = 900
 
     /// Thumb, gaps, time and padding: what the name and the place share the rest of.
-    private static let fixed: CGFloat = 40 + 12 * 3 + 52 + 20
+    private static let fixed: CGFloat = 40 + 12 * 3 + 52 + 24
     /// Room the name keeps before the place starts to narrow.
     private static let nameRoom: CGFloat = 260
 
@@ -491,14 +498,14 @@ private struct LibraryRow: View {
             // Name, then what it is (its note), so three report.md files tell themselves apart.
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
-                    Text(LibraryText.title(item)).font(.system(size: 13)).foregroundStyle(item.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
+                    Text(LibraryText.title(item)).font(.system(size: 13, weight: .semibold)).foregroundStyle(item.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
                         .layoutPriority(1)
                     if item.missing == true { LibraryBadge(text: "File missing") }
                     if item.pinned == true {
                         Image(systemName: "pin.fill").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).accessibilityLabel("Pinned")
                     }
                 }
-                Text(LibraryText.second(item)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail)
+                Text(LibraryText.second(item)).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             // Where it lives, in the sidebar's words; a click shows only that place. The exact conversation is in the
@@ -509,11 +516,11 @@ private struct LibraryRow: View {
             .buttonStyle(.plain)
             .help(LibraryText.placeHelp(item, engine))
             .frame(width: placeWidth, alignment: .leading)
-            Text(LibraryText.time(item.at)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+            Text(LibraryText.time(item.at)).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: 52, alignment: .trailing)
                 .opacity(hovering ? 0 : 1)
         }
-        .padding(.horizontal, 10).padding(.vertical, 7)
+        .padding(.horizontal, 12).frame(height: 56)
         // On hover, the actions float over the end of the row: they don't hold a column of their own.
         .overlay(alignment: .trailing) {
             if hovering {
@@ -527,11 +534,11 @@ private struct LibraryRow: View {
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 }
                 .padding(.leading, 10).padding(.trailing, 8)
-                .background(selected ? Color.dsChip : Color.dsSide)
+                .background(Color.dsChip)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .background(selected ? Color.dsChip : hovering ? Color.dsSide : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
+        .background(selected || hovering ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { item.missing == true ? actions.locate(item) : actions.open(item) }
         .onTapGesture(perform: select)
@@ -567,25 +574,103 @@ private struct LibraryTile: View {
     @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LibraryThumb(engine: engine, item: item, size: CGSize(width: 300, height: 96), corner: 0)
-                .frame(height: 96).frame(maxWidth: .infinity).clipped()
-                .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(LibraryText.title(item)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
-                Text("\(item.kind.label) · \(LibraryText.changed(item))").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
+        VStack(alignment: .leading, spacing: 2) {
+            LibraryThumb(engine: engine, item: item, size: CGSize(width: 300, height: 124), corner: 0)
+                .frame(height: 124).frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Color.dsFg : hovering ? Color.dsFg3 : Color.dsLine, lineWidth: selected ? 1.5 : 0.5))
+                .padding(.bottom, 8)
+            Text(LibraryText.title(item)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
+            Text("\(item.kind.label) · \(LibraryText.changed(item))").font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
         }
-        .background(Color.dsWin)
-        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.card - 2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card - 2, style: .continuous).strokeBorder(selected || hovering ? Color.dsFg3 : Color.dsLine, lineWidth: 0.5))
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: open)
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Open", open)
+    }
+}
+
+/// What the Library keeps, on its empty page: each kind as a grey shape.
+private enum LibraryShape: CaseIterable {
+    case documents, apps, visuals, data
+
+    var title: String {
+        switch self {
+        case .documents: "Documents"
+        case .apps: "Apps"
+        case .visuals: "Visuals"
+        case .data: "Data"
+        }
+    }
+
+    var about: String {
+        switch self {
+        case .documents: "plans, letters, reports"
+        case .apps: "small pages that work"
+        case .visuals: "charts and diagrams"
+        case .data: "tables and exports"
+        }
+    }
+}
+
+private struct LibrarySilhouette: View {
+    let shape: LibraryShape
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.dsChip)
+            .frame(height: 112)
+            .overlay(alignment: .bottom) { drawing }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    private static let ink = Color.dsFg.opacity(0.10)
+
+    private func bar(_ width: CGFloat?, _ height: CGFloat = 5) -> some View {
+        Capsule().fill(Self.ink).frame(width: width, height: height)
+    }
+
+    @ViewBuilder private var drawing: some View {
+        switch shape {
+        case .documents:
+            VStack(alignment: .leading, spacing: 7) {
+                bar(32, 7)
+                ForEach([52.0, 48, 52, 36], id: \.self) { bar($0) }
+                Spacer(minLength: 0)
+            }
+            .padding(12).frame(width: 78, height: 96, alignment: .topLeading)
+            .background(sheet)
+        case .apps:
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    ForEach(0..<3, id: \.self) { _ in Circle().fill(Self.ink).frame(width: 5, height: 5) }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 9).frame(height: 20)
+                Rectangle().fill(Color.dsLine).frame(height: 0.5)
+                HStack(spacing: 6) { ForEach(0..<2, id: \.self) { _ in RoundedRectangle(cornerRadius: 4).fill(Self.ink).frame(height: 34) } }
+                    .padding(10)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 94).background(sheet).padding(.horizontal, 16)
+        case .visuals:
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach([42.0, 66, 52, 83], id: \.self) { h in Rectangle().fill(Self.ink).frame(width: 22, height: h) }
+            }
+        case .data:
+            VStack(spacing: 9) {
+                ForEach(0..<5, id: \.self) { _ in HStack(spacing: 7) { ForEach(0..<3, id: \.self) { _ in bar(nil, 6) } } }
+            }
+            .padding(.horizontal, 18).frame(maxHeight: .infinity)
+        }
+    }
+
+    /// A page or a window, cut by the tile's foot.
+    private var sheet: some View {
+        UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6, style: .continuous).fill(Color.dsCard)
+            .overlay(UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
     }
 }
 

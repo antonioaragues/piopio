@@ -15,7 +15,7 @@ Press **Factories** in the sidebar and pick one:
 - **Issue to PR** takes any change. It writes a brief, makes the change, checks it, reviews it and opens a draft pull request.
 - **Bug fixer** first decides whether it’s one clear bug, then writes a test that fails because of it, and only then fixes it.
 
-Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page.
+A yellow step is one that waits for you. Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page.
 
 You can also ask in a project’s conversation:
 
@@ -40,6 +40,10 @@ A job waits for you twice:
 2. **The pull request.** You see the evidence for each requirement and the review. Merge it, send it back with a note or close it.
 
 An issue written by someone outside the repository waits too, before any model reads it, until you accept it.
+
+## See how it's going
+
+**Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.
 
 ## Stop it
 

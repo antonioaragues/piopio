@@ -224,13 +224,15 @@ Search · Home (with Automations and **Factories** under it) · Pinned · Agents
 "Factories · 3", the decisions waiting for you. A project with a factory shows a small factory glyph on its row; its
 settings sheet shows "2 factories work here ›" and **New factory** with the project chosen.
 
-**All factories** (built with FA-0b): a title, today's spend across every line
-against the sum of their daily limits, and **New factory**. Factories are grouped by project, a row each: its name, sources, preset and place, with the blue dot when
-something needs you; **Last** (the last thing it did, or in amber why it stopped); its stations as dots with the jobs
-at each (blue where they wait for you, amber where it stopped); its state ("3 need you · 2 working · 3 queued",
-*Stopped*, *Quiet*, *Draft*); and this week's shipped jobs. With no factory: **Start your first
-factory**, one sentence, and a card per playbook (the built-in ones, then yours) with its steps drawn, blue where the
-job waits for you. A card opens **New factory** with its playbook chosen, so only the project is left to pick.
+**All factories** (built with FA-0b, redrawn 2026-12-26: [docs/design/sections](../design/sections/README.md)): a title,
+what's going on across every line with today's spend against the sum of their daily limits ("1 needs you · 2 working ·
+today $5.02 of $30"), and **New Factory…**. Each factory is a card, sorted by project: its name and project; this week's
+shipped jobs, *Draft* or *Stopped*; its line, each step by name with a circle holding the jobs there (yolk where they
+wait for you, ink where one works, outlined in amber where the line stopped); and at the foot, the job that waits
+longest and what it asks, with **Review**, else what it's working on, the last thing it did or why it stopped. Its
+sources, preset and place are in the tooltip. With no factory: "What shall we turn into pull requests?" and a card per
+playbook (the built-in ones, then yours) with its line drawn and what each step does, yolk where the job waits for you.
+A card opens **New factory** with its playbook chosen, so only the project is left to pick.
 
 ### 5.2 A factory's page
 

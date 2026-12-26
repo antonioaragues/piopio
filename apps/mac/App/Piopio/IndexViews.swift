@@ -21,50 +21,28 @@ struct ProjectsIndex: View {
     private static let liveWindow: TimeInterval = 3 * 86_400
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Projects").font(.system(size: 28, weight: .bold)).tracking(-0.5)
-                        Text(subtitle).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                        Text("Folders on your Mac, with sessions for working in code or chatting about their files.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    }
-                    Spacer()
-                    Button("Open Folder… ⌘O") { BuildActions.addProject(engine: engine) { item = .session($0) } }
-                        .buttonStyle(PillStyle(kind: .primary))
+        SectionPage(title: "Projects", state: subtitle, waits: waiting > 0) {
+            Button("New Project…") { NotificationCenter.default.post(name: .newProject, object: nil) }.buttonStyle(PillStyle(kind: .outline))
+        } content: {
+            SectionFilters {
+                ForEach(Scope.allCases, id: \.self) { s in FilterChip(s.rawValue, on: scope == s) { scope = s } }
+            } trailing: {
+                SectionMenu(title: sort.rawValue, help: "The order of the projects") {
+                    Picker("Sort", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.inline).labelsHidden()
                 }
-                HStack(spacing: 10) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-                        TextField("Filter projects and sessions", text: $filter).textFieldStyle(.plain).font(.system(size: 13))
-                    }
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.row))
-                    NeutralSegmented(selection: $scope, options: Scope.allCases.map { (value: $0, title: $0.rawValue) })
-                        .frame(width: 220)
-                    Menu {
-                        Picker("Sort", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                    } label: { Text(sort.rawValue) }
-                        .menuStyle(.button).buttonStyle(ChipStyle()).fixedSize()
-                }
-                .padding(.top, 20)
-                table.padding(.top, 14)
+                SectionSearch("Search", text: $filter)
             }
-            .padding(.horizontal, 40)
-            .padding(.vertical, 36)
-            .frame(maxWidth: 980)
-            .frame(maxWidth: .infinity)
+            table
         }
         .onAppear { if let focus { expanded.insert(focus) } }
         .onChange(of: focus) { _, f in if let f { expanded.insert(f) } }
     }
 
+    private var waiting: Int { engine.buildSessions.filter { $0.listed && engine.liveStatus[$0.ref.id] == .waitingApproval }.count }
+
     private var subtitle: String {
-        let sessions = engine.buildSessions.filter { $0.listed }
-        let waiting = sessions.filter { engine.liveStatus[$0.ref.id] == .waitingApproval }.count
-        var parts = ["\(engine.projects.count) project\(engine.projects.count == 1 ? "" : "s")", "\(sessions.count) session\(sessions.count == 1 ? "" : "s")"]
-        if waiting > 0 { parts.append("\(waiting) need\(waiting == 1 ? "s" : "") you") }
-        return parts.joined(separator: " · ")
+        let projects = "\(engine.projects.count) project\(engine.projects.count == 1 ? "" : "s")"
+        return waiting > 0 ? "\(projects) · \(waiting) need\(waiting == 1 ? "s" : "") you" : projects
     }
 
     private func sessions(_ p: ProjectInfo) -> [SessionSummary] {
@@ -94,27 +72,28 @@ struct ProjectsIndex: View {
 
     private func latest(_ p: ProjectInfo) -> String { engine.sessions(in: p).map(\.updatedAt).max() ?? p.addedAt }
 
+    /// The branch and date columns, the same for the head, the projects and their conversations.
+    private static let branchWidth: CGFloat = 150
+    private static let dateWidth: CGFloat = 110
+
     private var table: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Name").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Branch").frame(width: 150, alignment: .leading)
-                Text("Updated").frame(width: 120, alignment: .leading)
-            }
-            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3)
-            .padding(.horizontal, 16).frame(height: 32)
-            ForEach(projects) { p in
-                Rectangle().fill(Color.dsLine).frame(height: 0.5)
-                projectRow(p)
-                if expanded.contains(p.id) { sessionRows(p) }
-            }
+        VStack(alignment: .leading, spacing: 0) {
             if projects.isEmpty {
-                Rectangle().fill(Color.dsLine).frame(height: 0.5)
-                Text(engine.projects.isEmpty ? "No projects yet. Open a folder to start." : "Nothing matches.")
-                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(maxWidth: .infinity).frame(height: 60)
+                SectionNothing(engine.projects.isEmpty ? "No projects yet." : "Nothing matches.")
+            } else {
+                HStack(spacing: 12) {
+                    Text("Name").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Branch").frame(width: Self.branchWidth, alignment: .leading)
+                    Text("Updated").frame(width: Self.dateWidth, alignment: .trailing)
+                }
+                .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                .padding(.horizontal, 12).padding(.top, 24).padding(.bottom, 6)
+                ForEach(projects) { p in
+                    projectRow(p)
+                    if expanded.contains(p.id) { sessionRows(p) }
+                }
             }
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
     }
 
     private func projectRow(_ p: ProjectInfo) -> some View {
@@ -123,23 +102,32 @@ struct ProjectsIndex: View {
         return Button {
             if open { expanded.remove(p.id) } else { expanded.insert(p.id) }
         } label: {
-            HStack {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dsFg3)
-                        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
-                    InitialTile(name: p.name)
-                    Text(p.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
-                    Text("\(count) session\(count == 1 ? "" : "s")").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+            HStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: "folder").font(.system(size: 14)).foregroundStyle(Color.dsFg2)
+                        .frame(width: 40, height: 32)
+                        .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(p.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+                            Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dsFg3)
+                                .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
+                        }
+                        Text(p.missing == true ? "Its folder isn't there" : count == 0 ? "No conversations" : "\(count) conversation\(count == 1 ? "" : "s")")
+                            .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                    }
+                    .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(p.branch ?? "no git").font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg2).frame(width: 150, alignment: .leading)
-                Text(BuildSessionView.relative(latest(p))).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 120, alignment: .leading)
+                Text(p.branch ?? "").foregroundStyle(Color.dsFg2).truncationMode(.middle).frame(width: Self.branchWidth, alignment: .leading)
+                Text(BuildSessionView.relative(latest(p))).foregroundStyle(Color.dsFg2).frame(width: Self.dateWidth, alignment: .trailing)
             }
-            .padding(.horizontal, 16).frame(height: 38)
-            .background(focus == p.id ? Color.dsAccentSoft : .clear)
-            .contentShape(Rectangle())
+            .font(.system(size: 13)).lineLimit(1)
+            .sectionRow(on: focus == p.id)
         }
         .buttonStyle(.plain)
+        .accessibilityHint(open ? "Hides its conversations" : "Shows its conversations")
         .contextMenu {
             Button("New Conversation…") { NotificationCenter.default.post(name: .newBuildSession, object: p.id) }
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p.path)]) }
@@ -154,141 +142,133 @@ struct ProjectsIndex: View {
         let showAll = showingEarlier.contains(p.id) || !filter.isEmpty || scope == .archived
         ForEach(showAll ? list : recent, id: \.ref.id) { s in sessionRow(s, project: p) }
         if !showAll, !earlier.isEmpty {
-            Button("Show \(earlier.count) earlier session\(earlier.count == 1 ? "" : "s")") { showingEarlier.insert(p.id) }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                .padding(.leading, 58).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
+            Button("Show \(earlier.count) earlier conversation\(earlier.count == 1 ? "" : "s")") { showingEarlier.insert(p.id) }
+                .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                .padding(.leading, 64).frame(maxWidth: .infinity, alignment: .leading).frame(height: 36)
         }
         if list.isEmpty {
             Button("New conversation in \(p.name)…") { NotificationCenter.default.post(name: .newBuildSession, object: p.id) }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                .padding(.leading, 58).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
+                .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                .padding(.leading, 64).frame(maxWidth: .infinity, alignment: .leading).frame(height: 36)
         }
     }
 
     private func sessionRow(_ s: SessionSummary, project p: ProjectInfo) -> some View {
         let status = engine.liveStatus[s.ref.id]
         return Button { item = .session(s.ref.id) } label: {
-            HStack {
+            HStack(spacing: 12) {
                 HStack(spacing: 8) {
                     SidebarDot(status: status == .running ? .running : status == .waitingApproval ? .waiting : status == .error ? .failed : .done)
-                    Text(s.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text(s.title).foregroundStyle(Color.dsFg)
                 }
-                .padding(.leading, 42)
+                .padding(.leading, 34)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(s.worktree?.branch ?? p.branch ?? "—").font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg2).frame(width: 150, alignment: .leading)
+                Text(s.worktree?.branch ?? p.branch ?? "").truncationMode(.middle).frame(width: Self.branchWidth, alignment: .leading)
                 Group {
                     switch status {
-                    case .waitingApproval?: Text("Waiting on you").foregroundStyle(Color.dsAmber)
-                    case .running?: Text("Running").foregroundStyle(Color.dsFg2)
-                    default: Text(BuildSessionView.relative(s.updatedAt)).foregroundStyle(Color.dsFg2)
+                    case .waitingApproval?: Text("Waiting on you").foregroundStyle(Color.dsFg)
+                    case .running?: Text("Running")
+                    default: Text(BuildSessionView.relative(s.updatedAt))
                     }
                 }
-                .font(.system(size: 12)).frame(width: 120, alignment: .leading)
+                .frame(width: Self.dateWidth, alignment: .trailing)
             }
-            .padding(.horizontal, 16).frame(height: 34)
-            .contentShape(Rectangle())
+            .font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
+            .sectionRow(height: 40)
         }
         .buttonStyle(.plain)
     }
 }
 
-/// The full list of agents or conversations ("N more ›").
+/// The full list of agents or conversations ("N more ›"): the agents as contacts, by who you talked with last.
 struct SectionIndex: View {
     let engine: EngineController
     let section: SidebarSection
     @Binding var item: SidebarItem
     @State private var filter = ""
 
+    private var isAgents: Bool { section == .agents }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(section.title).font(.system(size: 28, weight: .bold)).tracking(-0.6)
-                        Text("\(rows.count) \(rows.count == 1 ? String(section.title.lowercased().dropLast()) : section.title.lowercased())").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                    }
-                    Spacer()
-                    Button(newTitle) { NotificationCenter.default.post(name: newName, object: nil) }.buttonStyle(PillStyle(kind: .primary))
-                }
-                HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-                    TextField("Filter", text: $filter).textFieldStyle(.plain).font(.system(size: 13))
-                }
-                .padding(.horizontal, 10).frame(height: 30)
-                .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.row))
-                .padding(.top, 20)
-                VStack(spacing: 0) {
-                    ForEach(Array(filtered.enumerated()), id: \.element.ref.id) { i, s in
-                        if i > 0 { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
-                        row(s)
-                    }
-                    if filtered.isEmpty {
-                        Text("Nothing here.").font(.system(size: 13)).foregroundStyle(Color.dsFg3).frame(maxWidth: .infinity).frame(height: 60)
-                    }
-                }
-                .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
-                .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
-                .padding(.top, 14)
+        SectionPage(title: section.title, state: state, waits: isAgents && rows.contains(where: waits)) {
+            Button(isAgents ? "New Agent…" : "New Conversation") { NotificationCenter.default.post(name: isAgents ? .newAgent : .newChat, object: nil) }
+                .buttonStyle(PillStyle(kind: .outline))
+        } content: {
+            // A handful of agents needs no search.
+            if !isAgents || rows.count > 6 {
+                SectionFilters { EmptyView() } trailing: { SectionSearch("Search", text: $filter) }
             }
-            .padding(.horizontal, 40)
-            .padding(.vertical, 36)
-            .frame(maxWidth: 880)
-            .frame(maxWidth: .infinity)
+            if filtered.isEmpty { SectionNothing("Nothing matches.") }
+            VStack(spacing: 0) {
+                ForEach(filtered, id: \.ref.id) { s in if isAgents { contact(s) } else { conversation(s) } }
+            }
+            .padding(.top, 18)
         }
+        .task(id: engine.agents.map(\.updatedAt)) { if isAgents { await AgentPreviews.shared.load(engine) } }
     }
 
     private var rows: [SessionSummary] {
-        switch section {
-        case .agents: engine.agents
-        default: engine.threads
-        }
+        isAgents ? engine.agents.sorted { AgentPreviews.shared.lastTalk($0) > AgentPreviews.shared.lastTalk($1) } : engine.threads
     }
 
     private var filtered: [SessionSummary] { filter.isEmpty ? rows : rows.filter { $0.title.localizedCaseInsensitiveContains(filter) } }
 
-    private var newTitle: String {
-        switch section {
-        case .agents: "New Agent ⌥⌘N"
-        default: "New Conversation ⌘N"
-        }
+    private func waits(_ s: SessionSummary) -> Bool { engine.inbox.contains { $0.agent.id == s.ref.id && $0.needsYou } }
+    private func wrote(_ s: SessionSummary) -> Bool { (s.agent?.status?.inbox ?? 0) > 0 }
+
+    /// "Rita waits for you"; "Rita wrote to you 36 minutes ago"; or how many there are.
+    private var state: String {
+        let all = rows
+        let count = "\(all.count) \(isAgents ? "agent" : "conversation")\(all.count == 1 ? "" : "s")"
+        guard isAgents else { return count }
+        let asking = all.filter(waits)
+        if let first = asking.first { return asking.count == 1 ? "\(first.title) waits for you" : "\(asking.count) wait for you" }
+        if let last = all.first(where: wrote) { return "\(last.title) wrote to you \(BuildSessionView.relative(AgentPreviews.shared.lastTalk(last)))" }
+        return count
     }
 
-    private var newName: Notification.Name {
-        switch section {
-        case .agents: .newAgent
-        default: .newChat
-        }
-    }
-
-    private func row(_ s: SessionSummary) -> some View {
-        Button {
-            switch section {
-            case .agents: item = .agent(s.ref.id)
-            default: item = .chat(s.ref.id)
-            }
-        } label: {
-            HStack(spacing: 10) {
-                switch section {
-                case .agents: AgentAvatar(summary: s, size: 26)
-                default: Image(systemName: "bubble.left").font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(width: 22)
+    private func contact(_ s: SessionSummary) -> some View {
+        let running = engine.liveStatus[s.ref.key] == .running
+        let wrote = wrote(s)
+        return Button { item = .agent(s.ref.id) } label: {
+            HStack(spacing: 14) {
+                AgentFace(summary: s, size: 40, running: running)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(s.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg)
+                        if s.agent?.location == .cloud { Image(systemName: "cloud").font(.system(size: 11)).foregroundStyle(Color.dsFg2).help("In your cloud") }
+                    }
+                    Text(AgentPreviews.shared.line(s, engine)).font(.system(size: 13)).foregroundStyle(wrote ? Color.dsFg : Color.dsFg2)
                 }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    if let sub = subtitle(s) { Text(sub).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
+                .lineLimit(1)
+                Spacer(minLength: 12)
+                if s.agent?.draft != true {
+                    Text(running ? "now" : MainSidebar.shortTime(AgentPreviews.shared.lastTalk(s))).font(.system(size: 13)).foregroundStyle(Color.dsFg2).monospacedDigit().fixedSize()
                 }
-                Spacer()
-                Text(BuildSessionView.relative(s.updatedAt)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Group {
+                    if waits(s) { WaitingDot().help("Waiting on you").accessibilityLabel("Waiting on you") }
+                    else if wrote { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
+                    else { Color.clear }
+                }
+                .frame(width: 8, height: 8)
             }
-            .padding(.horizontal, 16).frame(height: 48)
-            .contentShape(Rectangle())
+            .sectionRow(height: 68)
         }
         .buttonStyle(.plain)
+        .help(MainSidebar.agentLine(s))
     }
 
-    private func subtitle(_ s: SessionSummary) -> String? {
-        switch section {
-        case .agents: return MainSidebar.agentLine(s)
-        default: return nil
+    private func conversation(_ s: SessionSummary) -> some View {
+        Button { item = .chat(s.ref.id) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "bubble.left").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18).accessibilityHidden(true)
+                Text(s.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Spacer(minLength: 12)
+                Text(BuildSessionView.relative(s.updatedAt)).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize()
+            }
+            .lineLimit(1)
+            .sectionRow(height: 44)
         }
+        .buttonStyle(.plain)
     }
 }

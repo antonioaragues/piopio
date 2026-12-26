@@ -18,8 +18,6 @@ struct MainSidebar: View {
     @AppStorage("collapsedSections") private var collapsedRaw = ""
     /// Which projects show their conversations (`ProjectFolds`): the one you're in, and those you unfolded.
     @AppStorage("projectFolds") private var foldsRaw = ProjectFolds().raw
-    /// The last line of your chat with each agent, when, and the `updatedAt` it was read at.
-    @State private var previews: [String: AgentPreview] = [:]
     @AppStorage("pinnedItems") private var pinnedRaw = ""
     @State private var showingEarlier: Set<String> = []
     @State private var renaming: SessionSummary?
@@ -77,7 +75,7 @@ struct MainSidebar: View {
         .onChange(of: item, initial: true) { _, _ in enterOpenProject() }
         // At launch the catalog arrives after the item.
         .onChange(of: engine.projects.isEmpty) { _, _ in enterOpenProject() }
-        .task(id: engine.agents.map(\.updatedAt)) { await loadPreviews() }
+        .task(id: engine.agents.map(\.updatedAt)) { await AgentPreviews.shared.load(engine) }
         .task(id: engine.projects.map(\.path)) {
             let known = Set(engine.projects.map(\.path))
             recentFolders = await Task.detached { RecentFolder.scan().filter { !known.contains($0.url.path) } }.value
@@ -579,16 +577,7 @@ struct MainSidebar: View {
         }
     }
 
-    private func lastTalk(_ agent: SessionSummary) -> String { previews[agent.ref.id]?.at ?? agent.updatedAt }
-
-    /// Reads the last line of the chats that changed since they were last read.
-    private func loadPreviews() async {
-        for agent in engine.agents where previews[agent.ref.id]?.readAt != agent.updatedAt {
-            let owner = await engine.agentPeople(agent.ref).first { $0.role == .owner }
-            if Task.isCancelled { return }
-            previews[agent.ref.id] = AgentPreview(text: owner?.preview.map(PreviewLine.plain) ?? "", at: owner?.lastAt, readAt: agent.updatedAt)
-        }
-    }
+    private func lastTalk(_ agent: SessionSummary) -> String { AgentPreviews.shared.lastTalk(agent) }
 
     /// An agent as a contact (docs/spec/18 §24): its face (a ring around it while it works), its name and when you last
     /// talked, and under them its last message or what it's doing.
@@ -610,7 +599,7 @@ struct MainSidebar: View {
                         }
                     }
                     HStack(spacing: 6) {
-                        Text(agentStatus(agent)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                        Text(AgentPreviews.shared.line(agent, engine)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                         Spacer(minLength: 0)
                         // A yolk dot when it waits for your answer (docs/design/waiting), a blue one when it only wrote.
                         if waits { WaitingDot().help("Waiting on you").accessibilityLabel("Waiting on you") }
@@ -640,15 +629,6 @@ struct MainSidebar: View {
                 Task { await engine.delete(agent.ref) }
             }
         }
-    }
-
-    /// What it's doing now, else the last line of your chat, else what it's for.
-    private func agentStatus(_ a: SessionSummary) -> String {
-        if engine.liveStatus[a.ref.key] == .running { return "Working…" }
-        if a.agent?.draft == true { return "Learning its job" }
-        if a.agent?.status?.paused == true { return "Paused" }
-        if let text = previews[a.ref.id]?.text, !text.isEmpty { return text }
-        return a.agent?.description ?? "No messages yet"
     }
 
     /// "8:02" today, "Yesterday", "Thu" this week, "12 Nov" before.
@@ -765,11 +745,38 @@ struct MainSidebar: View {
     }
 }
 
-/// The last line of your chat with an agent.
-private struct AgentPreview {
-    let text: String
-    let at: String?
-    let readAt: String
+/// The last line of your chat with each agent and when, for the sidebar and the Agents page.
+@MainActor @Observable final class AgentPreviews {
+    static let shared = AgentPreviews()
+
+    private struct Preview {
+        let text: String
+        let at: String?
+        /// The agent's `updatedAt` it was read at.
+        let readAt: String
+    }
+
+    private var previews: [String: Preview] = [:]
+
+    /// Reads the last line of the chats that changed since they were last read.
+    func load(_ engine: EngineController) async {
+        for agent in engine.agents where previews[agent.ref.id]?.readAt != agent.updatedAt {
+            let owner = await engine.agentPeople(agent.ref).first { $0.role == .owner }
+            if Task.isCancelled { return }
+            previews[agent.ref.id] = Preview(text: owner?.preview.map(PreviewLine.plain) ?? "", at: owner?.lastAt, readAt: agent.updatedAt)
+        }
+    }
+
+    func lastTalk(_ agent: SessionSummary) -> String { previews[agent.ref.id]?.at ?? agent.updatedAt }
+
+    /// What it's doing now, else the last line of your chat, else what it's for.
+    func line(_ a: SessionSummary, _ engine: EngineController) -> String {
+        if engine.liveStatus[a.ref.key] == .running { return "Working…" }
+        if a.agent?.draft == true { return "Learning its job" }
+        if a.agent?.status?.paused == true { return "Paused" }
+        if let text = previews[a.ref.id]?.text, !text.isEmpty { return text }
+        return a.agent?.description ?? "No messages yet"
+    }
 }
 
 /// The pages under Search, a row each (docs/spec/18 §25): Home (it holds what waits on you, docs/spec/21 D2), Automations

@@ -77,6 +77,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - A command that needs a new site asks once, for the command and the site together, and long commands show one step per line.
 - What waits for your answer is yellow everywhere: the dots, the counts and the question itself. Red is only for what failed.
 - A new conversation suggests ways to begin, and in a project it lists the last conversations to pick up.
+- Automations, Factories, the Library, Agents and Projects share one look, and each shows what it is: automations by the
+  day they run, factories as a line with the jobs at each step. While one is empty, it helps you begin.
 - New Project asks which folder: drop one, pick one you used lately, or start an empty one.
 - Hooks, skills and subagents go to the Trash with one click, and you can undo it.
 - Fewer notes, badges and dots, six text sizes instead of thirty, and rows that open from anywhere on them.

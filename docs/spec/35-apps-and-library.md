@@ -192,11 +192,14 @@ saved visual), Image, Data (`.csv`, `.json`, `.xlsx`), Slides.
 ### 4.3 The page
 
 - **Where:** the sidebar row **Library** (▥), after Automations, and ⌘K ("Library", or an item's name).
-- **Title row:** "Library" (20 bold), and a search field on the right.
-- **Filters:** a kind segment (All · Apps · Documents · Pages · Visuals · Images · Data), and a place picker as plain
-  text ("All places", a project, an agent, Conversations).
-- **Pinned shelf:** tiles three per row, each with a thumbnail, the name, and the kind with "updated 9:00" or
-  "changed Sat". Clicking a tile opens the item.
+- **Title row** (the sections' frame, [docs/design/sections](../design/sections/README.md)): "Library", "Kept from your
+  conversations and agents" and **Add File…**.
+- **Filters:** a chip per kind there is (All · Apps · Documents · Pages · Visuals · Images · Data); on the right, a place
+  picker as plain text ("All places", a project, an agent, Conversations) and search.
+- **Nothing yet:** "What we make will be kept here", the four kinds as grey shapes, and a place to drop a file you have,
+  or Add File…. There's nothing to ask for here, so there's no box to write in.
+- **Pinned shelf:** large tiles, four per row where they fit, each a thumbnail with the name and the kind under it, with
+  "changed Sat" when it changed. A click selects one; a double click opens it.
 - **Everything else:** grouped Today / Yesterday / Earlier this week / by month. Each row has its icon, name and kind
   (plus "● pinned" or "in a conversation" where it applies), where it is, who made it, and when. Hovering a row
   shows Open · Pin · ⋯ (Show in Finder, Open the conversation, Copy path, Remove from Library, Move to Trash).

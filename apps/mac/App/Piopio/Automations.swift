@@ -8,11 +8,12 @@ import SwiftUI
 // told, what it may do while you're away, and its runs. You make them by asking; New Automation is for when you'd
 // rather not.
 
-/// The list (the agents and automations handoff, screen 4): a title and line, New automation, chips by who runs it,
-/// and the automations in three groups, Waiting on you · On · Paused, each group's header naming the columns.
+/// The list (docs/design/sections): an agenda. What waits for you, then what's on by the day it runs, what starts when
+/// something happens, and what's paused (`AutomationAgenda`); chips by who runs it, and New Automation.
 ///
-/// You make one by asking (AU4), so asking is here too (docs/design/automations/prototype): with nothing yet, the page
-/// is a box to ask in; New automation asks in a popover, or sets one up by hand on a draft of its page.
+/// You make one by asking (AU4), so asking is here too: with nothing yet, the page is four automations to start from,
+/// said as when and what, and a line to say your own; New Automation asks in a popover, or sets one up by hand on a
+/// draft of its page.
 struct AutomationsPage: View {
     let engine: EngineController
     /// "piopio", an agent's id or a project's id: only those.
@@ -67,53 +68,17 @@ struct AutomationsPage: View {
     }
 
     private var list: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .top, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Automations").font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.dsFg)
-                        // What the page is for, only while there's nothing on it.
-                        if engine.automations.isEmpty {
-                            Text("Work that runs when nobody started it. Ask Piopio or any agent to set one up, or make one here.")
-                                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer()
-                    Button("New automation", action: newAutomation).buttonStyle(PillStyle(kind: .outline))
-                        .popover(isPresented: $showNew, arrowEdge: .bottom) { askPopover }
+        Group {
+            if engine.automations.isEmpty, filter == nil {
+                AskPage {
+                    AskTitle("What should happen without you?")
+                    ways
                 }
-                if !engine.automations.isEmpty || filter != nil {
-                    HStack(spacing: 6) {
-                        chip(nil, "All")
-                        ForEach(runners, id: \.self) { id in chip(id, engine.runnerName(id), tile: id) }
-                        if let project {
-                            FilterChip(on: true) { item = .automations(nil) } label: {
-                                Text("In \(project.name)")
-                                Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold))
-                            }
-                            .help("Show every project's")
-                        }
-                        Spacer(minLength: 12)
-                        RunsOnNote(engine: engine, runner: fixedRunner)
-                    }
-                }
-                if shown.isEmpty {
-                    empty
-                } else {
-                    VStack(alignment: .leading, spacing: 26) {
-                        group("Waiting on you", waits: true, shown.filter { $0.lastStatus == .waiting })
-                        group("On", shown.filter { $0.enabled && $0.lastStatus != .waiting })
-                        group("Paused", shown.filter { !$0.enabled && $0.lastStatus != .waiting })
-                    }
-                }
+                .background(Color.dsWin)
+            } else {
+                agenda
             }
-            .padding(.horizontal, 56)
-            .padding(.top, 44)
-            .padding(.bottom, 90)
-            .frame(maxWidth: 1180)
-            .frame(maxWidth: .infinity)
         }
-        .background(Color.dsWin)
         .overlay(alignment: .bottom) {
             if let toast {
                 AutomationToastView(toast: toast) { self.toast = nil }
@@ -125,6 +90,47 @@ struct AutomationsPage: View {
         .animation(.easeOut(duration: 0.2), value: toast?.id)
     }
 
+    private var agenda: some View {
+        SectionPage(title: "Automations", state: AutomationText.state(shown), waits: shown.contains { $0.lastStatus == .waiting }) {
+            Button("New Automation…", action: newAutomation).buttonStyle(PillStyle(kind: .outline))
+                .popover(isPresented: $showNew, arrowEdge: .bottom) { askPopover }
+        } content: {
+            SectionFilters {
+                chip(nil, "All")
+                ForEach(runners, id: \.self) { id in chip(id, engine.runnerName(id), tile: id) }
+                if let project {
+                    FilterChip(on: true) { item = .automations(nil) } label: {
+                        Text("In \(project.name)")
+                        Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold))
+                    }
+                    .help("Show every project's")
+                }
+            } trailing: {
+                if !shown.isEmpty { RunsOnNote(engine: engine, runner: fixedRunner) }
+            }
+            if shown.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(fixedRunner.map { "\(engine.runnerName($0)) doesn't run anything on its own yet" } ?? "Nothing runs on its own here yet")
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 14)
+                    ways
+                }
+                .frame(maxWidth: 640, alignment: .leading)
+                .padding(.top, 36)
+            } else {
+                ForEach(AutomationAgenda.groups(shown)) { g in
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionGroupLabel(AutomationText.title(g.kind), waits: g.kind == .waiting)
+                        ForEach(g.automations) { a in
+                            AutomationRow(engine: engine, automation: a) { item = .automation(a.id) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// A filter chip; an agent's has its tile.
     private func chip(_ id: String?, _ title: String, tile: String? = nil) -> some View {
         FilterChip(on: id == filter, leading: tile == nil ? 11 : 4) { item = .automations(id) } label: {
@@ -133,95 +139,81 @@ struct AutomationsPage: View {
         }
     }
 
-    @ViewBuilder private func group(_ title: String, waits: Bool = false, _ list: [Automation]) -> some View {
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                AutomationColumns {
-                    HStack(spacing: 6) {
-                        if waits { WaitingDot() }
-                        Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
-                    }
-                    Text("Runs as")
-                    Text("Tells you")
-                    Text("Next run")
-                    Color.clear.frame(height: 1)
-                }
-                .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                .padding(.horizontal, 14).padding(.bottom, 8)
-                .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
-                ForEach(list) { a in
-                    AutomationRow(engine: engine, automation: a) { item = .automation(a.id) }
-                        .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
-                }
-            }
-        }
-    }
-
     // MARK: Nothing yet
 
-    /// Nothing yet: the sidebar's Automations glyph (piopio stays on Home), a box to ask in, four ideas that fill it,
-    /// and setting one up by hand.
-    private var empty: some View {
-        let name = engine.runnerName(runner)
-        return VStack(spacing: 0) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 22, weight: .regular)).foregroundStyle(Color.dsFg2)
-                .frame(width: 52, height: 52)
-                .background(Circle().fill(Color.dsChip))
-                .accessibilityHidden(true)
-            Text(fixedRunner.map { "\(engine.runnerName($0)) doesn't run anything on its own yet" } ?? "What should happen without you?")
-                .font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg)
-                .multilineTextAlignment(.center)
-                .padding(.top, 14)
-            Text(engine.runsInCloud(runner) ? "Say when and what, in plain words. \(name) keeps it in your cloud, as its own schedule." : "Say when and what, in plain words. \(name) sets it up and it shows here.")
-                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
-                .padding(.top, 6)
-            composer(size: 13)
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).opacity(nudge ? 1 : 0))
-                .animation(.easeOut(duration: 0.25), value: nudge)
-                .padding(.top, 18)
-            if let askError {
-                Text(askError).font(.system(size: 12)).foregroundStyle(Color.dsRed).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { suggestions(Self.ideas) }
-                VStack(spacing: 6) {
-                    HStack(spacing: 6) { suggestions(Array(Self.ideas.prefix(2))) }
-                    HStack(spacing: 6) { suggestions(Array(Self.ideas.suffix(2))) }
+    /// Four automations to start from, each as when it happens and what it does; a line to say your own; and setting one
+    /// up by hand. Choosing one writes it in the line, to change or send.
+    private var ways: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
+                ForEach(AutomationIdea.all) { idea in
+                    if idea.id != AutomationIdea.all.first?.id { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+                    AutomationIdeaRow(idea: idea, on: askText == idea.text) { choose(idea) }
                 }
             }
-            .padding(.top, 12)
-            HStack(spacing: 8) {
-                RunsOnNote(engine: engine, runner: runner)
-                Text("·").foregroundStyle(Color.dsFg3)
-                Button("Set it up yourself") { startDraft() }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .softCard()
+            .disabled(asking != nil)
+            sayIt.padding(.top, 14)
+            if let askError {
+                Text(askError).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8).padding(.leading, 12)
             }
-            .padding(.top, 20)
+            HStack(spacing: 4) {
+                RunsOnNote(engine: engine, runner: runner, size: 13, ends: ".")
+                TextLink("Set it up yourself", help: "Choose when, who and what, field by field") { startDraft() }
+            }
+            .askFoot()
         }
-        .frame(maxWidth: 580)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 36)
     }
 
-    /// What to ask, in plain words: the chip's title, and what it fills the box with.
-    static let ideas: [(String, String)] = [
-        ("Morning brief", "Every weekday at 8, send me today's calendar and anything urgent in my inbox."),
-        ("File invoices from email", "When an invoice arrives by email, file it and tell me the total."),
-        ("Tidy Downloads", "When a file appears in Downloads, rename it sensibly and tell me what it is."),
-        ("Weekly recap", "Every Friday at 17:00, recap what I worked on this week."),
-    ]
+    private func choose(_ idea: AutomationIdea) {
+        askText = idea.text
+        askError = nil
+        composerFocused = true
+    }
 
-    private func suggestions(_ list: [(String, String)]) -> some View {
-        ForEach(list, id: \.0) { title, text in
-            Button { askText = text; askError = nil; composerFocused = true } label: {
-                Text(title).font(.system(size: 12)).foregroundStyle(Color.dsFg)
+    /// The line under the ideas: your own words, who sets it up (once you have agents), and send.
+    private var sayIt: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("", text: $askText, prompt: Text("Or say it your way: “Every Sunday at 20:00, plan the week's meals”").foregroundStyle(Color.dsFg2), axis: .vertical)
+                .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...6)
+                .focused($composerFocused)
+                .disabled(asking != nil)
+                .onSubmit(send)
+                .onChange(of: askText) { if askError != nil { askError = nil } }
+                .accessibilityLabel("What should happen, and when")
+                .padding(.vertical, 6)
+            if let asking {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("\(engine.runnerName(asking)) is setting it up…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
+                .fixedSize().frame(height: 28)
+            } else {
+                if fixedRunner != nil || !engine.agents.isEmpty { runnerMenu.fixedSize().frame(height: 28) }
+                SendButton(enabled: !askText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: send)
+                    .accessibilityLabel("Set it up")
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+        .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsFg2, lineWidth: 1).opacity(nudge ? 1 : 0))
+        .animation(.easeOut(duration: 0.25), value: nudge)
+        .contentShape(Rectangle())
+        .onTapGesture { composerFocused = true }
+    }
+
+    private func suggestions(_ list: [AutomationIdea]) -> some View {
+        ForEach(list) { idea in
+            Button { choose(idea) } label: {
+                Text(idea.title).font(.system(size: 12)).foregroundStyle(Color.dsFg)
                     .padding(.horizontal, 12).frame(height: 28)
                     .background(Capsule().fill(Color.dsChip))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help(text)
+            .help(idea.text)
         }
     }
 
@@ -289,7 +281,7 @@ struct AutomationsPage: View {
             Text("What should run on its own?").font(.system(size: 13, weight: .semibold))
             composer(size: 13)
             if let askError { Text(askError).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
-            Flow(spacing: 6, lineSpacing: 6) { suggestions(Array(Self.ideas.prefix(3))) }
+            Flow(spacing: 6, lineSpacing: 6) { suggestions(Array(AutomationIdea.all.prefix(3))) }
             Divider().padding(.top, 2)
             Button { startDraft() } label: {
                 HStack { Text("Set it up yourself"); Spacer(); Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)) }
@@ -433,35 +425,58 @@ struct AutomationToastView: View {
     }
 }
 
-/// The list's columns (1.7fr 1fr 1fr 1.25fr 40, gap 16): name and when, runs as, tells you, last or next run, switch.
-struct AutomationColumns: Layout {
-    var fractions: [CGFloat] = [1.7, 1, 1, 1.25]
-    var fixed: CGFloat = 40
-    var spacing: CGFloat = 16
+/// An automation to start from: when, what, and the words it writes for you to send or change.
+struct AutomationIdea: Identifiable {
+    let symbol: String
+    let when: String
+    let title: String
+    let detail: String
+    let text: String
+    var id: String { title }
 
-    private func widths(_ total: CGFloat) -> [CGFloat] {
-        let flexible = max(0, total - fixed - spacing * CGFloat(fractions.count))
-        let sum = fractions.reduce(0, +)
-        return fractions.map { flexible * $0 / sum } + [fixed]
-    }
+    static let all: [AutomationIdea] = [
+        .init(symbol: "clock", when: "Weekdays at 8:00", title: "Morning brief", detail: "Today's calendar and anything urgent in your inbox",
+              text: "Every weekday at 8, send me today's calendar and anything urgent in my inbox."),
+        .init(symbol: "envelope", when: "When an email arrives", title: "File invoices", detail: "Files each one and tells you the total",
+              text: "When an invoice arrives by email, file it and tell me the total."),
+        .init(symbol: "arrow.down.to.line", when: "When a file lands", title: "Tidy Downloads", detail: "Renames it sensibly and tells you what it is",
+              text: "When a file appears in Downloads, rename it sensibly and tell me what it is."),
+        .init(symbol: "calendar", when: "Fridays at 17:00", title: "Weekly recap", detail: "What you worked on this week",
+              text: "Every Friday at 17:00, recap what I worked on this week."),
+    ]
+}
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 800
-        let w = widths(width)
-        let height = zip(subviews, w).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
-        return CGSize(width: width, height: height)
-    }
+private struct AutomationIdeaRow: View {
+    let idea: AutomationIdea
+    let on: Bool
+    let action: () -> Void
+    @State private var hovering = false
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        let w = widths(bounds.width)
-        for (i, v) in subviews.enumerated() where i < w.count {
-            let w = w[i]
-            let h = v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
-            let trailing = i == fractions.count
-            v.place(at: CGPoint(x: trailing ? x + w : x, y: bounds.midY - h / 2), anchor: trailing ? .topTrailing : .topLeading, proposal: ProposedViewSize(width: w, height: h))
-            x += w + spacing
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: idea.symbol).font(.system(size: 13)).frame(width: 18).accessibilityHidden(true)
+                    Text(idea.when).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .foregroundStyle(Color.dsFg2)
+                .frame(width: 172, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(idea.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    Text(idea.detail).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: on ? "checkmark" : "plus").font(.system(size: 12)).foregroundStyle(on ? Color.dsFg : Color.dsFg3).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16).frame(height: 62)
+            .background(on || hovering ? Color.dsChip : .clear)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Writes it below; nothing is set up until you send it")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -470,13 +485,16 @@ struct RunsOnNote: View {
     let engine: EngineController
     /// The agent the page is about, if any; nil or Piopio is this Mac.
     var runner: String?
+    var size: CGFloat = 12
+    /// A full stop, where another sentence follows.
+    var ends = ""
 
     var body: some View {
         let cloud = runner.map(engine.runsInCloud) ?? false
         let anyCloud = engine.agents.contains { $0.agent?.location == .cloud }
         HStack(spacing: 6) {
             if cloud { Image(systemName: "cloud.fill").font(.system(size: 10)).foregroundStyle(Color.dsFg2) }
-            Text(cloud ? "Runs in your cloud, with your Mac off" : "Runs on this Mac, only while it's awake").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            Text((cloud ? "Runs in your cloud, with your Mac off" : "Runs on this Mac, only while it's awake") + ends).font(.system(size: size)).foregroundStyle(Color.dsFg2)
         }
         .help(cloud
             ? "\(engine.runnerName(runner ?? "")) keeps its automations in your cloud, as its own schedules and reminders; ask it in its chat to add or change one. Any listed here wait on this Mac, off, and come back with it when it moves to this Mac."
@@ -484,71 +502,65 @@ struct RunsOnNote: View {
     }
 }
 
-/// One row: name (and New) over its when, who runs it, where it tells you, its last or next run (amber while it waits
-/// for you), and its switch; the switch doesn't open the row. A paused row isn't faded (that made it hard to read; ux-ui
-/// audit 2026-12-12): a Paused tag says so, the rest goes to fg2, and Turn on sits where the next run would be.
+/// One row of the agenda: its hour (or what it waits for), its name over when it runs and where it tells you, who runs it
+/// and its switch; the switch doesn't open the row. Under the name, only what you'd want to know first: it waits for you,
+/// its last run failed or ran late. A paused row isn't faded (that made it hard to read; ux-ui audit 2026-12-12).
 struct AutomationRow: View {
     let engine: EngineController
     let automation: Automation
     let open: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         let a = automation
         let paused = !a.enabled
-        AutomationColumns {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 12) {
+            Text(AutomationText.hour(a)).font(.system(size: 13, weight: .medium)).monospacedDigit()
+                .foregroundStyle(paused ? Color.dsFg3 : Color.dsFg).lineLimit(1).minimumScaleFactor(0.85)
+                .frame(width: 80, alignment: .leading)
+                .help(AutomationText.status(a))
+                .accessibilityLabel(AutomationText.status(a))
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
-                    Text(a.name).font(.system(size: 13, weight: paused ? .medium : .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text(a.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(paused ? Color.dsFg2 : Color.dsFg).lineLimit(1)
                     if a.fresh == true {
                         Text("New").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1.5)
                             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: DS.Radius.badge, style: .continuous))
-                    }
-                    if paused {
-                        Text("Paused").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2)
-                            .padding(.horizontal, 7).padding(.vertical, 1.5)
-                            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.badge, style: .continuous))
+                            .fixedSize()
                     }
                 }
-                Text(a.label).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)
+                second(a)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 RunnerTile(engine: engine, runsAs: a.runsAs, size: 22)
-                Text(a.runnerName).font(.system(size: 13)).foregroundStyle(paused ? Color.dsFg2 : Color.dsFg).lineLimit(1)
+                Text(a.runnerName).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
-            Text(a.resultLabel).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
-            if paused {
-                Button("Turn on") { Task { try? await engine.updateAutomation(a.id, AutomationChange(enabled: true)) } }
-                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.accentColor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .help("Turn on \(a.name)")
-            } else {
-                // The next run (or what it waits for), and under it only what you'd want to know: a failed or late last run.
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(AutomationText.status(a)).font(.system(size: 13))
-                        .foregroundStyle(a.lastStatus == .waiting ? Color.dsWarn : Color.dsFg2)
-                        .lineLimit(1)
-                    if a.lastStatus == .failed {
-                        HStack(spacing: 4) {
-                            Text("Last run failed ·").foregroundStyle(Color.dsRed)
-                            Button("See why", action: open).buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                        }
-                        .font(.system(size: 12)).lineLimit(1)
-                    } else if let late = AutomationText.late(a) {
-                        Text(late.line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).help(late.why)
-                    }
-                }
-            }
+            .frame(width: 120, alignment: .leading)
+            .help("\(a.runnerName) runs it")
             EnabledSwitch(engine: engine, automation: a)
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(hovering ? Color.dsSide : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
-        .contentShape(Rectangle())
+        .sectionRow()
         .onTapGesture(perform: open)
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open", open)
+    }
+
+    @ViewBuilder private func second(_ a: Automation) -> some View {
+        let about = AutomationText.about(a)
+        HStack(spacing: 4) {
+            if a.lastStatus == .waiting {
+                Text("Waits for your OK ·").foregroundStyle(Color.dsFg).fixedSize()
+            } else if a.enabled, a.lastStatus == .failed {
+                Text("Last run failed ·").foregroundStyle(Color.dsRed).fixedSize()
+                Button(action: open) { Text("See why").underline() }.buttonStyle(.plain).foregroundStyle(Color.dsFg).fixedSize()
+                Text("·")
+            } else if a.enabled, let late = AutomationText.late(a) {
+                Text("\(late.line) ·").fixedSize().help(late.why)
+            }
+            Text(about).truncationMode(.tail).help(about)
+        }
+        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
     }
 }
 
@@ -573,7 +585,62 @@ struct EnabledSwitch: View {
 
     static func date(_ ms: Double) -> String { iso.string(from: Date(timeIntervalSince1970: ms / 1000)) }
 
-    /// The list's Next run (ux-ui audit 2026-12-12): "Tomorrow 9:00", or what it waits for ("Waiting for a file in
+    /// A group of the agenda: "Today", "Tomorrow", "Monday", "21 October".
+    static func title(_ kind: AutomationAgenda.Group.Kind) -> String {
+        switch kind {
+        case .waiting: "Waiting on you"
+        case .event: "When something happens"
+        case .unscheduled: "Not scheduled"
+        case .paused: "Paused"
+        case .day(let day):
+            if Calendar.current.isDateInToday(day) { "Today" }
+            else if Calendar.current.isDateInTomorrow(day) { "Tomorrow" }
+            else if day.timeIntervalSinceNow < 6 * 86_400 { day.formatted(.dateTime.weekday(.wide)) }
+            else { day.formatted(.dateTime.day().month(.wide)) }
+        }
+    }
+
+    /// A row's first column: the hour it runs, or what starts it.
+    static func hour(_ a: Automation) -> String {
+        if a.lastStatus == .waiting { return a.lastRun.map { MainSidebar.shortTime($0) } ?? "—" }
+        if !a.enabled { return "—" }
+        if a.lastStatus == .running { return "Now" }
+        switch a.on {
+        case .time: return AutomationAgenda.date(a)?.formatted(date: .omitted, time: .shortened) ?? "—"
+        case .folder: return "File"
+        case .email: return "Email"
+        case .webhook: return "Web call"
+        }
+    }
+
+    /// "Every day · tells you in Rita’s chat". The hour is in the first column, unless that says something else.
+    static func about(_ a: Automation) -> String {
+        let says = a.on == .time && a.enabled && a.lastStatus != .waiting && a.lastStatus != .running && a.next != nil
+        var when = says ? AutomationAgenda.days(a.label) : a.label
+        // The folder by its name; its page has the whole path.
+        if let folder = a.folder {
+            for path in [folder, (folder as NSString).abbreviatingWithTildeInPath] { when = when.replacingOccurrences(of: path, with: URL(fileURLWithPath: folder).lastPathComponent) }
+        }
+        // An app's refresh tells nobody: "Updates the app".
+        guard a.runsAs == "piopio" || a.resultLabel != "Updates the app" else { return "\(when) · updates the app" }
+        let first = a.resultLabel.prefix(1).lowercased() + a.resultLabel.dropFirst()
+        return switch a.result {
+        case .quiet: "\(when) · tells you \(first)"
+        case .telegram: "\(when) · tells you on Telegram"
+        case .chat, .conversation: "\(when) · tells you in \(a.runsAs == "piopio" ? first : a.resultLabel)"
+        }
+    }
+
+    /// Under the page's title: what waits for you, and what runs next.
+    static func state(_ list: [Automation]) -> String {
+        let waiting = list.filter { $0.lastStatus == .waiting }.count
+        var parts = waiting > 0 ? ["\(waiting) \(waiting == 1 ? "waits" : "wait") for you"] : []
+        if let next = AutomationAgenda.next(list), let at = next.next { parts.append("Next: \(next.name), \(MainSidebar.when(date(at)))") }
+        else if !list.isEmpty, !list.contains(where: \.enabled) { parts.append(list.count == 1 ? "It's paused" : "All paused") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The row's hour in full (its tooltip) (ux-ui audit 2026-12-12): "Tomorrow 9:00", or what it waits for ("Waiting for a file in
     /// Invoices"); "Running now", "Waiting for your OK", "Paused".
     static func status(_ a: Automation) -> String {
         if !a.enabled { return "Paused" }
@@ -748,7 +815,7 @@ struct AutomationPage: View {
                 }
                 HStack(spacing: 12) {
                     TextField("", text: $name, prompt: Text(isDraft ? "New automation" : "Name").foregroundStyle(Color.dsFg3))
-                        .textFieldStyle(.plain).font(.system(size: 28, weight: .bold)).tracking(-0.6)
+                        .textFieldStyle(.plain).font(.system(size: 28, weight: .semibold)).tracking(-0.8)
                         .focused($nameFocused)
                         .onSubmit { commitName() }
                         // Leaving the field keeps the new name too, as Return does.

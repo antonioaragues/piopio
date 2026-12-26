@@ -206,12 +206,57 @@ enum FactoryWords {
         return [(waiting, waiting == 1 ? "needs you" : "need you"), (sum(\.working), "working"), (sum(\.queued), "queued")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
     }
 
-    /// "Today $5.02 of $30 across 2 lines": every line that's been on; nothing while there are only drafts.
-    static func todayAcross(_ list: [Factory]) -> String? {
+    /// Under All factories' title: "1 needs you · 2 working · today $5.02 of $30"; today's spend is every line's that's
+    /// been on.
+    static func across(_ list: [Factory]) -> String {
         let on = list.filter { $0.state != .draft }
-        guard !on.isEmpty else { return nil }
-        let today = "Today \(usd(on.reduce(0) { $0 + $1.spentTodayUsd })) of \(usd(on.reduce(0) { $0 + $1.limits.perDayUsd }))"
-        return on.count == 1 ? today : "\(today) across \(on.count) lines"
+        guard !on.isEmpty else { return list.count == 1 ? "1 draft, nothing runs" : "\(list.count) drafts, nothing runs" }
+        let now = now(list)
+        return "\(now.isEmpty ? "Quiet" : now) · today \(usd(on.reduce(0) { $0 + $1.spentTodayUsd })) of \(usd(on.reduce(0) { $0 + $1.limits.perDayUsd }))"
+    }
+
+    /// At the right of its card: "6 shipped this week", "Draft", "Stopped".
+    static func mark(_ f: Factory) -> String {
+        switch f.state {
+        case .draft: "Draft"
+        case .stopped: "Stopped"
+        case .active: f.shippedThisWeek == 0 ? "Nothing shipped this week" : "\(f.shippedThisWeek) shipped this week"
+        }
+    }
+
+    /// With nothing waiting or working: "Quiet · last shipped #139, yesterday".
+    @MainActor static func quiet(_ f: Factory) -> String {
+        if f.state == .draft { return last(f) }
+        guard let l = f.last else { return "\(state(f)) · nothing done yet" }
+        let name = l.issue.map { "#\($0)" } ?? "“\(l.title)”"
+        let what = switch l.what {
+        case .shipped: "last shipped \(name)"
+        case .declined: "last, \(name) declined"
+        case .cancelled: "last, \(name) cancelled"
+        case .failed: "last, \(name) failed"
+        case .station: "last, \(name): \(l.summary ?? "worked on it")"
+        }
+        let when = MainSidebar.shortTime(l.at)
+        return "\(state(f)) · \(what), \(when == "Yesterday" ? "yesterday" : when)"
+    }
+
+    /// "#148 Export to CSV", or its title.
+    static func named(_ job: FactoryJob) -> String { "\(job.trial == true ? "Trial of " : "")\(job.item.issue.map { "#\($0.number) " } ?? "")\(job.item.title)" }
+
+    /// What a job asks of you, after its name.
+    static func asks(_ kind: FactoryGate.Kind) -> String {
+        switch kind {
+        case .brief: "waits for your OK on its brief"
+        case .ship: "is ready to ship"
+        case .returnsUsed: "was sent back twice"
+        case .limit: "is at its limit"
+        case .unsure: "needs you to check GitHub"
+        case .accept: "waits for your Accept"
+        case .clarify: "needs a detail from you"
+        case .split: "is more than one job"
+        case .reproduce: "couldn't be reproduced"
+        case .trial: "is done, ready to look at"
+        }
     }
 
     /// "3 files", "1 file".

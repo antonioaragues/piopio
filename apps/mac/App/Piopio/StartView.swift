@@ -218,6 +218,8 @@ struct ConversationStart: View {
                     .background(Color.dsTemporaryTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
                     .padding(.bottom, 16)
+                    // Above the title, which stays where it was.
+                    .padding(.top, -60)
             }
             AskTitle(title)
             AskBox(engine: engine, item: $item, showsWhere: false, prominent: true, temporary: $temporary, written: $written)
@@ -365,24 +367,22 @@ struct StartSuggestion: Identifiable {
 
 // MARK: One question (New conversation, New project)
 
-/// A page with one question (docs/design/waiting): a 640pt column, left-aligned, a little above the middle.
+/// A page with one question (docs/design/waiting): a 640pt column, left-aligned. The title starts at the same height on
+/// every one of them, whatever goes under it (docs/design/sections).
 struct AskPage<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         GeometryReader { g in
             ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 48)
-                    VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: 640, alignment: .leading)
-                    Spacer(minLength: 48)
-                    // A little above the middle, where the eye lands.
-                    Color.clear.frame(height: g.size.height * 0.08)
-                }
-                .padding(.horizontal, 32)
-                .frame(minHeight: g.size.height)
-                .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .frame(maxWidth: 640, alignment: .leading)
+                    .padding(.horizontal, 32)
+                    .padding(.top, max(64, min(240, g.size.height * 0.234)))
+                    .padding(.bottom, 48)
+                    .frame(maxWidth: .infinity)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }
@@ -391,9 +391,8 @@ struct AskTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Color.dsFg)
+        PageHeading(text)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
             .padding(.bottom, 24)
     }
 }
