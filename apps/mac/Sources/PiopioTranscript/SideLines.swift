@@ -34,6 +34,9 @@ public struct SideInfo: Sendable, Hashable {
         }
     }
 
+    /// Its mark there: one you discarded didn't end well, so it has no green check.
+    var threadMark: String { finished == "discarded" && ["done", "failed", "stopped"].contains(state) ? "discarded" : state }
+
     /// Done on a branch nobody merged or discarded yet.
     var unmerged: Bool { state == "done" && branch != nil && finished == nil }
 }
@@ -147,7 +150,7 @@ extension ItemRenderer {
     /// The side's grey line: its title (opens it) and where it stands now.
     func sideLine(_ s: SideInfo, lead: String? = nil) -> NSAttributedString {
         // A coordinator's thread is a row, as a subagent is; it's reviewed and merged beside, in Threads.
-        if coordinator { return threadRow(id: s.id, title: s.title, state: s.state, status: s.threadStatus) }
+        if coordinator { return threadRow(id: s.id, title: s.title, state: s.threadMark, status: s.threadStatus) }
         let lead = lead ?? "Side conversation · "
         let m = NSMutableAttributedString()
         if s.state == "needs_you" { m.append(WaitingDot.text()) }

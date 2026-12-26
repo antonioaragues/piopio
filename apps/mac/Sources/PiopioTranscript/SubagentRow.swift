@@ -89,6 +89,8 @@ public final class SubagentRowModel: @unchecked Sendable {
     let merges: Bool
     /// A coordinator's thread (docs/spec/61), not a subagent.
     let thread: Bool
+    /// Where a thread's row is in the box it shares with the ones around it; the document keeps it (`boxThreads`).
+    let place = RowPlace()
     var onAction: (@MainActor (TranscriptAction) -> Void)?
 
     init(id: String?, title: String, state: String, status: String, open: Bool, alert: Bool = false, discards: Bool = false, merges: Bool = false, thread: Bool = false) {
@@ -98,6 +100,13 @@ public final class SubagentRowModel: @unchecked Sendable {
     }
 
     static let height: CGFloat = 28
+    static let threadHeight: CGFloat = 36
+}
+
+/// Whether a row begins and ends its box.
+@Observable final class RowPlace: @unchecked Sendable {
+    var first = true
+    var last = true
 }
 
 final class SubagentRowAttachment: NSTextAttachment, @unchecked Sendable {
@@ -122,12 +131,13 @@ final class SubagentRowAttachment: NSTextAttachment, @unchecked Sendable {
 final class SubagentRowViewProvider: NSTextAttachmentViewProvider {
     override func loadView() {
         let model = (textAttachment as! SubagentRowAttachment).model
-        view = MainActor.assumeIsolated { ArrowHostingView(rootView: SubagentRowView(model: model)) }
+        view = MainActor.assumeIsolated { model.thread ? ArrowHostingView(rootView: AnyView(ThreadRowView(model: model))) : ArrowHostingView(rootView: AnyView(SubagentRowView(model: model))) }
     }
 
     override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: NSTextLocation, textContainer: NSTextContainer?, proposedLineFragment: CGRect, position: CGPoint) -> CGRect {
         let width = textContainer?.size.width ?? proposedLineFragment.width
-        return CGRect(x: 0, y: -8, width: width, height: SubagentRowModel.height)
+        let thread = (textAttachment as? SubagentRowAttachment)?.model.thread == true
+        return CGRect(x: 0, y: thread ? -12 : -8, width: width, height: thread ? SubagentRowModel.threadHeight : SubagentRowModel.height)
     }
 }
 
@@ -156,7 +166,7 @@ struct SubagentRowView: View {
     }
 
     private var opens: some View {
-        Button { act(model.thread ? SideActionKind.open : SubagentActionKind.open) } label: {
+        Button { act(SubagentActionKind.open) } label: {
             HStack(spacing: 9) {
                 SubagentGlyph(state: model.state)
                 Text(model.title).font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).layoutPriority(1)
@@ -170,14 +180,92 @@ struct SubagentRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(model.id == nil ? "Starting" : model.open ? "Open beside" : model.thread ? "Open this thread beside" : "Open it beside the conversation. Its result comes back here.")
+        .help(model.id == nil ? "Starting" : model.open ? "Open beside" : "Open it beside the conversation. Its result comes back here.")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(model.thread ? "Thread" : "Subagent") \(model.title), \(model.status)")
+        .accessibilityLabel("Subagent \(model.title), \(model.status)")
         .accessibilityAddTraits(.isButton)
     }
 }
 
-/// A ring while it works, a check when done, red when failed, dashed while queued, a stop when stopped (the design's
+/// A coordinator's thread (docs/spec/61 §5.5): a line of the box it shares with the ones started with it, with where it
+/// stands on the right. A click opens it.
+struct ThreadRowView: View {
+    let model: SubagentRowModel
+    @State private var hovering = false
+
+    var body: some View {
+        let box = ThreadBox(first: model.place.first, last: model.place.last)
+        Button {
+            guard let id = model.id else { return }
+            MainActor.assumeIsolated { model.onAction?(.offer(kind: SideActionKind.open, callId: id)) }
+        } label: {
+            HStack(spacing: 9) {
+                SubagentGlyph(state: model.state)
+                Text(model.title).font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(model.state == "working" ? 1 : 0)
+                Spacer(minLength: 6)
+                // What it's doing can be long, and gives way to the title; how it ended is short, and stays whole.
+                Text(model.status).font(.system(size: 13)).foregroundStyle(Color(nsColor: model.state == "needs_you" ? DS.fg : DS.fg3)).lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(model.state == "working" ? 0 : 1)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg3))
+                    .opacity(model.id == nil ? 0 : 1)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(hovering && model.id != nil ? Color(nsColor: DS.chip) : .clear)
+            .background(Color(nsColor: DS.card))
+            .clipShape(box.filled)
+            .overlay(box.stroke(Color(nsColor: DS.line), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(model.id == nil ? "Starting" : "Open this thread beside")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Thread \(model.title), \(model.status)")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A row's part of the box's edge: its top line, which is also what separates it from the row above, its sides, and
+/// the bottom when it's the last.
+struct ThreadBox: Shape {
+    let first: Bool
+    let last: Bool
+
+    var filled: UnevenRoundedRectangle {
+        let r = DS.Radius.contentCard
+        return UnevenRoundedRectangle(topLeadingRadius: first ? r : 0, bottomLeadingRadius: last ? r : 0, bottomTrailingRadius: last ? r : 0, topTrailingRadius: first ? r : 0)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let l = rect.minX + 0.5, r = rect.maxX - 0.5, t = rect.minY + 0.5, b = last ? rect.maxY - 0.5 : rect.maxY
+        let radius = DS.Radius.contentCard - 0.5
+        var p = Path()
+        if last {
+            p.move(to: CGPoint(x: l, y: (t + b) / 2))
+            p.addArc(tangent1End: CGPoint(x: l, y: b), tangent2End: CGPoint(x: r, y: b), radius: radius)
+            p.addArc(tangent1End: CGPoint(x: r, y: b), tangent2End: CGPoint(x: r, y: t), radius: radius)
+            p.addLine(to: CGPoint(x: r, y: (t + b) / 2))
+        } else {
+            p.move(to: CGPoint(x: l, y: (t + b) / 2)); p.addLine(to: CGPoint(x: l, y: b))
+            p.move(to: CGPoint(x: r, y: b)); p.addLine(to: CGPoint(x: r, y: (t + b) / 2))
+        }
+        if first {
+            p.addArc(tangent1End: CGPoint(x: r, y: t), tangent2End: CGPoint(x: l, y: t), radius: radius)
+            p.addArc(tangent1End: CGPoint(x: l, y: t), tangent2End: CGPoint(x: l, y: b), radius: radius)
+            p.addLine(to: CGPoint(x: l, y: (t + b) / 2))
+        } else {
+            p.addLine(to: CGPoint(x: r, y: rect.minY))
+            p.move(to: CGPoint(x: l, y: (t + b) / 2)); p.addLine(to: CGPoint(x: l, y: rect.minY))
+            p.move(to: CGPoint(x: l + 0.5, y: t)); p.addLine(to: CGPoint(x: r - 0.5, y: t))
+        }
+        return p
+    }
+}
+
+/// A ring while it works, a check when done, red when failed, dashed while queued, a stop when stopped, a grey minus
+/// when a coordinator's thread was discarded (the design's
 /// status vocabulary: accent ring = running, green = done, red = failed, grey = idle).
 public struct SubagentGlyph: View {
     let state: String
@@ -195,6 +283,8 @@ public struct SubagentGlyph: View {
                     .turning(period: 0.9)
             case "done":
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.green))
+            case "discarded":
+                Image(systemName: "minus.circle").font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.fg3))
             case "failed":
                 Image(systemName: "exclamationmark.circle.fill").font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.red))
             case "needs_you":

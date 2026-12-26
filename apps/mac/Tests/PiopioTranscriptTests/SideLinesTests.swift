@@ -124,7 +124,9 @@ import Testing
     #expect(row()?.status == "2 files to review" && row()?.merges == false)
     #expect(!r.render(.user(UserItem(id: "u0", at: "", text: "[Side] “Export” (bld_1) finished. Its work is on side/x.\n\n> Done."))).string.contains("Merge"))
     r.sides[0].finished = "merged"
-    #expect(row()?.status == "merged")
+    #expect(row()?.status == "merged" && row()?.state == "done")
+    r.sides[0].finished = "discarded"
+    #expect(row()?.status == "discarded" && row()?.state == "discarded")
 
     let question = "[Side] “Export” (bld_1) needs the user: it asked them a question there: “Which format?”."
     #expect(ItemRenderer.needs(question, "bld_1") == "Which format?")

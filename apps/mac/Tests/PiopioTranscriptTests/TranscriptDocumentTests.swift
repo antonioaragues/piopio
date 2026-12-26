@@ -67,29 +67,42 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     #expect(doc.text.contains("The answer."))
 }
 
-@MainActor @Test func threadsStartedTogetherSitCloseWithRoomAfterTheLast() async {
+@MainActor @Test func threadsStartedTogetherShareABoxWithRoomAfterTheLast() async {
     // docs/spec/61 §5.5: also as rows come in, change and are followed by a message.
     func start(_ id: String) -> TimelineItem {
         .tool(ToolItem(id: id, at: "", callId: id, tool: "side_start", args: .object(["title": .string(id)]), status: .done))
     }
+    func sides(_ state: String) -> [SideInfo] { ["A", "B", "C"].map { SideInfo(id: "s\($0)", title: $0, state: state, from: $0) } }
     let doc = await loaded([])
-    doc.setSides([SideInfo(id: "s1", title: "A", state: "working", from: "A"), SideInfo(id: "s2", title: "B", state: "working", from: "B")], openProposals: [:], coordinator: true)
-    func spacing() -> [CGFloat] {
-        let storage = doc.textView.textStorage!
-        var found: [CGFloat] = []
+    doc.setSides(sides("working"), openProposals: [:], coordinator: true)
+    /// Each row's place and the room after it, and whether it touches the one before.
+    func rows() -> [String] {
+        let storage = doc.textView.textStorage!, layout = doc.textView.textLayoutManager!
+        layout.ensureLayout(for: layout.documentRange)
+        var found: [String] = [], bottom: CGFloat?
         storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, run, _ in
-            guard value is SubagentRowAttachment else { return }
-            found.append((storage.attribute(.paragraphStyle, at: run.location, effectiveRange: nil) as! NSParagraphStyle).paragraphSpacing)
+            guard let place = (value as? SubagentRowAttachment)?.model.place else { return }
+            let after = (storage.attribute(.paragraphStyle, at: run.location, effectiveRange: nil) as! NSParagraphStyle).paragraphSpacing
+            let at = layout.location(layout.documentRange.location, offsetBy: run.location)!
+            let fragment = layout.textLayoutFragment(for: at)!
+            let line = fragment.textLineFragments[0].typographicBounds
+            let top = fragment.layoutFragmentFrame.minY + line.minY
+            #expect(line.height == SubagentRowModel.threadHeight)
+            if !place.first, let bottom { #expect(abs(top - bottom) < 0.01) }
+            bottom = top + line.height
+            found.append("\(place.first ? "first" : "")\(place.last ? "last" : "") \(Int(after))")
         }
         return found
     }
     doc.apply([.itemAdded(item: start("A"))])
-    #expect(spacing() == [14])
+    #expect(rows() == ["firstlast 14"])
     doc.apply([.itemAdded(item: start("B"))])
-    #expect(spacing() == [4, 14])
-    doc.apply([.itemAdded(item: answer("m", "Both are going."))])
-    doc.setSides([SideInfo(id: "s1", title: "A", state: "done", from: "A"), SideInfo(id: "s2", title: "B", state: "done", from: "B")], openProposals: [:], coordinator: true)
-    #expect(spacing() == [4, 14])
+    #expect(rows() == ["first 0", "last 14"])
+    doc.apply([.itemAdded(item: start("C"))])
+    #expect(rows() == ["first 0", " 0", "last 14"])
+    doc.apply([.itemAdded(item: answer("m", "All are going."))])
+    doc.setSides(sides("done"), openProposals: [:], coordinator: true)
+    #expect(rows() == ["first 0", " 0", "last 14"])
 }
 
 /// A panel opening beside the conversation makes it narrower, so its text takes more lines (2026-12-26: opening Threads

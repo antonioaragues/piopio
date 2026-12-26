@@ -112,7 +112,7 @@ private struct ThreadTitle: View {
         Button { open(thread.ref.id) } label: {
             HStack(spacing: 8) {
                 // The same marks as its row in the conversation; the group says the rest.
-                SubagentGlyph(state: thread.side?.state.rawValue ?? "").accessibilityHidden(true)
+                SubagentGlyph(state: thread.worktree?.finished == .discarded && thread.threadGroup == .done ? "discarded" : thread.side?.state.rawValue ?? "").accessibilityHidden(true)
                 Text(thread.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
