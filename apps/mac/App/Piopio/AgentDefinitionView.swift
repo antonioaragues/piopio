@@ -173,12 +173,12 @@ struct AgentDefinitionView: View {
             Text("·")
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: summary.agent?.folder ?? "")]) }
         }
-        .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
     }
 
     private var errorBox: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Not saved: fix these first").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg2)
+            Text("Not saved: fix these first").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2)
             ForEach(errors, id: \.self) { e in
                 Text("\(e.path)  \(e.message)").font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg)
             }
@@ -206,7 +206,7 @@ struct AgentDefinitionView: View {
                             HStack(spacing: 10) {
                                 Text(a.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                                 Spacer(minLength: 8)
-                                Text(a.enabled ? a.label : "Paused · \(a.label)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                                Text(a.enabled ? a.label : "Paused · \(a.label)").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             }
                             .padding(.horizontal, 12).padding(.vertical, 9)
                             .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -372,15 +372,15 @@ struct AgentDefinitionView: View {
     /// WhatsApp later.
     private var channelsGroup: some View {
         SetupGroup("Where you reach it", card: true) {
-            SetupRow("Piopio", subtitle: "Its chat here, and notifications") { Text("Always").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+            SetupRow("Piopio", subtitle: "Its chat here, and notifications") { Text("Always").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             if def?.channels?["telegram"] != nil {
-                SetupRow("Telegram", subtitle: "Messages reach you there too") { Text("Connected").font(.system(size: 12.5)).foregroundStyle(Color.dsGreen) }
+                SetupRow("Telegram", subtitle: "Messages reach you there too") { Text("Connected").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
             } else {
                 SetupRow("Telegram", subtitle: "Make a bot with @BotFather, then paste its token in this agent's chat") {
-                    Button("Connect…") { askInChat("") }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    Button("Connect…") { askInChat("") }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
             }
-            SetupRow("Slack, WhatsApp") { Text("Later").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+            SetupRow("Slack, WhatsApp") { Text("Later").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 .foregroundStyle(Color.dsFg3)
         }
     }
@@ -438,7 +438,7 @@ struct AgentDefinitionView: View {
             if def?.tools.builtin.contains("files") == true {
                 // With no files there's nothing to open: it only says how they get there.
                 if fileCount == 0 {
-                    SetupRow("Files", subtitle: "Send them in its chat") { Text("No files yet").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+                    SetupRow("Files", subtitle: "Send them in its chat") { Text("No files yet").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 } else {
                     SetupLink("Files", value: fileCount.map { "\($0) file\($0 == 1 ? "" : "s")" } ?? "…") { showingFiles = true }
                 }
@@ -659,7 +659,7 @@ struct SetupGroup<Content: View>: View {
                 HStack {
                     Text(title).font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    if let trailing { Text(trailing).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle) }
+                    if let trailing { Text(trailing).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle) }
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -671,7 +671,7 @@ struct SetupGroup<Content: View>: View {
                 }
             }
             .modifier(GroupChrome(card: card))
-            if let footer { Text(footer).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
+            if let footer { Text(footer).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -707,7 +707,7 @@ struct SetupRow<Control: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13))
-                if let subtitle { Text(subtitle).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
+                if let subtitle { Text(subtitle).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             }
             Spacer(minLength: 8)
             control
@@ -733,7 +733,7 @@ struct SetupLink: View {
         Button(action: open) {
             SetupRow(title) {
                 HStack(spacing: 8) {
-                    Text(value).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text(value).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
                 }
             }

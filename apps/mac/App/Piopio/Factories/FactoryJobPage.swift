@@ -48,7 +48,7 @@ struct FactoryJobPage: View {
         VStack(spacing: 0) {
             if let job {
                 PageHeader { breadcrumb(job) } actions: {
-                    Text(spend(job)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).monospacedDigit()
+                    Text(spend(job)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).monospacedDigit()
                     if !finished(job) {
                         Button(job.trial == true ? "Discard Trial" : "Cancel Job") { confirmCancel = true }.buttonStyle(PillStyle(kind: .toolbar))
                     } else if job.status != .shipped, job.trial != true {
@@ -59,17 +59,17 @@ struct FactoryJobPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(job.item.title).font(.system(size: 26, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                            Text(job.item.title).font(.system(size: 28, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                             Text("\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                            if let note = trialNote(job) { Text(note).font(.system(size: 12.5)).foregroundStyle(job.earlierDraft == true ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
+                            if let note = trialNote(job) { Text(note).font(.system(size: 12)).foregroundStyle(job.earlierDraft == true ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
                             if job.itemChanged != nil, let issue = job.item.issue {
                                 HStack(spacing: 8) {
-                                    Text("#\(issue.number) changed on GitHub since this job started. It goes on with its copy.").font(.system(size: 12.5)).foregroundStyle(Color.dsWarn)
-                                    if !finished(job) { Button("Re-queue…") { requeuing = job }.buttonStyle(.link).font(.system(size: 12.5)).help("Cancel this job and start a fresh one from the issue as it is now") }
+                                    Text("#\(issue.number) changed on GitHub since this job started. It goes on with its copy.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
+                                    if !finished(job) { Button("Re-queue…") { requeuing = job }.buttonStyle(.link).font(.system(size: 12)).help("Cancel this job and start a fresh one from the issue as it is now") }
                                 }
                             }
                         }
-                        if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+                        if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
                         timeline(job)
                     }
                     .padding(.horizontal, 40).padding(.top, 18).padding(.bottom, 40)
@@ -77,7 +77,7 @@ struct FactoryJobPage: View {
                 }
             } else if missing {
                 VStack(spacing: 10) {
-                    Text("This job is gone.").font(.system(size: 14, weight: .medium))
+                    Text("This job is gone.").font(.system(size: 13, weight: .medium))
                     Button("Factories") { item = .factories }.buttonStyle(PillStyle())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -230,7 +230,7 @@ struct FactoryJobPage: View {
             if job.status == .shipped {
                 HStack(spacing: 14) {
                     Image(systemName: "checkmark.seal.fill").font(.system(size: 18)).foregroundStyle(Color.dsGreen).frame(width: 24)
-                    Text(FactoryWords.ended(job)).font(.system(size: 13.5, weight: .semibold))
+                    Text(FactoryWords.ended(job)).font(.system(size: 13, weight: .semibold))
                     Spacer()
                     if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
                 }
@@ -244,10 +244,10 @@ struct FactoryJobPage: View {
             Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.dsGreen)
                 .frame(width: 24, height: 24).background(Color.dsChip, in: Circle())
         case .current:
-            Text("\(n)").font(.system(size: 11.5, weight: .bold)).foregroundStyle(.white)
+            Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 24, height: 24).background(job.status == .failed ? Color.dsRed : (finished(job) ? Color.dsFg3 : Color.accentColor), in: Circle())
         case .ahead:
-            Text("\(n)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+            Text("\(n)").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 .frame(width: 24, height: 24).overlay(Circle().strokeBorder(Color.dsLine, lineWidth: 1))
         }
     }
@@ -259,7 +259,7 @@ struct FactoryJobPage: View {
         let sentBack = mine.filter { $0.status == .sentBack }.count
         let summary = [sentBack == 1 ? "sent back once" : sentBack > 1 ? "sent back \(sentBack) times" : nil, mine.last?.summary].compactMap { $0 }.joined(separator: " · ")
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(station.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+            Text(station.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
             Text(summary).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
             Spacer()
             link(job, station)
@@ -286,7 +286,7 @@ struct FactoryJobPage: View {
 
     private func aheadLine(_ station: FactoryStation) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(station.name).font(.system(size: 13.5)).foregroundStyle(Color.dsFg3)
+            Text(station.name).font(.system(size: 13)).foregroundStyle(Color.dsFg3)
             Text(station.does).font(.system(size: 13)).foregroundStyle(Color.dsFg3).lineLimit(1)
         }
         .frame(minHeight: 24)
@@ -302,7 +302,7 @@ struct FactoryJobPage: View {
             card {
                 HStack(spacing: 8) {
                     StatusDot(status: .running)
-                    Text("\(station.name) · working").font(.system(size: 14, weight: .semibold))
+                    Text("\(station.name) · working").font(.system(size: 13, weight: .semibold))
                     Spacer()
                     if let conversation = steps(job, station).last(where: { $0.conversation != nil })?.conversation {
                         Button("Open the Conversation") { item = .session(conversation) }.buttonStyle(.link).font(.system(size: 13))
@@ -315,7 +315,7 @@ struct FactoryJobPage: View {
             card {
                 HStack(spacing: 8) {
                     StatusDot(status: .idle)
-                    Text("\(station.name) · waiting for CI").font(.system(size: 14, weight: .semibold))
+                    Text("\(station.name) · waiting for CI").font(.system(size: 13, weight: .semibold))
                     Spacer()
                     if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("\(FactoryWords.pr(job) ?? "PR") on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
                 }
@@ -325,18 +325,18 @@ struct FactoryJobPage: View {
             }
         case .queued:
             card {
-                Text("\(station.name) · waits for its turn").font(.system(size: 14, weight: .semibold))
+                Text("\(station.name) · waits for its turn").font(.system(size: 13, weight: .semibold))
                 Text(job.trial == true ? "It starts in a moment." : factory?.whyNotStart ?? "The line starts it next.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
         case .failed:
             card {
-                Text("\(station.name) · failed").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsRed)
+                Text("\(station.name) · failed").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsRed)
                 Text(job.why ?? "It stopped with an error.").font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Text(job.trial == true ? "Start another from the draft's Setup; the evidence and the patch stay with this one." : "Re-queue makes a fresh job from the item; the evidence and the patch stay with this one.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
         default:
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(station.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg2)
+                Text(station.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg2)
                 Text(job.why ?? job.status.rawValue).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
             .frame(minHeight: 24)
@@ -354,9 +354,9 @@ struct FactoryJobPage: View {
         case .brief:
             card {
                 HStack {
-                    Text("\(station.name) · waits for you").font(.system(size: 14, weight: .semibold))
+                    Text("\(station.name) · waits for you").font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    if let brief { Text(brief.reading).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                    if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 }
                 if let brief { FactoryBriefBody(brief: brief) } else { ProgressView().controlSize(.small) }
                 answers {
@@ -369,7 +369,7 @@ struct FactoryJobPage: View {
             shipCard(job, station)
         case .returnsUsed:
             card {
-                Text("\(gate.title) · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("\(gate.title) · waits for you").font(.system(size: 13, weight: .semibold))
                 Text("Check and Review share \(job.limits.returns) automatic sends back to \(fixer), and both are used. What failed last:")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 evidenceRows(job, only: { $0.result == .failed })
@@ -381,7 +381,7 @@ struct FactoryJobPage: View {
             }
         case .limit:
             card {
-                Text("At its limit · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("At its limit · waits for you").font(.system(size: 13, weight: .semibold))
                 Text(gate.title).font(.system(size: 13)).foregroundStyle(Color.dsFg)
                 FactoryMeters(job: job)
                 answers {
@@ -393,12 +393,12 @@ struct FactoryJobPage: View {
             }
         case .accept:
             card {
-                Text("Accept item · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("Accept item · waits for you").font(.system(size: 13, weight: .semibold))
                 Text("\(gate.title). No model has read it: read it yourself first. Accepted, it starts as any job does, and its text stays fenced as outside text.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 field {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(job.item.title).font(.system(size: 13.5, weight: .semibold))
+                        Text(job.item.title).font(.system(size: 13, weight: .semibold))
                         Text(job.item.body.isEmpty ? "(no description)" : job.item.body).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -410,9 +410,9 @@ struct FactoryJobPage: View {
             }
         case .clarify:
             card {
-                Text("Needs clarifying · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("Needs clarifying · waits for you").font(.system(size: 13, weight: .semibold))
                 Text("\(station.name) can't go on without an answer:").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                field { Text(Inline.attributed(gate.question ?? gate.title)).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                field { Text(Inline.attributed(gate.question ?? gate.title)).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 answers {
                     if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
@@ -422,7 +422,7 @@ struct FactoryJobPage: View {
             }
         case .split:
             card {
-                Text("More than one job · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("More than one job · waits for you").font(.system(size: 13, weight: .semibold))
                 Text("\(station.name) found these in it. \(job.trial == true ? "On the line you could split it; a trial goes on with it as one job." : "Split puts each in the queue as an item of its own, with its own brief and pull request.")")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 field {
@@ -432,7 +432,7 @@ struct FactoryJobPage: View {
                                 Text("\(i + 1).").foregroundStyle(Color.dsFg2).monospacedDigit()
                                 Text(Inline.attributed(part)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                             }
-                            .font(.system(size: 13.5))
+                            .font(.system(size: 13))
                         }
                     }
                 }
@@ -447,7 +447,7 @@ struct FactoryJobPage: View {
             }
         case .reproduce:
             card {
-                Text("Couldn't reproduce it · waits for you").font(.system(size: 14, weight: .semibold))
+                Text("Couldn't reproduce it · waits for you").font(.system(size: 13, weight: .semibold))
                 Text("No test shows the bug before a fix. Nothing has been fixed yet. Edit the brief to say how it shows, or go on without that proof: the Ship card will say so.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 evidenceRows(job, only: { $0.requirement == "reproduction" })
@@ -459,7 +459,7 @@ struct FactoryJobPage: View {
             }
         case .unsure:
             card {
-                Text("Couldn't tell what happened").font(.system(size: 14, weight: .semibold))
+                Text("Couldn't tell what happened").font(.system(size: 13, weight: .semibold))
                 Text("\(gate.title). Look at the repository's pull requests on GitHub, then say what you saw: Piopio won't open a second one blindly.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                 answers {
@@ -491,7 +491,7 @@ struct FactoryJobPage: View {
         VStack(alignment: .leading, spacing: 8) {
             // How long it has waited, and when it ends by itself (SF22).
             if let gate = job?.gate, let waited = FactoryWords.waited(gate) {
-                Text(waited).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text(waited).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             answersRow(note, buttons)
         }
@@ -499,7 +499,7 @@ struct FactoryJobPage: View {
 
     private func answersRow<Content: View>(_ note: String, _ buttons: () -> Content) -> some View {
         HStack(spacing: 8) {
-            if !note.isEmpty { Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+            if !note.isEmpty { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             Spacer()
             buttons()
         }
@@ -512,14 +512,14 @@ struct FactoryJobPage: View {
     private func shipCard(_ job: FactoryJob, _ station: FactoryStation) -> some View {
         card {
             HStack(alignment: .firstTextBaseline) {
-                Text(job.trial == true ? "Local preview · nothing was sent" : "\(station.name) · waits for you").font(.system(size: 14, weight: .semibold))
+                Text(job.trial == true ? "Local preview · nothing was sent" : "\(station.name) · waits for you").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Text([FactoryWords.pr(job), FactoryWords.ci(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text([FactoryWords.pr(job), FactoryWords.ci(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             if let diff = job.diff, !diff.isEmpty {
                 HStack(spacing: 10) {
                     DiffSummaryChip(diff: diff)
-                    Text(diff.map { ($0.path as NSString).lastPathComponent }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
+                    Text(diff.map { ($0.path as NSString).lastPathComponent }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
                     Spacer()
                     Button("View Changes") { openDiff(job, title: "The job's changes") }.buttonStyle(.link).font(.system(size: 13))
                 }
@@ -538,7 +538,7 @@ struct FactoryJobPage: View {
             // 2. The evidence, on the exact commit; 3. what isn't covered here.
             if let commit = job.evidence.first(where: { $0.requirement != "reproduction" })?.commit {
                 (Text("Evidence on ") + Text(String(commit.prefix(7))).font(.system(size: 12, design: .monospaced)) + Text(", run by Piopio"))
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             evidenceRows(job, only: { _ in true })
             notCoveredRows
@@ -555,17 +555,17 @@ struct FactoryJobPage: View {
             ciRows(job)
             if let moved = job.baseMoved, moved.commits > 0 {
                 Text("The base moved · \(moved.commits) commit\(moved.commits == 1 ? "" : "s"). Update and merge merges it into the job's branch and runs Check again on the new commit; Review runs again only if the job's own diff changed. Then CI, and the merge comes back to you.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             if let comments = job.prComments, !comments.isEmpty { commentRows(comments) }
             if job.trial == true {
-                Text("This is what its pull request would hold. Took \(FactoryWords.minutes(job.workMs)) min of work and \(FactoryWords.usd(job.usd)).").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Text("This is what its pull request would hold. Took \(FactoryWords.minutes(job.workMs)) min of work and \(FactoryWords.usd(job.usd)).").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             } else if let gate = job.gate, !gate.answers.contains("merge"), !gate.answers.contains("update_merge") {
-                Text(gate.title).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+                Text(gate.title).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
             } else if let gate = job.gate, gate.title.hasPrefix("GitHub didn't merge") {
-                Text(gate.title).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+                Text(gate.title).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
             }
             answers(mergeNote(job)) {
                 if job.trial == true { cancelButton(job) } else { Button("Close PR") { confirmClose = true }.buttonStyle(PillStyle()) }
@@ -606,14 +606,14 @@ struct FactoryJobPage: View {
                             }
                         }
                         .frame(width: 14)
-                        Text(c.name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg)
+                        Text(c.name).font(.system(size: 12)).foregroundStyle(Color.dsFg)
                         Spacer()
                         if let url = c.url.flatMap(FactoryWords.link) { Button("Details") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 12)) }
                     }
                 }
             }
         } else if job.ci?.summary == FactoryJob.Ci.Summary.none {
-            Text("No CI ran on this commit: the evidence above is what proves it.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            Text("No CI ran on this commit: the evidence above is what proves it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 
@@ -624,7 +624,7 @@ struct FactoryJobPage: View {
             ForEach(Array(comments.suffix(5).enumerated()), id: \.offset) { _, c in
                 VStack(alignment: .leading, spacing: 2) {
                     Text([c.author, c.path].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
-                    Text(Inline.attributed(c.body)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    Text(Inline.attributed(c.body)).font(.system(size: 12)).foregroundStyle(Color.dsFg).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -673,7 +673,7 @@ struct FactoryJobPage: View {
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             evidenceMark(e.result).frame(width: 14)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Inline.attributed(title)).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed(title)).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                 Text(evidenceNote(e, r)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer(minLength: 12)
@@ -723,7 +723,7 @@ struct FactoryJobPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn).frame(width: 14)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Not covered here · \(n.test)").font(.system(size: 13.5))
+                        Text("Not covered here · \(n.test)").font(.system(size: 13))
                         Text(n.why == .sandbox ? "can't run inside Piopio's sandbox · run it yourself" : "broken on the base · it can't fail or pass this job").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                     Spacer()
@@ -799,13 +799,13 @@ struct FactoryBriefBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !brief.clarify.isEmpty {
-                Text(Inline.attributed("It needs clarifying: \(brief.clarify)")).font(.system(size: 13.5)).foregroundStyle(Color.dsFg)
+                Text(Inline.attributed("It needs clarifying: \(brief.clarify)")).font(.system(size: 13)).foregroundStyle(Color.dsFg)
             }
             if !brief.changes.isEmpty {
-                Text(Inline.attributed(brief.changes)).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed(brief.changes)).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
             }
             if !brief.requirements.isEmpty {
-                Text("Done when").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                Text("Done when").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(brief.requirements) { r in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -813,13 +813,13 @@ struct FactoryBriefBody: View {
                             (Text(Inline.attributed(r.text)).foregroundStyle(Color.dsFg) + Text("  " + marks(r)).foregroundStyle(Color.dsFg3))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.system(size: 13.5))
+                        .font(.system(size: 13))
                         .help(r.command.map { "Check: \($0)" } ?? "No command checks it")
                     }
                 }
             }
             if !brief.wontDo.isEmpty {
-                Text(Inline.attributed("Won't do · \(brief.wontDo)")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed("Won't do · \(brief.wontDo)")).font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

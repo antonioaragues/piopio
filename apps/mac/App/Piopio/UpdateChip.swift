@@ -74,21 +74,21 @@ struct UpdatePreview: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
             }
             VStack(alignment: .leading, spacing: 0) {
-                Text(meta).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).padding(.bottom, 3)
+                Text(meta).font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.bottom, 3)
                 Text(info.notes.headline ?? "Piopio \(info.version)")
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                     .fixedSize(horizontal: false, vertical: true)
                 if !highlights.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(Array(highlights.enumerated()), id: \.offset) { _, h in
                             HStack(spacing: 8) {
                                 Image(systemName: h.symbol ?? HighlightRow.symbol(for: h.title)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 16)
-                                Text(h.title.isEmpty ? h.text : h.title).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                                Text(h.title.isEmpty ? h.text : h.title).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             }
                         }
                         if info.notes.smallerCount > 0 {
                             Text("and \(info.notes.smallerCount) smaller \(info.notes.smallerCount == 1 ? "change" : "changes")")
-                                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).padding(.leading, 24)
+                                .font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.leading, 24)
                         }
                     }
                     .padding(.top, 9)
@@ -108,7 +108,7 @@ struct UpdatePreview: View {
                 .padding(.top, 14)
                 if isReady {
                     Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.top, 12).padding(.bottom, 8)
-                    Text("Installs anyway when you quit Piopio.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    Text("Installs anyway when you quit Piopio.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 14)
@@ -122,10 +122,10 @@ struct UpdatePreview: View {
 
     private var waiting: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Piopio \(info.version) · downloaded").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).padding(.bottom, 3)
-            Text(waitingTitle).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+            Text("Piopio \(info.version) · downloaded").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.bottom, 3)
+            Text(waitingTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
             Text("Piopio restarts as soon as it's done. Everything else is saved and comes back as it was.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             HStack(spacing: 8) {
                 Button("Restart Now Anyway") { updater.restartAnyway() }.buttonStyle(PillStyle(kind: .primary, compact: true))
                 Button("Cancel") { updater.cancelRestart() }.buttonStyle(PillStyle(compact: true))

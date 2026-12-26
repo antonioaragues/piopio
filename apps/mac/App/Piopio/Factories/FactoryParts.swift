@@ -391,7 +391,7 @@ struct DiffSummaryChip: View {
             Text("+\(diff.reduce(0) { $0 + $1.added })").foregroundStyle(Color.dsGreen)
             Text("−\(diff.reduce(0) { $0 + $1.removed })").foregroundStyle(Color.dsRed)
         }
-        .font(.system(size: 12.5)).monospacedDigit()
+        .font(.system(size: 12)).monospacedDigit()
         .padding(.horizontal, 8).frame(height: 24)
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
     }
@@ -406,7 +406,7 @@ struct FactorySectionHead: View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
             Spacer()
-            if !note.isEmpty { Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+            if !note.isEmpty { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
         }
     }
 }
@@ -432,7 +432,7 @@ struct FactoryTextSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.system(size: 15, weight: .semibold))
-            Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $text)
                 .font(monospaced ? .system(size: 12.5, design: .monospaced) : .system(size: 13))
                 .scrollContentBackground(.hidden)

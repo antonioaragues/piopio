@@ -12,7 +12,7 @@ struct HatchEmpty<Content: View>: View {
         ScrollView {
             VStack(spacing: 0) {
                 Text(title).font(.system(size: 20, weight: .bold))
-                Text(message).font(.system(size: 14)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
+                Text(message).font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
                     .frame(maxWidth: 420).padding(.top, 6)
                 content.padding(.top, 24)
             }
@@ -72,7 +72,7 @@ struct BuildFirstRun: View {
                         Button("Import \(found.piSessions) session\(found.piSessions == 1 ? "" : "s") from ~/.pi") { importPi(found.piFolders) }
                             .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                     }
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 12))
                     .frame(maxWidth: .infinity)
                 }
             }
@@ -189,7 +189,7 @@ struct AgentsFirstRun: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 AvatarGlyph(avatar: t.avatar, size: 26)
-                Text(t.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text(t.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Text(t.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Text(creating == t.id ? "Hatching…" : "Use this").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)

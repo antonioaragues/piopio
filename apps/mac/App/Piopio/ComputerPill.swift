@@ -83,7 +83,7 @@ private struct PillView: View {
     var body: some View {
         HStack(spacing: 8) {
             if let icon = model.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
-            Text(model.pointer ? "Piopio has the pointer in \(model.app) · move the mouse to stop" : "Piopio is using \(model.app)").font(.system(size: 12.5, weight: .medium))
+            Text(model.pointer ? "Piopio has the pointer in \(model.app) · move the mouse to stop" : "Piopio is using \(model.app)").font(.system(size: 12, weight: .medium))
             Text("\(model.steps)").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).monospacedDigit()
             Button(action: stop) {
                 Text("Stop").font(.system(size: 12, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 3)

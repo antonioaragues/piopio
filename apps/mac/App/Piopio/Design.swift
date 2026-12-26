@@ -298,7 +298,7 @@ private struct PillBody: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: compact ? 12.5 : 13, weight: solid ? .medium : .regular))
+            .font(.system(size: compact ? 12 : 13, weight: solid ? .medium : .regular))
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, boxed ? (compact ? 11 : 13) : (kind == .toolbar ? 7 : 4))
@@ -369,7 +369,7 @@ private struct IconButtonBody: View {
     @State private var hovering = false
     var body: some View {
         configuration.label
-            .font(.system(size: 14))
+            .font(.system(size: 13))
             .foregroundStyle(on || hovering ? Color.dsFg : Color.dsFg2)
             .frame(width: size, height: size)
             .background(on || hovering || configuration.isPressed ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.selector, style: .continuous))
@@ -454,7 +454,7 @@ struct FilterChip<Label: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) { label }
-                .font(.system(size: 12.5)).foregroundStyle(on ? Color.dsInvFg : Color.dsFg).lineLimit(1)
+                .font(.system(size: 12)).foregroundStyle(on ? Color.dsInvFg : Color.dsFg).lineLimit(1)
                 .padding(.leading, leading).padding(.trailing, 11).frame(height: 26)
                 .background(Capsule().fill(on ? Color.dsInv : Color.dsChip))
                 .contentShape(Capsule())

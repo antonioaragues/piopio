@@ -78,7 +78,7 @@ struct NewProjectPage: View {
                     .frame(width: 32, height: 32)
                     .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                     Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Spacer()
@@ -103,7 +103,7 @@ struct NewProjectPage: View {
                 TextEditor(text: $instructions)
                     .focused($focus, equals: .text)
                     .accessibilityLabel("Project instructions")
-                    .font(.system(size: 14)).scrollContentBackground(.hidden).padding(12).frame(height: 102)
+                    .font(.system(size: 13)).scrollContentBackground(.hidden).padding(12).frame(height: 102)
                     .composerBox()
                 FinePrint("Makes the folder ~/Piopio/\(folderName), with the instructions in AGENTS.md and the shared notes in NOTES.md. Edit them there any time.")
                 StartError(text: error)

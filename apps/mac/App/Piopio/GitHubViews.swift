@@ -29,7 +29,7 @@ struct CreatePRSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Create pull request").font(.system(size: 15, weight: .semibold))
             if loading {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Writing a draft from the conversation and its diff…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Writing a draft from the conversation and its diff…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             } else {
                 HStack(spacing: 6) {
                     Text(head).font(.system(size: 12.5, design: .monospaced))
@@ -91,8 +91,8 @@ struct PullRequestBlock: View {
                         HStack(spacing: 8) {
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3).rotationEffect(.degrees(open ? 90 : 0))
                             Image(systemName: "arrow.triangle.pull").font(.system(size: 12)).foregroundStyle(Self.color(pr.state.rawValue, pr.checks?.rawValue))
-                            Text("#\(pr.number)").font(.system(size: 12.5, weight: .semibold))
-                            Text(pr.title).font(.system(size: 12.5)).lineLimit(1)
+                            Text("#\(pr.number)").font(.system(size: 12, weight: .semibold))
+                            Text(pr.title).font(.system(size: 12)).lineLimit(1)
                             Text(line(pr)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                         }
                         .contentShape(Rectangle())
@@ -145,7 +145,7 @@ struct PullRequestBlock: View {
                         else if !["success", "neutral", "skipped"].contains(c.conclusion ?? "") { Circle().fill(Color.dsRed).frame(width: 7, height: 7) }
                     }
                     .frame(width: 10, height: 10)
-                    Text(c.name).font(.system(size: 12.5))
+                    Text(c.name).font(.system(size: 12))
                     Text(c.status == .completed ? (c.conclusion ?? "done") : "running").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Spacer()
                     if let url = c.url.flatMap(URL.init(string:)), ContentLink.allows(url) { Button("Details") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
@@ -154,7 +154,7 @@ struct PullRequestBlock: View {
             ForEach(s.comments.filter { !$0.bot }) { c in
                 VStack(alignment: .leading, spacing: 2) {
                     Text([c.author, c.path.map { p in c.line.map { "\(p):\($0)" } ?? p }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
-                    Text(c.body).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    Text(c.body).font(.system(size: 12)).foregroundStyle(Color.dsFg).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if s.checks.isEmpty && s.comments.isEmpty { Text("No checks or comments yet.").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
@@ -229,7 +229,7 @@ struct GitHubPane: View {
                     Image(systemName: status?.connected == true ? "checkmark.circle.fill" : "circle").foregroundStyle(status?.connected == true ? Color.dsGreen : Color.dsFg3)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(status?.connected == true ? "Signed in as \(status?.login ?? "")" : "Not signed in").font(.system(size: 13))
-                        Text(status?.via == .gh ? "Through the GitHub CLI (gh)." : status?.via == .token ? "Kept in the Keychain." : (status?.error ?? "Sign in with GitHub, or with `gh auth login` in Terminal.")).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                        Text(status?.via == .gh ? "Through the GitHub CLI (gh)." : status?.via == .token ? "Kept in the Keychain." : (status?.error ?? "Sign in with GitHub, or with `gh auth login` in Terminal.")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                     Spacer()
                     if status?.via == .token { Button("Sign out") { Task { await engine.signOutOfGitHub(); await reload() } }.buttonStyle(PillStyle(compact: true)) }
@@ -276,7 +276,7 @@ struct GitHubPane: View {
                     Task { await engine.setPermission(permission, for: capability, of: tools.connector) }
                 }
                 Button("Turn Off in Conversations and Agents…") { turningOff = true }
-                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor).padding(.top, 12)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).padding(.top, 12)
             }
         }
         .alert("Turn off GitHub's tools?", isPresented: $turningOff) {
@@ -320,14 +320,14 @@ struct GitHubDeviceSignIn: View {
     var body: some View {
         if let failure = login.error {
             HStack(spacing: 8) {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Label(failure, systemImage: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Close") { Task { await engine.cancelGitHubSignIn() } }.buttonStyle(PillStyle(compact: true))
                 Button("Try Again") { copied = false; Task { await engine.signInToGitHub() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
             }
         } else if let code = login.code {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Enter this code on GitHub to sign in:").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("Enter this code on GitHub to sign in:").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 HStack(spacing: 10) {
                     Text(code).font(.system(size: 22, weight: .semibold, design: .monospaced)).textSelection(.enabled)
                     Spacer()
@@ -342,7 +342,7 @@ struct GitHubDeviceSignIn: View {
                 }
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text(login.progress ?? (copied ? "Code copied. Waiting for GitHub…" : "Waiting for GitHub…")).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    Text(login.progress ?? (copied ? "Code copied. Waiting for GitHub…" : "Waiting for GitHub…")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
         } else {
@@ -468,10 +468,10 @@ struct WorkOnIssueSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Work on an issue").font(.system(size: 15, weight: .semibold))
             Text("Piopio works on it in a worktree of its own, on a branch named after the issue. Its pull request closes the issue.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             if let issues {
                 if issues.isEmpty {
-                    Text("\(repo) has no open issues.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                    Text("\(repo) has no open issues.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 } else {
                     TextField("Filter by title, label or number", text: $filter).textFieldStyle(.roundedBorder)
                     List(shown(issues), id: \.number) { i in

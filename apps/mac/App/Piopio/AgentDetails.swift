@@ -70,9 +70,9 @@ struct AgentDetails<More: View>: View {
     private var identity: some View {
         VStack(spacing: 4) {
             AgentFace(summary: summary, size: 56, running: engine.liveStatus[summary.ref.key] == .running).padding(.bottom, 6)
-            Text(summary.title).font(.system(size: 17, weight: .bold)).foregroundStyle(Color.dsFg).lineLimit(2)
+            Text(summary.title).font(.system(size: 20, weight: .bold)).foregroundStyle(Color.dsFg).lineLimit(2)
             if let line = summary.agent?.description ?? def?.description, !line.isEmpty {
-                Text(line).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(3)
+                Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3)
             }
         }
         .multilineTextAlignment(.center)
@@ -101,7 +101,7 @@ struct AgentDetails<More: View>: View {
             row(inCloud ? "Runs \(place == "your server" ? "on" : "in") \(place)" : "Runs on this Mac",
                 inCloud ? "Keeps going with your Mac off" : "Only while your Mac is awake") {
                 if moving { ProgressView().controlSize(.small) } else {
-                    Button("Move…", action: move).buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    Button("Move…", action: move).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                         .help(inCloud ? "Move it to this Mac" : "Move it to your cloud, so it keeps going with your Mac off")
                 }
             }
@@ -212,7 +212,7 @@ struct AgentDetails<More: View>: View {
     private func titles(_ title: String, _ line: String?, lines: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-            if let line { Text(line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(lines).fixedSize(horizontal: false, vertical: true) }
+            if let line { Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(lines).fixedSize(horizontal: false, vertical: true) }
         }
         .multilineTextAlignment(.leading)
     }

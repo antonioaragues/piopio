@@ -170,7 +170,7 @@ struct WaitingItem: View {
             HStack(alignment: .center, spacing: 12) {
                 StatusTile(tone: tone)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(line).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.tail)
+                    Text(line).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.tail)
                     Text("\(origin) · \(BuildSessionView.relative(entry.at))\(changed)").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
                 }
                 Spacer(minLength: 12)
@@ -238,7 +238,7 @@ struct WaitingItem: View {
                 Button("Allow") { decide(true) }.buttonStyle(PillStyle(kind: .primary, compact: true))
             case .message:
                 TextField("", text: $reply, prompt: Text("Answer here…").foregroundStyle(Color.dsFg3))
-                    .textFieldStyle(.plain).font(.system(size: 12.5))
+                    .textFieldStyle(.plain).font(.system(size: 12))
                     .padding(.horizontal, 10).padding(.vertical, 6).frame(width: 170)
                     .background(Color.dsWin, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
@@ -299,7 +299,7 @@ struct WaitingItem: View {
                 DecisionCard(engine: engine, decision: d, item: $item)
             } else if let thread {
                 ForEach(thread.prompts) { prompt in PromptCard(session: thread, prompt: prompt, primary: false) }
-                if thread.prompts.isEmpty { Text("Waiting on you…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+                if thread.prompts.isEmpty { Text("Waiting on you…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             } else if let body = NeedsYouText.content(entry), !body.isEmpty {
                 // What came in, in an inset box; a failed run's log in mono.
                 Text(body).font(entry.kind == .runFailed ? .system(size: 12.5, design: .monospaced) : .system(size: 13)).foregroundStyle(Color.dsFg)

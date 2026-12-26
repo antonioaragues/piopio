@@ -86,7 +86,7 @@ struct ReviewPanel: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                 .help("Open the file at that line")
-                Text(f.detail).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Text(f.detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 if let s = f.suggestion, !s.isEmpty {
                     Text(s).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
@@ -128,7 +128,7 @@ struct ReviewPullRequestSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Review a pull request").font(.system(size: 15, weight: .semibold))
             Text("An agent reviews it in a session of its own, in Read only, and lists what it finds. Any pull request of this project's GitHub repository, yours or someone else's.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             TextField("Number, like 42", text: $number)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(start)

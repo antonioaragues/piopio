@@ -507,7 +507,7 @@ struct BuildSessionView: View {
                         .accessibilityLabel("Waiting on you")
                 } else if running > 0 {
                     Text("\(running)")
-                        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Color.dsWin)
                         .padding(.horizontal, 3.5)
                         .frame(minWidth: 14, minHeight: 14)
@@ -685,7 +685,7 @@ struct PromptCard: View {
             HStack(spacing: 8) {
                 Circle().fill(Color.accentColor).frame(width: 6, height: 6)
                 Text("Build this plan?").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
-                Text(prompt.title.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                Text(prompt.title.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 Spacer(minLength: 8)
                 tray?.accessory
             }
@@ -803,7 +803,7 @@ struct PromptCard: View {
                 .menuStyle(.borderlessButton).fixedSize().tint(Color.dsFg2)
                 .help("How long this project’s commands may reach \(sites.count == 1 ? "it" : "them") once you allow this one")
             }
-            .font(.system(size: 12.5))
+            .font(.system(size: 12))
         }
     }
 
@@ -893,7 +893,7 @@ struct PromptCard: View {
                 HStack(spacing: 10) {
                     if !options.isEmpty { KeyBadge(text: "\(options.count + 1)") }
                     TextField(options.isEmpty ? "Your answer" : "Something else…", text: $text)
-                        .textFieldStyle(.plain).font(.system(size: 13.5)).onSubmit { send() }
+                        .textFieldStyle(.plain).font(.system(size: 13)).onSubmit { send() }
                     if note != nil { Button("Send") { send() }.buttonStyle(PillStyle(kind: .primary, compact: true)) }
                 }
                 .padding(.horizontal, 6).frame(minHeight: 34)
@@ -914,7 +914,7 @@ struct PromptCard: View {
         HStack(spacing: 10) {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13.5))
+                .font(.system(size: 13))
                 .onSubmit { send() }
             Button("Send") { send() }.buttonStyle(PillStyle(kind: .primary, compact: true)).disabled(note == nil)
         }
@@ -966,7 +966,7 @@ private struct OptionRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             KeyBadge(text: "\(number)")
-            Text(text).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.system(size: 13)).foregroundStyle(Color.dsFg).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6).padding(.vertical, 8)
@@ -1204,7 +1204,7 @@ struct TrustBanner: View {
 
     private var message: some View {
         Text(Self.text(project))
-            .font(.system(size: 12.5))
+            .font(.system(size: 12))
             .foregroundStyle(Color.dsFg)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -1240,8 +1240,8 @@ struct PlanEditorSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Edit the plan").font(.system(size: 17, weight: .bold))
-            Text("Change the steps, drag to reorder, remove what you don't want. The agent builds your version.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            Text("Edit the plan").font(.system(size: 20, weight: .bold))
+            Text("Change the steps, drag to reorder, remove what you don't want. The agent builds your version.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Summary").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 TextField("What it will do", text: $summary, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...3)
@@ -1263,7 +1263,7 @@ struct PlanEditorSheet: View {
             .listStyle(.bordered(alternatesRowBackgrounds: false))
             .frame(minHeight: 180, maxHeight: 320)
             Button { steps.append(Step(text: "")) } label: { Label("Add a step", systemImage: "plus") }
-                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             HStack {
                 Button("Revert") { load() }.buttonStyle(PillStyle()).help("Back to the agent's plan")
                 Spacer()

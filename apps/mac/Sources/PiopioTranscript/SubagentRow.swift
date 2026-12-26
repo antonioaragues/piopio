@@ -156,7 +156,7 @@ struct SubagentRowView: View {
         Button { act(SubagentActionKind.open) } label: {
             HStack(spacing: 9) {
                 SubagentGlyph(state: model.state)
-                Text(model.title).font(.system(size: 13.5)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).layoutPriority(1)
+                Text(model.title).font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).layoutPriority(1)
                 Text(model.status).font(.system(size: 13)).foregroundStyle(Color(nsColor: model.alert ? DS.amber : DS.fg3)).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 6)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg3))

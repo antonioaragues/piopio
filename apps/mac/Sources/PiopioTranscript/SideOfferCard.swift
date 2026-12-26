@@ -27,7 +27,7 @@ public final class SideOfferModel: @unchecked Sendable {
     static let eyebrow: CGFloat = 18
     static let footerHeight: CGFloat = 46
     static let rowHeight: CGFloat = 52
-    nonisolated(unsafe) static let titleFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
+    nonisolated(unsafe) static let titleFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     nonisolated(unsafe) static let briefFont = NSFont.systemFont(ofSize: 13)
     static let briefSpacing: CGFloat = 2
 
@@ -208,7 +208,7 @@ struct TextButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color(nsColor: strong ? DS.fg : DS.fg2))
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color(nsColor: strong ? DS.fg : DS.fg2))
                 .padding(.horizontal, 10).frame(height: 26)
                 .background(hovering ? Color(nsColor: DS.chip) : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.selector, style: .continuous))
                 .contentShape(Rectangle())
@@ -255,7 +255,7 @@ struct QuietButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text(title).font(.system(size: 12.5, weight: .medium))
+                Text(title).font(.system(size: 12, weight: .medium))
                 if let symbol { Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold)) }
             }
             .foregroundStyle(Color(nsColor: DS.fg))

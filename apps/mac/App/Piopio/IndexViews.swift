@@ -25,7 +25,7 @@ struct ProjectsIndex: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Projects").font(.system(size: 26, weight: .bold)).tracking(-0.5)
+                        Text("Projects").font(.system(size: 28, weight: .bold)).tracking(-0.5)
                         Text(subtitle).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                         Text("Folders on your Mac, with sessions for working in code or chatting about their files.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
@@ -155,12 +155,12 @@ struct ProjectsIndex: View {
         ForEach(showAll ? list : recent, id: \.ref.id) { s in sessionRow(s, project: p) }
         if !showAll, !earlier.isEmpty {
             Button("Show \(earlier.count) earlier session\(earlier.count == 1 ? "" : "s")") { showingEarlier.insert(p.id) }
-                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 .padding(.leading, 58).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
         }
         if list.isEmpty {
             Button("New conversation in \(p.name)…") { NotificationCenter.default.post(name: .newBuildSession, object: p.id) }
-                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 .padding(.leading, 58).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30)
         }
     }

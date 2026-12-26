@@ -212,7 +212,7 @@ struct MainSidebar: View {
                     Text(text)
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
                 }
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 Spacer(minLength: 0)
                 if waiting { SidebarDot(status: .waiting) }
             }
@@ -361,7 +361,7 @@ struct MainSidebar: View {
                         if showAll { showingEarlier.remove(project.id) } else { showingEarlier.insert(project.id) }
                     } label: {
                         Text(showAll ? "Hide earlier conversations" : "\(earlier.count) earlier conversation\(earlier.count == 1 ? "" : "s")")
-                            .font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                            .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                             .padding(.leading, 8).frame(height: 26).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -462,7 +462,7 @@ struct MainSidebar: View {
                 Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Spacer(minLength: 4)
                 if waiting > 0 {
-                    Text("\(waiting)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    Text("\(waiting)").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .help(waiting == 1 ? "One thread needs you" : "\(waiting) threads need you")
                 }
                 SidebarDot(status: waiting > 0 || s.interrupted != nil ? .waiting : working ? .running : .idle)
@@ -852,7 +852,7 @@ struct SidebarPages: View {
     }
 
     private func badge(_ n: Int) -> some View {
-        Text("\(n)").font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundStyle(Color.white)
+        Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Color.white)
             .padding(.horizontal, 3.5).frame(minWidth: 14, minHeight: 14)
             .background(Color.accentColor, in: Capsule())
     }
@@ -1086,7 +1086,7 @@ private struct ProjectRow: View {
                             if glance.waiting { SidebarDot(status: .waiting).help("A conversation here needs you") }
                             else if glance.running { SidebarDot(status: .running) }
                             if !showsPlus, glance.live > 0 {
-                                Text("\(glance.live) open").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).help("Running, waiting on you, or used in the last 3 days")
+                                Text("\(glance.live) open").font(.system(size: 12)).foregroundStyle(Color.dsFg3).help("Running, waiting on you, or used in the last 3 days")
                             }
                         }
                     } else if !showsPlus, let branch = project.branch {

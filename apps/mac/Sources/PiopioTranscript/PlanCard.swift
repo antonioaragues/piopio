@@ -24,9 +24,9 @@ public struct PlanContent: Sendable, Hashable {
     static let footerHeight: CGFloat = 40
     /// Answered and folded: the header line alone.
     static let foldedHeight: CGFloat = 46
-    nonisolated(unsafe) static let summaryFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
-    nonisolated(unsafe) static let stepFont = NSFont.systemFont(ofSize: 13.5)
-    nonisolated(unsafe) static let smallFont = NSFont.systemFont(ofSize: 12.5)
+    nonisolated(unsafe) static let summaryFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+    nonisolated(unsafe) static let stepFont = NSFont.systemFont(ofSize: 13)
+    nonisolated(unsafe) static let smallFont = NSFont.systemFont(ofSize: 12)
 
     /// Answered plans fold to one line in the transcript; the side panel carries the plan from there.
     public var answered: Bool { state != .pending }
@@ -118,7 +118,7 @@ struct PlanCardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(plan.steps.enumerated()), id: \.offset) { i, step in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("\(i + 1)").font(.system(size: 12.5).monospacedDigit()).foregroundStyle(Color(nsColor: DS.fg3))
+                        Text("\(i + 1)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color(nsColor: DS.fg3))
                             .frame(width: 20, alignment: .trailing)
                         Text(PlanContent.inline(step)).font(Font(PlanContent.stepFont)).foregroundStyle(Color(nsColor: DS.fg))
                             .fixedSize(horizontal: false, vertical: true)
@@ -127,7 +127,7 @@ struct PlanCardView: View {
             }
             if !plan.files.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Files").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg3))
+                    Text("Files").font(.system(size: 12, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg3))
                     Text(plan.files.joined(separator: "   ")).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color(nsColor: DS.fg2))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -138,7 +138,7 @@ struct PlanCardView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(plan.risks.enumerated()), id: \.offset) { _, risk in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("·").font(.system(size: 12.5, weight: .bold)).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: 10)
+                            Text("·").font(.system(size: 12, weight: .bold)).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: 10)
                             Text(PlanContent.inline(risk)).font(Font(PlanContent.smallFont)).foregroundStyle(Color(nsColor: DS.fg2)).fixedSize(horizontal: false, vertical: true)
                         }
                     }

@@ -56,7 +56,7 @@ struct BackgroundBlock: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
                                         .rotationEffect(.degrees(finishedOpen ? 90 : 0))
-                                    Text("Finished \(finished.count)").font(.system(size: 12.5))
+                                    Text("Finished \(finished.count)").font(.system(size: 12))
                                 }
                                 .foregroundStyle(Color.dsFg2)
                                 .contentShape(Rectangle())
@@ -188,12 +188,12 @@ private struct BackgroundRowView: View {
                                 Text(line)
                                 Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold))
                             }
-                            .font(.system(size: 11.5)).foregroundStyle(Color.accentColor)
+                            .font(.system(size: 12)).foregroundStyle(Color.accentColor)
                         }
                         .buttonStyle(.plain)
                         .help("Open \(url) in the preview")
                     } else {
-                        Text(line).font(.system(size: 11.5)).foregroundStyle(row.alerting ? Color.dsWarn : Color.dsFg3).lineLimit(1)
+                        Text(line).font(.system(size: 12)).foregroundStyle(row.alerting ? Color.dsWarn : Color.dsFg3).lineLimit(1)
                     }
                 }
             }

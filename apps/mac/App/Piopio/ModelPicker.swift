@@ -40,7 +40,7 @@ struct ModelPicker: View {
         VStack(spacing: 0) {
             TextField(hasAgents ? "Search models and agents" : "Search models", text: $query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13.5))
+                .font(.system(size: 13))
                 .focused($searching)
                 .padding(.horizontal, 16)
                 .frame(height: 40)
@@ -55,7 +55,7 @@ struct ModelPicker: View {
                 Button(hasAgents ? "Manage providers and agents" : "Manage providers") {
                     openSettings(.models)
                 }
-                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 Spacer()
                 Text("⌘↩ sets as default").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
             }
@@ -139,7 +139,7 @@ struct ModelPicker: View {
                     // Under the models it unfolds, before the agents.
                     if foldsVariants, hiddenVariants > 0 {
                         Button("Show \(hiddenVariants) more variant\(hiddenVariants == 1 ? "" : "s")") { showVariants = true }
-                            .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .padding(.horizontal, 10).padding(.vertical, 8)
                     }
                     if !agentGroups.isEmpty {
@@ -194,9 +194,9 @@ struct ModelPicker: View {
     /// "Models · Piopio's agent runs them", "Agents · run the whole conversation".
     private func part(_ title: String, _ hint: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
             Spacer()
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+            Text(hint).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
         .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 2)
     }
@@ -543,7 +543,7 @@ private struct AgentModelsMenu: View {
                         } else {
                             Text("Older models").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                             Spacer(minLength: 8)
-                            Text("\(item.older)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                            Text("\(item.older)").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                         }
                         Spacer(minLength: 0)
                     }

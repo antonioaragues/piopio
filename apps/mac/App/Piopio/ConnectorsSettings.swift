@@ -194,7 +194,7 @@ struct ConnectorsPane: View {
                         HStack(spacing: 12) {
                             ConnectorTile(id: c.id, size: 34)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(c.name).font(.system(size: 13.5, weight: .semibold))
+                                Text(c.name).font(.system(size: 13, weight: .semibold))
                                 Text(ConnectorCatalog.tagline(c.id)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             }
                             Spacer()
@@ -206,7 +206,7 @@ struct ConnectorsPane: View {
                     HStack(spacing: 12) {
                         MemoryTile(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("GitHub").font(.system(size: 13.5, weight: .semibold))
+                            Text("GitHub").font(.system(size: 13, weight: .semibold))
                             Text("Pull requests and cloning in Build; issues and code in conversations").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         }
                         Spacer()
@@ -301,14 +301,14 @@ struct ConnectorDetailView: View {
                     CardTitle("Calendars", detail: "Only these are read")
                     ListCard {
                         if calendars.isEmpty {
-                            Text(calendarsError ?? "Loading…").font(.system(size: 12.5)).foregroundStyle(calendarsError == nil ? Color.dsFg3 : Color.dsAmber)
+                            Text(calendarsError ?? "Loading…").font(.system(size: 12)).foregroundStyle(calendarsError == nil ? Color.dsFg3 : Color.dsAmber)
                                 .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                         }
                         ForEach(Array(calendars.enumerated()), id: \.element.id) { i, cal in
                             HStack(spacing: 10) {
                                 RoundedRectangle(cornerRadius: 3).fill(Color(hex: cal.color) ?? Color.accentColor).frame(width: 10, height: 10)
                                 Text(cal.name).font(.system(size: 13)).lineLimit(1)
-                                if cal.primary { Text("Primary").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                                if cal.primary { Text("Primary").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { cal.enabled }, set: { on in
                                     calendars[i].enabled = on
@@ -381,7 +381,7 @@ struct CapabilitiesCard: View {
                         if !c.tools.isEmpty {
                             Text(c.tools.joined(separator: ", ")).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
                         }
-                        if let note = c.note { Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
+                        if let note = c.note { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                     }
                     Spacer()
                     PermissionMenu(permission: c.permission, choices: c.choices) { set(c, $0) }
@@ -503,7 +503,7 @@ struct AddConnectorSheet: View {
     private var catalogPage: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("Add a connector").font(.system(size: 17, weight: .bold))
+                Text("Add a connector").font(.system(size: 20, weight: .bold))
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     TextField("Search apps", text: $query).textFieldStyle(.plain).font(.system(size: 13)).focused($searching)
@@ -598,8 +598,8 @@ struct AddConnectorSheet: View {
     private func tile<Icon: View, B: View>(name: String, line: String, @ViewBuilder icon: () -> Icon, @ViewBuilder badge: () -> B) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top) { icon(); Spacer(); badge() }
-            Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 4)
-            Text(line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 4)
+            Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
@@ -623,14 +623,14 @@ private struct ConnectStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let back {
-                Button(action: back) { Label("All connectors", systemImage: "chevron.left").font(.system(size: 12.5)) }
+                Button(action: back) { Label("All connectors", systemImage: "chevron.left").font(.system(size: 12)) }
                     .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 12)
             }
             HStack(spacing: 12) {
                 ConnectorTile(id: connector.id, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(connector.name).font(.system(size: 19, weight: .bold))
-                    Text(connector.description).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(2)
+                    Text(connector.name).font(.system(size: 20, weight: .bold))
+                    Text(connector.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2)
                 }
             }
             .padding(.bottom, 16)
@@ -672,15 +672,15 @@ private struct ConnectStep: View {
     @ViewBuilder private var status: some View {
         if !connector.ready {
             Label("Sign-in for \(connector.name) isn't available in this build yet.", systemImage: "info.circle")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         } else if let login {
             if let error = login.error {
-                Label(error, systemImage: "exclamationmark.triangle.fill").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             } else if !login.finished {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(login.progress ?? "Finish signing in in your browser. This updates when you're done.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
-                    if let url = login.url { Button("Open again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor) }
+                    Text(login.progress ?? "Finish signing in in your browser. This updates when you're done.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    if let url = login.url { Button("Open again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor) }
                 }
             }
         }
@@ -736,9 +736,9 @@ private struct ConnectorSetupSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Developer setup · \(connector.name)").font(.system(size: 17, weight: .bold))
+            Text("Developer setup · \(connector.name)").font(.system(size: 20, weight: .bold))
             Text("For development builds without Piopio's registered sign-in. \(connector.setupHelp)")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Client ID").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 TextField(connector.id == "outlook" ? "00000000-0000-0000-0000-000000000000" : "…apps.googleusercontent.com", text: $clientId).textFieldStyle(.roundedBorder).font(.system(size: 12.5, design: .monospaced))
@@ -782,7 +782,7 @@ private struct ConnectorSignInSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 ConnectorTile(id: login.connector.id, size: 36)
-                Text("Sign in to \(login.connector.name)").font(.system(size: 17, weight: .bold))
+                Text("Sign in to \(login.connector.name)").font(.system(size: 20, weight: .bold))
             }
             if login.finished {
                 if let error = login.error {
@@ -793,10 +793,10 @@ private struct ConnectorSignInSheet: View {
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(login.progress ?? "Finish signing in in your browser. This updates when you're done.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text(login.progress ?? "Finish signing in in your browser. This updates when you're done.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 if let url = login.url {
-                    Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
             }
             HStack {

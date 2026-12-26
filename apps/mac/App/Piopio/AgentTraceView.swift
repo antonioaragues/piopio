@@ -63,7 +63,7 @@ struct TraceSheet: View {
                     Circle().fill(h.status == .failed ? Color.dsRed : Color.accentColor).frame(width: 6, height: 6)
                         .accessibilityLabel(h.status == .failed ? "Failed" : "Waiting")
                 }
-                Text("\(h.from.name) → \(h.to.name)").font(.system(size: 12.5, weight: .semibold))
+                Text("\(h.from.name) → \(h.to.name)").font(.system(size: 12, weight: .semibold))
                 Text("\(h.mode) · hop \(h.hop)\(h.status == .noReply ? " · no reply" : "")").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                 Spacer()
                 if let cost = h.costUsd { Text(String(format: "$%.4f", cost)).font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
@@ -71,7 +71,7 @@ struct TraceSheet: View {
             }
             Text(h.text).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3).textSelection(.enabled)
             if let reply = h.reply { Text("↳ \(reply)").font(.system(size: 12)).foregroundStyle(Color.dsFg).lineLimit(3).textSelection(.enabled) }
-            if let error = h.error { Text(error).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
+            if let error = h.error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
         }
         .padding(10)
         .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.card))

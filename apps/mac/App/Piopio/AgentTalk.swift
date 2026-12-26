@@ -80,7 +80,7 @@ struct AgentIdentityCard: View {
                 SidebarAvatar(id: summary.ref.id, name: def.name, glyph: def.avatar, size: 44)
                     .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(AgentHue.color(summary.ref.id).opacity(0.18)).padding(-6))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("I'm \(def.name)").font(.system(size: 17, weight: .semibold))
+                    Text("I'm \(def.name)").font(.system(size: 20, weight: .semibold))
                     Button("Rename · change icon", action: rename).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
             }

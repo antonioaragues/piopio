@@ -482,7 +482,7 @@ struct EngineBanner: View {
         HStack(spacing: 10) {
             Circle().fill(Color.dsRed).frame(width: 7, height: 7)
             Text("**Local engine stopped unexpectedly.** Your threads are saved; reconnecting brings them back.")
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 .foregroundStyle(Color.dsFg)
             Spacer()
             Button("Restart") { Task { await engine.start() } }.buttonStyle(PillStyle(kind: .primary, compact: true))

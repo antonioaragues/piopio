@@ -56,7 +56,7 @@ struct SubagentPanel: View {
         return Button { select(child.ref.id) } label: {
             HStack(spacing: 6) {
                 SubagentGlyph(state: child.parent?.state?.rawValue ?? "working").scaleEffect(0.85)
-                if titled { Text(child.title).font(.system(size: 12.5)).lineLimit(1).frame(maxWidth: 140, alignment: .leading).fixedSize() }
+                if titled { Text(child.title).font(.system(size: 12)).lineLimit(1).frame(maxWidth: 140, alignment: .leading).fixedSize() }
             }
             .foregroundStyle(on ? Color.dsFg : Color.dsFg2)
             .padding(.horizontal, titled ? 8 : 6).padding(.vertical, 4)
@@ -83,8 +83,8 @@ struct SubagentPanel: View {
         } label: {
             HStack(spacing: 6) {
                 SubagentGlyph(state: current?.parent?.state?.rawValue ?? "working").scaleEffect(0.85)
-                Text(current?.title ?? "Subagents").font(.system(size: 12.5)).lineLimit(1)
-                Text("\(children.count)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text(current?.title ?? "Subagents").font(.system(size: 12)).lineLimit(1)
+                Text("\(children.count)").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
             }
             .foregroundStyle(Color.dsFg)

@@ -288,11 +288,11 @@ private struct PermissionsPane: View {
         let row = HStack(spacing: 12) {
             SettingsTile(.symbol(source.symbol))
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text(source.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Text(source.line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 12)
-            Text(source.count).font(.system(size: 12.5, weight: source.muted ? .regular : .medium)).foregroundStyle(source.muted ? Color.dsFg2 : Color.dsFg)
+            Text(source.count).font(.system(size: 12, weight: source.muted ? .regular : .medium)).foregroundStyle(source.muted ? Color.dsFg2 : Color.dsFg)
             if source.open != nil {
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
             }
@@ -367,7 +367,7 @@ private struct MacPane: View {
                     SettingsTile(.symbol("cpu"))
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
-                            Text("Local engine").font(.system(size: 13.5, weight: .semibold))
+                            Text("Local engine").font(.system(size: 13, weight: .semibold))
                             state
                         }
                         Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
@@ -412,7 +412,7 @@ private struct MacPane: View {
                     Button { withAnimation(.easeOut(duration: 0.15)) { details.toggle() } } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(details ? 90 : 0))
-                            Text("Details").font(.system(size: 12.5))
+                            Text("Details").font(.system(size: 12))
                         }
                         .foregroundStyle(Color.dsFg2).contentShape(Rectangle())
                     }
@@ -423,10 +423,10 @@ private struct MacPane: View {
                         fact("pi", status?.piVersion ?? "…")
                         fact("Running for", status.map { Self.uptime($0.uptimeMs) } ?? "…")
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("Data").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).frame(width: 90, alignment: .leading)
+                            Text("Data").font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(width: 90, alignment: .leading)
                             Text(dataPath.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: dataPath)]) }
-                                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                         }
                         .padding(.leading, 14)
                     }
@@ -472,8 +472,8 @@ private struct MacPane: View {
 
     private func fact(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).frame(width: 90, alignment: .leading)
-            Text(value).font(.system(size: 12.5)).lineLimit(1)
+            Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(width: 90, alignment: .leading)
+            Text(value).font(.system(size: 12)).lineLimit(1)
         }
         .padding(.leading, 14)
     }

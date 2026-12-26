@@ -20,7 +20,7 @@ struct AgentFilesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(files.isEmpty ? "Nothing kept yet." : "\(files.count) file\(files.count == 1 ? "" : "s")").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text(files.isEmpty ? "Nothing kept yet." : "\(files.count) file\(files.count == 1 ? "" : "s")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 if let folder {
                     Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: folder)]) }
@@ -33,7 +33,7 @@ struct AgentFilesView: View {
                 VStack(spacing: 6) {
                     Image(systemName: "tray").font(.system(size: 22)).foregroundStyle(Color.dsFg3)
                     Text("Send \(summary.title) a file in its chat, or drop one here, and it keeps it to read later.")
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

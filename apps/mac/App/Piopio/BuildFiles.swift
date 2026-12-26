@@ -75,7 +75,7 @@ struct FileViewer: View {
                 Image(systemName: FileKind.of(url).icon).foregroundStyle(Color.dsFg3)
                 Text(target.path).font(.system(size: 13, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.head)
                 if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 }
                 Spacer()
                 if editing {

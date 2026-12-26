@@ -75,7 +75,7 @@ struct AutomationsPage: View {
                         // What the page is for, only while there's nothing on it.
                         if engine.automations.isEmpty {
                             Text("Work that runs when nobody started it. Ask Piopio or any agent to set one up, or make one here.")
-                                .font(.system(size: 14)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer()
@@ -137,13 +137,13 @@ struct AutomationsPage: View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 AutomationColumns {
-                    Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tone)
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(tone)
                     Text("Runs as")
                     Text("Tells you")
                     Text("Next run")
                     Color.clear.frame(height: 1)
                 }
-                .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 .padding(.horizontal, 14).padding(.bottom, 8)
                 .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
                 ForEach(list) { a in
@@ -167,18 +167,18 @@ struct AutomationsPage: View {
                 .background(Circle().fill(Color.dsChip))
                 .accessibilityHidden(true)
             Text(fixedRunner.map { "\(engine.runnerName($0)) doesn't run anything on its own yet" } ?? "What should happen without you?")
-                .font(.system(size: 19, weight: .semibold)).foregroundStyle(Color.dsFg)
+                .font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg)
                 .multilineTextAlignment(.center)
                 .padding(.top, 14)
             Text(engine.runsInCloud(runner) ? "Say when and what, in plain words. \(name) keeps it in your cloud, as its own schedule." : "Say when and what, in plain words. \(name) sets it up and it shows here.")
-                .font(.system(size: 13.5)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
+                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
                 .padding(.top, 6)
-            composer(size: 14)
+            composer(size: 13)
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).opacity(nudge ? 1 : 0))
                 .animation(.easeOut(duration: 0.25), value: nudge)
                 .padding(.top, 18)
             if let askError {
-                Text(askError).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                Text(askError).font(.system(size: 12)).foregroundStyle(Color.dsRed).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) { suggestions(Self.ideas) }
@@ -212,7 +212,7 @@ struct AutomationsPage: View {
     private func suggestions(_ list: [(String, String)]) -> some View {
         ForEach(list, id: \.0) { title, text in
             Button { askText = text; askError = nil; composerFocused = true } label: {
-                Text(title).font(.system(size: 12.5)).foregroundStyle(Color.dsFg)
+                Text(title).font(.system(size: 12)).foregroundStyle(Color.dsFg)
                     .padding(.horizontal, 12).frame(height: 28)
                     .background(Capsule().fill(Color.dsChip))
                     .contentShape(Capsule())
@@ -237,7 +237,7 @@ struct AutomationsPage: View {
             HStack(spacing: 8) {
                 runnerMenu
                 if let project {
-                    Text("Piopio can set it up in \(project.name)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    Text("Piopio can set it up in \(project.name)").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 Spacer()
                 if let asking {
@@ -261,7 +261,7 @@ struct AutomationsPage: View {
     @ViewBuilder private var runnerMenu: some View {
         let label = HStack(spacing: 6) {
             RunnerTile(engine: engine, runsAs: runner, size: 18)
-            Text(engine.runnerName(runner)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg)
+            Text(engine.runnerName(runner)).font(.system(size: 12)).foregroundStyle(Color.dsFg)
             if fixedRunner == nil { Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Color.dsFg3) }
         }
         .padding(.leading, 4).padding(.trailing, 10).frame(height: 26)
@@ -283,14 +283,14 @@ struct AutomationsPage: View {
     /// New automation with automations: ask in a popover, or set one up by hand.
     private var askPopover: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What should run on its own?").font(.system(size: 13.5, weight: .semibold))
+            Text("What should run on its own?").font(.system(size: 13, weight: .semibold))
             composer(size: 13)
             if let askError { Text(askError).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             Flow(spacing: 6, lineSpacing: 6) { suggestions(Array(Self.ideas.prefix(3))) }
             Divider().padding(.top, 2)
             Button { startDraft() } label: {
                 HStack { Text("Set it up yourself"); Spacer(); Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)) }
-                    .font(.system(size: 12.5)).foregroundStyle(Color.accentColor).contentShape(Rectangle())
+                    .font(.system(size: 12)).foregroundStyle(Color.accentColor).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -414,7 +414,7 @@ struct AutomationToastView: View {
             }
             ForEach(Array(toast.actions.enumerated()), id: \.offset) { _, a in
                 Button { a.action(); dismiss() } label: {
-                    Text(a.title).font(.system(size: 12.5, weight: .medium))
+                    Text(a.title).font(.system(size: 12, weight: .medium))
                         .padding(.horizontal, 11).frame(height: 28)
                         .background(Color.dsInvFg.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .contentShape(Rectangle())
@@ -496,9 +496,9 @@ struct AutomationRow: View {
         AutomationColumns {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
-                    Text(a.name).font(.system(size: 14, weight: paused ? .medium : .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text(a.name).font(.system(size: 13, weight: paused ? .medium : .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
                     if a.fresh == true {
-                        Text("New").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white)
+                        Text("New").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1.5)
                             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: DS.Radius.badge, style: .continuous))
                     }
@@ -531,9 +531,9 @@ struct AutomationRow: View {
                             Text("Last run failed ·").foregroundStyle(Color.dsRed)
                             Button("See why", action: open).buttonStyle(.plain).foregroundStyle(Color.accentColor)
                         }
-                        .font(.system(size: 11.5)).lineLimit(1)
+                        .font(.system(size: 12)).lineLimit(1)
                     } else if let late = AutomationText.late(a) {
-                        Text(late.line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1).help(late.why)
+                        Text(late.line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).help(late.why)
                     }
                 }
             }
@@ -664,7 +664,7 @@ struct AutomationPage: View {
                 }
             } else if missing {
                 VStack(spacing: 10) {
-                    Text("This automation is gone.").font(.system(size: 14, weight: .medium))
+                    Text("This automation is gone.").font(.system(size: 13, weight: .medium))
                     Button("All Automations") { item = .automations(nil) }.buttonStyle(PillStyle())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -771,7 +771,7 @@ struct AutomationPage: View {
                     }
                     .help("Other apps call this address with a POST; what they send comes with the run.")
                 }
-                if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
+                if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             }
             VStack(alignment: .leading, spacing: 10) {
                 Text("What it's told").font(.system(size: 13, weight: .semibold))
@@ -791,7 +791,7 @@ struct AutomationPage: View {
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(promptFocused && isDraft ? Color.accentColor : Color.dsLine, lineWidth: promptFocused && isDraft ? 1.5 : 1))
                         .onChange(of: prompt) { promptError = nil }
                     if let promptError {
-                        Text(promptError).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(promptError).font(.system(size: 12)).foregroundStyle(Color.dsRed).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if !isDraft, prompt != a.prompt {
                         HStack {
@@ -830,7 +830,7 @@ struct AutomationPage: View {
             glue("to")
             // What it does, word by word so it wraps; the comma rides on the last word.
             ForEach(Array(words.enumerated()), id: \.offset) { i, w in
-                Text(i == words.count - 1 ? "\(w)," : w).font(.system(size: 23, weight: told.isEmpty ? .regular : .semibold)).tracking(-0.2).foregroundStyle(told.isEmpty ? Color.dsFg3 : Color.dsFg)
+                Text(i == words.count - 1 ? "\(w)," : w).font(.system(size: 20, weight: told.isEmpty ? .regular : .semibold)).tracking(-0.2).foregroundStyle(told.isEmpty ? Color.dsFg3 : Color.dsFg)
             }
             HStack(spacing: 0) {
                 choice(.whereTo, project.map { "in \($0)" } ?? "without a project", grey: !piopio) { whereChoices(a, runner: runner) }
@@ -855,7 +855,7 @@ struct AutomationPage: View {
         let color: Color = bold ? .dsFg : grey ? .dsFg3 : .accentColor
         return Button { pop = open ? nil : which } label: {
             Text(text)
-                .font(.system(size: 23, weight: bold ? .semibold : .regular)).tracking(-0.2)
+                .font(.system(size: 20, weight: bold ? .semibold : .regular)).tracking(-0.2)
                 .foregroundStyle(color)
                 .underline(true, pattern: .dot, color: bold ? Color.dsFg3.opacity(0.7) : color.opacity(0.5))
                 .padding(.horizontal, 2)
@@ -869,11 +869,11 @@ struct AutomationPage: View {
     }
 
     private func glue(_ text: String) -> some View {
-        Text(text).font(.system(size: 23)).tracking(-0.2).foregroundStyle(Color.dsFg2)
+        Text(text).font(.system(size: 20)).tracking(-0.2).foregroundStyle(Color.dsFg2)
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 4)
     }
 
@@ -883,7 +883,7 @@ struct AutomationPage: View {
                 leading()
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13)).foregroundStyle(disabled ? Color.dsFg3 : Color.dsFg)
-                    if let line, !line.isEmpty { Text(line).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(2) }
+                    if let line, !line.isEmpty { Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2) }
                 }
             }
         }
@@ -910,7 +910,7 @@ struct AutomationPage: View {
             } else {
                 // AU6: only Piopio works in a project.
                 Text("Only Piopio works in a project. \(runner) always works without one. To use a project, have Piopio run this.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     .padding(10)
             }
         }
@@ -924,7 +924,7 @@ struct AutomationPage: View {
                 row(project.map { "Start a conversation in \($0)" } ?? "Start a conversation", line: "With what it did, in the sidebar", picked: a.result == .conversation) { save(AutomationChange(result: .conversation)) }
                 row("Stay quiet unless it needs me", line: "Every run is still recorded", picked: a.result == .quiet) { save(AutomationChange(result: .quiet)) }
                 Text("Piopio has no channels. To get results on Telegram, have one of your agents run this.")
-                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 6)
             } else {
                 let telegram = runnerDef?.channels?["telegram"] != nil
@@ -993,7 +993,7 @@ struct AutomationPage: View {
                         }
                         let custom = a.budgetPerRunUsd.flatMap { v in Self.budgets.contains { abs($0 - v) < 0.001 } ? nil : v }
                         if otherBudget {
-                            TextField("0.75", text: $budgetText).textFieldStyle(.roundedBorder).frame(width: 64).font(.system(size: 12.5))
+                            TextField("0.75", text: $budgetText).textFieldStyle(.roundedBorder).frame(width: 64).font(.system(size: 12))
                                 .onSubmit {
                                     if let v = Double(budgetText.replacingOccurrences(of: "$", with: "")), v > 0 { save(AutomationChange(budgetPerRunUsd: .value(v))) }
                                     otherBudget = false
@@ -1096,20 +1096,20 @@ struct AutomationPage: View {
                 let list = isDraft ? [] : detail?.runs ?? []
                 if isDraft {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Not on yet.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        Text("Not on yet.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         Text(a.next.map { "First run would be \(Self.firstRun($0))" } ?? (a.on == .time ? "Not scheduled" : "It starts \(Self.lowerFirst(a.label))"))
-                            .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsFg.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 } else if list.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("No runs yet.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        Text("No runs yet.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         if let next = a.next {
-                            Text("First run: \(Self.firstRun(next))").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                            Text("First run: \(Self.firstRun(next))").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
                         } else {
-                            Text(a.on == .time ? "Not scheduled" : "When its event happens").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                            Text(a.on == .time ? "Not scheduled" : "When its event happens").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
@@ -1127,7 +1127,7 @@ struct AutomationPage: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(run.status == .running ? "\(Self.runWhen(run.firedAt)) · Running…" : Self.runWhen(run.firedAt))
-                    .font(.system(size: 12.5, weight: .medium)).foregroundStyle(tone)
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(tone)
                 Spacer()
                 if let cost = run.costUsd, cost > 0 {
                     Text(cost < 0.01 ? String(format: "$%.3f", cost) : String(format: "$%.2f", cost)).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dsFg3)
@@ -1461,7 +1461,7 @@ struct TriggerEditor: View {
         case .folder:
             SetupRow("In", subtitle: "A file appears or changes there (not in its subfolders)") {
                 Text(choice.folder.isEmpty ? "No folder" : (choice.folder as NSString).abbreviatingWithTildeInPath)
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)
                 Button("Choose…") {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true

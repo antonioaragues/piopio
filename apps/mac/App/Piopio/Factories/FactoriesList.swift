@@ -90,7 +90,7 @@ struct FactoriesPage: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if let today = FactoryWords.todayAcross(engine.factories) { Text(today).font(.system(size: 13)).foregroundStyle(Color.dsFg2) }
                 let now = FactoryWords.now(engine.factories)
-                if !now.isEmpty { Text(now).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                if !now.isEmpty { Text(now).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             }
         }
     }
@@ -101,7 +101,7 @@ struct FactoriesPage: View {
             ScrollView {
                 VStack(spacing: 12) {
                     VStack(spacing: 6) {
-                        Text("Start your first factory").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.dsFg)
+                        Text("Start your first factory").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg)
                         Text("It turns work into pull requests. \(Text("Blue steps").foregroundStyle(Color.accentColor)) wait for you.")
                             .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     }
@@ -145,7 +145,7 @@ struct FactoryPlaybookCard: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Color.dsFg2).frame(width: 18)
-                Text(playbook.name).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Text(playbook.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Text(about).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
@@ -159,7 +159,7 @@ struct FactoryPlaybookCard: View {
                             Circle().fill(asks ? Color.accentColor : .clear).overlay(Circle().strokeBorder(asks ? .clear : Color.dsFg3, lineWidth: 1)).frame(width: 9, height: 9)
                             Rectangle().fill(i == playbook.stations.count - 1 ? .clear : Color.dsLine).frame(height: 1)
                         }
-                        Text(s.name).font(.system(size: 11.5)).foregroundStyle(asks ? Color.accentColor : Color.dsFg2).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(s.name).font(.system(size: 12)).foregroundStyle(asks ? Color.accentColor : Color.dsFg2).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity)
                     .help(asks ? "\(s.does) · waits for you" : s.does)
@@ -187,7 +187,7 @@ struct ProjectFactoriesLink: View {
         let mine = engine.factories.filter { $0.project == project.id }
         VStack(alignment: .leading, spacing: 10) {
             Text(mine.isEmpty ? "A factory takes work in, from issues or a queue, and ships it as pull requests you merge. None works here yet." : "Each takes work in and ships it as pull requests you merge.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             ForEach(mine) { f in
                 Button { open(.factory(f.id)) } label: {
                     HStack(spacing: 8) {
@@ -203,7 +203,7 @@ struct ProjectFactoriesLink: View {
                 if !mine.isEmpty { Button("\(mine.count) \(mine.count == 1 ? "factory works" : "factories work") here ›") { open(.factories) } }
                 Button("New Factory…", action: new)
             }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12.5))
+            .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12))
         }
         // Captures: PIOPIO_DEMO_FACTORY_TAB=from-project goes on to the New factory sheet, as the button does.
         .onAppear { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "from-project" { new() } }
@@ -248,7 +248,7 @@ struct FactoryListRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
                     if f.waiting > 0 { StatusDot(status: .waiting) }
-                    Text(FactoryWords.short(f)).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text(FactoryWords.short(f)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                 }
                 Text(FactoryWords.takes(f)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
                 Text(FactoryWords.last(f)).font(.system(size: 12)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg3).lineLimit(1)
@@ -256,7 +256,7 @@ struct FactoryListRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             FactoryStationDots(factory: f)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(FactoryWords.state(f)).font(.system(size: 12.5)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg2)
+                Text(FactoryWords.state(f)).font(.system(size: 12)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg2)
                 if f.state != .draft { Text("\(f.shippedThisWeek) shipped this week").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             }
             .lineLimit(1).frame(width: 236, alignment: .trailing)
@@ -281,7 +281,7 @@ struct FactoryStationDots: View {
                 let n = (at?.waiting ?? 0) + (at?.working ?? 0) + (at?.held ?? 0)
                 if i > 0 { Rectangle().fill(Color.dsLine).frame(width: 12, height: 1).padding(.bottom, 3.5) }
                 VStack(spacing: 3) {
-                    Text(n > 0 ? "\(n)" : " ").font(.system(size: 10.5)).monospacedDigit().foregroundStyle(Color.dsFg2)
+                    Text(n > 0 ? "\(n)" : " ").font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.dsFg2)
                     Circle().fill(n > 0 ? color(at) : .clear).overlay(Circle().strokeBorder(n > 0 ? .clear : Color.dsFg3.opacity(0.5), lineWidth: 1)).frame(width: 8, height: 8)
                 }
                 .frame(width: 10)

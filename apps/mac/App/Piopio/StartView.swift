@@ -259,9 +259,9 @@ struct ConversationStart: View {
 
     /// "What's next in Tesis?", the place's name in grey; "What's on your mind?" with no project; "Temporary chat".
     private var title: Text {
-        if temporary, project == nil { return Text("Temporary chat").font(.system(size: 30, weight: .semibold)) }
-        guard let name = project?.name else { return Text("What's on your mind?").font(.system(size: 30, weight: .semibold)) }
-        return (Text("What's next in ") + Text(name).foregroundColor(Color.dsFg3) + Text("?")).font(.system(size: 30, weight: .semibold))
+        if temporary, project == nil { return Text("Temporary chat").font(.system(size: 28, weight: .semibold)) }
+        guard let name = project?.name else { return Text("What's on your mind?").font(.system(size: 28, weight: .semibold)) }
+        return (Text("What's next in ") + Text(name).foregroundColor(Color.dsFg3) + Text("?")).font(.system(size: 28, weight: .semibold))
     }
 
     /// The project the page is in.
@@ -322,7 +322,7 @@ struct ConversationStart: View {
             .buttonStyle(.plain).foregroundStyle(Color.accentColor)
             .help("Edit \(p.name)'s AGENTS.md")
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: 12))
         .padding(.leading, 14)
     }
 }
@@ -461,11 +461,11 @@ private struct CardText: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                Text(placeholder).font(.system(size: 16)).foregroundStyle(Color.dsFg3).padding(.leading, 5).allowsHitTesting(false)
+                Text(placeholder).font(.system(size: 15)).foregroundStyle(Color.dsFg3).padding(.leading, 5).allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
             TextEditor(text: $text)
-                .font(.system(size: 16))
+                .font(.system(size: 15))
                 .scrollContentBackground(.hidden)
                 .focused(focused, equals: field)
                 .frame(minHeight: minHeight, maxHeight: 220)
@@ -510,7 +510,7 @@ private struct MainActionStyle: ButtonStyle {
     let enabled: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13.5, weight: .medium))
+            .font(.system(size: 13, weight: .medium))
             .foregroundStyle(enabled ? Color.dsInvFg : Color.dsFg2)
             .padding(.horizontal, 14)
             .frame(height: 36)
@@ -676,7 +676,7 @@ private struct ChatStart: View {
                 ForEach(attachments) { a in
                     HStack(spacing: 6) {
                         Image(systemName: a.isImage ? "photo" : "doc").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-                        Text(a.name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+                        Text(a.name).font(.system(size: 12)).foregroundStyle(Color.dsFg).lineLimit(1)
                         Button { attachments.removeAll { $0.id == a.id } } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color.dsFg3) }
                             .buttonStyle(.plain).accessibilityLabel("Remove attachment \(a.name)")
                     }
@@ -794,7 +794,7 @@ private struct ContextChip: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(on ? Color.accentColor : Color.dsFg2)
-                Text(title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
             }
             .padding(.horizontal, 14)
             .frame(height: 36)
@@ -1033,7 +1033,7 @@ private struct TemplateGrid: View {
                     .frame(width: 28, height: 28)
                     .background(on ? StartStyle.accentWash : Color.dsTrack, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(t?.name ?? "From scratch").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text(t?.name ?? "From scratch").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
                     Text(t?.description ?? "Instructions you write").font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -1068,7 +1068,7 @@ private struct PillLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).frame(height: 28)
+        Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(height: 28)
     }
 }
 
@@ -1085,7 +1085,7 @@ private struct Pill: View {
                 Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                 Text(text).lineLimit(1).truncationMode(.tail)
             }
-            .font(.system(size: 12.5)).foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
+            .font(.system(size: 12)).foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
             .padding(.horizontal, 11).frame(height: 28)
             .frame(maxWidth: 220)
             .background(hovering ? Color.dsChip : Color.clear, in: Capsule())

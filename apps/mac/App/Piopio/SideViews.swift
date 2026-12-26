@@ -37,13 +37,13 @@ struct SideStartedBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.turn.up.left").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             Button { openConversation(engine, parentId) } label: {
                 HStack(spacing: 3) {
                     Text(parentTitle).lineLimit(1)
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
                 }
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .buttonStyle(.plain)
             .help("Open the conversation this one was started from")

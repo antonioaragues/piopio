@@ -107,7 +107,7 @@ struct ActionsRow: View {
             if actions.at != nil, actions.role == .user || !actions.meta.isEmpty { Text("·").foregroundStyle(Color(nsColor: DS.fg3)) }
             if let at = actions.at { MessageTime(date: at) }
         }
-        .font(.system(size: 11.5))
+        .font(.system(size: 12))
         .lineLimit(1)
     }
 
@@ -138,7 +138,7 @@ struct ActionsRow: View {
             Button { if let n = b.next { act(.switchBranch(n)) } } label: { Image(systemName: "chevron.right") }.disabled(b.next == nil).help("Next version")
         }
         .buttonStyle(.plain)
-        .font(.system(size: 11.5))
+        .font(.system(size: 12))
         .foregroundStyle(Color(nsColor: DS.fg3))
         .padding(.trailing, 8)
     }
@@ -264,7 +264,7 @@ struct RememberButton: View {
                     .frame(width: 320, height: 96)
                     .background(Color(nsColor: DS.chip), in: RoundedRectangle(cornerRadius: 8))
                 Text("Saves to \(destination). Edit it into one fact; you can change or forget it in Settings › Memory.")
-                    .font(.system(size: 11.5)).foregroundStyle(Color(nsColor: DS.fg3)).fixedSize(horizontal: false, vertical: true).frame(width: 320, alignment: .leading)
+                    .font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).fixedSize(horizontal: false, vertical: true).frame(width: 320, alignment: .leading)
                 HStack {
                     Spacer()
                     Button("Cancel") { open = false }.keyboardShortcut(.cancelAction)
@@ -347,10 +347,10 @@ public struct RewindPopover: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Rewind to before this message?").font(.system(size: 13.5, weight: .semibold))
+            Text("Rewind to before this message?").font(.system(size: 13, weight: .semibold))
             option(true, "Chat and files", filesDetail)
             option(false, "Chat only", "keep the files as they are")
-            Text("Your message goes back into the composer so you can edit it.").font(.system(size: 11.5)).foregroundStyle(Color(nsColor: DS.fg3))
+            Text("Your message goes back into the composer so you can edit it.").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3))
             HStack {
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
@@ -463,9 +463,9 @@ struct AskNextView: View {
             if let offer = model.learnOffer {
                 HStack(spacing: 8) {
                     Image(systemName: "lightbulb").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: 14)
-                    Text(offer).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: DS.fg2)).lineLimit(1).truncationMode(.tail)
+                    Text(offer).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg2)).lineLimit(1).truncationMode(.tail)
                     Button("Learn from it") { MainActor.assumeIsolated { model.onLearn?() } }
-                        .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: DS.accent))
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.accent))
                         .help("Propose what to keep from this (/learn)")
                     Spacer(minLength: 8)
                     Button { MainActor.assumeIsolated { model.onDismissLearn?() } } label: {
@@ -478,7 +478,7 @@ struct AskNextView: View {
             }
             if !model.items.isEmpty {
             HStack {
-                Text("Ask next").font(.system(size: 11.5)).foregroundStyle(Color(nsColor: DS.fg3))
+                Text("Ask next").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3))
                 Spacer()
                 Button { MainActor.assumeIsolated { model.onDismiss?() } } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: 20, height: 20).contentShape(Rectangle())
@@ -492,7 +492,7 @@ struct AskNextView: View {
                 Button { MainActor.assumeIsolated { model.onSend?(item) } } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "arrow.turn.down.right").font(.system(size: 11)).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: 14)
-                        Text(item).font(.system(size: 14)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).truncationMode(.tail)
+                        Text(item).font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).truncationMode(.tail)
                         Spacer(minLength: 8)
                         if model.highlighted == i { Text("Tab").font(.system(size: 11)).foregroundStyle(Color(nsColor: DS.fg3)) }
                     }

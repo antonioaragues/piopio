@@ -192,7 +192,7 @@ struct OverviewActivityTab: View {
                     Text("All numbers: \(a.groups.map { $0.id == "build" ? "Build" : $0.title.lowercased().replacingOccurrences(of: "piopio", with: "Piopio") }.joined(separator: ", "))").lineLimit(1)
                     Spacer()
                 }
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 .padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
@@ -252,7 +252,7 @@ struct OverviewActivityTab: View {
                 Text("Browser data").font(.system(size: 13))
                 Text(browserCleared ? "cleared" : "sign-ins, cookies and cache of Piopio's browser").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 Spacer()
-                Button("Clear browser data…") { confirmBrowser = true }.buttonStyle(SelectorStyle()).font(.system(size: 12.5))
+                Button("Clear browser data…") { confirmBrowser = true }.buttonStyle(SelectorStyle()).font(.system(size: 12))
             }
             .padding(.top, 2)
             if let cleaned { FinePrint(cleaned) }

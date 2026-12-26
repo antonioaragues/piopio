@@ -66,7 +66,7 @@ struct FilesPanel: View {
                 TextField("", text: $query, prompt: Text("Filter files").foregroundStyle(Color.dsFg3))
                     .textFieldStyle(.plain).font(.system(size: 13)).focused($searching)
                     .onSubmit { if let first = matches.first(where: { $0.kind == .file }) { preview = first.path } }
-                Text("⌘P").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text("⌘P").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             .padding(.horizontal, 10).frame(height: 32)
             // On the window (docs/design/card-layout F3): a step darker than it, no line.
@@ -77,7 +77,7 @@ struct FilesPanel: View {
                 Spacer(minLength: 6)
                 Text(BuildSummaryPaths.parent(cwd)).lineLimit(1).truncationMode(.head)
             }
-            .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+            .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             .padding(.horizontal, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
@@ -115,7 +115,7 @@ struct FilesPanel: View {
                 if mark != .read { Text("·") }
             }
         }
-        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+        .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
         .padding(.horizontal, 8)
     }
 }
@@ -317,7 +317,7 @@ struct FilePreviewPane: View {
             .font(.system(size: 13))
             HStack(spacing: 6) {
                 if let mark {
-                    Text(mark.word).font(.system(size: 10.5)).foregroundStyle(mark.color)
+                    Text(mark.word).font(.system(size: 11)).foregroundStyle(mark.color)
                         .padding(.horizontal, 4).padding(.vertical, 1)
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(mark.color.opacity(0.45), lineWidth: 1))
                 }

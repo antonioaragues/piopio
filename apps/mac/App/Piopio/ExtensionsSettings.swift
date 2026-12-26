@@ -105,7 +105,7 @@ struct ExtensionsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsBackLink(title: "Skills & extensions", action: back)
             SettingsHeader(title: "Packages", summary: "pi packages add skills and commands to any chat, and extensions to Build. Shared with the pi CLI.") {
-                Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12.5)) }
+                Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12)) }
                     .buttonStyle(PillStyle(kind: .toolbar))
                 AddButton(title: "Install") { installing = true }
             }
@@ -126,7 +126,7 @@ struct ExtensionsPane: View {
         HStack(spacing: 12) {
             tile
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .semibold))
                 Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             Spacer()
@@ -139,13 +139,13 @@ struct ExtensionsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsBackLink(title: "Skills & extensions", action: back)
             SettingsHeader(title: "Packages", summary: ["\(packages.count) package\(packages.count == 1 ? "" : "s")", updates > 0 ? "\(updates) update\(updates == 1 ? "" : "s")" : nil, "shared with the pi CLI"].compactMap { $0 }.joined(separator: " · ")) {
-                Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12.5)) }
+                Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12)) }
                     .buttonStyle(PillStyle(kind: .toolbar))
                 AddButton(title: "Install") { installing = true }
             }
             CardTitle(title: "Installed") {
                 Button(working == "update" ? "Updating…" : "Update all") { updateAll() }
-                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor).disabled(working != nil)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).disabled(working != nil)
             }
             ListCard {
                 ForEach(Array(packages.enumerated()), id: \.element.id) { i, p in
@@ -200,20 +200,20 @@ private struct PackageRow: View {
                 PackageTile(extensions: r.extensions.count, skills: r.skills.count)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(PackageText.name(package)).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(package.enabled ? Color.dsFg : Color.dsFg3)
-                        if !package.installed { Text("Not installed").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) } else if !package.enabled { Text("Off").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
+                        Text(PackageText.name(package)).font(.system(size: 13, weight: .semibold)).foregroundStyle(package.enabled ? Color.dsFg : Color.dsFg3)
+                        if !package.installed { Text("Not installed").font(.system(size: 12)).foregroundStyle(Color.dsFg2) } else if !package.enabled { Text("Off").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                     }
                     HStack(spacing: 6) {
                         ForEach(PackageText.badges(extensions: r.extensions.count, skills: r.skills.count, prompts: r.prompts.count), id: \.self) { b in
                             Text(b).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2).padding(.horizontal, 6).frame(height: 18).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 5))
                         }
-                        Text(PackageText.origin(package)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
+                        Text(PackageText.origin(package)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
                     }
                 }
                 Spacer(minLength: 12)
                 if let latest = package.latest {
                     Button(action: update) {
-                        Text(updating ? "Updating…" : "Update to \(latest)").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        Text(updating ? "Updating…" : "Update to \(latest)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
                             .padding(.horizontal, 9).frame(height: 22).background(Color.dsAccentSoft, in: Capsule())
                     }
                     .buttonStyle(.plain).disabled(updating)
@@ -249,8 +249,8 @@ struct InstallPackageSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Install a package").font(.system(size: 17, weight: .bold))
-            Text("From npm, a git repository, or a folder on this Mac").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.top, 2)
+            Text("Install a package").font(.system(size: 20, weight: .bold))
+            Text("From npm, a git repository, or a folder on this Mac").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 2)
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     TextField("npm:@scope/name, git:github.com/user/repo or a folder", text: $source)
@@ -276,7 +276,7 @@ struct InstallPackageSheet: View {
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 8) }
             HStack {
-                Text("Installs with pi, shared with the pi CLI").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text("Installs with pi, shared with the pi CLI").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 Button("Cancel", action: done).buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
                 Button(installing ? "Installing…" : "Install") { install() }
@@ -306,10 +306,10 @@ struct InstallPackageSheet: View {
                 PackageTile(extensions: p.extensions.count, skills: p.skills.count, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(p.name ?? normalized).font(.system(size: 14, weight: .semibold))
+                        Text(p.name ?? normalized).font(.system(size: 13, weight: .semibold))
                         Text([p.version, p.author.map { "by \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     }
-                    if let d = p.description { Text(d).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(2) }
+                    if let d = p.description { Text(d).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2) }
                 }
                 Spacer()
             }
@@ -326,7 +326,7 @@ struct InstallPackageSheet: View {
                 if !p.themes.isEmpty { part("Themes", p.themes.joined(separator: ", "), "Not shown in Piopio", muted: true) }
                 if !p.extensions.isEmpty { part("Terminal panels", nil, "Not shown in Piopio", muted: true) }
                 if p.contentsKnown, p.extensions.isEmpty, p.skills.isEmpty, p.prompts.isEmpty, p.themes.isEmpty {
-                    Text("Nothing pi can load was found in it.").font(.system(size: 12.5)).foregroundStyle(Color.dsAmber)
+                    Text("Nothing pi can load was found in it.").font(.system(size: 12)).foregroundStyle(Color.dsAmber)
                 }
             }
             .padding(14)
@@ -337,9 +337,9 @@ struct InstallPackageSheet: View {
     private func part(_ title: String, _ names: String?, _ where_: String, muted: Bool = false) -> some View {
         HStack(spacing: 8) {
             (Text(title).fontWeight(.semibold) + Text(names.map { ": \($0)" } ?? ""))
-                .font(.system(size: 12.5)).foregroundStyle(muted ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
+                .font(.system(size: 12)).foregroundStyle(muted ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 10)
-            Text(where_).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize()
+            Text(where_).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize()
         }
     }
 
@@ -405,11 +405,11 @@ private struct PackageDetail: View {
                     info("Source", package.source, mono: true)
                     if let path = package.installedPath {
                         HStack(spacing: 10) {
-                            Text("Installed in").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
+                            Text("Installed in").font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
                             Text(path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-                                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                         }
                         .padding(.horizontal, 14).frame(minHeight: 40)
                     }
@@ -451,7 +451,7 @@ private struct PackageDetail: View {
                     .toggleStyle(.switch).controlSize(.mini).labelsHidden().help("All of its \(title.lowercased())")
                 }
                 ListCard {
-                    if items.isEmpty { Text("Turned off").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading) }
+                    if items.isEmpty { Text("Turned off").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading) }
                     ForEach(Array(items.enumerated()), id: \.element.path) { i, item in
                         HStack(spacing: 10) {
                             Text((slash ? "/" : "") + PackageText.resource(item.path)).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(item.enabled && kindOn ? Color.dsFg : Color.dsFg3)
@@ -472,7 +472,7 @@ private struct PackageDetail: View {
     private func info(_ label: String, _ value: String, mono: Bool = false) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
+                Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
                 Text(value).font(.system(size: 12, design: mono ? .monospaced : .default)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer()
             }
@@ -540,10 +540,10 @@ struct McpMemoryEditor: View {
                 }
                 Button("Load Tools") { Task { await loadTools() } }.buttonStyle(PillStyle(compact: true))
             }
-            Text("Arguments are JSON; {bank}, {query}, {content}, {source}, {at}, {id}, {limit} and {budget} are filled in.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+            Text("Arguments are JSON; {bank}, {query}, {content}, {source}, {at}, {id}, {limit} and {budget} are filled in.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             ForEach(Self.ops, id: \.0) { op, title in
                 HStack(alignment: .top) {
-                    Text(title).font(.system(size: 12.5, weight: .medium)).frame(width: 110, alignment: .leading)
+                    Text(title).font(.system(size: 12, weight: .medium)).frame(width: 110, alignment: .leading)
                     Picker("", selection: Binding(get: { toolNames[op] ?? "" }, set: { toolNames[op] = $0 })) {
                         Text("None").tag("")
                         ForEach(Array(Set(tools.map(\.name) + [toolNames[op] ?? ""]).filter { !$0.isEmpty }).sorted(), id: \.self) { Text($0).tag($0) }
@@ -643,7 +643,7 @@ struct MemoryTrySheet: View {
                 Button("Recall") { Task { await recall() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-            List(hits, id: \.self) { h in Text(h.text).font(.system(size: 12.5)) }.frame(height: 220)
+            List(hits, id: \.self) { h in Text(h.text).font(.system(size: 12)) }.frame(height: 220)
             HStack { Spacer(); Button("Done") { dismiss() }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction) }
         }
         .padding(20)

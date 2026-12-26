@@ -176,7 +176,7 @@ struct AppPage: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Color.dsAmber)
-                Text(text).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if let action { Button(action, action: run).buttonStyle(PillStyle(compact: true)) }
             }
@@ -295,10 +295,10 @@ struct AppConversationPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Spacer()
             Text("Ask about it: “Which month was highest?”\nOr ask for a change: “Add a budget line at 1.100 €.”")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Ask or ask for a change…", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 13.5)).lineLimit(1...6).focused($focused)
+                    .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...6).focused($focused)
                     .onSubmit(start)
                 Button(action: start) { Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold)) }
                     .buttonStyle(PillStyle(kind: .primary, compact: true))

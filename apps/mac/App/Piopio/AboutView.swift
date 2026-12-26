@@ -61,7 +61,7 @@ private struct AboutSide: View {
             if updater.isConfigured {
                 (Text(updater.installsAutomatically ? "Updates install by themselves when you quit. " : "Updates wait for you to install them. ")
                  + Text("Change").foregroundStyle(Color.accentColor))
-                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     .multilineTextAlignment(.center)
                     .onTapGesture { openSettings(.general) }
             }
@@ -74,7 +74,7 @@ private struct AboutSide: View {
     private func link(_ title: String, _ url: String, last: Bool = false) -> some View {
         Button { if let u = URL(string: url), ContentLink.allows(u) { NSWorkspace.shared.open(u) } } label: {
             HStack {
-                Text(title).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text(title).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
             }
@@ -141,7 +141,7 @@ private struct UpdateStatus: View {
         HStack(alignment: .top, spacing: 8) {
             icon.font(.system(size: 13)).foregroundStyle(tint).frame(width: 14).padding(.top, 1)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
                 HStack(spacing: 0) {
                     Text(detail).foregroundStyle(Color.dsFg2)
                     if let action {
@@ -150,7 +150,7 @@ private struct UpdateStatus: View {
                             .disabled(!updater.canCheck && action.0 != "What's in it")
                     }
                 }
-                .font(.system(size: 11.5))
+                .font(.system(size: 12))
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -158,8 +158,8 @@ private struct UpdateStatus: View {
 
     private func words(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
-            Text(detail).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
+            Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 }
@@ -173,7 +173,7 @@ private struct VersionHistory: View {
         let releases = whatsNew.changelog.releases
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("What's new").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text("What's new").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Text("\(releases.count) \(releases.count == 1 ? "version" : "versions")").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             .padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 8)
@@ -222,7 +222,7 @@ private struct VersionEntry: View {
             .frame(width: 10)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text(version).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    Text(version).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
                     if let date { Text(date).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                     if let tag { label(tag) }
                 }
@@ -230,7 +230,7 @@ private struct VersionEntry: View {
                 Text(content.headline ?? "Piopio \(version)").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg)
                     .fixedSize(horizontal: false, vertical: true)
                 if let lead = content.lead {
-                    Text(inline(lead)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(3)
+                    Text(inline(lead)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                 }
                 if content.isRich {
@@ -241,7 +241,7 @@ private struct VersionEntry: View {
                                     .frame(height: 62)
                                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.dsLine, lineWidth: 0.5))
-                                Text(h.title).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                                Text(h.title).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -287,7 +287,7 @@ private struct VersionEntry: View {
             Text("•").foregroundStyle(Color.dsFg3)
             Text(inline(markdown)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: 12))
     }
 
     private func open() {

@@ -303,14 +303,14 @@ struct ToolsBlock: View {
                 ForEach(mcp) { ToolChoiceRow(choice: $0, off: off, thread: thread) }
             }
             HStack(spacing: 6) {
-                Text("For this \(summary.ref.kind == .build ? "session" : "chat") only.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text("For this \(summary.ref.kind == .build ? "session" : "chat") only.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 SummaryLink("Settings…") { openSettings(.connectors) }
             }
             .padding(.top, 10)
             if !unavailable.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Self.offInSettings(unavailable, chatMcpOff: web && !(engine.settings?.chat.mcp ?? false)))
-                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     SummaryLink("Turn on…") { openSettings(unavailable.contains { $0.group == .app } ? .connectors : .tools) }
                 }
                 .padding(.top, 4)
@@ -369,7 +369,7 @@ struct SkillsBlock: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(Self.name(skill)).font(.system(size: 13)).lineLimit(1)
                         if !skill.description.isEmpty {
-                            Text(skill.description).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(2)
+                            Text(skill.description).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -378,7 +378,7 @@ struct SkillsBlock: View {
                 .help("Type /\(skill.name) to use it\(skill.source.map { " · from \($0)" } ?? "")")
             }
             HStack(spacing: 6) {
-                Text("Loaded when a task needs one, or with /.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text("Loaded when a task needs one, or with /.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 SummaryLink("Manage…") { openSettings(.skills) }
             }
             .padding(.top, 10)
@@ -590,7 +590,7 @@ struct PlanBlock: View {
                 }
                 if open, let detail = todo.detail {
                     Text(detail)
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineSpacing(2)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
                 }

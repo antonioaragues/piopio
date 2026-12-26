@@ -194,7 +194,7 @@ struct WhatsNewPage: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: 12))
         .padding(.horizontal, 18).padding(.vertical, 8)
         .background(DataColor.yolkSoft)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
@@ -206,7 +206,7 @@ struct WhatsNewPage: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("That's everything new in \(WhatsNew.short(version)).").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Text("This page stays in the sidebar until you're done with it. About Piopio has every version.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer(minLength: 8)
             Button("Done") { WhatsNew.shared.dismiss(); back() }.buttonStyle(PillStyle(compact: true))
@@ -235,7 +235,7 @@ struct WhatsNewBody: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 8)
             if let lead = content.lead {
-                Text(inline(lead)).font(.system(size: 14)).foregroundStyle(Color.dsFg2)
+                Text(inline(lead)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     .frame(maxWidth: 560, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 22)
@@ -272,7 +272,7 @@ private struct WhatsNewEarlier: View {
         let content = release.content
         VStack(alignment: .leading, spacing: 0) {
             Text("Also in \(WhatsNew.short(release.version))").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.bottom, 4)
-            Text(content.headline ?? "Piopio \(release.version)").font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.bottom, 6)
+            Text(content.headline ?? "Piopio \(release.version)").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.bottom, 6)
             ForEach(Array(content.highlights.enumerated()), id: \.offset) { _, h in HighlightRow(highlight: h) }
             SmallerChanges(sections: content.sections).padding(.top, 14)
         }
@@ -309,8 +309,8 @@ private struct HighlightHero: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("New").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).padding(.bottom, 6)
-            Text(highlight.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.dsFg)
+            Text("New").font(.system(size: 12)).foregroundStyle(Color.dsFg3).padding(.bottom, 6)
+            Text(highlight.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
             Text(inline(highlight.text)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -384,7 +384,7 @@ private struct HighlightAction: View {
     var body: some View {
         if let link {
             if preInstall {
-                Text("After updating").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("After updating").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             } else {
                 Button { WhatsNew.open(link.url) } label: {
                     HStack(spacing: 5) { Text(link.label); Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)) }
@@ -409,8 +409,8 @@ struct HighlightRow: View {
                 .frame(width: compact ? 28 : 34, height: compact ? 28 : 34)
                 .background(Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: compact ? 7 : 9, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
-                if !highlight.title.isEmpty { Text(highlight.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg) }
-                Text(inline(highlight.text)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                if !highlight.title.isEmpty { Text(highlight.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg) }
+                Text(inline(highlight.text)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
@@ -450,12 +450,12 @@ private struct SmallerChanges: View {
 
     private func column(_ section: Changelog.Section) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(section.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.bottom, 6)
+            Text(section.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.bottom, 6)
             ForEach(Array(section.items.enumerated()), id: \.offset) { i, item in
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Image(systemName: section.title.lowercased().hasPrefix("fix") ? "wrench.adjustable" : "plus")
                         .font(.system(size: 10, weight: .medium)).foregroundStyle(Color.dsFg3).frame(width: 12)
-                    Text(inline(item)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    Text(inline(item)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 5)

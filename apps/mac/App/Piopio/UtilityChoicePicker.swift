@@ -20,7 +20,7 @@ struct UtilityChoicePicker: View {
             Divider()
             item("Off", choice == .off) { set(.off) }
         } label: {
-            Text(label).font(.system(size: 12.5, weight: .medium))
+            Text(label).font(.system(size: 12, weight: .medium))
         }
         .menuStyle(.button).buttonStyle(PillStyle(compact: true)).fixedSize()
         .popover(isPresented: $pickingModel) {

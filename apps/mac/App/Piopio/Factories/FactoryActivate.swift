@@ -30,14 +30,14 @@ struct FactoryMatchesList: View {
                 Text(head).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 if reading { ProgressView().controlSize(.mini) } else {
-                    Button("Look Again") { Task { await look() } }.buttonStyle(.link).font(.system(size: 12.5))
+                    Button("Look Again") { Task { await look() } }.buttonStyle(.link).font(.system(size: 12))
                 }
             }
             if let error = preview?.error ?? failed {
                 Text("GitHub couldn't be read, so this isn't what's there now. \(error)")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
             } else if preview != nil && matches.isEmpty {
-                if single { Text("No open issue has the label \(label). Paste one to try it.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) } else { empty }
+                if single { Text("No open issue has the label \(label). Paste one to try it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2) } else { empty }
             } else if !matches.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -83,7 +83,7 @@ struct FactoryMatchesList: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text("#\(m.number)").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Color.dsFg3)
+                    Text("#\(m.number)").font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dsFg3)
                     Text(m.title).font(.system(size: 13)).foregroundStyle(m.status == .skipped ? Color.dsFg2 : Color.dsFg).lineLimit(1)
                 }
                 Text(why(m)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
@@ -117,12 +117,12 @@ struct FactoryMatchesList: View {
     /// Nothing matches: a pasted issue shows what would happen to one.
     private var empty: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("No open issue has the label \(label). Paste one to see what would happen to it.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
-            TextEditor(text: $sample).font(.system(size: 12.5)).scrollContentBackground(.hidden).padding(6)
+            Text("No open issue has the label \(label). Paste one to see what would happen to it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            TextEditor(text: $sample).font(.system(size: 12)).scrollContentBackground(.hidden).padding(6)
                 .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).frame(height: 84)
                 .accessibilityLabel("An issue: its title on the first line, then its text")
             HStack {
-                if let sampleAnswer { Text(sampleAnswer).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true) }
+                if let sampleAnswer { Text(sampleAnswer).font(.system(size: 12)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true) }
                 Spacer()
                 Button("Try the Rules") { trySample() }.buttonStyle(PillStyle(kind: .toolbar)).disabled(sample.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .help("The rules only: no model reads it, and it isn't added anywhere")
@@ -172,7 +172,7 @@ struct FactoryPreviewSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What would match").font(.system(size: 15, weight: .semibold))
             Text("What would happen to each open issue labeled \(label). Free: no model reads them, and nothing starts from here.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             FactoryMatchesList(engine: engine, factory: factory.id, label: label, preview: $preview)
             HStack {
                 Spacer()
@@ -218,19 +218,19 @@ struct FactoryActivateSheet: View {
             if let t = factory.trial, FactoryWords.ongoing(t) {
                 Divider()
                 if t.done { shipTrial(t) } else {
-                    Text("The trial of \(FactoryWords.name(t)) isn't done. It goes on as a trial, and publishes nothing.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    Text("The trial of \(FactoryWords.name(t)) isn't done. It goes on as a trial, and publishes nothing.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let label {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Issues that match already").font(.system(size: 13.5, weight: .semibold))
-                    Text("They don't start by themselves. Select the ones to start now.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("Issues that match already").font(.system(size: 13, weight: .semibold))
+                    Text("They don't start by themselves. Select the ones to start now.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 FactoryMatchesList(engine: engine, factory: factory.id, label: label, selected: $selected, preview: $preview)
-                Text(cost).font(.system(size: 12.5)).foregroundStyle(started.isEmpty ? Color.dsFg3 : Color.dsFg)
+                Text(cost).font(.system(size: 12)).foregroundStyle(started.isEmpty ? Color.dsFg3 : Color.dsFg)
             }
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()
                 Button("Cancel") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
@@ -253,9 +253,9 @@ struct FactoryActivateSheet: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Toggle("", isOn: $trial).toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Ship what the trial made")
             VStack(alignment: .leading, spacing: 3) {
-                Text("Ship what the trial made").font(.system(size: 13.5, weight: .semibold))
+                Text("Ship what the trial made").font(.system(size: 13, weight: .semibold))
                 Text("\(t.issue.map { "#\($0) " } ?? "")\(t.title)").font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                Text(whatNext).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Text(whatNext).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -268,7 +268,7 @@ struct FactoryActivateSheet: View {
 
     private func fact(_ name: String, _ value: String) -> some View {
         GridRow {
-            Text(name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+            Text(name).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             Text(value).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         }
     }

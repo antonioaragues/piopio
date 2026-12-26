@@ -145,8 +145,8 @@ struct GitMenu: View {
             } else {
             HStack(spacing: 5) {
                 Image(systemName: summary.worktree != nil ? "square.split.2x1" : "arrow.triangle.branch").font(.system(size: 13))
-                if let s = git.status, s.ahead > 0 { Text("↑\(s.ahead)").font(.system(size: 11.5)) }
-                if let s = git.status, s.behind > 0 { Text("↓\(s.behind)").font(.system(size: 11.5)) }
+                if let s = git.status, s.ahead > 0 { Text("↑\(s.ahead)").font(.system(size: 12)) }
+                if let s = git.status, s.behind > 0 { Text("↓\(s.behind)").font(.system(size: 12)) }
                 if git.busy != nil { ProgressView().controlSize(.mini) }
             }
             }
@@ -315,7 +315,7 @@ struct CommitSheet: View {
     }
 
     private func groupTitle(_ title: String) -> some View {
-        Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.dsFg2).padding(.bottom, 2)
+        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2).padding(.bottom, 2)
     }
 
     private func fileToggle(_ file: GitFile) -> some View {

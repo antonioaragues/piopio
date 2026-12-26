@@ -19,7 +19,7 @@ struct MoveReviewSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(toCloud ? "Keep \(title) always on" : "Move \(title) to this Mac?").font(.system(size: 15, weight: .semibold))
                 Text(toCloud ? "\(destination). It keeps going with your Mac off, and you can bring it back anytime." : "It runs here again, with what it did there.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             if let checks {
                 let ready = checks.filter { $0.status == .ready }
@@ -43,7 +43,7 @@ struct MoveReviewSheet: View {
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Checking what it uses…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("Checking what it uses…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
             HStack {
@@ -88,7 +88,7 @@ struct MoveCheckRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: icon(check.status)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tint(check.status)).frame(width: 14)
-            Text(check.text).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            Text(check.text).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let id = check.connect, let connector = engine.connectors.first(where: { $0.id == id }) {
                 let busy = engine.cloudAppLogin?.connector.id == id && engine.cloudAppLogin?.finished == false

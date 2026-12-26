@@ -32,7 +32,7 @@ struct AddCoordinatorSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Add a coordinator to \(project.name)").font(.system(size: 17, weight: .bold))
+            Text("Add a coordinator to \(project.name)").font(.system(size: 20, weight: .bold))
             Text("One conversation to ask for everything in this project. Piopio starts a thread for each piece of work there and tells you what needs you.")
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 12) {
@@ -42,7 +42,7 @@ struct AddCoordinatorSheet: View {
                 fact("If you remove it", "Its threads become normal conversations.")
             }
             if let problem {
-                Text(problem).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.system(size: 12)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()

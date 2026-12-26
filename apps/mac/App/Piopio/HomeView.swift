@@ -137,7 +137,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.system(size: 13)).foregroundStyle(Color.dsFg3)
-                Text(piopio.mood.greeting(name: Self.firstName, date: .now)).font(.system(size: 32, weight: .semibold)).tracking(-0.8).foregroundStyle(Color.dsFg)
+                Text(piopio.mood.greeting(name: Self.firstName, date: .now)).font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Color.dsFg)
             }
             AskBox(engine: engine, item: $item, perch: perch, temporary: $temporary, asks: true)
         }
@@ -222,7 +222,7 @@ struct HomeView: View {
         }
         if entries.count > Self.shown {
             Button(showAll ? "Show fewer" : "Show \(entries.count - Self.shown) more") { withAnimation(.snappy(duration: 0.18)) { showAll.toggle() } }
-                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                 .contentShape(Rectangle())
@@ -240,7 +240,7 @@ struct HomeView: View {
                         .frame(width: 28, height: 28)
                         .background(Color.dsChip, in: Circle())
                     (Text(line.source.name).fontWeight(.medium) + Text(line.automation == nil ? " \(line.text)" : " · \(line.text)"))
-                        .font(.system(size: 13.5)).foregroundStyle(line.quiet ? Color.dsFg3 : Color.dsFg)
+                        .font(.system(size: 13)).foregroundStyle(line.quiet ? Color.dsFg3 : Color.dsFg)
                         .lineLimit(2).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     // A dot only for what failed.
@@ -262,7 +262,7 @@ struct HomeView: View {
         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
             // Past midnight: what's next tomorrow, under a divider.
             if row.tomorrow == true, i == 0 || rows[i - 1].tomorrow != true {
-                Text("Tomorrow").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.dsFg3).padding(.leading, 12).padding(.top, 10).padding(.bottom, 2)
+                Text("Tomorrow").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg3).padding(.leading, 12).padding(.top, 10).padding(.bottom, 2)
             }
             timelineRow(row)
         }
@@ -284,12 +284,12 @@ struct HomeView: View {
         return Button { open(row.source, automation: row.automation) } label: {
             HStack(spacing: 12) {
                 Text(now ? "now" : row.at.map(Self.clock) ?? "any")
-                    .font(.system(size: 12.5, weight: now ? .semibold : .regular).monospacedDigit())
+                    .font(.system(size: 12, weight: now ? .semibold : .regular).monospacedDigit())
                     .foregroundStyle(now ? Color.accentColor : past ? Color.dsFg3.opacity(0.8) : Color.dsFg2)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(width: 48, alignment: .leading)
                 (Text(label).foregroundStyle(past ? Color.dsFg3 : Color.dsFg).fontWeight(now ? .semibold : .regular) + Text(mark).foregroundStyle(Color.dsFg3))
-                    .font(.system(size: 13.5)).lineLimit(2).multilineTextAlignment(.leading)
+                    .font(.system(size: 13)).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Text(origin).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
             }
@@ -888,7 +888,7 @@ struct AskBox: View {
             HStack(spacing: 6) {
                 ForEach(attachments) { a in
                     HStack(spacing: 6) {
-                        Text(a.name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+                        Text(a.name).font(.system(size: 12)).foregroundStyle(Color.dsFg).lineLimit(1)
                         Button { attachments.removeAll { $0.id == a.id } } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color.dsFg3) }
                             .buttonStyle(.plain).accessibilityLabel("Remove attachment \(a.name)")
                     }
@@ -1094,7 +1094,7 @@ struct TargetPicker: View {
     }
 
     private func header(_ title: String) -> some View {
-        Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.dsFg3).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
+        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg3).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
     }
 
     private func row(_ title: String, detail: String? = nil, trailing: String? = nil, symbol: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -1106,7 +1106,7 @@ struct TargetPicker: View {
                     if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle) }
                 }
                 Spacer()
-                if let trailing { Text(trailing).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                if let trailing { Text(trailing).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 if on { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg2) }
             }
             .padding(.horizontal, 12).padding(.vertical, 5).contentShape(Rectangle())

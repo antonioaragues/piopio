@@ -12,12 +12,12 @@ struct YourSkillsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Your skills") {
                 Button("New skill") { editing = SkillEditTarget(path: nil) }
-                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             }
             ListCard {
                 if skills.isEmpty {
                     Text("None yet. /learn proposes one when you walk Piopio through a job worth repeating, or make one here.")
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .padding(.horizontal, 14).frame(minHeight: 52, alignment: .leading)
                 }
                 ForEach(Array(skills.enumerated()), id: \.element.id) { i, skill in
@@ -26,7 +26,7 @@ struct YourSkillsCard: View {
                             Image(systemName: "text.book.closed").font(.system(size: 14)).foregroundStyle(Color.dsFg2).frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text(skill.name).font(.system(size: 13.5, weight: .semibold))
+                                    Text(skill.name).font(.system(size: 13, weight: .semibold))
                                     if skill.manual { Text("/skill:\(skill.name) only").font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
                                 }
                                 Text(skill.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
@@ -86,7 +86,7 @@ struct SkillSheet: View {
                 TextEditor(text: $body_).font(.system(size: 12, design: .monospaced)).frame(minHeight: 180)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.dsLine, lineWidth: 0.5))
             }
-            Toggle("Only when I ask for it with /skill:\(name.isEmpty ? "name" : name)", isOn: $manual).toggleStyle(.checkbox).font(.system(size: 12.5))
+            Toggle("Only when I ask for it with /skill:\(name.isEmpty ? "name" : name)", isOn: $manual).toggleStyle(.checkbox).font(.system(size: 12))
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             HStack(spacing: 10) {
                 if path != nil {
@@ -110,7 +110,7 @@ struct SkillSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
             content()
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+            Text(hint).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 

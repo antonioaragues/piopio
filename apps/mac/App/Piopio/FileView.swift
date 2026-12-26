@@ -379,7 +379,7 @@ private struct PDFDocumentView: View {
             PDFKitView(url: url, pages: $pages)
             if pages > 0 {
                 Rectangle().fill(Color.dsLine).frame(height: 0.5)
-                Text(pages == 1 ? "1 page" : "\(pages) pages").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).frame(height: 26)
+                Text(pages == 1 ? "1 page" : "\(pages) pages").font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(height: 26)
             }
         }
     }
@@ -428,7 +428,7 @@ private struct ImageFile: View {
                 .onTapGesture(count: 2) { actual.toggle() }
                 .help(actual ? "Double-click to fit" : "Double-click for actual size")
                 Rectangle().fill(Color.dsLine).frame(height: 0.5)
-                Text("\(Self.pixels(image)) · \(actual ? "actual size" : "fitted")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).frame(height: 26)
+                Text("\(Self.pixels(image)) · \(actual ? "actual size" : "fitted")").font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(height: 26)
             }
         } else {
             Text("Can't show this image.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
@@ -580,7 +580,7 @@ struct FileSheet: View {
                 Image(systemName: FileKind.of(url).icon).foregroundStyle(Color.dsFg3)
                 Text(url.lastPathComponent).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 }
                 Spacer()
                 Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: { Image(systemName: "folder") }
@@ -612,7 +612,7 @@ struct FileSheet: View {
                 .buttonStyle(IconButtonStyle()).disabled(index == 0)
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .help("Previous").accessibilityLabel("Previous")
-            Text("\(index + 1) of \(urls.count)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).monospacedDigit()
+            Text("\(index + 1) of \(urls.count)").font(.system(size: 12)).foregroundStyle(Color.dsFg3).monospacedDigit()
                 .fixedSize()
             Button { index += 1 } label: { Image(systemName: "chevron.right") }
                 .buttonStyle(IconButtonStyle()).disabled(index == urls.count - 1)

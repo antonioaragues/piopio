@@ -90,10 +90,10 @@ struct AutomationCardView: View {
     private var gone: some View {
         HStack(spacing: 0) {
             (Text(model.state == .undone ? "Undone. " : "Removed. ") + Text("\(s.name) won't run.").foregroundColor(color(DS.fg2)))
-                .font(.system(size: 12.5)).foregroundStyle(color(DS.fg)).lineLimit(1)
+                .font(.system(size: 12)).foregroundStyle(color(DS.fg)).lineLimit(1)
             Text(" ")
             Button("Redo") { act(.restoreAutomation(id: s.id)) }
-                .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(color(DS.accent))
+                .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(color(DS.accent))
                 .help("Bring it back as it was")
             Spacer(minLength: 0)
         }
@@ -106,8 +106,8 @@ struct AutomationCardView: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.changed ? "Changed automation" : "New automation").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(color(DS.accent))
-                Text(s.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(color(DS.fg)).lineLimit(2)
+                Text(model.changed ? "Changed automation" : "New automation").font(.system(size: 12, weight: .semibold)).foregroundStyle(color(DS.accent))
+                Text(s.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(color(DS.fg)).lineLimit(2)
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,7 +129,7 @@ struct AutomationCardView: View {
             .background(color(Self.strip))
             HStack(spacing: 8) {
                 Button { act(.openAutomation(id: s.id)) } label: {
-                    Text("Open in Automations").font(.system(size: 12.5, weight: .medium)).foregroundStyle(color(DS.invfg))
+                    Text("Open in Automations").font(.system(size: 12, weight: .medium)).foregroundStyle(color(DS.invfg))
                         .padding(.horizontal, 12).frame(height: 28)
                         .background(color(DS.inv), in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
                         .contentShape(Rectangle())
@@ -137,7 +137,7 @@ struct AutomationCardView: View {
                 .buttonStyle(.plain)
                 if !model.changed {
                     Button { act(.undoAutomation(id: s.id, undoId: model.undoId)) } label: {
-                        Text("Undo").font(.system(size: 12.5, weight: .medium)).foregroundStyle(color(DS.fg))
+                        Text("Undo").font(.system(size: 12, weight: .medium)).foregroundStyle(color(DS.fg))
                             .padding(.horizontal, 12).frame(height: 28)
                             .overlay(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous).strokeBorder(color(DS.fg).opacity(0.14)))
                             .contentShape(Rectangle())

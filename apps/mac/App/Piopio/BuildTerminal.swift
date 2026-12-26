@@ -144,7 +144,7 @@ struct TerminalDrawer: View {
                 ForEach(tabs) { tab in
                     HStack(spacing: 6) {
                         Circle().fill(tab.running ? Color(white: 0.85) : Color(white: 0.45)).frame(width: 6, height: 6)
-                        Text(tab.title).font(.system(size: 11.5, weight: .medium))
+                        Text(tab.title).font(.system(size: 12, weight: .medium))
                         Button { store.close(tab) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                             .buttonStyle(.plain)
                             .help("Close this terminal")
@@ -160,7 +160,7 @@ struct TerminalDrawer: View {
                     HStack(spacing: 6) {
                         Circle().fill(p.status == .running ? Color(white: 0.85) : Color(white: 0.45)).frame(width: 6, height: 6)
                         // A worktree's Setup or Archive, which the engine started (docs/spec/52 PJ7), or the agent's.
-                        Text(p.script == .setup ? "Setup · worktree" : p.script == .archive ? "Archive · worktree" : "\(BackgroundWork.label(p)) · agent").font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                        Text(p.script == .setup ? "Setup · worktree" : p.script == .archive ? "Archive · worktree" : "\(BackgroundWork.label(p)) · agent").font(.system(size: 12, weight: .medium)).lineLimit(1)
                     }
                     .foregroundStyle(Color(red: 0xE5 / 255, green: 0xE5 / 255, blue: 0xEA / 255).opacity(p.id == process?.id ? 1 : 0.6))
                     .padding(.horizontal, 10)
@@ -208,7 +208,7 @@ struct TerminalDrawer: View {
                     .help("Hide the terminal (⌃`)")
             }
             .buttonStyle(.plain)
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(Color(red: 0xE5 / 255, green: 0xE5 / 255, blue: 0xEA / 255))
             .padding(.horizontal, 10)
             .frame(height: 34)

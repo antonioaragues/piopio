@@ -272,7 +272,7 @@ struct QuickChatView: View {
                     Text("\(model.modelName) · esc to close").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 .foregroundStyle(Color.dsFg2)
                 .padding(.horizontal, 18)
                 .frame(height: 36)

@@ -114,12 +114,12 @@ struct ProjectSettingsSheet: View {
                     .frame(width: 32, height: 32)
                     .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(project.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(project.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                     Text(Self.tilde(project.path)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer()
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)]) }
-                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .padding(.horizontal, 20).padding(.vertical, 14)
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
@@ -201,7 +201,7 @@ struct ProjectSettingsSheet: View {
                         Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
                         Text("Add folder…")
                     }
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).contentShape(Rectangle())
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 Text("or drop folders here").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -222,7 +222,7 @@ struct ProjectSettingsSheet: View {
         HStack(spacing: 9) {
             Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 16)
             Text(name).font(.system(size: 13)).lineLimit(1)
-            Text(Self.tilde(path)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
+            Text(Self.tilde(path)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
             if let linked, let project {
                 Menu {
@@ -237,12 +237,12 @@ struct ProjectSettingsSheet: View {
                     Divider()
                     Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
                     Button("Unlink") { Task { await engine.unlinkFolder(linked.path, from: project) } }
-                } label: { Text(access).font(.system(size: 12.5)) }
+                } label: { Text(access).font(.system(size: 12)) }
                     .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
                     .foregroundStyle(linked.edit ? Color.dsFg2 : Color.dsFg2)
                     .accessibilityLabel("\(name): \(access)")
             } else {
-                Text(access).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.trailing, 6)
+                Text(access).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.trailing, 6)
             }
         }
         .padding(.horizontal, 14).frame(minHeight: 40)
@@ -623,7 +623,7 @@ struct ProjectFileEditor: View {
                         Image(systemName: "arrow.up.forward.square").font(.system(size: 12))
                         Text("Open in \(Editor.preferred?.name ?? "default app")")
                     }
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 12))
                 }
                 .buttonStyle(ChipStyle())
                 .keyboardShortcut("o", modifiers: .command)
@@ -633,7 +633,7 @@ struct ProjectFileEditor: View {
             if let conflict { conflictBar(conflict) } else {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                    Text(file.hint(project)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text(file.hint(project)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 10)
@@ -647,7 +647,7 @@ struct ProjectFileEditor: View {
                 .accessibilityLabel(file.title)
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
             HStack(spacing: 14) {
-                Text(status).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text(status).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 if file == .memory { meter }
                 Button("Undo all") { text = original }
@@ -692,7 +692,7 @@ struct ProjectFileEditor: View {
         let merged = LineMerge.merge(base: base, theirs: disk, mine: text)
         return HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 12))
-            Text("\(file.name(project)) changed while you were editing (a conversation, or another app).").font(.system(size: 12.5))
+            Text("\(file.name(project)) changed while you were editing (a conversation, or another app).").font(.system(size: 12))
             Spacer(minLength: 8)
             if let merged {
                 Button("Use theirs and mine") { resolve(with: merged, disk: disk) }.buttonStyle(PillStyle(compact: true))
@@ -798,7 +798,7 @@ struct ProjectAutomationsLink: View {
             Text(mine.isEmpty
                  ? "Nothing starts work here on its own yet. Ask Piopio in a conversation here (“every Monday, a brief on our competitors”), or make one in Automations."
                  : "Each run is a new conversation with Piopio in this project. Ask Piopio to change them, or open one.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             ForEach(mine) { a in
                 Button { select(.automation(a.id)) } label: {
                     HStack(spacing: 8) {
@@ -811,7 +811,7 @@ struct ProjectAutomationsLink: View {
                 .buttonStyle(.plain)
             }
             Button(mine.isEmpty ? "Open Automations ›" : "\(mine.count) automation\(mine.count == 1 ? "" : "s") work here ›") { select(.automations(project.id)) }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12.5))
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12))
         }
     }
 

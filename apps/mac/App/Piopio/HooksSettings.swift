@@ -20,13 +20,13 @@ struct HooksCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: project == nil ? "Your hooks" : "Hooks") {
                 Button("New hook") { editing = HookEditTarget(info: nil) }
-                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             }
             if let project, !claude.isEmpty { importBanner(project) }
             ListCard {
                 if mine.isEmpty {
                     Text(project == nil ? "None yet. A hook runs a command every time, at the moment you pick: after an edit, before a command, when Piopio finishes." : "None yet. A project's hooks travel with it, in .pi/extensions.")
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .padding(.horizontal, 14).frame(minHeight: 52, alignment: .leading)
                 }
                 ForEach(Array(mine.enumerated()), id: \.element.id) { i, hook in
@@ -60,7 +60,7 @@ struct HooksCard: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hook.sentence).font(.system(size: 13)).foregroundStyle(hook.on ? Color.dsFg : Color.dsFg3).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(hook.spec == nil ? "\(hook.name) · changed by hand, opens as code" : hook.name).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    Text(hook.spec == nil ? "\(hook.name) · changed by hand, opens as code" : hook.name).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
@@ -186,7 +186,7 @@ struct HookSheet: View {
                     Button("Cancel", action: done).buttonStyle(.plain).foregroundStyle(Color.dsFg2).keyboardShortcut(.cancelAction)
                     Button(info == nil ? "Add" : "Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(PillStyle(kind: .primary, compact: true)).disabled(!valid)
                 }
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 if let tried, !tried.output.isEmpty {
                     Text(tried.output).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(5)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,10 +196,10 @@ struct HookSheet: View {
             .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Text(hint).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             if info != nil {
-                Button("Delete…", role: .destructive) { confirmDelete = true }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsRed)
+                Button("Delete…", role: .destructive) { confirmDelete = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsRed)
             }
         }
         .padding(20)
@@ -264,7 +264,7 @@ struct HookSheet: View {
     }
 
     private func word(_ text: String) -> some View {
-        Text(text).font(.system(size: 14)).foregroundStyle(Color.dsFg).padding(.vertical, 3)
+        Text(text).font(.system(size: 13)).foregroundStyle(Color.dsFg).padding(.vertical, 3)
     }
 
     /// What the fields mean, for the moment chosen.
@@ -355,7 +355,7 @@ private struct HookChip<Choices: View>: View {
 
     var body: some View {
         Menu { choices() } label: {
-            Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.dsFg)
+            Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(hovering ? Color.accentColor : .clear, lineWidth: 1.5))
@@ -372,7 +372,7 @@ private struct HookField: View {
     var mono = true
     @FocusState private var focused: Bool
 
-    private var font: Font { mono ? .system(size: 12.5, design: .monospaced) : .system(size: 14) }
+    private var font: Font { mono ? .system(size: 12.5, design: .monospaced) : .system(size: 13) }
 
     var body: some View {
         Text(text.isEmpty ? placeholder : text).font(font).lineLimit(1).opacity(0)

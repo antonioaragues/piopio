@@ -51,7 +51,7 @@ struct SkillsExtensionsPane: View {
     private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeader(title: "Skills & extensions", summary: summary) {
-                Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12.5)) }
+                Button { NSWorkspace.shared.open(galleryURL) } label: { Label("Browse pi.dev", systemImage: "arrow.up.right").font(.system(size: 12)) }
                     .buttonStyle(PillStyle(kind: .toolbar))
             }
             ListCard {
@@ -92,16 +92,16 @@ struct SkillsExtensionsPane: View {
                 SettingsTile(.symbol(symbol))
                 // Two lines like every tile row (was three, 70pt): what you have, or what it's for while there's none.
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                     Text(items.isEmpty ? what : items.joined(separator: ", ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
                 }
                 .help(what)
                 Spacer(minLength: 12)
                 if updates > 0 {
-                    Text("\(updates) update\(updates == 1 ? "" : "s")").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.accentColor)
+                    Text("\(updates) update\(updates == 1 ? "" : "s")").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 9).frame(height: 22).background(Color.dsAccentSoft, in: Capsule())
                 } else {
-                    Text("\(count)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("\(count)").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
             }

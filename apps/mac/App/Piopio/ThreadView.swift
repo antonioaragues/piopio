@@ -169,7 +169,7 @@ struct ThreadView: View {
         let place = session.flatMap { engine.project(of: $0)?.name } ?? "a project"
         return HStack(spacing: 8) {
             Image(systemName: "arrow.turn.down.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text("Continued in \(place)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            Text("Continued in \(place)").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             Spacer()
             if session != nil {
                 Button("Open") { NotificationCenter.default.post(name: .selectBuildSession, object: next.id) }

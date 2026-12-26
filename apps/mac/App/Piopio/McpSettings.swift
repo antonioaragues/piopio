@@ -281,7 +281,7 @@ struct McpPane: View {
                         InitialTile(name: w.project.name, size: 26)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(w.project.name).font(.system(size: 13, weight: .medium))
-                            Text("\(w.count) server\(w.count == 1 ? "" : "s") in .pi/mcp.json, not loaded until you trust the project").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                            Text("\(w.count) server\(w.count == 1 ? "" : "s") in .pi/mcp.json, not loaded until you trust the project").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         }
                         Spacer()
                         Button("Trust project…") { trust(w.project) }.buttonStyle(PillStyle(compact: true))
@@ -354,7 +354,7 @@ struct McpPane: View {
                         HStack(spacing: 12) {
                             LetterTile(text: LetterTile.initials(p.name), color: .gray)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(.system(size: 13.5, weight: .semibold))
+                                Text(p.name).font(.system(size: 13, weight: .semibold))
                                 Text(p.line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             }
                             Spacer()
@@ -512,14 +512,14 @@ private struct McpServerDetail: View {
                 ListCard {
                     let tools = status?.tools ?? []
                     if tools.isEmpty {
-                        Text(status == nil ? "Starting the server…" : "Its tools show once it starts.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        Text(status == nil ? "Starting the server…" : "Its tools show once it starts.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                     }
                     ForEach(Array(tools.enumerated()), id: \.element.name) { i, tool in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(tool.name).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(hidden.contains(tool.name) ? Color.dsFg3 : Color.dsFg)
-                                if let d = tool.description { Text(d).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1) }
+                                if let d = tool.description { Text(d).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
                             }
                             Spacer()
                             Toggle("", isOn: Binding(get: { !hidden.contains(tool.name) }, set: { on in
@@ -553,7 +553,7 @@ private struct McpServerDetail: View {
     private func info(_ label: String, _ value: String, mono: Bool = false, last: Bool = false) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
+                Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
                 Text(value).font(.system(size: 12.5, design: mono ? .monospaced : .default)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer()
             }
@@ -585,7 +585,7 @@ private struct McpLogSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("\(name) · log").font(.system(size: 17, weight: .bold))
+            Text("\(name) · log").font(.system(size: 20, weight: .bold))
             ScrollView {
                 Text(log.isEmpty ? "Nothing was written." : log).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
@@ -611,8 +611,8 @@ private struct McpImportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Import from \(found.app)").font(.system(size: 17, weight: .bold))
-                Text("Copied to ~/.pi/agent/mcp.json for every project. Nothing changes in \(found.app).").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("Import from \(found.app)").font(.system(size: 20, weight: .bold))
+                Text("Copied to ~/.pi/agent/mcp.json for every project. Nothing changes in \(found.app).").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             ListCard {
                 ForEach(Array(found.servers.enumerated()), id: \.element.id) { i, s in
@@ -624,7 +624,7 @@ private struct McpImportSheet: View {
                             Text(s.url ?? ([s.command ?? ""] + (s.args ?? [])).joined(separator: " ")).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
-                        if let env = s.env, !env.isEmpty { Text("\(env.count) env").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                        if let env = s.env, !env.isEmpty { Text("\(env.count) env").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                     }
                     .padding(.horizontal, 14).frame(minHeight: 48)
                     if i < found.servers.count - 1 { RowDivider(inset: 54) }
@@ -700,11 +700,11 @@ struct AddMcpServerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let back {
-                Button(action: back) { Label("All connectors", systemImage: "chevron.left").font(.system(size: 12.5)) }
+                Button(action: back) { Label("All connectors", systemImage: "chevron.left").font(.system(size: 12)) }
                     .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 12)
             }
-            Text(onServer ? "Add an MCP server to your server" : "Add an MCP server").font(.system(size: 17, weight: .bold))
-            Text("Run a command on this Mac, or connect to a URL").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(.top, 2)
+            Text(onServer ? "Add an MCP server to your server" : "Add an MCP server").font(.system(size: 20, weight: .bold))
+            Text("Run a command on this Mac, or connect to a URL").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 2)
             if !suggestions.isEmpty, !onServer {
                 HStack(spacing: 6) {
                     Text("Suggested").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -724,7 +724,7 @@ struct AddMcpServerView: View {
                     Text("Saved to \(project.map { "\($0.name)/.pi/mcp.json" } ?? "~/.pi/agent/mcp.json")")
                     Text("Or in a terminal: pi mcp add").font(.system(size: 11, design: .monospaced))
                 }
-                .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 Button("Cancel", action: done).buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
                 Button(probe?.ok == false ? "Add anyway" : "Add server") { add() }
@@ -764,7 +764,7 @@ struct AddMcpServerView: View {
                 }
                 row("Available to") {
                     if onServer {
-                        Text("Your server's conversations").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        Text("Your server's conversations").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     } else {
                         NeutralSegmented(selection: $oneProject, options: [(false, "All projects"), (true, "One project…")]).fixedSize()
                     }
@@ -781,8 +781,8 @@ struct AddMcpServerView: View {
                     Button { withAnimation(.easeOut(duration: 0.15)) { showEnv.toggle() } } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showEnv ? 90 : 0))
-                            Text("Environment variables\(env.isEmpty ? "" : " (\(env.count))")").font(.system(size: 12.5))
-                            Text("${NAME} reads it from your environment").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                            Text("Environment variables\(env.isEmpty ? "" : " (\(env.count))")").font(.system(size: 12))
+                            Text("${NAME} reads it from your environment").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         }
                         .foregroundStyle(Color.dsFg2).contentShape(Rectangle())
                     }
@@ -796,7 +796,7 @@ struct AddMcpServerView: View {
                 HStack(spacing: 8) {
                     Text("Found \(probe.tools.count) tool\(probe.tools.count == 1 ? "" : "s")").font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    Text(toolPreview(probe)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail)
+                    Text(toolPreview(probe)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.tail)
                 }
                 .padding(.top, 14).padding(.bottom, 7)
             } else {
@@ -827,7 +827,7 @@ struct AddMcpServerView: View {
                             .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg3).padding(13).allowsHitTesting(false)
                     }
                 }
-            Text(jsonError ?? "Paste a server from a README or another app's config; it fills in the form.").font(.system(size: 11.5)).foregroundStyle(jsonError == nil ? Color.dsFg2 : Color.dsFg2)
+            Text(jsonError ?? "Paste a server from a README or another app's config; it fills in the form.").font(.system(size: 12)).foregroundStyle(jsonError == nil ? Color.dsFg2 : Color.dsFg2)
         }
         .onChange(of: json) { _, text in fill(from: text) }
     }
@@ -862,7 +862,7 @@ struct AddMcpServerView: View {
     private func row<Content: View>(_ label: String, highlight: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
+                Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
                 content()
             }
             .padding(.horizontal, 14).frame(minHeight: 42)

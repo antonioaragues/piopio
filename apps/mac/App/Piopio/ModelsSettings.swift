@@ -158,7 +158,7 @@ struct ModelsPane: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Background work").font(.system(size: 13))
-                        Text("Titles, summaries, suggestions and learned facts. \(backgroundLine)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        Text("Titles, summaries, suggestions and learned facts. \(backgroundLine)").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     UtilityChoicePicker(engine: engine, choice: engine.settings?.models?.utility ?? .auto, onDevice: onDevice) { choice in
@@ -171,7 +171,7 @@ struct ModelsPane: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Images").font(.system(size: 13))
-                        Text("Pictures you ask for in conversations. \(imagesLine)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        Text("Pictures you ask for in conversations. \(imagesLine)").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     Menu {
@@ -243,7 +243,7 @@ struct ModelsPane: View {
                         }
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
                     }
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                 }
                 .buttonStyle(PillStyle(compact: true))
                 .popover(isPresented: Binding(get: { picking == role }, set: { if !$0 { picking = nil } })) {
@@ -309,7 +309,7 @@ struct ModelsPane: View {
             SettingsTile(.letters(tile))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title).font(.system(size: 13.5, weight: .semibold))
+                    Text(title).font(.system(size: 13, weight: .semibold))
                     if let badge { Text(badge).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 }
                 Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -333,11 +333,11 @@ private struct ConnectedProviderRow: View {
                 ProviderGlyph(provider: provider, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(provider.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                        Text(provider.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                         // Only what needs you gets a dot; a working provider has none.
                         if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
                         if provider.endpoint != nil {
-                            Text("Custom").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.dsFg2)
+                            Text("Custom").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg2)
                                 .padding(.horizontal, 6).frame(height: 18).background(Color.dsChip, in: Capsule())
                         }
                     }
@@ -387,7 +387,7 @@ private struct ConnectedProviderRow: View {
 
     private func figure(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
-            Text(value).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
             Text(caption).font(.system(size: 11)).foregroundStyle(Color.dsFg2)
         }
     }
@@ -406,7 +406,7 @@ private struct CodingAgentRow: View {
                 .overlay(AgentGlyph(size: 15))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(provider.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    Text(provider.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                     if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
                 }
                 Text(line).font(.system(size: 12)).foregroundStyle(provider.status == .needsAttention ? Color.dsAmber : Color.dsFg2).lineLimit(1)
@@ -414,7 +414,7 @@ private struct CodingAgentRow: View {
             Spacer(minLength: 12)
             if provider.status == .connected {
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text("Plan").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    Text("Plan").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                     Text("your own").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                 }
             } else if let command {
@@ -460,7 +460,7 @@ private struct DetectedBanner: View {
         HStack(spacing: 12) {
             EndpointTile(name: found.name, size: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(found.name) is running on this Mac").font(.system(size: 13.5, weight: .semibold))
+                Text("\(found.name) is running on this Mac").font(.system(size: 13, weight: .semibold))
                 HStack(spacing: 0) {
                     Text(ProvidersCard.host(found.baseUrl)).font(.system(size: 12, design: .monospaced))
                     Text(" · \(found.models) model\(found.models == 1 ? "" : "s") · free, nothing leaves your Mac").font(.system(size: 12))
@@ -468,7 +468,7 @@ private struct DetectedBanner: View {
                 .foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             Spacer()
-            Button("Not now", action: dismiss).buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            Button("Not now", action: dismiss).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             Button("Add", action: add).buttonStyle(PillStyle(kind: .primary, compact: true))
         }
         .padding(.horizontal, 14).frame(minHeight: 60)
@@ -518,12 +518,12 @@ struct ProviderDetailView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { back() } label: { Label("Models", systemImage: "chevron.left").font(.system(size: 12.5)) }
+            Button { back() } label: { Label("Models", systemImage: "chevron.left").font(.system(size: 12)) }
                 .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 14)
             HStack(spacing: 14) {
                 ProviderGlyph(provider: provider, size: 48)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(provider.name).font(.system(size: 22, weight: .bold))
+                    Text(provider.name).font(.system(size: 20, weight: .bold))
                     statusLine
                 }
                 Spacer()
@@ -548,10 +548,10 @@ struct ProviderDetailView: View {
 
             HStack {
                 Text("Models").font(.system(size: 13, weight: .semibold))
-                Text("\(shownCount) shown in the picker").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                Text("\(shownCount) shown in the picker").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 Spacer()
                 if isCustom || provider.id == "openrouter" {
-                    Button(refreshing ? "Refreshing…" : "Refresh list") { refresh() }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor).disabled(refreshing)
+                    Button(refreshing ? "Refreshing…" : "Refresh list") { refresh() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).disabled(refreshing)
                 }
             }
             .padding(.top, 20).padding(.bottom, 7)
@@ -559,7 +559,7 @@ struct ProviderDetailView: View {
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-                        TextField("Search \(models.count) models", text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
+                        TextField("Search \(models.count) models", text: $query).textFieldStyle(.plain).font(.system(size: 12))
                     }
                     .padding(.horizontal, 9).frame(height: 28).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8))
                     NeutralSegmented(selection: $filter, options: [(0, "All"), (1, "Shown"), (2, "Hidden")]).fixedSize()
@@ -574,21 +574,21 @@ struct ProviderDetailView: View {
             ListCard {
                 let list = filtered
                 if list.isEmpty {
-                    Text(models.isEmpty ? "No models listed yet." : "Nothing matches.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).frame(maxWidth: .infinity).frame(height: 44)
+                    Text(models.isEmpty ? "No models listed yet." : "Nothing matches.").font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(maxWidth: .infinity).frame(height: 44)
                 }
                 ForEach(Array(list.prefix(200).enumerated()), id: \.element.id) { i, m in
                     HStack(spacing: 10) {
                         Text(isCustom ? m.id : m.name).font(.system(size: 12.5, design: isCustom ? .monospaced : .default)).foregroundStyle(m.hidden ? Color.dsFg3 : Color.dsFg).lineLimit(1)
                         Spacer(minLength: 8)
-                        if let use = usage(m.id) { Text(use).font(.system(size: 11.5)).foregroundStyle(Color.accentColor) }
-                        Text(m.embedding == true ? "Embeddings" : m.contextWindow > 0 ? ModelPicker.tokens(m.contextWindow) : "").font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Color.dsFg3).frame(width: 72, alignment: .trailing)
+                        if let use = usage(m.id) { Text(use).font(.system(size: 12)).foregroundStyle(Color.accentColor) }
+                        Text(m.embedding == true ? "Embeddings" : m.contextWindow > 0 ? ModelPicker.tokens(m.contextWindow) : "").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3).frame(width: 72, alignment: .trailing)
                         Toggle("", isOn: Binding(get: { !m.hidden }, set: { on in toggle(m.id, visible: on) })).toggleStyle(.switch).controlSize(.mini).labelsHidden()
                             .disabled(m.embedding == true)
                     }
                     .padding(.horizontal, 14).frame(height: 38)
                     if i < min(list.count, 200) - 1 { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.leading, 14) }
                 }
-                if list.count > 200 { Text("Showing 200 of \(list.count). Search to find the rest.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).padding(10) }
+                if list.count > 200 { Text("Showing 200 of \(list.count). Search to find the rest.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(10) }
             }
 
 
@@ -596,7 +596,7 @@ struct ProviderDetailView: View {
             HStack(alignment: .center) {
                 Text(impact).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
-                Button { removing = true } label: { Text("Remove provider…").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg2) }
+                Button { removing = true } label: { Text("Remove provider…").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2) }
                     .buttonStyle(PillStyle(compact: true))
             }
             .padding(.top, 12)
@@ -625,7 +625,7 @@ struct ProviderDetailView: View {
         HStack(spacing: 5) {
             if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
             Text([state, checked.map { "checked \(MainSidebar.when($0.ISO8601Format()))" }, checkMessage, kindDetail].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
         }
     }
 
@@ -666,11 +666,11 @@ struct ProviderDetailView: View {
     private func infoRow(_ label: String, _ value: String, mono: Bool = false, note: String? = nil, action: String?, last: Bool = false, perform: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).frame(width: 120, alignment: .leading)
+                Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 120, alignment: .leading)
                 Text(value).font(.system(size: 12.5, design: mono ? .monospaced : .default)).lineLimit(1).truncationMode(.middle)
-                if let note { Text("· \(note)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
+                if let note { Text("· \(note)").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 Spacer()
-                if let action { Button(action, action: perform).buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor) }
+                if let action { Button(action, action: perform).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor) }
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
             if !last { RowDivider(inset: 14) }
@@ -743,7 +743,7 @@ private struct ProviderFieldSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.system(size: 17, weight: .bold))
+            Text(title).font(.system(size: 20, weight: .bold))
             switch field {
             case .name:
                 TextField("Name", text: $text).textFieldStyle(.roundedBorder)
@@ -906,7 +906,7 @@ struct AddProviderSheet: View {
     private var catalogPage: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("Add a provider").font(.system(size: 17, weight: .bold))
+                Text("Add a provider").font(.system(size: 20, weight: .bold))
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     TextField("Search \(catalog.count) providers", text: $query).textFieldStyle(.plain).font(.system(size: 13)).focused($searching)
@@ -1009,7 +1009,7 @@ struct AddProviderSheet: View {
             EndpointTile(name: item.1?.name ?? item.2?.name ?? "", size: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.1?.name ?? item.2?.name ?? "").font(.system(size: 13, weight: .semibold))
-                Text(item.1.map { "Running · \($0.models) models" } ?? "Custom · \(ProvidersCard.host(item.2?.endpoint?.baseUrl ?? ""))").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                Text(item.1.map { "Running · \($0.models) models" } ?? "Custom · \(ProvidersCard.host(item.2?.endpoint?.baseUrl ?? ""))").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             Spacer()
             if let found = item.1 {
@@ -1039,8 +1039,8 @@ struct AddProviderSheet: View {
                             Spacer()
                             if p.isConnected { Label("Connected", systemImage: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2) }
                         }
-                        Text(p.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 4)
-                        Text(p.popular ?? "\(p.models) models").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                        Text(p.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 4)
+                        Text(p.popular ?? "\(p.models) models").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                         Text(authLabel(p)).font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                     }
                     .padding(12)
@@ -1060,8 +1060,8 @@ struct AddProviderSheet: View {
                 Button { fromCatalog = true; page = .custom(preset.id) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         EndpointTile(name: preset.name, size: 28)
-                        Text(preset.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 4)
-                        Text(found.map { "Running · \($0.models) models" } ?? ProvidersCard.host(preset.url)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                        Text(preset.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 4)
+                        Text(found.map { "Running · \($0.models) models" } ?? ProvidersCard.host(preset.url)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         Text("Free · runs on your machine").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                     }
                     .padding(12)
@@ -1081,7 +1081,7 @@ struct AddProviderSheet: View {
                 .frame(width: 30, height: 30).background(Color.dsAccentSoft, in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
                 Text("Don't see yours?").font(.system(size: 13, weight: .semibold))
-                Text("Any OpenAI- or Anthropic-compatible URL: LiteLLM, LM Studio, vLLM, a company gateway").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text("Any OpenAI- or Anthropic-compatible URL: LiteLLM, LM Studio, vLLM, a company gateway").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
             Button("Custom endpoint…") { fromCatalog = true; page = .custom(nil) }.buttonStyle(PillStyle(compact: true))
@@ -1116,17 +1116,17 @@ private struct ConnectProviderPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12.5)) }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12)) }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
             HStack(spacing: 12) {
                 ProviderTile(provider: provider, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(provider.name).font(.system(size: 19, weight: .bold))
-                    Text(billsLine).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text(provider.name).font(.system(size: 20, weight: .bold))
+                    Text(billsLine).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
             if usesKey {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("API key").font(.system(size: 12.5, weight: .semibold))
+                    Text("API key").font(.system(size: 12, weight: .semibold))
                     HStack {
                         SecureField(provider.isConnected ? "Paste a new key to replace \(provider.keyHint ?? "the current one")" : "Paste your key", text: $key)
                             .textFieldStyle(.plain).font(.system(size: 13, design: .monospaced)).focused($focused)
@@ -1142,11 +1142,11 @@ private struct ConnectProviderPage: View {
                 }
                 preview
             } else if let oauth {
-                Text("You sign in with your \(provider.name) account in the browser. Usage counts against your plan, not an API account.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Text("You sign in with your \(provider.name) account in the browser. Usage counts against your plan, not an API account.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 Button { Task { await engine.connect(provider, method: oauth.type); done() } } label: { Text(oauth.label) }
                     .buttonStyle(PillStyle(kind: .primary))
             } else {
-                Text("\(provider.name) uses your cloud account's credentials. Piopio asks for them step by step; they're stored in your Keychain.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Text("\(provider.name) uses your cloud account's credentials. Piopio asks for them step by step; they're stored in your Keychain.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 preview
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
@@ -1185,13 +1185,13 @@ private struct ConnectProviderPage: View {
         let count = result?.models ?? provider.models
         let samples = provider.sampleModels ?? []
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(count) models available").font(.system(size: 12.5, weight: .semibold))
+            Text("\(count) models available").font(.system(size: 12, weight: .semibold))
             HStack(spacing: 6) {
                 ForEach(samples, id: \.self) { s in
-                    Text(s.split(separator: ":").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? s).font(.system(size: 11.5)).lineLimit(1)
+                    Text(s.split(separator: ":").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? s).font(.system(size: 12)).lineLimit(1)
                         .padding(.horizontal, 8).frame(height: 22).background(Color.dsCard, in: Capsule())
                 }
-                if count > samples.count { Text("+\(count - samples.count)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                if count > samples.count { Text("+\(count - samples.count)").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             }
         }
         .padding(12)
@@ -1240,10 +1240,10 @@ private struct CustomEndpointPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12.5)) }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12)) }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
             VStack(alignment: .leading, spacing: 2) {
-                Text("Custom endpoint").font(.system(size: 19, weight: .bold))
-                Text("Any server that speaks the OpenAI or Anthropic API").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("Custom endpoint").font(.system(size: 20, weight: .bold))
+                Text("Any server that speaks the OpenAI or Anthropic API").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             HStack(spacing: 6) {
                 Text("Start from").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
@@ -1263,13 +1263,13 @@ private struct CustomEndpointPage: View {
                     Spacer()
                 }
                 row("API key") {
-                    SecureField(keyPlaceholder, text: $key).textFieldStyle(.plain).font(.system(size: 12.5)).focused($keyFocused)
+                    SecureField(keyPlaceholder, text: $key).textFieldStyle(.plain).font(.system(size: 12)).focused($keyFocused)
                 }
                 Button { withAnimation(.easeOut(duration: 0.15)) { advanced.toggle() } } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(advanced ? 90 : 0))
-                        Text("Advanced").font(.system(size: 12.5))
-                        Text("headers, context window").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                        Text("Advanced").font(.system(size: 12))
+                        Text("headers, context window").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         Spacer()
                     }
                     .foregroundStyle(Color.dsFg2).padding(.horizontal, 14).frame(height: 36).contentShape(Rectangle())
@@ -1279,9 +1279,9 @@ private struct CustomEndpointPage: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HeadersEditor(rows: $headers)
                         HStack {
-                            Text("Context window").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                            Text("Context window").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             TextField("128000", text: $context).textFieldStyle(.roundedBorder).frame(width: 110)
-                            Text("tokens, for models that don't report one").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                            Text("tokens, for models that don't report one").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         }
                     }
                     .padding(.horizontal, 14).padding(.bottom, 12)
@@ -1312,7 +1312,7 @@ private struct CustomEndpointPage: View {
     private func row<Content: View>(_ label: String, highlight: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(label).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
+                Text(label).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 110, alignment: .leading)
                 content()
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
@@ -1332,7 +1332,7 @@ private struct CustomEndpointPage: View {
         default: check.message ?? "The server didn't answer as expected."
         }
         return VStack(alignment: .leading, spacing: 8) {
-            Text(text).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Try again") { Task { await probe(delay: false) } }.buttonStyle(PillStyle(compact: true))
                 if check.error != .auth && check.error != .invalid { Button("Add anyway") { save(force: true) }.buttonStyle(PillStyle(compact: true)) }
@@ -1347,9 +1347,9 @@ private struct CustomEndpointPage: View {
     private func found(_ check: EndpointCheckResult) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Found \(check.models.count) model\(check.models.count == 1 ? "" : "s")").font(.system(size: 12.5, weight: .semibold))
+                Text("Found \(check.models.count) model\(check.models.count == 1 ? "" : "s")").font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Text("Shown in the model picker").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text("Shown in the model picker").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             ListCard {
                 ScrollView {
@@ -1359,9 +1359,9 @@ private struct CustomEndpointPage: View {
                                 Text(m.id).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(m.embedding == true ? Color.dsFg3 : Color.dsFg).lineLimit(1)
                                 Spacer()
                                 if m.embedding == true {
-                                    Text("Embeddings · hidden").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                                    Text("Embeddings · hidden").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                                 } else if let c = m.contextWindow {
-                                    Text(ModelPicker.tokens(c)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Color.dsFg3)
+                                    Text(ModelPicker.tokens(c)).font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3)
                                 }
                                 Toggle("", isOn: Binding(get: { visible[m.id] ?? (m.embedding != true) }, set: { visible[m.id] = $0 })).toggleStyle(.switch).controlSize(.mini).labelsHidden()
                                     .disabled(m.embedding == true)

@@ -48,7 +48,7 @@ struct PhonesCard: View {
             Image(systemName: "iphone").font(.system(size: 15)).foregroundStyle(Color.dsFg2).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(phone.name).font(.system(size: 13)).lineLimit(1)
-                Text(seen(phone)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text(seen(phone)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
             Button("Remove…") { removing = phone }.buttonStyle(PillStyle(compact: true)).accessibilityLabel("Remove \(phone.name)")
@@ -94,14 +94,14 @@ struct AddPhoneSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Add a phone").font(.system(size: 16, weight: .semibold))
+                Text("Add a phone").font(.system(size: 15, weight: .semibold))
                 Text("Open Piopio on your iPhone, choose Connect to Your Mac, and point it at this code.").font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             ZStack {
                 if let code, !expired, let image = Self.qr(code.code) {
                     Image(nsImage: image).interpolation(.none).resizable().accessibilityLabel("Pairing code")
                 } else if let error {
-                    Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).multilineTextAlignment(.center).padding()
+                    Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).multilineTextAlignment(.center).padding()
                 } else if expired {
                     Text("This code expired.").font(.system(size: 13)).foregroundStyle(Color.black.opacity(0.6))
                 } else { ProgressView().controlSize(.small) }

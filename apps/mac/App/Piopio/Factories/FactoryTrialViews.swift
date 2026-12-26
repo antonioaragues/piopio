@@ -38,7 +38,7 @@ struct FactoryTrialSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Try one issue").font(.system(size: 15, weight: .semibold))
                 Text("A real run on this Mac, with this draft's line and limits. It stops at the brief for you, and ends with the changes, the evidence and the review to look at. Nothing is pushed or posted, and the issue isn't used up.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             if let label {
                 NeutralSegmented(selection: $pasting, options: [(false, "An issue"), (true, "Paste one")]).frame(width: 220)
@@ -65,11 +65,11 @@ struct FactoryTrialSheet: View {
                     fact("Spends", "At most \(FactoryWords.usd(plan.mostUsd)) and \(plan.minutes) min. It counts in today's \(FactoryWords.usd(factory.limits.perDayUsd)).")
                     fact("Can't", "Use your sign-ins, push, or reach sites this project doesn't allow")
                 }
-                ForEach(plan.notes, id: \.self) { n in Text(n).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
+                ForEach(plan.notes, id: \.self) { n in Text(n).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true) }
             } else if error == nil {
                 ProgressView().controlSize(.small)
             }
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()
                 Button("Cancel") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
@@ -86,7 +86,7 @@ struct FactoryTrialSheet: View {
 
     private func needs(_ list: [FactoryTrialNeed]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Before it can start").font(.system(size: 13.5, weight: .semibold))
+            Text("Before it can start").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.offset) { i, n in
                     if i > 0 { Divider() }
@@ -115,17 +115,17 @@ struct FactoryTrialSheet: View {
                     NotificationCenter.default.post(name: .projectSettings, object: factory.project)
                 }
             }
-            .buttonStyle(.link).font(.system(size: 12.5))
-        case .runtime: Button("Models…") { openSettings(.models) }.buttonStyle(.link).font(.system(size: 12.5))
-        case .github: Button("GitHub…") { openSettings(.connectors, .gitHub) }.buttonStyle(.link).font(.system(size: 12.5))
-        case .playbook: Button("Skills…") { openSettings(.skills, .skillsList) }.buttonStyle(.link).font(.system(size: 12.5))
+            .buttonStyle(.link).font(.system(size: 12))
+        case .runtime: Button("Models…") { openSettings(.models) }.buttonStyle(.link).font(.system(size: 12))
+        case .github: Button("GitHub…") { openSettings(.connectors, .gitHub) }.buttonStyle(.link).font(.system(size: 12))
+        case .playbook: Button("Skills…") { openSettings(.skills, .skillsList) }.buttonStyle(.link).font(.system(size: 12))
         case .project, .origin, .sandbox, .budget: EmptyView()
         }
     }
 
     private func fact(_ name: String, _ value: String, code: Bool = false) -> some View {
         GridRow {
-            Text(name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+            Text(name).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             Text(value).font(.system(size: code ? 12 : 13, design: code ? .monospaced : .default)).foregroundStyle(Color.dsFg)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -159,7 +159,7 @@ struct FactoryTrialRow: View {
             HStack(alignment: .center, spacing: 10) {
                 StatusDot(status: trial.status == .waitingYou || trial.status == .waitingAccept ? .waiting : FactoryWords.ongoing(trial) ? .running : .idle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Trial · \(trial.issue.map { "#\($0) " } ?? "")\(trial.title)").font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text("Trial · \(trial.issue.map { "#\($0) " } ?? "")\(trial.title)").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                     Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 8)

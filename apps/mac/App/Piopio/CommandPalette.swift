@@ -57,7 +57,7 @@ struct CommandPalette: View {
                 Image(systemName: mode == .models ? "cpu" : "magnifyingglass").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
                 TextField(placeholder, text: $query)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 16))
+                    .font(.system(size: 15))
                     .focused($focused)
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
@@ -113,7 +113,7 @@ struct CommandPalette: View {
             // The selected row goes somewhere else too (a Library item's conversation): say how.
             if let second = selectedRow?.alt {
                 Text("↩ open · ⌘↩ \(second.title)").lineLimit(1).truncationMode(.middle)
-                .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 .padding(.horizontal, 16).padding(.bottom, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

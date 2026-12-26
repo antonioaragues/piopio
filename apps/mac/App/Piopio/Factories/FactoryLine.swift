@@ -34,7 +34,7 @@ struct FactoryLineView: View {
                 Text(factory.state == .draft ? "" : FactoryWords.today(factory)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
             if factory.state == .stopped { stopped }
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             if factory.state == .draft { draft } else {
                 if !waiting.isEmpty { needsYou }
                 workingSection
@@ -57,8 +57,8 @@ struct FactoryLineView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "pencil.and.list.clipboard").font(.system(size: 16)).foregroundStyle(Color.dsFg3)
             VStack(alignment: .leading, spacing: 3) {
-                Text("It's a draft").font(.system(size: 13.5, weight: .semibold))
-                Text("Nothing runs, and it reads no issues, until you activate it from Setup.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("It's a draft").font(.system(size: 13, weight: .semibold))
+                Text("Nothing runs, and it reads no issues, until you activate it from Setup.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
             Button("Review Setup") { tab = .setup }.buttonStyle(PillStyle(kind: .primary))
@@ -73,8 +73,8 @@ struct FactoryLineView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "pause.circle").font(.system(size: 16)).foregroundStyle(Color.dsWarn)
             VStack(alignment: .leading, spacing: 3) {
-                Text("The line is stopped").font(.system(size: 13.5, weight: .semibold))
-                Text(factory.stoppedWhy ?? "Stopped by you.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("The line is stopped").font(.system(size: 13, weight: .semibold))
+                Text(factory.stoppedWhy ?? "Stopped by you.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Text("No job starts and nothing is sent to GitHub until you resume it.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             Spacer()
@@ -101,9 +101,9 @@ struct FactoryLineView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 StatusDot(status: .waiting)
-                Text("Brief ready · \(job.item.title)").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(2)
+                Text("Brief ready · \(job.item.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(2)
                 Spacer()
-                if let brief { Text(brief.reading).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             }
             if let brief {
                 FactoryBriefBody(brief: brief)
@@ -111,7 +111,7 @@ struct FactoryLineView: View {
                 ProgressView().controlSize(.small)
             }
             if let gate = job.gate, let waited = FactoryWords.waited(gate) {
-                Text(waited).font(.system(size: 12.5)).foregroundStyle(gateAge(gate) >= FactoryWords.remindDays ? Color.dsWarn : Color.dsFg3)
+                Text(waited).font(.system(size: 12)).foregroundStyle(gateAge(gate) >= FactoryWords.remindDays ? Color.dsWarn : Color.dsFg3)
             }
             HStack(spacing: 8) {
                 Spacer()
@@ -132,10 +132,10 @@ struct FactoryLineView: View {
             HStack(spacing: 10) {
                 StatusDot(status: .waiting)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(FactoryWords.gate(job.gate?.kind ?? .ship)) · \(job.item.title)").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text("\(FactoryWords.gate(job.gate?.kind ?? .ship)) · \(job.item.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
                     HStack(spacing: 10) {
                         if job.gate?.kind == .ship, let diff = job.diff, !diff.isEmpty { DiffSummaryChip(diff: diff) }
-                        Text([.clarify, .split].contains(job.gate?.kind) ? Inline.attributed(gateLine(job)) : AttributedString(gateLine(job))).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                        Text([.clarify, .split].contains(job.gate?.kind) ? Inline.attributed(gateLine(job)) : AttributedString(gateLine(job))).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     }
                 }
                 Spacer()
@@ -176,7 +176,7 @@ struct FactoryLineView: View {
                         HStack(spacing: 10) {
                             StatusDot(status: .running)
                             (Text(job.item.title).foregroundStyle(Color.dsFg).fontWeight(.medium) + Text(" · \(FactoryWords.doing(job))").foregroundStyle(Color.dsFg2))
-                                .font(.system(size: 13.5)).lineLimit(1)
+                                .font(.system(size: 13)).lineLimit(1)
                             Spacer()
                             Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                         }
@@ -191,7 +191,7 @@ struct FactoryLineView: View {
                     HStack(spacing: 10) {
                         StatusDot(status: .idle)
                         (Text(job.item.title).foregroundStyle(Color.dsFg).fontWeight(.medium) + Text(" · \([FactoryWords.pr(job), FactoryWords.ci(job) ?? "waiting for CI"].compactMap { $0 }.joined(separator: " · "))").foregroundStyle(Color.dsFg2))
-                            .font(.system(size: 13.5)).lineLimit(1)
+                            .font(.system(size: 13)).lineLimit(1)
                         Spacer()
                         Text("holds no place").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                         Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
@@ -212,7 +212,7 @@ struct FactoryLineView: View {
         return VStack(alignment: .leading, spacing: 8) {
             FactorySectionHead(title: "Queue", note: count == 0 ? "" : "\(count) · finishing what's begun goes first")
             if let why = factory.whyNotStart, count > 0, factory.state != .stopped, working.isEmpty {
-                Text(why).font(.system(size: 12.5)).foregroundStyle(Color.dsWarn)
+                Text(why).font(.system(size: 12)).foregroundStyle(Color.dsWarn)
             }
             ForEach(Array(queuedJobs.enumerated()), id: \.element.id) { i, job in
                 queueRow(i + 1, title: job.item.title, note: job.brief?.approvedAt != nil ? "back at \(job.stations.first { $0.id == job.station }?.name ?? job.station)" : "started") { item = .factoryJob(job.id) }
@@ -240,9 +240,9 @@ struct FactoryLineView: View {
     private func queueRow(_ n: Int, title: String, note: String, open: (() -> Void)? = nil) -> some View {
         HStack(spacing: 12) {
             Text("\(n)").font(.system(size: 13)).foregroundStyle(Color.dsFg3).monospacedDigit().frame(width: 18, alignment: .leading)
-            Text(title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+            Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
             Spacer()
-            if !note.isEmpty { Text(note).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+            if !note.isEmpty { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             if open != nil { Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
         }
         .frame(height: 26)
@@ -257,7 +257,7 @@ struct FactoryLineView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Finished").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
                 Spacer()
-                Button("History") { tab = .history }.buttonStyle(.link).font(.system(size: 12.5))
+                Button("History") { tab = .history }.buttonStyle(.link).font(.system(size: 12))
             }
             ForEach(finished.prefix(5)) { job in
                 Button { item = .factoryJob(job.id) } label: {
@@ -265,9 +265,9 @@ struct FactoryLineView: View {
                         Image(systemName: job.status == .shipped ? "checkmark" : job.status == .failed ? "exclamationmark.triangle" : "minus")
                             .font(.system(size: 11, weight: .semibold)).foregroundStyle(job.status == .shipped ? Color.dsGreen : job.status == .failed ? Color.dsRed : Color.dsFg3)
                             .frame(width: 18)
-                        Text(job.item.title).font(.system(size: 13.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+                        Text(job.item.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
                         Spacer()
-                        Text([job.status == .shipped ? "shipped" : (job.why ?? job.status.rawValue), FactoryYou.words(job.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        Text([job.status == .shipped ? "shipped" : (job.why ?? job.status.rawValue), FactoryYou.words(job.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
                     }
                     .frame(height: 26)
                     .contentShape(Rectangle())

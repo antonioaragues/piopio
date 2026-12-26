@@ -105,7 +105,7 @@ struct FileCardView: View {
                 Spacer(minLength: 8)
                 if !file.isMissing {
                     Text(file.description == nil ? "Open" : model.kindLine)
-                        .font(.system(size: 11.5)).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1).fixedSize()
+                        .font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1).fixedSize()
                     // Room for the Save button drawn over the card.
                     Color.clear.frame(width: 26, height: 26)
                 }

@@ -30,7 +30,7 @@ struct RestoreSheet: View {
                                     Text(f.status.letter).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).foregroundStyle(f.status.color).frame(width: 14)
                                     Text(f.path).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                                     Spacer()
-                                    Text(f.status.verb).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                                    Text(f.status.verb).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                                 }
                             }
                         }
@@ -113,7 +113,7 @@ struct DiffReview: View {
                                     if file.added > 0 { Text("+\(file.added)").foregroundStyle(Color.dsGreen) }
                                     if file.removed > 0 { Text("−\(file.removed)").foregroundStyle(Color.dsRed) }
                                 }
-                                .font(.system(size: 11.5).monospacedDigit())
+                                .font(.system(size: 12).monospacedDigit())
                                 .padding(.horizontal, 8)
                                 .frame(minHeight: 40)
                                 .help(file.path)
@@ -166,9 +166,9 @@ struct DiffReview: View {
     private var toolbar: some View {
         PageHeader {
             HStack(spacing: 6) {
-                Button(title) { close() }.buttonStyle(.plain).font(.system(size: 13.5)).foregroundStyle(Color.dsFg2).keyboardShortcut(.cancelAction)
-                Text("/").font(.system(size: 13.5)).foregroundStyle(Color.dsFg3)
-                Text("Changes").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Button(title) { close() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2).keyboardShortcut(.cancelAction)
+                Text("/").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text("Changes").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
             }
         } actions: {
             Button(since == .session ? "Whole session" : "Last turn") { since = since == .session ? .turn : .session }

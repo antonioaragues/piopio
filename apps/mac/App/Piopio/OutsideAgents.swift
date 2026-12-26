@@ -73,9 +73,9 @@ struct OutsideConsentSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 17, weight: .semibold))
+                Text(title).font(.system(size: 20, weight: .semibold))
                 Text(line)
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             if !onWorker { levelAndReach }
             if let offered = request.params.agents, !offered.isEmpty {
@@ -86,7 +86,7 @@ struct OutsideConsentSheet: View {
                     }
                 }
             } else if onWorker {
-                Text("Your cloud has no agents yet: move one there first, in its Settings.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("Your cloud has no agents yet: move one there first, in its Settings.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             HStack {
                 Spacer()
@@ -113,7 +113,7 @@ struct OutsideConsentSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Access").font(.system(size: 13, weight: .semibold))
             NeutralSegmented(selection: $access, options: OutsideAccess.allCases.map { ($0, $0.title) }).frame(width: 300)
-            Text(access.summary).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+            Text(access.summary).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
         VStack(alignment: .leading, spacing: 6) {
             Text("Projects").font(.system(size: 13, weight: .semibold))
@@ -329,7 +329,7 @@ struct OutsideStartedBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.down.left.circle").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text("Started by \(startedBy.client) · \(startedBy.access.title)").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            Text("Started by \(startedBy.client) · \(startedBy.access.title)").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             Spacer()
         }
         .padding(.horizontal, 20).padding(.vertical, 8)
@@ -365,14 +365,14 @@ private struct OutsideActivitySheet: View {
                                     Button("Open") { openConversation(engine, id); close() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                                 }
                                 Spacer()
-                                Text(ISODate.parse(call.at).map { $0.formatted(.relative(presentation: .named)) } ?? "").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                                Text(ISODate.parse(call.at).map { $0.formatted(.relative(presentation: .named)) } ?? "").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                             }
                         }
                     }
                 }
                 .frame(maxHeight: 320)
             } else {
-                Text(calls == nil ? "Loading…" : "No calls in the last 30 days.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text(calls == nil ? "Loading…" : "No calls in the last 30 days.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             HStack { Spacer(); Button("Done", action: close).keyboardShortcut(.defaultAction) }
         }

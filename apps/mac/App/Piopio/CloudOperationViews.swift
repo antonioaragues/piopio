@@ -20,7 +20,7 @@ struct CloudOperationSteps: View {
                         }
                     }
                     .font(.system(size: 11, weight: .semibold)).frame(width: 14)
-                    Text(step.label).font(.system(size: 12.5)).foregroundStyle(step.state == .pending ? Color.dsFg3 : Color.dsFg)
+                    Text(step.label).font(.system(size: 12)).foregroundStyle(step.state == .pending ? Color.dsFg3 : Color.dsFg)
                 }
             }
         }
@@ -44,7 +44,7 @@ struct CloudOperationProgress: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ProgressView(value: fraction).tint(Color.dsFg).accessibilityLabel(operation.title)
-            Text(line).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -13,12 +13,12 @@ struct YourSubagentsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Your subagents") {
                 Button("New subagent") { editing = SubagentEditTarget(path: nil) }
-                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             }
             ListCard {
                 if subagents.isEmpty {
                     Text("None yet. A subagent has its own instructions, and can have fewer tools or another model: a scout that only reads, a reviewer, a test runner.")
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 52, alignment: .leading)
                 }
                 ForEach(Array(subagents.enumerated()), id: \.element.id) { i, agent in
@@ -27,7 +27,7 @@ struct YourSubagentsCard: View {
                             Image(systemName: "person.crop.circle.badge.checkmark").font(.system(size: 14)).foregroundStyle(Color.dsFg2).frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text(agent.name).font(.system(size: 13.5, weight: .semibold))
+                                    Text(agent.name).font(.system(size: 13, weight: .semibold))
                                     if let summary = Self.summary(agent) { Text(summary).font(.system(size: 11)).foregroundStyle(Color.dsFg2) }
                                 }
                                 Text(agent.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
@@ -150,7 +150,7 @@ struct SubagentSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
             content()
-            Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+            Text(hint).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
     }
 

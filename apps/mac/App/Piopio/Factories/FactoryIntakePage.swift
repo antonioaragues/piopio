@@ -40,7 +40,7 @@ struct FactoryIntakeView: View {
                     FactoryQueueField(engine: engine, factory: factory, error: $error)
                     source
                 }
-                if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
+                if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
                 if !outsiders.isEmpty { accept }
                 queue
                 if !changed.isEmpty { changedSection }
@@ -62,7 +62,7 @@ struct FactoryIntakeView: View {
                     note("GitHub issues labeled \(label) · not read while the line is stopped")
                 } else if let error = intake?.error {
                     Text("GitHub couldn't be read\(intake?.lookedAt.map { " at \(FactoryWords.time($0))" } ?? ""). \(error)")
-                        .font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
                 } else if let at = intake?.lookedAt {
                     note("GitHub issues labeled \(label) · \(entries.count) open · read at \(FactoryWords.time(at))")
                 } else {
@@ -71,18 +71,18 @@ struct FactoryIntakeView: View {
                 Spacer()
                 if factory.state == .active {
                     if looking { ProgressView().controlSize(.mini) } else {
-                        Button("Look Again") { look() }.buttonStyle(.link).font(.system(size: 12.5))
+                        Button("Look Again") { look() }.buttonStyle(.link).font(.system(size: 12))
                     }
                 }
             } else {
                 note("Only what you add comes in.")
-                Button("Take GitHub Issues…") { tab = .setup }.buttonStyle(.link).font(.system(size: 12.5))
+                Button("Take GitHub Issues…") { tab = .setup }.buttonStyle(.link).font(.system(size: 12))
                 Spacer()
             }
         }
     }
 
-    private func note(_ text: String) -> some View { Text(text).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+    private func note(_ text: String) -> some View { Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
 
     // MARK: Accept (SF5)
 
@@ -95,9 +95,9 @@ struct FactoryIntakeView: View {
                         StatusDot(status: .waiting)
                         FactoryIssueTitle(number: job.item.issue?.number, title: job.item.title, size: 14, weight: .semibold)
                         Spacer(minLength: 8)
-                        Text(FactoryWords.time(job.item.addedAt)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                        Text(FactoryWords.time(job.item.addedAt)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     }
-                    Text("\(job.item.issue?.author ?? "Someone") isn't one of the repository's people. What they wrote:").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("\(job.item.issue?.author ?? "Someone") isn't one of the repository's people. What they wrote:").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     // Shown as plain text: nothing in it is drawn, followed or run.
                     Text(verbatim: job.item.body.isEmpty ? "(No text.)" : job.item.body)
                         .font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(8)
@@ -105,8 +105,8 @@ struct FactoryIntakeView: View {
                         .padding(12)
                         .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     HStack(spacing: 8) {
-                        if job.item.body.count > 600 || job.item.body.split(separator: "\n", omittingEmptySubsequences: false).count > 8 { Button("Read All") { reading = FactoryReading(title: job.item.title, text: job.item.body) }.buttonStyle(.link).font(.system(size: 12.5)) }
-                        if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Link("Open on GitHub", destination: url).font(.system(size: 12.5)) }
+                        if job.item.body.count > 600 || job.item.body.split(separator: "\n", omittingEmptySubsequences: false).count > 8 { Button("Read All") { reading = FactoryReading(title: job.item.title, text: job.item.body) }.buttonStyle(.link).font(.system(size: 12)) }
+                        if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Link("Open on GitHub", destination: url).font(.system(size: 12)) }
                         Spacer()
                         Button("Decline") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "decline") } }.buttonStyle(PillStyle()).help("It isn't taken again; Undo is under Left out")
                         Button("Accept") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "accept") } }.buttonStyle(PillStyle(kind: .primary)).help("A model reads it now, as text from outside")
@@ -199,7 +199,7 @@ struct FactoryIntakeView: View {
                 if i < shown.count - 1 || shown.count < all.count { Divider().padding(.leading, 14) }
             }
             if shown.count < all.count {
-                Button("Show all \(all.count)") { open.insert(key) }.buttonStyle(.link).font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 9)
+                Button("Show all \(all.count)") { open.insert(key) }.buttonStyle(.link).font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 9)
             }
         }
         .settingsRows()
@@ -216,7 +216,7 @@ struct FactoryIntakeView: View {
             Spacer(minLength: 8)
             // Grey: blue is for what needs you and for links.
             HStack(spacing: 14) { actions() }
-                .buttonStyle(.plain).foregroundStyle(Color.dsFg2).font(.system(size: 12.5)).fixedSize()
+                .buttonStyle(.plain).foregroundStyle(Color.dsFg2).font(.system(size: 12)).fixedSize()
                 .disabled(busy.contains(busyKey))
             if let url = url.flatMap(FactoryWords.link) {
                 Link(destination: url) { Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(Color.dsFg3) }.help("Open on GitHub").accessibilityLabel("Open on GitHub")
@@ -271,7 +271,7 @@ struct FactoryIssueTitle: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let number { Text(verbatim: "#\(number)").font(.system(size: size - 0.5)).monospacedDigit().foregroundStyle(Color.dsFg3) }
+            if let number { Text(verbatim: "#\(number)").font(.system(size: size)).monospacedDigit().foregroundStyle(Color.dsFg3) }
             Text(verbatim: title).font(.system(size: size, weight: weight)).foregroundStyle(Color.dsFg).lineLimit(1)
         }
     }
@@ -288,7 +288,7 @@ struct FactoryQueueField: View {
     var body: some View {
         TextField("", text: $text, prompt: Text("Add to the queue: describe a change, or name a spec phase (“56 FA-0b”)…").foregroundStyle(Color.dsFg3))
             .textFieldStyle(.plain)
-            .font(.system(size: 13.5))
+            .font(.system(size: 13))
             .focused($focused)
             .padding(.horizontal, 14).frame(height: 40)
             .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))

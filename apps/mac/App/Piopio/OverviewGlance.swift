@@ -122,7 +122,7 @@ struct OverviewGlance: View {
     private func cell(_ value: String?, _ label: String, tab: OverviewTab) -> some View {
         Button { open(tab) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(value ?? "–").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.dsFg).monospacedDigit()
+                Text(value ?? "–").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg).monospacedDigit()
                 Text(label).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

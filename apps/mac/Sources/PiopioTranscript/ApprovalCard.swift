@@ -95,9 +95,9 @@ public final class ApprovalCardModel: @unchecked Sendable {
     static let indent: CGFloat = 25 // the icon's column: what follows lines up with the sentence
     static let footer: CGFloat = 26
     static let quotePad = (top: CGFloat(10), bottom: CGFloat(11), side: CGFloat(13))
-    nonisolated(unsafe) static let sentenceFont = NSFont.systemFont(ofSize: 14)
+    nonisolated(unsafe) static let sentenceFont = NSFont.systemFont(ofSize: 13)
     nonisolated(unsafe) static let headingFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
-    nonisolated(unsafe) static let textFont = NSFont.systemFont(ofSize: 12.5)
+    nonisolated(unsafe) static let textFont = NSFont.systemFont(ofSize: 12)
     static let sentenceSpacing: CGFloat = 2
     static let textSpacing: CGFloat = 1.5
     static let rowLabel: CGFloat = 76
@@ -355,7 +355,7 @@ struct SplitButton: View {
         HStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 4) {
-                    Text(title).font(.system(size: 12.5, weight: .medium))
+                    Text(title).font(.system(size: 12, weight: .medium))
                     if let shortcut { Text(shortcut).font(.system(size: 12)).opacity(0.55) }
                 }
                 .padding(.leading, 12).padding(.trailing, 10).frame(height: 26)

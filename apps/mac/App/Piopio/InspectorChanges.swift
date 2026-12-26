@@ -280,7 +280,7 @@ struct FileLine: View {
                     Text(URL(fileURLWithPath: path).lastPathComponent).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg)
                         .lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 6)
-                    if let note { Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
+                    if let note { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                     DiffCounts(added: added, removed: removed)
                 }
                 .contentShape(Rectangle())

@@ -860,7 +860,7 @@ public final class VisualCardView: NSView, ArrowCursorArea {
     private func showPlaceholder(_ text: String) {
         placeholder?.removeFromSuperview()
         let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 12.5)
+        label.font = .systemFont(ofSize: 12)
         label.textColor = DS.fg3
         content.addSubview(label)
         placeholder = label
@@ -930,7 +930,7 @@ struct VisualHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: app ? "square.grid.2x2" : "rectangle.3.group").font(.system(size: 11)).foregroundStyle(Color(nsColor: DS.fg3))
-            Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg2)).lineLimit(1).truncationMode(.tail)
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg2)).lineLimit(1).truncationMode(.tail)
             if app { Text("App\(subtitle.map { " · \($0)" } ?? "")").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1) }
             Spacer(minLength: 8)
             if app {

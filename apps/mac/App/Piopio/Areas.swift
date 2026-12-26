@@ -110,10 +110,10 @@ struct HiddenAreaBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "eye.slash").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            Text("\(area.title) is hidden").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg2)
+            Text("\(area.title) is hidden").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
             Spacer()
             Button("Show it in the sidebar") { withAnimation(.easeOut(duration: 0.2)) { Areas.shared.set(area, on: true) } }
-                .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)
         }
         .padding(.horizontal, 14).frame(height: 32)
         .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -136,7 +136,7 @@ struct AreasCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Areas") {
                 Button("Run setup again…", action: rerunSetup)
-                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             }
             ListCard {
                 ForEach(AreaSet.switchable) { area in
@@ -159,12 +159,12 @@ struct AreasCard: View {
             HStack(spacing: 12) {
                 AreaTile(area: area, size: 34).saturation(on ? 1 : 0).opacity(on ? 1 : 0.55)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(area.title).font(.system(size: 13.5, weight: .semibold))
+                    Text(area.title).font(.system(size: 13, weight: .semibold))
                     Text(holds(area)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Spacer()
                 if let note = note(area, on: on, locked: locked) {
-                    Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.trailing)
+                    Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.trailing)
                 }
                 Toggle("", isOn: Binding(get: { on }, set: { value in toggle(area, value) }))
                     .toggleStyle(.switch).controlSize(.small).labelsHidden()
@@ -222,7 +222,7 @@ struct AgentsOffSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 AreaTile(area: .agents, size: 36)
-                Text("Hide Agents?").font(.system(size: 17, weight: .bold))
+                Text("Hide Agents?").font(.system(size: 20, weight: .bold))
             }
             Text("\(running.count == 1 ? "1 agent runs" : "\(running.count) agents run") on a schedule. Hidden agents keep working: what they need from you still shows in Home, under Waiting on you, and as notifications.")
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)

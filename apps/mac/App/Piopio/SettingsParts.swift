@@ -35,7 +35,7 @@ struct AddButton: View {
     let title: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) { Label(title, systemImage: "plus").font(.system(size: 12.5, weight: .semibold)) }
+        Button(action: action) { Label(title, systemImage: "plus").font(.system(size: 12, weight: .semibold)) }
             .buttonStyle(PillStyle(kind: .primary))
     }
 }
@@ -49,7 +49,7 @@ struct CardTitle<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title).font(.system(size: 13, weight: .semibold))
-            if let detail { Text(detail).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+            if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             Spacer()
             trailing
         }
@@ -155,7 +155,7 @@ struct SettingsListRow<Tile: View, Subtitle: View, Trailing: View>: View {
                 tile
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                        Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
                         if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
                     }
                     subtitle.font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
@@ -188,13 +188,13 @@ struct SettingsDetail<Tile: View, Status: View, Actions: View, Content: View>: V
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: goBack) { Label(back, systemImage: "chevron.left").font(.system(size: 12.5)) }
+            Button(action: goBack) { Label(back, systemImage: "chevron.left").font(.system(size: 12)) }
                 .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 14)
             HStack(spacing: 14) {
                 tile
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                    status.font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    status.font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
                 Spacer()
                 HStack(spacing: 8) { actions }
@@ -207,7 +207,7 @@ struct SettingsDetail<Tile: View, Status: View, Actions: View, Content: View>: V
                     if let footer { FinePrint(footer) }
                     Spacer(minLength: 12)
                     if let remove {
-                        Button(action: onRemove) { Text(remove).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsRed) }
+                        Button(action: onRemove) { Text(remove).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsRed) }
                             .buttonStyle(PillStyle(compact: true))
                     }
                 }
@@ -235,7 +235,7 @@ struct FoundCard<Actions: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .semibold))
                 Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             Spacer()
@@ -294,7 +294,7 @@ struct SettingRow<Control: View>: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 13))
-                    if let subtitle { Text(subtitle).font(.system(size: 11.5)).foregroundStyle(subtitleColor).fixedSize(horizontal: false, vertical: true) }
+                    if let subtitle { Text(subtitle).font(.system(size: 12)).foregroundStyle(subtitleColor).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 16)
                 control

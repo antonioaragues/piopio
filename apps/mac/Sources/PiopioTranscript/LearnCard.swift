@@ -29,7 +29,7 @@ public final class LearnCardModel: @unchecked Sendable {
     static let ruleInset: CGFloat = 8
     nonisolated(unsafe) static let ruleFont = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
     nonisolated(unsafe) static let factFont = NSFont.systemFont(ofSize: 13)
-    nonisolated(unsafe) static let whyFont = NSFont.systemFont(ofSize: 11.5)
+    nonisolated(unsafe) static let whyFont = NSFont.systemFont(ofSize: 12)
 
     /// The rules grouped by section, in the order they came.
     static func sections(_ items: [LearnItem]) -> [(String, [LearnItem])] {
@@ -68,7 +68,7 @@ public final class LearnCardModel: @unchecked Sendable {
     }
 
     nonisolated(unsafe) static let skillNameFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
-    nonisolated(unsafe) static let usedWhenFont = NSFont.systemFont(ofSize: 12.5)
+    nonisolated(unsafe) static let usedWhenFont = NSFont.systemFont(ofSize: 12)
     static let previewLines = 3
 
     /// A skill's first steps as the card shows them, and how many lines are left out.
@@ -221,13 +221,13 @@ struct LearnCardView: View {
     private func row(_ text: String, _ links: [(String, TranscriptAction)], _ actions: [(String, TranscriptAction)]) -> some View {
         HStack(spacing: 8) {
             glyph("lightbulb")
-            Text(text).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1)
+            Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1)
             ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                 Text("·").foregroundStyle(Color(nsColor: DS.fg3))
                 if case .learn = link.1 {
-                    Text(link.0).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: DS.fg2)).lineLimit(1)
+                    Text(link.0).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg2)).lineLimit(1)
                 } else {
-                    Button(link.0) { act(link.1) }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: DS.accent)).lineLimit(1)
+                    Button(link.0) { act(link.1) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.accent)).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
@@ -256,7 +256,7 @@ struct LearnCardView: View {
                 .padding(.horizontal, LearnCardModel.ruleInset)
                 .background(item.addTo == nil ? Color(nsColor: DS.chip).opacity(0.6) : Color(nsColor: DS.green).opacity(0.09), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .padding(.bottom, 4)
-            if more > 0 { Text("\(more) more line\(more == 1 ? "" : "s") · Edit… shows them").font(.system(size: 11.5)).foregroundStyle(Color(nsColor: DS.fg3)).frame(height: 16, alignment: .leading) }
+            if more > 0 { Text("\(more) more line\(more == 1 ? "" : "s") · Edit… shows them").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).frame(height: 16, alignment: .leading) }
             why([item])
         }
         .padding(.top, 8)

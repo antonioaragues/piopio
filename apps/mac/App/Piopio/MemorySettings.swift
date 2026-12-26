@@ -71,7 +71,7 @@ struct MemoryPane: View {
     private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeader(title: "Memory", summary: summary) {
-                Button { browsing = BrowseTarget(bank: nil) } label: { Label("Browse…", systemImage: "rectangle.stack").font(.system(size: 12.5, weight: .semibold)) }
+                Button { browsing = BrowseTarget(bank: nil) } label: { Label("Browse…", systemImage: "rectangle.stack").font(.system(size: 12, weight: .semibold)) }
                     .buttonStyle(PillStyle())
                     .disabled((banks?.banks ?? []).isEmpty)
             }
@@ -226,7 +226,7 @@ struct MemoryPane: View {
                     Divider()
                     Button("Everything…") { erasing = EraseTarget(bank: "*", label: "everything", records: all.reduce(0) { $0 + $1.records }) }
                 } label: {
-                    Text("Erase…").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg2)
+                    Text("Erase…").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
                 }
                 .menuStyle(.button).buttonStyle(ChipStyle()).fixedSize()
                 .disabled(all.isEmpty)
@@ -238,7 +238,7 @@ struct MemoryPane: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13))
-                Text(subtitle).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text(subtitle).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
             action()
@@ -404,7 +404,7 @@ struct MemoryBrowser: View {
                 if let icon { icon }
                 Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(b.facts)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).help("\(b.facts) facts, \(b.messages) messages")
+                Text("\(b.facts)").font(.system(size: 12)).foregroundStyle(Color.dsFg3).help("\(b.facts) facts, \(b.messages) messages")
             }
             .padding(.horizontal, 8).frame(height: 28)
             .background(selected ? Color.dsAccentSoft : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row))
@@ -418,7 +418,7 @@ struct MemoryBrowser: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 18, weight: .bold)).lineLimit(1)
+                Text(title).font(.system(size: 20, weight: .bold)).lineLimit(1)
                 if let c = current {
                     Text("\(c.facts.formatted()) facts · \(c.messages.formatted()) messages\(c.ended > 0 ? " · \(c.ended.formatted()) replaced" : "")\(c.updatedAt.map { " · updated \(BuildSessionView.relative($0))" } ?? "")")
                         .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
@@ -490,15 +490,15 @@ struct MemoryBrowser: View {
                 if editing == r.id {
                     HStack {
                         TextField("", text: $draft, axis: .vertical).textFieldStyle(.roundedBorder).font(.system(size: 13)).onSubmit { save(r) }
-                        Button("Save") { save(r) }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
-                        Button("Cancel") { editing = nil }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        Button("Save") { save(r) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                        Button("Cancel") { editing = nil }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                 } else {
                     Text(r.text).font(.system(size: 13)).foregroundStyle(ended ? Color.dsFg3 : Color.dsFg)
                         .strikethrough(ended, color: Color.dsFg3.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
-                Text(meta(r)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(2)
+                Text(meta(r)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(2)
             }
             Spacer(minLength: 8)
             if hovered == r.id, editing != r.id, !ended {
@@ -553,7 +553,7 @@ struct MemoryBrowser: View {
             Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3)
             TextField(current?.area == "about-me" ? "Add something about you…" : "Add a fact to \(title)…", text: $adding).textFieldStyle(.plain).font(.system(size: 13)).onSubmit(add)
             Spacer()
-            Text("\(records.count) shown").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+            Text("\(records.count) shown").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
         }
         .padding(.horizontal, 18).frame(height: 44)
         .disabled(bank == nil)
@@ -567,12 +567,12 @@ struct MemoryBrowser: View {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(events ?? []) { e in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(e.text).font(.system(size: 12.5)).lineLimit(3)
+                            Text(e.text).font(.system(size: 12)).lineLimit(3)
                             Text("\(Self.action(e.action)) · \(e.by == "extraction" ? "learned" : e.by == "user" ? "you" : "the agent") · \(Self.day(e.at))")
                                 .font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                         }
                     }
-                    if events?.isEmpty == true { Text("No changes yet.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                    if events?.isEmpty == true { Text("No changes yet.").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 }
                 .padding(12)
             }

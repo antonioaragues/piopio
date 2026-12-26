@@ -248,7 +248,7 @@ struct ComputerUseIntro: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Let Piopio use apps on this Mac").font(.system(size: 19, weight: .bold)).padding(.bottom, 6)
+            Text("Let Piopio use apps on this Mac").font(.system(size: 20, weight: .bold)).padding(.bottom, 6)
             Text("Ask in a conversation, or give an agent the apps it needs, and Piopio works in them for you.")
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.bottom, 16)
             VStack(alignment: .leading, spacing: 12) {
@@ -297,7 +297,7 @@ struct ComputerUseIntro: View {
             Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Color.dsFg2).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .semibold))
-                Text(text).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

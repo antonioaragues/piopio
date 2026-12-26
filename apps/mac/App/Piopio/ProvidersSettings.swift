@@ -84,11 +84,11 @@ struct ProviderSignInSheet: View {
             HStack(spacing: 12) {
                 ProviderTile(provider: login.provider, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Connect \(login.provider.name)").font(.system(size: 17, weight: .bold))
+                    Text("Connect \(login.provider.name)").font(.system(size: 20, weight: .bold))
                     Text(login.provider.methods.first { $0.type == login.method }?.label ?? "").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
-            Text(billingNote).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Text(billingNote).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             content
             HStack {
                 Spacer()
@@ -124,7 +124,7 @@ struct ProviderSignInSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let code = login.deviceCode {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Enter this code on the sign-in page:").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        Text("Enter this code on the sign-in page:").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         HStack(spacing: 10) {
                             Text(code).font(.system(size: 24, weight: .semibold, design: .monospaced)).textSelection(.enabled)
                             Button(copied ? "Copied" : "Copy") {
@@ -140,15 +140,15 @@ struct ProviderSignInSheet: View {
                     }
                 } else if let url = login.url {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(login.instructions ?? "Finish signing in in your browser. This sheet updates when you're done.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                        Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                        Text(login.instructions ?? "Finish signing in in your browser. This sheet updates when you're done.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                     }
                 }
                 if let prompt = login.prompt { promptView(prompt) }
                 if login.prompt == nil, login.deviceCode == nil {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(login.progress ?? (login.url == nil ? "Starting…" : "Waiting for the browser…")).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        Text(login.progress ?? (login.url == nil ? "Starting…" : "Waiting for the browser…")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                 }
                 if let info = login.info { Text(info).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
@@ -159,7 +159,7 @@ struct ProviderSignInSheet: View {
     @ViewBuilder private func promptView(_ event: ProviderAuthEvent) -> some View {
         if case .prompt(_, let kind, let message, let placeholder, let options) = event {
         VStack(alignment: .leading, spacing: 6) {
-            Text(message).font(.system(size: 12.5, weight: .medium))
+            Text(message).font(.system(size: 12, weight: .medium))
             switch kind {
             case .select:
                 VStack(spacing: 6) {
@@ -167,7 +167,7 @@ struct ProviderSignInSheet: View {
                         Button { Task { await engine.answerLogin(option.id) } } label: {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(option.label).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
-                                if let d = option.description { Text(d).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2) }
+                                if let d = option.description { Text(d).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)

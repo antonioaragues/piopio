@@ -48,7 +48,7 @@ struct CloudDiagramCard: View {
             Rectangle().fill(Color.dsLine).frame(height: 0.5)
             Text("\(Text(diagram.lead).fontWeight(.semibold).foregroundStyle(Color.dsFg))\(diagram.lead.isEmpty || diagram.rest.isEmpty ? "" : " ")\(diagram.rest)")
                 .foregroundStyle(Color.dsFg2)
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 // Room for two lines, so the page doesn't move when the preview changes.
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .topLeading)
@@ -87,7 +87,7 @@ struct CloudDiagramCard: View {
             }
             HStack(spacing: 5) {
                 if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
-                Text(state).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text(state).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .padding(.top, 3)
             Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.vertical, 9)

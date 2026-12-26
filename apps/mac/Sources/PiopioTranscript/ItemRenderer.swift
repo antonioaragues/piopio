@@ -291,8 +291,8 @@ nonisolated struct ItemRenderer: Sendable {
         }
         m.append(sentence)
         if a.ask?.appId != nil {
-            m.append(NSAttributedString(string: "   ", attributes: [.font: NSFont.systemFont(ofSize: 12.5)]))
-            m.append(NSAttributedString(string: "Change", attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: DS.fg3, .link: TranscriptAction.openComputerUse.url, .toolTip: "Settings › Tools › Computer use"]))
+            m.append(NSAttributedString(string: "   ", attributes: [.font: NSFont.systemFont(ofSize: 12)]))
+            m.append(NSAttributedString(string: "Change", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg3, .link: TranscriptAction.openComputerUse.url, .toolTip: "Settings › Tools › Computer use"]))
         }
         return card(m, .approval)
     }
@@ -338,10 +338,10 @@ nonisolated struct ItemRenderer: Sendable {
     func originTag(_ origin: SystemItem.Run.Origin, when: String) -> NSAttributedString {
         let time = when.hasPrefix("Today ") ? String(when.dropFirst(6)) : when
         let link = TranscriptAction.openAutomation(id: origin.id).url
-        let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11.5), .foregroundColor: DS.fg2, .link: link, .piopioPill: PillStyle.tag.rawValue, .toolTip: "Open \(origin.name) in Automations"]
+        let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg2, .link: link, .piopioPill: PillStyle.tag.rawValue, .toolTip: "Open \(origin.name) in Automations"]
         let m = NSMutableAttributedString(string: "\u{2009}\u{2009}\u{2009}From ", attributes: base)
         var bold = base
-        bold[.font] = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        bold[.font] = NSFont.systemFont(ofSize: 12, weight: .semibold)
         m.append(NSAttributedString(string: origin.name, attributes: bold))
         m.append(NSAttributedString(string: (time.isEmpty ? "" : " · \(time)") + "\u{2009}\u{2009}\u{2009}", attributes: base))
         m.append(NSAttributedString(string: "\n"))
@@ -372,7 +372,7 @@ nonisolated struct ItemRenderer: Sendable {
         let icon = switch r.card.kind { case .reminder: "◷"; case .message: "✉︎"; default: "✎" }
         let undone = r.undo?.status == .undone
         let m = NSMutableAttributedString(string: "\(icon)  ", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg3])
-        m.append(NSAttributedString(string: r.card.title, attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold), .foregroundColor: undone ? DS.fg3 : DS.fg, .strikethroughStyle: undone ? NSUnderlineStyle.single.rawValue : 0]))
+        m.append(NSAttributedString(string: r.card.title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: undone ? DS.fg3 : DS.fg, .strikethroughStyle: undone ? NSUnderlineStyle.single.rawValue : 0]))
         if let undo = r.undo, !compact {
             m.append(NSAttributedString(string: "   ", attributes: [.font: small]))
             switch undo.status {
@@ -383,7 +383,7 @@ nonisolated struct ItemRenderer: Sendable {
             }
         }
         if let detail = r.card.detail, !detail.isEmpty {
-            m.append(NSAttributedString(string: lineSeparator + detail, attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: undone ? DS.fg3 : DS.fg2]))
+            m.append(NSAttributedString(string: lineSeparator + detail, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: undone ? DS.fg3 : DS.fg2]))
         }
         // A reminder's whose time, where it runs and who it's for, as an automation's card says it.
         if let meta = r.card.meta, !meta.isEmpty, !undone {
@@ -456,7 +456,7 @@ nonisolated struct ItemRenderer: Sendable {
         case .running, .pendingApproval: "  thinking…"
         default: joined ? "  joined for this message" : nil
         }
-        if let state { head.append(NSAttributedString(string: state, attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: DS.fg3])) }
+        if let state { head.append(NSAttributedString(string: state, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg3])) }
         let out = NSMutableAttributedString(attributedString: line(head, paragraph(spacing: 4, before: 8)))
         let answer = (t.output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.status != .running, !answer.isEmpty else { return out }
@@ -483,16 +483,16 @@ nonisolated struct ItemRenderer: Sendable {
         default: (DS.fg3, nil)
         }
         let out = NSMutableAttributedString(string: "⇄  ", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: dot])
-        out.append(NSAttributedString(string: lead, attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold), .foregroundColor: DS.fg]))
+        out.append(NSAttributedString(string: lead, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: DS.fg]))
         if let state { out.append(NSAttributedString(string: "  \(state)", attributes: [.font: small, .foregroundColor: dot])) }
         if let trace = m.traceId, !compact {
             out.append(NSAttributedString(string: "   ", attributes: [.font: small]))
             out.append(NSAttributedString(string: "Trace", attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: DS.accent, .link: TranscriptAction.openTrace(traceId: trace).url, .toolTip: "Every message between agents in this exchange, with costs"]))
         }
-        out.append(NSAttributedString(string: lineSeparator + m.text, attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: DS.fg2]))
+        out.append(NSAttributedString(string: lineSeparator + m.text, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg2]))
         if let reply = m.reply, !reply.isEmpty {
             let who = m.status == .failed ? "" : "\(m.toAgent.name): "
-            out.append(NSAttributedString(string: lineSeparator + who + reply, attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: m.status == .failed ? DS.fg2 : DS.fg]))
+            out.append(NSAttributedString(string: lineSeparator + who + reply, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: m.status == .failed ? DS.fg2 : DS.fg]))
         }
         return card(out, .link, lineHeight: 1.5)
     }
@@ -539,8 +539,8 @@ nonisolated struct ItemRenderer: Sendable {
             // An earlier chat sent along with @ reads CHAT; what you asked about on Home, WAITING (59 §2.2).
             let icon = f.kind == .image ? "▣" : f.mimeType == "application/pdf" ? "PDF" : f.mimeType == "text/x-piopio-conversation" ? "CHAT" : f.mimeType == "text/x-piopio-waiting" ? "WAITING" : "TXT"
             let start = m.length
-            m.append(NSAttributedString(string: "\u{2009}\u{2009}\(icon)  ", attributes: [.font: NSFont.systemFont(ofSize: 9.5, weight: .bold), .foregroundColor: f.mimeType == "application/pdf" ? DS.red : DS.fg3, .piopioPill: PillStyle.file.rawValue]))
-            m.append(NSAttributedString(string: f.name + "\u{2009}\u{2009}", attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .medium), .foregroundColor: DS.fg, .piopioPill: PillStyle.file.rawValue]))
+            m.append(NSAttributedString(string: "\u{2009}\u{2009}\(icon)  ", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: f.mimeType == "application/pdf" ? DS.red : DS.fg3, .piopioPill: PillStyle.file.rawValue]))
+            m.append(NSAttributedString(string: f.name + "\u{2009}\u{2009}", attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: DS.fg, .piopioPill: PillStyle.file.rawValue]))
             // A kept copy opens in the file viewer (roadmap D8).
             if let stored = f.stored {
                 let range = NSRange(location: start, length: m.length - start)
@@ -613,7 +613,7 @@ nonisolated struct ItemRenderer: Sendable {
     /// An interruption (docs/design/grey 11h): what happened, then what's safe and the next steps as links, in grey.
     private func errorCard(title: String, safe: String, actions: [(String, TranscriptAction, PillStyle)]) -> NSAttributedString {
         let m = NSMutableAttributedString()
-        m.append(NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13.5), .foregroundColor: DS.fg]))
+        m.append(NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg]))
         m.append(NSAttributedString(string: lineSeparator + safe, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
         for (title, action, style) in actions {
             m.append(NSAttributedString(string: " · ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
@@ -668,7 +668,7 @@ nonisolated struct ItemRenderer: Sendable {
         let size: CGFloat = 13.5
         let m = NSMutableAttributedString()
         if let context, !context.isEmpty {
-            m.append(NSAttributedString(string: context + lineSeparator, attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: DS.fg3]))
+            m.append(NSAttributedString(string: context + lineSeparator, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg3]))
         }
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: lineSeparator)
         m.append(Inline.ns(q, font: .systemFont(ofSize: size), color: DS.fg))
@@ -892,10 +892,10 @@ nonisolated struct ItemRenderer: Sendable {
         if primary != nil || !secondary.isEmpty {
             // Air above the buttons: an empty line is a whole line tall, so a taller invisible glyph lifts this line
             // instead (lines put their extra height above the text).
-            m.append(NSAttributedString(string: lineSeparator + "\u{200B}", attributes: [.font: NSFont.systemFont(ofSize: 17)]))
+            m.append(NSAttributedString(string: lineSeparator + "\u{200B}", attributes: [.font: NSFont.systemFont(ofSize: 20)]))
             for (i, b) in secondary.enumerated() {
-                if i > 0 { m.append(NSAttributedString(string: "    ", attributes: [.font: NSFont.systemFont(ofSize: 12.5)])) }
-                var a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12.5, weight: .medium), .foregroundColor: DS.fg2, .link: b.action.url]
+                if i > 0 { m.append(NSAttributedString(string: "    ", attributes: [.font: NSFont.systemFont(ofSize: 12)])) }
+                var a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: DS.fg2, .link: b.action.url]
                 if let help = b.help { a[.toolTip] = help }
                 m.append(NSAttributedString(string: b.title, attributes: a))
             }
@@ -1014,7 +1014,7 @@ nonisolated struct ItemRenderer: Sendable {
             let m = NSMutableAttributedString()
             let label: [NSAttributedString.Key: Any] = [.font: Self.codeHeaderFont, .foregroundColor: DS.fg3]
             m.append(NSAttributedString(string: (language ?? "") + "\t", attributes: label))
-            m.append(NSAttributedString(string: TranscriptDocument.copyLabel, attributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .medium), .foregroundColor: DS.fg2, .link: TranscriptAction.copyText(code).url, .piopioPill: PillStyle.button.rawValue, .toolTip: "Copy code"]))
+            m.append(NSAttributedString(string: TranscriptDocument.copyLabel, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: DS.fg2, .link: TranscriptAction.copyText(code).url, .piopioPill: PillStyle.button.rawValue, .toolTip: "Copy code"]))
             m.append(NSAttributedString(string: lineSeparator, attributes: label))
             // The gap under the strip.
             m.append(NSAttributedString(string: lineSeparator, attributes: [.font: NSFont.systemFont(ofSize: 7)]))
@@ -1051,7 +1051,7 @@ nonisolated struct ItemRenderer: Sendable {
     // MARK: Helpers
 
     /// A code card's header label; the card sizes its strip from it (`CardLayoutFragment`).
-    nonisolated(unsafe) static let codeHeaderFont = NSFont.systemFont(ofSize: 11.5)
+    nonisolated(unsafe) static let codeHeaderFont = NSFont.systemFont(ofSize: 12)
     /// Inline code: a step under the prose (0.86 of 14), so a line with a chip keeps the paragraph's height.
     nonisolated(unsafe) static let chipFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
     static let shellLanguages: Set<String> = ["bash", "sh", "shell", "zsh", "fish", "console", "terminal", "shellscript"]

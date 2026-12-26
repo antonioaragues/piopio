@@ -121,7 +121,7 @@ struct LibraryPage: View {
                 // What the page is for, only while there's nothing on it.
                 if engine.library.isEmpty {
                     Text("What Piopio and your agents made: files where they live, and visuals in their conversations.")
-                        .font(.system(size: 14)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
@@ -152,7 +152,7 @@ struct LibraryPage: View {
                 if !places.isEmpty { Divider() }
                 ForEach(places, id: \.self) { p in Button(p.label(engine)) { place = p } }
             } label: {
-                Text(place?.label(engine) ?? "All places").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text(place?.label(engine) ?? "All places").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("Show what one project, agent or the free conversations made")
@@ -165,7 +165,7 @@ struct LibraryPage: View {
 
     private func shelf(_ pins: [LibraryEntry]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Pinned").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            Text("Pinned").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg3)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), alignment: .leading, spacing: 12) {
                 ForEach(pins) { p in
                     LibraryTile(engine: engine, item: p, selected: selected == p.id) { open(p) } select: { selected = p.id }
@@ -190,7 +190,7 @@ struct LibraryPage: View {
 
     private func group(_ title: String, _ items: [LibraryEntry]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg3)
                 .padding(.horizontal, 10).padding(.bottom, 6)
             ForEach(items) { i in
                 LibraryRow(engine: engine, item: i, selected: selected == i.id, compact: selected != nil, actions: actions) {
@@ -208,9 +208,9 @@ struct LibraryPage: View {
                 .frame(width: 52, height: 52)
                 .background(Circle().fill(Color.dsChip))
                 .accessibilityHidden(true)
-            Text("Nothing made yet").font(.system(size: 19, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 14)
+            Text("Nothing made yet").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 14)
             Text("When Piopio or an agent hands you a file, writes a document in a chat or draws a visual, it shows here, with where it came from.")
-                .font(.system(size: 13.5)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
+                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
                 .frame(maxWidth: 420).padding(.top, 6)
             Button("Add File…", action: addFiles).buttonStyle(PillStyle(kind: .outline)).padding(.top, 16)
                 .help("Add a file you already have; it stays where it is")
@@ -221,7 +221,7 @@ struct LibraryPage: View {
 
     private var failed: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("The Library couldn't be read.").font(.system(size: 13.5)).foregroundStyle(Color.dsFg2)
+            Text("The Library couldn't be read.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             Button("Retry") { Task { await engine.loadLibrary() } }.buttonStyle(PillStyle(kind: .primary, compact: true))
         }
         .padding(.top, 8)
@@ -235,7 +235,7 @@ struct LibraryPage: View {
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(showsRemoved ? 90 : 0))
                     Text("Removed · \(engine.libraryRemoved.count)")
                 }
-                .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg3)
                 .padding(.horizontal, 10).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -244,7 +244,7 @@ struct LibraryPage: View {
                     HStack(spacing: 12) {
                         LibraryThumb(engine: engine, item: r, size: CGSize(width: 40, height: 32), corner: 5).opacity(0.6)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(r.name).font(.system(size: 13.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                            Text(r.name).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             LibraryPlaceLabel(engine: engine, item: r, interactive: false)
                         }
                         Spacer()
@@ -445,7 +445,7 @@ struct LibraryPlaceLabel: View {
                 Image(systemName: place.symbol).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).frame(width: 16)
             }
             if !iconOnly {
-                Text(place.rowLabel(engine)).font(.system(size: 12.5)).foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
+                Text(place.rowLabel(engine)).font(.system(size: 12)).foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
                     .lineLimit(1).truncationMode(.tail)
                     .underline(hovering, color: Color.dsFg3)
             }
@@ -510,7 +510,7 @@ private struct LibraryRow: View {
             // Name, then what it is (its note), so three report.md files tell themselves apart.
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
-                    Text(LibraryText.title(item)).font(.system(size: 13.5)).foregroundStyle(item.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
+                    Text(LibraryText.title(item)).font(.system(size: 13)).foregroundStyle(item.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
                         .layoutPriority(1)
                     if item.missing == true { LibraryBadge(text: "File missing") }
                     if item.pinned == true {
@@ -592,7 +592,7 @@ private struct LibraryTile: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(LibraryText.title(item)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
-                Text("\(item.kind.label) · \(LibraryText.changed(item))").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                Text("\(item.kind.label) · \(LibraryText.changed(item))").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
         }
@@ -628,7 +628,7 @@ private struct LibraryPreview: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(LibraryText.title(item)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg).textSelection(.enabled)
+                    Text(LibraryText.title(item)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).textSelection(.enabled)
                     Text(item.note ?? LibraryText.what(item)).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
@@ -653,9 +653,9 @@ private struct LibraryPreview: View {
                     row(item.how == .added ? "Added" : "Made", LibraryText.long(item.at))
                     if let changed = item.changedAt, changed > item.at, LibraryText.long(changed) != LibraryText.long(item.at) { row("Changed", LibraryText.long(changed)) }
                 }
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 if item.missing == true {
-                    Text("The file isn't where it was. Find it, or remove it from the Library.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("The file isn't where it was. Find it, or remove it from the Library.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 HStack(spacing: 8) {
                     if item.missing == true {
@@ -816,9 +816,9 @@ struct LibrarySampleView: View {
         VStack(alignment: .leading, spacing: 3) {
             switch sample {
             case .text(let title, let lines):
-                if let title { Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1) }
+                if let title { Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1) }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.system(size: 10.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    Text(line).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 }
             case .table(let rows):
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 2) {

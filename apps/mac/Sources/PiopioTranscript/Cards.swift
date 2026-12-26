@@ -180,7 +180,7 @@ final class CardLayoutFragment: NSTextLayoutFragment {
                 case .file:
                     // Sized from the name's font at the baseline, like code chips: the chip line is tall, and its bounds
                     // would leave the name sitting at the bottom of the chip.
-                    let font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+                    let font = NSFont.systemFont(ofSize: 12, weight: .medium)
                     let baseline = b.minY + line.glyphOrigin.y + point.y
                     let pad: CGFloat = 7
                     let chip = CGRect(x: rect.minX - 4, y: baseline - font.ascender - pad, width: rect.width + 8, height: font.ascender - font.descender + pad * 2)
@@ -201,7 +201,7 @@ final class CardLayoutFragment: NSTextLayoutFragment {
                 case .tag:
                     // A soft capsule label (an automation's run: "From Daily price check · 08:00"): the bubble grey,
                     // sized from the label's font; its thin spaces are the padding.
-                    let font = paragraph.attribute(.font, at: start, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 11.5)
+                    let font = paragraph.attribute(.font, at: start, effectiveRange: nil) as? NSFont ?? .systemFont(ofSize: 12)
                     let baseline = b.minY + line.glyphOrigin.y + point.y
                     let pad: CGFloat = 3
                     let h = font.ascender - font.descender + pad * 2
@@ -432,7 +432,7 @@ public final class DisclosureCard: @unchecked Sendable {
             let (lines, hidden) = visibleDiff
             return CGFloat(lines.count) * Self.diffRowHeight + (hidden > 0 ? 24 : 0) + 10
         }
-        let font: NSFont = kind == .tool ? .monospacedSystemFont(ofSize: 11.5, weight: .regular) : .systemFont(ofSize: 12.5)
+        let font: NSFont = kind == .tool ? .monospacedSystemFont(ofSize: 11.5, weight: .regular) : .systemFont(ofSize: 12)
         let text = NSAttributedString(string: body, attributes: [.font: font])
         let h = text.boundingRect(with: NSSize(width: max(50, width - 28), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
         return min(ceil(h) + 20, 360)
@@ -751,7 +751,7 @@ struct DisclosureCardView: View {
                 HStack(spacing: 8) {
                     if card.working { RunningRing() }
                     if card.waiting { Circle().fill(Color(nsColor: DS.accent)).frame(width: 6, height: 6) }
-                    Text(card.title).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: card.failed ? DS.fg : DS.fg3))
+                    Text(card.title).font(.system(size: 12)).foregroundStyle(Color(nsColor: card.failed ? DS.fg : DS.fg3))
                         .lineLimit(1).truncationMode(.tail)
                     if !card.detail.isEmpty {
                         Text(card.detail)
@@ -761,15 +761,15 @@ struct DisclosureCardView: View {
                             .truncationMode(.middle)
                     }
                     Spacer(minLength: 8)
-                    if card.added > 0 { Text("+\(card.added)").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color(nsColor: DS.green)).monospacedDigit() }
-                    if card.removed > 0 { Text("−\(card.removed)").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color(nsColor: DS.red)).monospacedDigit() }
+                    if card.added > 0 { Text("+\(card.added)").font(.system(size: 12, weight: .medium)).foregroundStyle(Color(nsColor: DS.green)).monospacedDigit() }
+                    if card.removed > 0 { Text("−\(card.removed)").font(.system(size: 12, weight: .medium)).foregroundStyle(Color(nsColor: DS.red)).monospacedDigit() }
                     if !card.trailing.isEmpty {
-                        Text(card.trailing).font(.system(size: 11.5)).foregroundStyle(Color(nsColor: card.failed ? DS.fg2 : DS.fg3)).monospacedDigit()
+                        Text(card.trailing).font(.system(size: 12)).foregroundStyle(Color(nsColor: card.failed ? DS.fg2 : DS.fg3)).monospacedDigit()
                     }
                     if let action = card.action {
                         Button(action.title) { card.onAction?(action.action) }
                             .buttonStyle(.plain)
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Color.accentColor)
                     }
                     if !card.isEmpty {
@@ -805,7 +805,7 @@ struct DisclosureCardView: View {
     private func scrolling(_ text: String) -> some View {
         ScrollView {
             Text(text)
-                .font(card.kind == .tool ? .system(size: 11.5, design: .monospaced) : .system(size: 12.5))
+                .font(card.kind == .tool ? .system(size: 11.5, design: .monospaced) : .system(size: 12))
                 .foregroundStyle(Color(nsColor: DS.fg2))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -892,7 +892,7 @@ struct LogStepView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 glyph
-                Text(card.title).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: DS.fg3))
+                Text(card.title).font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3))
                 Spacer(minLength: 0)
             }
             .frame(height: DisclosureCard.collapsedHeight)
@@ -937,7 +937,7 @@ struct LogStepView: View {
                 HStack(spacing: 10) {
                     glyph
                     HStack(spacing: 7) {
-                        Text(card.title).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: card.failed ? DS.fg2 : DS.fg3))
+                        Text(card.title).font(.system(size: 12)).foregroundStyle(Color(nsColor: card.failed ? DS.fg2 : DS.fg3))
                             .lineLimit(1).truncationMode(.tail)
                         if !card.detail.isEmpty {
                             Text(card.detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(nsColor: DS.fg2))
@@ -948,13 +948,13 @@ struct LogStepView: View {
                     if let action = card.action, hovering {
                         Button(action.title) { card.onAction?(action.action) }
                             .buttonStyle(.plain)
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12))
                             .foregroundStyle(Color(nsColor: DS.fg2))
                     }
                     if card.added > 0 { Text("+\(card.added)").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color(nsColor: DS.green)) }
                     if card.removed > 0 { Text("−\(card.removed)").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color(nsColor: DS.red)) }
                     if !card.trailing.isEmpty {
-                        Text(card.trailing).font(.system(size: 11.5)).foregroundStyle(Color(nsColor: card.failed ? DS.red : DS.fg3)).monospacedDigit().fixedSize()
+                        Text(card.trailing).font(.system(size: 12)).foregroundStyle(Color(nsColor: card.failed ? DS.red : DS.fg3)).monospacedDigit().fixedSize()
                     }
                     if !card.isEmpty {
                         Image(systemName: card.expanded ? "chevron.down" : "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg3))
@@ -1023,7 +1023,7 @@ struct StepImagesView: View {
         HStack(spacing: 6) {
             let hidden = max(0, images.count - Self.shown)
             if hidden > 0 {
-                Text("+\(hidden)").font(.system(size: 11.5)).foregroundStyle(Color(nsColor: DS.fg3)).monospacedDigit()
+                Text("+\(hidden)").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).monospacedDigit()
             }
             ForEach(images.suffix(Self.shown), id: \.self) { image in
                 Button { open(.openAttachment(stored: image.stored, among: images.map(\.stored))) } label: { StepThumbnail(url: image.url) }

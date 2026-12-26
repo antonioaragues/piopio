@@ -43,7 +43,7 @@ struct ContextPopover: View {
     private func overview(_ context: Context) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
-                Text(context.tokens.map(Self.short) ?? "—").font(.system(size: 22, weight: .medium))
+                Text(context.tokens.map(Self.short) ?? "—").font(.system(size: 20, weight: .medium))
                 Text("/ \(Self.short(context.window)) tokens").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 if let tokens = context.tokens {

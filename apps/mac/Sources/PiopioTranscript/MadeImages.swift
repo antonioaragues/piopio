@@ -268,7 +268,7 @@ struct MakingImagePlaceholder: View {
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text("\(from != nil ? (count > 1 ? "Changing the image, \(count) versions" : "Changing the image") : count > 1 ? "Making \(count) images" : "Making an image")\(since.map { " · \(Self.elapsed(from: $0, to: context.date))" } ?? "")")
-                        .font(.system(size: 12.5).monospacedDigit()).foregroundStyle(Color(nsColor: DS.fg2))
+                        .font(.system(size: 12).monospacedDigit()).foregroundStyle(Color(nsColor: DS.fg2))
                 }
             }
         }

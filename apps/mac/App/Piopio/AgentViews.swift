@@ -354,9 +354,9 @@ struct AgentPage: View {
         let what = conversation.hasPrefix("run:") ? (runs?.runs.first { "run:\($0.id)" == conversation }.map { "Run · \(HomeView.at($0.firedAt))" } ?? "A run")
             : person.map { $0.role == .agent ? "With \($0.name) (agent)" : "With \($0.name)" } ?? ""
         return HStack(spacing: 8) {
-            Button { self.conversation = nil } label: { Label("Your chat", systemImage: "chevron.left").font(.system(size: 12.5)) }
+            Button { self.conversation = nil } label: { Label("Your chat", systemImage: "chevron.left").font(.system(size: 12)) }
                 .buttonStyle(.plain).foregroundStyle(Color.dsFg2)
-            Text(what).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+            Text(what).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             Spacer()
         }
         .padding(.horizontal, 20).frame(height: 32)
@@ -561,7 +561,7 @@ struct AgentMemoryView: View {
                 NeutralSegmented(selection: $partition, options: (info?.partitions ?? []).map { ($0.id, $0.label) }).fixedSize()
                 Toggle("Facts only", isOn: $factsOnly).toggleStyle(.checkbox).font(.system(size: 12))
                 Spacer()
-                Text(info?.provider == "builtin" ? "Built-in memory" : info?.provider == "cloud" ? "Kept in your cloud" : "Provider: \(info?.provider ?? "")").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text(info?.provider == "builtin" ? "Built-in memory" : info?.provider == "cloud" ? "Kept in your cloud" : "Provider: \(info?.provider ?? "")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             HStack {
                 TextField("Add a fact to this partition", text: $newFact).textFieldStyle(.roundedBorder).onSubmit(add)
@@ -672,7 +672,7 @@ struct AvatarPicker: View {
                 HStack(spacing: 6) {
                     TextField("Or type any emoji", text: $typed)
                         .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 12))
                         .onSubmit { if let first = typed.first { pick(String(first)) } }
                     if !avatar.isEmpty {
                         Button("None") { pick("") }.buttonStyle(PillStyle(compact: true))

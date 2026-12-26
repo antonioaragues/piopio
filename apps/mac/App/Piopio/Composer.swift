@@ -41,8 +41,8 @@ struct Composer: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(thread.queue, id: \.id) { item in
                 HStack(spacing: 8) {
-                    Text(item.mode == .steer ? "Steering" : "Queued").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
-                    Text(item.text ?? "Queued message").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    Text(item.mode == .steer ? "Steering" : "Queued").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Text(item.text ?? "Queued message").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     Spacer()
                     if let queued = item.text {
                         Button("Edit") { text = queued; focused = true; Task { await thread.removeQueued(item.id) } }
@@ -62,7 +62,7 @@ struct Composer: View {
                     viewContextButton
                     Spacer()
                 }
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 .padding(.horizontal, 16)
             }
             if !suggestions.isEmpty { suggestionList }
@@ -573,7 +573,7 @@ struct Composer: View {
                     } else {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(a.name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg).lineLimit(1)
+                                Text(a.name).font(.system(size: 12)).foregroundStyle(Color.dsFg).lineLimit(1)
                                 Text(a.kindLabel).font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                             }
                             removeAttachment(a)
@@ -734,7 +734,7 @@ private struct ChipBody: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: 12.5))
+            .font(.system(size: 12))
             .lineLimit(1)
             .truncationMode(.tail)
             .fixedSize(horizontal: !truncates, vertical: true)

@@ -118,7 +118,7 @@ struct AboutMeEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Facts", detail: limited ? nil : "\(facts.count) fact\(facts.count == 1 ? "" : "s")") {
                 if !revisions.isEmpty {
-                    Button("History") { showingHistory = true }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                    Button("History") { showingHistory = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
             }
             factList.padding(.bottom, 12)
@@ -169,7 +169,7 @@ struct AboutMeEditor: View {
         ListCard {
             if limited {
                 Text("This memory provider can't list what it stores. Chats and agents recall from it instead.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(14).frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ForEach(Array(facts.enumerated()), id: \.element.line) { _, fact in
                     factRow(fact)
@@ -189,8 +189,8 @@ struct AboutMeEditor: View {
             Text(fact.label).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3).frame(width: 80, alignment: .leading).lineLimit(1)
             if editing == fact.line {
                 TextField("", text: $draft).textFieldStyle(.roundedBorder).font(.system(size: 13)).onSubmit { replace(fact, with: draft) }
-                Button("Save") { replace(fact, with: draft) }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
-                Button("Cancel") { editing = nil }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Button("Save") { replace(fact, with: draft) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                Button("Cancel") { editing = nil }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             } else {
                 Text(fact.text).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
@@ -198,7 +198,7 @@ struct AboutMeEditor: View {
                     Button("Edit") { draft = fact.raw; editing = fact.line }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Button("Forget") { forget(fact) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 } else {
-                    Text(source(fact)).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    Text(source(fact)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
                 }
             }
         }
@@ -289,7 +289,7 @@ struct AboutMeEditor: View {
             }
             Button("Add MCP memory…") { editingProvider = McpMemoryProvider(id: UUID().uuidString.lowercased(), name: "", tools: .init(recall: .init(tool: "", args: [:]))) }
         } label: {
-            Text(providers.first { $0.id == current }?.name ?? "Piopio").font(.system(size: 12.5, weight: .medium))
+            Text(providers.first { $0.id == current }?.name ?? "Piopio").font(.system(size: 12, weight: .medium))
         }
         .menuStyle(.button).buttonStyle(ChipStyle()).fixedSize()
     }
@@ -319,14 +319,14 @@ private struct AboutMeHistorySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("About me · history").font(.system(size: 17, weight: .bold))
+            Text("About me · history").font(.system(size: 20, weight: .bold))
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(revisions.prefix(100).enumerated()), id: \.element.id) { i, r in
                         HStack(alignment: .top, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(r.summary).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                                Text("\(r.by.kind == .user ? "You" : "Learned in a conversation") · \(BuildSessionView.relative(r.at))").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                                Text("\(r.by.kind == .user ? "You" : "Learned in a conversation") · \(BuildSessionView.relative(r.at))").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                             }
                             Spacer()
                             if undone.contains(r.id) {
@@ -339,7 +339,7 @@ private struct AboutMeHistorySheet: View {
                                         changed()
                                     }
                                 }
-                                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                             }
                         }
                         .padding(.horizontal, 14).padding(.vertical, 10)

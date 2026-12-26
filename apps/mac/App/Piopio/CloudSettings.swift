@@ -167,13 +167,13 @@ struct CloudPane: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 SettingsTile(.symbol(symbol))
-                Text(title).font(.system(size: 14.5, weight: .semibold))
+                Text(title).font(.system(size: 15, weight: .semibold))
                 if let badge {
                     Text(badge).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsGreen)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(Color.dsGreen.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
-            Text(line).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            Text(line).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             Text(cost).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             Spacer(minLength: 4)
             Button(action: open) { Text(action).frame(maxWidth: .infinity) }
@@ -187,7 +187,7 @@ struct CloudPane: View {
     private func fact(_ symbol: String, _ text: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
-            Text(text).font(.system(size: 12.5))
+            Text(text).font(.system(size: 12))
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).frame(minHeight: 46)
@@ -256,7 +256,7 @@ struct CloudPane: View {
             SettingsTile(.symbol(server ? "server.rack" : "cloud.fill"))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(server ? "Your own server" : "Cloudflare").font(.system(size: 13.5, weight: .semibold))
+                    Text(server ? "Your own server" : "Cloudflare").font(.system(size: 13, weight: .semibold))
                     if cloud.reachable == false {
                         Self.status(.dsRed, "Can't reach it")
                     } else {
@@ -322,7 +322,7 @@ struct CloudPane: View {
                 Menu("Add an Agent…") {
                     ForEach(here, id: \.ref.id) { agent in Button(agent.title) { engine.continueAlwaysOn(agent.ref.id) } }
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.system(size: 12.5)).tint(.accentColor)
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.system(size: 12)).tint(.accentColor)
                 .help("Keep one of your agents always on: its page asks first, and says what would change")
             }
         }
@@ -364,7 +364,7 @@ struct CloudPane: View {
             Image(systemName: bridge == .connected ? "laptopcomputer" : "laptopcomputer.slash").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text("This Mac's apps").font(.system(size: 13))
-                Text("Calendar, Reminders, Contacts and more, while this Mac is awake").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text("Calendar, Reminders, Contacts and more, while this Mac is awake").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
             switch bridge {
@@ -498,7 +498,7 @@ private struct CloudAppsRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Apps for cloud agents").font(.system(size: 13))
                     Text(apps.isEmpty ? "Connect Google Calendar, Gmail, Notion… for agents up there. Each signs in on its own; nothing is copied from this Mac." : "Reading runs there; changes, sending and deleting ask you first.")
-                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Menu("Connect an App…") {
@@ -510,10 +510,10 @@ private struct CloudAppsRow: View {
             }
             ForEach(apps) { app in
                 HStack(spacing: 8) {
-                    Text(app.name).font(.system(size: 12.5))
+                    Text(app.name).font(.system(size: 12))
                     Text(app.account).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     Spacer()
-                    Text("\(Int(app.tools)) tools").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    Text("\(Int(app.tools)) tools").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Button("Remove") { Task { do { try await engine.removeCloudApp(app.id); await reload() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription } } }
                         .buttonStyle(PillStyle(compact: true))
                 }
@@ -522,8 +522,8 @@ private struct CloudAppsRow: View {
             if let login, !login.finished {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text(login.progress ?? "Sign in to \(login.connector.name) in your browser…").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
-                    Button("Cancel") { Task { await engine.cancelCloudAppLogin() } }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Color.accentColor)
+                    Text(login.progress ?? "Sign in to \(login.connector.name) in your browser…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Button("Cancel") { Task { await engine.cancelCloudAppLogin() } }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
                 .padding(.leading, 26)
             }
@@ -558,7 +558,7 @@ private struct ServerBackupRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Backup").font(.system(size: 13))
                     Text("Its agents, conversations and memory, in a file on this Mac locked with a password. It pauses while copied.")
-                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if let busy {
@@ -625,7 +625,7 @@ private struct ServerPrivateRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(address.map { "Private · on your tailnet at \($0)" } ?? "Private only").font(.system(size: 13))
                     Text(address == nil ? "Reachable only on your tailnet (Tailscale), with nothing open to the internet." : "Only devices on your tailnet reach it. Telegram still works; webhooks and sign-ins from the web don't.")
-                        .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
@@ -680,7 +680,7 @@ private struct ServerGitHubRow: View {
                 Image(systemName: "arrow.triangle.branch").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(status?.connected == true ? "GitHub on \(place): \(status?.login ?? "signed in")" : "GitHub on \(place)").font(.system(size: 13))
-                    Text(status?.connected == true ? "Build sessions there push and open pull requests with it." : "Sign it in so Build sessions can continue there.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    Text(status?.connected == true ? "Build sessions there push and open pull requests with it." : "Sign it in so Build sessions can continue there.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Spacer()
                 if status?.connected == true, status?.via == .token {
@@ -811,7 +811,7 @@ private struct CloudConnectSheet: View {
 
     /// Setting up (docs/spec/30 §3.3): a bar and what it's doing now. It goes on in the engine if this sheet closes.
     @ViewBuilder private func progress(_ operation: CloudOperation) -> some View {
-        Text(operation.title).font(.system(size: 16, weight: .bold))
+        Text(operation.title).font(.system(size: 15, weight: .bold))
         CloudOperationProgress(operation: operation)
         HStack {
             Spacer()
@@ -824,8 +824,8 @@ private struct CloudConnectSheet: View {
 
     @ViewBuilder private var form: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 16, weight: .bold))
-            Text(subtitle).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.system(size: 15, weight: .bold))
+            Text(subtitle).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
         if place == .server {
             serverWays
@@ -951,7 +951,7 @@ private struct CloudConnectSheet: View {
                 Text("1").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("In Cloudflare, create an API token from the template “Edit Cloudflare Workers”. No account yet? Sign up there first; it's free.")
-                        .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     Button("Open Cloudflare") { NSWorkspace.shared.open(URL(string: "https://dash.cloudflare.com/profile/api-tokens")!) }
                         .buttonStyle(PillStyle(compact: true))
                 }
@@ -959,7 +959,7 @@ private struct CloudConnectSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Paste it here. Piopio keeps it in your Keychain, to update your cloud later.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    Text("Paste it here. Piopio keeps it in your Keychain, to update your cloud later.").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     SecureField("Cloudflare API token", text: $apiToken).textFieldStyle(.roundedBorder)
                         .onChange(of: apiToken) { _, _ in accounts = nil; account = nil }
                 }
@@ -984,14 +984,14 @@ private struct CloudConnectSheet: View {
                 Text("1").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("In Hetzner Cloud, open a project's Security › API tokens and create one with Read & Write. No account yet? Sign up there first.")
-                        .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     Button("Open Hetzner") { NSWorkspace.shared.open(URL(string: "https://console.hetzner.cloud/projects")!) }.buttonStyle(PillStyle(compact: true))
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Paste it here. Piopio keeps it in your Keychain, to delete the server when you remove it.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    Text("Paste it here. Piopio keeps it in your Keychain, to delete the server when you remove it.").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     SecureField("Hetzner API token", text: $hetznerToken).textFieldStyle(.roundedBorder)
                         .onChange(of: hetznerToken) { _, _ in rentChoices = nil }
                 }
@@ -1008,7 +1008,7 @@ private struct CloudConnectSheet: View {
                         Picker("Place", selection: $location) {
                             ForEach(rentChoices.locations.filter { l in rentChoices.options.first { $0.id == serverType }?.locations.contains(l.id) ?? true }) { l in Text(l.label).tag(Optional(l.id)) }
                         }
-                        Text("It's billed by Hetzner until you remove it here.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                        Text("It's billed by Hetzner until you remove it here.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                 }
             }
@@ -1044,18 +1044,18 @@ private struct CloudConnectSheet: View {
                     .help("The port Piopio answers on there. Open it in the machine's firewall.")
             }
             if let found = sshFound {
-                Text("\(found.name) · \(found.system == .mac ? "macOS" : found.system == .linux ? "Linux" : "unknown system") · \(found.arch)").font(.system(size: 12.5, weight: .medium))
+                Text("\(found.name) · \(found.system == .mac ? "macOS" : found.system == .linux ? "Linux" : "unknown system") · \(found.arch)").font(.system(size: 12, weight: .medium))
                 if let problem = found.problem {
                     Text(problem).font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(found.notes, id: \.self) { note in point("info.circle", note) }
                 if found.needsDocker {
-                    Toggle("Install Docker on \(found.name) first", isOn: $installDocker).toggleStyle(.checkbox).font(.system(size: 12.5))
+                    Toggle("Install Docker on \(found.name) first", isOn: $installDocker).toggleStyle(.checkbox).font(.system(size: 12))
                 }
-                Text("Port \(sshPort) must be open in its firewall for this Mac to reach it.").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text("Port \(sshPort) must be open in its firewall for this Mac to reach it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             } else {
                 Text("Piopio uses your SSH keys and never asks for a password. On Linux it needs root, or sudo without a password.")
-                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1067,14 +1067,14 @@ private struct CloudConnectSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("1").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("The address this Mac will reach the server at.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    Text("The address this Mac will reach the server at.").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     TextField("Address, like 203.0.113.7 or piopio.example.com", text: $serverAddress).textFieldStyle(.roundedBorder)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("On the server, run this command. It prints a pairing code (`docker logs piopio`).").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    Text("On the server, run this command. It prints a pairing code (`docker logs piopio`).").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     switch serverCommand {
                     case .success(let command):
                         HStack(spacing: 6) {
@@ -1105,7 +1105,7 @@ private struct CloudConnectSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("3").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("The code it printed. It works once, for 15 minutes; `docker exec piopio piopio-server pair` makes a new one.").font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    Text("The code it printed. It works once, for 15 minutes; `docker exec piopio piopio-server pair` makes a new one.").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     TextField("Pairing code, like K7QF-2MXP", text: $pairingCode).textFieldStyle(.roundedBorder)
                 }
             }
@@ -1137,7 +1137,7 @@ private struct CloudConnectSheet: View {
     private func point(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 16)
-            Text(text).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
         }
     }
 

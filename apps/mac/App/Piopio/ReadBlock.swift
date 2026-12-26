@@ -172,7 +172,7 @@ private struct ReadRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
                     if let detail, !detail.isEmpty {
-                        Text(detail).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
+                        Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
                     }
                 }
                 Spacer(minLength: 4)

@@ -32,7 +32,7 @@ struct FactoryHistoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             FactoryTitleRow(factory: detail.factory, tab: $tab) { EmptyView() }
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             if weeks.isEmpty {
                 Text("Nothing has finished yet. Shipped, declined, cancelled and failed jobs stay here, with what each one took.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
@@ -92,7 +92,7 @@ struct FactoryHistoryView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                figures(took, "\(job.returns)", FactoryWords.usd(job.usd), you).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                figures(took, "\(job.returns)", FactoryWords.usd(job.usd), you).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .contentShape(Rectangle())

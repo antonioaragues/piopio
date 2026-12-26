@@ -134,7 +134,7 @@ struct SettingsBackLink: View {
     let title: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) { Label(title, systemImage: "chevron.left").font(.system(size: 12.5)) }
+        Button(action: action) { Label(title, systemImage: "chevron.left").font(.system(size: 12)) }
             .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 14)
     }
 }

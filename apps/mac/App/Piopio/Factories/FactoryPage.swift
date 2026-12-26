@@ -29,7 +29,7 @@ struct FactoryPage: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+                        if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
                         switch tab {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
@@ -47,7 +47,7 @@ struct FactoryPage: View {
                 }
             } else if missing {
                 VStack(spacing: 10) {
-                    Text("This factory is gone.").font(.system(size: 14, weight: .medium))
+                    Text("This factory is gone.").font(.system(size: 13, weight: .medium))
                     Button("Factories") { item = .factories }.buttonStyle(PillStyle())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -149,7 +149,7 @@ struct NewFactorySheet: View {
                     }
                 }
                 .font(.system(size: 13))
-                Text("Nothing runs until you activate it.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                Text("Nothing runs until you activate it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 if let p = projects.first(where: { $0.id == project }), p.trust != .trusted {
                     Text("\(p.name) isn't trusted yet: a factory runs its scripts and checks with nobody asked. Trust it in the project's settings before you activate it.")
                         .font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)

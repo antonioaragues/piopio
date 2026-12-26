@@ -79,7 +79,7 @@ struct OverviewPage: View {
                         Text("Only \(agentName)").foregroundStyle(Color.dsFg2)
                         Button("Show everything") { item = .overview(nil) }.buttonStyle(SelectorStyle())
                     }
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 12))
                     .padding(.bottom, 12)
                 }
                 if let spend {
@@ -109,7 +109,7 @@ struct OverviewPage: View {
     private var loading: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 7) {
-                Ghost("$000.00 so far this month", size: 30)
+                Ghost("$000.00 so far this month", size: 28)
                 Ghost("00.0M tokens on your plan", size: 13)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -144,7 +144,7 @@ struct OverviewPage: View {
     /// Title and the range on the right as plain text; the Spend · Activity control goes under it.
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text("Overview").font(.system(size: 20, weight: .bold)).tracking(-0.3)
+            Text("Overview").font(.system(size: 28, weight: .bold)).tracking(-0.6)
             Spacer()
             if tab == .spend, agent == nil {
                 // docs/spec/35 §3.7: Overview stays native (AL12); an app of it reads the same numbers, with no model.
@@ -177,7 +177,7 @@ struct OverviewPage: View {
                 ForEach(SpendRange.allCases, id: \.self) { r in
                     Button { rangeRaw = r.rawValue } label: { if r == range { Label(Self.rangeName(r), systemImage: "checkmark") } else { Text(Self.rangeName(r)) } }
                 }
-            } label: { Text(Self.rangeName(range)).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+            } label: { Text(Self.rangeName(range)).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 .menuStyle(.button).buttonStyle(SelectorStyle()).menuIndicator(.hidden).fixedSize()
     }
 
@@ -219,7 +219,7 @@ struct OverviewPage: View {
     private func headline(_ s: SpendResult) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             (Text(money(s.knownUsd)).foregroundStyle(Color.dsFg) + Text(" \(phrase(s))").foregroundStyle(Color.dsFg3).fontWeight(.medium))
-                .font(.system(size: 30, weight: .semibold)).tracking(-0.4).monospacedDigit()
+                .font(.system(size: 28, weight: .semibold)).tracking(-0.4).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityLabel("Piopio's estimate: \(money(s.knownUsd)) \(phrase(s))")
             HStack(spacing: 5) {
@@ -308,7 +308,7 @@ struct OverviewPage: View {
             ZStack(alignment: .bottomLeading) {
                 // One grid line at the peak, labelled.
                 VStack(spacing: 0) {
-                    HStack { Spacer(); Text(money(peak)).font(.system(size: 10.5)).foregroundStyle(Color.dsFg3) }
+                    HStack { Spacer(); Text(money(peak)).font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
                     Rectangle().fill(Color.dsLine).frame(height: 0.5)
                     Spacer(minLength: 0)
                 }
@@ -368,7 +368,7 @@ struct OverviewPage: View {
         VStack(alignment: .leading, spacing: 3) {
             Text("\(axisLabel(day.day, long: true)) · \(money(day.macUsd + day.cloudUsd))").font(.system(size: 12, weight: .semibold))
             if day.cloudUsd > 0 {
-                Text("This Mac \(money(day.macUsd)) · Cloud \(money(day.cloudUsd))").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                Text("This Mac \(money(day.macUsd)) · Cloud \(money(day.cloudUsd))").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             ForEach(day.top, id: \.label) { t in
                 HStack { Text(t.label).lineLimit(1); Spacer(); Text(money(t.usd)).monospacedDigit() }
@@ -376,7 +376,7 @@ struct OverviewPage: View {
             }
             if day.unknownCalls > 0 {
                 Text("\(day.unknownCalls) request\(day.unknownCalls == 1 ? "" : "s") without a price, not in this amount")
-                    .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -398,7 +398,7 @@ struct OverviewPage: View {
                 ForEach(SpendGroupBy.allCases, id: \.self) { g in
                     Button { groupRaw = g.rawValue; showsAll = false } label: { if g == groupBy { Label(Self.groupName(g), systemImage: "checkmark") } else { Text(Self.groupName(g)) } }
                 }
-            } label: { Text("by \(Self.groupName(groupBy).lowercased())").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2) }
+            } label: { Text("by \(Self.groupName(groupBy).lowercased())").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 .menuStyle(.button).buttonStyle(SelectorStyle()).menuIndicator(.hidden).fixedSize()
         }) {
             VStack(alignment: .leading, spacing: 0) {
@@ -411,7 +411,7 @@ struct OverviewPage: View {
                     Button { showsAll = true } label: {
                         Text("\(rest.count) more · \(money(known)) known\(unknown > 0 ? ", \(unknown) without a price" : "")")
                     }
-                    .buttonStyle(SelectorStyle()).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    .buttonStyle(SelectorStyle()).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     .padding(.top, 4)
                 }
             }

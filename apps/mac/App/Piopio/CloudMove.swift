@@ -85,7 +85,7 @@ struct CloudMoveSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Continue “\(question.title)” \(place)").font(.system(size: 15, weight: .semibold)).lineLimit(2)
                 Text("It goes on there with your Mac off. You keep it in the same place in Piopio, and can bring it back anytime.")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             if let review {
                 VStack(alignment: .leading, spacing: 6) {
@@ -112,7 +112,7 @@ struct CloudMoveSheet: View {
             } else if error == nil {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Checking what goes…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("Checking what goes…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
             }
             if let error {
@@ -121,7 +121,7 @@ struct CloudMoveSheet: View {
             HStack(spacing: 8) {
                 if moving {
                     ProgressView().controlSize(.small)
-                    Text("Moving…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("Moving…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Spacer()
                 Button(moving ? "Hide" : "Cancel") { hidden = true; dismiss() }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
@@ -148,7 +148,7 @@ struct CloudMoveSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "checkmark").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 14)
                 Text("Its work, pushed to **\(git.branch)** in \(git.repo)\(git.visibility == .public ? " (public: anyone can read it)" : git.visibility == .private ? " (private)" : "")")
-                    .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if git.count > 0 {
                     Button(showFiles ? "Hide Files" : git.count == 1 ? "1 File" : "\(git.count) Files") { showFiles.toggle() }
@@ -160,7 +160,7 @@ struct CloudMoveSheet: View {
             if !git.kept.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "lock").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.dsFg2).frame(width: 14)
-                    Text(git.kept.count == 1 ? "This stays on your Mac, since it looks like a secret:" : "These stay on your Mac, since they look like secrets:").font(.system(size: 12.5))
+                    Text(git.kept.count == 1 ? "This stays on your Mac, since it looks like a secret:" : "These stay on your Mac, since they look like secrets:").font(.system(size: 12))
                 }
                 names(git.kept, more: 0)
             }
@@ -172,11 +172,11 @@ struct CloudMoveSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color.dsWarn).frame(width: 14)
                 Text(git.committed.count == 1 ? "This looks like a secret, and it's in a commit that GitHub doesn't have yet:" : "These look like secrets, and they're in commits that GitHub doesn't have yet:")
-                    .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
             names(git.committed, more: 0)
             Toggle("Push \(git.committed.count == 1 ? "it" : "them") to \(git.repo) anyway", isOn: $agreed)
-                .toggleStyle(.checkbox).font(.system(size: 12.5)).padding(.leading, 22).disabled(moving)
+                .toggleStyle(.checkbox).font(.system(size: 12)).padding(.leading, 22).disabled(moving)
         }
     }
 
@@ -184,7 +184,7 @@ struct CloudMoveSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(files, id: \.self) { Text($0).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle).help($0) }
-                if more > 0 { Text("and \(more) more").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
+                if more > 0 { Text("and \(more) more").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

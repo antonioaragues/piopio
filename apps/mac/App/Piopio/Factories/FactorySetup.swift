@@ -83,7 +83,7 @@ struct FactorySetupView: View {
                             .buttonStyle(PillStyle(kind: .primary)).disabled(saving || !missing.isEmpty)
                             .help(missing.isEmpty ? "See what it will do and what it may cost, then turn it on" : missing.map(\.text).joined(separator: "\n"))
                     } else {
-                        if changed { Text("New jobs get your changes").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3) }
+                        if changed { Text("New jobs get your changes").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                         Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary)).disabled(!changed || saving)
                             .keyboardShortcut("s", modifiers: .command)
                     }
@@ -93,7 +93,7 @@ struct FactorySetupView: View {
                     lit = row
                     Task { try? await Task.sleep(for: .seconds(1.2)); if lit == row { lit = nil } }
                 }
-                if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(Color.dsRed) }
+                if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
                 // A draft's last trial; once it's on, only one that's still going (SF21).
                 if let t = factory.trial, factory.state == .draft || FactoryWords.ongoing(t) { FactoryTrialRow(trial: t) { item = .factoryJob(t.job) } }
                 if factory.state == .draft, !missing.isEmpty { missingBox }
@@ -149,7 +149,7 @@ struct FactorySetupView: View {
 
     private var missingBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Before you can activate it").font(.system(size: 13.5, weight: .semibold))
+            Text("Before you can activate it").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
                 ForEach(Array(missing.enumerated()), id: \.offset) { i, m in
                     if i > 0 { Divider() }
@@ -202,7 +202,7 @@ struct FactorySetupView: View {
     private var line: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("The line").font(.system(size: 13.5, weight: .semibold))
+                Text("The line").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Menu {
                     ForEach(stations.filter { !$0.code }) { s in Button(s.name) { editing = s } }
@@ -214,9 +214,9 @@ struct FactorySetupView: View {
             }
             VStack(spacing: 0) {
                 HStack {
-                    Text("Playbook · \(factory.playbook.name)\(factory.playbook.builtIn ? ", built in" : "")").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                    Text("Playbook · \(factory.playbook.name)\(factory.playbook.builtIn ? ", built in" : "")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Spacer()
-                    Text("\(stations.count) stations").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                    Text("\(stations.count) stations").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 ForEach(Array(stations.enumerated()), id: \.element.id) { i, s in
@@ -236,7 +236,7 @@ struct FactorySetupView: View {
         HStack(alignment: .center, spacing: 12) {
             Text("\(n)").font(.system(size: 13)).foregroundStyle(Color.dsFg3).frame(width: 14)
             VStack(alignment: .leading, spacing: 3) {
-                Text(s.name).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.dsFg)
+                Text(s.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
                 HStack(spacing: 5) {
                     Text(s.does).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     ForEach(s.allows, id: \.self) { CapabilityChip(capability: $0) }
@@ -268,7 +268,7 @@ struct FactorySetupView: View {
                 }
             } label: {
                 Text(current.map { r in engine.models.first { "\($0.provider)/\($0.id)" == r }?.name ?? r } ?? "Build model")
-                    .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("What runs this station. Claude Code and Codex can't yet: their commands aren't confined to Piopio's sandbox.")
@@ -284,11 +284,11 @@ struct FactorySetupView: View {
     private var baseCheck: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("The check, on the base").font(.system(size: 13.5, weight: .semibold))
+                Text("The check, on the base").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if factory.checkingBase {
                     ProgressView().controlSize(.mini)
-                    Text("Running…").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
+                    Text("Running…").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 } else if factory.state != .draft {
                     Button("Run Again") { act { try await engine.checkFactoryBase(factory.id) } }.buttonStyle(.link).font(.system(size: 13))
                         .help("Run the project's check once on the base commit, in its own worktree and the sandbox")
@@ -370,7 +370,7 @@ struct FactorySetupView: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(mark).font(.system(size: 13, weight: .bold)).foregroundStyle(mark == "✓" ? Color.dsGreen : mark == "!" ? Color.dsWarn : Color.dsFg3).frame(width: 14)
             VStack(alignment: .leading, spacing: 2) {
-                Text(LocalizedStringKey(title)).font(.system(size: 13.5))
+                Text(LocalizedStringKey(title)).font(.system(size: 13))
                 if !detail.isEmpty { Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer()
@@ -383,7 +383,7 @@ struct FactorySetupView: View {
     private var sourcesBox: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Where work comes from").font(.system(size: 13.5, weight: .semibold))
+                Text("Where work comes from").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if issuesOn, !wantedLabel.isEmpty {
                     Button("Preview Matches") { previewing = true }.buttonStyle(.link).font(.system(size: 13))
@@ -391,7 +391,7 @@ struct FactorySetupView: View {
                 }
             }
             VStack(spacing: 0) {
-                limitRow("The queue", note: "what you type, send from a conversation, or a spec's phase") { Text("Always").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize() }
+                limitRow("The queue", note: "what you type, send from a conversation, or a spec's phase") { Text("Always").font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize() }
                 Divider()
                 limitRow("GitHub issues", note: issuesOn ? "open ones labeled \(label.isEmpty ? "…" : label), every page; an issue from outside the repository waits for your Accept" : "open ones with a label you pick") {
                     HStack(spacing: 8) {
@@ -414,7 +414,7 @@ struct FactorySetupView: View {
 
     private var limitsBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Limits").font(.system(size: 13.5, weight: .semibold))
+            Text("Limits").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
                 limitRow("Jobs at once", note: "a job waiting for you doesn't hold a place") {
                     NeutralSegmented(selection: $limits.atOnce, options: [(1, "1"), (2, "2")]).fixedSize()
@@ -451,7 +451,7 @@ struct FactorySetupView: View {
     private func limitRow<Value: View>(_ title: String, note: String = "", @ViewBuilder value: () -> Value) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5))
+                Text(title).font(.system(size: 13))
                 if !note.isEmpty { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             }
             Spacer()
@@ -474,9 +474,9 @@ struct FactorySetupView: View {
 
     private var placeBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Where it runs").font(.system(size: 13.5, weight: .semibold))
+            Text("Where it runs").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
-                limitRow("This Mac, while it's awake") { Text("Your cloud comes later").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize() }
+                limitRow("This Mac, while it's awake") { Text("Your cloud comes later").font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize() }
                 Divider()
                 limitRow("Keep this Mac awake while jobs run", note: "Only while a job is working") { Toggle("", isOn: $keepAwake).toggleStyle(.switch).controlSize(.small).labelsHidden() }
             }
@@ -488,9 +488,9 @@ struct FactorySetupView: View {
 
     private var asksBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Always asks").font(.system(size: 13.5, weight: .semibold))
+            Text("Always asks").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
-                limitRow("Writing the brief, and shipping") { Text("Supervised · can't be lowered").font(.system(size: 12.5)).foregroundStyle(Color.dsFg3).fixedSize() }
+                limitRow("Writing the brief, and shipping") { Text("Supervised · can't be lowered").font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize() }
             }
             .settingsRows()
         }
@@ -548,7 +548,7 @@ struct FactoryInstructionsSheet: View {
             Text(factory.playbook.builtIn
                  ? "\(factory.playbook.name) is built in: saving makes your own copy in your skills library, and this factory uses it from then on. New jobs get it."
                  : "Part of \(factory.playbook.name), in your skills library. New jobs get your changes.")
-                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $text)
                 .font(.system(size: 12.5, design: .monospaced))
                 .scrollContentBackground(.hidden)
