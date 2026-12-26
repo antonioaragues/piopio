@@ -4,6 +4,9 @@ Status: **draft 2026-12-24, not built.** Answered by the user the same day: it's
 channel asks before becoming the preferred one (CN8), and Discord comes third (§10). The rest of CN1–CN15 is to
 confirm (§3), and whether to build Teams waits for its spike.
 
+**2026-12-26:** the user approved the journey in [the design](../design/channels/) and asked for connecting to be as
+simple as possible. §5.1, §6.2, §7.1 and CN6 were rewritten for that, from the platforms' own pages. Nothing was run.
+
 It comes from the user's question: which channels besides Telegram could we build? Slack and Teams were the first two
 named. It builds on 06 §5 (channels), 13 §5.3 (Telegram from the cloud), 19 S4 and CH-T0 (Telegram from the Mac), 27
 AU7 (where an automation's result goes), 30 (channels are add-ons, per agent), 33 §5 (reaching a server) and 57
@@ -22,7 +25,7 @@ only calls a public address leaves out everyone without a cloud, and new agents 
 |---|---|---|---|---|
 | **Slack** | Yes, Socket Mode | Work; small teams and communities | An app per agent; some workspaces need an admin's yes | **First** (§5) |
 | **Microsoft Teams** | Yes, socket mode, in public preview | Work, in companies on Microsoft 365 | The organization must allow custom apps; Microsoft recommends the socket only for development and testing | **Second** (§6) |
-| **Discord** | Yes, its Gateway | Friends, communities, people who live there | You and the bot must share a server | **Third**: little new work after Slack (§7.1) |
+| **Discord** | Yes, its Gateway | Friends, communities, people who live there | Its app and its key are made by hand on Discord's site | **Third**: little new work after Slack (§7.1) |
 | **Email** | No | Reaching anyone, long results, people who will never install anything | A domain on Cloudflare; a sender is easy to fake | **Fourth**, cloud only (§7.2) |
 | **WhatsApp** | No | What most people around you use | Meta's rules on AI assistants, which keep changing (§7.3) | **As planned** (13 §5.5): last, EEA first |
 | **Google Chat** | Yes, by Pub/Sub | Companies on Google Workspace | A Workspace account and a Google Cloud project with billing | If someone asks |
@@ -55,15 +58,15 @@ Read in the code on 2026-12-24.
 | **CN1** | **One layer, small adapters.** Pairing, who may write, what's owed, sending, approvals and questions are written once in `@piopio/runtime`, for the Mac, the server and Cloudflare. An adapter only connects, reads, writes and formats (§4). Telegram moves onto it first, with nothing changing for its users. |
 | **CN2** | **The Mac and the server listen by themselves; Cloudflare takes webhooks.** Slack and Teams by socket on the Mac and on a Piopio Server, as Telegram by polling. A Durable Object holding a socket open can't sleep, so on Cloudflare they come by HTTPS. |
 | **CN3** | **One app per agent,** as Telegram has one bot per agent (AQ1). Rita has her own name and picture in Slack, and there's no routing to explain. An app shared by several agents isn't built. |
-| **CN4** | **Your own app, in your own workspace.** You create it from a link Piopio prepares. Piopio publishes no app and runs no service in between: messages go from Slack or Microsoft to your Mac or your cloud. |
+| **CN4** | **Your own app, in your own workspace.** Piopio makes it for you with the platform's own tool, signed in as you, or you make it from a link. Piopio publishes no app and runs no service in between: messages go from Slack or Microsoft to your Mac or your cloud. |
 | **CN5** | **Direct messages first, then channels on Slack.** You and your team write to the agent in private from the first version (CN6). Channels come right after, before Teams, with their own rules (CN15, §9), because there others read the answers. Until then a mention gets one fixed line: "Write to me directly". |
-| **CN6** | **Pairing by a code you send, for you and for each teammate.** Piopio shows a one-use code in the agent's chat, valid for an hour, and you send it to the agent on the new channel. Telegram keeps its link, which carries the same code. **Invite someone** in Setup makes a code for one contact, valid for a day: whoever sends it becomes that contact, never the owner. Today only the owner can pair, and a contact's id is typed by hand. |
+| **CN6** | **Nobody types a code if the platform already says who they are.** The owner is known from signing in (Slack, Teams), from the link (Telegram) or from who owns the app (Discord). A one-use code, valid for an hour, stays only as the way out when that fails or the app was made by hand. **A teammate** just writes to the agent: in a workspace or an organization, where the platform vouches for them, it asks you in Piopio, once per person, and says nothing else until you answer. Whoever you let in becomes a contact, never the owner. On Telegram and Discord anyone in the world can write, so there you send an invitation link or code, valid for a day. |
 | **CN7** | **A person is an id from the platform, never a name or an email.** Slack: team and user. Teams: tenant and user object id. Names and pictures can be changed by whoever has them. Anyone unpaired follows `unknownSenders` (06). |
 | **CN8** | **Same person, same conversation** (AQ3). What you write on Slack goes on in the agent's chat in Piopio. The answer goes back where the message came from. What it sends on its own goes to your preferred channel, and pairing a second channel **asks** before changing it (today, pairing Telegram takes it over). |
 | **CN9** | **What's owed survives.** Every message is handled once, by the platform's id, and saved before it's confirmed. The answer owed is kept on disk by operation, not by text, on the Mac too. |
 | **CN10** | **Allow and Deny, only when you see all of it.** The owner's paired chat gets the decision (57 PP6) with its exact content. Buttons appear only when the **whole** content fits in the message; otherwise it says "Open Piopio to answer". The answer carries the hash of what was shown. Never Always allow, never edits: those stay in the app. An answer given elsewhere replaces the buttons with who and when. **Approve from here** is a switch per channel, off until you turn it on: a channel can't sign your answer as the phone does (57 PP3), so whoever controls that account can press Allow. |
 | **CN11** | **Questions go out as questions.** `ask_owner` sends its question with its options as buttons, or numbered where there are none. The first answer counts, as in the app. |
-| **CN12** | **Secrets never reach the model.** Tokens are pasted in the agent's chat and caught before the transcript, as Telegram's is, or in the channel's sheet in Setup. They live in the Keychain, the server's store or the object's storage. |
+| **CN12** | **Secrets never reach the model.** Where there's one to paste, it goes in the agent's chat, caught before the transcript as Telegram's is, or in the channel's sheet in Setup. They live in the Keychain, the server's store or the object's storage. |
 | **CN13** | **Say who else can read it.** A company's Slack or Teams belongs to the company, whose administrators may be able to read messages and remove the app. The setup says so in one sentence before the first step. |
 | **CN14** | **Text and pictures out, text in.** As Telegram today. Files and voice notes in are one job for every channel, after 42 VC2, not one per adapter. |
 | **CN15** | **In a channel, nobody is the owner.** An agent works only in the channels you allow, answers only when mentioned, and has a contact's rights there even when you're the one asking (06 AS2). Approvals and anything private go to your DM (§9). |
@@ -137,28 +140,63 @@ A send that fails halfway may repeat a part. A repeated part is better than a mi
 - **Setup › Where you reach it** lists Piopio, then each channel: **Connected** with its account ("Rita in Acme"), or
   **Connect…**. It opens a sheet with the steps, each checked as it's done, and a **Disconnect** that forgets the
   tokens.
-- **Asking works too:** "I'd like to talk to you on Slack" in the agent's chat gives the same link and steps.
+- **Asking works too:** "I'd like to talk to you on Slack" in the agent's chat gives the same steps.
 - **When it stops working** (a token revoked, the app removed), the row says what happened and what to do, and the
   agent shows as needing you in Overview. Trying forever in the log isn't enough.
 - **The guide** gets one article, `docs/guide/channels.md`, with what Telegram has now in `connect-your-apps.md`, in
   the commit that builds each channel.
 
+### 4.5 Connecting, as short as each platform allows
+
+| Channel | The first agent | The next ones | How it knows it's you |
+|---|---|---|---|
+| **Slack** | Paste a line in Slack, bring back a code | One click | The sign-in |
+| **Telegram** | Make a bot with BotFather, paste its key, press Start | One tap in Telegram | The link |
+| **Discord** | Make an app on its site, paste its key, press Add | The same | The app's owner |
+| **Teams** | Sign in in the browser, press Add | Press Add | The sign-in |
+
+- **At most one thing to paste,** with a Paste button, checked at once. A wrong key says which one was expected.
+- **The agent writes first** when it's ready, so there's nothing to test. Then the one question of CN8.
+- **What can wait, waits:** approving from there, channels and teammates are off or empty, in Setup.
+- **By hand** stays as a link in the sheet when the short way fails or the company doesn't allow it.
+
+**Telegram's next agents.** Since Bot API 9.6 a bot can make others: Piopio turns on `can_manage_bots` on your first
+bot, opens `t.me/newbot/<your bot>/<suggested name>`, you press Create, and `getManagedBotToken` gives the new key. The
+first bot can then always get the others' keys, so losing its key loses them all. A bot of Piopio's own would save the
+first key too, but Piopio could read everyone's keys: CN4 says no.
+
 ## 5. Slack
 
 ### 5.1 Setting it up
 
-Two things to paste. It's more than Telegram's one; Slack has no shorter way without a published app.
+One line to paste in Slack and one code to bring back, once per workspace. Slack's own command-line tool does the rest
+(Apache-2.0, about 10 MB, downloaded when it's first needed and checked by its hash).
 
-1. **Create Rita in Slack** opens `https://api.slack.com/apps?new_app=1&manifest_json=…` with everything filled in.
-   You pick the workspace and press Create.
-2. **Basic Information › App-Level Tokens › Generate**, with the scope `connections:write`. Paste the `xapp-…` token.
-   A manifest can't make this one *(to check, CN-1)*.
-3. **Install App**, then paste the `xoxb-…` token. If the workspace asks for an admin's approval, the sheet says it's
-   waiting for them and can be closed.
-4. **Send Rita the code** shown in the sheet. She answers in Slack, and the sheet closes.
+1. **Copy and Open Slack.** Piopio runs `slack login --no-prompt`, which gives a line, `/slackauthticket …`. You paste
+   it in any conversation and Slack asks you to confirm, in the name of "Slack CLI"; the sheet says so beforehand.
+2. **Paste the code** Slack shows. With it Piopio has the workspace and your user id, so you're the owner (CN6).
+3. **Piopio makes Rita:** the app from the manifest, installed, with both keys. The tool returns them on installing and
+   hands them to the program it starts, so nobody sees them.
+4. **Rita writes to you** in Slack, and the sheet asks the question of CN8.
 
-Either token can come first. `auth.test` gives the workspace and the bot's name, and one test connection checks the
-other.
+**The next agent** is step 3 alone. The sign-in can create apps in your name, so it lives in Piopio's own folder, not
+the tool's usual one, and Setup has a way to sign out.
+
+**If an administrator has to approve it,** the tool sends the request and can tell when it's answered. The sheet can be
+closed: Piopio finishes by itself.
+
+**By hand,** if the tool can't be used: `https://api.slack.com/apps?new_app=1&manifest_json=…` with everything filled in,
+then two keys to paste (the `xoxb-…` from **Install App** and an `xapp-…` with `connections:write` from **Basic
+Information › App-Level Tokens**) and the code of CN6. `auth.test` gives the workspace and the bot's name, and one test
+connection checks the other key.
+
+**Other ways looked at:** a *configuration token* from Slack's site also creates the app and its `xapp` key
+(`apps.manifest.create` with `generate_app_token`), but has to be found on a page, lasts 12 hours, and leaves the
+install to do. A normal "Sign in with Slack" can't ask for a bot's permissions from a desktop app.
+
+**To try first in CN-1,** since it all rests on it: running the tool with no terminal, getting both keys from it, that
+the app is the same kind as one made by hand (limits, Socket Mode, the picture), how long the sign-in lasts, and a
+workspace with approval on. If it fails, by hand is what ships.
 
 **The manifest:** the agent's name; `settings.socket_mode_enabled` and `interactivity` on;
 `features.app_home.messages_tab_enabled` on and not read-only; the bot event `message.im`, and `app_mention` for CN5's
@@ -217,14 +255,14 @@ withdraws or changes the socket, Teams stays for Cloudflare and for servers with
 **What you need:** a work or school account whose organization lets you upload custom apps. Many don't. Whether a free
 personal account works wasn't confirmed; we assume it doesn't.
 
-1. **Sign in to Microsoft.** Piopio runs Microsoft's CLI, which signs in with its own app and a code in the browser.
-   The permissions are broad (creating app registrations and Teams apps), so the sheet says what they're for. The
-   session is deleted at the end.
+1. **Sign in to Microsoft.** Piopio runs Microsoft's CLI, which opens the browser; a code is only for a machine without
+   one. The permissions are broad (creating app registrations and Teams apps), so the sheet says what they're for. The
+   sign-in says who the owner is (CN6), and keeping it spares the next agent this step; Setup has a way to sign out.
 2. **Piopio checks first** that the organization and your policy allow custom apps, which the CLI can read. If not, it
    stops there with a message to send to your administrator.
 3. **It creates the bot:** registration, secret, Teams app and socket mode. The CLI can create the bot and fail only
    at the socket, leaving it on HTTPS; the sheet must notice (`socketMode` in its output) and offer to try again.
-4. **Add Rita to Teams** opens the install link. You press Add and send her the code.
+4. **Add Rita to Teams** opens the install link. You press Add, and she writes to you.
 
 **Without the CLI:** if your administrator makes the bot, three fields in the same sheet (application id, tenant,
 secret).
@@ -260,8 +298,10 @@ secret).
 ### 7.1 Discord
 - **Listening:** the Gateway is a WebSocket the bot opens, as Slack's. On Cloudflare, Discord sends only commands and
   buttons by HTTPS, not ordinary messages, so **Discord is for the Mac and the server** and the move says so.
-- **Setup:** create the app, paste one token, open a link that adds the bot to a server you're both in. The text of
-  DMs needs no special permission.
+- **Setup:** create the app on Discord's site and paste its token; there's no way to make either from outside. With the
+  token Piopio fills in the rest (`PATCH /applications/@me`), reads who owns the app, so there's no code, and opens the
+  link to add it to your account. An app installed on an account can be written to **with no server in common**. The
+  text of DMs needs no special permission. That the bot can write first there is to check.
 - **Sending:** messages of 2,000 characters *(to check)*, its own Markdown, buttons.
 
 ### 7.2 Email
@@ -292,7 +332,7 @@ Stays as 13 §5.5 and 06 §5.3. What changed since, to check with a lawyer's eye
 
 - **To a server, everything moves by itself:** tokens go up as Telegram's does, and pairings are in the definition.
 - **To Cloudflare, Slack and Teams change how they deliver.** Slack: paste the new manifest and the signing secret.
-  Teams: Piopio runs the CLI again, with a new sign-in. In 55's list they appear as *set it up*, never as *goes*.
+  Teams: Piopio runs the CLI again. In 55's list they appear as *set it up*, never as *goes*.
 - **The order of a move:** stop here, start there, check that something arrives, and only then finish. If it fails, it
   goes back to listening here.
 
@@ -326,6 +366,7 @@ list of folders or apps an agent may use with the team, decided by you. It isn't
 | Who is it for first? | The user and their team. Teammates get in by DM in CN-1, and Slack's channels go before Teams (CN5, CN6, CN15) |
 | Preferred channel | Ask before changing it, for every channel (CN8) |
 | Third channel | Discord |
+| The journey, and connecting | Approved 2026-12-26, with connecting as simple as possible (§4.5) |
 | A Teams to test on | Not known. Perhaps the university's; to look at on a computer |
 | Build Teams while its socket is in preview? | Open. The spike (CN-4) needs a Teams that allows custom apps, so it waits for the row above |
 
@@ -340,7 +381,7 @@ Each ends with a try on the real platform, not only with a fake one.
 | Phase | What | Done when |
 |---|---|---|
 | **CN-0 · The layer** | §4 in `@piopio/runtime`; Telegram on it, on the Mac and in the cloud; debts by operation; decisions with Allow and Deny; `ask_owner` with buttons | Today's Telegram tests pass unchanged; an answer owed goes out after killing the engine mid-turn; a send is approved from Telegram |
-| **CN-1 · Slack on the Mac and the server** | §5 with the socket, the sheet, inviting teammates, the catch-up after sleeping, the guide | From nothing to Rita's first answer in under ten minutes, following only the sheet; a teammate gets in with a code and can't reach what's yours; three messages sent while the Mac slept get answered once each |
+| **CN-1 · Slack on the Mac and the server** | First, a day with Slack's tool on a real workspace (§5.1). Then §5 with the socket, the sheet, letting teammates in, the catch-up after sleeping, the guide | From nothing to Rita's first answer in under two minutes, following only the sheet, and a second agent in one click; a teammate gets in with your yes and can't reach what's yours; three messages sent while the Mac slept get answered once each |
 | **CN-2 · Slack's channels** | §9: allowing a channel, a conversation and a memory per channel, answers in a thread | A teammate mentions Rita in an allowed channel and gets an answer; the owner asks there for something from their files and is sent to the DM; an outsider gets nothing |
 | **CN-3 · Slack on Cloudflare** | HTTPS, the signature, the move and back | Rita answers with the Mac off; a request with a bad signature wakes no object |
 | **CN-4 · Teams, the spike** | A throwaway bot on a real tenant: sign-in, socket for a week, sleep, a button, the SDK's weight inside the engine | A written answer: build, wait, or HTTPS only |
@@ -361,6 +402,20 @@ of conversation. CN-3 is small. CN-5 depends on the spike.
 Looked up on 2026-12-24. The documentation sites couldn't be opened from the session that wrote this, so most of it
 comes from **search summaries of these pages**. Read the page before building each part. Microsoft's SDK 2.3.1, its
 CLI 3.1.0 and Slack's client 3.2.1 were read in their published packages. **Nothing was run.**
+
+On 2026-12-26 the pages on connecting were read whole, and the code of Slack's CLI 4.17.0:
+
+- **Slack:** [its CLI](https://github.com/slackapi/slack-cli) and [`slack
+  login`](https://docs.slack.dev/tools/slack-cli/reference/commands/slack_login) ·
+  [`apps.manifest.create`](https://docs.slack.dev/reference/methods/apps.manifest.create) ·
+  [PKCE](https://docs.slack.dev/authentication/using-pkce)
+- **Telegram:** [managed bots](https://core.telegram.org/api/bots/managed-bots) · [Bot
+  API](https://core.telegram.org/bots/api#getmanagedbottoken)
+- **Discord:** [apps on an account](https://docs.discord.com/developers/tutorials/developing-a-user-installable-app) ·
+  [the application](https://docs.discord.com/developers/resources/application)
+- **Teams:** [its CLI](https://learn.microsoft.com/en-us/microsoftteams/platform/reference/teams-developer-cli)
+
+And on 2026-12-24:
 
 - **Slack:** [Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/) ·
   [manifests](https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests) · [Events

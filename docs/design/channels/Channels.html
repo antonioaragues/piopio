@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Channels</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --side:#f4f4f2; --card:#fff; --chip:rgba(0,0,0,.06); --bubble:#ededec; --track:rgba(0,0,0,.05); --seg:#fff;
+  --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#85857f; --line:rgba(0,0,0,.08); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --green:#3a8a55; --red:#c2493f; --yolk:#ffd75e; --yedge:#1f1f1e; --ytint:#fff4cf; --yline:rgba(120,88,0,.16); --ytext:#6a5c30; --ywell:rgba(255,255,255,.75);
+  --pop:0 0 0 .5px rgba(0,0,0,.12), 0 16px 44px rgba(0,0,0,.2); --scrim:rgba(0,0,0,.16);
+  --s-side:#3b2440; --s-win:#fff; --s-fg:#1d1c1d; --s-fg2:#616061; --s-line:#dddddc; --s-hi:#1264a3; --s-tag:#e8e8e8; --s-mention:#fdf2d0;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --side:#191918; --card:#252524; --chip:rgba(255,255,255,.07); --bubble:#2b2b29; --track:rgba(255,255,255,.06); --seg:#3a3a38;
+  --fg:#ececea; --fg2:#a6a6a1; --fg3:#8b8b84; --line:rgba(255,255,255,.09); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211;
+  --green:#6cc28a; --red:#ef7d72; --yedge:#ffd75e; --ytint:#3d3621; --yline:rgba(255,215,94,.2); --ytext:#cdbf93; --ywell:rgba(0,0,0,.22);
+  --pop:0 0 0 .5px rgba(255,255,255,.14), 0 16px 44px rgba(0,0,0,.55); --scrim:rgba(0,0,0,.4);
+  --s-side:#241628; --s-win:#1a1d21; --s-fg:#e8e8e8; --s-fg2:#ababad; --s-line:#35373b; --s-hi:#4ba3e3; --s-tag:#35373b; --s-mention:#4a3f1c;
+}
+* { box-sizing:border-box; min-width:0; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button, input { font:inherit; color:inherit; }
+button { background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+svg { flex:none; display:block; }
+p { margin:0; }
+main { max-width:1200px; margin:0 auto; padding:24px 20px 60px; }
+
+/* The mockup's own controls */
+.doc { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.doc button { padding:7px 11px; border-radius:8px; color:var(--fg2); white-space:nowrap; }
+.doc button:hover { background:var(--chip); }
+.doc button.on { background:var(--inv); color:var(--invfg); }
+.doc .theme { margin-left:auto; }
+.about { color:var(--fg2); font-size:14px; margin:14px 2px 10px; max-width:82ch; }
+.states { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 16px; min-height:30px; }
+.states button { padding:5px 10px; border-radius:7px; color:var(--fg2); font-size:12.5px; }
+.states button:hover { background:var(--chip); }
+.states button.on { background:var(--chip); color:var(--fg); font-weight:500; }
+
+/* Windows */
+.stage { display:flex; gap:18px; align-items:stretch; }
+.window { position:relative; display:flex; height:740px; background:var(--side); border-radius:12px; overflow:hidden; box-shadow:0 0 0 .5px var(--line), 0 20px 50px rgba(0,0,0,.12); }
+.stage > .window { flex:1 1 0; }
+.stage > .slack { flex:1.25 1 0; }
+.side { width:216px; flex:none; padding:0 8px; }
+.lights { height:52px; display:flex; align-items:center; gap:8px; padding-left:8px; flex:none; }
+.lights i { width:12px; height:12px; border-radius:50%; background:var(--bubble); box-shadow:inset 0 0 0 .5px var(--fg3); }
+.srow { display:flex; align-items:center; gap:9px; height:30px; padding:0 8px; border-radius:7px; white-space:nowrap; overflow:hidden; }
+.srow.on { background:var(--chip); }
+.srow svg { color:var(--fg2); }
+.side h4 { margin:18px 8px 4px; font-size:12px; font-weight:400; color:var(--fg3); }
+.pane { flex:1; display:flex; flex-direction:column; margin:8px; background:var(--win); border-radius:10px; box-shadow:0 0 0 1px var(--line); overflow:hidden; }
+.side + .pane { margin-left:0; }
+.head { height:52px; flex:none; display:flex; align-items:center; gap:10px; padding:0 14px; border-bottom:.5px solid var(--line); }
+.head b { display:block; font-weight:600; line-height:1.3; } .head small { display:block; font-size:12px; color:var(--fg2); line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.face { width:28px; height:28px; border-radius:9px; background:#c8dcfa; color:#3b5780; display:grid; place-items:center; font-weight:600; flex:none; }
+.face.big { width:56px; height:56px; border-radius:17px; font-size:24px; margin:0 auto 8px; }
+.face.sm { width:20px; height:20px; border-radius:6px; font-size:11px; }
+.scroll { flex:1; overflow-y:auto; }
+.chat { max-width:660px; margin:0 auto; padding:22px 24px; font-size:13.5px; line-height:1.55; display:flex; flex-direction:column; gap:16px; }
+.mine { align-self:flex-end; max-width:84%; }
+.mine > div:last-child { background:var(--bubble); border-radius:14px; padding:8px 14px; width:fit-content; margin-left:auto; }
+.from { font-size:12px; color:var(--fg2); margin:0 4px 4px; display:flex; gap:5px; align-items:center; justify-content:flex-end; }
+.rule { font-size:12px; color:var(--fg2); display:flex; align-items:center; gap:10px; }
+.rule::before, .rule::after { content:""; height:1px; background:var(--line); flex:1; }
+.work { color:var(--fg2); font-size:12.5px; }
+.dock { flex:none; width:100%; max-width:660px; margin:0 auto; padding:0 16px 16px; }
+.composer { display:flex; align-items:center; gap:8px; background:var(--card); border-radius:14px; box-shadow:0 0 0 1px var(--line), 0 2px 10px rgba(0,0,0,.05); padding:9px 9px 9px 15px; }
+.composer input { flex:1; border:0; background:none; outline:none; font-size:13.5px; }
+.composer input::placeholder, .s-comp input::placeholder { color:var(--fg3); opacity:1; }
+.send { width:28px; height:28px; border-radius:50%; background:var(--inv); color:var(--invfg); display:grid; place-items:center; flex:none; }
+
+/* Buttons and cards */
+.pill { border-radius:8px; padding:5px 11px; font-size:12.5px; font-weight:500; background:var(--seg); box-shadow:0 0 0 1px var(--line); white-space:nowrap; }
+.pill:hover { background:var(--bubble); }
+.pill.main { background:var(--inv); color:var(--invfg); box-shadow:none; } .pill.main:hover { opacity:.86; }
+.link { color:var(--accent); white-space:nowrap; } .link:hover { text-decoration:underline; }
+.btns { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+.tile { width:30px; height:30px; border-radius:8px; background:var(--bubble); color:var(--fg2); display:grid; place-items:center; flex:none; }
+.offer { display:flex; align-items:center; gap:12px; border:1px solid var(--line); background:var(--card); border-radius:12px; padding:12px 14px; }
+.offer > div:nth-child(2) { flex:1; } .offer small { display:block; color:var(--fg2); font-size:12px; }
+.ask { background:var(--ytint); box-shadow:0 0 0 1px var(--yline); border-radius:12px; padding:13px 14px; }
+.ask h3 { margin:0; font-size:13.5px; font-weight:600; } .ask .why { color:var(--ytext); font-size:12.5px; margin-top:1px; }
+.ask .well { background:var(--ywell); border-radius:9px; padding:10px 12px; margin:10px 0 0; font-size:13px; white-space:pre-wrap; }
+.ask .btns { margin-top:12px; }
+.done { display:flex; gap:9px; align-items:center; color:var(--fg2); font-size:12.5px; } .done svg { color:var(--fg2); }
+.ydot { width:8px; height:8px; border-radius:50%; background:var(--yolk); box-shadow:inset 0 0 0 1px var(--yedge); flex:none; margin-left:auto; }
+
+/* Details panel and Setup */
+.details { width:274px; flex:none; overflow-y:auto; padding:20px 14px 20px 6px; }
+.details .who { text-align:center; margin-bottom:18px; } .details .who b { font-size:19px; display:block; } .details .who > span:last-child { font-size:12px; color:var(--fg2); }
+.group { margin-bottom:18px; } .group h3 { font-size:12px; font-weight:400; color:var(--fg2); margin:0 0 6px 4px; }
+.list { background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); }
+.row { display:flex; align-items:center; gap:10px; min-height:46px; padding:8px 14px; width:100%; border-top:1px solid var(--line); }
+.row:first-child { border-top:0; } .row > .t { flex:1; } .row small { display:block; color:var(--fg2); font-size:12px; }
+.row .v { color:var(--fg2); font-size:12px; white-space:nowrap; } button.row:hover { background:var(--track); }
+.row.sub { padding-left:54px; } .row.new { box-shadow:inset 0 0 0 2px var(--accent); border-radius:0 0 12px 12px; }
+.bad { color:var(--red) !important; } .good { color:var(--green) !important; }
+.setup { max-width:680px; margin:0 auto; padding:22px 28px 40px; }
+.setup h2 { font-size:13.5px; font-weight:600; margin:0 0 8px 2px; } .setup .list { margin-bottom:26px; }
+.setup .foot { color:var(--fg2); font-size:12px; margin:-18px 2px 26px; }
+.sw { width:34px; height:20px; border-radius:99px; background:var(--chip); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:left .12s; }
+.sw[aria-checked=true] { background:var(--accent); } .sw[aria-checked=true]::after { left:16px; }
+.pop { display:flex; align-items:center; gap:6px; font-size:12.5px; background:var(--chip); border-radius:7px; padding:4px 9px; white-space:nowrap; }
+
+/* Sheet */
+.scrim { position:absolute; inset:0; background:var(--scrim); display:grid; place-items:center; padding:16px; z-index:3; }
+.sheet { width:540px; max-width:100%; max-height:100%; overflow-y:auto; background:var(--win); border-radius:14px; box-shadow:var(--pop); }
+.sheet header { display:flex; gap:12px; padding:20px 22px 0; } .sheet h1 { font-size:16px; margin:0; line-height:1.35; } .sheet header p { color:var(--fg2); font-size:12.5px; }
+.note { margin:14px 22px 0; padding:9px 12px; background:var(--track); border-radius:9px; font-size:12.5px; color:var(--fg2); }
+.steps { list-style:none; margin:12px 0 0; padding:0 22px; }
+.steps li { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--line); } .steps li:first-child { border-top:0; }
+.n { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; color:var(--fg2); box-shadow:inset 0 0 0 1px var(--line); flex:none; }
+.now .n { background:var(--inv); color:var(--invfg); } .ok .n { background:var(--chip); color:var(--fg); }
+.steps .t { flex:1; } .steps .t > b { font-weight:500; line-height:22px; } .next .t > b { color:var(--fg2); font-weight:400; }
+.steps .t p { color:var(--fg2); font-size:12.5px; margin-bottom:10px; } .steps .r { color:var(--fg2); font-size:12px; line-height:22px; }
+.path { color:var(--fg); }
+.spin { box-shadow:none !important; background:none !important; border:2px solid var(--line); border-top-color:var(--fg2); animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(1turn); } }
+.key { display:flex; align-items:center; gap:8px; background:var(--card); box-shadow:0 0 0 1px var(--line); border-radius:9px; padding:6px 6px 6px 12px; margin-top:10px; }
+.key code { flex:1; } code { font:12.5px ui-monospace, "SF Mono", Menlo, monospace; color:var(--fg2); }
+.code { display:flex; align-items:center; gap:12px; background:var(--card); box-shadow:0 0 0 1px var(--line); border-radius:10px; padding:12px 12px 12px 16px; }
+.code strong { flex:1; font:600 20px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing:.04em; }
+.sheet footer { display:flex; align-items:center; gap:8px; padding:14px 22px; margin-top:10px; border-top:1px solid var(--line); } .sheet footer span { flex:1; color:var(--fg2); font-size:12px; }
+.opts { padding:14px 22px 6px; } .opts > p { margin-bottom:8px; font-weight:500; }
+.opt { display:flex; gap:10px; align-items:center; width:100%; padding:9px 4px; border-top:1px solid var(--line); } .opt:first-of-type { border-top:0; } .opt span { flex:1; } .opt small { color:var(--fg2); font-size:12px; }
+.radio { width:16px; height:16px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--fg3); flex:none; } [aria-checked=true] > .radio { box-shadow:inset 0 0 0 5px var(--accent); }
+
+/* Slack, drawn from memory: enough to see where things land, not its real look */
+.slack { background:var(--s-side); color:var(--s-fg); }
+.s-side { width:158px; flex:none; color:#d9cbdd; padding:0 8px; } .s-side b { display:block; color:#fff; font-size:15px; padding:0 8px; }
+.s-side h4 { margin:16px 8px 4px; font-size:12px; font-weight:400; opacity:.8; }
+.s-side div.i { display:flex; align-items:center; gap:7px; height:28px; padding:0 8px; border-radius:6px; white-space:nowrap; overflow:hidden; } .s-side div.on { background:rgba(255,255,255,.18); color:#fff; }
+.s-main { flex:1; display:flex; flex-direction:column; background:var(--s-win); margin:8px 8px 8px 0; border-radius:8px; overflow:hidden; }
+.s-head { height:46px; flex:none; display:flex; align-items:center; gap:8px; padding:0 16px; font-weight:700; font-size:15px; border-bottom:1px solid var(--s-line); }
+.s-body { flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:14px; font-size:14px; line-height:1.46; }
+.s-day { text-align:center; font-size:12px; color:var(--s-fg2); }
+.m { display:flex; gap:10px; } .m .av { width:34px; height:34px; border-radius:8px; display:grid; place-items:center; font-weight:700; flex:none; }
+.m .c { flex:1; } .m .nm { font-weight:700; } .m .nm small { font-weight:400; color:var(--s-fg2); font-size:12px; margin-left:6px; } .tag { font-size:10px; font-weight:600; color:var(--s-fg2); background:var(--s-tag); border-radius:3px; padding:1px 4px; margin-left:5px; }
+.m .c p + p { margin-top:7px; } .quote { border-left:3px solid var(--s-line); padding:1px 0 1px 12px; margin:8px 0; white-space:pre-wrap; }
+.sb { border:1px solid var(--s-line); border-radius:6px; padding:5px 12px; font-size:13px; font-weight:700; white-space:nowrap; } .sb:hover { background:var(--s-tag); } .sb.go { background:#007a5a; color:#fff; border-color:#007a5a; } .sb.go:hover { opacity:.9; }
+.m .btns { margin-top:9px; } .res { color:var(--s-fg2); font-size:13px; margin-top:6px; } .at { background:var(--s-mention); color:var(--s-hi); border-radius:3px; padding:0 3px; }
+.only { font-size:12px; color:var(--s-fg2); }
+.replies { color:var(--s-hi); font-size:13px; font-weight:700; margin-top:5px; }
+.s-typing { font-size:12px; color:var(--s-fg2); height:18px; padding:0 18px; flex:none; }
+.s-comp { flex:none; margin:2px 16px 14px; border:1px solid var(--s-line); border-radius:8px; display:flex; align-items:center; gap:8px; padding:6px 6px 6px 12px; } .s-comp input { flex:1; border:0; background:none; outline:none; font-size:14px; } .s-comp .sgo { background:#007a5a; color:#fff; width:30px; height:28px; border-radius:5px; display:grid; place-items:center; }
+.thread { width:236px; flex:none; border-left:1px solid var(--s-line); display:flex; flex-direction:column; } .s-split { flex:1; display:flex; min-height:0; } .s-split > .s-body { flex:1; }
+.sleep { position:absolute; inset:0; z-index:2; background:#0d0d0d; color:#a6a6a1; display:grid; place-content:center; justify-items:center; gap:14px; text-align:center; padding:24px; } .sleep b { color:#ececea; font-size:15px; display:block; } .sleep .pill { background:#2b2b29; color:#ececea; }
+@media (prefers-reduced-motion:reduce) { .sw::after { transition:none; } .spin { animation:none; } }
+@media (max-width:1000px) { .side { display:none; } .side + .pane { margin-left:8px; } .stage { flex-direction:column; } .stage > .window, .stage > .slack { flex:none; width:100%; } .stage.two > .window { height:560px; } }
+@media (max-width:640px) { main { padding:14px 8px 40px; } .doc { flex-wrap:nowrap; overflow-x:auto; } .details, .s-side { display:none; } .s-main { margin:6px; } .setup { padding:18px 12px; } .thread { display:none; } .row.sub { padding-left:14px; } .code strong { font-size:16px; } }
+</style>
+</head>
+<body>
+<main>
+  <nav class="doc" id="doc" aria-label="Steps"></nav>
+  <p class="about" id="about"></p>
+  <div class="states" id="states" role="group" aria-label="States of this step"></div>
+  <div class="stage" id="stage"></div>
+</main>
+<script>
+const P = {
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>', cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', home:'<path d="M4 11l8-7 8 7v9H4z"/>',
+  bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', people:'<circle cx="9" cy="9" r="3.5"/><path d="M3 19c0-3.5 2.500-5 6-5s6 1.500 6 5M16 6a3 3 0 010 6M18 14.500c2 .6 3 2 3 4.500"/>',
+  hash:'<path d="M9 4L7 20M17 4l-2 16M4 9h16M3.500 15h16"/>', plane:'<path d="M21 4L3 11l6 2.500L12 20l3-5 4 2z"/>', bird:'<path d="M4 13a7 7 0 0114-2l3 1-3 1.500A7 7 0 014 13z"/><path d="M14 9.500v.01"/>',
+  up:'<path d="M12 19V5M6 11l6-6 6 6"/>', check:'<path d="M5 12.500l4.500 4.500L19 7.500"/>', right:'<path d="M9 6l6 6-6 6"/>', down:'<path d="M6 9l6 6 6-6"/>', no:'<path d="M7 7l10 10M17 7L7 17"/>', warn:'<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>', moon:'<path d="M19 14A8 8 0 0110 5a8 8 0 109 9z"/>', back:'<path d="M15 6l-6 6 6 6"/>', panel:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>'
+};
+const ic = (n, s = 16) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+const btn = (act, label, cls = 'pill') => `<button class="${cls}" data-act="${act}">${label}</button>`;
+const LINE = '/slackauthticket ISQWLiZT0OtM…';
+
+const SCENES = [
+  { id:'start', name:'1 Start', about:'You ask for it in the agent’s chat, or open “Reach it on” in its details. Both lead to the same place. The row in the details is new; today this is only in Setup.', states:[['chat','Asking for it']] },
+  { id:'connect', name:'2 Connect', about:'', states:[['setup','Setup'],['slack','Slack'],['admin','Slack, if an admin has to approve'],['pref','Connected'],['after','Setup, after'],['next','The next agent'],['tg','Telegram'],['tgnext','Telegram, the next agent'],['discord','Discord'],['teams','Teams']] },
+  { id:'talk', name:'3 Talk', about:'', states:[['same','One conversation'],['asleep','The Mac was asleep']] },
+  { id:'decide', name:'4 Decide', about:'', states:[['q','A question'],['off','Permission, as it comes'],['on','Permission from Slack'],['long','Too long to show']] },
+  { id:'team', name:'5 Your team', about:'', states:[['ask','Someone new writes'],['dani','What Dani sees']] },
+  { id:'channel', name:'6 In a channel', about:'', states:[['first','The first mention'],['answers','Allowed'],['private','Something private']] },
+  { id:'broken', name:'7 When it stops', about:'', states:[['chat','In its chat'],['setup','In Setup'],['lost','An answer that didn’t arrive']] },
+];
+const ABOUT = {
+  'connect/setup':'Every channel starts from the same list, with the same kind of sheet: at most one thing to paste, and the agent writes to you when it’s ready.',
+  'connect/slack':'You paste one line in Slack and bring back a short code. Piopio makes the app, installs it and keeps its keys, and it already knows which account is yours. Press the buttons to go through it.',
+  'connect/admin':'Some companies review every new app. Piopio sends the request and finishes by itself when they say yes.',
+  'connect/pref':'Rita has already written to you in Slack. This is the only question.',
+  'connect/after':'What’s left is optional, and off until you want it.',
+  'connect/next':'You’re already signed in to Slack, so the next agent takes one click.',
+  'connect/tg':'Telegram only lets you make a bot in its own chat, so there’s one key to paste. The link that follows says who you are.',
+  'connect/tgnext':'Telegram lets Rita’s bot make the next one, so there’s nothing to paste: you press Create in Telegram.',
+  'connect/discord':'Discord makes you create the app on its site. From its key, Piopio fills in everything else and knows who you are.',
+  'connect/teams':'No keys: you sign in to Microsoft and add Rita. It needs an organization that allows custom apps, which Piopio checks first.',
+  'talk/same':'It’s the same conversation in both places, and each answer goes back to where you wrote. Send the message in Slack, then write one in Piopio: that one is answered only there.',
+  'talk/asleep':'Running on this Mac, Rita can’t answer while it sleeps. When it wakes, it reads what came in and answers each message once.',
+  'decide/q':'A question goes out with its options as buttons. The first answer counts, in either place, and the other one updates. Press any of them.',
+  'decide/off':'Until you turn on “Approve from Slack”, Slack only tells you something is waiting. You answer in Piopio.',
+  'decide/on':'With it turned on, you see everything it would send, with Allow and Deny. There’s no Always Allow and no editing: those stay in Piopio. Press either one, in either window.',
+  'decide/long':'If the whole content doesn’t fit in the message, there are no buttons, even with approvals turned on.',
+  'team/ask':'There are no codes to hand out. Dani writes to Rita in Slack, Rita waits, and you say yes in Piopio.',
+  'team/dani':'Dani has a private conversation with Rita. Your calendar, files and connected apps stay out of it, but Dani can leave you a message.',
+  'channel/first':'Rita doesn’t answer in a channel until you allow it. The first mention asks you, in Piopio.',
+  'channel/answers':'It answers in a thread, and it has read only the message that mentions it.',
+  'channel/private':'In a channel you have no special rights, because others read it. What’s yours comes to you in private.',
+  'broken/chat':'If Slack stops working, its chat says what happened and what to do. Rita writes to you in Piopio meanwhile.',
+  'broken/setup':'The same reason and the same button, where you connected it.',
+  'broken/lost':'If Slack refuses an answer, Piopio keeps trying for an hour. Then the answer says it didn’t arrive.',
+};
+
+let S = { scene:'start', st:'chat' }, F = {}, timers = [];
+const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+function go(scene, st) {
+  timers.forEach(clearTimeout); timers = [];
+  const s = SCENES.find(x => x.id === scene) || SCENES[0];
+  S = { scene:s.id, st:s.states.some(x => x[0] === st) ? st : s.states[0][0] };
+  F = { slack:[], pio:[], pref:'telegram', approve:false, answer:null, typing:'' };
+  history.replaceState(null, '', `#${S.scene}/${S.st}`);
+  render();
+}
+
+/* Piopio */
+const lights = '<div class="lights"><i></i><i></i><i></i></div>';
+const side = `<nav class="side" aria-label="Piopio">${lights}<div class="srow">${ic('home')}Home</div><div class="srow">${ic('bolt')}Automations</div><div class="srow">${ic('people')}Agents</div><h4>Agents</h4><div class="srow on"><span class="face sm">R</span>Rita</div><div class="srow"><span class="face sm" style="background:#eedcc4;color:#80603a">C</span>Coach</div><h4>Projects</h4><div class="srow">${ic('chat')}Website</div></nav>`;
+const composer = (ph = 'Message Rita', val = '') => `<div class="dock"><form class="composer" data-form="pio"><input aria-label="Message Rita in Piopio" placeholder="${ph}" value="${esc(val)}"><button class="send" aria-label="Send">${ic('up', 14)}</button></form></div>`;
+const head = (sub = 'On this Mac') => `<div class="head"><span class="face">R</span><div style="flex:1"><b>Rita</b><small>${sub}</small></div>${ic('panel')}</div>`;
+const pio = (body, foot = composer(), sub) => `<section class="window" aria-label="Piopio"><div class="pane">${head(sub)}<div class="scroll"><div class="chat">${body}</div></div>${foot}</div></section>`;
+const mine = (t, from) => `<div class="mine">${from ? `<div class="from">${ic('hash', 12)}Slack · ${from}</div>` : ''}<div>${esc(t)}</div></div>`;
+const rita = t => `<div>${t}</div>`;
+const line = t => `<div class="rule">${t}</div>`;
+const done = (t, i = 'check') => `<div class="done">${ic(i)}<span>${t}</span></div>`;
+
+/* Slack */
+const AV = { Rita:['#c8dcfa','#3b5780','R'], Ana:['#f3d3c4','#8a4a2f','A'], Dani:['#cfe6cf','#3f6b41','D'] };
+const m = (who, at, html, extra = '') => `<div class="m"><span class="av" style="background:${AV[who][0]};color:${AV[who][1]}">${AV[who][2]}</span><div class="c"><div class="nm">${who}${who === 'Rita' ? '<span class="tag">APP</span>' : ''}<small>${at}</small></div>${html}${extra}</div></div>`;
+function slack({ me = 'Ana', open = 'Rita', body, thread = '', val = '', ph }) {
+  const dm = n => `<div class="i ${open === n ? 'on' : ''}">${n === '#pricing' || n === '#general' ? '' : `<span class="face sm" style="background:${(AV[n] || AV.Ana)[0]};color:${(AV[n] || AV.Ana)[1]}">${n[0]}</span>`}${n.replace('#', '# ')}</div>`;
+  return `<section class="window slack" aria-label="Slack, as ${me}"><div class="s-side"><div class="lights"></div><b>Kiosko</b><h4>Channels</h4>${dm('#general')}${dm('#pricing')}<h4>Direct messages</h4>${dm(me === 'Ana' ? 'Dani' : 'Ana')}<h4>Apps</h4>${dm('Rita')}</div>
+  <div class="s-main"><div class="s-head">${open.replace('#', '# ')}<span style="margin-left:auto;font-weight:400;font-size:12px;color:var(--s-fg2)">Slack, as ${me}</span></div><div class="s-split"><div class="s-body">${body}</div>${thread}</div><div class="s-typing" role="status">${F.typing}</div>
+  <form class="s-comp" data-form="slack"><input aria-label="Message in Slack" placeholder="${ph || `Message ${open}`}" value="${esc(val)}"><button class="sgo" aria-label="Send in Slack">${ic('up', 14)}</button></form></div></section>`;
+}
+
+/* Setup */
+function setupPage(kind, sheet = '') {
+  if (['next', 'tgnext'].includes(S.st)) return coachPage(sheet);
+  const chan = {
+    none:`<div class="row"><span class="tile">${ic('hash')}</span><div class="t">Slack<small>In your workspace</small></div>${btn('go connect slack', 'Connect…', 'link')}</div>`,
+    on:`<div class="row"><span class="tile">${ic('hash')}</span><div class="t">Slack<small>Rita in Kiosko</small></div><span class="v">Connected</span>${btn('noop', 'Disconnect…', 'link')}</div>
+      <div class="row sub"><div class="t">Approve from Slack<small>Allow or deny there what Rita asks you. Anyone who gets into your Slack account could too.</small></div><button class="sw" role="switch" aria-checked="${F.approve}" aria-label="Approve from Slack" data-act="approve"></button></div>
+      <div class="row sub"><div class="t">Channels it answers in<small>Mention Rita in one and Piopio asks you first</small></div><span class="v">None yet</span></div>`,
+    bad:`<div class="row"><span class="tile">${ic('hash')}</span><div class="t">Slack<small class="bad">Not working since 9:12: Rita was removed from Kiosko</small></div>${btn('go connect pref', 'Reconnect', 'pill')}</div>`,
+  }[kind];
+  const more = ['chat Discord discord', 'people Teams teams'].map(x => { const [i, n, id] = x.split(' '); return `<div class="row"><span class="tile">${ic(i)}</span><div class="t">${n}${id === 'teams' ? '<small>Preview</small>' : ''}</div>${btn(`go connect ${id}`, 'Connect…', 'link')}</div>`; }).join('');
+  const pref = S.st === 'tg' ? 'Piopio' : kind === 'none' ? 'Telegram' : { piopio:'Piopio', telegram:'Telegram', slack:'Slack' }[F.pref];
+  return `<section class="window" aria-label="Piopio">${side}<div class="pane"><div class="head">${btn('go start chat', ic('back'), '')}<b>Rita’s setup</b></div><div class="scroll"><div class="setup">
+    <h2>Where you reach it</h2><div class="list"><div class="row"><span class="tile">${ic('bird')}</span><div class="t">Piopio<small>Its chat here, and notifications</small></div><span class="v">Always</span></div>
+    <div class="row"><span class="tile">${ic('plane')}</span><div class="t">Telegram<small>${S.st === 'tg' ? '' : '@rita_kiosko_bot'}</small></div>${S.st === 'tg' ? btn('go connect tg', 'Connect…', 'link') : `<span class="v">Connected</span>${btn('noop', 'Disconnect…', 'link')}`}</div>${chan}${kind === 'bad' ? '' : more}
+    <div class="row"><div class="t">Writes to you first on<small>For what it does on its own. Answers go back to where you wrote.</small></div><span class="pop">${pref}${ic('down', 12)}</span></div></div>
+    <h2>People it talks to</h2><div class="list"><div class="row"><div class="t">Ana<small>Owner</small></div><span class="v">Piopio${S.st === 'tg' ? '' : ', Telegram'}${kind === 'on' ? ', Slack' : ''}</span></div>
+    <div class="row"><div class="t">Dani<small>Contact · Pricing, at Kiosko</small></div><span class="v">${kind === 'on' ? 'Slack' : 'Not connected'}</span></div></div>
+    <p class="foot">When someone new writes to Rita, Piopio asks you. Contacts only see their own conversation. They can’t use your apps, your files or your other agents.</p></div></div></div>${sheet}</section>`;
+}
+function coachPage(sheet) {
+  const row = (i, n, small = '') => `<div class="row"><span class="tile">${ic(i)}</span><div class="t">${n}${small ? `<small>${small}</small>` : ''}</div>${i === 'bird' ? '<span class="v">Always</span>' : btn('noop', 'Connect…', 'link')}</div>`;
+  return `<section class="window" aria-label="Piopio">${side.replace('srow on', 'srow').replace('<div class="srow"><span class="face sm" style', '<div class="srow on"><span class="face sm" style')}<div class="pane"><div class="head">${btn('go start chat', ic('back'), '')}<b>Coach’s setup</b></div><div class="scroll"><div class="setup">
+    <h2>Where you reach it</h2><div class="list">${row('bird', 'Piopio', 'Its chat here, and notifications')}${row('plane', 'Telegram')}${row('hash', 'Slack', 'In Kiosko')}${row('chat', 'Discord')}${row('people', 'Teams', 'Preview')}</div>
+    <h2>People it talks to</h2><div class="list"><div class="row"><div class="t">Ana<small>Owner</small></div><span class="v">Piopio</span></div></div></div></div></div>${sheet}</section>`;
+}
+const sheet = (icon, title, sub, body, foot, bad = '') => `<div class="scrim"><div class="sheet" role="dialog" aria-label="${title}"><header><span class="tile">${ic(icon)}</span><div><h1>${title}</h1><p>${sub}</p></div></header>${bad}${body}<footer>${foot}</footer></div></div>`;
+const step = (n, state, title, body = '', right = '') => `<li class="${state}"><span class="n">${state === 'ok' ? ic('check', 13) : n}</span><div class="t"><b>${title}</b>${state === 'now' ? body : ''}</div>${state === 'ok' && right ? `<span class="r">${right}</span>` : ''}</li>`;
+const steps = (...x) => `<ol class="steps">${x.join('')}</ol>`;
+const field = (ph, act) => `<div class="key"><code>${ph}</code>${btn(act, 'Paste', 'pill main')}</div>`;
+const later_ = '<span></span>' + btn('go connect setup', 'Cancel');
+const making = t => `<li class="now"><span class="n spin" aria-hidden="true"></span><div class="t" role="status"><b>${t}</b></div></li>`;
+const pick = `<div class="opts" role="radiogroup" aria-label="Where should Rita write to you?"><p>When Rita has something for you, where should it write?</p>`;
+function connectSheet() {
+  const st = S.st, i = F.step || 0, s = n => i > n ? 'ok' : i === n ? 'now' : 'next';
+  if (st === 'pref') return sheet('hash', 'Rita is on Slack', 'It has just written to you there.', `${pick}${[['telegram','Telegram','As now'],['slack','Slack',''],['piopio','Piopio','Only a notification on this Mac']].map(([id, n, x]) => `<button class="opt" role="radio" aria-checked="${F.pref === id}" data-act="pref ${id}"><i class="radio"></i><span>${n}</span><small>${x}</small></button>`).join('')}</div>`, '<span></span>' + btn('after', 'Done', 'pill main'));
+  if (st === 'admin') return sheet('hash', 'Waiting for an administrator', 'Kiosko reviews new apps. Slack has sent them your request.', '<p class="note">You can close this. When they say yes, Piopio finishes and Rita writes to you in Slack.</p>', btn('noop', 'Cancel the request', 'link') + '<span></span>' + btn('go connect setup', 'Close', 'pill main'));
+  if (st === 'next') return sheet('hash', 'Talk to Coach on Slack', 'In Kiosko, as Ana', i ? steps(making('Making Coach in Kiosko…')) : '', '<span>Signed in to Slack</span>' + btn('go connect after', 'Cancel') + (i ? '' : btn('step finish', 'Connect', 'pill main')));
+  if (st === 'tgnext') return sheet('plane', 'Talk to Coach on Telegram', i ? 'It has just written to you there.' : 'Rita’s bot makes Coach’s. You press Create in Telegram.', '', '<span></span>' + (i ? btn('go connect setup', 'Done', 'pill main') : btn('go connect setup', 'Cancel') + btn('step', 'Open Telegram', 'pill main')));
+  if (st === 'slack') return sheet('hash', 'Talk to Rita on Slack', 'Paste one line in Slack and bring back the code it gives you.', steps(
+    step(1, s(0), 'Paste this in any Slack conversation', `<div class="key"><code>${LINE}</code>${btn('step', 'Copy and Open Slack', 'pill main')}</div>`, 'Copied'),
+    step(2, s(1), 'Bring back the code', `<p>Slack asks you to confirm, for “Slack CLI”. That’s Slack’s own tool, which Piopio uses to make Rita’s app.</p>${field('Code from Slack', 'step finish')}`, 'Signed in as Ana'),
+    i > 1 ? making('Making Rita in Kiosko…') : ''), later_, '<p class="note">A company’s Slack belongs to the company: its administrators may be able to read what you write there.</p>');
+  if (st === 'tg') return sheet('plane', 'Talk to Rita on Telegram', 'Make a bot for Rita and paste its key.', steps(
+    step(1, s(0), 'Make the bot', `<p>Send <span class="path">/newbot</span> to BotFather, choose a name, and copy the key it gives you.</p><div class="btns">${btn('noop', 'Open BotFather')}</div>${field('Key from BotFather', 'step')}`, '@rita_kiosko_bot'),
+    step(2, s(1), 'Open Rita in Telegram and press Start', `<div class="btns">${btn('step', 'Open Rita', 'pill main')}${btn('noop', 'Show a Code for My Phone')}</div>`, 'Connected')), i > 1 ? '<span>Rita has written to you in Telegram.</span>' + btn('go connect setup', 'Done', 'pill main') : later_);
+  if (st === 'discord') return sheet('chat', 'Talk to Rita on Discord', 'Make an app for Rita and paste its key.', steps(
+    step(1, s(0), 'Make the app', `<p>In Discord’s page: <span class="path">New Application</span>, then <span class="path">Bot › Reset Token</span>. Copy the token.</p><div class="btns">${btn('noop', 'Open Discord’s Page')}</div>${field('Token from Discord', 'step')}`, 'Rita, by ana.kiosko'),
+    step(2, s(1), 'Add Rita to your Discord', `<div class="btns">${btn('step', 'Add Rita', 'pill main')}</div>`, 'Added')), i > 1 ? '<span>Rita has written to you in Discord.</span>' + btn('go connect setup', 'Done', 'pill main') : later_);
+  return sheet('people', 'Talk to Rita on Teams', 'Sign in to Microsoft and add Rita.', steps(
+    step(1, s(0), 'Sign in with your work account', `<p>It opens in your browser. Microsoft asks for permission to make Rita’s app.</p><div class="btns">${btn('step', 'Sign In to Microsoft', 'pill main')}</div>`, 'ana@kiosko.example'),
+    step(2, s(1), 'Add Rita to Teams', `<div class="btns">${btn('step', 'Add Rita', 'pill main')}</div>`, 'Added')), i > 1 ? '<span>Rita has written to you in Teams.</span>' + btn('go connect setup', 'Done', 'pill main') : later_, '<p class="note">Preview: Microsoft may still change how this works. A company’s Teams belongs to the company, whose administrators may be able to read it.</p>');
+}
+
+/* Content */
+const BRIGHTLY = 'Brightly cut Pro from $24 to $18 a month, so it’s now $3 cheaper than ours. Nothing else changed this week.';
+const MAIL = 'To: dani@kiosko.example\nSubject: Brightly cut its Pro plan\n\nHi Dani,\n\nBrightly’s Pro plan went from $24 to $18 a month today. That’s $3 below ours. Shall we talk about it on Thursday?\n\nAna';
+const VIEW = {
+  start: () => `<section class="window" aria-label="Piopio">${side}<div class="pane">${head()}<div class="scroll"><div class="chat">
+      ${rita('Two changes since yesterday. <b>Brightly</b> cut Pro from $24 to $18 a month. <b>Northwind</b> added an annual plan at 20% off.')}
+      ${mine('I’d like to talk to you on Slack')}
+      ${rita('Sure. Paste one line in Slack and bring back the code it gives you. I’ll write to you there when it’s ready.')}
+      <div class="offer"><span class="tile">${ic('hash')}</span><div><b>Slack</b><small>In your workspace</small></div>${btn('go connect slack', 'Connect Slack…', 'pill main')}</div></div></div>${composer()}</div>
+    <aside class="details" aria-label="Details"><div class="who"><span class="face big">R</span><b>Rita</b><span>Watches Acme, Brightly and Northwind</span></div>
+      <div class="group"><div class="list"><div class="row"><div class="t">Active<small>Answers you and runs its automations</small></div><span class="sw" role="img" aria-label="On" aria-checked="true"></span></div><div class="row"><div class="t">Runs on this Mac<small>Only while your Mac is awake</small></div><span class="link">Move…</span></div>
+      <button class="row new" data-act="go connect setup"><div class="t">Reach it on</div><span class="v">Piopio, Telegram</span>${ic('right', 12)}</button></div></div>
+      <div class="group"><h3>Automations</h3><div class="list"><div class="row"><div class="t">Morning check<small>Every day at 8:00</small></div><span class="link">Run now</span></div><div class="row"><span class="link">Add automation…</span></div></div></div>
+      <div class="group"><h3>Access and memory</h3><div class="list"><div class="row"><div class="t">Can use</div><span class="v">Web, Mail</span>${ic('right', 12)}</div><div class="row"><div class="t">Remembers</div><span class="v">12 things</span>${ic('right', 12)}</div></div></div></aside></section>`,
+  connect: () => S.st === 'setup' ? setupPage('none') : S.st === 'after' ? setupPage('on') : setupPage(['pref', 'next'].includes(S.st) ? 'on' : 'none', connectSheet()),
+  talk() {
+    if (S.st === 'asleep') {
+      const w = F.answer;
+      const q = m('Ana', '7:10', '<p>Any change at Northwind?</p>') + m('Ana', '7:12', '<p>And remind me on Thursday to call Dani</p>');
+      return slack({ body:q + (w ? m('Rita', '8:02', '<p>Yes: Northwind added an annual plan at 20% off, yesterday afternoon.</p>') + m('Rita', '8:02', '<p>Done. I’ll remind you on Thursday at 9:00 to call Dani.</p>') : '') })
+        + (w ? pio(line('This Mac woke up at 8:02 and read 2 messages from Slack') + mine('Any change at Northwind?', '7:10') + rita('Yes: Northwind added an annual plan at 20% off, yesterday afternoon.') + mine('And remind me on Thursday to call Dani', '7:12') + rita('Done. I’ll remind you on Thursday at 9:00 to call Dani.'))
+          : `<section class="window" aria-label="The Mac, asleep"><div class="sleep">${ic('moon', 28)}<div><b>This Mac is asleep</b>Your messages wait in Slack</div>${btn('wake', 'Wake It')}</div></section>`);
+    }
+    return slack({ body:m('Rita', '10:38', '<p>Hi Ana! I’m Rita. You can write to me here too: it’s the same conversation as in Piopio.</p>') + F.slack.join(''), val:F.sent ? '' : 'What did Brightly change this week?' })
+      + pio(line('Slack is connected, in Kiosko') + F.pio.join('') + (F.working ? '<div class="work">Working…</div>' : ''), composer('Message Rita', F.sent && !F.sentPio ? 'And Northwind?' : ''));
+  },
+  decide() {
+    const a = F.answer;
+    if (S.st === 'q') {
+      const opts = ['Only Dani', 'The whole team', 'Nobody for now'], q = 'Brightly cut its Pro plan to $18. Who should I tell?';
+      return slack({ body:m('Rita', '10:44', `<p>${q}</p>`, a ? `<p class="res">You chose <b>${a.v}</b> · ${a.in}, 10:45</p>` : `<div class="btns">${opts.map(o => btn(`answer Slack|${o}`, o, 'sb')).join('')}</div>`) + (a ? m('Rita', '10:45', `<p>${reply(a.v)}</p>`) : '') })
+        + pio(a ? rita(q) + done(`You chose ${a.v} · ${a.in}, 10:45`) + rita(reply(a.v)) : `<div class="ask"><h3>${q}</h3><p class="why">Rita also asked you on Slack</p><div class="btns">${opts.map(o => btn(`answer Piopio|${o}`, o)).join('')}</div></div>`);
+    }
+    const long = S.st === 'long', on = S.st === 'on';
+    const title = long ? 'Send “Competitors, fourth quarter” to Dani?' : 'Send an email to Dani?';
+    const text = long ? 'To: dani@kiosko.example\nSubject: Competitors, fourth quarter\n\nHi Dani,\n\nHere’s what Acme, Brightly and Northwind changed this quarter, month by month, with the price of every plan before and after.\n\nOctober\nAcme raised Team from $30 to $34 and kept Pro as it was. Brightly tried a free month on its yearly plans, from the 6th to the 20th.\n\nNovember\nNorthwind…' : MAIL;
+    const res = a && (a.v === 'Allow' ? 'Allowed' : 'Denied');
+    const sl = a ? `<p class="res"><b>${res} by you</b> · ${a.in}, 10:51</p>` : on ? `<div class="btns">${btn('answer Slack|Allow', 'Allow', 'sb go')}${btn('answer Slack|Deny', 'Deny', 'sb')}</div>` : '';
+    const body = on ? `<p>I need your OK. <b>${title}</b></p><div class="quote">${MAIL}</div>` : long ? `<p>I need your OK. <b>${title}</b></p><p>It’s too long to show whole here, so open Piopio to read it and answer.</p>` : `<p>I need your OK: <b>${title}</b></p><p>Open Piopio to answer.</p>`;
+    return slack({ body:m('Rita', '10:50', body, sl) + (a ? m('Rita', '10:51', a.v === 'Allow' ? '<p>Sent.</p>' : '<p>OK, I didn’t send it.</p>') : '') })
+      + pio(a ? done(`${a.v === 'Allow' ? 'Email sent to Dani · allowed' : 'Email not sent · denied'} by you ${a.in}, 10:51`, a.v === 'Allow' ? 'check' : 'no') + rita(a.v === 'Allow' ? 'Sent.' : 'OK, I didn’t send it.') : `<div class="ask"><h3>${title}</h3><p class="why">From your work email</p><div class="well">${text}</div><div class="btns">${btn('answer Piopio|Allow', 'Allow', 'pill main')}${btn('answer Piopio|Deny', 'Deny')}</div></div>`);
+  },
+  team() {
+    if (S.st === 'ask') { const a = F.answer; return slack({ me:'Dani', body:m('Dani', '11:02', '<p>Hi! What does Brightly charge now?</p>') + m('Rita', '11:02', '<p>Hi Dani! I’m Rita, Ana’s agent. I’ve asked Ana whether we can talk, and I’ll answer as soon as I know.</p>') + (a?.v === 'Allow' ? m('Rita', '11:03', '<p>Ana says yes. Brightly’s Pro plan is $18 a month since today. It was $24. Ana can read what we write here.</p>') : '') })
+      + pio(a ? done(a.v === 'Allow' ? 'Dani can talk to Rita on Slack' : 'Rita won’t talk to Dani', a.v === 'Allow' ? 'check' : 'no') : `<div class="ask"><h3>Let Dani talk to Rita?</h3><p class="why">Dani (@dani) wrote to it on Slack, from Kiosko</p><div class="well">Hi! What does Brightly charge now?</div><p class="why" style="margin-top:10px">Dani gets a separate conversation that you can read, without your apps, your files or your other agents. It counts in Rita’s budget.</p><div class="btns">${btn('answer Piopio|Allow', 'Let Dani In', 'pill main')}${btn('answer Piopio|Deny', 'Don’t Allow')}</div></div>`); }
+    return slack({ me:'Dani', body:m('Dani', '11:02', '<p>Hi! What does Brightly charge now?</p>') + m('Rita', '11:03', '<p>Ana says yes. Brightly’s Pro plan is $18 a month since today. It was $24. Ana can read what we write here.</p>') + m('Dani', '11:04', '<p>What’s on Ana’s calendar tomorrow?</p>') + m('Rita', '11:04', '<p>I can’t look at Ana’s calendar with you. Shall I ask Ana when you could meet?</p>') + m('Dani', '11:05', '<p>Yes, 20 minutes about Brightly</p>') + m('Rita', '11:05', '<p>I’ve left Ana the message.</p>') })
+      + pio(rita('Dani would like 20 minutes with you tomorrow, about Brightly. You’re free from 11:00 to 12:30.') + `<div>${btn('noop', 'Read the conversation with Dani ›', 'link')}</div>`, composer('Message Rita', 'Tell Dani 11:00'));
+  },
+  channel() {
+    const ask = m('Dani', '12:20', '<p><span class="at">@Rita</span> what does Brightly’s Pro plan cost now?</p>', S.st === 'answers' || F.answer?.v === 'Allow' ? '<div class="replies">1 reply</div>' : '');
+    const th = q => `<aside class="thread" aria-label="Thread"><div class="s-head" style="font-size:14px">Thread</div><div class="s-body">${q}</div></aside>`;
+    const reply1 = th(m('Dani', '12:20', '<p><span class="at">@Rita</span> what does Brightly’s Pro plan cost now?</p>') + m('Rita', '12:21', '<p>$18 a month since today. It was $24.</p>'));
+    if (S.st === 'first') { const a = F.answer; return slack({ open:'#pricing', ph:'Message #pricing', body:ask, thread:a?.v === 'Allow' ? reply1 : '' })
+      + pio(a ? done(a.v === 'Allow' ? 'Rita answers in #pricing when someone mentions it' : 'Rita won’t answer in #pricing', a.v === 'Allow' ? 'check' : 'no') : `<div class="ask"><h3>Answer in #pricing?</h3><p class="why">Dani mentioned Rita there, in Kiosko</p><div class="well">@Rita what does Brightly’s Pro plan cost now?</div><p class="why" style="margin-top:10px">Everyone in the channel will read its answers. It won’t use your apps or your files there.</p><div class="btns">${btn('answer Piopio|Allow', 'Allow in #pricing', 'pill main')}${btn('answer Piopio|Deny', 'Not There')}</div></div>`); }
+    if (S.st === 'answers') return slack({ open:'#pricing', ph:'Message #pricing', body:ask, thread:reply1 }) + pio(done('Rita answers in #pricing when someone mentions it') + `<div>${btn('noop', 'Read what it wrote in #pricing ›', 'link')}</div>`);
+    const q = '<p><span class="at">@Rita</span> what did my notes say about our margin?</p>';
+    return slack({ open:'#pricing', ph:'Message #pricing', body:ask + m('Ana', '12:30', q, '<div class="replies">1 reply</div>'), thread:th(m('Ana', '12:30', q) + m('Rita', '12:30', '<p>That’s in your notes, and others read this channel. I’ve answered you in private.</p>')) })
+      + pio(mine('what did my notes say about our margin?', '#pricing, 12:30') + rita('Your note of 12 December puts it at 61% on Pro. At Brightly’s $18, it would be about 55%.') + '<div class="work">Also in your private messages on Slack</div>');
+  },
+  broken() {
+    if (S.st === 'setup') return setupPage('bad');
+    if (S.st === 'lost') return slack({ body:m('Ana', '14:05', '<p>Compare the three Pro plans</p>') }) + pio(mine('Compare the three Pro plans', '14:05') + rita('Brightly is $18, ours is $21 and Northwind is $25. Only Northwind includes the reports.') + `<div class="done">${ic('warn')}<span>This answer didn’t reach Slack. Piopio tried for an hour.</span>${btn('sent', F.resent ? 'Sent' : 'Send Again', 'link')}</div>`);
+    return `<section class="window" aria-label="Piopio">${side}<div class="pane">${head('Slack isn’t working')}<div class="scroll"><div class="chat">${mine('What did Brightly change this week?', 'yesterday')}${rita(BRIGHTLY)}${line('Today')}${rita('Nothing new from Acme, Brightly or Northwind this morning.')}</div></div>
+      <div class="dock" style="padding-bottom:8px"><div class="offer"><span class="tile bad">${ic('warn')}</span><div><b>Slack stopped working at 9:12</b><small>Someone removed Rita from Kiosko. Until you reconnect it, Rita writes to you here.</small></div>${btn('go connect pref', 'Reconnect')}</div></div>${composer()}</div></section>`;
+  },
+};
+const reply = v => v === 'Only Dani' ? 'OK, I’ll write Dani an email and show it to you first.' : v === 'The whole team' ? 'OK, I’ll write to the team and show it to you first.' : 'OK, I’ll keep it to myself.';
+
+function render() {
+  const key = document.activeElement?.dataset?.act, s = SCENES.find(x => x.id === S.scene);
+  const dark = document.documentElement.dataset.theme === 'dark';
+  doc.innerHTML = SCENES.map(x => `<button data-act="go ${x.id}" class="${x.id === S.scene ? 'on' : ''}" ${x.id === S.scene ? 'aria-current="step"' : ''}>${x.name}</button>`).join('') + `<button class="theme" data-act="theme">${dark ? 'Light' : 'Dark'}</button>`;
+  about.textContent = ABOUT[`${S.scene}/${S.st}`] || s.about;
+  states.hidden = s.states.length < 2;
+  states.innerHTML = s.states.map(([id, n]) => `<button data-act="go ${s.id} ${id}" aria-pressed="${id === S.st}" class="${id === S.st ? 'on' : ''}">${n}</button>`).join('');
+  stage.innerHTML = VIEW[S.scene]();
+  stage.classList.toggle('two', stage.children.length > 1);
+  stage.querySelectorAll('.scroll, .s-body').forEach(e => { if (!e.querySelector('.setup')) e.scrollTop = e.scrollHeight; });
+  if (key) [...document.querySelectorAll('[data-act]')].find(e => e.dataset.act === key)?.focus();
+}
+const doc = document.getElementById('doc'), about = document.getElementById('about'), states = document.getElementById('states'), stage = document.getElementById('stage');
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const [act, ...rest] = b.dataset.act.split(' '), arg = rest.join(' ');
+  if (act === 'go') return go(rest[0], rest[1]);
+  if (act === 'theme') { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }
+  if (act === 'pref') F.pref = arg;
+  if (act === 'after') { const p = F.pref; go('connect', 'after'); F.pref = p; }
+  if (act === 'approve') F.approve = !F.approve;
+  if (act === 'step') { F.step = (F.step || 0) + 1; if (arg === 'finish') { const nx = S.st === 'next'; later(1700, () => nx ? go('start', 'chat') : go('connect', 'pref')); } }
+  if (act === 'wake') F.answer = true;
+  if (act === 'sent') F.resent = true;
+  if (act === 'answer') { const [where, v] = arg.split('|'); F.answer = { v, in:where === 'Slack' ? 'from Slack' : 'in Piopio' }; }
+  render();
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const from = e.target.dataset.form, text = e.target.querySelector('input').value.trim();
+  if (!text) return;
+  if (S.scene !== 'talk' || S.st !== 'same') return;
+  const first = from === 'slack' ? !F.sent : !F.sentPio;
+  const out = !first ? 'This mockup has no more answers. In the app, Rita would answer here.' : from === 'slack' ? BRIGHTLY : 'Northwind added an annual plan at 20% off. Its monthly prices are the same.';
+  F.pio.push(mine(text, from === 'slack' ? '10:42' : ''));
+  if (from === 'slack') { F.sent = true; F.slack.push(m('Ana', '10:42', `<p>${esc(text)}</p>`)); F.typing = 'Rita is working…'; } else F.sentPio = true;
+  F.working = true; render();
+  later(1100, () => { F.working = false; F.typing = ''; F.pio.push(rita(out)); if (from === 'slack') F.slack.push(m('Rita', '10:42', `<p>${out}</p>`)); render(); });
+});
+if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+const [h1, h2] = location.hash.slice(1).split('/');
+go(h1, h2);
+window.addEventListener('hashchange', () => { const [a, b] = location.hash.slice(1).split('/'); go(a, b); });
+</script>
+</body>
+</html>
