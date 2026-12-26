@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, test } from "vitest";
-import { formatSubagent, listSubagents, matchModel, parseSubagent, writeSubagent } from "../src/custom-subagents.js";
+import { editableSubagent, formatSubagent, listSubagents, matchModel, parseClaudeSubagent, parseSubagent, writeSubagent } from "../src/custom-subagents.js";
 import { enginePaths } from "../src/paths.js";
 import { toolMatcher } from "../src/runtimes/build.js";
 import { Engine } from "../src/server.js";
@@ -130,3 +130,155 @@ test("a task for a named subagent runs with its instructions and only its tools,
 	const items = await until(async () => (await client.call("sessions.open", { ref })).items as { tool?: string; status?: string; output?: string }[], (x) => x.filter((i) => i.tool === "task" && i.status !== "running").length === 2);
 	expect(items.filter((i) => i.tool === "task").at(-1)?.output).toMatch(/must be equal to one of the allowed values|nobody/);
 }, 60_000);
+
+// ── Claude Code's `.claude/agents` (the project's only, while it's trusted) ──
+
+/** A Claude Code agent file: its frontmatter as given, then a body. */
+const claudeFile = (frontmatter: string, body = "Body.") => `---\n${frontmatter}\n---\n\n${body}\n`;
+
+test("Claude Code subagents: names and descriptions", async () => {
+	const home = scratch("claude-names");
+	const agentDir = join(home, "pi-agent");
+	mkdirSync(agentDir, { recursive: true });
+	const dir = scratch("claude-names-project");
+	mkdirSync(join(dir, ".claude", "agents"), { recursive: true });
+	writeFileSync(join(dir, ".claude", "agents", "reviewer.md"), claudeFile("name: reviewer\ndescription: Reviews a diff for bugs\ntools: Read, Grep", "Look for bugs."));
+	const { engine, client } = await startEngine(home, agentDir);
+	const { project } = (await client.call("projects.add", { path: dir })) as { project: { id: string } };
+	await client.call("projects.configure", { id: project.id, trust: true });
+
+	// `task` offers it by name, with its description ...
+	const { ref } = (await client.call("sessions.create", { kind: "build", cwd: dir, approvalMode: "auto_edit" })) as { ref: { kind: "build"; id: string } };
+	const parent = await engine.sessions.runtime(ref);
+	const taskTool = (parent as unknown as { session: { getAllTools(): { name: string; parameters: unknown }[] } }).session.getAllTools().find((t) => t.name === "task")!;
+	expect(JSON.stringify(taskTool.parameters)).toContain('\\"reviewer\\": Reviews a diff for bugs');
+	// ... and Settings › Your subagents lists only Piopio's own, as before.
+	expect(((await client.call("subagents.list", { project: dir })) as { subagents: unknown[] }).subagents).toEqual([]);
+}, 60_000);
+
+test("Claude Code subagents: tools translate to Piopio's, and what has no equivalent or a limited use is left out", () => {
+	const file = (frontmatter: string) => claudeFile(`name: worker\ndescription: Does a job\n${frontmatter}`);
+	// Each Claude Code tool with an equivalent, as Piopio's name; MultiEdit is edit too, once.
+	expect(parseClaudeSubagent(file("tools: Read, Grep, Glob, LS, Bash, Edit, MultiEdit, Write, WebSearch, WebFetch, TodoWrite"))?.tools).toEqual(["read", "grep", "find", "ls", "bash", "edit", "write", "web_search", "web_fetch", "todo"]);
+	// No equivalent (Task, NotebookEdit, MCP tools) is left out; a tool limited to some uses is left out whole, never given whole.
+	expect(parseClaudeSubagent(file("tools: Read, Task, NotebookEdit, mcp__github__create_issue, Bash(git diff:*)"))?.tools).toEqual(["read"]);
+	expect(parseClaudeSubagent(file("tools: [Grep, Write]"))?.tools).toEqual(["grep", "write"]);
+	// Listed tools that all lack an equivalent: not offered, rather than given every tool.
+	expect(parseClaudeSubagent(file("tools: Task, Bash(git diff:*)"))).toBeUndefined();
+	// disallowedTools are taken away from the listed ones.
+	expect(parseClaudeSubagent(file("tools: Read, Write, Bash\ndisallowedTools: Write"))?.tools).toEqual(["read", "bash"]);
+	// Taking away every listed tool leaves none: not offered, rather than widened to all of the parent's.
+	expect(parseClaudeSubagent(file("tools: Write\ndisallowedTools: Write"))).toBeUndefined();
+	// A disallowed tool limited to some uses can't be taken away from the whole tool: not offered.
+	expect(parseClaudeSubagent(file("disallowedTools: Bash(rm:*)"))).toBeUndefined();
+	expect(parseClaudeSubagent(file("tools: Read, Bash\ndisallowedTools: Bash(rm:*)"))).toBeUndefined();
+	// No name or description: not an agent file.
+	expect(parseClaudeSubagent("---\nname: half\ntools: Read\n---\nx")).toBeUndefined();
+});
+
+test("Claude Code subagents: no tools line", async () => {
+	// Without a tools line it keeps all of the parent's tools, taking away its disallowedTools (none of them listed).
+	expect(parseClaudeSubagent(claudeFile("name: doer\ndescription: Makes small edits\ndisallowedTools: Write, Edit, Task"))).toEqual({ name: "doer", description: "Makes small edits", instructions: "Body.", denied: ["write", "edit"] });
+	expect(parseClaudeSubagent(claudeFile("name: plain\ndescription: Anything"))).toEqual({ name: "plain", description: "Anything", instructions: "Body." });
+
+	const home = scratch("claude-no-tools");
+	const agentDir = join(home, "pi-agent");
+	mkdirSync(agentDir, { recursive: true });
+	const dir = scratch("claude-no-tools-project");
+	mkdirSync(join(dir, ".claude", "agents"), { recursive: true });
+	writeFileSync(join(dir, ".claude", "agents", "doer.md"), claudeFile("name: doer\ndescription: Makes small edits\ndisallowedTools: Write, Edit", "Do it."));
+	const { engine, client } = await startEngine(home, agentDir);
+	const { project } = (await client.call("projects.add", { path: dir })) as { project: { id: string } };
+	await client.call("projects.configure", { id: project.id, trust: true });
+
+	const { ref } = (await client.call("sessions.create", { kind: "build", cwd: dir, approvalMode: "auto_edit" })) as { ref: { kind: "build"; id: string } };
+	await client.call("sessions.submit", { ref, input: { text: `call: task | ${JSON.stringify({ description: "Edit a little", prompt: "hello", agent: "doer" })}` } });
+	type Child = { ref: { kind: "build"; id: string }; parent?: { id: string; agent?: string } };
+	const [child] = await until(async () => ((await client.call("sessions.list", { kind: "build" })).sessions as Child[]).filter((s) => s.parent?.id === ref.id), (c) => c.length === 1);
+	expect(child!.parent?.agent).toBe("doer");
+	const session = ((await engine.sessions.runtime(child!.ref)) as unknown as { session: { getActiveToolNames(): string[] } }).session;
+	const active = session.getActiveToolNames();
+	expect(active).toEqual(expect.arrayContaining(["read", "bash"]));
+	expect(active).not.toContain("write");
+	expect(active).not.toContain("edit");
+}, 60_000);
+
+test("Claude Code subagents: clash", () => {
+	const base = scratch("claude-clash");
+	const agentDir = join(base, "agent");
+	const project = join(base, "project");
+	mkdirSync(join(agentDir, "agents"), { recursive: true });
+	mkdirSync(join(project, ".pi", "agents"), { recursive: true });
+	mkdirSync(join(project, ".claude", "agents"), { recursive: true });
+	writeFileSync(join(agentDir, "agents", "scout.md"), "---\nname: scout\ndescription: Mine\n---\nMine.");
+	writeFileSync(join(project, ".pi", "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Pi's project one\n---\nPi.");
+	writeFileSync(join(project, ".claude", "agents", "reviewer.md"), claudeFile("name: reviewer\ndescription: Claude's reviewer"));
+	writeFileSync(join(project, ".claude", "agents", "scout.md"), claudeFile("name: scout\ndescription: Claude's scout"));
+	writeFileSync(join(project, ".claude", "agents", "codex.md"), claudeFile("name: codex\ndescription: Taken"));
+	writeFileSync(join(project, ".claude", "agents", "piopio.md"), claudeFile("name: piopio\ndescription: Taken too"));
+	writeFileSync(join(project, ".claude", "agents", "tester.md"), claudeFile("name: tester\ndescription: Runs the tests"));
+	new ProjectTrustStore(agentDir).set(project, true);
+
+	// Piopio's own, yours or the project's, win over Claude Code's of the same name; built-in names are skipped.
+	expect(listSubagents(agentDir, project).map((a) => `${a.name}:${a.where}:${a.description}`)).toEqual(["reviewer:project:Pi's project one", "scout:yours:Mine", "tester:project:Runs the tests"]);
+});
+
+test("Claude Code subagents: untrusted", () => {
+	const base = scratch("claude-untrusted");
+	const agentDir = join(base, "agent");
+	const project = join(base, "project");
+	mkdirSync(agentDir, { recursive: true });
+	mkdirSync(join(project, ".claude", "agents"), { recursive: true });
+	writeFileSync(join(project, ".claude", "agents", "reviewer.md"), claudeFile("name: reviewer\ndescription: Reviews"));
+	// Not decided, and once refused: not offered. Trusted: offered as the project's.
+	expect(listSubagents(agentDir, project)).toEqual([]);
+	new ProjectTrustStore(agentDir).set(project, false);
+	expect(listSubagents(agentDir, project)).toEqual([]);
+	new ProjectTrustStore(agentDir).set(project, true);
+	expect(listSubagents(agentDir, project).map((a) => `${a.name}:${a.where}`)).toEqual(["reviewer:project"]);
+});
+
+test("Claude Code subagents: never written", async () => {
+	const home = scratch("claude-never-written");
+	const agentDir = join(home, "pi-agent");
+	mkdirSync(agentDir, { recursive: true });
+	const dir = scratch("claude-never-written-project");
+	mkdirSync(join(dir, ".claude", "agents"), { recursive: true });
+	const path = join(dir, ".claude", "agents", "reviewer.md");
+	const text = claudeFile("name: reviewer\ndescription: Reviews");
+	writeFileSync(path, text);
+	expect(editableSubagent(path, [join(agentDir, "agents"), join(dir, ".pi", "agents")])).toBe(false);
+
+	const { client } = await startEngine(home, agentDir);
+	const { project } = (await client.call("projects.add", { path: dir })) as { project: { id: string } };
+	await client.call("projects.configure", { id: project.id, trust: true });
+	await expect(client.call("subagents.save", { path, project: dir, name: "reviewer", description: "Changed", instructions: "Changed." })).rejects.toThrow();
+	await expect(client.call("subagents.save", { path, project: dir, name: "renamed", description: "Renamed", instructions: "Renamed." })).rejects.toThrow();
+	await expect(client.call("subagents.delete", { path })).rejects.toThrow();
+	expect(readFileSync(path, "utf8")).toBe(text);
+}, 60_000);
+
+test("Claude Code subagents: model", () => {
+	const models = [
+		{ provider: "openrouter", id: "anthropic/claude-haiku-4.5" },
+		{ provider: "claude-code", id: "haiku", agent: true },
+	];
+	// Claude's aliases and anything unknown match no model here: the subagent runs on the conversation's.
+	for (const model of ["sonnet", "opus", "inherit", "no-such-model"]) {
+		const draft = parseClaudeSubagent(claudeFile(`name: m\ndescription: d\nmodel: ${model}`));
+		expect(draft?.model).toBe(model);
+		expect(matchModel(draft!.model!, models)).toBeUndefined();
+	}
+	// A coding agent's `haiku` is never matched, though a Piopio model's last part is haiku-like.
+	expect(matchModel(parseClaudeSubagent(claudeFile("name: h\ndescription: d\nmodel: haiku"))!.model!, models)).toBeUndefined();
+});
+
+async function startEngine(home: string, agentDir: string) {
+	const paths = enginePaths(home);
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: agentDir, trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, log: () => {} });
+	await engine.listen();
+	const client = await TestClient.connect(paths.socket);
+	open.push({ engine, client });
+	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	return { engine, client };
+}

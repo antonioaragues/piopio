@@ -172,7 +172,7 @@ export type BuildOpenOptions = {
 	/** Custom subagents a task can go to (roadmap PAR12), read when the session loads. */
 	namedAgents?: () => readonly { name: string; description: string }[];
 	/** This session is a custom subagent (PAR12): its instructions join the system prompt; `tools`, the only ones it gets. */
-	subagent?: { name: string; instructions: string; tools?: string[] };
+	subagent?: { name: string; instructions: string; tools?: string[]; denied?: string[] };
 	/** Runs `task` subagents as child sessions; absent for the children themselves (one level deep). */
 	runTask?: SubagentBridge["run"];
 	/** Non-blocking `task`, `task_wait`, `task_stop`, `task_send` and `task_merge` (docs/spec/17 §3). */
@@ -509,6 +509,8 @@ export class BuildRuntime implements Runtime {
 		runtime.connectors = o.connectors;
 		runtime.toolsOff = o.toolsOff;
 		if (only?.length) runtime.allowedTools = toolMatcher(only);
+		// A Claude Code subagent's disallowedTools without a tools line (PAR12): every other tool, but these.
+		if (o.subagent?.denied?.length) runtime.deniedTools = toolMatcher(o.subagent.denied);
 		if (o.thinking) runtime.thinkingChosen = o.thinking;
 		if (o.history) runtime.history = o.history;
 		broker.onAdded = (prompt) => o.onAttention?.("waiting", prompt.detail ? `${prompt.title}: ${prompt.detail}` : prompt.title);
@@ -523,6 +525,8 @@ export class BuildRuntime implements Runtime {
 	private toolsOff?: () => string[];
 	/** A custom subagent's tools (PAR12): the mode's own additions (web tools, Read only's) stay within them. */
 	allowedTools?: (name: string) => boolean;
+	/** Tools a custom subagent may not use, whatever the mode offers (its disallowedTools, PAR12). */
+	deniedTools?: (name: string) => boolean;
 	/** The thinking level you picked (a chat shows "default" until then). */
 	private thinkingChosen?: string;
 
@@ -1192,7 +1196,7 @@ export class BuildRuntime implements Runtime {
 		if (readOnly) for (const name of READ_ONLY_OFF) active.delete(name);
 		for (const name of [...(readOnly ? READ_ONLY_ON : READ_ONLY_OFF), ...WEB_TOOLS]) if (known.has(name)) active.add(name);
 		for (const name of NOT_HERE()) active.delete(name);
-		this.session.setActiveToolsByName([...active].filter((name) => this.allowedTools?.(name) ?? true));
+		this.session.setActiveToolsByName([...active].filter((name) => (this.allowedTools?.(name) ?? true) && !(this.deniedTools?.(name) ?? false)));
 	}
 
 	/** What the session state says about its settings: a chat's (model, thinking, web), or a folder conversation's. */

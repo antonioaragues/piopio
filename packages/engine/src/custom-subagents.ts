@@ -15,7 +15,7 @@ import { piTrust } from "./project-trust.js";
 import { skillName } from "./skills.js";
 
 export type SubagentDraft = { name: string; description: string; tools?: string[]; model?: string; instructions: string };
-export type Subagent = SubagentDraft & { path: string; where: "yours" | "project" };
+export type Subagent = SubagentDraft & { path: string; where: "yours" | "project"; denied?: string[] };
 
 /** Names `task` keeps for itself: Piopio's own subagent and the coding agents. */
 const RESERVED = new Set(["piopio", "claude", "codex", "antigravity", "gemini"]);
@@ -42,6 +42,75 @@ export function parseSubagent(text: string): SubagentDraft | undefined {
 	return { name: frontmatter.name.trim(), description: frontmatter.description.trim(), ...(tools ? { tools } : {}), ...(model ? { model } : {}), instructions: body.trim() };
 }
 
+/** Claude Code's tool names as Piopio's (the ones with an equivalent; `Glob` is `find`, `LS` is `ls`). */
+const CLAUDE_TOOLS: Record<string, string[]> = {
+	Read: ["read"],
+	Grep: ["grep"],
+	Glob: ["find"],
+	LS: ["ls"],
+	Bash: ["bash"],
+	Edit: ["edit"],
+	MultiEdit: ["edit"],
+	Write: ["write"],
+	WebSearch: ["web_search"],
+	WebFetch: ["web_fetch"],
+	TodoWrite: ["todo"],
+};
+
+/** A Claude Code tool list, `Read, Bash(git diff:*)` or a YAML list: its names, commas inside parentheses kept. */
+function claudeToolNames(value: unknown): string[] {
+	if (Array.isArray(value)) return value.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean);
+	if (typeof value !== "string") return [];
+	const names: string[] = [];
+	let depth = 0;
+	let current = "";
+	for (const ch of value) {
+		if (ch === "(") depth++;
+		if (ch === ")") depth = Math.max(0, depth - 1);
+		if (ch === "," && depth === 0) {
+			names.push(current);
+			current = "";
+		} else current += ch;
+	}
+	names.push(current);
+	return names.map((t) => t.trim()).filter(Boolean);
+}
+
+/** A Claude Code tool name's Piopio tools: none when it has no equivalent or is limited to some uses (`Bash(git diff:*)`). */
+const claudeTool = (name: string): string[] => (name.includes("(") ? [] : (CLAUDE_TOOLS[name] ?? []));
+
+/**
+ * A Claude Code agent file (`.claude/agents/*.md`) as a subagent: its tools as Piopio's, the disallowedTools taken away.
+ * Without a tools line it keeps all of the parent's tools, less `denied` (Piopio's names). Undefined when it can't be
+ * offered: no name or description, a disallowedTools entry limited to some uses (it can't be taken away whole), or
+ * listed tools that leave none. Its other frontmatter (hooks, permissionMode, ...) isn't Piopio's to run.
+ */
+export function parseClaudeSubagent(text: string): (SubagentDraft & { denied?: string[] }) | undefined {
+	let parsed: { frontmatter: { name?: unknown; description?: unknown; tools?: unknown; disallowedTools?: unknown; model?: unknown }; body: string };
+	try {
+		parsed = parseFrontmatter<{ name?: unknown; description?: unknown; tools?: unknown; disallowedTools?: unknown; model?: unknown }>(text);
+	} catch {
+		return undefined;
+	}
+	const { frontmatter, body } = parsed;
+	if (typeof frontmatter.name !== "string" || typeof frontmatter.description !== "string") return undefined;
+	const disallowed = claudeToolNames(frontmatter.disallowedTools);
+	if (disallowed.some((t) => t.includes("("))) return undefined;
+	const denied = [...new Set(disallowed.flatMap(claudeTool))];
+	const listed = claudeToolNames(frontmatter.tools);
+	const tools = listed.length ? [...new Set(listed.flatMap(claudeTool))].filter((t) => !denied.includes(t)) : undefined;
+	if (tools && !tools.length) return undefined;
+	const model = typeof frontmatter.model === "string" && frontmatter.model.trim() ? frontmatter.model.trim() : undefined;
+	return {
+		name: frontmatter.name.trim(),
+		description: frontmatter.description.trim(),
+		...(tools ? { tools } : {}),
+		...(!tools && denied.length ? { denied } : {}),
+		...(model ? { model } : {}),
+		instructions: body.trim(),
+	};
+}
+
 const quote = (s: string) => (/^[\w .,()/'-]*$/.test(s) && !s.includes(": ") ? s : JSON.stringify(s));
 
 export function formatSubagent(draft: SubagentDraft): string {
@@ -49,7 +118,7 @@ export function formatSubagent(draft: SubagentDraft): string {
 	return `---\n${head.join("\n")}\n---\n\n${draft.instructions.trim()}\n`;
 }
 
-function readDir(dir: string | undefined, where: Subagent["where"]): Subagent[] {
+function readDir(dir: string | undefined, where: Subagent["where"], parse: (text: string) => (SubagentDraft & { denied?: string[] }) | undefined = parseSubagent): Subagent[] {
 	if (!dir || !existsSync(dir)) return [];
 	let names: string[];
 	try {
@@ -60,7 +129,7 @@ function readDir(dir: string | undefined, where: Subagent["where"]): Subagent[] 
 	return names.flatMap((n) => {
 		const path = join(dir, n);
 		try {
-			const draft = parseSubagent(readFileSync(path, "utf8"));
+			const draft = parse(readFileSync(path, "utf8"));
 			return draft && !RESERVED.has(draft.name) ? [{ ...draft, path, where }] : [];
 		} catch {
 			return [];
@@ -78,13 +147,18 @@ export function subagentsRoot(agentDir: string, project?: string): string {
 
 /**
  * The subagents a conversation in `project` can hand work to: yours, and the project's while it's trusted (`trusted`
- * overrides pi's decision, for tests and callers that know it). One per name, the project's first.
+ * overrides pi's decision, for tests and callers that know it). One per name, the project's first. With `claudeCode`
+ * (the default), the project's `.claude/agents` too, while it's trusted: Piopio's own of the same name win over them.
  */
-export function listSubagents(agentDir: string, project?: string, trusted?: boolean): Subagent[] {
+export function listSubagents(agentDir: string, project?: string, trusted?: boolean, claudeCode = true): Subagent[] {
 	const byName = new Map<string, Subagent>();
+	const trustedHere = !!project && (trusted ?? piTrust(project, agentDir) === true);
+	if (trustedHere && claudeCode) {
+		for (const a of readDir(projectPath(project!, join(".claude", "agents")) ?? undefined, "project", parseClaudeSubagent)) byName.set(a.name, a);
+	}
 	for (const a of readDir(join(agentDir, "agents"), "yours")) byName.set(a.name, a);
-	if (project && (trusted ?? piTrust(project, agentDir) === true)) {
-		const dir = projectPath(project, join(".pi", "agents"));
+	if (trustedHere) {
+		const dir = projectPath(project!, join(".pi", "agents"));
 		for (const a of readDir(dir ?? undefined, "project")) byName.set(a.name, a);
 	}
 	return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
