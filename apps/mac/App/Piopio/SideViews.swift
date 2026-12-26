@@ -70,7 +70,7 @@ struct SideOffers: ViewModifier {
     private var sides: [SideInfo] {
         engine.sides(of: ref.id).map { s in
             SideInfo(id: s.ref.id, title: s.title, state: s.side?.state.rawValue ?? "working", line: s.side?.line, branch: s.worktree?.branch,
-                     finished: s.worktree?.finished?.rawValue, from: s.side?.from)
+                     finished: s.worktree?.finished?.rawValue, from: s.side?.from, files: s.side?.files)
         }
     }
 

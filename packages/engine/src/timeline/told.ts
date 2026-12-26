@@ -1,7 +1,8 @@
 /**
  * What a coordinator says to you (docs/spec/61 §5.5): `tell_user` reads as an ordinary message, and the rest of its turn
- * folds into the turn's grey line. A turn that began with your words and told you nothing shows its last text, so you
- * always get an answer; one a report began may show none.
+ * folds into the turn's grey line. A turn that told you nothing shows its last text, one a report began too, so what it
+ * found is never hidden. What it thinks or says after its last message, with nothing done since, isn't shown: it would
+ * leave a "Thought" under the message that never changes.
  */
 import type { TimelineItem, ToolItem } from "@piopio/protocol";
 import { NOTE_PREFIX } from "../tools/side.js";
@@ -52,9 +53,12 @@ export function told(items: readonly TimelineItem[], coordinator: boolean): read
 		const first = turn[0]!;
 		const toldHere = turn.some((i) => toldMessage(i));
 		const byYou = first.kind === "user" && !NOTE_PREFIX.test(first.text);
-		const last = !toldHere && byYou ? turn.findLast(says) : undefined;
-		for (const item of turn) {
+		const last = toldHere ? undefined : turn.findLast(says);
+		const lastTool = turn.findLastIndex((i) => i.kind === "tool");
+		const closing = lastTool >= 0 && toldMessage(turn[lastTool]!) ? lastTool : turn.length;
+		for (const [i, item] of turn.entries()) {
 			const message = toldMessage(item);
+			if (i > closing && item.kind === "assistant" && item.status !== "error" && item.status !== "aborted") continue;
 			if (message) out.push(message);
 			else if (item.kind !== "assistant" || item.status === "error" || item.status === "aborted" || item === last) out.push(item);
 			else if (toldHere || (coordinator && (!byYou || says(item)))) {

@@ -39,7 +39,7 @@ const WAKE_LIMIT = 5;
  * for the threads still working; they wake it at most this many turns in a row without you; and they carry this much of
  * the thread's answer (an ordinary conversation's, SIDE_REPORT_CHARS).
  */
-const REPORT_WINDOW_MS = 20_000;
+const REPORT_WINDOW_MS = 5_000;
 const COORDINATOR_WAKE_LIMIT = 20;
 /** How the note Piopio adds to a thread's brief begins; the app hides it from the brief it shows. */
 export const THREAD_NOTE = "(You're a thread of this project's coordinator";

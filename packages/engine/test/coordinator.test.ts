@@ -334,20 +334,24 @@ test("a restart keeps the record, and the reports its window held go out", async
 	expect((await ctx.sessions()).find((s) => s.title === "A")!.side).toBeUndefined();
 }, 60_000);
 
-test("what you read: tell_user is a message and the rest folds; your turn always shows an answer, a report's may show none", async () => {
+test("what you read: tell_user is a message and the rest folds; a turn that told you nothing shows its last text", async () => {
 	const at = "2026-12-25T10:00:00Z";
 	const user = (id: string, text: string) => ({ kind: "user", id, at, text }) as TimelineItem;
 	const says = (id: string, text: string, status = "done") => ({ kind: "assistant", id, at, status, parts: [{ type: "text", text }] }) as TimelineItem;
 	const tool = (id: string, name: string, args: object = {}, status = "done") => ({ kind: "tool", id, at, callId: id, tool: name, args, status }) as TimelineItem;
 	const shown = (items: TimelineItem[], coordinator = true) => fold(items, coordinator).map((i) => (i.kind === "assistant" ? i.parts.filter((p) => p.type === "text").map((p) => p.text).join("") : i.kind));
 
-	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), tool("m", "tell_user", { message: "Done: PDF works" }), says("b", "Told them")])).toEqual(["user", "steps", "Done: PDF works", "steps"]);
+	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), tool("m", "tell_user", { message: "Done: PDF works" }), says("b", "Told them")])).toEqual(["user", "steps", "Done: PDF works"]);
+	// After its message: nothing while it only thinks or closes the turn; its line once it does something else.
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok", "streaming")])).toEqual(["user", "Yes"]);
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok"), tool("t", "read"), says("c", "ok")])).toEqual(["user", "Yes", "steps"]);
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "Lost", "error")])).toEqual(["user", "Yes", "Lost"]);
 	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), says("b", "It's 3")])).toEqual(["user", "steps", "It's 3"]);
-	expect(shown([user("u", "[Side] “A” (s) finished."), tool("t", "side_read"), says("b", "Nothing new")])).toEqual(["user", "steps"]);
+	expect(shown([user("u", "[Side] “A” (s) finished."), tool("t", "side_read"), says("b", "Nothing new")])).toEqual(["user", "steps", "Nothing new"]);
 	// Errors show whatever the turn; an answer that isn't the coordinator's any more reads as it was, with its messages.
 	expect(shown([user("u", "[Side] “A” (s) finished."), says("b", "Lost", "error")])).toEqual(["user", "Lost"]);
 	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), says("b", "It's 3")], false)).toEqual(["user", "Looking", "steps", "It's 3"]);
-	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok")], false)).toEqual(["user", "Yes", "steps"]);
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok")], false)).toEqual(["user", "Yes"]);
 	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }, "error"), says("b", "Hm")])).toEqual(["user", "steps", "Hm"]);
 	// The same copy each time, so nothing is sent again.
 	const items = [user("u", "hi"), tool("m", "tell_user", { message: "Yes" })];

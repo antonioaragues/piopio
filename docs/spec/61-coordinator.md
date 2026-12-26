@@ -59,7 +59,7 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 | **CO6** | **What you asked is a record, not a memory.** The engine keeps a list of requests, each with its threads, state and decisions (§5.2). It's in every turn's context and survives compaction. | Trusting the transcript's summary |
 | **CO7** | **The thread that has the subject gets the follow-up.** A new one only for a new piece, or when the old one's branch is merged or discarded. The coordinator says which in a line. | A new thread per message |
 | **CO8** | **What needs you shows at once, with no model call.** The panel, the sidebar's dot, Home and the notification come from the engine. The coordinator hears about it too, in a turn of its own. | Learning it from the coordinator's next message |
-| **CO9** | **Reports don't wait for the other threads.** Those that arrive within a short window (20 s to start with) are one turn. | 24 SC7's wait for every sibling, which stays for ordinary conversations |
+| **CO9** | **Reports don't wait for the other threads.** Those that arrive within a short window (5 s; 20 s at first, which felt like nothing was happening) are one turn. | 24 SC7's wait for every sibling, which stays for ordinary conversations |
 | **CO10** | **It speaks when it has something to say.** A `tell_user` tool writes what you read; the rest of the turn folds into one grey line you can open. A turn with nothing new for you ends in silence. | Hiding its work, as T3 Code does: when it goes wrong you need to see why |
 | **CO11** | **It never merges, discards or approves on its own.** Those are yours, from the panel, the thread or Home. "Merge it" in the conversation counts for a merge, as in 24 §5; an approval is always the button. | Merging by itself when the tests pass |
 | **CO12** | **No limits to set.** Threads only come from what you asked (§5.3), so it runs out of work by itself. A fixed brake stays in the engine for a fault: after 20 turns in a row with no word from you, reports show without waking it, and it says it paused. Your next message clears it. | A budget and a turn limit in the settings, as first drafted: a guess you would have to understand to change |
@@ -177,8 +177,12 @@ have no side conversations (24, 2026-12-12). In short:
 - Write with `tell_user` only what you'd want to know: a result, a decision to make, a change of plan. Don't repeat what
   the panel shows.
 
-`tell_user` ends up as an ordinary message. If a turn that began with your words ends without one, its last text is
-shown, so you always get an answer.
+`tell_user` ends up as an ordinary message. A turn without one shows its last text, also when a report began it: in the
+first real try (2026-12-25) the user saw only "Thought", with no word of what came next. What it thinks after its last
+message isn't shown, and it's told to always write when a thread finishes or fails.
+
+A thread in the coordinator's conversation is a row that opens it, with the same marks as in the panel. Merge and Discard
+aren't on it: they were offered before the coordinator had checked the work.
 
 ### 5.6 What threads get
 

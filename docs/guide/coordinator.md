@@ -31,7 +31,7 @@ The number on the **Coordinator** row says how many things wait for your answer.
 - **Working** says what each one is doing, and which wait their turn.
 - **Done** has the ones merged, discarded or with nothing to merge.
 
-Press a thread’s title to open it in the same place. What you write there goes to that thread, not to the coordinator. The **Threads** button at the top hides the panel or brings it back.
+Press a thread’s title, there or in the conversation, to open it in the same place. What you write there goes to that thread, not to the coordinator. The **Threads** button at the top hides the panel or brings it back.
 
 ## Review and merge
 

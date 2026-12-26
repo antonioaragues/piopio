@@ -87,9 +87,12 @@ public final class SubagentRowModel: @unchecked Sendable {
     /// Merge and Discard show; Merge only when it changed something.
     let discards: Bool
     let merges: Bool
+    /// A coordinator's thread (docs/spec/61), not a subagent.
+    let thread: Bool
     var onAction: (@MainActor (TranscriptAction) -> Void)?
 
-    init(id: String?, title: String, state: String, status: String, open: Bool, alert: Bool = false, discards: Bool = false, merges: Bool = false) {
+    init(id: String?, title: String, state: String, status: String, open: Bool, alert: Bool = false, discards: Bool = false, merges: Bool = false, thread: Bool = false) {
+        self.thread = thread
         self.id = id; self.title = title; self.state = state; self.status = status; self.open = open; self.alert = alert
         self.discards = discards; self.merges = merges
     }
@@ -153,7 +156,7 @@ struct SubagentRowView: View {
     }
 
     private var opens: some View {
-        Button { act(SubagentActionKind.open) } label: {
+        Button { act(model.thread ? SideActionKind.open : SubagentActionKind.open) } label: {
             HStack(spacing: 9) {
                 SubagentGlyph(state: model.state)
                 Text(model.title).font(.system(size: 13.5)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1).layoutPriority(1)
@@ -167,9 +170,9 @@ struct SubagentRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(model.id == nil ? "Starting" : model.open ? "Open beside" : "Open it beside the conversation. Its result comes back here.")
+        .help(model.id == nil ? "Starting" : model.open ? "Open beside" : model.thread ? "Open this thread beside" : "Open it beside the conversation. Its result comes back here.")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Subagent \(model.title), \(model.status)")
+        .accessibilityLabel("\(model.thread ? "Thread" : "Subagent") \(model.title), \(model.status)")
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -194,6 +197,8 @@ public struct SubagentGlyph: View {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.green))
             case "failed":
                 Image(systemName: "exclamationmark.circle.fill").font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.red))
+            case "needs_you":
+                WaitingDot()
             case "queued":
                 Image(systemName: "circle.dashed").font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.fg3))
             default:

@@ -110,7 +110,21 @@ import Testing
     r.openProposals = [:]
     #expect(r.render(start).string.contains("Proposed a thread · Export · closed"))
     r.sides = [SideInfo(id: "bld_1", title: "Export", state: "working", from: "c1")]
-    #expect(r.render(start).string.contains("Thread · Export · working"))
+    func row() -> SubagentRowModel? {
+        let text = r.render(start)
+        var found: SubagentRowModel?
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if let a = value as? SubagentRowAttachment { found = a.model }
+        }
+        return found
+    }
+    #expect(row()?.title == "Export" && row()?.status == "working" && row()?.thread == true)
+    // It's merged beside, not from its row nor from its report.
+    r.sides[0].state = "done"; r.sides[0].branch = "side/x"; r.sides[0].files = 2
+    #expect(row()?.status == "2 files to review" && row()?.merges == false)
+    #expect(!r.render(.user(UserItem(id: "u0", at: "", text: "[Side] “Export” (bld_1) finished. Its work is on side/x.\n\n> Done."))).string.contains("Merge"))
+    r.sides[0].finished = "merged"
+    #expect(row()?.status == "merged")
 
     let question = "[Side] “Export” (bld_1) needs the user: it asked them a question there: “Which format?”."
     #expect(ItemRenderer.needs(question, "bld_1") == "Which format?")

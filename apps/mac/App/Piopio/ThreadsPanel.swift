@@ -111,15 +111,8 @@ private struct ThreadTitle: View {
     var body: some View {
         Button { open(thread.ref.id) } label: {
             HStack(spacing: 8) {
-                Group {
-                    switch thread.threadGroup {
-                    case .needsYou: WaitingDot().accessibilityLabel("Needs you")
-                    case .working where thread.side?.state == .working: RunningRing(size: 10)
-                    case .working: Image(systemName: "clock").font(.system(size: 10)).foregroundStyle(Color.dsFg3).accessibilityLabel("Queued")
-                    default: Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg2).accessibilityLabel("Done")
-                    }
-                }
-                .frame(width: 12)
+                // The same marks as its row in the conversation; the group says the rest.
+                SubagentGlyph(state: thread.side?.state.rawValue ?? "").accessibilityHidden(true)
                 Text(thread.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
@@ -175,7 +168,7 @@ private struct ThreadProposal: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                WaitingDot().frame(width: 12)
+                WaitingDot().frame(width: 14)
                 Text(proposal.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(2)
             }
             Text(verbatim: proposal.why).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
