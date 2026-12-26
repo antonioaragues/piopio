@@ -6,7 +6,7 @@ A coordinator is one conversation where you ask for everything in a project. It 
 
 Right-click the project in the sidebar and choose **Add Coordinator…**, then **Add Coordinator**. Its conversation opens, and **Coordinator** becomes the first row in the project.
 
-Each project can have one. The conversations you already have stay as they are, and **+** still starts an ordinary one.
+Each project can have one: once it does, **Add Coordinator…** is no longer in the menu. The conversations you already have stay as they are, and **+** still starts an ordinary one.
 
 It runs on Piopio’s own agent, so you need a [model connected](connect-a-model.md). Each thread is a conversation of its own, so it uses more than doing the same work in one.
 
@@ -20,7 +20,7 @@ It starts a thread for each piece that stands alone, up to four working at once,
 
 > For the welcome text, keep it under fifty words.
 
-In a project that uses Git, each thread that changes files works in its own copy on its own branch, so they don’t overwrite each other. Without Git, they all work in the project’s folder. Threads have the same [permissions](permissions.md) as the coordinator, never wider.
+In a project that uses Git, each thread that changes files works in its own copy on its own branch, so they don’t overwrite each other. A thread that only reads may work in the project’s folder, and without Git they all do. In **Read only**, threads change nothing. Threads have the same [permissions](permissions.md) as the coordinator, never wider.
 
 ## See what needs you
 
