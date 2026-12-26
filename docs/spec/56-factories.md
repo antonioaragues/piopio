@@ -778,6 +778,8 @@ doesn't run on a server. How it will is in §17.
   - **Nothing uses it yet:** Build conversations on a server run as before until step 3. Back Up doesn't include the
     workshop's files; step 3 has to decide that, when there are any.
   - `scripts/workshop-check.sh <image>` tries both containers for real.
+- **A command's time limit ends everything it started** (2026-12-26, `factories/command.ts`): it ended only the shell, so
+  a hung test runner kept the job waiting past its limit, and Stop didn't end it either.
 - **`git push` in a trial, before git 2.46:** an empty push address doesn't empty the list, so a repository with a push
   address of its own could still be pushed to where no sign-in was needed. It has no program to receive it now
   (`remote.origin.receivepack`).

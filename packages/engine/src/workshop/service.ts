@@ -10,10 +10,11 @@
  * (host/rent.ts `dockerRuns`).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, chownSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
+import { readJsonFile, writeFileAtomic } from "../atomic.js";
 
 /** Raised when an engine and a workshop of different versions stop understanding each other: Update replaces only the engine. */
 export const WORKSHOP_PROTOCOL = 1;
@@ -45,7 +46,7 @@ export class WorkshopService {
 	port = PROXY_PORT;
 
 	constructor(private readonly o: WorkshopOptions) {
-		this.users = existsSync(this.usersFile) ? (JSON.parse(readFileSync(this.usersFile, "utf8")) as Record<string, number>) : {};
+		this.users = readJsonFile<Record<string, number>>(this.usersFile, () => ({}));
 	}
 
 	private get usersFile(): string {
@@ -86,9 +87,11 @@ export class WorkshopService {
 	private userOf(project: string): { uid?: number; home: string } {
 		if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(project)) throw new Error("That isn't a project's name.");
 		if (!Object.hasOwn(this.users, project)) {
-			this.users[project] = Math.max(FIRST_UID - 1, ...Object.values(this.users)) + 1;
-			writeFileSync(`${this.usersFile}.new`, JSON.stringify(this.users), { mode: 0o600 });
-			renameSync(`${this.usersFile}.new`, this.usersFile);
+			// If the list was lost, a folder still says whose it is, and nobody else gets its number.
+			const dir = join(this.o.work, "projects");
+			const owners = this.o.sameUser || !existsSync(dir) ? {} : Object.fromEntries(readdirSync(dir).map((p) => [p, statSync(join(dir, p)).uid]));
+			this.users[project] = Object.hasOwn(owners, project) ? owners[project]! : Math.max(FIRST_UID - 1, ...Object.values(this.users), ...Object.values(owners)) + 1;
+			writeFileAtomic(this.usersFile, JSON.stringify(this.users), { mode: 0o600 });
 		}
 		const uid = this.o.sameUser ? undefined : this.users[project]!;
 		const home = join(this.o.work, "projects", project);

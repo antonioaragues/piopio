@@ -50,3 +50,20 @@ r = await run("shop", "pgrep sleep; echo end");
 check("stopping a project ends what it detached", r === "end", r);
 process.exit(bad ? 1 : 0);
 JS
+# The list of users lost, and the workshop started again: a new project doesn't get another's user, nor its files.
+docker exec -u 0 "$n-workshop" rm /work/users.json
+docker restart -t 1 "$n-workshop" >/dev/null
+saw="$(docker exec -i "$n" node --input-type=module - <<'JS'
+import { connect } from "node:net";
+import { createInterface } from "node:readline";
+const run = (project, command) => new Promise((done, fail) => {
+	const s = connect("/run/exec/exec.sock"), out = [];
+	s.on("error", fail);
+	createInterface({ input: s }).on("error", () => {}).on("line", (l) => { const m = JSON.parse(l); if (m.out) out.push(Buffer.from(m.out, "base64")); if (m.failed) fail(new Error(m.failed)); if ("exit" in m) done(Buffer.concat(out).toString().trim()); });
+	s.write(`${JSON.stringify({ project, command })}\n{"eof":true}\n`);
+});
+for (let i = 0; ; i++) try { await run("shop", "true"); break; } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 250)); }
+console.log(await run("newer", "cat /work/projects/*/repo/secret.txt 2>/dev/null; echo end"), await run("shop", "cat secret.txt"));
+JS
+)"
+[[ "$saw" == "end private" ]] && echo "ok   a lost list of users doesn't mix projects" || { echo "FAIL a lost list of users doesn't mix projects · $saw"; exit 1; }
