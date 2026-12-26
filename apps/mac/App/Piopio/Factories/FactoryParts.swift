@@ -541,3 +541,33 @@ struct FactoryReading: Identifiable {
     var markdown = false
     var id: String { title }
 }
+
+/// A factory conversation's title: the way back to its job and its factory (docs/spec/56 §5.1), then its step.
+struct FactoryTrail: View {
+    let factory: Factory
+    let at: SessionSummary.Factory
+    /// The conversation's: "Implement · Dark mode".
+    let title: String
+
+    private var station: String { factory.playbook.stations.first { $0.id == at.station }?.name ?? at.station.capitalized }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            crumb(FactoryWords.short(factory), .factory(factory.id)).fixedSize()
+            chevron
+            crumb(FactoryRow.job(title: title, station: station), .factoryJob(at.job)).help("Back to the job")
+            chevron
+            Text(station).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize()
+        }
+        .lineLimit(1)
+    }
+
+    private func crumb(_ name: String, _ target: SidebarItem) -> some View {
+        Button { NotificationCenter.default.post(name: .selectItem, object: target.raw) } label: { Text(name) }
+            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.dsFg3).accessibilityHidden(true)
+    }
+}

@@ -18,7 +18,7 @@ public struct HomeList: Sendable {
 
     public init(sessions: [SessionSummary], projects: [ProjectInfo], decisions: [Decision], live: [String: SessionStatus]) {
         needsYou = decisions.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
-        let listed = sessions.filter(\.listed).sorted { ($0.updatedAt, $0.id) > ($1.updatedAt, $1.id) }
+        let listed = sessions.filter(\.listedOnPhone).sorted { ($0.updatedAt, $0.id) > ($1.updatedAt, $1.id) }
         running = listed.filter { live[$0.id] == .running }
         self.projects = projects.map { p in Project(info: p, sessions: listed.filter { ($0.projectPath ?? $0.cwd) == p.path }) }
         agents = listed.filter { $0.ref.kind == .agent && $0.ref.conversationId == nil }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }

@@ -45,6 +45,17 @@ An issue written by someone outside the repository waits too, before any model r
 
 **Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.
 
+A factory that's on also has a row in its project, in the sidebar, marked with a package. It says how many jobs are being worked on, and its yellow number how many wait for you. Press it to open the factory.
+
+## Read a job's conversations
+
+Each step that uses a model has a conversation of its own. They aren't listed in the sidebar, so your own conversations stay easy to find. To read one:
+
+1. Open the factory and choose a job. Finished ones are at the end of **Line** and in **History**.
+2. Press **Conversation** beside the step. If a step had several, press **Conversations** and pick one by its time.
+
+The path at the top of the conversation takes you back to the job or the factory.
+
 ## Stop it
 
 **Stop the Line** stops new jobs, the work under way and anything on its way to GitHub. What was done is kept, and **Resume** goes on from there.

@@ -1,8 +1,9 @@
 # 63 · More channels: Slack, Microsoft Teams, and what comes after
 
-Status: **draft 2026-12-24, not built.** Answered by the user the same day: it's for them **and their team**, a second
-channel asks before becoming the preferred one (CN8), and Discord comes third (§10). The rest of CN1–CN15 is to
-confirm (§3), and whether to build Teams waits for its spike.
+Status: **the shared layer is built, with Telegram on it (CN-0, 2026-12-27, §4.6); no other channel is.** Answered by
+the user on 2026-12-24: it's for them **and their team**, a second channel asks before becoming the preferred one
+(CN8), and Discord comes third (§10). On 2026-12-26 they confirmed what CN-0 rests on: CN1, CN7, CN9, CN10, CN11 and
+CN12. The rest is to confirm (§3), and whether to build Teams waits for its spike.
 
 **2026-12-26:** the user approved the journey in [the design](../design/channels/) and asked for connecting to be as
 simple as possible. §5.1, §6.2, §7.1 and CN6 were rewritten for that, from the platforms' own pages.
@@ -36,9 +37,9 @@ only calls a public address leaves out everyone without a cloud, and new agents 
 
 The phone app (57) stays the way to use Piopio away from the Mac. A channel reaches **one agent**, as messages (30).
 
-## 2. What there is today, and what it's missing
+## 2. What there was, and what it was missing
 
-Read in the code on 2026-12-24.
+Read in the code on 2026-12-24, before CN-0, which fixed all of it but the second point.
 
 - **Telegram is built twice.** `engine/src/channels/manager.ts` polls on the Mac and `cloud/src/telegram.ts` takes the
   webhook. Pairing, unknown senders, answering and sending are written in both. Two more channels that way would make
@@ -47,12 +48,16 @@ Read in the code on 2026-12-24.
   `AutomationDelivery`, the agent's prompt, the pasted-token check, Setup, Overview, and moving to the cloud
   (`pack.telegram`).
 - **An answer can be lost on the Mac.** What came from Telegram and waits for its answer is kept in memory and matched
-  **by its text** (`waiting`). After a restart the answer stays in Piopio. The cloud keeps it by operation (`owed`).
-- **You can't approve from a channel.** Telegram says "Open Piopio to answer". 06 AS1 promised buttons.
+  **by its text** (`waiting`). After a restart the answer stays in Piopio. The cloud keeps it by operation
+  (`owed`), but only once the turn has started: a stop just before lost the message there too.
+- **You can't approve from a channel.** Telegram says "Open Piopio to answer", and from the cloud it says nothing at
+  all. 06 AS1 promised buttons.
 - **A question can go missing.** `ask_owner` keeps its question and its options in the call, and only the answer's
   text goes to Telegram. A turn that only asks sends nothing there.
 
-## 3. Decisions (to confirm)
+## 3. Decisions
+
+Confirmed: CN1, CN7, CN8, CN9, CN10, CN11 and CN12. The others are to confirm.
 
 | ID | Decision |
 |---|---|
@@ -76,30 +81,39 @@ Read in the code on 2026-12-24.
 
 ### 4.1 The adapter
 
-It replaces 06 §5.1's sketch.
+It replaces 06 §5.1's sketch. As built, in `packages/runtime/src/channels/adapter.ts` (shortened):
 
 ```ts
 interface ChannelAdapter {
-  id: "telegram" | "slack" | "teams";
+  id; name: string;                               // "telegram", "Telegram"
   limits: { text: number; buttons: number };      // buttons: 0 where there are none
-  secrets(text: string): ChannelSecrets | null;   // recognizes what the owner pasted
+  secrets(text: string): ChannelSecrets | undefined;                            // recognizes what the owner pasted
   check(secrets): Promise<{ account: string; place?: string; link?: string }>;  // "Rita", "Acme"
-  listen?(secrets, on: (event: Inbound) => Promise<void>, signal): Promise<void>; // Mac, server, §8.1
-  receive?(request: Request, secrets): Promise<{ events: Inbound[]; response: Response }>; // Telegram and Teams on Cloudflare
-  send(secrets, to: Address, message: Outbound): Promise<{ id: string }>;
-  update?(secrets, to: Address, id: string, message: Outbound): Promise<void>;
+  pairing(account, code): { link?: string; byHand: string };                    // how the owner shows it's them
+  listen?(secrets, on: (event: Inbound) => Promise<void>, signal, options?): Promise<void>;  // Mac, server, §8.1
+  receive?(request: Request, secrets): Promise<{ events: Inbound[]; response: Response }>;   // Telegram and Teams on Cloudflare
+  send(secrets, to: Address, message: ChannelMessage): Promise<{ id?: string }>;
+  update?(secrets, to: Address, id: string, message: ChannelMessage): Promise<void>;
   working?(secrets, to: Address): Promise<void>;  // "typing…"
+  direct?(person: string): Address | undefined;   // to write to someone who hasn't written yet
 }
 
 type Inbound =
-  | { kind: "message"; eventId: string; person: string; to: Address; text: string; name?: string; private: boolean }
+  | { kind: "message"; eventId: string; person: string; to: Address; text: string; name?: string; private: boolean; opened?: string }
   | { kind: "button"; eventId: string; person: string; to: Address; messageId: string; value: string };
+type ChannelMessage =
+  | { kind: "text"; markdown: string } | { kind: "picture"; … }
+  | { kind: "card"; text: string; buttons: { label: string; value: string }[] };   // a decision or a question
 ```
 
 - `person` is CN7's id. `Address` is what the adapter needs to answer there (a Slack DM and its thread; a Teams
   conversation and its service URL). The layer stores it and doesn't read it.
 - `on` returns once the event is **saved**, not once it's answered. Only then does the adapter confirm it.
-- `Outbound` is Markdown, a picture or a decision. Each adapter turns it into its platform's format.
+- A message out is Markdown, a picture or a card. Each adapter turns it into its platform's format, except a card's
+  text, which goes out **exactly as it is**: formatted, a link would hide where it goes.
+- `opened`: they opened the chat rather than wrote, with the code of the link they came by.
+- An adapter keeps nothing: `listen` is given how far it had read, so it runs in turns in a plain Worker too (§8.1).
+- It throws a `ChannelError` that says whether trying later may work, and after how long.
 
 ### 4.2 The path of a message
 
@@ -109,8 +123,9 @@ type Inbound =
 4. The person is looked up among the contacts. Unknown: a valid pairing code pairs; anything else follows
    `unknownSenders`.
 5. `/pause` and `/resume` from the owner, and an agent paused or over budget, as today (06 AS3–AS4).
-6. The turn starts in that person's conversation, and `{operation, channel, address}` is kept as owed **in the same
-   write** as the event's state, so a stop in between neither loses nor repeats it.
+6. The event is saved **in the same write** as the durable task that will answer it, in the agent's own store. That task
+   starts the turn in the person's conversation, sleeps until it ends, and sends the answer, so a stop anywhere in
+   between neither loses nor repeats it.
 7. When the turn ends, the answer goes out in parts that fit, then its pictures, and the debt is cleared. If the
    platform refuses, it's tried again as it asks (`Retry-After`), up to an hour; then a note in the agent's chat says
    it didn't arrive.
@@ -118,6 +133,8 @@ type Inbound =
 A send that fails halfway may repeat a part. A repeated part is better than a missing one.
 
 ### 4.3 What changes in the data
+
+CN-0 added only `approve` to `channels.telegram` (CN10). The rest comes with Slack.
 
 ```jsonc
 // agent.json
@@ -131,7 +148,8 @@ A send that fails halfway may repeat a part. A repeated part is better than a mi
 
 - `preferred` and `AutomationDelivery` gain `slack` and `teams`. An automation can only pick a channel its agent has,
   as with Telegram today (`automations/service.ts`).
-- Existing definitions load unchanged. Telegram's state file (offset, pairing) is read once and moved.
+- Existing definitions load unchanged. Telegram's state (how far it was read, the pairing code) stays where it was, on
+  the Mac and in the cloud, so nobody has to connect a bot again.
 - The prompt's sentence about Telegram becomes one line with the channels connected and what each can show.
 - A move to the cloud carries `channels: {…}` in place of `telegram`. Until both sides are updated, the old field is
   still read.
@@ -145,7 +163,7 @@ A send that fails halfway may repeat a part. A repeated part is better than a mi
 - **When it stops working** (a token revoked, the app removed), the row says what happened and what to do, and the
   agent shows as needing you in Overview. Trying forever in the log isn't enough.
 - **The guide** gets one article, `docs/guide/channels.md`, with what Telegram has now in `connect-your-apps.md`, in
-  the commit that builds each channel.
+  the commit that builds Slack.
 
 ### 4.5 Connecting, as short as each platform allows
 
@@ -165,6 +183,43 @@ A send that fails halfway may repeat a part. A repeated part is better than a mi
 bot, opens `t.me/newbot/<your bot>/<suggested name>`, you press Create, and `getManagedBotToken` gives the new key. The
 first bot can then always get the others' keys, so losing its key loses them all. A bot of Piopio's own would save the
 first key too, but Piopio could read everyone's keys: CN4 says no.
+
+### 4.6 What CN-0 built (2026-12-27)
+
+| Where | What |
+|---|---|
+| `packages/runtime/src/channels/` | `adapter.ts` (§4.1), `layer.ts` (§4.2, pairing, approvals, questions; one per agent, `core.channels`), `telegram.ts` (its adapter) |
+| `packages/engine/src/channels/manager.ts` | On the Mac and a server: keys in the Keychain, one listener per bot |
+| `packages/cloud/src/telegram.ts` | On Cloudflare: the webhook, and bots connected before this |
+
+**What people notice on Telegram:**
+
+- **A question comes with its answers as buttons.** Writing one instead works too, and takes the buttons away.
+- **Allow and Deny, once the owner turns them on** by writing `/approve telegram on` in the agent's chat in Piopio
+  (`off` stops it). It isn't taken from Telegram, and the agent can't do it. A switch in Setup comes with Slack.
+  Pasting a new bot turns it off; moving the agent keeps it.
+- **A cloud agent says there when it needs an OK,** as the Mac's did.
+- **An answer that couldn't be sent** for an hour leaves a note in the agent's chat.
+
+**How an approval is safe:** the card holds every word Home shows, or has no buttons. The answer carries the hash of
+what was shown: if it changed since (edited on Home, say), nothing is done and the new version is sent. Only the person
+it was sent to can press it, and only while the switch is on. Answered anywhere, the card says how, where and when.
+
+**Learned on the way:**
+
+- A webhook asks only for messages until there's someone paired to press a button; then it's set again, keeping what
+  waits. Bots connected before are brought up to date when their agent wakes.
+- The Mac didn't look for a bot's key again if it started before the Keychain could be read, so the bot stayed deaf.
+  It does now, when the app connects.
+- If Cloudflare stops the object in the middle of a turn, the answer comes by itself, but up to some 35 seconds later:
+  the Agents SDK sets the alarm for work under way 30 seconds ahead. Any message wakes it sooner.
+- Miniflare's eviction blocks Node, and with it a fake platform living there. The cloud's test ends the Worker's
+  process instead, and starts another on the same storage.
+
+**Left for later:** CN8's question and the Setup row (CN-1); `/pause`, and what an agent says when it's paused or over
+budget, still show only in Piopio.
+
+**Not tried yet:** a real Telegram, with a real press on Allow.
 
 ## 5. Slack
 
@@ -416,7 +471,7 @@ Each ends with a try on the real platform, not only with a fake one.
 
 | Phase | What | Done when |
 |---|---|---|
-| **CN-0 · The layer** | §4 in `@piopio/runtime`; Telegram on it, on the Mac and in the cloud; debts by operation; decisions with Allow and Deny; `ask_owner` with buttons | Today's Telegram tests pass unchanged; an answer owed goes out after killing the engine mid-turn; a send is approved from Telegram |
+| **CN-0 · The layer** *(built, §4.6; the try on a real Telegram is pending)* | §4 in `@piopio/runtime`; Telegram on it, on the Mac and in the cloud; debts by operation; decisions with Allow and Deny; `ask_owner` with buttons | Today's Telegram tests pass unchanged; an answer owed goes out after killing the engine mid-turn; a send is approved from Telegram |
 | **CN-1 · Slack on the Mac and the server** | §5 with the socket, the sheet, letting teammates in, the catch-up after sleeping, the guide | From nothing to Rita's first answer in under two minutes, following only the sheet, and a second agent in one click; a teammate gets in with your yes and can't reach what's yours; three messages sent while the Mac slept get answered once each |
 | **CN-2 · Slack's channels** | §9: allowing a channel, a conversation and a memory per channel, answers in a thread | A teammate mentions Rita in an allowed channel and gets an answer; the owner asks there for something from their files and is sent to the DM; an outsider gets nothing |
 | **CN-3 · Slack on Cloudflare** | First, a day of turns on a normal account (§8.1). Then the listener, the move and back | Rita answers with the Mac off, and nobody touched Slack; no message is lost in a day of turns; an agent with nothing to do isn't woken |

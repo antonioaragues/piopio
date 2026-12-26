@@ -603,7 +603,11 @@ struct BuildSessionView: View {
     /// row. Status and cost aren't here: status is in the sidebar, cost in the column's footer.
     private var header: some View {
         PageHeader {
-            PageTitle(name: summary.title, subtitle: subtitle)
+            if let at = summary.factory, let factory = engine.factories.first(where: { $0.id == at.factory }) {
+                FactoryTrail(factory: factory, at: at, title: summary.title)
+            } else {
+                PageTitle(name: summary.title, subtitle: subtitle)
+            }
         } actions: {
             HStack(spacing: 2) {
                 if coordinated != nil { threadsButton }

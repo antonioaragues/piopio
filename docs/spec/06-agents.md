@@ -163,6 +163,10 @@ Agents act on the user's behalf, so every action that changes something shows **
 > reach you or other people, not the way you use Piopio away from the Mac. They come any time after K1 (30 §10).
 
 ### 5.1 Common adapter interface
+
+> **Replaced by 63 §4 (built 2026-12-27):** the interface and the path of a message are there, and Telegram uses them
+> on the Mac, on a server and in the cloud. What follows is the first sketch.
+
 ```ts
 interface ChannelAdapter {
   id: "inapp" | "telegram" | "whatsapp";
@@ -185,6 +189,8 @@ interface ChannelAdapter {
 
 > **Since 19 CH-T0 (built 2026-11-10):** the webhook is the cloud's. On the Mac the engine polls Telegram
 > (`getUpdates`) for each local agent's bot while the Mac is awake, so no webhook or public address is needed.
+> **Since 63 CN-0 (built 2026-12-27):** a question's answers are buttons, and so are Allow and Deny once the owner
+> writes `/approve telegram on` in the agent's chat in Piopio.
 
 ### 5.3 WhatsApp (official Cloud API)
 - Requires a Meta developer app, a WhatsApp Business account, and a dedicated phone number. Piopio provides a **guided setup checklist** (and validates each step with a test call).
@@ -198,8 +204,7 @@ interface ChannelAdapter {
 - Works for both local (dev) and cloud (deployed) agents.
 
 ### 5.5 Later
-> 63 (a draft of 2026-12-24, not built) specifies Slack, Microsoft Teams and Discord, and one layer shared by every
-> channel, in place of §5.1's interface.
+> 63 specifies Slack, Microsoft Teams and Discord (not built), on one layer shared by every channel, which is built.
 
 Email (Cloudflare Email Routing in, Email Workers/Resend out), Slack, Discord, SMS (Twilio), iMessage (Mac Bridge only), Telegram/WhatsApp **groups**.
 

@@ -221,8 +221,17 @@ has no "tests changed" or "not covered" lists. Where it differs from row D or fr
 ### 5.1 The sidebar and All factories
 
 Search · Home (with Automations and **Factories** under it) · Pinned · Agents · Projects · Conversations. The row reads
-"Factories · 3", the decisions waiting for you. A project with a factory shows a small factory glyph on its row; its
-settings sheet shows "2 factories work here ›" and **New factory** with the project chosen.
+"Factories · 3", the decisions waiting for you.
+
+**In its project** (chosen 2026-12-26, [docs/design/factories](../design/factories/README.md)): a factory that's on has
+one row, under the coordinator, with the package glyph, its name and "Factory · 2 working" (or "Factory · stopped"),
+then the jobs waiting for you in yolk, else the ring while any works. It opens the factory, and is the row marked while
+you're on its page, a job's or one of their conversations. A station's conversation is in none of your lists
+(`SessionSummary.factory` says its factory, job and station): it's reached from its job (§5.2), and ⌘K still finds it.
+A folded project keeps the small glyph after its name, and its dot counts the factory's jobs. A draft has no row there.
+The phone has no page for jobs yet, so it still lists their conversations.
+
+The project's settings sheet shows "2 factories work here ›" and **New factory** with the project chosen.
 
 **All factories** (built with FA-0b, redrawn 2026-12-26: [docs/design/sections](../design/sections/README.md)): a title,
 what's going on across every line with today's spend against the sum of their daily limits ("1 needs you · 2 working ·
@@ -254,9 +263,11 @@ Header: name, project, place, preset, today's spend against the day's limit with
   (37) comes later. Its bar shows the time, turns and spend against the job's limits and the runtime.
   - Under the title: where the item came from, and that the job works from its copy (SF5).
   - Then its stations as a timeline. A finished station is one line with what it did and a link: the brief
-    (`job.md`), the conversation, what failed when it was sent back, the review.
-  - The current station shows its round, what it's doing and **Open the conversation**. The stations still to come
-    are grey, each with what it will do.
+    (`job.md`), what failed when it was sent back, the review. Every station that ran a model has **Conversation** too,
+    or **Conversations · 2**, a menu by time, when it had several (Review has one for each time it read the change).
+  - The current station shows its round, what it's doing and its conversation, from its first turn on. The stations
+    still to come are grey, each with what it will do.
+  - A station's conversation has the way back as its title: "Issue to PR › the item › Implement".
   - A gate is the timeline's current step, drawn in full (§5.3).
   - **Cancel job** and **Stop the line** are in its bar.
 - **Intake** (FA-0b). Waiting for your Accept (with who wrote it), queued (a `priority` label first, then age), skipped and

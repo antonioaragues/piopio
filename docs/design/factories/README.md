@@ -10,6 +10,12 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 > sentence on top), and C's timeline for a job's page, ending in the Ship gate. **Chosen by the user on 2026-12-18**;
 > spec 56 §5 describes it.
 
+> **A factory in its project (2026-12-26).** Every step of every job was a row among the project's conversations: four
+> jobs made eight rows. Three ways out were drawn: **A · a row per job** (still grows with the work), **B · a row per
+> factory** and **C · the factory with its live jobs under it** (rows that come and go). **The user chose B**, with the
+> package glyph that was on the project's row, so it's clear it's a factory. It follows the coordinator, whose threads
+> aren't listed either. The conversations are reached from their job, with a path back; spec 56 §5.1 and §5.2 describe it.
+
 > **Merged into spec 56 (2026-12-17), then revised after two reviews.** This proposal set the first version's
 > scope; the spec now holds the decisions (SF1–SF26), and the SF numbers and section references above are from an
 > earlier draft. Where they differ, the spec wins. The main differences:

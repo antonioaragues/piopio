@@ -7,15 +7,15 @@
  * pi-coding-agent (chats and Build) and one for pi-durable (agents, recorded only).
  */
 import { Type } from "typebox";
-import type { ContainerRef, TimelineItem } from "@piopio/protocol";
-import { AppUnavailable } from "@piopio/runtime";
+import type { ContainerRef } from "@piopio/protocol";
+import { AppUnavailable, replacedVisuals, SHOW_VISUAL, visualKey } from "@piopio/runtime";
 import type { AppServices } from "../app-services.js";
 import { defineTool as defineCodingTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
 import { promptSection, type PromptEvent } from "./prompt-sections.js";
 
 export const VISUALS_EXTENSION = "piopio-visuals";
-export const SHOW_VISUAL = "show_visual";
+export { replacedVisuals, SHOW_VISUAL };
 /** Larger than any reasonable visual; a page this size is data that belongs in a file. */
 export const MAX_VISUAL_BYTES = 300 * 1024;
 
@@ -61,36 +61,6 @@ export function visualChecker(app: AppServices, ref: ContainerRef): VisualCheck 
 	};
 }
 
-const titleKey = (args: unknown): string => {
-	const title = (args as { title?: unknown } | undefined)?.title;
-	return typeof title === "string" ? title.trim().toLowerCase() : "";
-};
-
-/**
- * The visuals a later one replaces (docs/spec/25 §3.4): within a turn (until the next message to the model), a
- * \`show_visual\` with the same title takes the place of the earlier ones, which fold into the turn's steps. A call that
- * failed replaces nothing.
- */
-export function replacedVisuals(items: readonly TimelineItem[]): Set<string> {
-	const replaced = new Set<string>();
-	let latest = new Map<string, string>();
-	for (const item of items) {
-		if (item.kind === "user" || item.kind === "agent_msg") latest = new Map();
-		// Calls from a codemode script count too: they're cards like the others.
-		if (item.kind !== "tool" || item.tool !== SHOW_VISUAL) continue;
-		const key = titleKey(item.args);
-		if (!key) continue;
-		const before = latest.get(key);
-		if (item.status === "error") {
-			if (!before) latest.set(key, item.id);
-			continue;
-		}
-		if (before) replaced.add(before);
-		latest.set(key, item.id);
-	}
-	return replaced;
-}
-
 /** What the tool answers: a short line, or why the visual can't be shown. The HTML isn't repeated back. */
 export function showVisual(args: { title?: unknown; html?: unknown }, replaces = false): { text: string; isError?: boolean } {
 	const title = typeof args.title === "string" ? args.title.trim() : "";
@@ -121,7 +91,7 @@ export function codingVisualsExtension(check?: VisualCheck): ExtensionFactory {
 				promptSnippet: `${SHOW_VISUAL}: show a chart, diagram or UI options as live HTML in the conversation`,
 				parameters: PARAMETERS,
 				async execute(callId, params) {
-					const key = titleKey(params);
+					const key = visualKey(params);
 					const r = showVisual(params, shown.has(key));
 					if (!r.isError && key) shown.add(key);
 					if (r.isError || !check) return { content: [{ type: "text", text: r.text }], details: {}, ...(r.isError ? { isError: true } : {}) } as never;

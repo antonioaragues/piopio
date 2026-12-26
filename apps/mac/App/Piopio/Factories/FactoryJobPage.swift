@@ -219,7 +219,12 @@ struct FactoryJobPage: View {
                     Group {
                         switch where_ {
                         case .done: doneLine(job, station)
-                        case .current: current(job, station)
+                        case .current:
+                            VStack(alignment: .leading, spacing: 8) {
+                                current(job, station)
+                                // While it works, its card has the link.
+                                if job.status != .working { conversations(job, station) }
+                            }
                         case .ahead: aheadLine(station)
                         }
                     }
@@ -263,8 +268,28 @@ struct FactoryJobPage: View {
             Text(summary).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
             Spacer()
             link(job, station)
+            conversations(job, station)
         }
         .frame(minHeight: 24)
+    }
+
+    /// The way to a station's conversations, which aren't in the sidebar (docs/spec/56 §5.1): the one it had, or a menu
+    /// when it had several. They come from the catalog, so one still at its first turn is here too.
+    @ViewBuilder private func conversations(_ job: FactoryJob, _ station: FactoryStation) -> some View {
+        let all = FactoryRow.conversations(engine.buildSessions, job: job.id, station: station.id)
+        if all.count > 1 {
+            Menu {
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, s in
+                    Button("\(i + 1) · \(FactoryWords.time(s.createdAt))") { item = .session(s.ref.id) }
+                }
+            } label: {
+                // A menu draws the link style as a grey button: plain, in the links' color.
+                Text("Conversations · \(all.count)").font(.system(size: 13)).foregroundStyle(Color(nsColor: .linkColor))
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        } else if let one = all.first {
+            Button("Conversation") { item = .session(one.ref.id) }.buttonStyle(.link).font(.system(size: 13)).fixedSize()
+        }
     }
 
     @ViewBuilder private func link(_ job: FactoryJob, _ station: FactoryStation) -> some View {
@@ -272,9 +297,7 @@ struct FactoryJobPage: View {
         case .specify:
             Button("job.md") { open("The brief", file: "job.md", job) }.buttonStyle(.link).font(.system(size: 13))
         case .implement, .research, .design, .triage:
-            if let conversation = steps(job, station).last(where: { $0.conversation != nil })?.conversation {
-                Button("Conversation") { item = .session(conversation) }.buttonStyle(.link).font(.system(size: 13))
-            }
+            EmptyView()
         case .check:
             if !job.evidence.isEmpty { Button("Evidence") { openEvidence(job) }.buttonStyle(.link).font(.system(size: 13)) }
         case .review:
@@ -304,9 +327,7 @@ struct FactoryJobPage: View {
                     StatusDot(status: .running)
                     Text("\(station.name) · working").font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    if let conversation = steps(job, station).last(where: { $0.conversation != nil })?.conversation {
-                        Button("Open the Conversation") { item = .session(conversation) }.buttonStyle(.link).font(.system(size: 13))
-                    }
+                    conversations(job, station)
                 }
                 Text(station.does).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 FactoryMeters(job: job)

@@ -18,7 +18,7 @@ import { exportTranscript } from "../export.js";
 import type { ConsultBridge } from "../consult.js";
 import { systemZone, type Automation } from "../automations/model.js";
 import { CloudAgentView, type CloudLink } from "../cloud.js";
-import { TelegramChannels as TelegramSecrets } from "../channels/manager.js";
+import { Channels } from "../channels/manager.js";
 import type { CatalogEntry } from "./catalog-entry.js";
 import type { Sessions } from "../sessions.js";
 
@@ -48,7 +48,7 @@ export interface AgentsHost {
 	// The engine's services, set after Sessions is made (each may be missing in tests).
 	agentHost(): Sessions["agentHost"];
 	automations(): Sessions["automations"];
-	telegram(): Sessions["telegram"];
+	channels(): Sessions["channels"];
 	watchers(): Sessions["watchers"];
 	secrets(): Sessions["secrets"];
 	cloud(): Sessions["cloud"];
@@ -233,7 +233,7 @@ export class Agents {
 			if (this.host.isOpen(ref.id)) await this.handOverToAutomations(ref.id, await this.host.agent(ref));
 			else await this.host.agent(ref);
 		}
-		await this.host.telegram()?.sync();
+		await this.host.channels()?.sync();
 		return { errors: [], saved };
 	}
 
@@ -330,7 +330,7 @@ export class Agents {
 			await this.host.agent(entry.ref).catch((error: unknown) => log(`Agent ${entry.title}: couldn't start: ${(error as Error).message}`));
 			await this.agentStatus(entry);
 		}
-		await this.host.telegram()?.sync().catch((error: unknown) => log(`Telegram: ${(error as Error).message}`));
+		await this.host.channels()?.sync().catch((error: unknown) => log(`Channels: ${(error as Error).message}`));
 		await this.host.watchers()?.sync().catch((error: unknown) => log(`Routines: ${(error as Error).message}`));
 	}
 
@@ -627,9 +627,9 @@ export class Agents {
 		delete next.triggers;
 		const secrets = this.host.secrets();
 		if (pack.telegram && secrets) {
-			const name = TelegramSecrets.secretName(id);
+			const name = Channels.secretName("telegram", id);
 			await secrets.set(name, pack.telegram.token);
-			next.channels = { ...next.channels, telegram: { bot: `secret:${name}` } };
+			next.channels = { ...next.channels, telegram: { ...next.channels?.telegram, bot: `secret:${name}` } };
 		}
 		await this.services.files.save(entry.agentFolder!, { definition: next, instructions: pack.instructions }, message);
 		this.definitions.set(id, { definition: next, instructions: pack.instructions });
@@ -690,7 +690,7 @@ export class Agents {
 		this.setAgentInfo(entry, this.agentDefinition(id).definition);
 		this.host.save();
 		this.host.changed(entry);
-		await this.host.telegram()?.sync();
+		await this.host.channels()?.sync();
 		await this.refreshCloudAgent(id);
 		return [`${entry.title} runs in your cloud now: it keeps going with your Mac off.`, ...lines];
 	}
@@ -741,7 +741,7 @@ export class Agents {
 		this.host.changed(entry);
 		const local = await this.host.agent(ref);
 		if (exported.conversations?.length) lines.push(await this.carryIn(entry, local, exported.conversations, since, cloud.kind));
-		await this.host.telegram()?.sync();
+		await this.host.channels()?.sync();
 		return [`${entry.title} runs on this Mac again: it stops while your Mac sleeps or is off.`, ...lines];
 	}
 
@@ -1108,7 +1108,7 @@ export class Agents {
 	/** Opens the agent (its automations, reminders and bot start). */
 	async open(id: string): Promise<void> {
 		await this.host.agent({ kind: "agent", id });
-		await this.host.telegram()?.sync();
+		await this.host.channels()?.sync();
 	}
 
 	/** Its Telegram bot stops here and its token goes from this engine's secrets. */

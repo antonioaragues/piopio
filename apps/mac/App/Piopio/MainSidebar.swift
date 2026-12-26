@@ -289,12 +289,16 @@ struct MainSidebar: View {
         let status = live.map(dotStatus)
         // A coordinator's threads aren't in the list: the folded project says they work or need you, too.
         let threads = engine.sessions(in: project).first { $0.ref.id == project.coordinator?.ref.id }.map { engine.threads(of: $0) }
-        return (live.count, status.contains(.running) || threads?.isWorking == true, status.contains(.waiting) || (threads?.waiting ?? 0) > 0)
+        // Nor are a factory's jobs.
+        let factories = FactoryRow.shown(engine.factories, project: project.id)
+        return (live.count, status.contains(.running) || threads?.isWorking == true || factories.contains { $0.working > 0 },
+                status.contains(.waiting) || (threads?.waiting ?? 0) > 0 || factories.contains { $0.waiting > 0 })
     }
 
-    /// The project whose session (or new session page, or project page) is open.
+    /// The project whose session (or new session page, project page or factory) is open.
     private var openProjectId: String? {
-        switch item {
+        if let factory = engine.factory(of: item), factory.state != .draft { return factory.project }
+        return switch item {
         case .session(let id): engine.buildSessions.first { $0.ref.id == id }.flatMap { engine.project(of: $0) }?.id
         case .project(let id), .newSession(let id): id
         default: nil
@@ -314,10 +318,13 @@ struct MainSidebar: View {
         let all = listed(in: project).filter { $0.ref.id != coordinator?.ref.id && areas.showsSession(chatProfile: $0.profile == .chat) }
         let (live, earlier) = split(all)
         let showAll = showingEarlier.contains(project.id)
+        // A row per factory, whatever its jobs: their conversations are reached from it (docs/spec/56 §5.1).
+        let factories = FactoryRow.shown(engine.factories, project: project.id)
         // No draft row: the project's row is marked while its new conversation page is open.
-        if folds.isOpen(project.id), !all.isEmpty || coordinator != nil {
+        if folds.isOpen(project.id), !all.isEmpty || coordinator != nil || !factories.isEmpty {
             VStack(alignment: .leading, spacing: 1) {
                 if let coordinator { coordinatorRow(coordinator) }
+                ForEach(factories) { factoryRow($0) }
                 // Side conversations sit one level under the conversation they came from (docs/spec/24 §6).
                 ForEach(Self.nested(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth in
                     Group { if s.ref.kind == .thread { chatRow(s) } else { sessionRow(s, indent: true) } }
@@ -359,9 +366,10 @@ struct MainSidebar: View {
     private func projectRow(_ project: ProjectInfo) -> some View {
         let plus: ProjectRow.Plus? = startsSessions(project) ? .session : nil
         let folded = !folds.isOpen(project.id)
-        let hasContent = !listed(in: project).isEmpty
+        let factories = FactoryRow.shown(engine.factories, project: project.id)
+        let hasContent = !listed(in: project).isEmpty || !factories.isEmpty
         // The row folds or unfolds its conversations (docs/spec/18 §19); with nothing to show, it starts one there.
-        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, glance: hasContent && folded ? glance(project) : nil, factories: engine.factories.filter { $0.project == project.id && $0.state != .draft }.count,
+        return ProjectRow(project: project, selected: false, isOpen: openProjectId == project.id, plus: plus, folded: hasContent ? folded : nil, glance: hasContent && folded ? glance(project) : nil, factories: folded ? factories.count : 0,
                           toggle: {
                               if hasContent { withAnimation(.easeOut(duration: 0.15)) { toggleProject(project.id) } }
                               else if plus != nil { NotificationCenter.default.post(name: .newBuildSession, object: project.id) }
@@ -445,6 +453,32 @@ struct MainSidebar: View {
             Divider()
             ExportMenuItems(engine: engine, ref: s.ref)
         }
+    }
+
+    /// One of the project's factories (docs/spec/56 §5.1): the package marks it among the conversations, and its second
+    /// line says it's a factory and what it's doing. Then how many jobs wait on you, else the ring while any works.
+    private func factoryRow(_ f: Factory) -> some View {
+        let line = FactoryRow.line(f.state, working: f.working)
+        let working = f.working > 0 && f.state != .stopped
+        return Button { item = .factory(f.id) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "shippingbox").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 17)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(FactoryWords.short(f)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
+                    Text(line).font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 4)
+                if f.waiting > 0 { WaitingCount(f.waiting, size: 10) } else if working { SidebarDot(status: .running) }
+            }
+            .rowChrome(selected: engine.factory(of: item)?.id == f.id, height: 40)
+        }
+        .buttonStyle(.plain)
+        .help("Its jobs, each with its conversations")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(FactoryWords.short(f)), \(line)")
+        .accessibilityValue(f.waiting > 0 ? "\(f.waiting) waiting on you" : "")
+        .accessibilityAddTraits(.isButton)
     }
 
     private func sessionRow(_ s: SessionSummary, indent: Bool) -> some View {
@@ -794,7 +828,9 @@ struct SidebarPages: View {
         switch item {
         case .home: .home
         case .automations, .automation: .automations
-        case .factories, .factory, .factoryJob: .factories
+        // One that's on has its row in its project, which is the one marked; a draft has only this page.
+        case .factory, .factoryJob: engine.factory(of: item).map { $0.state == .draft } == false && Areas.shared.set.showsProjects ? nil : .factories
+        case .factories: .factories
         case .library, .app: .library
         default: nil
         }
@@ -1019,7 +1055,8 @@ private struct ProjectRow: View {
     let folded: Bool?
     /// While it's folded: its live conversations, and whether one runs or needs you.
     var glance: (live: Int, running: Bool, waiting: Bool)?
-    /// Factories that work here (docs/spec/56 §5.1): a small glyph after the name.
+    /// While it's folded: the factories that work here (docs/spec/56 §5.1), a small glyph after the name. Unfolded,
+    /// each has its row.
     var factories = 0
     let toggle: () -> Void
     /// Folders dropped from Finder: linked to the project (18 §18).

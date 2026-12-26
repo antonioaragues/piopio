@@ -6895,6 +6895,12 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var access: OutsideAccess
         public init(client: String, grantId: String, access: OutsideAccess) { self.client = client; self.grantId = grantId; self.access = access }
     }
+    public struct Factory: Codable, Sendable, Hashable {
+        public var factory: String
+        public var job: String
+        public var station: String
+        public init(factory: String, job: String, station: String) { self.factory = factory; self.job = job; self.station = station }
+    }
     public struct Parent: Codable, Sendable, Hashable, Identifiable {
         public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
             case queued, working, done, failed, stopped
@@ -6990,6 +6996,8 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     public var learned: [String: LearnState]?
     /// A conversation about an app (docs/spec/35 §15): the app's file.
     public var app: String?
+    /// A factory job's station (docs/spec/56 §5.1): reached from its job's page, not from your lists.
+    public var factory: Factory?
     public var ref: ContainerRef
     public var title: String
     public var createdAt: String
@@ -7025,7 +7033,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// Tools turned off in this conversation only (docs/design/session-panel, step 3): "connector:<id>" for a connected
     /// app, "mcp:<server>" for an MCP server. Settings decides what's on; this can only take things away.
     public var toolsOff: [String]?
-    public init(move: CloudMove? = nil, interrupted: Interruption? = nil, location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.move = move; self.interrupted = interrupted; self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
+    public init(move: CloudMove? = nil, interrupted: Interruption? = nil, location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, factory: Factory? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.move = move; self.interrupted = interrupted; self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.factory = factory; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
 }
 
 /// The params of `sessions.adoptBuild`.

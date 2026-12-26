@@ -106,7 +106,8 @@ export const AgentDefinition = Type.Object({
 	contacts: Type.Array(Contact),
 	channels: Type.Optional(
 		Type.Object({
-			telegram: Type.Optional(Type.Object({ bot: SecretRef })),
+			/** `approve`: the owner may allow and deny from there (docs/spec/63 CN10); off unless they turned it on. */
+			telegram: Type.Optional(Type.Object({ bot: SecretRef, approve: Type.Optional(Type.Boolean()) })),
 			whatsapp: Type.Optional(Type.Object({ phoneNumberId: Type.String(), token: SecretRef })),
 		}),
 	),
@@ -137,6 +138,8 @@ export const AgentDefinition = Type.Object({
 	memory: Type.Optional(Type.Object({ provider: Type.String(), learn: Type.Optional(Type.Boolean({ description: "Learn facts from conversations by itself (docs/spec/14 M2); default on" })) })),
 });
 export type AgentDefinition = Static<typeof AgentDefinition>;
+/** The channels an agent can be reached on besides Piopio (docs/spec/63). */
+export type ChannelId = "telegram";
 
 export type DefinitionError = { path: string; message: string };
 

@@ -13,12 +13,27 @@ extension EngineController {
     /// Decisions waiting for you across every factory: the sidebar's count (SF24).
     var factoriesWaiting: Int { factories.reduce(0) { $0 + $1.waiting } }
 
+    /// The factory a page belongs to: its own, one of its jobs', or a conversation of one.
+    func factory(of item: SidebarItem) -> Factory? {
+        let id: String? = switch item {
+        case .factory(let id): id
+        case .factoryJob(let job): factoryOfJob[job] ?? buildSessions.first { $0.factory?.job == job }?.factory?.factory
+        case .session(let id): buildSessions.first { $0.ref.id == id }?.factory?.factory
+        default: nil
+        }
+        return id.flatMap { id in factories.first { $0.id == id } }
+    }
+
     func factory(_ id: String) async -> FactoriesGetResult? {
-        try? await client?.call("factories.get", FactoriesGetParams(id: id), as: FactoriesGetResult.self)
+        let detail = try? await client?.call("factories.get", FactoriesGetParams(id: id), as: FactoriesGetResult.self)
+        if let detail { rememberFactoryJobs(detail.jobs) }
+        return detail
     }
 
     func factoryJob(_ id: String) async -> FactoryJob? {
-        try? await client?.call("factories.job", FactoriesJobParams(id: id), as: FactoriesJobResult.self).job
+        let job = try? await client?.call("factories.job", FactoriesJobParams(id: id), as: FactoriesJobResult.self).job
+        if let job { rememberFactoryJobs([job]) }
+        return job
     }
 
     /// A file of the job's folder: `job.md`, `review.md`, an evidence output.

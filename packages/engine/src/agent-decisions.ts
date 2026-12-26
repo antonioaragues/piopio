@@ -5,8 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type { ApprovalAsk, ApprovalItem, ContainerRef, Decision, DecisionAnswer } from "@piopio/protocol";
-import { gmailReadsDraft } from "@piopio/runtime";
-import { approvalText } from "./approval-text.js";
+import { approvalText, gmailReadsDraft } from "@piopio/runtime";
 import type { ApplyRevision } from "./connectors/revised.js";
 import { alwaysAnswer } from "./conversation-decisions.js";
 import type { DecisionSource } from "./decisions.js";

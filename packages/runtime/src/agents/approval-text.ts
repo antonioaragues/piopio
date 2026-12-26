@@ -1,6 +1,6 @@
 /** An approval's words as a decision shows them (docs/spec/57 PP6, 59 WC2). */
 import type { ApprovalItem, Decision } from "@piopio/protocol";
-import { fieldsText } from "@piopio/runtime";
+import { fieldsText } from "./call-words.js";
 
 /** A card's sentence without its bold marks. */
 export const plain = (text: string): string => text.replaceAll("**", "");
