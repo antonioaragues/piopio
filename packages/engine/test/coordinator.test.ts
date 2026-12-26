@@ -7,6 +7,7 @@ import type { CoordinatorRequest, ProjectInfo, TimelineItem } from "@piopio/prot
 import { afterEach, expect, test } from "vitest";
 import { enginePaths, type EnginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
+import { StepsView } from "@piopio/runtime";
 import { fold } from "../src/timeline/fold.js";
 import { coordinatorPrompt } from "../src/tools/coordinator.js";
 import { answerDecision, TestClient } from "./client.js";
@@ -333,6 +334,47 @@ test("a restart keeps the record, and the reports its window held go out", async
 	expect(existsSync(join(ctx.paths.home, "coordinators", `${id}.json`))).toBe(false);
 	expect((await ctx.sessions()).find((s) => s.title === "A")!.side).toBeUndefined();
 }, 60_000);
+
+test("threads started one after another are one list, with what it did between them in the line above", () => {
+	const at = "2026-12-26T10:00:00Z";
+	const user = { kind: "user", id: "u", at, text: "hi" } as TimelineItem;
+	const thinks = (id: string, status = "done") => ({ kind: "assistant", id, at, status, parts: [{ type: "thinking", text: `why ${id}` }], thinkingMs: 1000 }) as TimelineItem;
+	const says = (id: string) => ({ kind: "assistant", id, at, status: "done", parts: [{ type: "text", text: id }] }) as TimelineItem;
+	const tool = (id: string, name: string, args: object = {}) => ({ kind: "tool", id, at, callId: id, tool: name, args, status: "done" }) as TimelineItem;
+	const ids = (items: TimelineItem[], coordinator = true) => fold(items, coordinator).map((i) => i.id);
+
+	const items = [user, thinks("a"), tool("t1", "bash"), tool("A", "side_start"), thinks("b"), tool("B", "side_start"), thinks("c"), tool("t2", "read"), tool("C", "side_start"), thinks("d"), tool("m", "tell_user", { message: "Started" })];
+	expect(ids(items)).toEqual(["u", "steps:a", "A", "B", "C", "m"]);
+	expect(fold(items, true)[1]).toMatchObject({ thinking: "why a\n\nwhy b\n\nwhy c\n\nwhy d", thinkingMs: 4000, tools: [{ id: "t1" }, { id: "t2" }] });
+	// No line before the first: it goes above. A message starts another list. Other conversations stay as they were.
+	expect(ids([user, tool("A", "side_start"), thinks("b"), tool("B", "side_start")])).toEqual(["u", "steps:b", "A", "B"]);
+	expect(ids([user, tool("A", "side_start"), tool("m", "tell_user", { message: "One" }), thinks("b"), tool("B", "side_start")])).toEqual(["u", "A", "m", "steps:b", "B"]);
+	expect(ids(items, false)).toEqual(["u", "steps:a", "A", "steps:b", "B", "steps:c", "C", "steps:d", "m"]);
+
+	// Followed live, with each thought streaming first and with no tell_user, it ends as it's drawn when opened.
+	const live = [user, tool("A", "side_start"), thinks("b"), tool("B", "side_start"), thinks("c"), tool("t", "read"), tool("C", "side_start"), says("Both are going")];
+	const view = new StepsView((all) => fold(all, true));
+	let app = view.snapshot([]);
+	const send = (event: Parameters<StepsView["events"]>[0][number]) => {
+		for (const e of view.events([event])) {
+			if (e.type === "item.removed") app = app.filter((i) => i.id !== e.itemId);
+			else if (e.type === "item.updated") app = app.map((i) => (i.id === e.item.id ? e.item : i));
+			else if (e.type === "item.replaced") app = app.map((i) => (i.id === e.oldId ? e.item : i));
+			else if (e.type === "item.added") app.splice(e.before ? app.findIndex((i) => i.id === e.before) : app.length, 0, e.item);
+		}
+	};
+	const soFar: TimelineItem[] = [];
+	for (const item of live) {
+		if (item.kind === "assistant") {
+			send({ type: "item.added", item: { ...item, status: "streaming" } });
+			expect(app).toEqual(fold([...soFar, { ...item, status: "streaming" }], true));
+			send({ type: "item.updated", item });
+		} else send({ type: "item.added", item });
+		soFar.push(item);
+		expect(app).toEqual(fold(soFar, true));
+	}
+	expect(app.map((i) => i.id)).toEqual(["u", "steps:b", "A", "B", "C", "Both are going"]);
+});
 
 test("what you read: tell_user is a message and the rest folds; a turn that told you nothing shows its last text", async () => {
 	const at = "2026-12-25T10:00:00Z";

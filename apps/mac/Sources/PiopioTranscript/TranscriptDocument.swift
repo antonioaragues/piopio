@@ -667,8 +667,29 @@ public final class TranscriptDocument {
         layoutBubbles(in: NSRange(location: 0, length: storage.length))
     }
 
+    /// A coordinator's threads sit close together, as one list, with room after the last (docs/spec/61 §5.5). An edit can
+    /// change what follows the row before it, so that one is looked at too.
+    private func spaceThreads(in range: NSRange) {
+        let from = max(0, range.location - 2)
+        let around = NSRange(location: from, length: min(NSMaxRange(range), storage.length) - from)
+        guard around.length > 0 else { return }
+        func thread(at i: Int) -> Bool {
+            i < storage.length && (storage.attribute(.attachment, at: i, effectiveRange: nil) as? SubagentRowAttachment)?.model.thread == true
+        }
+        storage.enumerateAttribute(.attachment, in: around) { value, run, _ in
+            guard (value as? SubagentRowAttachment)?.model.thread == true else { return }
+            // Its attachment and the line break after it.
+            let row = NSRange(location: run.location, length: min(2, storage.length - run.location))
+            let spacing: CGFloat = thread(at: NSMaxRange(row)) ? 4 : 14
+            guard let style = (storage.attribute(.paragraphStyle, at: row.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle, style.paragraphSpacing != spacing else { return }
+            style.paragraphSpacing = spacing
+            storage.addAttribute(.paragraphStyle, value: style, range: row)
+        }
+    }
+
     /// User bubbles hug their text on the right: indent = column − text width (at most 480 wide, chat v3).
     private func layoutBubbles(in range: NSRange) {
+        spaceThreads(in: range)
         let column = columnWidth > 0 ? columnWidth : (textView.textContainer?.size.width ?? 600)
         guard range.length > 0, column > 100 else { return }
         storage.beginEditing()

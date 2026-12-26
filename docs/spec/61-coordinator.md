@@ -182,7 +182,8 @@ first real try (2026-12-25) the user saw only "Thought", with no word of what ca
 message isn't shown, and it's told to always write when a thread finishes or fails.
 
 A thread in the coordinator's conversation is a row that opens it, with the same marks as in the panel. Merge and Discard
-aren't on it: they were offered before the coordinator had checked the work.
+aren't on it: they were offered before the coordinator had checked the work. Threads it starts one after another are one
+list: what it thinks and does between them joins the grey line above the first, until it writes to you.
 
 ### 5.6 What threads get
 
