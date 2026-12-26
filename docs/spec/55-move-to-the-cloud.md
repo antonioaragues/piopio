@@ -121,7 +121,7 @@ summary and archives the local one. Piopio keeps the same conversation, whole, w
 it back; what it lacked was saying what goes, and going on by itself.
 
 - **Where:** **Continue in Your Cloud…** (**Continue on Your Server…** with a server) in the sidebar's menu and the
-  conversation's ··· menu. With no cloud it's still there, and opens Settings › Cloud.
+  conversation's ··· menu, and since 2026-12-26 in the Inspector's "Runs on" menu. With no cloud it's still there, and opens Settings › Cloud.
 - **The sheet** (`CloudMove.swift`, `sessions.moveReview`): what goes and what doesn't, in agents' statuses; for a
   Build session the repository, who can read it, the branch, the uncommitted files, and the ones that stay. Nothing is
   pushed until you say so.

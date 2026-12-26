@@ -7,39 +7,56 @@ import SwiftUI
 /// commits ›") that unfolds into the timeline. Open: +/−, how many are new and Review all; then what's uncommitted,
 /// then each commit since the session started, newest first and open, three before "N earlier commits". A file opens
 /// its diff. Without git, one node with the files.
+///
+/// It counts the session's own work (`SessionWork`): in a checkout it shares, your commits, a pull and other sessions'
+/// changes aren't its. In a worktree of its own, or in the cloud, everything since it started is.
 struct ChangesBlock: View {
     let engine: EngineController
     let session: ThreadModel
     let summary: SessionSummary
     let git: GitModel?
-    /// What the session changed since it started (committed or not).
+    /// What differs in the folder since the session started (committed or not), whoever changed it.
     let files: [FileChange]
     /// Commit…, when there's something to commit.
     let commit: (() -> Void)?
     let onReview: (String?) -> Void
     /// Unfolded; kept per session by the Inspector.
     @Binding var open: Bool
+    /// The session's own commits, and whether there may be more than were read.
     @State private var commits: [GitCommit] = []
+    @State private var moreCommits = false
     @State private var expanded: Set<String> = []
     @State private var collapsedNewest = false
     @State private var showEarlier = false
     @State private var reverting: String?
 
     private static let shownCommits = 3
+    /// How many of the branch's commits are read, newest first (the most `git.log` gives).
+    private static let readCommits = 200
     private var repo: Bool { git?.status?.repo == true }
     private var unsaved: [GitFile] { repo ? (git?.status?.files ?? []) : [] }
 
+    /// The folder is the session's alone, or it isn't in git, where nothing tells its changes from others'.
+    private var apart: Bool { summary.worktree != nil || summary.location == .cloud || !repo }
+    /// Files it wrote or edited with its tools, relative to its folder.
+    private var edited: [String] {
+        SessionDigest.inputs(items: session.document.items, cwd: summary.cwd, exists: { _ in false }).edited
+    }
+    private var folder: String { summary.cwd.map { SessionWork.folder(of: $0) } ?? "" }
+    private var own: [FileChange] { apart ? files : SessionWork.files(files, edited: edited, commits: commits, folder: folder) }
+
     /// Nothing to unfold: no files changed, nothing unsaved, no commits.
-    private var nothing: Bool { files.isEmpty && unsaved.isEmpty && commits.isEmpty }
+    private func nothing(_ own: [FileChange]) -> Bool { own.isEmpty && unsaved.isEmpty && commits.isEmpty }
     /// Open, the timeline ends with a node rather than "N earlier commits".
     private var endsWithNode: Bool { !repo || showEarlier || commits.count <= Self.shownCommits }
 
     var body: some View {
+        let own = own, nothing = nothing(own)
         VStack(alignment: .leading, spacing: 0) {
-            row
+            row(own, nothing: nothing)
             if open && !nothing {
-                // Totals only when this session changed files (commits made elsewhere don't count).
-                if files.isEmpty { Spacer().frame(height: 14) } else { totals.padding(.top, 12).padding(.bottom, 14) }
+                // Totals only when this session changed files.
+                if own.isEmpty { Spacer().frame(height: 14) } else { totals(own).padding(.top, 12).padding(.bottom, 14) }
                 if !repo {
                     sessionNode
                 } else {
@@ -70,38 +87,36 @@ struct ChangesBlock: View {
 
     // MARK: Row
 
-    /// "Changes   38 files · 9 commits ›", like Read; the › turns down when it's open.
-    private var row: some View {
-        var parts: [String] = []
-        if !files.isEmpty { parts.append(Self.count(files.count, "file")) }
-        if !commits.isEmpty { parts.append(Self.count(commits.count, "commit")) }
-        if parts.isEmpty, !unsaved.isEmpty { parts.append("\(unsaved.count) uncommitted") }
-        return HStack(alignment: .firstTextBaseline) {
+    /// "This session   12 files · 3 commits ›"; while some of its files wait for a commit, only "3 uncommitted".
+    @ViewBuilder private func row(_ own: [FileChange], nothing: Bool) -> some View {
+        if nothing {
+            HStack(alignment: .firstTextBaseline) {
+                Text("This session").font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 8)
+                Text("Nothing yet").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+            }
+        } else {
             // Named for what it counts (ux-ui audit 2026-12-12): this session's changes; Git's working tree is
             // "Uncommitted" below, and a turn's own edits are in the turn.
-            Text("This session").font(.system(size: 13, weight: .semibold))
-            Spacer(minLength: 8)
-            if nothing {
-                Text("Nothing yet").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
-            } else {
-                Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(parts.joined(separator: " · "))
-                        Text("›").rotationEffect(.degrees(open ? 90 : 0))
-                    }
-                    .font(.system(size: 13)).foregroundStyle(Color.dsFg3)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(open ? "Hide the changes" : "What it changed: what isn't committed, and each commit")
-                .accessibilityLabel("This session's changes, \(parts.joined(separator: ", "))")
-                .accessibilityValue(open ? "expanded" : "collapsed")
-            }
+            BlockFold(title: "This session", line: line(own), open: $open,
+                      help: open ? "Hide the changes" : "What it changed: what isn't committed, and each commit")
         }
     }
 
+    private func line(_ own: [FileChange]) -> String {
+        let mine = Set(edited.map { folder + $0 })
+        let waiting = apart ? unsaved.count : unsaved.filter { mine.contains($0.path) }.count
+        // What waits for you, alone: with the commits it doesn't fit beside the title.
+        if waiting > 0 { return "\(waiting) uncommitted" }
+        var parts: [String] = []
+        if !own.isEmpty { parts.append(Self.count(own.count, "file")) }
+        if !commits.isEmpty { parts.append(moreCommits ? "\(commits.count)+ commits" : Self.count(commits.count, "commit")) }
+        // Not known to be its own: yours, another session's, or changed by a command it ran.
+        return parts.isEmpty ? "\(unsaved.count) uncommitted in the folder" : parts.joined(separator: " · ")
+    }
+
     /// Open: +A −D, how many files are new, Review all.
-    private var totals: some View {
+    private func totals(_ files: [FileChange]) -> some View {
         let added = files.reduce(0) { $0 + $1.added }, removed = files.reduce(0) { $0 + $1.removed }
         let new = files.filter { $0.status == .added }.count
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -110,7 +125,7 @@ struct ChangesBlock: View {
                 Text("· \(new) new").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             Spacer(minLength: 8)
-            if !files.isEmpty { SummaryLink("Review all") { onReview(nil) }.help("Every change, as a diff") }
+            SummaryLink("Review all") { onReview(nil) }.help("Everything that changed in the folder since it started, as a diff")
         }
     }
 
@@ -211,10 +226,12 @@ struct ChangesBlock: View {
 
     // MARK: Data
 
-    /// The branch's commits since the session started, with their files.
+    /// The session's commits since it started, with their files.
     private func loadCommits() async {
-        guard repo, let cwd = summary.cwd else { commits = []; return }
-        commits = (try? await engine.client?.call("git.log", GitLogParams(cwd: cwd, since: summary.createdAt, limit: 50), as: GitLogResult.self).commits) ?? []
+        guard repo, let cwd = summary.cwd else { commits = []; moreCommits = false; return }
+        let all = (try? await engine.client?.call("git.log", GitLogParams(cwd: cwd, since: summary.createdAt, limit: Self.readCommits), as: GitLogResult.self).commits) ?? []
+        commits = apart ? all : SessionWork.commits(all, items: session.document.items, edited: edited, folder: folder)
+        moreCommits = all.count >= Self.readCommits
     }
 
     private func revert(_ path: String) async {

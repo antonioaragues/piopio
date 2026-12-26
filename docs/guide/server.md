@@ -43,6 +43,8 @@ To return it, choose **Move…** in the same place.
 
 Open the conversation’s **…** menu and choose **Continue in Your Cloud…**, or **Continue on Your Server…**. Say what it should do next and close your Mac. When you’re back, choose **Bring Back to This Mac**.
 
+In a project, both are also in the **Summary** column: press **This Mac**, beside **Runs on**. If the conversation can’t move, the menu says why.
+
 Conversations that have used Claude Code, Codex or Antigravity can’t move.
 
 **A conversation in a project** needs your own server and a repository on GitHub. Sign in to GitHub on the server too, from **Settings** › **Cloud**. Piopio sends the work there as a branch. If your repository is public, anyone can see that branch.

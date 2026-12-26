@@ -198,7 +198,7 @@ export async function branches(cwd: string): Promise<GitBranch[]> {
 
 /** The current branch's commits, newest first, since a moment (a session's start). An empty repo has none. */
 export async function log(cwd: string, since?: string, limit = 20): Promise<GitCommit[]> {
-	const n = Math.max(1, Math.min(100, Math.floor(limit)));
+	const n = Math.max(1, Math.min(200, Math.floor(limit)));
 	// "2026-11-04 22:55:50 +0000": a form git always reads (ISO with milliseconds or a far year may not be).
 	const from = since && !Number.isNaN(Date.parse(since)) ? `${new Date(since).toISOString().replace("T", " ").slice(0, 19)} +0000` : undefined;
 	let out: string;
