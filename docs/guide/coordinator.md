@@ -43,10 +43,10 @@ If its threads report many times in a row without a word from you, it pauses and
 
 ## Decide before each thread starts
 
-It starts threads for what you ask without asking again. To approve each one first, open the **…** menu in its conversation and turn on **Ask Before Starting Threads**. Each thread then waits under **Needs you** with **Start** and **Dismiss**.
+It starts threads for what you ask without asking again. To approve each one first, open the **…** menu in its conversation and, in **Coordinator**, turn on **Ask Before Starting Threads**. Each thread then waits under **Needs you** with **Start** and **Dismiss**.
 
 Its own ideas always wait there too: it doesn’t start work you didn’t ask for.
 
 ## Remove it
 
-Open the **…** menu in its conversation and choose **Remove Coordinator…**. Its conversation and its threads become ordinary ones, and what’s working goes on. Threads that hadn’t started won’t, and its list of what you asked for is deleted.
+Open the **…** menu in its conversation and choose **Coordinator** › **Remove Coordinator…**. Its conversation and its threads become ordinary ones, and what’s working goes on. Threads that hadn’t started won’t, and its list of what you asked for is deleted.

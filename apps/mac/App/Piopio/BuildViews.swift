@@ -339,6 +339,9 @@ struct BuildSessionView: View {
         .onReceive(NotificationCenter.default.publisher(for: .createPullRequest)) { note in
             if note.object as? String == summary.ref.id { creatingPR = true }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .workOnIssue)) { note in
+            if note.object as? String == summary.ref.id { workingOnIssue = true }
+        }
         .sheet(isPresented: $creatingPR) { CreatePRSheet(engine: engine, ref: summary.ref) { creatingPR = false } }
         .sheet(isPresented: $reviewingPR) { ReviewPullRequestSheet(session: session) }
         .sheet(isPresented: $workingOnIssue) { WorkOnIssueSheet(engine: engine, cwd: summary.projectPath ?? summary.cwd ?? "") }
@@ -616,41 +619,52 @@ struct BuildSessionView: View {
             }
             ToolbarDivider()
             Menu {
-                if let coordinated { CoordinatorAskFirst(engine: engine, project: coordinated); Divider() }
-                Button("Review All Changes") { review(nil) }
-                if !chatLens {
-                    Button("Ask an Agent to Review") { Task { _ = await session.review() } }
-                    if git?.status?.repo == true { Button("Review a Pull Request…") { reviewingPR = true } }
-                }
-                if git?.status?.repo == true, !chatLens || summary.pr == nil { Divider() }
                 // Only while there's something to send; the branch's menu always has it.
                 if !chatLens, let git, let status = git.status, status.ahead > 0, let branch = status.branch {
                     Button("Push \(status.ahead) Commit\(status.ahead == 1 ? "" : "s")") { Task { await git.sync(.push) } }
                         .badge(Text(branch))
                         .disabled(git.busy != nil)
-                }
-                if summary.pr == nil, git?.status?.repo == true { Button("Create Pull Request…") { creatingPR = true } }
-                if !chatLens, git?.status?.repo == true { Button("Work on an Issue…") { workingOnIssue = true } }
-                if let cwd = summary.cwd {
                     Divider()
-                    if let editor = Editor.preferred { Button("Open in \(editor.name)") { editor.open(cwd) } }
-                    Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: cwd)]) }
-                    Button("Copy Path") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(cwd, forType: .string)
+                }
+                // A chat in a folder has no branch menu, so its pull request is here.
+                if chatLens {
+                    Button("Review All Changes") { review(nil) }
+                    if summary.pr == nil, git?.status?.repo == true { Button("Create Pull Request…") { creatingPR = true } }
+                } else {
+                    Menu("Review") {
+                        Button("All Changes") { review(nil) }
+                        Button("Ask an Agent") { Task { _ = await session.review() } }
+                        if git?.status?.repo == true { Button("Pull Request…") { reviewingPR = true } }
                     }
                 }
-                Divider()
-                // A coordinator stays on this Mac, where its threads are (docs/spec/61).
-                if coordinated == nil { CloudMoveButton(engine: engine, summary: summary) }
+                if let cwd = summary.cwd {
+                    Menu("Open In") {
+                        if let editor = Editor.preferred { Button(editor.name) { editor.open(cwd) } }
+                        Button("Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: cwd)]) }
+                        Divider()
+                        Button("Copy Path") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(cwd, forType: .string)
+                        }
+                    }
+                }
                 ExportMenuItems(engine: engine, ref: summary.ref)
                 Divider()
-                if coordinated != nil { Button("Remove Coordinator…") { removingCoordinator = true } }
-                Button("Turn into an Agent…") { run { try await engine.turnIntoAgent(summary.ref) } }
+                // A coordinator stays on this Mac, where its threads are (docs/spec/61).
+                if let coordinated {
+                    Menu("Coordinator") {
+                        CoordinatorAskFirst(engine: engine, project: coordinated)
+                        Divider()
+                        Button("Remove Coordinator…") { removingCoordinator = true }
+                    }
+                } else {
+                    CloudMoveButton(engine: engine, summary: summary)
+                    Button("Turn into an Agent…") { run { try await engine.turnIntoAgent(summary.ref) } }
+                }
             } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.button).buttonStyle(IconButtonStyle()).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("More")
-                .help("Session tree, review, open in an editor or Finder, export")
+                .help("Review, open in an editor or Finder, export")
             Button("") { show(.inspector) }.keyboardShortcut("i", modifiers: .command).hidden().frame(width: 0)
             Button("") {
                 if panelShown && inspectorTab == .files { NotificationCenter.default.post(name: .focusFileFilter, object: nil) } else { show(.files) }

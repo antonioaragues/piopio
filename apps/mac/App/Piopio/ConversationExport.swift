@@ -38,7 +38,7 @@ import SwiftUI
     }
 }
 
-/// Copy as Markdown and Export ▸ Markdown… / HTML… / JSONL…, for a menu. `noun` names what's exported when the place
+/// Export ▸ Copy as Markdown, Markdown…, HTML…, JSONL…, for a menu. `noun` names what's exported when the place
 /// holds more than one conversation (an agent's run: "Export This Run").
 struct ExportMenuItems: View {
     let engine: EngineController
@@ -46,8 +46,9 @@ struct ExportMenuItems: View {
     var noun: String?
 
     var body: some View {
-        Button("Copy as Markdown") { run { try await ConversationExport.copy(engine, ref) } }
         Menu(noun.map { "Export \($0)" } ?? "Export") {
+            Button("Copy as Markdown") { run { try await ConversationExport.copy(engine, ref) } }
+            Divider()
             Button("Markdown…") { run { try await ConversationExport.save(engine, ref, .markdown) } }
             Button("HTML…") { run { try await ConversationExport.save(engine, ref, .html) } }
             Button("JSONL…") { run { try await ConversationExport.save(engine, ref, .jsonl) } }

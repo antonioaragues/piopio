@@ -75,7 +75,7 @@ struct AddCoordinatorSheet: View {
     }
 }
 
-/// Ask Before Starting Threads, in the coordinator's … menu (CO5, CO15): with it on, a thread waits for your Start.
+/// Ask Before Starting Threads, in its … menu › Coordinator (CO5, CO15): with it on, a thread waits for your Start.
 struct CoordinatorAskFirst: View {
     let engine: EngineController
     let project: ProjectInfo

@@ -28,17 +28,19 @@ You don’t have to wait for it to finish. Write another message and it’s next
 
 ## Look at what changed
 
-Open the **…** menu and choose **Review All Changes**. You see every change, line by line, and you can press a line to say what you’d do differently.
+Open the **…** menu and choose **Review** › **All Changes**. You see every change, line by line, and you can press a line to say what you’d do differently.
 
-**Ask an Agent to Review** gives you a second opinion: it looks for problems and offers to fix each one.
+**Ask an Agent**, in the same place, gives you a second opinion: it looks for problems and offers to fix each one.
 
 If you’re making a website or an app, Piopio offers a preview once it’s running, so you can try it without leaving the window.
 
 ## Save and publish it
 
-If the project uses Git, its menu has what you need, from **Commit…** to **Create Pull Request…**. Piopio writes the message and the description for you to correct.
+If the project uses Git, the menu next to the branch’s name, in the **Summary** column, has what you need, from **Commit…** to **Create Pull Request…**. Piopio writes the message and the description for you to correct.
 
 A commit stays on your Mac until you push it. When the branch has commits to send, the **…** menu shows **Push** with how many there are.
+
+To start from an issue on GitHub, choose **Work on an Issue…** in the branch’s menu. Piopio opens a conversation for it, with its own copy of the project.
 
 After you create a pull request, you can ask Piopio to fix failed checks or answer the reviewers’ comments. To publish to GitHub, connect it first in **Settings** › **Connectors**.
 

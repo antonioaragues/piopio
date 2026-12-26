@@ -64,7 +64,7 @@
 Every conversation exports the same way: a chat, a Build session, an agent's chat with you, a contact's conversation
 with it, a conversation between agents, and a run. Options reviewed in [docs/design/export](../design/export/Export.html);
 the user chose 1A · 2A · 3A.
-- **EX1 Same rows everywhere.** Copy as Markdown, then an **Export ▸** submenu with Markdown…, HTML… and JSONL…. One
+- **EX1 Same rows everywhere.** An **Export ▸** submenu with Copy as Markdown, then Markdown…, HTML… and JSONL…. One
   view (`ExportMenuItems`) draws them in a chat's, a Build session's and an agent's ⋯ menu and in the right-click menu
   of chat, session and agent rows in the sidebar. The command palette offers Export as Markdown, HTML and JSONL, and
   Copy, for the conversation on screen in any area, named Chat, Session or Agent Chat.

@@ -216,7 +216,7 @@ Three modes, set per session (default per project; global default = **Auto-edit*
 - Tests: `test/github.test.ts`, against a fake GitHub API and a bare repo standing in for github.com.
 
 ### Issues and the fix loop (roadmap PAR7, built 2026-11-29)
-- **Work on an Issue…** in a Build session's ⋯ menu lists the open issues of the project's GitHub repository (pull
+- **Work on an Issue…** in the branch's menu, in Summary, lists the open issues of the project's GitHub repository (pull
   requests left out), filterable by title, label or number. The one you pick starts a Build conversation in a worktree
   on `issue/<n>-<title>`, titled "#n Title", whose first message is the issue and its comments, fenced as text from
   outside (`outsideText`): anyone can open an issue or comment on one, so who isn't one of the repository's people
@@ -236,8 +236,8 @@ Three modes, set per session (default per project; global default = **Auto-edit*
 - GitLab.
 
 ### Review by an agent (roadmap PAR4, 2026-11-21)
-- **RV1 Start.** In a Build session's ⋯ menu: **Ask an Agent to Review** reviews this session's changes (since its first
-  checkpoint), or, with none, the branch against its base; **Review a Pull Request…** takes a number and reviews any
+- **RV1 Start.** In a Build session's ⋯ menu › Review: **Ask an Agent** reviews this session's changes (since its first
+  checkpoint), or, with none, the branch against its base; **Pull Request…** takes a number and reviews any
   pull request of the project's GitHub repository, yours or someone else's.
 - **RV2 Runs** as a session of its own in the project folder, in Read only, on the session's model: "Review · <title>"
   or "Review · PR #42". Its first message carries the diff (`changes.diff`, up to 200 KB) and what it's for; it reads

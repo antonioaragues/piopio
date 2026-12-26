@@ -9,6 +9,8 @@ import SwiftUI
 extension Notification.Name {
     /// Opens the Create PR sheet for a conversation (object: its id).
     static let createPullRequest = Notification.Name("piopio.createPullRequest")
+    /// Opens the list of the repository's issues for a conversation (object: its id).
+    static let workOnIssue = Notification.Name("piopio.workOnIssue")
 }
 
 /// Create PR (G6): a title and body drafted from the conversation and its diff, the base branch, draft or ready.

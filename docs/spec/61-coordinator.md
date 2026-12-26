@@ -65,7 +65,7 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 | **CO12** | **No limits to set.** Threads only come from what you asked (§5.3), so it runs out of work by itself. A fixed brake stays in the engine for a fault: after 20 turns in a row with no word from you, reports show without waking it, and it says it paused. Your next message clears it. | A budget and a turn limit in the settings, as first drafted: a guess you would have to understand to change |
 | **CO13** | **One level.** A thread of a coordinator starts no threads. It can say in its report that something else is worth doing. | Trees nobody can follow |
 | **CO14** | **Its threads aren't in the sidebar.** The Coordinator row stands for them, with how many need you. A thread shows there only if you pin it. | Every thread nested under it, as sides are |
-| **CO15** | **Its options live in it.** Its … menu has *Ask Before Starting Threads*, off, and *Remove Coordinator…*; the model is the composer's. Nothing to set up first, and nothing in the project's settings. | A Coordinator section in the project's settings, as first drafted: you'd add it in one place and set it up in another |
+| **CO15** | **Its options live in it.** Its … menu has them under *Coordinator*: *Ask Before Starting Threads*, off, and *Remove Coordinator…*; the model is the composer's. Nothing to set up first, and nothing in the project's settings. | A Coordinator section in the project's settings, as first drafted: you'd add it in one place and set it up in another |
 | **CO16** | **Piopio has no board** (the user's call, 2026-12-25). Work in parallel is threads, so there's one way to do it and nothing to switch on. | Hiding it only beside a coordinator, or keeping both, as earlier drafts said |
 
 ## 4. What you see
@@ -104,7 +104,7 @@ The app's words are *Coordinator* and *Threads*. Outside a coordinator, side con
   the one way to add it.
 - **The sheet it opens** says what changes and what doesn't, and asks nothing. Adding it opens its conversation with the
   composer ready.
-- **Its … menu** has its two options (CO15).
+- **Its … menu** has its two options (CO15), under Coordinator. Turn into an Agent… isn't there; it stays in the File menu.
 - **The + on a project doesn't change:** it starts an ordinary conversation. A new project isn't asked about it.
 - **Removing it** makes its threads ordinary conversations, with their branches and history. Working ones go on. Queued
   ones don't start, and the confirmation says how many. The coordinator's conversation stays too, as an ordinary one;

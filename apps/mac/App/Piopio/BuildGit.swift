@@ -116,6 +116,7 @@ struct GitMenu: View {
                 } else if let url = summary.pr.flatMap({ URL(string: $0.url) }) {
                     Button("Open Pull Request #\(summary.pr!.number)") { NSWorkspace.shared.open(url) }
                 }
+                Button("Work on an Issue…") { NotificationCenter.default.post(name: .workOnIssue, object: summary.ref.id) }
                 if summary.worktree == nil || summary.worktree?.finished != nil {
                     Divider()
                     Menu("Switch Branch") {
