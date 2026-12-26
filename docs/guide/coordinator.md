@@ -16,7 +16,7 @@ Write everything you want, in any order:
 
 > The export button does nothing, the welcome text needs a pass, and find out why the page loads slowly on a phone.
 
-It starts a thread for each piece that stands alone, up to four working at once, and the rest wait their turn. It answers a question itself. If what you say is about something already going, it passes it to that thread:
+It starts a thread for each piece that stands alone, up to four working at once, and the rest wait their turn. The ones it starts together are listed together in the conversation. It answers a question itself. If what you say is about something already going, it passes it to that thread:
 
 > For the welcome text, keep it under fifty words.
 

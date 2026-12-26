@@ -14,5 +14,40 @@ const keepAlone = (tool: ToolItem) => tool.tool === "make_app" || tool.tool === 
 export const fold = (all: readonly TimelineItem[], coordinator = false): TimelineItem[] => {
 	const items = told(all, coordinator);
 	const replaced = replacedVisuals(items);
-	return groupSteps(items, (tool) => keepAlone(tool) && !replaced.has(tool.id));
+	const grouped = groupSteps(items, (tool) => keepAlone(tool) && !replaced.has(tool.id));
+	return coordinator ? threadsTogether(grouped) : grouped;
 };
+
+type Steps = Extract<TimelineItem, { kind: "steps" }>;
+
+/**
+ * The threads a coordinator starts one after another read as one list (docs/spec/61 §5.5): what it thinks and does
+ * between them joins the line above the first, until it says something. The rows never move, so a view that follows
+ * the conversation only has a line to update.
+ */
+function threadsTogether(items: readonly TimelineItem[]): TimelineItem[] {
+	const out: TimelineItem[] = [];
+	/** Where the run's line is, and its first thread; undefined outside a run. */
+	let line: number | undefined;
+	let first: number | undefined;
+	for (const item of items) {
+		if (item.kind === "steps" && first !== undefined) {
+			if (line === undefined) {
+				out.splice(first, 0, item);
+				line = first++;
+			} else out[line] = joined(out[line] as Steps, item);
+			continue;
+		}
+		if (item.kind === "steps") line = out.length;
+		else if (item.kind === "tool" && item.tool === "side_start") first ??= out.length;
+		else if (item.kind !== "checkpoint" && !(item.kind === "assistant" && item.status === "streaming" && !item.parts.some((p) => p.type === "text" && p.text.trim()))) line = first = undefined;
+		out.push(item);
+	}
+	return out;
+}
+
+function joined(a: Steps, b: Steps): Steps {
+	const thinking = [a.thinking, b.thinking].filter(Boolean).join("\n\n");
+	const ms = a.thinkingMs === undefined && b.thinkingMs === undefined ? undefined : (a.thinkingMs ?? 0) + (b.thinkingMs ?? 0);
+	return { ...a, tools: [...a.tools, ...b.tools], ...(thinking ? { thinking } : {}), ...(ms !== undefined ? { thinkingMs: ms } : {}), ...(b.thinkingLive ? { thinkingLive: b.thinkingLive } : {}) };
+}

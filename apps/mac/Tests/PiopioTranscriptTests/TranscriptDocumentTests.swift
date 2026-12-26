@@ -67,6 +67,31 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     #expect(doc.text.contains("The answer."))
 }
 
+@MainActor @Test func threadsStartedTogetherSitCloseWithRoomAfterTheLast() async {
+    // docs/spec/61 §5.5: also as rows come in, change and are followed by a message.
+    func start(_ id: String) -> TimelineItem {
+        .tool(ToolItem(id: id, at: "", callId: id, tool: "side_start", args: .object(["title": .string(id)]), status: .done))
+    }
+    let doc = await loaded([])
+    doc.setSides([SideInfo(id: "s1", title: "A", state: "working", from: "A"), SideInfo(id: "s2", title: "B", state: "working", from: "B")], openProposals: [:], coordinator: true)
+    func spacing() -> [CGFloat] {
+        let storage = doc.textView.textStorage!
+        var found: [CGFloat] = []
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, run, _ in
+            guard value is SubagentRowAttachment else { return }
+            found.append((storage.attribute(.paragraphStyle, at: run.location, effectiveRange: nil) as! NSParagraphStyle).paragraphSpacing)
+        }
+        return found
+    }
+    doc.apply([.itemAdded(item: start("A"))])
+    #expect(spacing() == [14])
+    doc.apply([.itemAdded(item: start("B"))])
+    #expect(spacing() == [4, 14])
+    doc.apply([.itemAdded(item: answer("m", "Both are going."))])
+    doc.setSides([SideInfo(id: "s1", title: "A", state: "done", from: "A"), SideInfo(id: "s2", title: "B", state: "done", from: "B")], openProposals: [:], coordinator: true)
+    #expect(spacing() == [4, 14])
+}
+
 /// The cards drawn in the document (top level), in order.
 @MainActor
 private func drawnCards(_ doc: TranscriptDocument) -> [DisclosureCard] {
