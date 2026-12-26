@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Snapshot } from "@piopio/protocol";
 import ts from "typescript";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { claudeHooks, globMatch, hookName, hookSentence, hookSource, listHooks, readHook, refreshHooks, toggleHook, writeHook, type HookSpec } from "../src/user-hooks.js";
@@ -240,4 +240,93 @@ test("a hook you delete goes to the Trash, and Undo puts it back", async () => {
 	expect(existsSync(path)).toBe(false);
 	await a.client.call("trash.restore", { id: undo });
 	expect((await a.client.call("hooks.list", {})).hooks.map((h: { path: string }) => h.path)).toEqual([path]);
+});
+
+// A command that runs past 60 s: its shell and the `sleep` it started (which holds the output open) are both stopped,
+// and the answer comes at the limit, not when the output closes. The clock is fake, so the test doesn't wait a minute.
+const realSetTimeout = globalThis.setTimeout;
+const pause = (ms: number) => new Promise((r) => realSetTimeout(r, ms));
+const alive = (pid: number) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
+async function pidFrom(file: string): Promise<number> {
+	for (let i = 0; i < 100 && !existsSync(file); i++) await pause(50);
+	for (let i = 0; i < 100 && !readFileSync(file, "utf8").trim(); i++) await pause(50);
+	return Number(readFileSync(file, "utf8").trim());
+}
+
+test("a hook's command stopped when the time limit ends: its group stops, and the hook answers then", { timeout: 20_000 }, async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const pidFile = join(dir, "child.pid");
+	const path = writeHook(dir, { when: "after", tools: ["bash"], run: `sleep 100 & echo $! > ${pidFile}; wait` });
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<{ content: { text: string }[] } | undefined>>();
+	((await import(path)) as { default: (pi: unknown) => void }).default({ on: (name: string, handler: never) => handlers.set(name, handler) });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	try {
+		const answer = handlers.get("tool_result")!({ toolName: "bash", input: { command: "sleep 100" }, isError: false, content: [] }, { cwd: dir });
+		const child = await pidFrom(pidFile);
+		vi.advanceTimersByTime(60_000);
+		const result = await answer;
+		expect(result?.content.at(-1)?.text).toMatch(/failed \(exit 1\):\n[\s\S]*stopped after 60 s/);
+		await pause(200);
+		expect(alive(child)).toBe(false);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("Try it stops a command that runs past 60 s with its children, and answers at the limit", { timeout: 20_000 }, async () => {
+	const a = await start();
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const pidFile = join(dir, "child.pid");
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	try {
+		const answer = a.client.call("hooks.try", { spec: { when: "after", tools: ["bash"], run: `sleep 100 & echo $! > ${pidFile}; wait` } });
+		const child = await pidFrom(pidFile);
+		vi.advanceTimersByTime(60_000);
+		const result = await answer;
+		expect(result.code).not.toBe(0);
+		await pause(200);
+		expect(alive(child)).toBe(false);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("a hook written before the time limit is brought up to date by refreshHooks", () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const spec: HookSpec = { when: "after", tools: ["write"], run: "true" };
+	// The file as Piopio wrote it before the 60 s limit stopped the whole process group.
+	const oldRun = String.raw`/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
+function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
+	return new Promise((done) => {
+		const child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env } });
+		let output = "";
+		const take = (b: Buffer) => { if (output.length < 8000) output += b.toString(); };
+		child.stdout.on("data", take);
+		child.stderr.on("data", take);
+		const timer = setTimeout(() => { child.kill("SIGKILL"); output += "\n(stopped after 60 s)"; }, 60_000);
+		child.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
+		child.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
+		child.stdin.on("error", () => {});
+		child.stdin.end(JSON.stringify(input));
+	});
+}
+`;
+	const now = hookSource(spec);
+	const from = now.indexOf("/** Runs the command in"), to = now.indexOf("\nfunction target");
+	const old = now.slice(0, from) + oldRun + now.slice(to);
+	expect(old).not.toContain("detached");
+	writeFileSync(join(dir, "hook-old.ts"), old);
+	expect(readHook(old)).toEqual(spec);
+	refreshHooks(dir);
+	const after = readFileSync(join(dir, "hook-old.ts"), "utf8");
+	expect(after).not.toBe(old);
+	expect(after).toBe(hookSource(spec));
+	expect(readHook(after)).toEqual(spec);
 });

@@ -88,14 +88,27 @@ async function tryHook(engine: Engine, spec: HookSpec, project?: string): Promis
 	const started = Date.now();
 	const { spawn } = await import("node:child_process");
 	return await new Promise((done) => {
-		const child = spawn("/bin/sh", ["-c", spec.run!], { cwd, env: { ...process.env, ...(file ? { FILE: file } : {}), COMMAND: spec.command?.replace(/\*/g, "") ?? "" } });
+		// Its own process group, so at the limit the command and what it started stop together.
+		const child = spawn("/bin/sh", ["-c", spec.run!], { cwd, detached: true, env: { ...process.env, ...(file ? { FILE: file } : {}), COMMAND: spec.command?.replace(/\*/g, "") ?? "" } });
 		let output = "";
 		const take = (b: Buffer) => {
 			if (output.length < 8000) output += b.toString();
 		};
 		child.stdout.on("data", take);
 		child.stderr.on("data", take);
-		const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
+		// At 60 s the group stops, and the answer comes then: a child that still holds the output doesn't hold it up.
+		const timer = setTimeout(() => {
+			if (child.pid) {
+				try {
+					process.kill(-child.pid, "SIGKILL");
+				} catch {
+					/* already gone */
+				}
+			}
+			child.stdout.destroy();
+			child.stderr.destroy();
+			done({ code: 1, output: output.trim(), ms: Date.now() - started, ...(file ? { file } : {}) });
+		}, 60_000);
 		child.on("close", (code) => {
 			clearTimeout(timer);
 			done({ code: code ?? 1, output: output.trim(), ms: Date.now() - started, ...(file ? { file } : {}) });
