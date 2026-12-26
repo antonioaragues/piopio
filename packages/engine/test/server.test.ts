@@ -421,7 +421,13 @@ test("Rent one: sizes with prices, a machine that pairs with the Mac's own code,
 
 test("the command to start a server by hand: this Piopio's image, the address typed, nothing to edit", async () => {
 	const { command } = await client.call<{ command: string }>("cloud.serverCommand", { address: " https://piopio.example.com/ " });
-	expect(command).toBe("docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=piopio.example.com ghcr.io/antonioaragues/piopio-server:latest");
+	const [piopio, workshop, ...more] = command.split(" && ");
+	expect(more).toEqual([]);
+	expect(piopio).toBe("docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -v piopio-exec:/run/exec:ro -v piopio-proxy:/run/proxy -e PIOPIO_WORKSHOP=1 -e PIOPIO_PUBLIC_HOST=piopio.example.com ghcr.io/antonioaragues/piopio-server:latest");
+	// The workshop has the projects' files, no network, and nothing of Piopio's data (docs/spec/56 SF37).
+	expect(workshop).toMatch(/^docker run -d --name piopio-workshop .*--network none --read-only .* ghcr.io\/antonioaragues\/piopio-server:latest workshop$/);
+	expect(workshop).toContain("--security-opt no-new-privileges --cap-drop ALL");
+	expect(workshop).not.toMatch(/piopio:\/data|docker\.sock|unconfined|privileged /);
 	expect((await client.call<{ command: string }>("cloud.serverCommand", { address: "2001:db8::1" })).command).toContain("PIOPIO_PUBLIC_HOST=2001:db8::1 ");
 	for (const bad of ["", "host;rm -rf /", "$(id)", "-e X=1", "a b"]) await expect(client.call("cloud.serverCommand", { address: bad })).rejects.toThrow(/address/);
 	// A port typed with it is the one the server answers on, and isn't in its certificate's name.
@@ -464,13 +470,13 @@ test("Over SSH on Linux: checks the machine, asks before Docker, runs the image,
 	expect(status).toMatchObject({ kind: "server", fingerprint, machine: { provider: "ssh", name: "me@127.0.0.1", system: "linux" } });
 	const log = () => readFileSync(machine.log, "utf8");
 	expect(log()).toMatch(/apt-get install -y -q docker.io/);
-	expect(log()).toMatch(new RegExp(`docker run -d --name piopio --restart unless-stopped -p ${port}:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=127.0.0.1 -e PIOPIO_PAIRING_CODE=\\S+ ghcr.io/antonioaragues/piopio-server:latest`));
+	expect(log()).toMatch(new RegExp(`docker run -d --name piopio --restart unless-stopped -p ${port}:8443 -v piopio:/data .*-e PIOPIO_PUBLIC_HOST=127.0.0.1 -e PIOPIO_PAIRING_CODE=\\S+ ghcr.io/antonioaragues/piopio-server:latest`));
 	expect(await store.get("provider.openrouter.apiKey")).toBe("sk-or-test-not-a-real-key");
 
 	// Update is the same for every server, however it was set up (server-upkeep.test.ts).
 
 	await client.call("cloud.remove");
-	expect(log()).toMatch(/docker rm -f piopio\ndocker volume rm piopio/);
+	expect(log()).toMatch(/docker rm -f piopio piopio-workshop\ndocker volume rm piopio\ndocker volume rm piopio-work\n/);
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 
 	// One that never answers is removed again.

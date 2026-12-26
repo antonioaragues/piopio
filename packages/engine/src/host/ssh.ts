@@ -4,7 +4,7 @@
  * first time is remembered in `known_hosts` as `ssh` does after "yes", and a changed host key is refused as `ssh`
  * refuses it.
  *
- * - **Linux:** the image under Docker (the same `docker run` as Rent one's first boot, `dockerRun`). Docker missing is
+ * - **Linux:** the image under Docker (the same `docker run` as Rent one's first boot, `dockerRuns`). Docker missing is
  *   installed only when you said yes in the app.
  * - **macOS:** the engine itself, natively, as a launch agent of the user you sign in as: this Piopio's own server
  *   bundle and Node are copied over, so the two always match. Its shell runs as that user (33 §6.2).
@@ -17,7 +17,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { dockerRun } from "./rent.js";
+import { DOCKER_CONTAINERS, DOCKER_VOLUMES, dockerRuns } from "./rent.js";
 
 export type SshTarget = { host: string; user?: string; port?: number };
 export type SshResult = { code: number; stdout: string; stderr: string };
@@ -214,14 +214,14 @@ export function linuxInstall(o: { image: string; version: string; host: string; 
 		`fi`,
 		`D="docker"; if ! docker info >/dev/null 2>&1; then D="$S docker"; fi`,
 		`$D pull -q ${o.image}:${o.version} >/dev/null`,
-		`$D rm -f piopio >/dev/null 2>&1 || true`,
-		`$D ${dockerRun({ image: o.image, version: o.version, host: o.host, publish: o.port, ...(o.code ? { code: o.code } : {}) })} >/dev/null`,
+		`$D rm -f ${DOCKER_CONTAINERS} >/dev/null 2>&1 || true`,
+		...dockerRuns({ image: o.image, version: o.version, host: o.host, publish: o.port, ...(o.code ? { code: o.code } : {}) }).map((run) => `$D ${run} >/dev/null`),
 		`echo installed=docker`,
 	].join("\n");
 }
 
 /** Linux, Remove: the container and its data volume. */
-export const LINUX_REMOVE = [SUDO, `D="docker"; if ! docker info >/dev/null 2>&1; then D="$S docker"; fi`, `$D rm -f piopio >/dev/null 2>&1 || true`, `$D volume rm piopio >/dev/null 2>&1 || true`, "echo removed=yes"].join("\n");
+export const LINUX_REMOVE = [SUDO, `D="docker"; if ! docker info >/dev/null 2>&1; then D="$S docker"; fi`, `$D rm -f ${DOCKER_CONTAINERS} >/dev/null 2>&1 || true`, `for v in ${DOCKER_VOLUMES}; do $D volume rm $v >/dev/null 2>&1 || true; done`, "echo removed=yes"].join("\n");
 
 /**
  * The bundle in ~/Library/Application Support/Piopio Server/app; the data in ~/.piopio-server (piopio-server's own

@@ -332,12 +332,10 @@ runner is described in [ci.md](ci.md).
 - **Your own server** (Piopio Server, [spec 33](spec/33-piopio-server.md)): the engine on a machine you rent or
   have. The image is published as `ghcr.io/antonioaragues/piopio-server` by the **Server image** workflow (see
   [15](#15-the-server-image)); to build it locally, `scripts/server-image.sh [version]` (Docker with buildx; both
-  architectures from one bundle). The connect sheet makes the command for the address you type; by hand, on the
-  machine:
-
-  ```bash
-  docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=<its address> piopio-server
-  ```
+  architectures from one bundle). The connect sheet makes the command for the address you type; by hand, it's
+  two containers from one image, Piopio and the workshop where projects' commands run apart from its keys, started by
+  the two commands of `dockerRuns` ([rent.ts](../packages/engine/src/host/rent.ts)). `scripts/workshop-check.sh <image>`
+  tries them for real on a machine with Docker.
 
   `docker logs piopio` shows the pairing code and the certificate's fingerprint; `docker exec piopio piopio-server
   pair` makes a new code. On the Mac: Settings › Cloud › Connect… › Your own server, with the address and the code.

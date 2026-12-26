@@ -18,6 +18,7 @@ import { bindAddress, privateSteps, Tailnet } from "./tailnet.js";
 import { findChromium, ServerBrowser } from "./browser.js";
 import { serverHome } from "./home.js";
 import { backupStream, receiveRestore, restoreReceived } from "./server-data.js";
+import { startWorkshop } from "./workshop.js";
 import { bundleVersion, installUpdate, RESTART_CODE } from "./update.js";
 
 
@@ -84,6 +85,9 @@ if (browser) {
 }
 else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
+// Where commands run apart from the keys (docs/spec/56 SF37). Without it, or with a hole in it, no factory runs here.
+const workshop = process.env.PIOPIO_WORKSHOP === "1" ? await startWorkshop(home, log) : undefined;
+
 const door: FrontDoor = new FrontDoor({
 	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket), outside: engine.outside, ...(engine.serverBridge ? { phones: new PhoneHost(home, engine.serverBridge) } : {}) },
 	version,
@@ -130,6 +134,7 @@ function pause(why?: string): Promise<void> {
 	if (why && !paused) log(`piopio-server: pausing for ${why}`);
 	paused ??= (async () => {
 		browser?.stop();
+		workshop?.workshop.close();
 		await engine.stop().catch(() => undefined);
 	})();
 	return paused;

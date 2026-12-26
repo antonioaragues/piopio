@@ -2,8 +2,9 @@
 # Built from a bundle, not from the repo: scripts/server-image.sh bundles the engine and builds this. The bundle is
 # JavaScript and WASM only, so one bundle serves linux/amd64 and linux/arm64.
 #
-#   docker run -d --name piopio --restart unless-stopped -p 443:8443 -v piopio:/data \
-#     -e PIOPIO_PUBLIC_HOST=<this machine's address> piopio-server
+# It runs as two containers: Piopio, and the workshop where projects' commands run with no key and no network
+# (docs/spec/56 SF37). The two commands are `dockerRuns` in src/host/rent.ts; the app shows them for an address.
+#
 #   docker logs piopio          # the pairing code and the certificate's fingerprint
 #   docker exec piopio piopio-server pair    # a new code
 FROM node:22-bookworm-slim
@@ -23,7 +24,8 @@ RUN apt-get update \
 	&& apt-get update && apt-get install -y --no-install-recommends tailscale \
 	&& rm -rf /var/lib/apt/lists/* \
 	&& useradd --create-home --uid 10001 piopio \
-	&& mkdir /data && chown piopio:piopio /data
+	&& mkdir /data && chown piopio:piopio /data \
+	&& mkdir -p /work /run/exec /run/proxy && chown piopio:piopio /run/proxy
 
 COPY --chown=root:root engine/ /opt/piopio/
 RUN printf '#!/bin/sh\nexec node /opt/piopio/server.js "$@"\n' > /usr/local/bin/piopio-server && chmod 755 /usr/local/bin/piopio-server

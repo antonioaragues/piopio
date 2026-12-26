@@ -27,7 +27,7 @@ import { pinnedFetch, pinnedWebSocket, presentedCertificate, serverRequest } fro
 import { openStream, sealStream } from "./host/sealed.js";
 import { bundleVersion } from "./host/update.js";
 import { fingerprintOf, iPhoneReads } from "./host/tls.js";
-import { cloudInit, dockerRun, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
+import { cloudInit, dockerRuns, HetznerApi, newPairingCode, RentError, SERVER_IMAGE } from "./host/rent.js";
 import { bundleFiles, LINUX_REMOVE, linuxInstall, localServerBundle, MAC_REMOVE, macInstall, parseAddress, plan, probe, scriptError, SshError, SystemSsh, type ServerBundle, type SshRunner, type SshTarget } from "./host/ssh.js";
 import { spawn } from "node:child_process";
 import { ENGINE_VERSION } from "./version.js";
@@ -372,7 +372,7 @@ export class CloudLink {
 		if (!/^[A-Za-z0-9.:[\]-]+$/.test(host) || host.startsWith("-")) throw new EngineError("INVALID", "That isn't an address: type an IP address or a name, like 203.0.113.7 or piopio.example.com.");
 		if (publish < 1 || publish > 65535) throw new EngineError("INVALID", "That address's port isn't one: use a number from 1 to 65535.");
 		const version = ENGINE_VERSION === "dev" ? "latest" : ENGINE_VERSION;
-		return `docker ${dockerRun({ image: SERVER_IMAGE, version, host, publish })}`;
+		return dockerRuns({ image: SERVER_IMAGE, version, host, publish }).map((run) => `docker ${run}`).join(" && ");
 	}
 
 	private get ssh(): SshRunner {

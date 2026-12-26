@@ -328,7 +328,7 @@ deletes it with its data; the machine itself stays.
   `StrictHostKeyChecking=accept-new` (a new host is remembered as `ssh` does after "yes"; a changed key is refused).
   `ssh -G` resolves an alias to the host the server's address and certificate use. Every value put into a script
   (address, image, port, code) is checked against a strict pattern first.
-- **Linux:** the same `docker run` as Rent one's first boot (`dockerRun`, one place for both), with Docker installed
+- **Linux:** the same `docker run` as Rent one's first boot (`dockerRuns`, one place for both; since 2026-12-26 two containers, 56 §17), with Docker installed
   first only when you ticked it (`apt-get install docker.io`, else Docker's `get.docker.com`). Root, passwordless
   sudo, or a user in the `docker` group.
 - **macOS:** natively, not in Docker: the server bundle (without the app's engine, its command line or the Worker)

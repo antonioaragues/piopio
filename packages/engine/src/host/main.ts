@@ -6,6 +6,7 @@
  *   piopio-server          serves (prints a pairing code while it has no owner)
  *   piopio-server pair     a new pairing code (pairing again replaces the Mac that paired before)
  *   piopio-server version
+ *   piopio-server workshop runs the projects' commands in the server's second container (docs/spec/56 SF37)
  *
  * Serving, this process is a small supervisor (update.ts): the server runs as its child (serve.ts), on the update the
  * Mac installed when there is one, and starts again when it asks to (after an update or a restore).
@@ -42,8 +43,14 @@ if (command === "pair") {
 	showPairingCode(new ServerState(home), tls?.fingerprint);
 	process.exit(0);
 }
+if (command === "workshop") {
+	const { WorkshopService } = await import("../workshop/service.js");
+	await new WorkshopService({ work: "/work" }).listen();
+	process.stderr.write(logLine(`piopio-server ${ENGINE_VERSION}: the workshop is ready`));
+	await new Promise(() => {});
+}
 if (command && command !== "serve") {
-	process.stderr.write(`piopio-server: unknown command “${command}”. Use serve, pair or version.\n`);
+	process.stderr.write(`piopio-server: unknown command “${command}”. Use serve, pair, version or workshop.\n`);
 	process.exit(2);
 }
 if (process.env.PIOPIO_SERVER_CHILD === "1") await import("./serve.js");

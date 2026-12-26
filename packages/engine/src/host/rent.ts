@@ -26,12 +26,22 @@ const RECOMMENDED = { cores: 2, memoryGB: 4, diskGB: 40 };
 
 /**
  * How every server Piopio installs runs the image (Rent one's first boot, a Linux machine over SSH): restarted with
- * Docker, its data in the volume "piopio", its port published, and the Mac's one-time pairing code when it has one.
+ * Docker, in two containers from one image (the second is the workshop), its data in the volume "piopio", its port published, and the Mac's one-time pairing code when it has one.
  * `host` is written into the server's own certificate (a shell variable such as `$IP` works in a script).
  */
-export function dockerRun(o: { image: string; version: string; host: string; publish: number; code?: string }): string {
-	return `run -d --name piopio --restart unless-stopped -p ${o.publish}:8443 -v piopio:/data -e PIOPIO_PUBLIC_HOST=${o.host}${o.code ? ` -e PIOPIO_PAIRING_CODE=${o.code}` : ""} ${o.image}:${o.version}`;
+export function dockerRuns(o: { image: string; version: string; host: string; publish: number; code?: string }): string[] {
+	return [
+		`run -d --name piopio --restart unless-stopped -p ${o.publish}:8443 -v piopio:/data -v piopio-exec:/run/exec:ro -v piopio-proxy:/run/proxy -e PIOPIO_WORKSHOP=1 -e PIOPIO_PUBLIC_HOST=${o.host}${o.code ? ` -e PIOPIO_PAIRING_CODE=${o.code}` : ""} ${o.image}:${o.version}`,
+		// The workshop (docs/spec/56 SF37): the projects' files and their commands, with no network, no key and a system
+		// they can't change. Its folder with the filter's socket is read-only. Root there only changes user.
+		`run -d --name ${WORKSHOP} --restart unless-stopped --network none --read-only --tmpfs /tmp --tmpfs /data:ro,size=4k --security-opt no-new-privileges --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add KILL --cap-add DAC_OVERRIDE --pids-limit 2048 --no-healthcheck --user 0 -v piopio-work:/work -v piopio-exec:/run/exec -v piopio-proxy:/run/proxy:ro ${o.image}:${o.version} workshop`,
+	];
 }
+
+const WORKSHOP = "piopio-workshop";
+/** What Piopio leaves on a machine with Docker: its containers and their volumes. */
+export const DOCKER_CONTAINERS = `piopio ${WORKSHOP}`;
+export const DOCKER_VOLUMES = "piopio piopio-work piopio-exec piopio-proxy";
 
 /** The first-boot script: Docker, then the image with its data in a volume and the Mac's pairing code. */
 export function cloudInit(options: { image: string; version: string; code: string }): string {
@@ -42,7 +52,7 @@ export function cloudInit(options: { image: string; version: string; code: strin
 		"runcmd:",
 		"  - systemctl enable --now docker",
 		"  - IP=$(curl -fsS http://169.254.169.254/hetzner/v1/metadata/public-ipv4 || hostname -I | cut -d' ' -f1)",
-		`  - docker ${dockerRun({ ...options, host: "$IP", publish: 443 })}`,
+		...dockerRuns({ ...options, host: "$IP", publish: 443 }).map((run) => `  - docker ${run}`),
 		"",
 	].join("\n");
 }

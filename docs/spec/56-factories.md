@@ -765,7 +765,19 @@ doesn't run on a server. How it will is in §17.
   (2026-12-25), so commands there get a container of their own instead (§17). This sandbox stays for Linux outside
   Docker, where it can start.
 - **The workshop, tried** (docs/spikes/workshop, 2026-12-25): §17's two containers as a prototype, with Docker's
-  protections on; its 14 checks pass. Nothing of it is in Piopio yet.
+  protections on; its 14 checks pass.
+- **The workshop in the server** (2026-12-26, `src/workshop/`, `host/workshop.ts`; §17.3 step 2, without its screens):
+  - One image, two containers: `piopio-server workshop` is the second. The three paths install both (`dockerRuns`), and
+    Remove takes both with their volumes.
+  - Each time it starts, the server tries from a command there to read a key, go out without the filter, reach the
+    engine or change the system, and logs **ready for factories** or what's missing. The Mac doesn't show it yet.
+  - **More than the prototype:** a command never reaches this machine or a private network, by name or by number, even
+    where a rule or a trusted project would let it: `localhost` would be the engine's container, and 169.254.169.254 a
+    rented machine's boot script.
+  - Engine and workshop say which protocol they speak, since Update replaces only the engine.
+  - **Nothing uses it yet:** Build conversations on a server run as before until step 3. Back Up doesn't include the
+    workshop's files; step 3 has to decide that, when there are any.
+  - `scripts/workshop-check.sh <image>` tries both containers for real.
 - **`git push` in a trial, before git 2.46:** an empty push address doesn't empty the list, so a repository with a push
   address of its own could still be pushed to where no sign-in was needed. It has no program to receive it now
   (`remote.origin.receivepack`).
@@ -824,7 +836,8 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
 ### 17.3 Order of work
 
 1. ~~The workshop as a prototype~~ (docs/spikes/workshop).
-2. The workshop in the server's image and its install by the three paths, with the check that ends the setup.
+2. The workshop in the server's image and its install by the three paths, with the check that ends the setup. *Built
+   2026-12-26 (§16) but for its screens: Ready for factories on the card, and a server that needs an update.*
 3. The engine's files, git and commands through it (SF38), first for Build conversations on a server, which run
    unconfined today.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.

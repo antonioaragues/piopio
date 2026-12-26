@@ -205,7 +205,7 @@ export class NetworkFilter {
 	}
 
 	/** HTTPS (and anything else tunneled): CONNECT host:port, then the bytes both ways, unread. */
-	private async tunnel(req: IncomingMessage, client: Socket, head: Buffer): Promise<void> {
+	async tunnel(req: IncomingMessage, client: Socket, head: Buffer): Promise<void> {
 		client.on("error", () => {});
 		const target = parseTarget(req.url ?? "");
 		if (!target || !PORTS.has(target.port)) {
@@ -232,7 +232,7 @@ export class NetworkFilter {
 	}
 
 	/** Plain HTTP through the proxy: an absolute URL ("GET http://host/path"). */
-	private async forward(req: IncomingMessage, res: ServerResponse): Promise<void> {
+	async forward(req: IncomingMessage, res: ServerResponse): Promise<void> {
 		let url: URL;
 		try {
 			url = new URL(req.url ?? "");
