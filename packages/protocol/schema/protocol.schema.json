@@ -17254,6 +17254,25 @@
 				"app": {
 					"type": "string"
 				},
+				"factory": {
+					"type": "object",
+					"required": [
+						"factory",
+						"job",
+						"station"
+					],
+					"properties": {
+						"factory": {
+							"type": "string"
+						},
+						"job": {
+							"type": "string"
+						},
+						"station": {
+							"type": "string"
+						}
+					}
+				},
 				"ref": {
 					"type": "object",
 					"required": [
@@ -29236,6 +29255,25 @@
 							},
 							"app": {
 								"type": "string"
+							},
+							"factory": {
+								"type": "object",
+								"required": [
+									"factory",
+									"job",
+									"station"
+								],
+								"properties": {
+									"factory": {
+										"type": "string"
+									},
+									"job": {
+										"type": "string"
+									},
+									"station": {
+										"type": "string"
+									}
+								}
 							},
 							"ref": {
 								"type": "object",
@@ -45907,6 +45945,25 @@
 							"app": {
 								"type": "string"
 							},
+							"factory": {
+								"type": "object",
+								"required": [
+									"factory",
+									"job",
+									"station"
+								],
+								"properties": {
+									"factory": {
+										"type": "string"
+									},
+									"job": {
+										"type": "string"
+									},
+									"station": {
+										"type": "string"
+									}
+								}
+							},
 							"ref": {
 								"type": "object",
 								"required": [
@@ -55222,6 +55279,25 @@
 				"app": {
 					"type": "string"
 				},
+				"factory": {
+					"type": "object",
+					"required": [
+						"factory",
+						"job",
+						"station"
+					],
+					"properties": {
+						"factory": {
+							"type": "string"
+						},
+						"job": {
+							"type": "string"
+						},
+						"station": {
+							"type": "string"
+						}
+					}
+				},
 				"ref": {
 					"type": "object",
 					"required": [
@@ -56346,6 +56422,25 @@
 				},
 				"app": {
 					"type": "string"
+				},
+				"factory": {
+					"type": "object",
+					"required": [
+						"factory",
+						"job",
+						"station"
+					],
+					"properties": {
+						"factory": {
+							"type": "string"
+						},
+						"job": {
+							"type": "string"
+						},
+						"station": {
+							"type": "string"
+						}
+					}
 				},
 				"ref": {
 					"type": "object",
@@ -57532,6 +57627,25 @@
 				},
 				"app": {
 					"type": "string"
+				},
+				"factory": {
+					"type": "object",
+					"required": [
+						"factory",
+						"job",
+						"station"
+					],
+					"properties": {
+						"factory": {
+							"type": "string"
+						},
+						"job": {
+							"type": "string"
+						},
+						"station": {
+							"type": "string"
+						}
+					}
 				},
 				"ref": {
 					"type": "object",
@@ -93461,6 +93575,25 @@
 							},
 							"app": {
 								"type": "string"
+							},
+							"factory": {
+								"type": "object",
+								"required": [
+									"factory",
+									"job",
+									"station"
+								],
+								"properties": {
+									"factory": {
+										"type": "string"
+									},
+									"job": {
+										"type": "string"
+									},
+									"station": {
+										"type": "string"
+									}
+								}
 							},
 							"ref": {
 								"type": "object",

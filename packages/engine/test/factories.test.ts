@@ -314,6 +314,11 @@ test("through the real engine: a station is a Build session nobody watches, Impl
 	expect(job).toMatchObject({ status: "failed" });
 	expect(job.why).toMatch(/origin/);
 	expect(job.ops.every((o) => !o.result)).toBe(true);
+	// Its conversations say which job and step they're of, so the app keeps them with the job and out of your lists (§5.1).
+	const { sessions } = (await client.call("sessions.list", { kind: "build" })) as { sessions: { title: string; factory?: unknown }[] };
+	for (const station of ["specify", "implement", "review"]) {
+		expect(sessions.find((s) => s.title.toLowerCase().startsWith(`${station} · `))?.factory).toEqual({ factory: factory.id, job: job.id, station });
+	}
 	// Its stations' requests are the factory's in the ledger, by job (SF17).
 	const rows = engine.hub.ledger.rows(new Date(Date.now() - 3_600_000), new Date(Date.now() + 60_000)).filter((r) => r.sourceKind === "factory");
 	expect(rows.length).toBeGreaterThan(0);

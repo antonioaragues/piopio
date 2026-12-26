@@ -3485,7 +3485,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, sideFor: _sf, coordinator: _co, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, picked: _pk, creditsOk: _ck, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, sideFor: _sf, coordinator: _co, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory, interruptedQueue: _iq, picked: _pk, creditsOk: _ck, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());
@@ -3501,7 +3501,8 @@ function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, s
 	if (rest.parent?.state === "queued" && _b) rest.parent = { ...rest.parent, brief: _b };
 	// A coordinator's thread, the same (docs/spec/61 §5.9), without what Piopio adds for the thread itself.
 	if (rest.side?.state === "queued" && _b?.includes(THREAD_NOTE)) rest.side = { ...rest.side, brief: _b.split("\n\n").filter((part) => !part.startsWith(THREAD_NOTE)).join("\n\n") };
-	return rest;
+	// Which factory job and step it's of (docs/spec/56 §5.1); what the step may do stays here.
+	return factory ? { ...rest, factory: { factory: factory.factory, job: factory.job, station: factory.station } } : rest;
 }
 
 /** Moves a file into the Trash folder under a free name (same volume: a rename), and says where it went. */

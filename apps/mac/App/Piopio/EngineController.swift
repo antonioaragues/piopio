@@ -43,6 +43,11 @@ final class EngineController {
         factoryPlaybooks = playbooks
         factoriesGeneration += 1
     }
+    /// The factory of each job read so far, so the sidebar knows whose page a job's is.
+    private(set) var factoryOfJob: [String: String] = [:]
+    func rememberFactoryJobs(_ jobs: [FactoryJob]) {
+        for job in jobs where factoryOfJob[job.id] != job.factory { factoryOfJob[job.id] = job.factory }
+    }
     /// The Library (docs/spec/35 §4): what Piopio and your agents made, newest first, and the pins in their order.
     private(set) var library: [LibraryEntry] = []
     private(set) var libraryPins: [String] = []

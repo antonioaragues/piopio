@@ -125,7 +125,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var results: some View {
-        let found = store.sessions.filter { $0.listed && $0.title.localizedStandardContains(search) }
+        let found = store.sessions.filter { $0.listedOnPhone && $0.title.localizedStandardContains(search) }
         if found.isEmpty { ContentUnavailableView.search(text: search) } else { RowCard { ForEach(found) { SessionRow(session: $0, showsPlace: true) } } }
     }
 
