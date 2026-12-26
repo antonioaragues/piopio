@@ -142,7 +142,6 @@ struct AgentDefinitionView: View {
             if !editingJSON, dirty || saving {
                 Text(errors.isEmpty ? "Saving…" : "Not saved: fix what's above").font(.system(size: 12)).foregroundStyle(errors.isEmpty ? Color.dsFg2 : Color.dsWarn)
             } else if dirty {
-                Circle().fill(Color.dsWarn).frame(width: 6, height: 6)
                 Text("\(changeCount) unsaved change\(changeCount == 1 ? "" : "s")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             } else if let at = loaded?.history.first?.at {
                 Text("Saved \(BuildSessionView.relative(at))").font(.system(size: 12)).foregroundStyle(Color.dsFg3)

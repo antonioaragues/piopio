@@ -7,17 +7,17 @@ import SwiftUI
 
 /// Every Settings page starts with this, empty or not: title (20 bold), one line (13 fg2) and the page's actions
 /// top-right. The line is the page's status when there's something to count ("2 connected · used by…"), else one
-/// sentence on what the page is for.
+/// sentence on what the page is for, or nothing when its first row says it.
 struct SettingsHeader<Actions: View>: View {
     let title: String
-    let summary: String
+    var summary: String?
     @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.system(size: 20, weight: .bold)).tracking(-0.3)
-                Text(summary).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                if let summary, !summary.isEmpty { Text(summary).font(.system(size: 13)).foregroundStyle(Color.dsFg2) }
             }
             Spacer()
             HStack(spacing: 8) { actions }
@@ -27,7 +27,7 @@ struct SettingsHeader<Actions: View>: View {
 }
 
 extension SettingsHeader where Actions == EmptyView {
-    init(title: String, summary: String) { self.init(title: title, summary: summary) { EmptyView() } }
+    init(title: String, summary: String? = nil) { self.init(title: title, summary: summary) { EmptyView() } }
 }
 
 /// "+ Add …": the page's one primary button (black capsule), always top-right in the header, on empty pages too.
@@ -247,7 +247,7 @@ struct FoundCard<Actions: View>: View {
     }
 }
 
-/// Runs / Asks first / Off for a connector's capability (c2, c4), with its colored dot.
+/// Runs / Asks first / Off for a connector's capability (c2, c4).
 struct PermissionMenu: View {
     let permission: ConnectorPermission
     var choices: [ConnectorPermission] = ConnectorPermission.allCases
@@ -261,13 +261,6 @@ struct PermissionMenu: View {
         }
     }
 
-    static func color(_ p: ConnectorPermission) -> Color {
-        switch p {
-        case .runs: .dsFg2
-        case .ask: .dsFg3
-        case .off: .dsFg3
-        }
-    }
 
     var body: some View {
         Menu {
@@ -278,7 +271,6 @@ struct PermissionMenu: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Circle().fill(Self.color(permission)).frame(width: 6, height: 6)
                 Text(Self.title(permission)).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dsFg3)
             }

@@ -367,7 +367,7 @@ struct HighlightArt: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .clipped()
             } else {
-                Image(systemName: highlight.symbol ?? "sparkles")
+                Image(systemName: highlight.symbol ?? "gift")
                     .font(.system(size: symbolSize, weight: .light))
                     .foregroundStyle(Self.ink(tone))
             }
@@ -428,7 +428,7 @@ struct HighlightRow: View {
         case "overview": "chart.bar"
         case "updates": "arrow.down.circle"
         case "fixes": "wrench.adjustable"
-        default: "sparkles"
+        default: "gift"
         }
     }
 }
@@ -468,7 +468,7 @@ private struct SmallerChanges: View {
 
 // MARK: - The sidebar row
 
-/// "What's new in 0.2" under Home, after an update (docs/design/updates ③④): yolk sparkles, a ✕ on hover, and
+/// "What's new in 0.2" under Home, after an update (docs/design/updates ③④): a yolk gift, a ✕ on hover, and
 /// "Done with What's New" on right-click.
 struct WhatsNewRow: View {
     let version: String
@@ -478,7 +478,7 @@ struct WhatsNewRow: View {
         let selected = item == .whatsNew(version)
         Button { item = .whatsNew(version) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "sparkles").font(.system(size: 14)).foregroundStyle(DataColor.series(3)).frame(width: 18)
+                Image(systemName: "gift").font(.system(size: 14)).foregroundStyle(DataColor.series(3)).frame(width: 18)
                 Text("What's new in \(WhatsNew.short(version))").font(.system(size: 13)).foregroundStyle(selected ? Color.dsFg : Color.dsFg2).lineLimit(1)
                 Spacer(minLength: 22)
             }

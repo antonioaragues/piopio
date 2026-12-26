@@ -335,7 +335,7 @@ private struct ConnectedProviderRow: View {
                     HStack(spacing: 6) {
                         Text(provider.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
                         // Only what needs you gets a dot; a working provider has none.
-                        if provider.status == .needsAttention { Circle().fill(dotColor).frame(width: 6, height: 6) }
+                        if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
                         if provider.endpoint != nil {
                             Text("Custom").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.dsFg2)
                                 .padding(.horizontal, 6).frame(height: 18).background(Color.dsChip, in: Capsule())
@@ -407,7 +407,7 @@ private struct CodingAgentRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(provider.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
-                    if provider.status == .needsAttention { Circle().fill(Color.dsAmber).frame(width: 6, height: 6) }
+                    if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
                 }
                 Text(line).font(.system(size: 12)).foregroundStyle(provider.status == .needsAttention ? Color.dsAmber : Color.dsFg2).lineLimit(1)
             }
@@ -618,13 +618,13 @@ struct ProviderDetailView: View {
     }
 
     @ViewBuilder private var statusLine: some View {
-        let (color, state): (Color, String) = switch provider.status {
-        case .connected: (.dsFg3, "Connected")
-        case .needsAttention: (.dsAmber, provider.message ?? "Needs attention")
-        default: (.dsFg3, "Not connected")
+        let state = switch provider.status {
+        case .connected: "Connected"
+        case .needsAttention: provider.message ?? "Needs attention"
+        default: "Not connected"
         }
         HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 6, height: 6)
+            if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
             Text([state, checked.map { "checked \(MainSidebar.when($0.ISO8601Format()))" }, checkMessage, kindDetail].compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
         }
@@ -755,7 +755,7 @@ private struct ProviderFieldSheet: View {
                 SecureField(provider.keyHint ?? "Paste the new key", text: $text).textFieldStyle(.roundedBorder).font(.system(size: 12.5, design: .monospaced))
                 if let verify { KeyStatus(result: verify) }
                 if let page = provider.keyPage, let url = URL(string: page) {
-                    Link("Create a key at \(url.host() ?? page) ›", destination: url).font(.system(size: 12))
+                    Link("Create a key at \(url.host() ?? page)", destination: url).font(.system(size: 12))
                 }
             case .headers:
                 HeadersEditor(rows: $headers)
@@ -860,14 +860,14 @@ struct KeyStatus: View {
     }
 }
 
-/// "● Reachable · 82 ms" or "● Can't connect".
+/// "Reachable · 82 ms", or "● Can't connect" in red.
 struct EndpointStatus: View {
     let check: EndpointCheckResult
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(check.ok ? Color.dsFg3 : Color.dsFg2).frame(width: 6, height: 6)
-            Text(check.ok ? "Reachable\(check.latencyMs.map { " · \(Int($0)) ms" } ?? "")" : "Can't connect").font(.system(size: 12, weight: .medium)).foregroundStyle(check.ok ? Color.dsFg2 : Color.dsFg2)
+            if !check.ok { Circle().fill(Color.dsRed).frame(width: 6, height: 6) }
+            Text(check.ok ? "Reachable\(check.latencyMs.map { " · \(Int($0)) ms" } ?? "")" : "Can't connect").font(.system(size: 12, weight: .medium)).foregroundStyle(check.ok ? Color.dsFg2 : Color.dsRed)
         }
     }
 }
@@ -1137,7 +1137,7 @@ private struct ConnectProviderPage: View {
                     .settingsRows()
                     HStack(spacing: 4) {
                         Text("Stored in your Keychain.").foregroundStyle(Color.dsFg2)
-                        if let page = provider.keyPage, let url = URL(string: page) { Link("Create a key at \(url.host() ?? page) ›", destination: url) }
+                        if let page = provider.keyPage, let url = URL(string: page) { Link("Create a key at \(url.host() ?? page)", destination: url) }
                     }
                     .font(.system(size: 12))
                 }
@@ -1158,7 +1158,7 @@ private struct ConnectProviderPage: View {
                     Button(busy ? "Connecting…" : "Connect") { connect() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
                         .disabled(busy || key.trimmingCharacters(in: .whitespaces).isEmpty || checking || result == nil || result?.ok == false)
                 } else if oauth == nil, let m = provider.methods.first {
-                    Button("Continue") { Task { await engine.connect(provider, method: m.type); done() } }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+                    Button("Connect") { Task { await engine.connect(provider, method: m.type); done() } }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
                 }
             }
         }

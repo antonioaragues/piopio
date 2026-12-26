@@ -462,7 +462,7 @@ struct AskNextView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let offer = model.learnOffer {
                 HStack(spacing: 8) {
-                    Image(systemName: "sparkles").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: 14)
+                    Image(systemName: "lightbulb").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg3)).frame(width: 14)
                     Text(offer).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: DS.fg2)).lineLimit(1).truncationMode(.tail)
                     Button("Learn from it") { MainActor.assumeIsolated { model.onLearn?() } }
                         .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color(nsColor: DS.accent))

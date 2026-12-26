@@ -59,9 +59,12 @@ struct TraceSheet: View {
     private func hop(_ h: AgentTrace.Hop, depth: Int) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Circle().fill(h.status == .failed ? Color.dsFg2 : h.status == .waiting ? Color.accentColor : h.status == .noReply ? Color.dsAmber : Color.dsFg3).frame(width: 6, height: 6)
+                if h.status == .failed || h.status == .waiting {
+                    Circle().fill(h.status == .failed ? Color.dsRed : Color.accentColor).frame(width: 6, height: 6)
+                        .accessibilityLabel(h.status == .failed ? "Failed" : "Waiting")
+                }
                 Text("\(h.from.name) → \(h.to.name)").font(.system(size: 12.5, weight: .semibold))
-                Text("\(h.mode) · hop \(h.hop)").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                Text("\(h.mode) · hop \(h.hop)\(h.status == .noReply ? " · no reply" : "")").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
                 Spacer()
                 if let cost = h.costUsd { Text(String(format: "$%.4f", cost)).font(.system(size: 11)).foregroundStyle(Color.dsFg3) }
                 Text(BuildSessionView.relative(h.at)).font(.system(size: 11)).foregroundStyle(Color.dsFg3)

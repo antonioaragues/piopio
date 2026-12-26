@@ -32,6 +32,7 @@
 </div>
 </section>
 <div class="shots">
+<p class="example">Example, with made-up data</p>
 <div data-ask="build"><div class="win"><div class="bar2"><svg class="lights" aria-hidden="true" viewBox="0 0 42 10"><circle cx="5" cy="5" r="5" fill="#ec6a5e"/><circle cx="21" cy="5" r="5" fill="#f4bf4f"/><circle cx="37" cy="5" r="5" fill="#61c554"/></svg><b>storefront</b></div><div class="in"><svg class="side" aria-hidden="true" viewBox="0 0 190 440"><circle class="ink" cx="164" cy="33" r="12"/><rect x="18" y="22" width="122" height="22" rx="11"/><rect x="18" y="76" width="14" height="14" rx="4"/><rect x="42" y="79" width="62" height="8" rx="4"/><rect x="18" y="106" width="14" height="14" rx="4"/><rect x="42" y="109" width="88" height="8" rx="4"/><circle class="yolk" cx="25" cy="173" r="8"/><rect x="42" y="169" width="54" height="8" rx="4"/><circle class="blue" cx="25" cy="203" r="8"/><rect x="42" y="199" width="78" height="8" rx="4"/><circle class="green" cx="25" cy="233" r="8"/><rect x="42" y="229" width="44" height="8" rx="4"/><rect x="18" y="284" width="118" height="8" rx="4"/><rect x="18" y="312" width="92" height="8" rx="4"/><rect x="18" y="340" width="134" height="8" rx="4"/><rect x="18" y="368" width="76" height="8" rx="4"/></svg><div class="main"><p>Coupons work in the cart now. Codes ignore capitals, and WELCOME15 checks the €40 minimum.</p>
 <div class="box code"><div class="split"><b>coupons.ts</b><span class="plus">+16</span></div><pre><span>  const coupon = coupons[code.toUpperCase()];</span>
 <span class="del">- return total;</span>

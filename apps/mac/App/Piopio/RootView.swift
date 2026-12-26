@@ -480,7 +480,7 @@ struct EngineBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(Color.dsFg2).frame(width: 7, height: 7)
+            Circle().fill(Color.dsRed).frame(width: 7, height: 7)
             Text("**Local engine stopped unexpectedly.** Your threads are saved; reconnecting brings them back.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Color.dsFg)
@@ -563,7 +563,7 @@ private struct MigrationReportHost: ViewModifier {
                     }
                     HStack {
                         Spacer()
-                        Button("Got it", action: close).buttonStyle(PillStyle(kind: .strong)).keyboardShortcut(.defaultAction)
+                        Button("Done", action: close).buttonStyle(PillStyle(kind: .strong)).keyboardShortcut(.defaultAction)
                     }
                 }
                 .padding(24)

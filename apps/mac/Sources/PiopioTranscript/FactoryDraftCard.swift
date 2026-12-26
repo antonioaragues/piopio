@@ -113,7 +113,6 @@ struct FactoryDraftCardView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             HStack(spacing: 7) {
-                Circle().fill(color(DS.fg3)).frame(width: 6, height: 6)
                 Text(model.state == .draft ? "Nothing runs until you activate it" : "It's on · this Mac, while it's awake")
                     .font(.system(size: 12)).foregroundStyle(color(DS.fg2)).lineLimit(1)
             }

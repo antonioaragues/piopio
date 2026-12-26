@@ -197,7 +197,7 @@ struct DecisionCard: View {
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn) }
             HStack(spacing: 8) {
                 if let opens = decision.opens(engine) {
-                    Button("Open →") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    Button("Open ›") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
                 // Whose mailbox or calendar.
                 if let place = decision.content.where, decision.isReviewed {

@@ -59,7 +59,7 @@ struct CloudDiagramCard: View {
     // MARK: Boxes
 
     private func mac(_ diagram: CloudDiagram) -> some View {
-        node(symbol: "laptopcomputer", title: "This Mac", dot: diagram.macOff ? .dsFg3 : .dsGreen, state: diagram.macOff ? "Off" : "Awake",
+        node(symbol: "laptopcomputer", title: "This Mac", dot: nil, state: diagram.macOff ? "Off" : "Awake",
              agents: diagram.here, note: diagram.macOff ? "waits" : nil, empty: "No agents here", dim: diagram.macOff)
             .frame(minWidth: 132, maxWidth: 156)
             .accessibilityElement(children: .combine)
@@ -69,7 +69,7 @@ struct CloudDiagramCard: View {
         let down = place.state == .unreachable
         return Button { open(.place) } label: {
             node(symbol: place.isServer ? "server.rack" : "cloud", title: place.title,
-                 dot: down ? .dsRed : place.state == .needsSetup ? .dsWarn : .dsGreen,
+                 dot: down ? .dsRed : place.state == .needsSetup ? .accentColor : nil,
                  state: down ? "Can’t reach it" : place.state == .needsSetup ? "Needs setup" : "Running",
                  agents: place.agents, note: down ? "unknown" : nil, empty: down ? "Agents unknown" : "No agents yet", dim: down)
         }
@@ -78,7 +78,7 @@ struct CloudDiagramCard: View {
         .help("Show it below")
     }
 
-    private func node(symbol: String, title: String, dot: Color, state: String, agents: [CloudDiagram.Agent], note: String?, empty: String, dim: Bool) -> some View {
+    private func node(symbol: String, title: String, dot: Color?, state: String, agents: [CloudDiagram.Agent], note: String?, empty: String, dim: Bool) -> some View {
         let list = CloudDiagram.shown(agents)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
@@ -86,7 +86,7 @@ struct CloudDiagramCard: View {
                 Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
             }
             HStack(spacing: 5) {
-                Circle().fill(dot).frame(width: 6, height: 6)
+                if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
                 Text(state).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
             }
             .padding(.top, 3)

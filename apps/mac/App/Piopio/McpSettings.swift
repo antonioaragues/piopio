@@ -216,7 +216,7 @@ struct McpPane: View {
 
     private var summary: String {
         let tools = statuses.values.reduce(0) { $0 + $1.tools.count }
-        return ["Browser built in", "\(entries.count) MCP server\(entries.count == 1 ? "" : "s")", tools > 0 ? "\(tools) tools" : nil, "servers shared with the pi CLI"].compactMap { $0 }.joined(separator: " · ")
+        return [entries.isEmpty ? nil : "\(entries.count) MCP server\(entries.count == 1 ? "" : "s")", tools > 0 ? "\(tools) tools" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "In projects ›": how many servers, in how many projects, and how many wait for trust.

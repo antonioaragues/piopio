@@ -33,16 +33,16 @@ struct BackupCard: View {
             .padding(.top, 12)
         }
     }
-    private func confirm(_ title: String, _ detail: String) -> Bool {
+    private func confirm(_ title: String, _ detail: String, action: String) -> Bool {
         let alert = NSAlert(); alert.messageText = title; alert.informativeText = detail
-        alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: action); alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
     private func backup() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         panel.prompt = "Choose backup location"
         guard panel.runModal() == .OK, let parent = panel.url else { return }
-        guard let password = askBackupPassword("Create a Piopio backup?", "Choose a password for it: you'll need it to restore, and nobody can open the backup or recover the password without it. Current work will stop and pending Build questions will be cancelled. Piopio restarts afterward and automations carry on. External pi CLI sessions should be idle while backing up their history.", twice: true) else { return }
+        guard let password = askBackupPassword("Create a Piopio backup?", "Choose a password for it: you'll need it to restore, and nobody can open the backup or recover the password without it. Current work will stop and pending Build questions will be cancelled. Piopio restarts afterward and automations carry on. External pi CLI sessions should be idle while backing up their history.", action: "Back Up", twice: true) else { return }
         let stamp = Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-")
         let destination = parent.appending(path: "Piopio-\(stamp).piopiobackup")
         busy = true; failure = nil; message = nil
@@ -60,10 +60,10 @@ struct BackupCard: View {
         let detail = "This replaces Piopio's data after verifying every file. Current work will stop. The previous data folder is kept for recovery, external project files and Keychain secrets stay unchanged, and agent schedules resume after restart. Backups from another Mac may need providers and project folders reconnected."
         var password: String?
         if BackupArchive.isEncrypted(archive) {
-            guard let typed = askBackupPassword("Restore Piopio from this backup?", "Type the password you chose for it. \(detail)", twice: false) else { return }
+            guard let typed = askBackupPassword("Restore Piopio from this backup?", "Type the password you chose for it. \(detail)", action: "Restore", twice: false) else { return }
             password = typed
         } else {
-            guard confirm("Restore Piopio from this backup?", detail) else { return }
+            guard confirm("Restore Piopio from this backup?", detail, action: "Restore") else { return }
         }
         busy = true; failure = nil; message = nil
         Task {
@@ -77,7 +77,7 @@ struct BackupCard: View {
 }
 
 /// The confirmation, with password fields: two when making a backup (typed twice), one when opening it. Nil: cancelled.
-func askBackupPassword(_ title: String, _ detail: String, twice: Bool) -> String? {
+func askBackupPassword(_ title: String, _ detail: String, action: String, twice: Bool) -> String? {
     var problem: String?
     while true {
         let alert = NSAlert(); alert.messageText = title
@@ -91,7 +91,7 @@ func askBackupPassword(_ title: String, _ detail: String, twice: Bool) -> String
         if twice { fields.addSubview(second) }
         alert.accessoryView = fields
         alert.window.initialFirstResponder = first
-        alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: action); alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let password = first.stringValue
         if twice, password.count < BackupArchive.minimumPassword { problem = "Use at least \(BackupArchive.minimumPassword) characters."; continue }

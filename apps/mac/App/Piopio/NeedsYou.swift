@@ -314,7 +314,7 @@ struct WaitingItem: View {
                     if entry.kind == .runFailed, engine.needsKey {
                         Button("Run again") { runAgain() }.buttonStyle(PillStyle(kind: .outline, compact: true))
                     }
-                    Button("\(openLabel) →") { open(); if entry.kind == .message || entry.kind == .runFailed { markRead() } }
+                    Button("\(openLabel) ›") { open(); if entry.kind == .message || entry.kind == .runFailed { markRead() } }
                         .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
                 }
             }

@@ -65,11 +65,11 @@ struct ComputerUseSettingsPane: View {
 
     @ViewBuilder private var content: some View {
         SettingsBackLink(title: "Tools", action: back)
-        SettingsHeader(title: "Computer use", summary: "Piopio can use apps on this Mac, one at a time, when you allow each one.")
+        SettingsHeader(title: "Computer use")
         if let s = settings {
             VStack(alignment: .leading, spacing: 0) {
                 ListCard {
-                    ToggleRow(title: "Let Piopio use apps", subtitle: s.enabled ? "It works only while you're at the Mac, and stops when it's locked." : "Off until you turn it on. It works only while you're at the Mac.", last: true, isOn: Binding(get: { s.enabled }, set: { on in
+                    ToggleRow(title: "Let Piopio use apps", subtitle: "Only while you're at the Mac and it's unlocked", last: true, isOn: Binding(get: { s.enabled }, set: { on in
                         if on { introducing = true } else { Task { await set(ComputerSetParams(enabled: false)) } }
                     }))
                 }
@@ -89,9 +89,9 @@ struct ComputerUseSettingsPane: View {
             CardTitle("macOS permissions")
             ListCard {
                 if ComputerReader.perApp {
-                    SettingRow(title: "Control apps", subtitle: "System & App Protection Override, app by app. When Piopio needs an app macOS hasn't allowed, it says how") {
+                    SettingRow(title: "Control apps") {
                         Text(controlSummary).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                        Button("Open…") { open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true))
+                        Button("Open…") { open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true)).help(chooseAppsTip)
                     }
                 } else {
                     SettingRow(title: "Accessibility", subtitle: "To read an app's windows and controls") {
@@ -99,12 +99,12 @@ struct ComputerUseSettingsPane: View {
                         else { Button("Allow…") { ComputerReader.requestTrust(); open("Privacy_Accessibility") }.buttonStyle(PillStyle(compact: true)) }
                     }
                 }
-                SettingRow(title: "Screen Recording", subtitle: "To take a picture of an app's window. Without it, it reads controls only", last: true) {
+                SettingRow(title: "Screen Recording", subtitle: "Without it, Piopio reads controls only", last: true) {
                     if canCapture { Text("Allowed").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
                     else { Button("Allow…") { _ = CGRequestScreenCaptureAccess(); open("Privacy_ScreenCapture") }.buttonStyle(PillStyle(compact: true)) }
                 }
             }
-            FinePrint(ComputerReader.perApp ? (ComputerReader.trustedForAll ? everyAppNote : chooseAppsTip) + " Pictures of a window go to the model the conversation already uses." : "macOS asks you in System Settings. Pictures of a window go to the model the conversation already uses.").padding(.top, 8)
+            FinePrint(ComputerReader.perApp ? (ComputerReader.trustedForAll ? everyAppNote : "Allow apps one at a time in System Settings, not your entire Mac.") + " Pictures of a window go to the model the conversation already uses." : "macOS asks you in System Settings. Pictures of a window go to the model the conversation already uses.").padding(.top, 8)
         }
         .padding(.bottom, 22)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
@@ -131,16 +131,24 @@ struct ComputerUseSettingsPane: View {
                 }
                 ForEach(Array(s.apps.enumerated()), id: \.element.id) { i, app in
                     let refused = ComputerReader.perApp && app.level != .blocked && macOS[app.id] == false
-                    SettingRow(title: app.name, subtitle: Self.subtitle(app, s) + (refused ? " · macOS hasn't allowed it yet" : ""), last: i == s.apps.count - 1) {
+                    SettingRow(title: app.name, subtitle: refused ? "macOS hasn't allowed it yet" : app.level == .full ? Self.meaning(.full) : nil, last: i == s.apps.count - 1) {
                         if refused {
                             Button("Allow in macOS…") { ComputerReader.requestTrust(for: app.id); open("Privacy_Accessibility") }
                                 .buttonStyle(PillStyle(compact: true))
                                 .help(allowSteps(app.name) + ". Piopio's level here still decides what it does")
                         }
-                        Picker("", selection: Binding(get: { app.level }, set: { level in Task { await setApp(app, ComputerSetAppParams.Level(rawValue: level.rawValue) ?? .none) } })) {
-                            ForEach(Self.levels(for: app.id, s), id: \.self) { Text(Self.label($0)).tag($0) }
+                        // Each level says what it means where you choose it.
+                        Menu(Self.label(app.level)) {
+                            ForEach(Self.levels(for: app.id, s), id: \.self) { level in
+                                Toggle(isOn: Binding(get: { app.level == level }, set: { _ in Task { await setApp(app, ComputerSetAppParams.Level(rawValue: level.rawValue) ?? .none) } })) {
+                                    Text(Self.label(level))
+                                    Text(Self.meaning(level))
+                                }
+                            }
                         }
-                        .labelsHidden().fixedSize()
+                        .fixedSize()
+                        .accessibilityLabel("What Piopio may do in \(app.name)")
+                        .accessibilityValue(Self.label(app.level))
                         Button { Task { await setApp(app, .none) } } label: { Image(systemName: "minus.circle.fill").foregroundStyle(Color.dsFg3) }
                             .buttonStyle(.plain)
                             .help("Remove: each conversation asks again")
@@ -155,9 +163,9 @@ struct ComputerUseSettingsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("Never, whatever you allow")
             ListCard {
-                SettingRow(title: "Piopio itself, password and Touch ID prompts, the login window", subtitle: "So it can't approve its own requests or type your password") { Text("Built in").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-                SettingRow(title: s.never.map(\.name).filter { !["Piopio", "Password prompts", "Touch ID prompts", "Login window"].contains($0) }.joined(separator: ", "), subtitle: "And secure fields in any app: never read, never typed into") { Text("Built in").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-                SettingRow(title: "Terminals", subtitle: "\(s.askEveryTime.map(\.name).joined(separator: ", ")). Every action asks: Piopio's own commands are the better way", last: true) { Text("Asks every time").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                SettingRow(title: "Piopio itself, password and Touch ID prompts, the login window") { EmptyView() }
+                SettingRow(title: s.never.map(\.name).filter { !["Piopio", "Password prompts", "Touch ID prompts", "Login window"].contains($0) }.joined(separator: ", ")) { EmptyView() }
+                SettingRow(title: "Secure fields in any app", last: true) { EmptyView() }
             }
         }
         .padding(.bottom, 22)
@@ -167,14 +175,16 @@ struct ComputerUseSettingsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("How it works")
             ListCard {
-                ToggleRow(title: "Act in browsers", subtitle: s.browsersAct ? "It can click and type in \(s.browsers.map(\.name).prefix(3).joined(separator: ", ")) and others, where you're signed in to everything" : "Look only. Websites go to Piopio's own browser, which keeps its own sign-ins", subtitleColor: s.browsersAct ? .dsRed : .dsFg2, isOn: Binding(get: { s.browsersAct }, set: { on in Task { await set(ComputerSetParams(browsersAct: on)) } }))
-                SettingRow(title: "Actions before it checks in", subtitle: "In one turn; then it stops and tells you what's left") {
+                ToggleRow(title: "Act in browsers", subtitle: s.browsersAct ? "It can click and type in \(s.browsers.map(\.name).prefix(3).joined(separator: ", ")) and others, where you're signed in to everything" : "Look only", subtitleColor: s.browsersAct ? .dsRed : .dsFg2, isOn: Binding(get: { s.browsersAct }, set: { on in Task { await set(ComputerSetParams(browsersAct: on)) } }))
+                SettingRow(title: "Act in terminals") { Text("Asks every time").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                    .help(s.askEveryTime.map(\.name).joined(separator: ", "))
+                SettingRow(title: "Actions before it checks in") {
                     Picker("", selection: Binding(get: { s.steps }, set: { n in Task { await set(ComputerSetParams(steps: n)) } })) {
                         ForEach(Array(Set([25, 50, 100, 200, s.steps])).sorted(), id: \.self) { Text("\($0)").tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }
-                SettingRow(title: "Keep pictures", subtitle: "Of the windows it saw, for the steps in the conversation", last: true) {
+                SettingRow(title: "Keep window pictures", last: true) {
                     Picker("", selection: Binding(get: { s.keepPictures }, set: { k in Task { await set(ComputerSetParams(keepPictures: ComputerSetParams.KeepPictures(rawValue: k.rawValue))) } })) {
                         Text("With the conversation").tag(ComputerSettings.KeepPictures.conversation)
                         Text("For 7 days").tag(ComputerSettings.KeepPictures.sevenDays)
@@ -203,8 +213,9 @@ struct ComputerUseSettingsPane: View {
         }
     }
 
-    static func subtitle(_ app: ComputerSettings.App, _ s: ComputerSettings) -> String {
-        switch app.level {
+    /// What a level means, under it in its menu.
+    static func meaning(_ level: ComputerLevel) -> String {
+        switch level {
         case .see: "Looks; acting asks"
         case .ask: "Every action asks"
         case .use: "Works beside you; the pointer asks"

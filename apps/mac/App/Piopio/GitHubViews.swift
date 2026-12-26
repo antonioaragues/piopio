@@ -139,7 +139,12 @@ struct PullRequestBlock: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(s.checks, id: \.name) { c in
                 HStack(spacing: 8) {
-                    Circle().fill(c.status != .completed ? Color.accentColor : ["success", "neutral", "skipped"].contains(c.conclusion ?? "") ? Color.dsGreen : Color.dsRed).frame(width: 7, height: 7)
+                    // A ring while it runs, a red dot when it failed; the word says the rest.
+                    Group {
+                        if c.status != .completed { StatusDot(status: .running) }
+                        else if !["success", "neutral", "skipped"].contains(c.conclusion ?? "") { Circle().fill(Color.dsRed).frame(width: 7, height: 7) }
+                    }
+                    .frame(width: 10, height: 10)
                     Text(c.name).font(.system(size: 12.5))
                     Text(c.status == .completed ? (c.conclusion ?? "done") : "running").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Spacer()
@@ -493,7 +498,7 @@ struct WorkOnIssueSheet: View {
                 if busy { ProgressView().controlSize(.small); Text("Starting…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Start", action: start).keyboardShortcut(.defaultAction).disabled(busy || picked == nil)
+                Button("Start Work", action: start).keyboardShortcut(.defaultAction).disabled(busy || picked == nil)
             }
         }
         .padding(20)

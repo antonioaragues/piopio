@@ -260,7 +260,7 @@ struct CloudPane: View {
                     if cloud.reachable == false {
                         Self.status(.dsRed, "Can't reach it")
                     } else {
-                        Self.status(.dsGreen, "Running")
+                        Self.status(nil, "Running")
                     }
                 }
                 Text(line(cloud)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2)
@@ -336,7 +336,7 @@ struct CloudPane: View {
                         Text("Waiting to go always on").font(.system(size: 12)).foregroundStyle(Color.dsAmber)
                     }
                     Spacer()
-                    Button("Continue") { engine.continueAlwaysOn(waiting.ref.id) }.buttonStyle(PillStyle(kind: .primary, compact: true))
+                    Button("Review") { engine.continueAlwaysOn(waiting.ref.id) }.buttonStyle(PillStyle(kind: .primary, compact: true))
                 }
                 .padding(.horizontal, 14).frame(minHeight: 56)
                 if !cloud.agents.isEmpty { RowDivider(inset: 14) }
@@ -368,7 +368,7 @@ struct CloudPane: View {
             }
             Spacer()
             switch bridge {
-            case .connected: Self.status(.dsGreen, "Reachable")
+            case .connected: Self.status(nil, "Reachable")
             case .connecting: Self.status(nil, "Reaching \(server ? "your server" : "your cloud")…")
             default: Self.status(nil, "Not reachable")
             }
@@ -398,7 +398,7 @@ struct CloudPane: View {
         }
     }
 
-    /// "● Running": a dot only for a state that matters (grey ink: nothing gets a color but status).
+    /// "Running", or "● Can't reach it": a dot only for what needs you or failed.
     static func status(_ dot: Color?, _ text: String) -> some View {
         HStack(spacing: 5) {
             if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
@@ -579,7 +579,7 @@ private struct ServerBackupRow: View {
         panel.nameFieldStringValue = "Piopio Server \(stamp).piopioserver"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let target = panel.url else { return }
-        guard let password = askBackupPassword("Back up your server?", "Choose a password for it: you'll need it to restore, and nobody can open the backup or recover the password without it. Your server pauses while its data is copied, then starts again.", twice: true) else { return }
+        guard let password = askBackupPassword("Back up your server?", "Choose a password for it: you'll need it to restore, and nobody can open the backup or recover the password without it. Your server pauses while its data is copied, then starts again.", action: "Back Up", twice: true) else { return }
         run("Backing up…") {
             let made = try await engine.backupServer(to: target, password: password)
             return "Saved \(ByteCountFormatter.string(fromByteCount: Int64(made.bytes), countStyle: .file)) to \(target.lastPathComponent)."
@@ -592,7 +592,7 @@ private struct ServerBackupRow: View {
         panel.canChooseDirectories = false
         panel.message = "Choose a backup of your server"
         guard panel.runModal() == .OK, let archive = panel.url else { return }
-        guard let password = askBackupPassword("Restore your server from this backup?", "Type the password you chose for it. What your server has now is replaced, and kept aside on the server in case you need it. It stays paired with this Mac.", twice: false) else { return }
+        guard let password = askBackupPassword("Restore your server from this backup?", "Type the password you chose for it. What your server has now is replaced, and kept aside on the server in case you need it. It stays paired with this Mac.", action: "Restore", twice: false) else { return }
         run("Restoring…") {
             try await engine.restoreServer(from: archive, password: password)
             return "Restored from \(archive.lastPathComponent)."

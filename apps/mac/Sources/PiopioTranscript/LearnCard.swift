@@ -146,11 +146,11 @@ struct LearnCardView: View {
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    glyph("sparkles")
+                    glyph("lightbulb")
                     Text("Learned · \(count) thing\(count == 1 ? "" : "s")").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg2))
                     Text("from this conversation").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3))
                     Spacer(minLength: 6)
-                    Circle().fill(Color(nsColor: DS.amber)).frame(width: 6, height: 6)
+                    Circle().fill(Color(nsColor: DS.accent)).frame(width: 6, height: 6)
                     Text("Waiting for you").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3))
                 }
                 .frame(height: LearnCardModel.eyebrow)
@@ -220,7 +220,7 @@ struct LearnCardView: View {
 
     private func row(_ text: String, _ links: [(String, TranscriptAction)], _ actions: [(String, TranscriptAction)]) -> some View {
         HStack(spacing: 8) {
-            glyph("sparkles")
+            glyph("lightbulb")
             Text(text).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1)
             ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                 Text("·").foregroundStyle(Color(nsColor: DS.fg3))

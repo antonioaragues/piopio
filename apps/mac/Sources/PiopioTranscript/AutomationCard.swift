@@ -121,7 +121,6 @@ struct AutomationCardView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             HStack(spacing: 7) {
-                Circle().fill(Color(nsColor: NSColor(srgbRed: 0.36, green: 0.73, blue: 0.45, alpha: 1))).frame(width: 6, height: 6)
                 Text([s.runsOn.isEmpty ? "Runs on this Mac, only while it's awake" : "Runs on \(Self.lowerFirst(s.runsOn))", model.firstRun.map { "first run \($0)" }].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 12)).foregroundStyle(color(DS.fg2)).lineLimit(1)
             }

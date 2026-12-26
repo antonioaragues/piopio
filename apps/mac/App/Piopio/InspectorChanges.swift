@@ -107,8 +107,7 @@ struct ChangesBlock: View {
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             DiffCounts(added: added, removed: removed)
             if new > 0 {
-                Circle().fill(Color.dsGreen).frame(width: 6, height: 6)
-                Text("\(new) new").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text("· \(new) new").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
             }
             Spacer(minLength: 8)
             if !files.isEmpty { SummaryLink("Review all") { onReview(nil) }.help("Every change, as a diff") }

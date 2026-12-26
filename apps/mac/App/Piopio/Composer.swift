@@ -983,7 +983,7 @@ struct BuiltInCommand: Hashable {
         BuiltInCommand(name: "goal", summary: "Keep working until a goal is met", icon: "scope", keywords: ["done", "until", "finish"], hint: "What done looks like…", engine: true),
         BuiltInCommand(name: "side", summary: "A side conversation for something else; this one goes on", icon: "bubble.left.and.text.bubble.right", keywords: ["btw", "aside", "meanwhile"], buildOnly: true, hint: "What the side conversation is about…"),
         BuiltInCommand(name: "automation", summary: "Make an automation: work that starts on its own, once or on a schedule", icon: "clock", keywords: ["schedule", "timer", "remind", "every", "later", "cron"], hint: "What, and when or how often…", engine: true),
-        BuiltInCommand(name: "learn", summary: "Keep what this conversation taught: a rule for this project, or something about you", icon: "sparkles", keywords: ["remember", "rule", "agents.md", "about me", "skill"], hint: "What to keep, or nothing to look back…", engine: true),
+        BuiltInCommand(name: "learn", summary: "Keep what this conversation taught: a rule for this project, or something about you", icon: "lightbulb", keywords: ["remember", "rule", "agents.md", "about me", "skill"], hint: "What to keep, or nothing to look back…", engine: true),
         BuiltInCommand(name: "init", summary: "Write this project's AGENTS.md: how to build, test and run it, and its conventions", icon: "doc.text", keywords: ["agents.md", "instructions", "setup"], hint: "Anything it should know…", engine: true),
         BuiltInCommand(name: "grill-me", summary: "Pressure-test an idea: one question at a time until the plan is clear", icon: "questionmark.bubble", keywords: ["question", "interview", "idea", "pressure"], hint: "The idea to pressure-test…", engine: true),
         BuiltInCommand(name: "browser", summary: "Do it in the browser, where you can watch", icon: "globe", keywords: ["web", "page", "site"], hint: "What to do in the browser…", engine: true),
@@ -1050,7 +1050,7 @@ extension Composer {
 
     /// A skill by its name ("greet" for `skill:greet`).
     static func label(_ c: SessionCommand) -> String { c.kind == .skill && c.name.hasPrefix("skill:") ? String(c.name.dropFirst(6)) : c.name }
-    static func icon(_ c: SessionCommand) -> String { c.kind == .skill ? "sparkles" : c.kind == .template ? "text.badge.plus" : "puzzlepiece.extension" }
+    static func icon(_ c: SessionCommand) -> String { c.kind == .skill ? "text.book.closed" : c.kind == .template ? "text.badge.plus" : "puzzlepiece.extension" }
 
     func suggest(for value: String) {
         // Leading spaces only: `/goal ` has a command and its chip, so the menu closes.

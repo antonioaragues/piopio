@@ -289,7 +289,7 @@ struct CommitSheet: View {
             HStack {
                 Button { Task { await generate() } } label: {
                     HStack(spacing: 5) {
-                        if generating { ProgressView().controlSize(.mini) } else { Text("✨") }
+                        if generating { ProgressView().controlSize(.mini) }
                         Text("Generate")
                     }
                 }

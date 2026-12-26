@@ -245,7 +245,7 @@ struct CommandPalette: View {
             case .agent: return Areas.shared.contains(.agents)
             }
         }.map { hit in
-            Row(id: "s:\(hit.id)", icon: hit.kind == .user ? "person" : "sparkles", title: hit.title, detail: AttributedString(" · ") + highlighted(hit.snippet), trailing: hit.ref.kind.rawValue.capitalized + (hit.kind == .user ? " · You" : " · Answer")) {
+            Row(id: "s:\(hit.id)", icon: hit.kind == .user ? "person" : "bubble.left", title: hit.title, detail: AttributedString(" · ") + highlighted(hit.snippet), trailing: hit.ref.kind.rawValue.capitalized + (hit.kind == .user ? " · You" : " · Answer")) {
                 openResult(hit)
                 close()
             }
@@ -279,7 +279,7 @@ struct CommandPalette: View {
             Row(id: "c:search", icon: "text.magnifyingglass", title: "Search Messages", trailing: "⇧⌘F") { mode = .messages; query = "" },
             Row(id: "c:settings", icon: "gearshape", title: "Settings", trailing: "⌘,") { ThreadModel.openSettings(); close() },
             // About Piopio (docs/design/updates ⑤): the version, updates, and every version's notes.
-            Row(id: "c:whatsnew", icon: "sparkles", title: "What's New", trailing: "About Piopio") { close(); WindowOpener.shared.openAbout?() },
+            Row(id: "c:whatsnew", icon: "gift", title: "What's New", trailing: "About Piopio") { close(); WindowOpener.shared.openAbout?() },
         ]
         if let thread {
             rows += [

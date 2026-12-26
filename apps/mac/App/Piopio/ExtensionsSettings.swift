@@ -318,13 +318,13 @@ struct InstallPackageSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("What it adds").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3)
                 if !p.contentsKnown {
-                    part(.dsFg3, "Contents", "shown after installing", "Can't read it before")
+                    part("Contents", "shown after installing", "Can't read it before")
                 }
-                if !p.extensions.isEmpty { part(.dsAmber, p.extensions.count == 1 ? "Extension" : "\(p.extensions.count) extensions", p.extensions.joined(separator: ", "), "Build only · runs code") }
-                if !p.skills.isEmpty { part(.dsFg3, "\(p.skills.count) skill\(p.skills.count == 1 ? "" : "s")", p.skills.joined(separator: ", "), "Everywhere") }
-                if !p.prompts.isEmpty { part(.dsFg3, "\(p.prompts.count) template\(p.prompts.count == 1 ? "" : "s")", p.prompts.map { "/\($0)" }.joined(separator: ", "), "Everywhere") }
-                if !p.themes.isEmpty { part(.dsFg3.opacity(0.5), "Themes", p.themes.joined(separator: ", "), "Not shown in Piopio", muted: true) }
-                if !p.extensions.isEmpty { part(.dsFg3.opacity(0.5), "Terminal panels", nil, "Not shown in Piopio", muted: true) }
+                if !p.extensions.isEmpty { part(p.extensions.count == 1 ? "Extension" : "\(p.extensions.count) extensions", p.extensions.joined(separator: ", "), "Build only · runs code") }
+                if !p.skills.isEmpty { part("\(p.skills.count) skill\(p.skills.count == 1 ? "" : "s")", p.skills.joined(separator: ", "), "Everywhere") }
+                if !p.prompts.isEmpty { part("\(p.prompts.count) template\(p.prompts.count == 1 ? "" : "s")", p.prompts.map { "/\($0)" }.joined(separator: ", "), "Everywhere") }
+                if !p.themes.isEmpty { part("Themes", p.themes.joined(separator: ", "), "Not shown in Piopio", muted: true) }
+                if !p.extensions.isEmpty { part("Terminal panels", nil, "Not shown in Piopio", muted: true) }
                 if p.contentsKnown, p.extensions.isEmpty, p.skills.isEmpty, p.prompts.isEmpty, p.themes.isEmpty {
                     Text("Nothing pi can load was found in it.").font(.system(size: 12.5)).foregroundStyle(Color.dsAmber)
                 }
@@ -334,9 +334,8 @@ struct InstallPackageSheet: View {
         .settingsRows()
     }
 
-    private func part(_ dot: Color, _ title: String, _ names: String?, _ where_: String, muted: Bool = false) -> some View {
+    private func part(_ title: String, _ names: String?, _ where_: String, muted: Bool = false) -> some View {
         HStack(spacing: 8) {
-            Circle().fill(dot).frame(width: 6, height: 6)
             (Text(title).fontWeight(.semibold) + Text(names.map { ": \($0)" } ?? ""))
                 .font(.system(size: 12.5)).foregroundStyle(muted ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 10)

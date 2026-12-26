@@ -122,10 +122,7 @@ struct HomeView: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 0) {
             top(AskBox.Perch(model: piopio, size: 56, trailing: 26, top: 44))
-            HStack(spacing: 8) {
-                Circle().fill(StatusTone.ready.dot).frame(width: 6, height: 6)
-                Text("All quiet. When something needs you, it'll show up here.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-            }
+            Text("All quiet. When something needs you, it'll show up here.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             .padding(.top, 18)
             .padding(.leading, 6)
         }
@@ -246,8 +243,8 @@ struct HomeView: View {
                         .font(.system(size: 13.5)).foregroundStyle(line.quiet ? Color.dsFg3 : Color.dsFg)
                         .lineLimit(2).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Circle().fill(line.failed == true ? StatusTone.approval.dot : line.quiet ? Color.dsFg3.opacity(0.55) : StatusTone.ready.dot)
-                        .frame(width: 6, height: 6)
+                    // A dot only for what failed.
+                    if line.failed == true { Circle().fill(StatusTone.failed.dot).frame(width: 6, height: 6).accessibilityLabel("Failed") }
                     Text(Self.clock(line.at)).font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3)
                         .frame(minWidth: 38, alignment: .trailing)
                 }

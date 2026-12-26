@@ -192,7 +192,7 @@ struct AgentsFirstRun: View {
                 Text(t.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Text(t.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Text(creating == t.id ? "Hatching…" : "Use this ›").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)
+                Text(creating == t.id ? "Hatching…" : "Use this").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)
             }
             .padding(14)
             .frame(width: 168, height: 168, alignment: .topLeading)

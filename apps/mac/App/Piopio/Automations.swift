@@ -72,8 +72,11 @@ struct AutomationsPage: View {
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Automations").font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.dsFg)
-                        Text("Work that runs when nobody started it. Ask Piopio or any agent to set one up, or make one here.")
-                            .font(.system(size: 14)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        // What the page is for, only while there's nothing on it.
+                        if engine.automations.isEmpty {
+                            Text("Work that runs when nobody started it. Ask Piopio or any agent to set one up, or make one here.")
+                                .font(.system(size: 14)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer()
                     Button("New automation", action: newAutomation).buttonStyle(PillStyle(kind: .outline))
@@ -473,8 +476,7 @@ struct AutomationColumns: Layout {
     }
 }
 
-/// Where automations run (AU9), said plainly, never as a warning: "Runs on this Mac, only while it's awake" with a
-/// green dot; for an agent in your cloud, that its own run up there (docs/spec/30 K1).
+/// Where automations run (AU9), said plainly, never as a warning: "Runs on this Mac, only while it's awake"; for an agent in your cloud, that its own run up there (docs/spec/30 K1).
 struct RunsOnNote: View {
     let engine: EngineController
     /// The agent the page is about, if any; nil or Piopio is this Mac.
@@ -484,20 +486,13 @@ struct RunsOnNote: View {
         let cloud = runner.map(engine.runsInCloud) ?? false
         let anyCloud = engine.agents.contains { $0.agent?.location == .cloud }
         HStack(spacing: 6) {
-            if cloud {
-                Image(systemName: "cloud.fill").font(.system(size: 10)).foregroundStyle(Color.dsFg2)
-            } else {
-                Circle().fill(Color(nsColor: Self.green)).frame(width: 6, height: 6)
-            }
+            if cloud { Image(systemName: "cloud.fill").font(.system(size: 10)).foregroundStyle(Color.dsFg2) }
             Text(cloud ? "Runs in your cloud, with your Mac off" : "Runs on this Mac, only while it's awake").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         }
         .help(cloud
             ? "\(engine.runnerName(runner ?? "")) keeps its automations in your cloud, as its own schedules and reminders; ask it in its chat to add or change one. Any listed here wait on this Mac, off, and come back with it when it moves to this Mac."
             : "Automations run in Piopio's engine on this Mac. A run missed while it sleeps happens when it wakes.\(anyCloud ? " Agents in your cloud keep theirs up there." : "")")
     }
-
-    /// The live dot (oklch 0.72 0.14 150).
-    static let green = NSColor(srgbRed: 0.36, green: 0.73, blue: 0.45, alpha: 1)
 }
 
 /// One row: name (and New) over its when, who runs it, where it tells you, its last or next run (amber while it waits

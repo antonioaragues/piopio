@@ -118,8 +118,11 @@ struct LibraryPage: View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Library").font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.dsFg)
-                Text("What Piopio and your agents made: files where they live, and visuals in their conversations.")
-                    .font(.system(size: 14)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                // What the page is for, only while there's nothing on it.
+                if engine.library.isEmpty {
+                    Text("What Piopio and your agents made: files where they live, and visuals in their conversations.")
+                        .font(.system(size: 14)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer()
             if !engine.library.isEmpty {
@@ -510,7 +513,6 @@ private struct LibraryRow: View {
 
     var body: some View {
         let placeWidth = placeWidth
-        let roomy = width - Self.fixed - placeWidth > 340
         HStack(spacing: 12) {
             LibraryThumb(engine: engine, item: item, size: CGSize(width: 40, height: 32), corner: 5)
             // Name, then what it is (its note), so three report.md files tell themselves apart.
@@ -519,7 +521,6 @@ private struct LibraryRow: View {
                     Text(LibraryText.title(item)).font(.system(size: 13.5)).foregroundStyle(item.missing == true ? Color.dsFg3 : Color.dsFg).lineLimit(1).truncationMode(.tail)
                         .layoutPriority(1)
                     if item.missing == true { LibraryBadge(text: "File missing") }
-                    else if item.kind == .visual, item.path == nil, roomy { LibraryBadge(text: "in a conversation") }
                     if item.pinned == true {
                         Image(systemName: "pin.fill").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).accessibilityLabel("Pinned")
                     }

@@ -365,7 +365,7 @@ struct SkillsBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(skills) { skill in
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    Image(systemName: "sparkles").font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 18)
+                    Image(systemName: "text.book.closed").font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 18)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(Self.name(skill)).font(.system(size: 13)).lineLimit(1)
                         if !skill.description.isEmpty {

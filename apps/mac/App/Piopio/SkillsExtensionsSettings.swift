@@ -70,8 +70,8 @@ struct SkillsExtensionsPane: View {
                     items: packages.map(PackageText.name), count: packages.count, updates: updates) { sub = .packages }
             }
             HStack(spacing: 18) {
-                legend(.dsGreen, "Skills and subagents work everywhere")
-                legend(.dsAmber, build ? "Hooks and extensions run code, in Build only" : "Extensions run code, only in Build (off in General › Areas)")
+                legend("Skills and subagents work everywhere")
+                legend(build ? "Hooks and extensions run code, in Build only" : "Extensions run code, only in Build (off in General › Areas)")
             }
             .padding(.top, 12)
         }
@@ -111,11 +111,8 @@ struct SkillsExtensionsPane: View {
         .buttonStyle(HoverRowStyle())
     }
 
-    private func legend(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: 7) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-        }
+    private func legend(_ text: String) -> some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
     }
 
     /// A link's target, if it's one of this page's four.

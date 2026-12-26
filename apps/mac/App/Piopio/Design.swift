@@ -523,26 +523,24 @@ struct InfoMark: View {
     }
 }
 
-/// Home's status tiles (docs/design/home): a tinted 28pt tile with an 8pt dot. Orange asks first, red failed, green is
-/// ready; everything else follows the system accent. Tints are the dot at low strength in dark mode.
+/// Home's status tiles (docs/design/home): a tinted 28pt tile with an 8pt dot. The system accent waits for you, red
+/// failed, green is ready. Tints are the dot at low strength in dark mode.
 enum StatusTone {
     case approval, failed, ready, other
 
     var dot: Color {
         switch self {
-        case .approval: Color(nsColor: Self.dynamic(0xE87F25, 0xF0954A))
         case .failed: Color(nsColor: Self.dynamic(0xDA534F, 0xEF7D72))
         case .ready: Color(nsColor: Self.dynamic(0x4FA866, 0x6CC28A))
-        case .other: .accentColor
+        case .approval, .other: .accentColor
         }
     }
 
     var tint: Color {
         switch self {
-        case .approval: Color(nsColor: Self.dynamic(0xFFE8D6, 0xF0954A, darkAlpha: 0.18))
         case .failed: Color(nsColor: Self.dynamic(0xFFE7E4, 0xEF7D72, darkAlpha: 0.18))
         case .ready: Color(nsColor: Self.dynamic(0xDCF7E1, 0x6CC28A, darkAlpha: 0.18))
-        case .other: Color(nsColor: NSColor(name: nil) { a in NSColor.controlAccentColor.withAlphaComponent(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.22 : 0.12) })
+        case .approval, .other: Color(nsColor: NSColor(name: nil) { a in NSColor.controlAccentColor.withAlphaComponent(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.22 : 0.12) })
         }
     }
 
