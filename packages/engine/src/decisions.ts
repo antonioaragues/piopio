@@ -10,8 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import type { ApprovalAsk, ContainerRef, Decision, DecisionAnswerResult, DecisionFieldEdit, DecisionProgress } from "@piopio/protocol";
-import { BadEdit, CannotShow, checkedEdits, doingWords, type MadeEdit, revisedAsk } from "@piopio/runtime";
-import { approvalText, plain } from "./approval-text.js";
+import { approvalText, BadEdit, CannotShow, checkedEdits, doingWords, type MadeEdit, plain, revisedAsk } from "@piopio/runtime";
 import { EngineError } from "./models.js";
 import { Revisions } from "./revisions.js";
 

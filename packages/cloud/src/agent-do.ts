@@ -90,10 +90,14 @@ export class AgentDO extends DurableObject<Env> {
 			const model = defaultModel(this.env);
 			this.agentDef = (await this.ctx.storage.get<StoredAgent>(AGENT_KEY)) ?? defaultAgent(this.agentId, `${model.provider}:${model.id}`);
 			const hostExtensions: Extension[] = [];
-			const host = new AgentHost(pi, () => this.withApps(this.agentDef!), this.ctx.storage, context, {
-				onOutbound: (to, text) => this.telegram.outbound(to, text),
-				// Approvals, undos and runs show in the conversation they belong to, as on the Mac.
-				onApproval: (approval) => routeTo.approval(this.viewHost, approval),
+			const host: AgentHost = new AgentHost(pi, () => this.withApps(this.agentDef!), this.ctx.storage, context, {
+				channels: this.telegram.channels,
+				// Approvals, undos and runs show in the conversation they belong to, as on the Mac; one that waits is said on
+				// the owner's channel too (docs/spec/63 CN10).
+				onApproval: (approval) => {
+					routeTo.approval(this.viewHost, approval);
+					if (approval.status === "pending") this.ctx.waitUntil(host.core.channels.approval(approval).catch((error: unknown) => console.error(`Approvals: ${(error as Error).message}`)));
+				},
 				words: async (tool, args) => this.apps?.words(tool, args),
 				guests: async (tool, args) => (await this.apps?.guests(tool, args)) ?? true,
 				onUndo: (undo) => routeTo.undo(this.viewHost, undo),
@@ -207,7 +211,7 @@ export class AgentDO extends DurableObject<Env> {
 		await this.ctx.storage.put(key, ((await this.ctx.storage.get<number>(key)) ?? 0) + cost);
 	}
 
-	/** The agent's Telegram bot, read by webhook (docs/spec/13 §5.3). */
+	/** The agent's Telegram bot, read by webhook (docs/spec/63 §4, 13 §5.3). */
 	readonly telegram: CloudTelegram = (() => {
 		const self = this;
 		return new CloudTelegram({
@@ -222,9 +226,8 @@ export class AgentDO extends DurableObject<Env> {
 					return stored;
 				}, message),
 			origin: () => self.ctx.storage.get<string>(ORIGIN_KEY),
-			say: (contactId, text) => self.target({ kind: "agent", id: self.agentId, conversationId: `person:${contactId}` }).then((t) => self.say(t, text, { whenBusy: "followUp" })),
+			channels: async () => (await self.agent()).core.channels,
 			answer: async (owed) => (await self.harness.wait(owed.operationId, { session: owed.session })).text,
-			notice: async (text) => (await self.agent()).core.proactive.notice(text),
 			waitUntil: (work) => self.ctx.waitUntil(work),
 			webhook: (secret) => self.env.REGISTRY.getByName(REGISTRY_NAME).setWebhook(self.agentId, secret),
 			...(this.env.PIOPIO_TEST_TELEGRAM_API ? { api: this.env.PIOPIO_TEST_TELEGRAM_API } : {}),
@@ -403,6 +406,12 @@ export class AgentDO extends DurableObject<Env> {
 				const at = Date.now() + Number(body.inMs ?? 2000);
 				await core.proactive.restoreReminder({ id: `r${at.toString(36)}`, prompt: String(body.prompt ?? "Remind me"), at, createdAt: new Date().toISOString(), by: "owner" });
 				return Response.json({ at });
+			}
+			// Its bot's state with what a version before the shared channel layer kept (telegram.ts `State`).
+			case "/__test/agent/telegram-before": {
+				const { buttons: _new, ...state } = (await this.ctx.storage.get<Record<string, unknown>>("piopio:telegram")) ?? {};
+				await this.ctx.storage.put("piopio:telegram", { ...state, ...body });
+				return Response.json({});
 			}
 			case "/__test/agent/overview":
 				return Response.json({ ...(await core.proactive.overview()), alarm: await this.ctx.storage.getAlarm(), instanceId: this.instanceId });
@@ -792,7 +801,7 @@ export class AgentDO extends DurableObject<Env> {
 			}
 		}
 		if (reminders) lines.push(`Reminders: ${reminders}.`);
-		if (p.telegram) lines.push(await this.telegram.connect(p.telegram.token));
+		if (p.telegram) lines.push(await host.core.channels.connect("telegram", { bot: p.telegram.token }, true));
 		const deployedAt = new Date().toISOString();
 		await this.env.REGISTRY.getByName(REGISTRY_NAME).put({ id: this.agentId, name: definition.name, ...(definition.avatar ? { avatar: definition.avatar } : {}), ...(definition.description ? { description: definition.description } : {}), deployedAt });
 		return { deployedAt, lines, revision: stored.revision! };
@@ -902,12 +911,7 @@ export class AgentDO extends DurableObject<Env> {
 		}
 		const core = (await this.agent()).core;
 		const contactId = target.contactId!;
-		// The owner pasting a bot token connects Telegram; the token never reaches the model or the transcript.
-		const connected = await this.telegram.intercept(contactId, text);
-		if (connected) {
-			await core.proactive.notice(connected);
-			return undefined;
-		}
+		// The owner pasting a bot token connects Telegram there, and it never reaches the model or the transcript.
 		if (await core.intercept(contactId, text)) return undefined;
 		await core.beforeTurn(contactId, Number(target.session) as never, text).catch(() => undefined);
 		const receipt = await this.harness.submit(input.content as never, { session: target.session, ...options, ...(input.entry ? { entry: input.entry as never } : {}) });

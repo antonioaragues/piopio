@@ -73,7 +73,7 @@ import { exportTranscript, type ExportFormat } from "./export.js";
 import { SearchIndex } from "./search.js";
 import { type Library, LibrarySearch, type LibraryOrigin, NOTE_PROMPT, noteRequest } from "./library.js";
 import type { HistoryBridge, HistoryHit } from "./tools/history.js";
-import type { TelegramChannels } from "./channels/manager.js";
+import type { Channels } from "./channels/manager.js";
 import type { AgentWatchers } from "./watchers.js";
 import { projectCommandLine } from "./project-commands.js";
 import { mergeAndTearDown, needsSetup, runSetup, setupNote, tearDownWorktree, type ProjectScripts, type WorktreeHost } from "./worktree-setup.js";
@@ -186,7 +186,7 @@ export class Sessions {
 		askTimeoutMs: () => this.agentAskTimeoutMs,
 		agentHost: () => this.agentHost,
 		automations: () => this.automations,
-		telegram: () => this.telegram,
+		channels: () => this.channels,
 		watchers: () => this.watchers,
 		secrets: () => this.secrets,
 		cloud: () => this.cloud,
@@ -388,8 +388,8 @@ export class Sessions {
 	onCallEnded?: (decision: string, outcome: Outcome, reason?: string) => void;
 	/** The Inbox changed (badges), with the approval an agent just asked for (notifications). */
 	onInbox?: (change: { count: number; approval?: { agent: ContainerRef; agentName: string; approvalId: string; title: string } }) => void;
-	/** Agents on Telegram from this Mac (channels/manager.ts), set by the engine. */
-	telegram?: TelegramChannels;
+	/** Agents on Telegram and other channels from here (channels/manager.ts), set by the engine. */
+	channels?: Channels;
 	/** The Watchdog (docs/spec/17 §4), set by the engine: it follows every open Build session and chat. */
 	watchdog?: Watchdog;
 	/** GitHub (docs/spec/05-build G4–G8), set by the engine. */
@@ -2467,10 +2467,9 @@ export class Sessions {
 						}
 						if (run && a) automations!.agentRunWaiting(id, run.id, approval.title);
 						this.onInbox?.({ count: this.agents.inboxCount(), approval: { agent: entry.ref, agentName: entry.title, approvalId: approval.id, title: approval.title } });
-						this.telegram?.approval(id, approval.title);
-					})();
+						await (opened ?? (await this.agent(entry.ref))).core.channels.approval(approval);
+					})().catch((error: unknown) => this.log(`Approvals: ${(error as Error).message}`));
 				},
-				onAnswer: (contactId, said, answer, visuals, pictures) => void this.telegram?.answered(id, contactId, said, answer, visuals, pictures),
 				// make_image (docs/spec/44 IG2): in the agent's folder (else ~/Piopio/Images), priced under the agent.
 				images: {
 					make: async (request, signal) => {
@@ -2480,12 +2479,9 @@ export class Sessions {
 						return makeImages(this.hub, chosen.ref, request, { cwd: folder, folder, scope: id, attachments: attachmentsDir(this.paths.home, id) }, signal);
 					},
 				},
-				onOutbound: (to, text, from) => {
-					// An automation whose result goes to Telegram sends there even when the chat is where they usually talk.
-					const run = automations?.runOf({ agent: id, agentRun: from });
-					this.telegram?.outbound(id, to, text, run?.automation?.result === "telegram");
-				},
-				...(this.telegram ? { connectTelegram: (token: string) => this.telegram!.connect(id, token) } : {}),
+				...(this.channels ? { channels: this.channels.for(id) } : {}),
+				// An automation whose result goes to Telegram sends there even when the chat is where they usually talk.
+				resultChannel: (from) => (automations?.runOf({ agent: id, agentRun: from })?.automation?.result === "telegram" ? "telegram" : undefined),
 				...(this.hookUrl ? { watchUrl: (watchId: string) => this.hookUrl!(id, watchId) } : {}),
 				onWatches: () => void this.watchers?.sync().catch(() => undefined),
 				updateSelf: (change) => this.agents.updateAgentSelf(id, change),

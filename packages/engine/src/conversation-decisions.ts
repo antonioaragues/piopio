@@ -8,7 +8,7 @@
  */
 import { createHash } from "node:crypto";
 import type { ApprovalItem, ContainerRef, Decision, DecisionAnswer, PendingPrompt, PromptResponse } from "@piopio/protocol";
-import { approvalText, firstLine } from "./approval-text.js";
+import { approvalText, firstLine } from "@piopio/runtime";
 import type { ApplyRevision, Revised } from "./connectors/revised.js";
 import type { AnswerEdits, DecisionSource } from "./decisions.js";
 import { EngineError } from "./models.js";
