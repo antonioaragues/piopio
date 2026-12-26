@@ -39,6 +39,8 @@ A job waits for you twice:
 1. **The brief.** It says what will change and how it’ll be checked. Approve it, edit it or decline it. No code changes before that.
 2. **The pull request.** You see the evidence for each requirement and the review. Merge it, send it back with a note or close it.
 
+Both are also on **Home**, under **Waiting on you**. Press the row to open it. For a pull request, what to look at comes first: anything that failed or isn’t proved, the existing tests the job changed, and whether the project moved on since. What’s proved is folded into one line; press it to see each requirement and the command that checked it.
+
 An issue written by someone outside the repository waits too, before any model reads it, until you accept it.
 
 ## See how it's going
@@ -55,6 +57,8 @@ Each step that uses a model has a conversation of its own. They aren't listed in
 2. Press **Conversation** beside the step. If a step had several, press **Conversations** and pick one by its time.
 
 The path at the top of the conversation takes you back to the job or the factory.
+
+If a step finds something wrong with the job itself, such as a check that can’t pass, **Home** says so in red. **Open Job** takes you to the job. The notice goes when you dismiss it, or when the job is merged, declined or cancelled.
 
 ## Stop it
 

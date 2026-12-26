@@ -36,6 +36,8 @@ export type FactoriesHost = {
 	stopped?(factory: string): void;
 	/** A job ended (cancelled, declined): its worktree goes, its evidence stays (SF22). */
 	ended?(job: Job): void;
+	/** A job finished, whichever way (shipped, declined, cancelled, failed). */
+	finished?(job: Job): void;
 	now?: () => number;
 };
 
@@ -465,9 +467,11 @@ export class Factories {
 
 	/** Writes a job's change (the runner's), stamped. */
 	saveJob(job: Job): Job {
+		const before = this.store.job(job.id)?.status;
 		const next = { ...job, updatedAt: this.now() };
 		this.store.putJob(next);
 		this.host.changed(job.factory);
+		if (FINISHED.has(next.status) && !(before && FINISHED.has(before))) this.host.finished?.(next);
 		return next;
 	}
 

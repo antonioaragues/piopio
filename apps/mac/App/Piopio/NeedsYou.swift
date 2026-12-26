@@ -108,7 +108,7 @@ enum NeedsYouText {
         case .runFailed: "didn't run"
         case .budget: entry.held != nil ? "waits for your OK" : entry.inbox?.title == "Budget used up" ? "paused itself" : "budget"
         case .buildPrompt: "is waiting on you"
-        case .watchdog: entry.watchdog?.rule == .looping ? "is repeating itself" : "looks stuck"
+        case .watchdog: entry.watchdog?.rule == .looping ? "may be repeating itself" : "looks stuck"
         case .problem: "reported a problem"
         case .decision: "waits for your decision"
         }
@@ -135,6 +135,12 @@ enum NeedsYouText {
         guard let inbox = entry.inbox else { return nil }
         if entry.kind == .approval, let title = inbox.approval?.title, inbox.body.isEmpty { return title }
         return inbox.body.isEmpty ? inbox.title : inbox.body
+    }
+
+    /// The Watchdog's note after the conversation's title: "It looks stuck: nothing new…." is "Looks stuck: nothing new…".
+    static func noted(_ text: String) -> String {
+        let said = text.hasPrefix("It ") ? String(text.dropFirst(3)) : text
+        return said.prefix(1).uppercased() + (said.hasSuffix(".") ? said.dropFirst().dropLast() : said.dropFirst())
     }
 
     private static func firstLine(_ text: String) -> String {
@@ -170,7 +176,9 @@ struct WaitingItem: View {
                 StatusTile(tone: tone)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(line).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.tail)
-                    Text("\(origin) · \(BuildSessionView.relative(entry.at))\(changed)").font(.system(size: 12)).foregroundStyle(tinted ? Color.dsWaitingText : Color.dsFg3).lineLimit(1)
+                    // The Watchdog's note is all there is to it, so opening the row only shows it whole.
+                    (Text.withCode(origin, size: 12) + Text(" · \(BuildSessionView.relative(entry.at))\(changed)").font(.system(size: 12)))
+                        .foregroundStyle(tinted ? Color.dsWaitingText : Color.dsFg3).lineLimit(isOpen && entry.kind == .watchdog ? nil : 1)
                 }
                 Spacer(minLength: 12)
                 AskAboutButton(engine: engine, entry: entry)
@@ -181,7 +189,7 @@ struct WaitingItem: View {
             .onTapGesture { withAnimation(.snappy(duration: 0.18)) { expanded = isOpen ? nil : entry.id } }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(isOpen ? "Hides the details" : "Shows the details")
-            if isOpen { detail.padding(.leading, 52).padding(.trailing, 12).padding(.bottom, 12).transition(.opacity) }
+            if isOpen, entry.kind != .watchdog { detail.padding(.leading, 52).padding(.trailing, 12).padding(.bottom, 12).transition(.opacity) }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).padding(.leading, 52).padding(.bottom, 8) }
         }
         .background(tinted ? Color.dsWaitingTint : hovering ? Color.dsChip.opacity(0.45) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -199,11 +207,17 @@ struct WaitingItem: View {
         case .message: return "\(source): “\(title)”"
         case .buildPrompt: return "\(source) · \(title)"
         case .budget: return "\(source): \(title)"
-        case .watchdog: return "\(source) \(NeedsYouText.what(entry))"
+        case .watchdog: return source
         case .runFailed: return title
-        case .problem: return "\(source): \(title)"
+        // Its words are under it, whole. A factory's station says which it was; the job is on the second line.
+        case .problem: return station.map { "\($0.name) reported a problem" } ?? (entry.inbox != nil ? "\(source) reported a problem" : source)
         case .decision: return entry.decision?.row ?? title
         }
+    }
+
+    /// The factory's station whose conversation this is.
+    private var station: FactoryStation? {
+        entry.session?.factory.flatMap { at in engine.factories.first { $0.id == at.factory }?.playbook.stations.first { $0.id == at.station } }
     }
 
     /// Piopio changed it in a conversation (59 §2.2).
@@ -218,8 +232,8 @@ struct WaitingItem: View {
         case .buildPrompt: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Build"
         // A factory's gate names its factory; a conversation's or an agent's names what it's about (the command, the options).
         case .decision: entry.decision.map { d in (d.source.kind == .factory ? [d.source.title, d.line] : [d.source.kind == .agent ? "Agent" : "Conversation", d.line]).filter { !$0.isEmpty }.joined(separator: " · ") } ?? "Waits for you"
-        case .watchdog: "Watchdog"
-        case .problem: entry.inbox != nil ? "Agent · reported a problem" : "Reported a problem"
+        case .watchdog: entry.watchdog.map { NeedsYouText.noted($0.text) } ?? "Watchdog"
+        case .problem: station.map { FactoryRow.job(title: entry.session?.title ?? "", station: $0.name) } ?? (entry.inbox != nil ? "Agent" : "Reported a problem")
         case .budget where entry.held != nil: "Automation · \(NeedsYouText.what(entry))"
         default: "Agent · \(NeedsYouText.what(entry))"
         }
@@ -285,7 +299,7 @@ struct WaitingItem: View {
             case .problem:
                 // The run's word about its setup: you look, fix it, and dismiss it.
                 Button("Dismiss") { dismissProblem() }.buttonStyle(PillStyle(kind: .outline, compact: true))
-                Button("Open") { open() }.buttonStyle(PillStyle(kind: .primary, compact: true))
+                Button(entry.session?.factory == nil ? "Open" : "Open Job") { open() }.buttonStyle(PillStyle(kind: .primary, compact: true))
             }
         }
     }
@@ -301,7 +315,7 @@ struct WaitingItem: View {
                 if thread.prompts.isEmpty { Text("Waiting on you…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
             } else if let body = NeedsYouText.content(entry), !body.isEmpty {
                 // What came in, in an inset box; a failed run's log in mono.
-                Text(body).font(entry.kind == .runFailed ? .system(size: 12.5, design: .monospaced) : .system(size: 13)).foregroundStyle(Color.dsFg)
+                (entry.kind == .runFailed ? Text(body).font(.system(size: 12.5, design: .monospaced)) : entry.kind == .problem ? .withCode(body) : Text(body).font(.system(size: 13))).foregroundStyle(Color.dsFg)
                     .lineSpacing(5).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -350,6 +364,11 @@ struct WaitingItem: View {
         }
         if entry.held != nil {
             item = .overview(nil)
+            return
+        }
+        // What a factory's station reported is about its job: there you can send it back or cancel it.
+        if entry.kind == .problem, let job = entry.session?.factory?.job {
+            item = .factoryJob(job)
             return
         }
         if let s = entry.session {

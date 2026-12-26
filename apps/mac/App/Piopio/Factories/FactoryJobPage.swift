@@ -692,10 +692,10 @@ struct FactoryJobPage: View {
         let r = brief?.requirement(e.requirement)
         let title = e.requirement == "project" ? "Project check" : e.requirement == "reproduction" ? "The bug, before the fix" : "\(e.requirement) · \(r?.text ?? e.how)"
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            evidenceMark(e.result).frame(width: 14)
+            EvidenceMark(result: e.result)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Inline.attributed(title)).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
-                Text(evidenceNote(e, r)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                Text(FactoryWords.evidence(e, r)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer(minLength: 12)
             Text(e.tests?.first?.name ?? e.command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 240, alignment: .trailing)
@@ -704,38 +704,6 @@ struct FactoryJobPage: View {
         .padding(.vertical, 8)
         .contentShape(Rectangle())
         .onTapGesture { if let job, !e.output.isEmpty { open("Evidence · \(String(Inline.attributed(title).characters))", file: e.output, job, monospaced: true) } }
-    }
-
-    @ViewBuilder private func evidenceMark(_ result: FactoryEvidence.Result) -> some View {
-        switch result {
-        case .passed: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsGreen)
-        case .failed: Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsRed)
-        case .unverified, .notCovered: Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn)
-        }
-    }
-
-    /// Why a requirement's evidence counts or doesn't (SF9), in the Ship card's words.
-    private func evidenceNote(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?) -> String {
-        let critical = r?.critical == true ? "critical · " : ""
-        let second = e.attempts > 1 && e.result == .passed ? " · passed on the second try" : ""
-        if e.requirement == "reproduction" {
-            return e.result == .passed ? "a new test fails on \(e.commit.prefix(7)), where only the test was added" : "no test was proved to show it\(e.why.map { ": \($0)" } ?? "")"
-        }
-        switch e.result {
-        case .passed:
-            if e.requirement == "project" {
-                if let excused = e.excused, !excused.isEmpty { return "no regressions · \(excused.count == 1 ? "its one failure is a test" : "its \(excused.count) failures are tests") not covered here\(second)" }
-                return "passes · no regressions\(second)"
-            }
-            if e.failedOnBase == true { return "\(critical)the new test failed on the base and passes here\(second)" }
-            return "\(critical)\(r?.keepsWorking == true ? "keeps working" : "passes here")\(second)"
-        case .failed: return "\(critical)failed: exit \(e.exit)\(e.attempts > 1 ? " twice" : "")"
-        case .unverified:
-            if e.command.isEmpty { return "\(critical)no command checks it · look yourself" }
-            if e.failedOnBase == false { return "\(critical)its test passes on the base too, so it proves nothing" }
-            return "\(critical)unverified"
-        case .notCovered: return "\(critical)can't run here · run it yourself"
-        }
     }
 
     @ViewBuilder private var notCoveredRows: some View {
