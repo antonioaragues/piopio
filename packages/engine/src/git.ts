@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { SANDBOX_EXEC, sandboxProfile, sandboxUnavailable } from "@piopio/pi-extensions";
+import { sandboxArgv, sandboxProfile, sandboxUnavailable } from "@piopio/pi-extensions";
 import { EngineError } from "./models.js";
 
 export type GitFile = {
@@ -55,8 +55,9 @@ const CONFINED_READS = new Set(["status", "diff", "log", "show", "ls-files", "bl
 export function gitCommand(cwd: string, args: readonly string[]): { command: string; args: string[] } {
 	const full = safeGitArgs(args);
 	const read = CONFINED_READS.has(args[0] ?? "") && !(args[0] === "branch" && args.some((a) => !a.startsWith("-") || /^-(d|D|m|M|c|C|f)$|^--(delete|move|copy|force|set-upstream|unset-upstream|edit-description)/.test(a)));
-	if (!read || process.platform !== "darwin" || sandboxUnavailable()) return { command: "git", args: full };
-	return { command: SANDBOX_EXEC, args: ["-p", sandboxProfile(cwd), "git", ...full] };
+	if (!read || sandboxUnavailable()) return { command: "git", args: full };
+	const [command, ...argv] = sandboxArgv(sandboxProfile(cwd), ["git", ...full]);
+	return { command: command!, args: argv };
 }
 
 export async function git(cwd: string, args: string[], options: { stdin?: string; timeoutMs?: number; env?: Record<string, string>; /** An exit code that's an answer, not a failure (`merge-tree`'s 1: conflicts). */ allow?: number } = {}): Promise<string> {

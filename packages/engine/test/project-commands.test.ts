@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { sandboxUnavailable } from "@piopio/pi-extensions";
 import { describe, expect, test } from "vitest";
 import { projectCommandLine } from "../src/project-commands.js";
 
@@ -13,7 +14,7 @@ test("a project's own command runs as it is only in Full access or with the sand
 });
 
 // Security audit 2026-12-11 (H-5): the work board ran a project's checks unconfined after every merge.
-describe.skipIf(process.platform !== "darwin")("in the sandbox", () => {
+describe.skipIf(Boolean(sandboxUnavailable()))("in the sandbox", () => {
 	test("a trial's command is confined and signed out even in Full access with the sandbox off (56 SF21)", () => {
 		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-projcmd-")));
 		const line = projectCommandLine("echo token=$NPM_TOKEN; git config remote.origin.pushurl", project, { ...policy, sandbox: false, mode: "full_auto", network: "filtered", signedOut: true });

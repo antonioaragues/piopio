@@ -26,6 +26,7 @@
  *   unconfined one (security audit 2026-12-11, H-6). An approved unconfined write still lands only where it was
  *   approved to: if the path leads elsewhere by then, nothing is written.
  * - Full access, and the setting turned off, run commands as before.
+ * - On Linux (a Piopio Server) the same rules are kept by bubblewrap, where it can run (sandbox-linux.ts).
  * - Tools that start their own macOS sandbox can't inside this one (macOS refuses a sandbox within a sandbox), so
  *   confined commands find `swift` and `xcodebuild` through small wrappers that turn theirs off (`SHIMS`). Their
  *   writes stay inside the project all the same.
@@ -38,6 +39,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { startedText, type ProcessManager } from "./background.js";
+import { bwrapUnavailable, linuxArgv, linuxProfile, makeRoots } from "./sandbox-linux.js";
 import { credentials, expandToolPath, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under, underIgnoringCase } from "./paths.js";
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
@@ -114,6 +116,9 @@ const HOME_CACHES = [
 	".cocoapods/repos",
 ];
 
+/** Where Linux keeps the caches below. */
+const LINUX_CACHE = ".cache/piopio-sandbox";
+
 /**
  * Caches of programs, kept apart for confined commands: npm's (with the packages `npx` runs) and Corepack's (the package
  * managers themselves). In the shared ones a confined command could leave a changed program that you, or Piopio, run
@@ -121,7 +126,7 @@ const HOME_CACHES = [
  * where nothing outside the sandbox looks. The first install in the sandbox downloads them again.
  */
 export function sandboxCacheEnv(home = homedir()): Record<string, string> {
-	const base = join(home, "Library", "Caches", "Piopio", "sandbox");
+	const base = process.platform === "darwin" ? join(home, "Library", "Caches", "Piopio", "sandbox") : join(home, LINUX_CACHE);
 	const store = pnpmStore(home);
 	return { npm_config_cache: join(base, "npm"), COREPACK_HOME: join(base, "corepack"), COREPACK_ENABLE_DOWNLOAD_PROMPT: "0", ...(store ? { pnpm_config_store_dir: store } : {}) };
 }
@@ -225,10 +230,12 @@ function gitCommonDir(cwd: string): string | undefined {
 	return gitDirs.get(cwd);
 }
 
+const homeCaches = () => (process.platform === "darwin" ? HOME_CACHES : [...HOME_CACHES, LINUX_CACHE]);
+
 /** Where a sandboxed command in `cwd` may write. */
 export function sandboxRoots(cwd: string, options: { home?: string; tmp?: string; extra?: readonly string[] } = {}): string[] {
 	const home = real(options.home ?? homedir());
-	const roots = [real(cwd), gitCommonDir(cwd), real(options.tmp ?? tmpdir()), "/private/tmp", "/private/var/folders", ...HOME_CACHES.map((p) => join(home, p)), ...(options.extra ?? []).map(real)];
+	const roots = [real(cwd), gitCommonDir(cwd), real(options.tmp ?? tmpdir()), "/private/tmp", "/private/var/folders", ...homeCaches().map((p) => join(home, p)), ...(options.extra ?? []).map(real)];
 	const unique: string[] = [];
 	for (const r of roots) if (r && !unique.includes(r)) unique.push(r);
 	return unique;
@@ -270,6 +277,8 @@ export function sandboxShimsDir(): string {
 
 /** The wrappers' folder (written once per process), or undefined when it can't be written. */
 export function sandboxShims(dir = sandboxShimsDir()): string | undefined {
+	// Both tools' own sandbox is macOS's.
+	if (process.platform !== "darwin") return undefined;
 	if (shims !== null) return shims;
 	try {
 		mkdirSync(dir, { recursive: true });
@@ -327,6 +336,20 @@ export function sandboxProtected(cwd: string): { subpaths: string[]; literals: s
  * change. `signedOut`: none of your sign-ins either, not even those tools need at work (`signedOutRules`).
  */
 export function sandboxProfile(cwd: string, options: { extra?: readonly string[]; filtered?: boolean; signedOut?: boolean; home?: string; piopioHome?: string; tmp?: string } = {}): string {
+	if (process.platform !== "darwin") {
+		const root = real(cwd);
+		const git = gitCommonDir(cwd);
+		makeRoots(homeCaches().filter((p) => !p.startsWith("Library/")).map((p) => join(real(options.home ?? homedir()), p)));
+		return linuxProfile({
+			cwd: root,
+			roots: sandboxRoots(cwd, options),
+			hidden: [...sandboxHidden(options), ...(options.signedOut ? signedOutPaths(options) : []), ...containerSockets(options.home)],
+			protect: sandboxProtected(cwd),
+			hooks: [root, ...(git ? [git] : [])],
+			filtered: options.filtered ?? false,
+			agents: sshAgentSockets(),
+		});
+	}
 	const profile = seatbeltProfile(sandboxRoots(cwd, options), sandboxHidden(options), undefined, options.filtered ?? false, sandboxProtected(cwd), containerSockets(options.home));
 	return options.signedOut ? `${profile}\n${signedOutRules(options)}` : profile;
 }
@@ -345,10 +368,12 @@ const READABLE_SIGNED_OUT = [".ssh", ".gnupg"];
  * reads GitHub's token through them, not through `security`). Certificates still verify: that's trustd's work.
  */
 function signedOutRules(options: { home?: string; piopioHome?: string }): string {
-	const home = options.home ?? homedir();
-	const keep = READABLE_SIGNED_OUT.map((at) => physical(join(home, at)));
-	const paths = credentials(options).filter((c) => c.commands === "readable" && !keep.includes(c.path)).map((c) => c.path);
-	return [`(deny file-read-data ${paths.map((p) => `(subpath ${sbpl(p)})`).join(" ")})`, '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))'].join("\n");
+	return [`(deny file-read-data ${signedOutPaths(options).map((p) => `(subpath ${sbpl(p)})`).join(" ")})`, '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))'].join("\n");
+}
+
+function signedOutPaths(options: { home?: string; piopioHome?: string }): string[] {
+	const keep = READABLE_SIGNED_OUT.map((at) => physical(join(options.home ?? homedir(), at)));
+	return credentials(options).filter((c) => c.commands === "readable" && !keep.includes(c.path)).map((c) => c.path);
 }
 
 /** Where a signed-out command's `git push` goes: nowhere. */
@@ -367,6 +392,8 @@ export function signedOut(command: string): string {
 	const git: [string, string][] = [
 		["remote.origin.pushurl", ""],
 		["remote.origin.pushurl", NO_PUSH],
+		// Before git 2.46 an empty address doesn't empty the list: one the repository sets has nothing to receive it.
+		["remote.origin.receivepack", "/usr/bin/false"],
 		// And any address given in full, or of another remote.
 		[`url.${NO_PUSH}/.pushInsteadOf`, ""],
 		["credential.helper", ""],
@@ -478,6 +505,14 @@ export function writeTarget(path: string, cwd: string, home = homedir()): string
 	return physical(resolve(cwd, expandToolPath(path, home)));
 }
 
+/** How a refusal by the sandbox reads: Seatbelt's, and a read-only mount's. */
+const REFUSED = /Operation not permitted|Read-only file system/;
+
+/** The program and arguments that run `argv` under `profile` (`sandboxProfile`'s), with no shell. */
+export function sandboxArgv(profile: string, argv: readonly string[]): string[] {
+	return process.platform === "darwin" ? [SANDBOX_EXEC, "-p", profile, ...argv] : linuxArgv(profile, argv);
+}
+
 /**
  * Runs `args` under `profile`, with `input` on stdin; a refusal by the sandbox is an error that says so. A command that
  * ends before reading it all (a refused write of a big file) breaks the pipe: that's this write's failure, never an
@@ -485,7 +520,8 @@ export function writeTarget(path: string, cwd: string, home = homedir()): string
  */
 function inProfile(profile: string, args: readonly string[], input: string | undefined, path: string): Promise<void> {
 	return new Promise((done, fail) => {
-		const child = spawn(SANDBOX_EXEC, ["-p", profile, ...args], { stdio: ["pipe", "ignore", "pipe"] });
+		const [command, ...argv] = sandboxArgv(profile, args);
+		const child = spawn(command!, argv, { stdio: ["pipe", "ignore", "pipe"] });
 		let stderr = "";
 		let unread = false;
 		child.stdin.on("error", () => (unread = Boolean(input)));
@@ -493,7 +529,7 @@ function inProfile(profile: string, args: readonly string[], input: string | und
 		child.on("error", fail);
 		child.on("close", (code) => {
 			if (code === 0 && !unread) return done();
-			if (/Operation not permitted/.test(stderr)) return fail(new Error(`Piopio's sandbox stopped writing ${path}: it leads outside the folders this session may write to (through a symlink, or a folder that changed). Write inside the project, or tell the user what you need.`));
+			if (REFUSED.test(stderr)) return fail(new Error(`Piopio's sandbox stopped writing ${path}: it leads outside the folders this session may write to (through a symlink, or a folder that changed). Write inside the project, or tell the user what you need.`));
 			fail(new Error(stderr.trim() || `Couldn't write ${path} (${unread ? "it stopped before the end" : `exit ${code}`}).`));
 		});
 		child.stdin.end(input ?? "");
@@ -582,6 +618,11 @@ export function shellQuote(value: string): string {
 export function confine(command: string, profile: string, shell: string, shimDir?: string, env: Record<string, string> = {}): string {
 	const exports = Object.entries(env).map(([k, v]) => `${k}=${shellQuote(v)}; export ${k}\n`).join("");
 	const inner = exports + (shimDir ? `PATH=${shellQuote(shimDir)}:"$PATH"; export PATH\n${command}` : command);
+	if (process.platform !== "darwin") {
+		// The proxy's port, when there is one: the sandbox has no network but the way to it.
+		const port = Number(/:(\d+)$/.exec(env.HTTP_PROXY ?? "")?.[1]) || undefined;
+		return `exec ${linuxArgv(profile, [shell, "-c", inner], port).map(shellQuote).join(" ")}`;
+	}
 	return `exec ${SANDBOX_EXEC} -p ${shellQuote(profile)} ${shellQuote(shell)} -c ${shellQuote(inner)}`;
 }
 
@@ -590,7 +631,8 @@ let probed: string | undefined | null = null;
 /** Why the sandbox can't run here, or undefined when it can. Checked once per process. */
 export function sandboxUnavailable(): string | undefined {
 	if (probed !== null) return probed;
-	if (process.platform !== "darwin" || !existsSync(SANDBOX_EXEC)) probed = "macOS's sandbox-exec isn't available";
+	if (process.platform === "linux") probed = bwrapUnavailable();
+	else if (process.platform !== "darwin" || !existsSync(SANDBOX_EXEC)) probed = "macOS's sandbox-exec isn't available";
 	else {
 		const r = spawnSync(SANDBOX_EXEC, ["-p", "(version 1)(allow default)", "/usr/bin/true"], { timeout: 5_000 });
 		probed = r.status === 0 ? undefined : `sandbox-exec failed (${r.error?.message ?? (r.stderr?.toString().trim() || `exit ${r.status}`)})`;
@@ -613,7 +655,7 @@ export function sandboxHint(output: string): string | undefined {
 	if (/sandbox_apply/.test(output)) return NESTED_HINT;
 	if (/kLS[A-Za-z]+Err|LSOpen|No application knows how to open|Cannot connect to the Docker daemon|docker\.sock/i.test(output)) return OPEN_HINT;
 	if (/no oauth token found|gh auth login|could not read Username|Authentication failed|terminal prompts disabled|Bad credentials|HTTP 401/i.test(output)) return SIGNED_OUT_HINT;
-	if (/Operation not permitted/.test(output)) return DENIED_HINT;
+	if (REFUSED.test(output)) return DENIED_HINT;
 	return undefined;
 }
 
@@ -680,7 +722,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 				if (outside || !bridge.enabled()) return plain.execute(toolCallId, input as never, signal, onUpdate, ctx);
 				const unavailable = sandboxUnavailable();
 				if (unavailable) {
-					// Elsewhere there is no sandbox to fall back from (the app ships on macOS; the suites run on Linux CI), and
+					// Elsewhere there may be none (a server's container without bubblewrap, the suites on Linux CI), and
 					// refusing every command would only make the engine unusable there. On a Mac whose sandbox is broken, keep
 					// stopping: running unsandboxed is not what the setting promised.
 					if (process.platform !== "darwin") return plain.execute(toolCallId, input as never, signal, onUpdate, ctx);
@@ -715,8 +757,8 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 				const extra = bridge.extraRoots?.() ?? [];
 				const plan = planned.get(toolCallId);
 				planned.delete(toolCallId);
-				// Off, Full access, or not on macOS (the suites on Linux CI): as before, as bash does.
-				if (!bridge.enabled() || process.platform !== "darwin") return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
+				// Off, Full access, or no sandbox to have off macOS (the suites on Linux CI): as before, as bash does.
+				if (!bridge.enabled() || (process.platform !== "darwin" && sandboxUnavailable())) return make(cwd).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
 				if (plan && !plan.confined) {
 					if (writeTarget(path, cwd) !== plan.target) return { content: [{ type: "text", text: `Nothing was written: ${path} leads somewhere else than when it was approved (a symlink changed). Check the path and try again.` }], details: undefined, isError: true };
 					return make(cwd, pinnedFileOps(plan.target)).execute(toolCallId as never, params as never, signal as never, onUpdate, ctx);
