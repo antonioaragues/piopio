@@ -1038,7 +1038,7 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	 * A side conversation (docs/spec/24): the conversation it was started from, how (asked in words, or by hand with
 	 * /side), its state (queued while 4 others of its parent run), and while it works, a line on what it's doing.
 	 */
-	side: Type.Optional(Type.Object({ parent: Type.Object({ id: Type.String(), title: Type.String() }), how: literals("asked", "manual", "offered", "proposed", "handoff", "coordinator"), state: literals("queued", "working", "needs_you", "done", "failed", "stopped"), line: Type.Optional(Type.String()), from: Type.Optional(Type.String({ description: "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript" })) })),
+	side: Type.Optional(Type.Object({ parent: Type.Object({ id: Type.String(), title: Type.String() }), how: literals("asked", "manual", "offered", "proposed", "handoff", "coordinator"), state: literals("queued", "working", "needs_you", "done", "failed", "stopped"), line: Type.Optional(Type.String()), files: Type.Optional(Type.Integer({ description: "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)" })), brief: Type.Optional(Type.String({ description: "A coordinator's thread still queued: what it will be asked" })), from: Type.Optional(Type.String({ description: "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript" })) })),
 	/** Side conversations Piopio proposed from here (docs/spec/24 §3): each a card you may start, until it expires. */
 	sideProposals: Type.Optional(Type.Array(Type.Object({ id: Type.String(), title: Type.String(), why: Type.String(), project: Type.Optional(Type.String()), expiresAt: Type.String() }))),
 	/** Its pull request (docs/spec/05-build G6–G7): the conversation that created it owns it. */
@@ -2811,6 +2811,11 @@ export const methods = {
 	"sessions.pr.get": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({ pr: PrStatus }) },
 	/** Hands the review comments, or the failing checks' logs, to the conversation as a follow-up (G7, G8). */
 	"sessions.pr.address": { params: Type.Object({ ref: ContainerRef, what: literals("comments", "ci") }), result: Type.Object({}) },
+	/**
+	 * A coordinator's thread that failed, stopped halfway or hasn't started (docs/spec/61 §5.9): `continue` goes on from
+	 * where it was, and its report reaches the coordinator; `leave` stops asking you about it, or keeps it from starting.
+	 */
+	"sessions.side.resolve": { params: Type.Object({ ref: ContainerRef, action: literals("continue", "leave") }), result: Type.Object({}) },
 	/** A side conversation by hand (docs/spec/24 §6, `/side <what>`): your words are its brief. */
 	"sessions.side.start": { params: Type.Object({ ref: ContainerRef, brief: Type.String({ minLength: 1 }), title: Type.Optional(Type.String()) }), result: Type.Object({ ref: ContainerRef }) },
 	/** Automations (docs/spec/27): every one, or those a runner or a project has. */

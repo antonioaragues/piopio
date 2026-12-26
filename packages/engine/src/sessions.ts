@@ -19,7 +19,7 @@ import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
 import { attachmentsDir, copyAttachments, deleteAttachments, toolImageKeeper, type KeptAttachment } from "./attachment-files.js";
 import { draftAgent, type AgentDraft } from "./agent-draft.js";
-import { addWorktree, checkout, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
+import { addWorktree, checkout, commitRest, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
 import { BuildRuntime, NOTES_FILE } from "./runtimes/build.js";
 import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
 import { CodingAgentRuntime } from "./runtimes/coding-agent-runtime.js";
@@ -96,7 +96,7 @@ import { TEMPORARY_TITLE, type CatalogEntry } from "./sessions/catalog-entry.js"
 import { PullRequests } from "./sessions/pull-requests.js";
 import { SessionUsage } from "./sessions/usage.js";
 import { LearnCards } from "./sessions/learn.js";
-import { Children, FOREIGN_WAIT_MS } from "./sessions/children.js";
+import { Children, FOREIGN_WAIT_MS, THREAD_NOTE } from "./sessions/children.js";
 import { Agents } from "./sessions/agents.js";
 import { CONTINUE_PREFIX, continuationNote, staysAfterStop, TurnMarks } from "./sessions/turn-marks.js";
 import { GIVE_UP_MS, NetworkWait } from "./sessions/network-wait.js";
@@ -1589,6 +1589,8 @@ export class Sessions {
 		const run = inner instanceof BuildRuntime && inner.backgroundCommands ? { processes: inner.backgroundCommands } : {};
 		const host = entry.factory?.trial && this.trialHost ? await this.trialHost(entry.projectPath) : this.worktreeHost(inner instanceof BuildRuntime ? inner.projectCommand : undefined);
 		const params = { repo: entry.projectPath, path: entry.cwd!, branch: entry.worktree.branch, base: entry.worktree.base };
+		// A thread's Merge takes all of what you reviewed, not only what it committed (docs/spec/61 §5.9).
+		if (action === "merge" && this.children.isThread(entry)) await commitRest(entry.cwd!, entry.title);
 		const landed = entry.taskWork && action === "merge" ? await this.children.land(entry) : undefined;
 		if (entry.taskWork) restoreGitLink(entry.cwd!, entry.taskWork);
 		const archive = action === "merge" && !entry.taskWork ? await mergeAndTearDown(params, host, run) : await tearDownWorktree({ ...params, force: true }, host, run);
@@ -1597,6 +1599,7 @@ export class Sessions {
 		if (runtime) await (await runtime.catch(() => undefined))?.close();
 		entry.worktree = { ...entry.worktree, finished: action === "merge" ? "merged" : "discarded" };
 		entry.cwd = entry.projectPath;
+		if (entry.side) delete entry.side.files;
 		// A task's agent is in the project's folder now, where others write: it only reads there (HW5).
 		if (entry.taskWork) entry.approvalMode = "read_only";
 		entry.updatedAt = new Date().toISOString();
@@ -3393,6 +3396,8 @@ function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, s
 	if (_remote?.build) rest.projectPath = _remote.build.project;
 	// A queued subagent's brief, for its column until it starts (docs/spec/37).
 	if (rest.parent?.state === "queued" && _b) rest.parent = { ...rest.parent, brief: _b };
+	// A coordinator's thread, the same (docs/spec/61 §5.9), without what Piopio adds for the thread itself.
+	if (rest.side?.state === "queued" && _b?.includes(THREAD_NOTE)) rest.side = { ...rest.side, brief: _b.split("\n\n").filter((part) => !part.startsWith(THREAD_NOTE)).join("\n\n") };
 	return rest;
 }
 

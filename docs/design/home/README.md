@@ -39,7 +39,7 @@ To view the prototype, open `Home Redesign.dc.html` in a browser; it needs `supp
      - Track: bg `#F1EFEB`, radius 11, padding 4, gap 4.
      - Tab: padding 6/14, radius 8, 13pt.
      - Selected tab: white bg, shadow `0 1 2 rgba(0,0,0,.08)`.
-     - The "Waiting on you" tab carries a count badge: 11 semibold, white on `#EE8A3C`, pill, padding 1/6.
+     - The "Waiting on you" tab carries a count badge: 11 semibold, white on `#EE8A3C`, pill, padding 1/6. *(Since 2026-12-25, ink on yolk, as is everything that waits: [waiting](../waiting/README.md).)*
    - Panel: white, 1pt border `#ECEAE5`, radius 16, padding 6.
    - **Waiting on you row** (padding 11/12, radius 10, hover bg `#FBFAF8`):
      - Icon tile: 28×28, radius 8, tinted bg with an 8pt dot.
@@ -78,7 +78,7 @@ To view the prototype, open `Home Redesign.dc.html` in a browser; it needs `supp
 ## Screen: Home (empty, 3b)
 - The content block (max-width 620, gap 22) is centred vertically, nudged up 60.
 - Greeting and AskBox are the same as 3a. Sleeping piopio (56pt) sits on the box at right 26, top −44.
-- After the hint line comes a status row (padding-top 18): a 6pt green dot plus "All quiet. When something needs you, it'll show up here." in 13, `#A8A6A0`.
+- After the hint line comes a status row (padding-top 18): a 6pt green dot (gone since 2026-12-25) plus "All quiet. When something needs you, it'll show up here." in 13, `#A8A6A0`.
 
 ## Sidebar
 Unchanged from the current app. It is mocked in the prototype for context only.

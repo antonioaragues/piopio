@@ -15,7 +15,7 @@ import { answerDecision, TestClient } from "./client.js";
 // their reports reach it, and what you read of its turns.
 
 type Ref = { kind: string; id: string };
-type Summary = { ref: Ref; title: string; cwd?: string; worktree?: { branch: string }; side?: { parent: { id: string }; how: string; state: string; from?: string }; sideProposals?: { id: string; title: string; why: string }[] };
+type Summary = { ref: Ref; title: string; cwd?: string; worktree?: { branch: string; finished?: string }; side?: { parent: { id: string }; how: string; state: string; from?: string; files?: number; brief?: string }; sideProposals?: { id: string; title: string; why: string }[] };
 type Item = { kind: string; text?: string; tool?: string; status?: string; output?: string; callId?: string; parts?: { type: string; text: string }[] };
 type Entry = { sideWoke?: number; sidePending?: string[]; coordinator?: { paused?: true } };
 /** What the scripted model does on a turn that began with this text; undefined: the text's own `call:` lines. */
@@ -334,20 +334,24 @@ test("a restart keeps the record, and the reports its window held go out", async
 	expect((await ctx.sessions()).find((s) => s.title === "A")!.side).toBeUndefined();
 }, 60_000);
 
-test("what you read: tell_user is a message and the rest folds; your turn always shows an answer, a report's may show none", async () => {
+test("what you read: tell_user is a message and the rest folds; a turn that told you nothing shows its last text", async () => {
 	const at = "2026-12-25T10:00:00Z";
 	const user = (id: string, text: string) => ({ kind: "user", id, at, text }) as TimelineItem;
 	const says = (id: string, text: string, status = "done") => ({ kind: "assistant", id, at, status, parts: [{ type: "text", text }] }) as TimelineItem;
 	const tool = (id: string, name: string, args: object = {}, status = "done") => ({ kind: "tool", id, at, callId: id, tool: name, args, status }) as TimelineItem;
 	const shown = (items: TimelineItem[], coordinator = true) => fold(items, coordinator).map((i) => (i.kind === "assistant" ? i.parts.filter((p) => p.type === "text").map((p) => p.text).join("") : i.kind));
 
-	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), tool("m", "tell_user", { message: "Done: PDF works" }), says("b", "Told them")])).toEqual(["user", "steps", "Done: PDF works", "steps"]);
+	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), tool("m", "tell_user", { message: "Done: PDF works" }), says("b", "Told them")])).toEqual(["user", "steps", "Done: PDF works"]);
+	// After its message: nothing while it only thinks or closes the turn; its line once it does something else.
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok", "streaming")])).toEqual(["user", "Yes"]);
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok"), tool("t", "read"), says("c", "ok")])).toEqual(["user", "Yes", "steps"]);
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "Lost", "error")])).toEqual(["user", "Yes", "Lost"]);
 	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), says("b", "It's 3")])).toEqual(["user", "steps", "It's 3"]);
-	expect(shown([user("u", "[Side] “A” (s) finished."), tool("t", "side_read"), says("b", "Nothing new")])).toEqual(["user", "steps"]);
+	expect(shown([user("u", "[Side] “A” (s) finished."), tool("t", "side_read"), says("b", "Nothing new")])).toEqual(["user", "steps", "Nothing new"]);
 	// Errors show whatever the turn; an answer that isn't the coordinator's any more reads as it was, with its messages.
 	expect(shown([user("u", "[Side] “A” (s) finished."), says("b", "Lost", "error")])).toEqual(["user", "Lost"]);
 	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), says("b", "It's 3")], false)).toEqual(["user", "Looking", "steps", "It's 3"]);
-	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok")], false)).toEqual(["user", "Yes", "steps"]);
+	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "ok")], false)).toEqual(["user", "Yes"]);
 	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }, "error"), says("b", "Hm")])).toEqual(["user", "steps", "Hm"]);
 	// The same copy each time, so nothing is sent again.
 	const items = [user("u", "hi"), tool("m", "tell_user", { message: "Yes" })];
@@ -375,3 +379,61 @@ test("the prompt lists closed requests in a line, deleted threads, and the rule 
 	expect(text).toContain("outside those requests:\n- s2: Two · proposed");
 	expect(text).not.toContain("asked before threads start");
 });
+
+test("a finished thread says how many files it changed; Merge brings in all of them, also what it left uncommitted", async () => {
+	const ctx = await Ctx.start(60_000);
+	const { id, path } = await ctx.project();
+	const ref = await ctx.add(id);
+	const work = `${bash("echo one > one.txt && git add -A && git -c user.name=T -c user.email=t@t commit -qm one")}\n${bash("echo two > two.txt && echo more >> README.md")}`;
+	await ctx.ask(ref, `Go\n${call("request_add", { words: "Go" })}\n${start("Writes", work)}\n${start("Reads", bash("cat README.md"))}`);
+	const threads = await until(() => ctx.threads(ref), (t) => t.length === 2 && t.every((x) => x.side!.state === "done"));
+	const writes = threads.find((t) => t.title === "Writes")!;
+	expect(writes.side!.files).toBe(3);
+	expect(threads.find((t) => t.title === "Reads")!.side!.files).toBe(0);
+	// The project moved on meanwhile: that isn't the thread's.
+	writeFileSync(join(path, "mine.txt"), "mine\n");
+	execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", "add", "-A"], { cwd: path });
+	execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qm", "mine"], { cwd: path });
+	await ctx.ask(writes.ref, "Anything else?");
+	await until(() => ctx.threads(ref), (t) => t.find((x) => x.title === "Writes")!.side!.files === 3);
+	await ctx.client.call("sessions.finish", { ref: writes.ref, action: "merge" });
+	expect(readFileSync(join(path, "one.txt"), "utf8")).toBe("one\n");
+	expect(readFileSync(join(path, "two.txt"), "utf8")).toBe("two\n");
+	expect(readFileSync(join(path, "README.md"), "utf8")).toContain("more");
+	const merged = (await ctx.threads(ref)).find((t) => t.title === "Writes")!;
+	expect(merged).toMatchObject({ worktree: { finished: "merged" }, side: { state: "done" } });
+	expect(merged.side!.files).toBeUndefined();
+}, 60_000);
+
+test("a queued thread shows its brief and takes what you add; one that stopped goes on and reports, or is left", async () => {
+	const ctx = await Ctx.start(100);
+	const { id } = await ctx.project();
+	const ref = await ctx.add(id);
+	const resolve = (thread: Ref, action: string) => ctx.client.call("sessions.side.resolve", { ref: thread, action });
+	await ctx.ask(ref, `Go\n${call("request_add", { words: "Go" })}\n${[1, 2, 3, 4].map((n) => start(`T${n}`, bash("sleep 6"))).join("\n")}\n${start("Fifth", "The fifth")}\n${start("Sixth", "The sixth")}`);
+	const named = async (title: string) => (await ctx.threads(ref)).find((t) => t.title === title)!;
+	const fifth = await named("Fifth");
+	expect(fifth.side).toMatchObject({ state: "queued", brief: "The fifth" });
+	await ctx.say(fifth.ref, "And this");
+	expect((await named("Fifth")).side).toMatchObject({ state: "queued", brief: "The fifth\n\nAnd this" });
+	await resolve((await named("Sixth")).ref, "leave");
+	expect((await named("Sixth")).side!.state).toBe("stopped");
+	await expect(resolve((await named("T1")).ref, "continue")).rejects.toThrow(/isn't stopped/);
+	await until(() => named("Fifth"), (t) => t.side!.state === "done");
+	expect(ctx.turns.some((t) => t.text.startsWith("The fifth") && t.text.endsWith("And this"))).toBe(true);
+	expect(ctx.turns.some((t) => t.text.startsWith("The sixth"))).toBe(false);
+
+	// As a failed turn leaves it.
+	const one = await named("T1");
+	const entry = ctx.engine.sessions.children["host"].get(one.ref.id)!;
+	entry.side!.state = "failed";
+	const before = (await until(() => ctx.reports(ref), (r) => r.some((x) => x.includes("“Fifth”")))).length;
+	await resolve(one.ref, "continue");
+	await until(() => named("T1"), (t) => t.side!.state === "done");
+	expect(ctx.turns.some((t) => t.text.startsWith("[Continue] Your last turn ended"))).toBe(true);
+	await until(() => ctx.reports(ref), (r) => r.length > before && r.at(-1)!.includes("“T1”"));
+	entry.side!.state = "failed";
+	await resolve(one.ref, "leave");
+	expect((await named("T1")).side!.state).toBe("stopped");
+	await expect(resolve(ref, "leave")).rejects.toThrow(/coordinator's threads/);
+}, 60_000);

@@ -158,7 +158,7 @@ struct SideOfferView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(nsColor: DS.fg)).lineLimit(1)
                         HStack(spacing: 6) {
-                            if s.state == "needs_you" { Circle().fill(Color(nsColor: DS.accent)).frame(width: 6, height: 6) }
+                            if s.state == "needs_you" { WaitingDot() }
                             Text("Side conversation · \(SideOfferModel.state(s))").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1)
                         }
                     }

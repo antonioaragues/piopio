@@ -40,8 +40,23 @@ public enum DS {
     public static let inv = dynamic(rgb(0x1F1F1E), rgb(0xECECEA))
     public static let invfg = dynamic(.white, rgb(0x1E1E1D))
 
-    // MARK: Status. Chrome uses none of these: blue is the only status color (the "needs you" dot). Green and red are
-    // for code (diff +/−) and the few places that must say "failed".
+    // MARK: Waiting on you (docs/design/waiting): the one status with a colour of its own, yolk.
+    /// The dot and the counts.
+    public static let waiting = dynamic(rgb(0xFFD75E), rgb(0xFFD75E))
+    /// The dot's edge: ink in light mode, where yolk alone is too pale on white; the dot's own colour in dark.
+    public static let waitingEdge = dynamic(rgb(0x1F1F1E), rgb(0xFFD75E))
+    /// Text on `waiting`, in both modes.
+    public static let waitingInk = rgb(0x1F1F1E)
+    /// Behind what asks: the composer's tray, a chat's card, Home's open row.
+    public static let waitingTint = dynamic(rgb(0xFFF4CF), rgb(0x3D3621))
+    public static let waitingLine = dynamic(rgb(0x785800).withAlphaComponent(0.16), rgb(0xFFD75E).withAlphaComponent(0.20))
+    /// Secondary text on `waitingTint`.
+    public static let waitingText = dynamic(rgb(0x6A5C30), rgb(0xCDBF93))
+    /// What it would do or send, inset on `waitingTint`.
+    public static let waitingWell = dynamic(NSColor.white.withAlphaComponent(0.75), NSColor.black.withAlphaComponent(0.22))
+
+    // MARK: Status. Chrome uses none of these: `waiting` is the only status color. Green and red are for code (diff +/−)
+    // and the few places that must say "failed".
     public static let green = dynamic(rgb(0x3A8A55), rgb(0x6CC28A))
     public static let amber = dynamic(rgb(0xB7791F), rgb(0xE0A955))
     public static let red = dynamic(rgb(0xC2493F), rgb(0xEF7D72))
@@ -55,7 +70,7 @@ public enum DS {
 
     // MARK: Accent (follows the system accent)
     public static let accent = NSColor.controlAccentColor
-    /// Selected rows: grey, not tinted (blue is only for links, the caret and the "needs you" dot).
+    /// Selected rows: grey, not tinted (blue is only for links and the caret).
     public static let accentSoft = chip
     public static let accentLine = NSColor(name: "piopio.accentLine") { a in
         NSColor.controlAccentColor.withAlphaComponent(isDark(a) ? 0.60 : 0.45)

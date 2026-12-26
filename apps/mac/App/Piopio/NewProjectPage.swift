@@ -1,10 +1,11 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 // New project (docs/spec/18 CF4): a project is always a folder. Given a name, Piopio makes one in ~/Piopio with an
 // AGENTS.md (what every conversation there is told) and a NOTES.md (what they keep for each other); or you open a
-// folder you already have. A centered start page in the main window, like the conversation's.
+// folder you already have. A page with one question in the main window, like the conversation's.
 
 extension Notification.Name {
     /// Opens the New project page. Object: the conversation to continue in the new folder (Continue in › New Project…).
@@ -15,8 +16,16 @@ extension Notification.Name {
     static let cloneRepository = Notification.Name("piopio.cloneRepository")
 }
 
-/// New project: a name and, optionally, instructions; or a folder on this Mac instead. `done` gets the project, or nil
-/// for Back (Esc).
+/// Projects made this run without instructions: their first page offers to write them (docs/spec/18 §17).
+@MainActor @Observable final class FreshProjects {
+    static let shared = FreshProjects()
+    var ids: Set<String> = []
+    /// Captures (PIOPIO_DEMO_NAME_PROJECT): the page starts an empty one with this name ("" only shows its fields).
+    var demoName: String?
+}
+
+/// New project (docs/design/waiting): which folder? Drop one, choose it, or pick one used lately on this Mac; or start
+/// an empty one, or clone. `done` gets the project, or nil for Back (Esc).
 struct NewProjectPage: View {
     let engine: EngineController
     /// The conversation that asked, to continue in the new folder.
@@ -27,96 +36,129 @@ struct NewProjectPage: View {
     @State private var error: String?
     @State private var saving = false
     @State private var cloning = false
-    /// The three ways in come first (ux-ui audit 2026-12-12); the name and instructions are the third one's next step.
     @State private var startingEmpty = false
+    @State private var recent: [RecentFolder] = []
+    @State private var dropping = false
     @FocusState private var focus: StartField?
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var folderName: String { trimmed.isEmpty ? "Name" : trimmed.replacingOccurrences(of: "/", with: "-") }
 
-    private var description: String {
-        if let continuing, let title = engine.threads.first(where: { $0.ref == continuing })?.title ?? engine.buildSessions.first(where: { $0.ref == continuing })?.title {
-            return "A folder for a subject. “\(title)” continues there once it's made."
-        }
-        return "A folder for a subject: its files, and conversations that work on them and keep shared notes."
+    /// "“Trip to Lisbon” continues there once it's made."
+    private var continues: String? {
+        guard let continuing, let title = engine.threads.first(where: { $0.ref == continuing })?.title ?? engine.buildSessions.first(where: { $0.ref == continuing })?.title else { return nil }
+        return "“\(title)” continues there."
     }
 
     var body: some View {
-        if startingEmpty { form } else { choices }
+        Group { if startingEmpty { naming } else { which } }
+            .disabled(saving)
+            .onAppear {
+                if let demo = FreshProjects.shared.demoName {
+                    FreshProjects.shared.demoName = nil
+                    name = demo; startingEmpty = true
+                    if !demo.isEmpty { Task { try? await Task.sleep(for: .seconds(1)); create() } }
+                }
+            }
     }
 
-    /// How: a folder you have, a repository, or an empty one.
-    private var choices: some View {
-        StartColumn(top: 112) {
-            StartHeader(kind: .project, description: description) { TitleText(text: "New project") }
-            VStack(alignment: .leading, spacing: 8) {
-                choice("folder", "Open a folder you have", "Its conversations read and change its files", action: chooseFolder)
-                if continuing == nil {
-                    choice("arrow.down.to.line", "Clone from GitHub", "A repository, into a folder in ~/Piopio") { cloning = true }
+    // MARK: Which folder
+
+    private var which: some View {
+        AskPage {
+            AskTitle("Which folder shall we work in?")
+            if let continues { Text(continues).font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.top, -14).padding(.bottom, 22) }
+            dropZone
+            StartError(text: error).padding(.top, error == nil ? 0 : 12)
+            if !recent.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    StartRowsLabel("Lately on this Mac")
+                    ForEach(recent) { f in
+                        StartRow(symbol: "folder", title: f.url.lastPathComponent, detail: f.branch == nil ? "folder" : "code",
+                                 trailing: RelativeDateTimeFormatter().localizedString(for: f.modified, relativeTo: .now), help: f.path) { open(f.url) }
+                    }
                 }
-                choice("plus", "Start an empty one", "A folder in ~/Piopio; then a name and instructions") {
-                    startingEmpty = true
-                }
-                StartError(text: error)
-                HStack {
-                    Spacer()
-                    Button("Back") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                }
-                .padding(.top, 6)
+                .padding(.top, 26)
             }
-            .padding(.top, 8)
+            HStack(spacing: 4) {
+                Text("Nothing yet?")
+                TextLink("Start an empty one", help: "A folder in ~/Piopio") { error = nil; startingEmpty = true }
+                if continuing == nil {
+                    Text("or")
+                    TextLink("clone from GitHub", help: "A repository, into a folder in ~/Piopio") { cloning = true }
+                }
+            }
+            .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+            .padding(.top, 20).padding(.leading, 12)
         }
-        .disabled(saving)
+        .task {
+            let known = Set(engine.projects.map(\.path))
+            recent = Array(await Task.detached { RecentFolder.scan().filter { !known.contains($0.url.path) } }.value.prefix(3))
+        }
         .sheet(isPresented: $cloning) { CloneSheet(engine: engine) { project in cloning = false; if let project { done(project) } } }
         .onExitCommand { done(nil) }
     }
 
-    private func choice(_ icon: String, _ title: String, _ detail: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg2)
-                    .frame(width: 32, height: 32)
-                    .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
-                    Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3)
+    private var dropZone: some View {
+        HStack(spacing: 18) {
+            Image(systemName: "folder.fill").font(.system(size: 34)).foregroundStyle(Color.dsFg3.opacity(0.55)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Drop a folder here").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text("Bills, a book, some code. It stays where it is.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
-            .padding(.horizontal, 12).frame(height: 56)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
-            .contentShape(Rectangle())
+            Spacer(minLength: 12)
+            MainAction(title: "Choose a Folder…", busy: saving, enabled: true, action: chooseFolder)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 24).padding(.vertical, 24)
+        .background(dropping ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(dropping ? Color.dsFg2 : Color.dsFg3, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let folder = urls.first(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }) else {
+                error = "That isn't a folder. Drop the folder it's in."
+                return false
+            }
+            open(folder)
+            return true
+        } isTargeted: { dropping = $0 }
     }
 
-    /// An empty one: its name and, optionally, instructions.
-    private var form: some View {
-        StartColumn(top: 112) {
-            StartHeader(kind: .project, description: description) {
-                TitleField(placeholder: "Project name", text: $name, focused: $focus) { focus = .text }
+    // MARK: An empty one
+
+    private var naming: some View {
+        AskPage {
+            AskTitle("What are we starting?")
+            fieldLabel("Its name")
+            TextField("", text: $name, prompt: Text("Garden").foregroundStyle(Color.dsFg3))
+                .textFieldStyle(.plain).font(.system(size: 20, weight: .semibold))
+                .focused($focus, equals: .name)
+                .onSubmit { focus = .text }
+                .accessibilityLabel("Its name")
+                .padding(.horizontal, 14).frame(height: 46)
+                .modifier(NamingField())
+            fieldLabel("Anything I should always know? You can leave it for later.").padding(.top, 18)
+            TextField("", text: $instructions, prompt: Text("North-facing, clay soil. Answer in Spanish.").foregroundStyle(Color.dsFg3), axis: .vertical)
+                .textFieldStyle(.plain).font(.system(size: 15)).lineLimit(3...10).lineSpacing(3)
+                .focused($focus, equals: .text)
+                .accessibilityLabel("Anything I should always know?")
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .modifier(NamingField())
+                .help("Kept in the folder's AGENTS.md, which every conversation there reads")
+            StartError(text: error).padding(.top, error == nil ? 0 : 12)
+            HStack(spacing: 14) {
+                Text("I'll make the folder ~/Piopio/\(folderName)").font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 12)
+                Button("Back") { error = nil; startingEmpty = false }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
+                MainAction(title: "Create Project ⌘↩", busy: saving, enabled: !trimmed.isEmpty, action: create)
             }
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Instructions (optional)").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
-                TextEditor(text: $instructions)
-                    .focused($focus, equals: .text)
-                    .accessibilityLabel("Project instructions")
-                    .font(.system(size: 13)).scrollContentBackground(.hidden).padding(12).frame(height: 102)
-                    .composerBox()
-                FinePrint("Makes the folder ~/Piopio/\(folderName), with the instructions in AGENTS.md and the shared notes in NOTES.md. Edit them there any time.")
-                StartError(text: error)
-                HStack {
-                    Spacer()
-                    Button("Back") { startingEmpty = false }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                    MainAction(title: "Create project ⌘↩", busy: saving, enabled: !trimmed.isEmpty, action: create)
-                }
-            }
+            .padding(.top, 18)
         }
-        .disabled(saving)
         .onAppear { focus = .name }
         .onExitCommand { startingEmpty = false }
+    }
+
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text).font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.bottom, 6)
     }
 
     private func create() {
@@ -129,6 +171,7 @@ struct NewProjectPage: View {
             defer { saving = false }
             do {
                 let project = try await engine.createProject(name: projectName, instructions: text.isEmpty ? nil : text)
+                if text.isEmpty { FreshProjects.shared.ids.insert(project.id) }
                 done(project)
             }
             catch { self.error = ((error as? EngineError)?.message ?? error.localizedDescription) + " Nothing was made." }
@@ -141,10 +184,24 @@ struct NewProjectPage: View {
         panel.canChooseFiles = false
         panel.prompt = "Open"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        open(url)
+    }
+
+    private func open(_ url: URL) {
+        guard !saving else { return }
         saving = true
+        error = nil
         Task {
             defer { saving = false }
             if let project = await engine.addProject(url) { done(project) } else { error = "Couldn't open that folder." }
         }
+    }
+}
+
+private struct NamingField: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
     }
 }

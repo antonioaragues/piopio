@@ -348,7 +348,7 @@ private struct HomeTabs: View {
             HStack(spacing: 6) {
                 Text(only.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg2)
                 if only == .waiting, count > 0 {
-                    CountBadge(count: count)
+                    WaitingCount(count)
                 }
             }
             .padding(.leading, 4)
@@ -372,7 +372,7 @@ struct StatusTile: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone.tint)
             .frame(width: 28, height: 28)
-            .overlay(Circle().fill(tone.dot).frame(width: 8, height: 8))
+            .overlay { if tone == .waiting { WaitingDot(size: 8) } else { Circle().fill(tone.dot).frame(width: 8, height: 8) } }
     }
 }
 
@@ -409,6 +409,8 @@ struct AskBox: View {
     var perch: Perch?
     /// Home's own box takes what waits as tokens (docs/spec/59 WC13).
     var asks = false
+    /// The New conversation page's suggestions: what's written here, both ways.
+    var written: Binding<String>?
     @State private var text = ""
     /// A restored draft isn't typing.
     @State private var restoring = false
@@ -424,9 +426,10 @@ struct AskBox: View {
         var top: CGFloat
     }
 
-    init(engine: EngineController, item: Binding<SidebarItem>, projectId: String? = nil, showsWhere: Bool = true, prominent: Bool = false, perch: Perch? = nil, temporary: Binding<Bool> = .constant(false), asks: Bool = false) {
+    init(engine: EngineController, item: Binding<SidebarItem>, projectId: String? = nil, showsWhere: Bool = true, prominent: Bool = false, perch: Perch? = nil, temporary: Binding<Bool> = .constant(false), asks: Bool = false, written: Binding<String>? = nil) {
         self.engine = engine
         self.asks = asks
+        self.written = written
         _item = item
         temporaryBinding = temporary
         self.projectId = projectId
@@ -622,8 +625,11 @@ struct AskBox: View {
         }
         .onChange(of: text) { _, t in
             mention(t); saveHomeDraft()
+            if let written, written.wrappedValue != t { written.wrappedValue = t }
             if restoring { restoring = false } else { perch?.model.typed(t) }
         }
+        // A suggestion chosen under the box: its words, with the cursor after them.
+        .onChange(of: written?.wrappedValue) { _, t in if let t, t != text { text = t; focused = true } }
         .onChange(of: attachments) { _, _ in saveHomeDraft() }
         .onChange(of: targetRaw) { _, _ in mode = nil; workOn = WorkOnDraft(); plan = false; if target != .chat { temporary = false } }
         // Turning temporary on or off moves the draft between memory and disk.

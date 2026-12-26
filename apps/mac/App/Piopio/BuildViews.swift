@@ -75,11 +75,21 @@ struct BuildSessionView: View {
     @State private var sessionWidth = 1200.0
     /// The conversation keeps at least this much beside the panel.
     static let minConversation = 460.0
-    private var panelShown: Bool { showInspector && !panelAutoHidden }
+    private var panelShown: Bool { showInspector && !threadsUp && !panelAutoHidden }
+    /// A coordinator's Threads (docs/spec/61 §4.2) have the column until you hide them or open another panel.
+    @State private var threadsOn = true
+    private var threadsUp: Bool { coordinated != nil && threadsOn }
+    /// The thread open in their place.
+    @State private var threadOpen: String?
+    /// The thread whose changes you review in the conversation's place.
+    @State private var threadReviewed: String?
+    private var inReview: Bool { reviewing || threadReviewed != nil }
+    @AppStorage("threadsWidth") private var threadsPreferred = 330.0
+    @AppStorage("threadWidth") private var threadPreferred = 440.0
     /// The subagent open in the column instead of its panel (docs/spec/37 SB4).
     @State private var subagentOpen: String?
     @AppStorage("subagentWidth") private var subagentPreferred = 400.0
-    private var columnShown: Bool { (showInspector || subagentOpen != nil) && !panelAutoHidden }
+    private var columnShown: Bool { (showInspector || subagentOpen != nil || threadsUp) && !panelAutoHidden }
     /// The subagent the column shows now: none while a narrow window hides the column, so no row looks open.
     private var subagentShown: String? { panelAutoHidden ? nil : subagentOpen }
     @AppStorage("sessionPanel") private var inspectorTab = SessionPanel.inspector
@@ -88,13 +98,17 @@ struct BuildSessionView: View {
     @AppStorage("browserWidth") private var browserPreferred = 440.0
     @AppStorage("inspectorWidth") private var inspectorPreferred = 300.0
     /// The narrowest each panel goes; below that line the window hides it instead.
-    private var panelMin: Double { subagentOpen != nil ? 340 : inspectorTab == .browser ? 320 : inspectorTab == .files ? 240 : 280 }
+    private var panelMin: Double { subagentOpen != nil ? 340 : threadsUp ? (threadOpen != nil ? 340 : 280) : inspectorTab == .browser ? 320 : inspectorTab == .files ? 240 : 280 }
     /// The widest the panel may be: the conversation keeps at least `minConversation`.
     private var panelMax: Double { max(panelMin, sessionWidth - CardLayout.margin - Self.minConversation) }
     private var panelPreferred: Double {
-        get { subagentOpen != nil ? subagentPreferred : inspectorTab == .browser ? browserPreferred : inspectorTab == .files ? filesPreferred : inspectorPreferred }
+        get { subagentOpen != nil ? subagentPreferred : threadsUp ? (threadOpen != nil ? threadPreferred : threadsPreferred) : inspectorTab == .browser ? browserPreferred : inspectorTab == .files ? filesPreferred : inspectorPreferred }
         nonmutating set {
             if subagentOpen != nil { subagentPreferred = newValue; return }
+            if threadsUp {
+                if threadOpen != nil { threadPreferred = newValue } else { threadsPreferred = newValue }
+                return
+            }
             switch inspectorTab {
             case .browser: browserPreferred = newValue
             case .files: filesPreferred = newValue
@@ -129,7 +143,7 @@ struct BuildSessionView: View {
 
     /// The column's leading edge: drag to resize it, between its narrowest and what leaves the conversation its room.
     private var panelResizeHandle: some View {
-        ColumnResizeHandle(name: subagentOpen != nil ? "Subagent" : inspectorTab.title, width: panelWidth, range: panelMin...panelMax,
+        ColumnResizeHandle(name: subagentOpen != nil ? "Subagent" : threadsUp ? "Threads" : inspectorTab.title, width: panelWidth, range: panelMin...panelMax,
                            preferred: Binding(get: { panelPreferred }, set: { panelPreferred = $0 }))
     }
 
@@ -138,11 +152,11 @@ struct BuildSessionView: View {
         // the window, the Browser in a card of its own.
         HStack(spacing: CardLayout.margin) {
             VStack(spacing: 0) {
-                if !reviewing { header }
-                if !reviewing, let side = summary.side { SideStartedBar(engine: engine, side: side) }
-                if !reviewing, let startedBy = summary.startedBy { OutsideStartedBar(startedBy: startedBy) }
-                if !reviewing, let parent = summary.parent { SideStartedBar(engine: engine, subagentOf: parent.id) }
-                if !reviewing, let move = summary.move { CloudMoveStrip(engine: engine, summary: summary, move: move) }
+                if !inReview { header }
+                if !inReview, let side = summary.side { SideStartedBar(engine: engine, side: side) }
+                if !inReview, let startedBy = summary.startedBy { OutsideStartedBar(startedBy: startedBy) }
+                if !inReview, let parent = summary.parent { SideStartedBar(engine: engine, subagentOf: parent.id) }
+                if !inReview, let move = summary.move { CloudMoveStrip(engine: engine, summary: summary, move: move) }
                 if let notice = git?.notice {
                     Text(notice.text).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .lineLimit(2).padding(.horizontal, 24).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading)
@@ -160,13 +174,15 @@ struct BuildSessionView: View {
                         .padding(.horizontal, 24).padding(.bottom, 8)
                 }
                 // A review by an agent of this session (or this review's own findings, for a pull request).
-                if !reviewing, !chatLens, let review = summary.review {
+                if !inReview, !chatLens, let review = summary.review {
                     ReviewPanel(review: review, session: session)
                         .frame(maxWidth: DS.column)
                         .padding(.horizontal, 24).padding(.bottom, 8)
                 }
                 if reviewing {
                     DiffReview(session: session, title: summary.title, selected: reviewFile, commit: !chatLens && git?.status?.repo == true && (git?.changedCount ?? 0) > 0 ? { committing = true } : nil) { reviewing = false }
+                } else if let id = threadReviewed, let thread = engine.buildSessions.first(where: { $0.ref.id == id }) {
+                    ThreadReview(engine: engine, thread: engine.thread(thread.ref), title: "Threads / \(thread.title)") { threadReviewed = nil }.id(id)
                 } else {
                     conversation
                 }
@@ -177,12 +193,14 @@ struct BuildSessionView: View {
                 }
             }
             .contentCard()
-            if columnShown && !reviewing {
+            if columnShown && !inReview {
                 VStack(spacing: 0) {
                     if let open = subagentOpen {
                         SubagentPanel(engine: engine, parentId: summary.ref.id, selected: open,
                                       select: { id in subagentOpen = id },
                                       close: { withAnimation(.easeOut(duration: 0.15)) { subagentOpen = nil } })
+                    } else if threadsUp {
+                        threadsColumn
                     } else {
                     switch inspectorTab {
                     case .files:
@@ -204,7 +222,7 @@ struct BuildSessionView: View {
                 }
                 .frame(width: panelWidth)
                 .frame(maxHeight: .infinity, alignment: .top)
-                .contentCard(subagentOpen != nil || inspectorTab == .browser)
+                .contentCard(subagentOpen != nil || (threadsUp ? threadOpen != nil : inspectorTab == .browser))
                 .overlay(alignment: .leading) { panelResizeHandle }
             }
         }
@@ -225,6 +243,7 @@ struct BuildSessionView: View {
         .task { await session.open() }
         .task(id: summary.ref.id) {
             backgroundClearedAt = BackgroundBlock.clearedAt(summary.ref.id)
+            threadsOn = !Self.threadsHidden.contains(summary.ref.id)
             showInspector = Self.inspectorChoice(summary.ref.id) ?? hasChanges
             // PIOPIO_DEMO_PANEL=files | files:touched | files:<path> | inspector: captures open on that panel.
             if let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_PANEL"] {
@@ -236,7 +255,7 @@ struct BuildSessionView: View {
         }
         .onChange(of: hasChanges) { _, changed in
             // Opens on the Inspector the first time a turn changes files; a panel you already have open stays as it is.
-            if changed, !showInspector, Self.inspectorChoice(summary.ref.id) == nil {
+            if changed, !showInspector, !threadsUp, Self.inspectorChoice(summary.ref.id) == nil {
                 inspectorTab = .inspector
                 withAnimation(.easeOut(duration: 0.15)) { showInspector = true }
             }
@@ -301,7 +320,7 @@ struct BuildSessionView: View {
                 session.document.bottomInset = height + 40
             }
         }
-        .modifier(SideOffers(engine: engine, ref: summary.ref, document: session.document))
+        .modifier(SideOffers(engine: engine, ref: summary.ref, document: session.document, openHere: coordinated == nil ? nil : { openThread($0) }))
         .modifier(CoordinatorRemoval(engine: engine, project: coordinated, asking: $removingCoordinator))
         // Its subagents' rows say where each stands, and which one is open beside (docs/spec/37).
         .onChange(of: subagents, initial: true) { _, now in
@@ -459,12 +478,68 @@ struct BuildSessionView: View {
     /// file, a page the model opens) comes through here, so none of them changes a column you can't see.
     private func reveal(_ view: SessionPanel) {
         subagentOpen = nil
+        threadsOn = false
         inspectorTab = view
         showInspector = true
         panelAutoHidden = false
     }
 
+    /// The Threads icon: shows them (all of them, with one open), or hides the column.
+    private func toggleThreads() {
+        withAnimation(.easeOut(duration: 0.15)) {
+            if threadsUp, columnShown, subagentOpen == nil {
+                threadsOn = false
+                showInspector = false
+            } else {
+                subagentOpen = nil
+                threadOpen = nil
+                threadsOn = true
+                panelAutoHidden = false
+            }
+        }
+        rememberInspector()
+    }
+
+    /// A thread, from its row or its line in the conversation: in the column, or as a page when the window is too narrow.
+    private func openThread(_ id: String) {
+        guard !panelAutoHidden else { return openConversation(engine, id) }
+        withAnimation(.easeOut(duration: 0.15)) {
+            subagentOpen = nil
+            threadsOn = true
+            threadOpen = id
+        }
+    }
+
+    private func reviewThread(_ id: String) { threadReviewed = id }
+
+    /// The Threads panel, or the thread open in its place.
+    @ViewBuilder private var threadsColumn: some View {
+        if let id = threadOpen, let thread = engine.sides(of: summary.ref.id).first(where: { $0.ref.id == id }) {
+            ThreadBeside(engine: engine, thread: thread, review: reviewThread, back: { withAnimation(.easeOut(duration: 0.15)) { threadOpen = nil } })
+        } else {
+            ThreadsPanel(engine: engine, coordinator: summary, open: openThread, review: reviewThread, close: toggleThreads)
+        }
+    }
+
+    /// Coordinators whose Threads you hid.
+    private static var threadsHidden: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "threadsHidden") ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: "threadsHidden") }
+    }
+
+    private var threadsButton: some View {
+        let on = threadsUp && columnShown && subagentOpen == nil
+        let waiting = engine.threads(of: summary).waiting
+        return ToolbarIcon(symbol: "rectangle.stack", label: "Threads", on: on, help: on ? "Hide the threads" : waiting > 0 ? "Threads: \(waiting) waiting on you" : "Threads", action: toggleThreads)
+            .overlay(alignment: .topTrailing) {
+                if !on, waiting > 0 { WaitingCount(waiting, size: 9).offset(x: 2, y: -1).allowsHitTesting(false).accessibilityHidden(true) }
+            }
+    }
+
     private func rememberInspector() {
+        if coordinated != nil {
+            if threadsOn { Self.threadsHidden.remove(summary.ref.id) } else { Self.threadsHidden.insert(summary.ref.id) }
+        }
         var all = (UserDefaults.standard.dictionary(forKey: "inspectorOpen") as? [String: Bool]) ?? [:]
         all[summary.ref.id] = showInspector
         UserDefaults.standard.set(all, forKey: "inspectorOpen")
@@ -492,17 +567,16 @@ struct BuildSessionView: View {
 
     private func viewButton(_ view: SessionPanel) -> some View {
         let on = panelShown && subagentOpen == nil && inspectorTab == view
-        // A blue dot on Inspector while something waits on you (an approval, a question, a command the sandbox stopped).
+        // A yolk dot on Inspector while something waits on you (an approval, a question, a command the sandbox stopped).
         let needsYou = view == .inspector && session.state?.status == .waitingApproval
-        // While the column doesn't show Summary, how many commands and subagents run (docs/spec/43 BG8); the blue
+        // While the column doesn't show Summary, how many commands and subagents run (docs/spec/43 BG8); the yolk
         // dot wins, since it asks for you.
         let running = view == .inspector && !on && !needsYou ? backgroundRunning : 0
         let help = on ? "Hide the \(view.title.lowercased())" : running > 0 ? "\(running) running in the background" : view.help
         return ToolbarIcon(symbol: view.symbol, label: view.title, on: on, help: help) { show(view) }
             .overlay(alignment: .topTrailing) {
                 if needsYou {
-                    Circle().fill(Color.accentColor).frame(width: 7, height: 7)
-                        .overlay(Circle().strokeBorder(Color.dsWin, lineWidth: 1.5))
+                    WaitingDot(size: 8)
                         .offset(x: -4, y: 3)
                         .accessibilityLabel("Waiting on you")
                 } else if running > 0 {
@@ -528,6 +602,7 @@ struct BuildSessionView: View {
             PageTitle(name: summary.title, subtitle: subtitle)
         } actions: {
             HStack(spacing: 2) {
+                if coordinated != nil { threadsButton }
                 viewButton(.inspector)
                 viewButton(.files)
                 viewButton(.browser)
@@ -683,7 +758,7 @@ struct PromptCard: View {
     private var planBar: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                WaitingDot()
                 Text("Build this plan?").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                 Text(prompt.title.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                 Spacer(minLength: 8)
@@ -714,12 +789,12 @@ struct PromptCard: View {
         if let reply = tray.takeReply() { answer(PromptResponse(decision: .deny, text: reply)) } else { tray.focusReply() }
     }
 
-    /// Approvals and questions (docs/design/grey 11c, 11d): a blue dot and the question, its context on the right,
+    /// Approvals and questions (docs/design/grey 11c, 11d; docs/design/waiting): a yolk dot and the question, its context on the right,
     /// what will happen, then the secondary actions as text and one black answer on the right.
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Circle().fill(Color.accentColor).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2.5 }
+                WaitingDot().alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                 Text(heading).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if let step { Text(step).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
@@ -746,7 +821,7 @@ struct PromptCard: View {
                     }
                     .frame(maxHeight: 180)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, -16)
+                    .modifier(PromptDetail(inTray: tray != nil, bleeds: true))
                 } else {
                     ScrollView {
                         Group {
@@ -757,6 +832,7 @@ struct PromptCard: View {
                     }
                     .frame(maxHeight: prompt.tool == "bash" ? 240 : 120)
                     .fixedSize(horizontal: false, vertical: true)
+                    .modifier(PromptDetail(inTray: tray != nil, bleeds: false))
                 }
             }
             if let sites = prompt.sites, !sites.isEmpty { connectsTo(sites) }
@@ -987,6 +1063,19 @@ struct KeyBadge: View {
 }
 
 /// A card on its own (Needs you) gets the ask card; in the composer's tray, only the padding.
+/// What a prompt would do: inset in the yolk tray (docs/design/waiting); on a card, a diff runs edge to edge.
+private struct PromptDetail: ViewModifier {
+    let inTray: Bool
+    let bleeds: Bool
+    func body(content: Content) -> some View {
+        if inTray {
+            content.padding(.horizontal, bleeds ? 0 : 12).padding(.vertical, 9)
+                .background(Color.dsWaitingWell)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
+        } else { content.padding(.horizontal, bleeds ? -16 : 0) }
+    }
+}
+
 private struct PromptShell: ViewModifier {
     let inTray: Bool
     func body(content: Content) -> some View {

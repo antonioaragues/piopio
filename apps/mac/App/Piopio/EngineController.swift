@@ -749,6 +749,18 @@ final class EngineController {
         projects.first { $0.coordinator?.ref.id == id }
     }
 
+    /// A coordinator's threads and proposals, as its panel and its sidebar row show them.
+    func threads(of coordinator: SessionSummary) -> CoordinatorThreads {
+        CoordinatorThreads(threads: sides(of: coordinator.ref.id), proposals: coordinator.sideProposals ?? [])
+    }
+
+    /// A thread that failed, stopped halfway or hasn't started: goes on, or is left as it is.
+    func resolveThread(_ ref: ContainerRef, _ action: SessionsSideResolveParams.Action) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+        _ = try await client.call("sessions.side.resolve", SessionsSideResolveParams(ref: ref, action: action), as: Empty.self)
+        try? await refreshCatalog()
+    }
+
     /// A conversation its project's coordinator follows: reached from there, not from the sidebar (CO14).
     func isThread(_ s: SessionSummary) -> Bool {
         guard let parent = s.side?.parent.id else { return false }

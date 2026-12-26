@@ -152,6 +152,8 @@ struct DecisionCard: View {
     let engine: EngineController
     let decision: Decision
     @Binding var item: SidebarItem
+    /// In a coordinator's Threads (docs/spec/61 §4.2): narrow, under its thread's title, which is what opens it.
+    var inPanel = false
     @State private var writing: DecisionAnswer?
     @State private var note = ""
     @State private var busy = false
@@ -182,8 +184,8 @@ struct DecisionCard: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
             }
-            .frame(maxHeight: decision.isReviewed ? 360 : 260)
-            .background(canEdit ? Color.dsWin : Color(nsColor: DS.bubble), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(maxHeight: decision.isReviewed ? 360 : inPanel ? 180 : 260)
+            .background(canEdit ? Color.dsWin : Color.dsWaitingWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(canEdit ? Color.dsLine : .clear, lineWidth: 1))
             if let locked = decision.content.locked { Text(locked).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             if let writing {
@@ -195,48 +197,62 @@ struct DecisionCard: View {
                     .onAppear { if writing.id == "edit" || writing.id == "edit_brief" { note = decision.content.body } }
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn) }
-            HStack(spacing: 8) {
-                if let opens = decision.opens(engine) {
-                    Button("Open ›") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                }
-                // Whose mailbox or calendar.
-                if let place = decision.content.where, decision.isReviewed {
-                    Text(verbatim: place).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
-                }
-                if let revision = decision.content.revision {
-                    HStack(spacing: 4) {
-                        if let id = revision.conversation {
-                            // Where you asked for it; a change of yours since is in it too.
-                            Button { if let there = engine.item(for: id) { item = there } } label: {
-                                Text(verbatim: "Changed in “\(engine.conversationTitle(id) ?? "a conversation")”\(revision.by == .you ? " and by you" : "")").lineLimit(1).truncationMode(.middle)
+            if !inPanel || decision.content.where != nil || decision.content.revision != nil {
+                HStack(spacing: 8) {
+                    if !inPanel, let opens = decision.opens(engine) {
+                        Button("Open ›") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    }
+                    // Whose mailbox or calendar.
+                    if let place = decision.content.where, decision.isReviewed {
+                        Text(verbatim: place).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
+                    }
+                    if let revision = decision.content.revision {
+                        HStack(spacing: 4) {
+                            if let id = revision.conversation {
+                                // Where you asked for it; a change of yours since is in it too.
+                                Button { if let there = engine.item(for: id) { item = there } } label: {
+                                    Text(verbatim: "Changed in “\(engine.conversationTitle(id) ?? "a conversation")”\(revision.by == .you ? " and by you" : "")").lineLimit(1).truncationMode(.middle)
+                                }
+                                .buttonStyle(.plain).foregroundStyle(Color.dsFg2).disabled(engine.item(for: id) == nil).help("Open the conversation")
+                                Text("·").foregroundStyle(Color.dsFg3)
+                            } else {
+                                Text(revision.by == .piopio ? "Changed by Piopio ·" : "Edited by you ·").foregroundStyle(Color.dsFg3)
                             }
-                            .buttonStyle(.plain).foregroundStyle(Color.dsFg2).disabled(engine.item(for: id) == nil).help("Open the conversation")
-                            Text("·").foregroundStyle(Color.dsFg3)
-                        } else {
-                            Text(revision.by == .piopio ? "Changed by Piopio ·" : "Edited by you ·").foregroundStyle(Color.dsFg3)
+                            Button("Undo") { undo() }.buttonStyle(.plain).foregroundStyle(Color.accentColor).help("Go back to what was asked")
                         }
-                        Button("Undo") { undo() }.buttonStyle(.plain).foregroundStyle(Color.accentColor).help("Go back to what was asked")
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                    if !inPanel { Spacer(); answers }
                 }
-                Spacer()
-                if let writing {
-                    Button("Cancel") { self.writing = nil; note = "" }.buttonStyle(PillStyle(kind: .outline, compact: true))
-                    Button(writing.label) { answer(writing, note: note) }.buttonStyle(PillStyle(kind: .primary, compact: true))
-                        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } else {
-                    ForEach(decision.answers.sorted { order($0) < order($1) }) { a in
-                        Button(a.note == .required ? "\(a.label)…" : a.label) {
-                            if a.note == .required { writing = a } else { answer(a) }
-                        }
-                        .buttonStyle(PillStyle(kind: a.role == .allow && a.id != "always" ? .primary : .outline, compact: true))
-                    }
-                }
+                .disabled(busy)
             }
-            .disabled(busy)
+            // Always Allow and long options take a line of their own.
+            if inPanel { FlowLayout(spacing: 6) { answers }.disabled(busy) }
         }
         // A factory's gate open on Home counts as your time on its job (56 §4).
         .factoryAttention(decision.source.kind == .factory ? decision.source.ref : nil, while: true)
+    }
+
+    @ViewBuilder private var answers: some View {
+        if let writing {
+            Button("Cancel") { self.writing = nil; note = "" }.buttonStyle(PillStyle(kind: .outline, compact: true))
+            Button(writing.label) { answer(writing, note: note) }.buttonStyle(PillStyle(kind: .primary, compact: true))
+                .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } else {
+            ForEach(decision.answers.sorted { order($0) < order($1) }) { a in
+                Button(label(a)) {
+                    if a.note == .required { writing = a } else { answer(a) }
+                }
+                .buttonStyle(PillStyle(kind: a.role == .allow && a.id != "always" ? .primary : .outline, compact: true))
+                .help(a.label)
+            }
+        }
+    }
+
+    /// A long option is cut to the panel's width: the content above has it whole.
+    private func label(_ a: DecisionAnswer) -> String {
+        let cut = inPanel && a.label.count > 36 ? a.label.prefix(35).trimmingCharacters(in: .whitespaces) + "…" : a.label
+        return a.note == .required ? "\(cut)…" : cut
     }
 
     /// The content as text (57 §7: nothing in it becomes a link or a button): a Markdown heading's line in bold, its
@@ -265,7 +281,7 @@ struct DecisionCard: View {
                 if a.role == .allow, let pending = pending(now) { now = try await engine.revise(now, pending); edits = [:] }
                 let r = try await engine.answerDecision(now, answer: a.id, note: note)
                 error = Decision.explain(r)
-                engine.follow(now, r)
+                if !inPanel { engine.follow(now, r) }
                 if r.result == .taken { writing = nil; self.note = "" }
             } catch { self.error = error.localizedDescription }
         }

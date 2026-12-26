@@ -1,5 +1,7 @@
 # Adding a project
 
+> Since 2026-12-25, New Project opens a page instead of the sidebar's name row: [waiting](../waiting/README.md).
+
 `proposals.html` holds three mockups (2026-11-15). The user picked **A**: the Projects + opens a menu (New Project,
 Open Folder…, folders on this Mac), and a new project is named in place in the sidebar. Decisions in
 [spec 18 §17](../../spec/18-conversation-first.md) (CF14–CF16). `app/` holds captures with the scripted model: the

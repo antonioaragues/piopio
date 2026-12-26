@@ -112,6 +112,8 @@ final class ThreadModel {
         document.rememberDestination = compact ? nil : Self.rememberDestination(ref, engine: engine)
         // A subagent's first message is Piopio's brief (docs/spec/37).
         if ref.kind == .build, engine.buildSessions.first(where: { $0.ref.id == ref.id })?.parent != nil { document.briefFrom = "Piopio" }
+        // A thread's is its coordinator's (docs/spec/61).
+        if let s = engine.buildSessions.first(where: { $0.ref.id == ref.id }), engine.isThread(s) { document.briefFrom = "the coordinator" }
     }
 
     var isRunning: Bool { state?.status == .running }

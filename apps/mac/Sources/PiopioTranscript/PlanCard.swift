@@ -98,7 +98,7 @@ struct PlanCardView: View {
                     .rotationEffect(.degrees(expanded ? 90 : 0))
             } else {
                 HStack(spacing: 5) {
-                    Circle().fill(Color(nsColor: DS.accent)).frame(width: 6, height: 6)
+                    WaitingDot()
                     Text("Waiting for you").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg2))
                 }
             }

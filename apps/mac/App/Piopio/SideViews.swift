@@ -62,13 +62,15 @@ struct SideOffers: ViewModifier {
     let engine: EngineController
     let ref: ContainerRef
     let document: TranscriptDocument
+    /// Opens one here instead of going to its page: a coordinator's thread, in its panel (docs/spec/61 §4.2).
+    var openHere: ((String) -> Void)?
     @State private var askAlways = false
     @State private var error: String?
 
     private var sides: [SideInfo] {
         engine.sides(of: ref.id).map { s in
             SideInfo(id: s.ref.id, title: s.title, state: s.side?.state.rawValue ?? "working", line: s.side?.line, branch: s.worktree?.branch,
-                     finished: s.worktree?.finished?.rawValue, from: s.side?.from)
+                     finished: s.worktree?.finished?.rawValue, from: s.side?.from, files: s.side?.files)
         }
     }
 
@@ -129,7 +131,7 @@ struct SideOffers: ViewModifier {
     private func take(_ kind: String, _ id: String) {
         switch kind {
         case SideActionKind.open:
-            openConversation(engine, id)
+            if let openHere { openHere(id) } else { openConversation(engine, id) }
         case SideActionKind.merge, SideActionKind.discard:
             guard let side = engine.sides(of: ref.id).first(where: { $0.ref.id == id }) else { return }
             run { try await engine.finish(side.ref, kind == SideActionKind.merge ? .merge : .discard) }

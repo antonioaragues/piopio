@@ -557,10 +557,10 @@ have, in a link at the bottom. The user picked proposal A of three
 | ID | Decision |
 |---|---|
 | CF14 | **The Projects `+` stays, and opens a menu:** New Project (an empty folder in ~/Piopio), Open Folder… (⌘O), and the folders this Mac already has (git repos in the usual places and folders pi worked in, minus existing projects): four in the menu, more under More Folders. A folder opens as a project and lands on its New conversation. |
-| CF15 | **New Project is named in place,** like a new folder in Finder: a row at the top of Projects with the name field focused and "Makes ~/Piopio/Name" under it. Return makes the folder (with AGENTS.md and NOTES.md, as before) and opens its New conversation; Esc, or leaving the field empty, cancels and nothing is made. ⇧⌘N, File › New Project…, the palette, the box's popover and Continue in › New Project… all open this row (the sidebar and the Projects section open if they were hidden). From Continue in, the conversation continues in the new folder. |
+| CF15 | **New Project is named in place,** like a new folder in Finder: a row at the top of Projects with the name field focused and "Makes ~/Piopio/Name" under it. Return makes the folder (with AGENTS.md and NOTES.md, as before) and opens its New conversation; Esc, or leaving the field empty, cancels and nothing is made. ⇧⌘N, File › New Project…, the palette, the box's popover and Continue in › New Project… all open this row (the sidebar and the Projects section open if they were hidden). From Continue in, the conversation continues in the new folder. *(Since CF45, §26, 2026-12-25: all of them open the New project page.)* |
 | CF16 | **Instructions come after.** A project made this way shows, on its New conversation page until its first conversation, "Instructions for every conversation here go in AGENTS.md. Write them", which opens the project's Settings. Who works here (Piopio or a team) is chosen there too, no longer at creation. |
 
-**Kept:** the New project page, only for when the Projects section is hidden (the Projects area off).
+**Kept:** the New project page, only for when the Projects section is hidden (the Projects area off). *(Since CF45, §26, it's the one way.)*
 **Not built:** "let the first conversation draft them" from the mockup; drafting AGENTS.md from a message needs engine
 work.
 
@@ -604,8 +604,8 @@ picked proposal A of four ([docs/design/new-conversation/proposals.html](../desi
 
 | ID | Decision |
 |---|---|
-| CF24 | **One question in the middle of the window:** a 44 pt mark (folder, team or conversation), then "What's next in **Tesis**?" with the name in grey ("What should **Development team** do?" with a team, "What's on your mind?" with no project), then the box, a little larger, with "Ask, or describe a task…". No kind label, no description. |
-| CF25 | **Pills under the box.** In a project: **Pick up** with its two latest conversations, and **Uses** with its linked folders ("2 folders") and **Memory** when NOTES.md exists; those open the project's settings, on Memory for the second. With no project: **Or in** with your three latest projects, which choose that project (replacing the box's "Or in" line from §16, CF13). Hairline capsules, centered, wrapping when they don't fit. |
+| CF24 | **One question in the middle of the window:** a 44 pt mark (folder, team or conversation), then "What's next in **Tesis**?" with the name in grey ("What should **Development team** do?" with a team, "What's on your mind?" with no project), then the box, a little larger, with "Ask, or describe a task…". No kind label, no description. *(Since CF46, §26, 2026-12-25: left-aligned, without the mark.)* |
+| CF25 | **Pills under the box.** In a project: **Pick up** with its two latest conversations, and **Uses** with its linked folders ("2 folders") and **Memory** when NOTES.md exists; those open the project's settings, on Memory for the second. With no project: **Or in** with your three latest projects, which choose that project (replacing the box's "Or in" line from §16, CF13). Hairline capsules, centered, wrapping when they don't fit. *(Since CF46, §26, 2026-12-25: rows.)* |
 | CF26 | **The line under the box moves into the permissions' tooltip** on this page ("In Tesis and 2 linked folders · reads files and the web; can't change anything"). Home and project boxes elsewhere keep the line. |
 
 **Fixed along the way:** ⌘N after using a team's page opened the team's version of this page; New conversation now
@@ -679,3 +679,15 @@ height that the rows take back is affordable.
 | CF42 | **A row per page:** Home, Automations, Factories (once one exists) and Library, each with its glyph and name, and its count or ring at the end. A hairline closes the fixed top. This replaces CF33's line of icons; the top still never scrolls. |
 | CF43 | **New is a white button with its name,** beside Search, with the same height and corners. This changes CF41's black +. |
 | CF44 | **What's new sits at the foot,** over your name, in grey with its ✕ always in view, and leaves as before (✕, Done or 3 days). A hairline separates the footer, and your name stands alone while nothing runs and nothing ran today. |
+
+## 26. One question per page, and your turn in yolk (2026-12-25)
+
+**Why:** after the onboarding the user asked what of its spirit could come to the rest of the app. The start pages said
+little about how to begin, and what waits for you was blue in most places and orange on Home. Design:
+[docs/design/waiting](../design/waiting/README.md).
+
+| ID | Decision |
+|---|---|
+| CF45 | **New Project always opens its page:** "Which folder shall we work in?", with a place to drop a folder, Choose a Folder…, the three used last on this Mac, and links to start an empty one or clone from GitHub. An empty one asks for its name and what Piopio should always know (its AGENTS.md). This replaces naming it in the sidebar (CF15). The Projects + menu keeps its other choices. |
+| CF46 | **The New conversation page helps you begin.** Left-aligned, without the mark. With no project, three suggestions that write in the box and send nothing, then "Or start in" with your three latest projects. In a project, "Pick up where we left off" with its last three conversations, and a line with its linked folders and memory. This changes CF24's layout and CF25's pills. |
+| CF47 | **What waits for your answer is yolk:** the dots, the counts, the composer's tray, a chat's card and Home's open row. Red is what failed; blue stays for links and for an agent that only wrote to you. Wherever this spec says "blue dot" for something that waits, it's this one. piopio itself stays on Home. |

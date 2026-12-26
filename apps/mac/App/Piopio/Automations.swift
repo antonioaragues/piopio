@@ -101,9 +101,9 @@ struct AutomationsPage: View {
                     empty
                 } else {
                     VStack(alignment: .leading, spacing: 26) {
-                        group("Waiting on you", tone: .dsWarn, shown.filter { $0.lastStatus == .waiting })
-                        group("On", tone: .dsFg, shown.filter { $0.enabled && $0.lastStatus != .waiting })
-                        group("Paused", tone: .dsFg, shown.filter { !$0.enabled && $0.lastStatus != .waiting })
+                        group("Waiting on you", waits: true, shown.filter { $0.lastStatus == .waiting })
+                        group("On", shown.filter { $0.enabled && $0.lastStatus != .waiting })
+                        group("Paused", shown.filter { !$0.enabled && $0.lastStatus != .waiting })
                     }
                 }
             }
@@ -133,11 +133,14 @@ struct AutomationsPage: View {
         }
     }
 
-    @ViewBuilder private func group(_ title: String, tone: Color, _ list: [Automation]) -> some View {
+    @ViewBuilder private func group(_ title: String, waits: Bool = false, _ list: [Automation]) -> some View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 AutomationColumns {
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(tone)
+                    HStack(spacing: 6) {
+                        if waits { WaitingDot() }
+                        Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    }
                     Text("Runs as")
                     Text("Tells you")
                     Text("Next run")
