@@ -2,151 +2,8 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// The shared empty-state pattern (docs/design/grey): a title, one sentence, then real starting points. No mascot.
-struct HatchEmpty<Content: View>: View {
-    let title: String
-    let message: String
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                Text(title).font(.system(size: 20, weight: .bold))
-                Text(message).font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
-                    .frame(maxWidth: 420).padding(.top, 6)
-                content.padding(.top, 24)
-            }
-            .frame(maxWidth: 560)
-            .padding(.horizontal, 32)
-            .padding(.vertical, 72)
-            .frame(maxWidth: .infinity)
-        }
-    }
-}
-
-// MARK: Build (11a)
-
-/// No projects yet: a drop zone, the git repos found in the usual folders, and the pi CLI's sessions to import.
-struct BuildFirstRun: View {
-    let engine: EngineController
-    @Binding var item: SidebarItem
-    @State private var targeted = false
-    @State private var found: Found?
-
-    struct Repo: Identifiable, Hashable { let url: URL; var id: String { url.path } }
-    struct Found { var folder: String; var repos: [Repo]; var piFolders: [URL]; var piSessions: Int }
-
-    var body: some View {
-        HatchEmpty(title: "Point Piopio at some code", message: "Each folder becomes a project. Sessions run with pi inside it, on its branch or in a worktree of their own.") {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(spacing: 10) {
-                    Text("Drop a folder here").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                    Button("Open Folder… ⌘O") { BuildActions.addProject(engine: engine) { item = .session($0) } }
-                        .buttonStyle(PillStyle(kind: .primary))
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 96)
-                .background(targeted ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(targeted ? Color.dsFg3 : Color.dsLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-                if let found, !found.repos.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        SectionLabel("Found in \(found.folder)")
-                        ListCard {
-                            ForEach(Array(found.repos.enumerated()), id: \.element) { i, repo in
-                                HStack(spacing: 10) {
-                                    InitialTile(name: repo.url.lastPathComponent, size: 22)
-                                    Text(repo.url.lastPathComponent).font(.system(size: 13, weight: .medium))
-                                    Spacer()
-                                    Button("Add") { Task { await BuildActions.add(repo.url, engine: engine) { item = .session($0) } } }
-                                        .buttonStyle(PillStyle(compact: true))
-                                }
-                                .padding(.horizontal, 12).frame(height: 44)
-                                if i < found.repos.count - 1 { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.leading, 44) }
-                            }
-                        }
-                    }
-                }
-                if let found, found.piSessions > 0 {
-                    HStack(spacing: 4) {
-                        Text("Using the pi CLI?").foregroundStyle(Color.dsFg2)
-                        Button("Import \(found.piSessions) session\(found.piSessions == 1 ? "" : "s") from ~/.pi") { importPi(found.piFolders) }
-                            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    }
-                    .font(.system(size: 12))
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(maxWidth: 480)
-        }
-        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-            guard let provider = providers.first else { return false }
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                Task { @MainActor in await BuildActions.add(url, engine: engine) { item = .session($0) } }
-            }
-            return true
-        }
-        .task { found = await Task.detached { Self.scan() }.value }
-    }
-
-    /// Adds every folder the pi CLI has sessions for; its sessions show up under each project.
-    private func importPi(_ folders: [URL]) {
-        Task {
-            for url in folders { _ = await engine.addProject(url, lens: .build) }
-            item = .index(.projects)
-        }
-    }
-
-    /// The git repos in the usual code folders, newest first (`CodeFolders`, docs/spec/54 §5), and the pi CLI's
-    /// folders to import. `limit`: how many repos to keep.
-    nonisolated static func scan(limit: Int = 4) -> Found {
-        let scan = CodeFolders.scan(limit: .max)
-        let repos = scan.folders.filter(\.git).prefix(limit).map { Repo(url: $0.url) }
-        return Found(folder: scan.places.count == 1 ? scan.places[0] : "your code folders", repos: Array(repos), piFolders: scan.piFolders, piSessions: scan.piSessions)
-    }
-}
-
-// MARK: Chat (11b)
-
-/// No conversations yet: ask something right here, or start a project.
-struct ChatFirstRun: View {
-    let engine: EngineController
-    @Binding var item: SidebarItem
-
-    var body: some View {
-        HatchEmpty(title: "What's on your mind?", message: "Ask anything. A project gathers a subject's conversations, files and memory in one place.") {
-            VStack(spacing: 14) {
-                AskBox(engine: engine, item: $item)
-                HStack(spacing: 10) {
-                    tile("New conversation", "⌘N", "bubble.left") { NotificationCenter.default.post(name: .newChat, object: nil) }
-                    tile("New project", "⌘⇧N", "folder.badge.plus") { NotificationCenter.default.post(name: .newProject, object: nil) }
-                }
-                Text("Tip: \(QuickChatShortcut.current.label) opens Quick Chat from any app.").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-            }
-            .frame(maxWidth: 520)
-        }
-    }
-
-    private func tile(_ title: String, _ shortcut: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 14)).foregroundStyle(Color.dsFg2).frame(width: 20)
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
-                Spacer()
-                Text(shortcut).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-            }
-            .padding(.horizontal, 14).frame(height: 44)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(Color.dsLine, lineWidth: 0.5))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: Agents (11c)
-
-/// No agents yet: three templates to hatch in one click, or start from scratch.
+/// No agents yet (docs/design/sections): who to hatch first. Three to meet, each hatched in one click, or one of your
+/// own from scratch.
 struct AgentsFirstRun: View {
     let engine: EngineController
     @Binding var item: SidebarItem
@@ -155,16 +12,23 @@ struct AgentsFirstRun: View {
     @State private var error: String?
 
     var body: some View {
-        HatchEmpty(title: "Hatch your first agent", message: "Agents remember what you teach them and reach you when something matters. What they do on their own is in Automations. \(engine.cloudConnected ? "They run on this Mac, or in your cloud with your Mac off." : "They run on this Mac.")") {
-            VStack(spacing: 12) {
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(featured) { t in card(t) }
+        AskPage {
+            AskTitle("Who shall we hatch first?")
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(featured) { t in
+                    AgentTemplateCard(template: t, creating: creating == t.id) { hatch(t) }
                 }
-                if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-                Button("Start from scratch…") { NotificationCenter.default.post(name: .newAgent, object: nil) }
-                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.accentColor)
             }
+            .frame(minHeight: 212, alignment: .top)
+            .disabled(creating != nil)
+            StartError(text: error).padding(.top, error == nil ? 0 : 12)
+            HStack(spacing: 4) {
+                Text("They remember what you teach them. Someone else in mind?")
+                TextLink("Start from scratch", help: "New agent (⌥⌘N)") { NotificationCenter.default.post(name: .newAgent, object: nil) }
+            }
+            .askFoot()
         }
+        .background(Color.dsWin)
         .task { templates = await engine.agentTemplates() }
     }
 
@@ -174,33 +38,58 @@ struct AgentsFirstRun: View {
         return Array(templates.sorted { (order.firstIndex(of: $0.id) ?? 9) < (order.firstIndex(of: $1.id) ?? 9) }.prefix(3))
     }
 
-    private func card(_ t: AgentTemplate) -> some View {
-        Button {
-            creating = t.id
-            Task {
-                do {
-                    let ref = try await engine.createAgent(name: t.name, template: t.id, avatar: t.avatar)
-                    item = .agent(ref.id)
-                } catch {
-                    self.error = error.localizedDescription
+    private func hatch(_ t: AgentTemplate) {
+        creating = t.id
+        error = nil
+        Task {
+            do {
+                let ref = try await engine.createAgent(name: t.name, template: t.id, avatar: t.avatar)
+                item = .agent(ref.id)
+            } catch {
+                self.error = error.localizedDescription
+            }
+            creating = nil
+        }
+    }
+}
+
+/// Someone to hatch: their face, what they do, and when they write.
+private struct AgentTemplateCard: View {
+    let template: AgentTemplate
+    let creating: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let t = template
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                AgentTile(id: t.id, name: t.name, glyph: t.avatar, size: 48)
+                Text(t.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1).minimumScaleFactor(0.85).padding(.top, 16)
+                Text(t.description).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                Spacer(minLength: 10)
+                HStack(spacing: 6) {
+                    if creating { ProgressView().controlSize(.mini) }
+                    Text(creating ? "Hatching…" : Self.writes(t.schedule)).lineLimit(1).minimumScaleFactor(0.85)
                 }
-                creating = nil
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                AvatarGlyph(avatar: t.avatar, size: 26)
-                Text(t.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
-                Text(t.description).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Text(creating == t.id ? "Hatching…" : "Use this").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)
-            }
-            .padding(14)
-            .frame(width: 168, height: 168, alignment: .topLeading)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(Color.dsLine, lineWidth: 0.5))
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 212, alignment: .topLeading)
+            .softCard(hovering: hovering)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(creating != nil)
+        .onHover { hovering = $0 }
+        .help("Hatch \(t.name)")
+    }
+
+    /// "Writes weekdays at 8:00", "Writes Mondays at 9:00"; "Answers when you write" with no hour.
+    static func writes(_ schedule: String?) -> String {
+        guard let schedule else { return "Answers when you write" }
+        let text = CronText.describe(schedule)
+        guard text != schedule else { return "Writes on its own" }
+        let lower = ["Every", "Weekdays", "Weekends"].contains { text.hasPrefix($0) }
+        return "Writes \(lower ? text.prefix(1).lowercased() + text.dropFirst() : text)"
     }
 }

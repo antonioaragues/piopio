@@ -276,7 +276,7 @@ The scan, the test message and the tips are still in use; the three screens (OB-
   - `~/Code` and `~/code` count once on a case-insensitive disk;
   - pi's folders are added and marked `usedWithPi`;
   - `ticked` is OB4.
-  - Build's empty state and the recent folders (Home, sidebar) use it instead of `BuildFirstRun.scan`'s first-folder
+  - Build's empty state and the recent folders (Home, sidebar) use it instead of the old `BuildFirstRun.scan`'s first-folder
     scan.
 - **Tests:** `test/onboarding.test.ts` covers `scanMac`, `suggestModel`, and both methods through the engine with the
   pretend Claude Code and ACP agents. `CodeFoldersTests.swift` uses a made-up home.

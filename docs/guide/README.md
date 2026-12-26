@@ -13,6 +13,7 @@ How to set Piopio up and work with it.
 - [Work on a project](projects.md): give Piopio a folder, review what it changes and publish it.
 - [Ask for everything in one place](coordinator.md): a project's coordinator starts a thread for each piece of work and tells you what needs you.
 - [Agents and automations](agents.md): hand over work that repeats, and let it run without you.
+- [Find what Piopio made](library.md): your documents, apps and charts in one list, with where each came from.
 - [Turn issues into pull requests](factories.md): a factory takes changes to a pull request, and you approve and merge.
 
 ## Go further

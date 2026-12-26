@@ -99,7 +99,7 @@ struct FactoryTitleRow<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            Text(factory.playbook.name).font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.dsFg).lineLimit(1)
+            PageHeading(factory.playbook.name).lineLimit(1)
             NeutralSegmented(selection: $tab, options: [(FactoryTab.line, "Line"), (.intake, "Intake"), (.history, "History"), (.setup, "Setup")]).frame(width: 268)
             Spacer(minLength: 12)
             trailing

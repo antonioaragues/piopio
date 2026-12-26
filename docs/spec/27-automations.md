@@ -102,14 +102,18 @@ Slack"). The model makes it and answers with a card:
 - **Open in Automations** and **Undo**.
 
 **The Automations list:**
-- A title, a line ("Work that runs when nobody started it. Ask Piopio or any agent to set one up, or make one here"),
-  and **New automation**.
-- Filter chips by runner (All · Piopio · each agent) and the "Runs on This Mac, only while it's awake" line.
-- One row per automation: its name and when; who runs it (with the project, for Piopio); where it tells you; the last
-  or next run; an on/off switch. A paused row is dimmed. A new one has a "New" badge until it's opened.
-- **Nothing yet** (docs/design/automations/prototype): the Automations glyph (piopio stays on Home), "What should happen without you?", a box to ask
-  in with who sets it up (Piopio or an agent; the agent when the list shows one), four ideas that fill the box, and
-  "Set it up yourself". Asking sends what you wrote to a new conversation with Piopio, or to the agent's chat, and
+- A title, what runs next ("Next: Daily price check, tomorrow 8:00", after how many wait for you), and
+  **New Automation…**.
+- Filter chips by runner (All · Piopio · each agent) and the "Runs on this Mac, only while it's awake" line.
+- An agenda ([docs/design/sections](../design/sections/README.md), `AutomationAgenda`): **Waiting on you**, then what's
+  on by the day it runs (Today, Tomorrow, Monday…), **When something happens** (email, files, web calls) and **Paused**.
+  A row has its hour, or what starts it; its name over when it repeats and where it tells you, after what you'd want to
+  know first (it waits for your OK, its last run failed or ran late); who runs it; and its switch. A new one has a "New"
+  badge until it's opened.
+- **Nothing yet:** "What should happen without you?" and four automations to start from, each as when it happens and
+  what it does; under them a line to say your own, with who sets it up once you have agents (the agent when the list
+  shows one), and "Set it up yourself". Choosing one writes it in the line. Sending goes to a new conversation with
+  Piopio, or to the agent's chat, and
   stays on the list: once the runner has answered, a note at the foot says what it set up (Open, Undo) or, when it
   asked you something instead or waits for your OK, opens that conversation.
 - **New automation**: with automations, a popover with the same box, three ideas and "Set it up yourself"; with none,

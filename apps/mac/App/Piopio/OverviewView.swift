@@ -144,7 +144,7 @@ struct OverviewPage: View {
     /// Title and the range on the right as plain text; the Spend · Activity control goes under it.
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text("Overview").font(.system(size: 28, weight: .bold)).tracking(-0.6)
+            PageHeading("Overview")
             Spacer()
             if tab == .spend, agent == nil {
                 // docs/spec/35 §3.7: Overview stays native (AL12); an app of it reads the same numbers, with no model.

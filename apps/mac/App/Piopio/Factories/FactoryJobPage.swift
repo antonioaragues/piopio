@@ -59,7 +59,7 @@ struct FactoryJobPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(job.item.title).font(.system(size: 28, weight: .bold)).tracking(-0.5).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                            PageHeading(job.item.title).fixedSize(horizontal: false, vertical: true)
                             Text("\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                             if let note = trialNote(job) { Text(note).font(.system(size: 12)).foregroundStyle(job.earlierDraft == true ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
                             if job.itemChanged != nil, let issue = job.item.issue {

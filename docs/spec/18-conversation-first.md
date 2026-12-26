@@ -691,3 +691,16 @@ little about how to begin, and what waits for you was blue in most places and or
 | CF45 | **New Project always opens its page:** "Which folder shall we work in?", with a place to drop a folder, Choose a Folder…, the three used last on this Mac, and links to start an empty one or clone from GitHub. An empty one asks for its name and what Piopio should always know (its AGENTS.md). This replaces naming it in the sidebar (CF15). The Projects + menu keeps its other choices. |
 | CF46 | **The New conversation page helps you begin.** Left-aligned, without the mark. With no project, three suggestions that write in the box and send nothing, then "Or start in" with your three latest projects. In a project, "Pick up where we left off" with its last three conversations, and a line with its linked folders and memory. This changes CF24's layout and CF25's pills. |
 | CF47 | **What waits for your answer is yolk:** the dots, the counts, the composer's tray, a chat's card and Home's open row. Red is what failed; blue stays for links and for an agent that only wrote to you. Wherever this spec says "blue dot" for something that waits, it's this one. piopio itself stays on Home. |
+
+## 27. The sections: one frame, each its own page (2026-12-26)
+
+**Why:** Automations, Factories, the Library, Agents and Projects had four title sizes and weights, centred empty states
+with an icon in a circle, and tables of different kinds. A first round gave them all the New conversation box; the user
+turned it down, since a section stopped looking like itself and the Library has nothing to ask for. Design:
+[docs/design/sections](../design/sections/README.md).
+
+| ID | Decision |
+|---|---|
+| CF48 | **One frame.** With content, a section has its title, a line that says what's going on, one button, and its filters under them (`SectionPage`). With nothing yet, it's a page with a question (`AskPage`), whose title sits at the same height on every one of them, the New conversation page included. No icon in a circle and no second title. |
+| CF49 | **Each body is what the section is.** Automations is an agenda, Factories draws its lines, the Library shows what's kept, Agents are contacts, Projects are folders. The large box to write in is only on the New conversation page. |
+| CF50 | **With no project, Projects is the New project page** (CF45); with no conversation, Conversations is the New conversation page. |

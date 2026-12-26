@@ -39,6 +39,8 @@ struct NewProjectPage: View {
     @State private var startingEmpty = false
     @State private var recent: [RecentFolder] = []
     @State private var dropping = false
+    /// What the pi CLI worked on, to bring in while there are no projects.
+    @State private var pi: (folders: [URL], sessions: Int)?
     @FocusState private var focus: StartField?
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -90,10 +92,21 @@ struct NewProjectPage: View {
             }
             .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             .padding(.top, 20).padding(.leading, 12)
+            if engine.projects.isEmpty, let pi, pi.sessions > 0 {
+                HStack(spacing: 4) {
+                    Text("Using the pi CLI?")
+                    TextLink("Import \(pi.sessions) session\(pi.sessions == 1 ? "" : "s")", help: "Its folders in ~/.pi become projects, with their sessions") { importPi(pi.folders) }
+                }
+                .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                .padding(.top, 8).padding(.leading, 12)
+            }
         }
         .task {
             let known = Set(engine.projects.map(\.path))
             recent = Array(await Task.detached { RecentFolder.scan().filter { !known.contains($0.url.path) } }.value.prefix(3))
+            guard engine.projects.isEmpty else { return }
+            let scan = await Task.detached { CodeFolders.scan(limit: .max) }.value
+            pi = (scan.piFolders, scan.piSessions)
         }
         .sheet(isPresented: $cloning) { CloneSheet(engine: engine) { project in cloning = false; if let project { done(project) } } }
         .onExitCommand { done(nil) }
@@ -175,6 +188,14 @@ struct NewProjectPage: View {
                 done(project)
             }
             catch { self.error = ((error as? EngineError)?.message ?? error.localizedDescription) + " Nothing was made." }
+        }
+    }
+
+    /// Every folder the pi CLI has sessions for becomes a project; its sessions show under each.
+    private func importPi(_ folders: [URL]) {
+        Task {
+            for url in folders { _ = await engine.addProject(url, lens: .build) }
+            NotificationCenter.default.post(name: .selectItem, object: SidebarItem.index(.projects).raw)
         }
     }
 

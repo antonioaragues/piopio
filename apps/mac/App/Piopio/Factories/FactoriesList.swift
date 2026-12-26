@@ -2,9 +2,8 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// All factories (docs/spec/56 §5.1, SF24): today's spend against every line's day, then the factories by project, a row
-/// each: what it takes, the last thing it did or why it stopped, its stations as dots with the jobs at each, its state,
-/// and what it shipped this week. With none, the playbooks to start from.
+/// All factories (docs/spec/56 §5.1, SF24; docs/design/sections): each one a card with its line drawn, the jobs at each
+/// step, and what waits for you there or the last thing it did. With none, the playbooks to start from.
 struct FactoriesPage: View {
     let engine: EngineController
     @Binding var item: SidebarItem
@@ -19,46 +18,31 @@ struct FactoriesPage: View {
         var id: String { "\(project ?? "")|\(playbook ?? "")" }
     }
 
-    private struct Group: Identifiable {
-        let id: String
-        let name: String
-        let factories: [Factory]
-    }
-
-    private var groups: [Group] {
-        Dictionary(grouping: engine.factories, by: \.project)
-            .map { id, list in Group(id: id, name: list[0].projectName, factories: list) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    /// By project, then in the order they came; drafts, where nothing runs, last.
+    private var factories: [Factory] {
+        engine.factories.sorted {
+            if ($0.state == .draft) != ($1.state == .draft) { return $1.state == .draft }
+            let order = $0.projectName.localizedStandardCompare($1.projectName)
+            return order == .orderedSame ? $0.createdAt < $1.createdAt : order == .orderedAscending
+        }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHeader("Factories") {
-                if !engine.factories.isEmpty { Button("New Factory…") { making = Making(project: nil) }.buttonStyle(PillStyle(kind: .toolbar)) }
-            }
-            if engine.factories.isEmpty {
-                // The built-in playbooks are always there: with none, the engine hasn't answered yet.
-                if engine.factoryPlaybooks.isEmpty { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) } else { empty }
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        summary
-                        ForEach(groups) { g in
-                            VStack(alignment: .leading, spacing: 8) {
-                                FactorySectionHead(title: g.name)
-                                VStack(spacing: 0) {
-                                    ForEach(g.factories) { f in
-                                        Button { item = .factory(f.id) } label: { FactoryListRow(factory: f) }.buttonStyle(.plain)
-                                        if f.id != g.factories.last?.id { Divider().padding(.leading, 14) }
-                                    }
-                                }
-                                .settingsRows()
-                            }
-                        }
+        Group {
+            if !engine.factories.isEmpty {
+                SectionPage(title: "Factories", state: FactoryWords.across(engine.factories), waits: engine.factoriesWaiting > 0) {
+                    Button("New Factory…") { making = Making(project: nil) }.buttonStyle(PillStyle(kind: .outline))
+                } content: {
+                    VStack(spacing: 14) {
+                        ForEach(factories) { f in FactoryCard(engine: engine, factory: f) { item = $0 } }
                     }
-                    .padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 40)
-                    .frame(maxWidth: 1000).frame(maxWidth: .infinity)
+                    .padding(.top, 26)
                 }
+            } else if engine.factoryPlaybooks.isEmpty {
+                // The built-in playbooks are always there: with none, the engine hasn't answered yet.
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                empty
             }
         }
         .background(Color.dsWin)
@@ -83,43 +67,25 @@ struct FactoriesPage: View {
         making = Making(project: asked.project)
     }
 
-    private var summary: some View {
-        HStack(alignment: .center, spacing: 16) {
-            Text("Factories").font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.dsFg)
-            Spacer(minLength: 12)
-            VStack(alignment: .trailing, spacing: 2) {
-                if let today = FactoryWords.todayAcross(engine.factories) { Text(today).font(.system(size: 13)).foregroundStyle(Color.dsFg2) }
-                let now = FactoryWords.now(engine.factories)
-                if !now.isEmpty { Text(now).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-            }
-        }
-    }
-
-    /// With no factory: a card per playbook with its steps drawn; one opens New factory with it chosen.
+    /// With no factory: a card per playbook with its line drawn; one opens New factory with it chosen.
     private var empty: some View {
-        GeometryReader { geo in
-            ScrollView {
-                VStack(spacing: 12) {
-                    VStack(spacing: 6) {
-                        Text("Start your first factory").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.dsFg)
-                        Text("It turns work into pull requests. \(Text("Blue steps").foregroundStyle(Color.accentColor)) wait for you.")
-                            .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                    }
-                    .padding(.bottom, 12)
-                    ForEach(engine.factoryPlaybooks, id: \.ref) { p in
-                        Button { making = Making(project: nil, playbook: p.ref) } label: { FactoryPlaybookCard(playbook: p) }.buttonStyle(.plain)
-                    }
+        AskPage {
+            AskTitle("What shall we turn into pull requests?")
+            VStack(spacing: 14) {
+                ForEach(engine.factoryPlaybooks, id: \.ref) { p in
+                    Button { making = Making(project: nil, playbook: p.ref) } label: { FactoryPlaybookCard(playbook: p) }.buttonStyle(.plain)
                 }
-                .padding(.horizontal, 40).padding(.vertical, 40)
-                .frame(maxWidth: 700).frame(maxWidth: .infinity)
-                .frame(minHeight: geo.size.height)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            HStack(spacing: 8) {
+                WaitingDot(size: 9).accessibilityHidden(true)
+                Text("These steps wait for you. You merge every pull request.").fixedSize(horizontal: false, vertical: true)
+            }
+            .askFoot()
         }
     }
 }
 
-/// A playbook to start from: its name, what it's for in a few words, and its steps in columns of the same width, blue
+/// A playbook to start from: its name, what it's for in a few words, and its line: each step with what it does, yolk
 /// where the job waits for you.
 struct FactoryPlaybookCard: View {
     let playbook: FactoryPlaybook
@@ -135,46 +101,82 @@ struct FactoryPlaybookCard: View {
 
     private var about: String {
         switch playbook.ref {
-        case "builtin:issue-to-pr": "Any change"
-        case "builtin:bug-fixer": "A failing test first, then the fix"
-        default: "Yours"
+        case "builtin:issue-to-pr": "any change"
+        case "builtin:bug-fixer": "a failing test first, then the fix"
+        default: "yours"
+        }
+    }
+
+    /// What a step does in two or three words, to fit under it: Piopio's own in short; yours as you wrote it.
+    private func does(_ s: FactoryStation) -> String {
+        guard playbook.builtIn else { return s.does }
+        return switch s.id {
+        case "specify": "writes the brief"
+        case "implement": "code and tests"
+        case "triage": "one clear bug?"
+        case "reproduce": "a test that fails"
+        case "fix": "makes it pass"
+        case "check": "evidence"
+        case "review": "reads the diff"
+        case "ship": "a draft PR"
+        default: s.does
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Color.dsFg2).frame(width: 18)
-                Text(playbook.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
-                Text(about).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                Text("\(Text(playbook.name).fontWeight(.semibold).foregroundStyle(Color.dsFg)) · \(about)").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                Text("Start ›").font(.system(size: 13)).foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
             }
+            .lineLimit(1)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(playbook.stations.enumerated()), id: \.element.id) { i, s in
-                    let asks = s.gate == true
-                    VStack(spacing: 6) {
-                        HStack(spacing: 0) {
-                            Rectangle().fill(i == 0 ? .clear : Color.dsLine).frame(height: 1)
-                            Circle().fill(asks ? Color.accentColor : .clear).overlay(Circle().strokeBorder(asks ? .clear : Color.dsFg3, lineWidth: 1)).frame(width: 9, height: 9)
-                            Rectangle().fill(i == playbook.stations.count - 1 ? .clear : Color.dsLine).frame(height: 1)
+                    VStack(spacing: 8) {
+                        FactoryLineMark(first: i == 0, last: i == playbook.stations.count - 1) {
+                            if s.gate == true { WaitingDot(size: 14) } else { FactoryEmptyStop(size: 14) }
                         }
-                        Text(s.name).font(.system(size: 12)).foregroundStyle(asks ? Color.accentColor : Color.dsFg2).lineLimit(1).minimumScaleFactor(0.8)
+                        VStack(spacing: 2) {
+                            Text(s.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(does(s)).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(2).multilineTextAlignment(.center)
+                                .padding(.horizontal, 2)
+                        }
                     }
                     .frame(maxWidth: .infinity)
-                    .help(asks ? "\(s.does) · waits for you" : s.does)
+                    .help(s.gate == true ? "\(s.does) · waits for you" : s.does)
                 }
             }
         }
-        .padding(14)
-        .settingsRows()
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(hovering ? Color.dsFg3 : .clear, lineWidth: 1))
+        .padding(18)
+        .softCard(hovering: hovering)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(playbook.name). \(about). Steps: \(playbook.stations.map { $0.gate == true ? "\($0.name), waits for you" : $0.name }.joined(separator: "; "))")
         .accessibilityAddTraits(.isButton)
     }
+}
+
+/// A stop on a factory's line: the line comes in on its left and goes on to its right.
+struct FactoryLineMark<Stop: View>: View {
+    let first: Bool
+    let last: Bool
+    @ViewBuilder var stop: Stop
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(first ? .clear : Color.dsLine).frame(height: 1)
+            stop
+            Rectangle().fill(last ? .clear : Color.dsLine).frame(height: 1)
+        }
+    }
+}
+
+struct FactoryEmptyStop: View {
+    let size: CGFloat
+    var body: some View { Circle().strokeBorder(Color.dsFg3, lineWidth: 1).frame(width: size, height: size) }
 }
 
 /// A project's settings (§5.1): the factories that work there, and New Factory with the project chosen.
@@ -237,71 +239,114 @@ struct ProjectFactoriesLink: View {
     }
 }
 
-/// A factory's row on All factories.
-struct FactoryListRow: View {
+/// A factory on All factories: its name and project, its line with the jobs at each step, and under it what waits for you
+/// there, what it's working on, or the last thing it did.
+struct FactoryCard: View {
+    let engine: EngineController
     let factory: Factory
+    let open: (SidebarItem) -> Void
+    /// Its jobs, read when it changes: the list only counts them.
+    @State private var jobs: [FactoryJob] = []
+    @State private var hovering = false
 
     private var f: Factory { factory }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 7) {
-                    if f.waiting > 0 { StatusDot(status: .waiting) }
-                    Text(FactoryWords.short(f)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(FactoryWords.short(f)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg).layoutPriority(1)
+                    Text(f.projectName).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                    Spacer(minLength: 8)
+                    Text(FactoryWords.mark(f)).font(.system(size: 13)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg2).fixedSize()
                 }
-                Text(FactoryWords.takes(f)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
-                Text(FactoryWords.last(f)).font(.system(size: 12)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg3).lineLimit(1)
+                .lineLimit(1)
+                FactoryLine(factory: f)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            FactoryStationDots(factory: f)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(FactoryWords.state(f)).font(.system(size: 12)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg2)
-                if f.state != .draft { Text("\(f.shippedThisWeek) shipped this week").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-            }
-            .lineLimit(1).frame(width: 236, alignment: .trailing)
-            Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+            .padding(18)
+            Rectangle().fill(Color.dsLine).frame(height: 0.5)
+            foot.padding(.horizontal, 18).frame(minHeight: 44)
         }
-        .padding(.horizontal, 14).padding(.vertical, 11)
+        .softCard(hovering: hovering)
         .contentShape(Rectangle())
-        .help(f.state == .stopped ? FactoryWords.last(f) : f.name)
-        .accessibilityElement(children: .combine)
+        .onTapGesture { open(.factory(f.id)) }
+        .onHover { hovering = $0 }
+        .help(FactoryWords.takes(f))
+        .task(id: engine.factoriesGeneration) { if let got = await engine.factory(f.id) { jobs = got.jobs } }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(FactoryWords.short(f)), \(f.projectName), \(FactoryWords.state(f))")
+        .accessibilityAction(named: "Open") { open(.factory(f.id)) }
+    }
+
+    @ViewBuilder private var foot: some View {
+        let asks = jobs.filter { $0.gate != nil && ($0.status == .waitingYou || $0.status == .waitingAccept) }.min { ($0.gate?.at ?? "") < ($1.gate?.at ?? "") }
+        HStack(spacing: 8) {
+            if f.state == .stopped {
+                Text(FactoryWords.last(f)).foregroundStyle(Color.dsWarn).help(FactoryWords.last(f))
+            } else if let asks, let gate = asks.gate {
+                WaitingDot().accessibilityHidden(true)
+                Text("\(Text(FactoryWords.named(asks)).foregroundStyle(Color.dsFg)) \(FactoryWords.asks(gate.kind))\(f.waiting > 1 ? ", and \(f.waiting - 1) more" : "")")
+                Spacer(minLength: 8)
+                Button { open(.factoryJob(asks.id)) } label: { Text("Review").underline().foregroundStyle(Color.dsFg) }.buttonStyle(.plain).fixedSize()
+                    .accessibilityLabel("Review \(FactoryWords.named(asks))")
+            } else if f.state == .draft, f.trial == nil {
+                Text("Not active yet. Try it once on a real issue, then turn it on.")
+            } else if let job = jobs.first(where: { $0.status == .working }) {
+                Text("\(Text(FactoryWords.named(job)).foregroundStyle(Color.dsFg)) · \(FactoryWords.doing(job))")
+            } else {
+                Text(FactoryWords.quiet(f))
+            }
+        }
+        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The line's stations as dots, with the jobs at each above: blue where they wait for you, filled where one works, amber
-/// where the line stopped with it.
-struct FactoryStationDots: View {
+/// The line across a factory's card: its steps by name, the jobs at each in a circle, yolk where they wait for you.
+struct FactoryLine: View {
     let factory: Factory
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            ForEach(Array(factory.playbook.stations.enumerated()), id: \.element.id) { i, station in
-                let at = factory.stationJobs.first { $0.station == station.id }
-                let n = (at?.waiting ?? 0) + (at?.working ?? 0) + (at?.held ?? 0)
-                if i > 0 { Rectangle().fill(Color.dsLine).frame(width: 12, height: 1).padding(.bottom, 3.5) }
-                VStack(spacing: 3) {
-                    Text(n > 0 ? "\(n)" : " ").font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.dsFg2)
-                    Circle().fill(n > 0 ? color(at) : .clear).overlay(Circle().strokeBorder(n > 0 ? .clear : Color.dsFg3.opacity(0.5), lineWidth: 1)).frame(width: 8, height: 8)
+        let stations = factory.playbook.stations
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(stations.enumerated()), id: \.element.id) { i, s in
+                let at = factory.stationJobs.first { $0.station == s.id }
+                VStack(spacing: 7) {
+                    FactoryLineMark(first: i == 0, last: i == stations.count - 1) { stop(at) }.frame(height: 22)
+                    Text(s.name).font(.system(size: 12)).foregroundStyle(count(at) > 0 ? Color.dsFg : Color.dsFg2).lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .frame(width: 10)
-                .help(words(station.name, at))
+                .frame(maxWidth: .infinity)
+                .help(words(s.name, at))
             }
         }
-        .opacity(factory.state == .active ? 1 : 0.6)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(factory.playbook.stations.compactMap { s in factory.stationJobs.first { $0.station == s.id }.map { words(s.name, $0) } }.joined(separator: ", "))
+        .accessibilityLabel(stations.compactMap { s in factory.stationJobs.first { $0.station == s.id && count($0) > 0 }.map { words(s.name, $0) } }.joined(separator: ", "))
     }
 
-    private func color(_ at: Factory.StationJob?) -> Color {
-        if (at?.waiting ?? 0) > 0 { return Color.accentColor }
-        return factory.state == .stopped ? Color.dsWarn : (at?.working ?? 0) > 0 ? Color.dsFg : Color.dsFg3
+    private func count(_ at: Factory.StationJob?) -> Int { (at?.waiting ?? 0) + (at?.working ?? 0) + (at?.held ?? 0) }
+
+    @ViewBuilder private func stop(_ at: Factory.StationJob?) -> some View {
+        let n = count(at)
+        if n == 0 {
+            FactoryEmptyStop(size: 12)
+        } else {
+            let waits = (at?.waiting ?? 0) > 0
+            let number = Text("\(n)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
+            if waits {
+                WaitingDot(size: 22).overlay { number.foregroundStyle(Color(nsColor: DS.waitingInk)) }
+            } else if factory.state == .stopped {
+                Circle().strokeBorder(Color.dsWarn, lineWidth: 1).frame(width: 22, height: 22).overlay { number.foregroundStyle(Color.dsWarn) }
+            } else {
+                Circle().fill((at?.working ?? 0) > 0 ? Color.dsInv : Color.dsTrack).frame(width: 22, height: 22)
+                    .overlay { number.foregroundStyle((at?.working ?? 0) > 0 ? Color.dsInvFg : Color.dsFg2) }
+            }
+        }
     }
 
     /// "Implement: 1 working, 1 held".
     private func words(_ name: String, _ at: Factory.StationJob?) -> String {
         guard let at else { return name }
         let parts = [(at.waiting, at.waiting == 1 ? "waits for you" : "wait for you"), (at.working, "working"), (at.held, factory.state == .stopped ? "stopped there" : "on hold")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
-        return "\(name): \(parts.joined(separator: ", "))"
+        return parts.isEmpty ? name : "\(name): \(parts.joined(separator: ", "))"
     }
 }

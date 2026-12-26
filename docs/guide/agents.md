@@ -18,7 +18,9 @@ Ask for it in any conversation:
 
 Piopio shows what it understood: when it runs, what it does and where it tells you. If something’s wrong, say so or undo it.
 
-An automation can also start when a file appears in a folder or when an email arrives. Email works with Outlook for now, not Gmail. Set these up in **Automations**, in the sidebar.
+An automation can also start when a file appears in a folder or when an email arrives. Email works with Outlook for now, not Gmail.
+
+You can make one in **Automations**, in the sidebar, too. With none yet, pick one of the four there and change what it writes, or say your own; later, press **New Automation…**. **Set it up yourself** lets you choose each part by hand.
 
 ## Create an agent
 
@@ -54,7 +56,7 @@ An agent learns from your conversations, and tells you when it saves something. 
 - **To limit what it spends:** open **Details**, then **Instructions, model and limits**, and set a **Monthly budget**. It warns you at 80% and pauses at 100%.
 - **So it doesn’t disturb you:** set **Quiet hours** there too. Its messages wait until they end.
 
-**Automations** shows what’s on, when it runs next and how each run went. You can also try one there with **Run now**.
+**Automations** lists what waits for you, then what runs each day, what starts when something happens, and what’s paused. Open one to see how each run went. You can also try one there with **Run now**.
 
 An agent’s **Details** list its own automations. Press **Run now** beside one to try it, or **Add automation…** to ask the agent for another in its chat.
 
