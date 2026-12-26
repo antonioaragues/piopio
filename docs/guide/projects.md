@@ -7,7 +7,7 @@ A project is a folder Piopio can work in: code, a website, documents or data. Th
 Press **+** beside **Projects** in the sidebar and choose:
 
 - **Open Folder…** for something you already have.
-- **New Project** to start from an empty folder.
+- **New Project…** to drop a folder, pick one you used lately, or start an empty one with a name and what Piopio should always know.
 - **Clone from GitHub…** to download a repository.
 
 Then press **+** on the project and ask:

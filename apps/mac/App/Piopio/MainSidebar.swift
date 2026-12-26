@@ -6,11 +6,11 @@ import SwiftUI
 /// white button), and a row per page (Home, Automations, Factories, Library), closed by a hairline. Under it, Pinned ·
 /// Agents · Projects · Conversations scroll, and the heading of the one you're in stays in view with its +. The foot has
 /// What's new for a few days after an update, then you (the way into Overview) and Settings.
-/// Rows are plain: a 16pt outline glyph, the name, and status only as a blue dot (needs you) or a grey ring (running);
+/// Rows are plain: a 16pt outline glyph, the name, and status only as a yolk dot (needs you) or a grey ring (running);
 /// an agent's has its face and its last message.
 /// Long lists show only what's live: three agents, the conversations of the project you're in (running, waiting on
 /// you or touched in the last 3 days; the rest fold into "N earlier"), and a few of each section ("N more ›" opens the
-/// full index). Whatever is hidden and needs you leaves its blue dot on the row that hides it.
+/// full index). Whatever is hidden and needs you leaves its yolk dot on the row that hides it.
 /// Section headers collapse; pins, collapsed sections and unfolded projects persist.
 struct MainSidebar: View {
     let engine: EngineController
@@ -25,7 +25,6 @@ struct MainSidebar: View {
     @State private var renaming: SessionSummary?
     /// Folders on this Mac that aren't projects yet, for the Projects + menu (docs/spec/18 §17).
     @State private var recentFolders: [RecentFolder] = []
-    private var naming: ProjectNaming { ProjectNaming.shared }
     @State private var newTitle = ""
     /// Add Coordinator… (docs/spec/61 §4.4): the project its sheet is about.
     @State private var addingCoordinator: ProjectInfo?
@@ -79,10 +78,6 @@ struct MainSidebar: View {
         // At launch the catalog arrives after the item.
         .onChange(of: engine.projects.isEmpty) { _, _ in enterOpenProject() }
         .task(id: engine.agents.map(\.updatedAt)) { await loadPreviews() }
-        // Naming a new project shows Projects, even when its section was folded.
-        .onChange(of: naming.active) { _, on in
-            if on, collapsed.contains(SidebarSection.projects.rawValue) { toggle(.projects) }
-        }
         .task(id: engine.projects.map(\.path)) {
             let known = Set(engine.projects.map(\.path))
             recentFolders = await Task.detached { RecentFolder.scan().filter { !known.contains($0.url.path) } }.value
@@ -276,9 +271,6 @@ struct MainSidebar: View {
         Section {
             if !collapsed.contains(SidebarSection.projects.rawValue) {
                 draftRow(.project)
-                if naming.active {
-                    NewProjectRow(error: naming.error, busy: naming.busy, commit: createProject, cancel: { naming.cancel() })
-                }
                 ForEach(shown) { project in
                     if !pinnedHere.contains(SidebarItem.project(project.id).raw) { projectRow(project) }
                     projectSessions(project)
@@ -298,31 +290,8 @@ struct MainSidebar: View {
         let live = split(listed(in: project).filter { areas.showsSession(chatProfile: $0.profile == .chat) }).0
         let status = live.map(dotStatus)
         // A coordinator's threads aren't in the list: the folded project says they work or need you, too.
-        let threads = project.coordinator.map { engine.sides(of: $0.ref.id) } ?? []
-        return (live.count, status.contains(.running) || threads.contains { $0.side?.state == .working }, status.contains(.waiting) || threads.contains { $0.side?.state == .needsYou })
-    }
-
-    /// Makes ~/Piopio/<name> (with its AGENTS.md and NOTES.md) and opens its New conversation; or, when a conversation
-    /// asked (Continue in › New Project…), goes back to it and continues it there.
-    private func createProject(_ name: String) {
-        let from = naming.continuing
-        naming.busy = true
-        naming.error = nil
-        Task {
-            defer { naming.busy = false }
-            do {
-                let project = try await engine.createProject(name: name)
-                naming.finish(project)
-                if let from {
-                    item = engine.item(for: from.id) ?? .chat(from.id)
-                    ContinueInMenu<EmptyView>.continueIn(engine, from, project)
-                } else {
-                    NotificationCenter.default.post(name: .newBuildSession, object: project.id)
-                }
-            } catch {
-                naming.error = ((error as? EngineError)?.message ?? error.localizedDescription) + " Nothing was made."
-            }
-        }
+        let threads = engine.sessions(in: project).first { $0.ref.id == project.coordinator?.ref.id }.map { engine.threads(of: $0) }
+        return (live.count, status.contains(.running) || threads?.isWorking == true, status.contains(.waiting) || (threads?.waiting ?? 0) > 0)
     }
 
     /// The project whose session (or new session page, or project page) is open.
@@ -451,23 +420,24 @@ struct MainSidebar: View {
         engine.sessions(in: project).filter { $0.listed && !engine.isThread($0) }
     }
 
-    /// The project's coordinator (docs/spec/61 §4.1): how many of its threads need you with the blue dot, else the ring
+    /// The project's coordinator (docs/spec/61 §4.1): how much waits on you there, in yolk, else the ring
     /// while any works.
     private func coordinatorRow(_ s: SessionSummary) -> some View {
-        let threads = engine.sides(of: s.ref.id)
-        let waiting = threads.filter { $0.side?.state == .needsYou }.count + (engine.liveStatus[s.ref.id] == .waitingApproval ? 1 : 0)
-        let working = threads.contains { $0.side?.state == .working } || engine.liveStatus[s.ref.id] == .running
+        let threads = engine.threads(of: s)
+        // Its own question counts with its threads'.
+        let waiting = threads.waiting + (engine.liveStatus[s.ref.id] == .waitingApproval || s.interrupted != nil ? 1 : 0)
+        let working = threads.isWorking || engine.liveStatus[s.ref.id] == .running
+        // A thread open as a page is still its coordinator's: this is the row you're under.
+        let selected = if case .session(let id) = item { id == s.ref.id || engine.sides(of: s.ref.id).contains { $0.ref.id == id } } else { false }
         return Button { item = .session(s.ref.id) } label: {
             HStack(spacing: 8) {
                 Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Spacer(minLength: 4)
                 if waiting > 0 {
-                    Text("\(waiting)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
-                        .help(waiting == 1 ? "One thread needs you" : "\(waiting) threads need you")
-                }
-                SidebarDot(status: waiting > 0 || s.interrupted != nil ? .waiting : working ? .running : .idle)
+                    WaitingCount(waiting, size: 10).help("\(waiting) waiting on you").accessibilityLabel("\(waiting) waiting on you")
+                } else if working { SidebarDot(status: .running) }
             }
-            .rowChrome(selected: item == .session(s.ref.id), height: 30)
+            .rowChrome(selected: selected, height: 30)
         }
         .buttonStyle(.plain)
         .help("Ask it for anything in this project: it starts a thread for each piece of work")
@@ -531,6 +501,8 @@ struct MainSidebar: View {
     }
 
     private func dotStatus(_ s: SessionSummary) -> SidebarDot.Status {
+        // It asks you something: a chat that does still counts as running.
+        if engine.decisions.contains(where: { $0.source.kind == .conversation && $0.source.ref == s.ref.id }) { return .waiting }
         // A parent shows that one of its side conversations needs you (docs/spec/24 §6).
         if engine.liveStatus[s.ref.id] != .running, engine.sides(of: s.ref.id).contains(where: { $0.side?.state == .needsYou }) { return .waiting }
         // Cut by a stop (docs/spec/58 PU2): it waits for your Continue.
@@ -624,6 +596,7 @@ struct MainSidebar: View {
         let selected = item == .agent(agent.ref.id)
         let running = engine.liveStatus[agent.ref.key] == .running
         let unread = (agent.agent?.status?.inbox ?? 0) > 0
+        let waits = engine.inbox.contains { $0.agent.id == agent.ref.id && $0.needsYou }
         return Button { item = .agent(agent.ref.id) } label: {
             HStack(spacing: 10) {
                 AgentFace(summary: agent, size: 30, running: running)
@@ -639,8 +612,9 @@ struct MainSidebar: View {
                     HStack(spacing: 6) {
                         Text(agentStatus(agent)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                         Spacer(minLength: 0)
-                        // Unread (design 1a): a blue dot when it wrote to you.
-                        if unread { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
+                        // A yolk dot when it waits for your answer (docs/design/waiting), a blue one when it only wrote.
+                        if waits { WaitingDot().help("Waiting on you").accessibilityLabel("Waiting on you") }
+                        else if unread { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
                     }
                 }
             }
@@ -735,7 +709,8 @@ struct MainSidebar: View {
                 Text(thread.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).help(thread.title)
                 if thread.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
                 Spacer(minLength: 4)
-                if engine.liveStatus[thread.ref.id] == .running { SidebarDot(status: .running) }
+                let status = dotStatus(thread)
+                if status == .waiting || status == .running { SidebarDot(status: status) }
                 else if let hours = thread.hoursLeft() {
                     Text("\(hours)h").font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg2)
                         .help("Temporary: deleted in \(hours) hour\(hours == 1 ? "" : "s") unless you keep it")
@@ -840,7 +815,7 @@ struct SidebarPages: View {
                 RowGlyph(symbol: symbol)
                 Text(title).font(.system(size: 13, weight: page == current ? .medium : .regular)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Spacer(minLength: 0)
-                if waiting > 0 { badge(waiting) } else if running { RunningRing() }
+                if waiting > 0 { WaitingCount(waiting, size: 9.5) } else if running { RunningRing() }
             }
             .rowChrome(selected: page == current, height: Self.height)
         }
@@ -849,12 +824,6 @@ struct SidebarPages: View {
         .accessibilityLabel(title)
         .accessibilityValue(state)
         .accessibilityAddTraits(page == current ? .isSelected : [])
-    }
-
-    private func badge(_ n: Int) -> some View {
-        Text("\(n)").font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundStyle(Color.white)
-            .padding(.horizontal, 3.5).frame(minWidth: 14, minHeight: 14)
-            .background(Color.accentColor, in: Capsule())
     }
 }
 
@@ -984,7 +953,7 @@ private struct NewButtonStyle: ButtonStyle {
     }
 }
 
-/// The sidebar's status (docs/design/grey): a 6pt blue dot = needs you, a 10pt grey ring = running, nothing otherwise.
+/// The sidebar's status (docs/design/grey): a yolk dot = needs you, a 10pt grey ring = running, nothing otherwise.
 struct SidebarDot: View {
     enum Status { case running, waiting, done, idle, failed }
     let status: Status
@@ -992,7 +961,7 @@ struct SidebarDot: View {
     var body: some View {
         switch status {
         case .running: RunningRing()
-        case .waiting: Circle().fill(Color.accentColor).frame(width: 6, height: 6).accessibilityLabel("Waiting on you")
+        case .waiting: WaitingDot().accessibilityLabel("Waiting on you")
         case .failed: Circle().strokeBorder(Color.dsFg3, lineWidth: 1).frame(width: 7, height: 7).accessibilityLabel("Failed")
         case .done, .idle: EmptyView()
         }
@@ -1154,40 +1123,6 @@ private struct ProjectRow: View {
     }
 }
 
-/// New project, named in the sidebar (docs/spec/18 §17): ⇧⌘N, the Projects + menu, the box's popover and Continue in ›
-/// New Project… all start it. `continuing` is the conversation to move there once it's made; `fresh` are projects made
-/// this session, whose first page offers to write their instructions.
-@MainActor @Observable final class ProjectNaming {
-    static let shared = ProjectNaming()
-    private(set) var active = false
-    private(set) var continuing: ContainerRef?
-    var busy = false
-    var error: String?
-    private(set) var fresh: Set<String> = []
-    /// Captures (PIOPIO_DEMO_NAME_PROJECT): a name the row types and makes as it appears.
-    var demoName: String?
-
-    func begin(continuing ref: ContainerRef?) {
-        continuing = ref
-        error = nil
-        active = true
-    }
-
-    func cancel() {
-        guard !busy else { return }
-        active = false
-        continuing = nil
-        error = nil
-    }
-
-    func finish(_ project: ProjectInfo) {
-        fresh.insert(project.id)
-        active = false
-        continuing = nil
-        error = nil
-    }
-}
-
 /// The Projects + (docs/spec/18 §17): New Project, Open Folder…, and the folders this Mac already has (git repos in the
 /// usual places and folders pi worked in), the first four in the menu and the rest under More Folders.
 private struct ProjectsAddMenu: View {
@@ -1195,7 +1130,7 @@ private struct ProjectsAddMenu: View {
 
     var body: some View {
         Menu {
-            Button { NotificationCenter.default.post(name: .newProject, object: nil) } label: { Text("New Project"); Text("An empty folder in ~/Piopio") }
+            Button { NotificationCenter.default.post(name: .newProject, object: nil) } label: { Text("New Project…"); Text("A folder you have, or an empty one") }
             Button { NotificationCenter.default.post(name: .openProject, object: nil) } label: { Text("Open Folder…"); Text("One you already have") }
             // The third way in (ux-ui audit 2026-12-12): it was only on the New project page.
             Button { NotificationCenter.default.post(name: .cloneRepository, object: nil) } label: { Text("Clone from GitHub…"); Text("Into a folder in ~/Piopio") }
@@ -1222,57 +1157,6 @@ private struct ProjectsAddMenu: View {
         }
     }
 }
-
-/// The new project's row, named in place like a new folder in Finder: Return makes it, Esc (or leaving it empty)
-/// cancels and nothing is made.
-private struct NewProjectRow: View {
-    let error: String?
-    let busy: Bool
-    let commit: (String) -> Void
-    let cancel: () -> Void
-    @State private var name = ""
-    @FocusState private var focused: Bool
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 10) {
-                RowGlyph(symbol: "folder.badge.plus")
-                TextField("", text: $name, prompt: Text("Project name").foregroundStyle(Color.dsFg3))
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .focused($focused)
-                    .onSubmit { if !trimmed.isEmpty { commit(trimmed) } }
-                    .onExitCommand(perform: cancel)
-                    .disabled(busy)
-                    .accessibilityLabel("New project name")
-                    .help("Return makes the folder; Esc cancels")
-                if busy { ProgressView().controlSize(.mini) }
-            }
-            .padding(.leading, 8).padding(.trailing, 8)
-            .frame(height: 29)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1))
-            // Where it goes; Return makes it and Esc cancels, as in Finder (the row's help says so).
-            Text(error ?? "Makes ~/Piopio/\(trimmed.isEmpty ? "Name" : trimmed.replacingOccurrences(of: "/", with: "-"))")
-                .font(.system(size: 11)).foregroundStyle(error == nil ? Color.dsFg2 : Color.dsFg2)
-                .lineLimit(error == nil ? 1 : 3).truncationMode(.middle)
-                .padding(.leading, 36).padding(.bottom, 4)
-        }
-        .onAppear {
-            DispatchQueue.main.async { focused = true }
-            if let demo = ProjectNaming.shared.demoName {
-                ProjectNaming.shared.demoName = nil
-                name = demo
-                Task { try? await Task.sleep(for: .seconds(1)); commit(demo) }
-            }
-        }
-        // Clicking away from an empty name gives up, as Finder does with nothing typed.
-        .onChange(of: focused) { _, on in if !on && trimmed.isEmpty && !busy { cancel() } }
-    }
-}
-
 
 /// New Temporary Chat (docs/spec/14 M4): the New conversation page, its box already temporary.
 @MainActor func startTemporaryChat() {

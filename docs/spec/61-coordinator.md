@@ -1,7 +1,8 @@
 # 61 · The coordinator: one conversation for a project's work
 
-Status: 2026-12-25. **CO-0 is written** (engine tested; the Mac app's part not compiled or tried yet, and §8's replay not
-run); CO-1 and CO-2 aren't built. The user chose the name, adding it from the project's menu, starting
+Status: 2026-12-25. **CO-0 is built** (the week of real use and §8's replay are
+still to do). **CO-1, the panel, is built** (engine tested; the Mac app builds): the user
+asked for it before that week was over. CO-2 isn't built. The user chose the name, adding it from the project's menu, starting
 threads without asking (CO5), no section in the project's settings (CO15) and **removing the board from all of Piopio**
 (CO16), which was done the same day (§5.7). The other decisions are proposed. Designs:
 [docs/design/coordinator](../design/coordinator/README.md).
@@ -58,8 +59,8 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 | **CO6** | **What you asked is a record, not a memory.** The engine keeps a list of requests, each with its threads, state and decisions (§5.2). It's in every turn's context and survives compaction. | Trusting the transcript's summary |
 | **CO7** | **The thread that has the subject gets the follow-up.** A new one only for a new piece, or when the old one's branch is merged or discarded. The coordinator says which in a line. | A new thread per message |
 | **CO8** | **What needs you shows at once, with no model call.** The panel, the sidebar's dot, Home and the notification come from the engine. The coordinator hears about it too, in a turn of its own. | Learning it from the coordinator's next message |
-| **CO9** | **Reports don't wait for the other threads.** Those that arrive within a short window (20 s to start with) are one turn. | 24 SC7's wait for every sibling, which stays for ordinary conversations |
-| **CO10** | **It speaks when it has something to say.** A `tell_user` tool writes what you read; the rest of the turn folds into one grey line you can open. A turn with nothing new for you ends in silence. | Hiding its work, as T3 Code does: when it goes wrong you need to see why |
+| **CO9** | **Reports don't wait for the other threads.** Those that arrive within a short window (5 s; 20 s at first, which felt like nothing was happening) are one turn. | 24 SC7's wait for every sibling, which stays for ordinary conversations |
+| **CO10** | **It speaks when it has something to say.** A `tell_user` tool writes what you read; the rest of the turn folds into one grey line you can open. A turn that wrote nothing to you shows its last words (§5.5). | Hiding its work, as T3 Code does: when it goes wrong you need to see why |
 | **CO11** | **It never merges, discards or approves on its own.** Those are yours, from the panel, the thread or Home. "Merge it" in the conversation counts for a merge, as in 24 §5; an approval is always the button. | Merging by itself when the tests pass |
 | **CO12** | **No limits to set.** Threads only come from what you asked (§5.3), so it runs out of work by itself. A fixed brake stays in the engine for a fault: after 20 turns in a row with no word from you, reports show without waking it, and it says it paused. Your next message clears it. | A budget and a turn limit in the settings, as first drafted: a guess you would have to understand to change |
 | **CO13** | **One level.** A thread of a coordinator starts no threads. It can say in its report that something else is worth doing. | Trees nobody can follow |
@@ -71,7 +72,7 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 
 ### 4.1 The sidebar
 
-**Coordinator** is the first row in its project, with a count and the blue dot when threads need you, or the ring while
+**Coordinator** is the first row in its project, with how many wait on you, in yolk ([waiting](../design/waiting/README.md)), or the ring while
 any works. Under it are your own conversations. The coordinator doesn't read, steer or list them, except through
 `read_conversation` as any conversation can.
 
@@ -87,7 +88,11 @@ any works. Under it are your own conversations. The coordinator doesn't read, st
   - **Done:** merged, discarded, or finished with nothing to merge. Folded.
 - **A thread opens in the panel's place**, with its brief on top ("The coordinator asked"), its transcript and its own
   composer. What you write there goes to the thread. ↗ opens it as a full page.
-- **In a narrow window** the panel is a toolbar button with the count.
+- **In a narrow window** the panel is a toolbar button with the count, and a thread opens as its page.
+- **Hiding it** is remembered for each coordinator. Another panel (Summary, Files, Browser) takes its place, and the
+  Threads button brings it back.
+- **Review** shows the thread's changes where the conversation is; a comment on a line goes to the thread.
+- **A thread that failed or stopped halfway** has Leave It beside Continue: it stops asking, and what it did stays.
 
 ### 4.3 Its words
 
@@ -172,8 +177,12 @@ have no side conversations (24, 2026-12-12). In short:
 - Write with `tell_user` only what you'd want to know: a result, a decision to make, a change of plan. Don't repeat what
   the panel shows.
 
-`tell_user` ends up as an ordinary message. If a turn that began with your words ends without one, its last text is
-shown, so you always get an answer.
+`tell_user` ends up as an ordinary message. A turn without one shows its last text, also when a report began it: in the
+first real try (2026-12-25) the user saw only "Thought", with no word of what came next. What it thinks after its last
+message isn't shown, and it's told to always write when a thread finishes or fails.
+
+A thread in the coordinator's conversation is a row that opens it, with the same marks as in the panel. Merge and Discard
+aren't on it: they were offered before the coordinator had checked the work.
 
 ### 5.6 What threads get
 
@@ -202,6 +211,18 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 - `SessionSummary.side.how` gains `coordinator`.
 - The panel uses what exists: `SessionSummary.side`, `decisions.list` filtered by thread, `decisions.answer`,
   `sessions.finish`.
+
+### 5.9 What the panel needs from the engine
+
+- **`side.files`**, on a coordinator's thread that isn't working: how many files differ from where its branch left its base,
+  committed or not. More than none and not merged is *Ready to review*. It's counted when a turn ends.
+- **`side.brief`**, on a queued one, without the note Piopio adds for the thread. What you write to a queued thread joins
+  its brief, as with subagents, and doesn't start it.
+- **Merge takes everything you reviewed:** what the thread left uncommitted is committed on its branch first. Other
+  conversations' Merge still refuses with uncommitted changes.
+- **`sessions.side.resolve({ ref, action })`:** `continue` a thread that failed or stopped halfway, whose report then
+  reaches the coordinator, since it isn't a message of yours; or `leave` it, which also keeps a queued one from starting.
+- The coordinator isn't woken when you merge, discard or answer in the panel: its next turn's record says so.
 
 ## 6. Cost and safety
 

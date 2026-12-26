@@ -536,7 +536,7 @@ struct PlanBlock: View {
             EmptyView() // its head is a BlockFold, with the counter
         case .proposed(let steps):
             HStack(spacing: 5) {
-                Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                WaitingDot()
                 Text("Proposed · \(steps.count == 1 ? "1 step" : "\(steps.count) steps")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .help("Waiting for you: answer in the box below the conversation")

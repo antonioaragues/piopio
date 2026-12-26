@@ -345,6 +345,22 @@ export async function mergeWorktree(repo: string, path: string, branch: string, 
 	await removeWorktree(repo, path, branch, false);
 }
 
+/** The files that differ between where a worktree's branch left `base` and what's in it now, committed or not. */
+export async function changedSince(cwd: string, base: string): Promise<string[]> {
+	const from = (await git(cwd, ["merge-base", base, "HEAD"])).trim();
+	const tracked = (await git(cwd, ["diff", "--name-only", "--no-renames", "-z", from, "--"])).split("\0");
+	const fresh = (await git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"])).split("\0");
+	return [...new Set([...tracked, ...fresh].filter(Boolean))];
+}
+
+/** Commits what a worktree has uncommitted, if anything. Piopio makes this commit: with no git identity set, it signs as Piopio. */
+export async function commitRest(cwd: string, message: string): Promise<void> {
+	if (!(await git(cwd, ["status", "--porcelain"])).trim()) return;
+	const who = (await git(cwd, ["config", "user.email"]).catch(() => "")).trim() ? [] : ["-c", "user.name=Piopio", "-c", "user.email=piopio@localhost"];
+	await git(cwd, ["add", "-A"]);
+	await git(cwd, [...who, "commit", "-q", "--no-verify", "-m", message]);
+}
+
 /** Removes the worktree and its branch (`force`: even with unmerged or uncommitted work). */
 export async function removeWorktree(repo: string, path: string, branch: string, force: boolean): Promise<void> {
 	validBranch(branch);

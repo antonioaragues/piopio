@@ -272,8 +272,8 @@ struct Composer: View {
                     .id(prompt.id)
             }
         }
-        .background(Color.dsWin, in: UnevenRoundedRectangle(topLeadingRadius: DS.Radius.composer, topTrailingRadius: DS.Radius.composer, style: .continuous))
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+        .background(Color.dsWaitingTint, in: UnevenRoundedRectangle(topLeadingRadius: DS.Radius.composer, topTrailingRadius: DS.Radius.composer, style: .continuous))
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.dsWaitingLine).frame(height: 0.5) }
     }
 
     /// "‹ 1 of 3 ›" while more than one waits, and the button that folds the tray to one line.
@@ -302,7 +302,7 @@ struct Composer: View {
     private func collapsedTray(_ prompt: PendingPrompt) -> some View {
         let line = prompt.oneLine, more = thread.prompts.count - 1
         return HStack(spacing: 8) {
-            Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+            WaitingDot()
             Text(line.question).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1).layoutPriority(1)
             if let detail = line.detail {
                 Text(detail).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)

@@ -108,7 +108,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"sessions.cancelMove": "no", "sessions.moveReview": "no", "sessions.moveToCloud": "no", "sessions.moveToMac": "no", "sessions.navigate": "no", "sessions.pack": "no", "sessions.pr.address": "no",
 	"sessions.pr.create": "no", "sessions.pr.draft": "no", "sessions.pr.get": "no", "sessions.processOutput": "no", "sessions.processStop": "no",
 	"sessions.regenerate": "no", "sessions.rename": "no", "sessions.respond": "no", "sessions.restore": "no", "sessions.retire": "no",
-	"sessions.review": "no", "sessions.reviewFinding": "no", "sessions.rewind": "no", "sessions.side.start": "no", "sessions.startFromRepo": "no",
+	"sessions.review": "no", "sessions.reviewFinding": "no", "sessions.rewind": "no", "sessions.side.resolve": "no", "sessions.side.start": "no", "sessions.startFromRepo": "no",
 	"sessions.startOnCloud": "no", "sessions.switchBranch": "no", "sessions.tree": "no", "settings.get": "no", "settings.set": "no",
 	"skills.delete": "no", "skills.get": "no", "skills.list": "no", "skills.save": "no", "stats.activity": "no", "stats.budget.release": "no",
 	"stats.budget.set": "no", "stats.budgets": "no", "stats.export": "no", "stats.items": "no", "stats.setup": "no", "stats.spend": "no",

@@ -100,11 +100,13 @@ struct SubagentPanel: View {
 }
 
 /// One subagent's transcript and composer, laid out as a conversation is, in the column's width.
-private struct SubagentConversation: View {
+struct SubagentConversation: View {
     let engine: EngineController
     let thread: ThreadModel
     /// Still waiting its turn: its brief so far (what you write joins it), shown where its transcript will be.
     let queuedBrief: String?
+    /// Who wrote the brief.
+    var from = "Piopio"
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -134,7 +136,7 @@ private struct SubagentConversation: View {
             }
             if !brief.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("From Piopio · the brief").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2)
+                    Text("From \(from) · the brief").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg2)
                     let text = Text(brief).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     // Its own height when short; a long brief scrolls inside 320pt.
                     if brief.count > 700 { ScrollView { text }.frame(height: 320) } else { text.fixedSize(horizontal: false, vertical: true) }

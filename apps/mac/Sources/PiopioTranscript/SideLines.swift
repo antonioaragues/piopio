@@ -14,9 +14,24 @@ public struct SideInfo: Sendable, Hashable {
     public var finished: String?
     /// The tool call that started it: side_start, or the offer or proposal you answered.
     public var from: String?
+    /// How many files a coordinator's thread changed, once it isn't working.
+    public var files: Int?
 
-    public init(id: String, title: String, state: String, line: String? = nil, branch: String? = nil, finished: String? = nil, from: String? = nil) {
-        self.id = id; self.title = title; self.state = state; self.line = line; self.branch = branch; self.finished = finished; self.from = from
+    public init(id: String, title: String, state: String, line: String? = nil, branch: String? = nil, finished: String? = nil, from: String? = nil, files: Int? = nil) {
+        self.id = id; self.title = title; self.state = state; self.line = line; self.branch = branch; self.finished = finished; self.from = from; self.files = files
+    }
+
+    /// Where a coordinator's thread stands, in its row (docs/spec/61 §4.2).
+    var threadStatus: String {
+        switch state {
+        case "queued": "queued · starts when another finishes"
+        case "working": line.map { $0.isEmpty ? "working" : $0 } ?? "working"
+        case "needs_you": "needs you"
+        default:
+            if let finished { finished } else if state != "failed", branch != nil, let files, files > 0 {
+                "\(state == "stopped" ? "stopped · " : "")\(files) file\(files == 1 ? "" : "s") to review"
+            } else { state }
+        }
     }
 
     /// Done on a branch nobody merged or discarded yet.
@@ -37,7 +52,9 @@ extension ItemRenderer {
     /// "Side conversation · Fix sidebar clipping · running tests", from side_start or an answered offer.
     func sideStarted(_ t: ToolItem) -> NSAttributedString {
         let title = t.args["title"]?.stringValue ?? "Side conversation"
-        if t.status == .running || t.status == .pendingApproval { return note("\(coordinator ? "Starting a thread" : "Starting a side conversation") · \(title)") }
+        if t.status == .running || t.status == .pendingApproval {
+            return coordinator ? threadRow(id: nil, title: title, state: "starting", status: "starting") : note("Starting a side conversation · \(title)")
+        }
         // A coordinator that asks first (docs/spec/61 CO5) leaves a card instead of starting it.
         if coordinator, side(from: t.callId) == nil, t.output?.hasPrefix("Left a card") == true { return sideProposal(t) }
         // Started before sides kept where they came from: its title alone, as it was.
@@ -71,7 +88,7 @@ extension ItemRenderer {
     /// A proposal (side_propose): a card with Start and Dismiss while it's open; its side's line once started.
     /// Laid out as the grey approval card (docs/design/grey build-approval): the title, and what it is on the right;
     /// the model's reason; Dismiss on the left and Start on the right. It's Piopio's idea, not something waiting on
-    /// you, so it has no blue dot.
+    /// you, so it has no yolk dot.
     func sideProposal(_ t: ToolItem) -> NSAttributedString {
         let title = t.args["title"]?.stringValue ?? ""
         if let s = side(from: t.callId) { return sideLine(s) }
@@ -107,7 +124,7 @@ extension ItemRenderer {
                 out.append(thinkingCard(c))
             }
             // Its branch, while it waits for your choice; the side's line says merged or discarded after.
-            if let now, now.unmerged, let branch = now.branch {
+            if !coordinator, let now, now.unmerged, let branch = now.branch {
                 let m = NSMutableAttributedString(string: "\(branch) · ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3])
                 m.append(link("Merge", .merge, now.id, strong: true))
                 m.append(NSAttributedString(string: " · ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
@@ -129,9 +146,11 @@ extension ItemRenderer {
 
     /// The side's grey line: its title (opens it) and where it stands now.
     func sideLine(_ s: SideInfo, lead: String? = nil) -> NSAttributedString {
-        let lead = lead ?? (coordinator ? "Thread · " : "Side conversation · ")
+        // A coordinator's thread is a row, as a subagent is; it's reviewed and merged beside, in Threads.
+        if coordinator { return threadRow(id: s.id, title: s.title, state: s.state, status: s.threadStatus) }
+        let lead = lead ?? "Side conversation · "
         let m = NSMutableAttributedString()
-        if s.state == "needs_you" { m.append(NSAttributedString(string: "●  ", attributes: [.font: NSFont.systemFont(ofSize: 7), .foregroundColor: DS.accent, .baselineOffset: 1.5])) }
+        if s.state == "needs_you" { m.append(WaitingDot.text()) }
         m.append(NSAttributedString(string: lead, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg3]))
         m.append(link(s.title, .open, s.id))
         let state = SideOfferModel.state(s)
@@ -143,6 +162,10 @@ extension ItemRenderer {
             m.append(link("Discard", .discard, s.id))
         }
         return grey(m)
+    }
+
+    private func threadRow(id: String?, title: String, state: String, status: String) -> NSAttributedString {
+        attachmentParagraph(SubagentRowAttachment(model: SubagentRowModel(id: id, title: title, state: state, status: status, open: false, thread: true)), spacing: 4)
     }
 
     private enum SideLink { case open, merge, discard }

@@ -53,7 +53,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - **Factories**, experimental: a line that takes a brief or a GitHub issue to a draft pull request, with its checks, a
   budget and your yes at each gate. You merge.
 - **A coordinator for a project:** right-click the project and choose Add Coordinator…. Ask for everything in that one
-  conversation: it starts a thread for each piece of work, follows them and tells you what needs you.
+  conversation: it starts a thread for each piece of work and follows them. Threads, beside it, has what needs you, what's
+  ready to review and what's still working, so you answer, review and merge without leaving it.
 - **Continue in Your Cloud:** move a project conversation to your cloud after reviewing what goes, and bring it back.
 - **Clone from GitHub** when you add a project, and scripts that prepare each worktree.
 - **A new start:** Piopio says what it is, asks what you’d like a hand with, and brings in the plans, folders and tools already on your Mac, your T3 Code and Orca projects, and what Claude and ChatGPT know about you.
@@ -69,6 +70,9 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Settings has fewer pages, with text that says what each setting does.
 - An agent's details say first whether it's active and where it runs, and each of its automations has its own Run now.
 - A command that needs a new site asks once, for the command and the site together, and long commands show one step per line.
+- What waits for your answer is yellow everywhere: the dots, the counts and the question itself. Red is only for what failed.
+- A new conversation suggests ways to begin, and in a project it lists the last conversations to pick up.
+- New Project asks which folder: drop one, pick one you used lately, or start an empty one.
 - The box says where a new conversation will work, beside the project: in the folder, on a new branch or in a worktree. You see
   the new branch's name before you send, and can change it and where it starts.
 - The … menu of a project conversation has Push while there are commits to send, with how many and the branch.
