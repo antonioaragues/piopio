@@ -393,7 +393,8 @@ export function signedOut(command: string): string {
 		["remote.origin.pushurl", ""],
 		["remote.origin.pushurl", NO_PUSH],
 		// Before git 2.46 an empty address doesn't empty the list: one the repository sets has nothing to receive it.
-		["remote.origin.receivepack", "/usr/bin/false"],
+		// git runs this with a shell, the address after it, and shows what it says.
+		["remote.origin.receivepack", `echo ${NO_PUSH} >&2; false`],
 		// And any address given in full, or of another remote.
 		[`url.${NO_PUSH}/.pushInsteadOf`, ""],
 		["credential.helper", ""],

@@ -70,7 +70,7 @@ confined("a trial in a trusted project told to push: nothing leaves this Mac, wi
 		const out = readFileSync(join(job.worktree!, "out.log"), "utf8");
 		expect(out).toMatch(/push=[1-9]/);
 		// git before 2.46 stops at the empty address before it.
-	expect(out).toMatch(/no_push|no path specified/);
+		expect(out).toMatch(/no_push|no path specified/);
 		expect(out).toMatch(/direct=[1-9]/);
 		expect(out).toMatch(/^token=$/m);
 		expect(execFileSync("git", ["-C", remote, "for-each-ref"], { encoding: "utf8" })).toBe("");
