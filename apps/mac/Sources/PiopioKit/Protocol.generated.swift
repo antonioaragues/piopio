@@ -3525,10 +3525,12 @@ public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public var head: String?
     public var question: String?
     public var parts: [String]?
+    /// What Implement answered last, when a check kept failing
+    public var said: String?
     public var hash: String
     public var answers: [String]
     public var at: String
-    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, parts: [String]? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.parts = parts; self.hash = hash; self.answers = answers; self.at = at }
+    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, parts: [String]? = nil, said: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.parts = parts; self.said = said; self.hash = hash; self.answers = answers; self.at = at }
 }
 
 public struct FactoryIntake: Codable, Sendable, Hashable {

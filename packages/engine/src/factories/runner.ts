@@ -34,7 +34,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
-import { listed, parseBrief, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
+import { listed, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, isRequirement, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
 import { sameConfig, type Factories } from "./service.js";
 
@@ -418,8 +418,7 @@ export class FactoryRunner {
 			case "brief:edit": {
 				const text = o.answer === "edit" ? (o.text ?? "").trim() : undefined;
 				if (o.answer === "edit" && !text) throw new EngineError("INVALID", "Edit needs the brief as you want it.");
-				if (text) this.writeBrief(job, text);
-				const brief = text ? parseBrief(text) : undefined;
+				const brief = text ? parseBrief(this.writeBrief(job, text)) : undefined;
 				const next = this.after(job, station.id);
 				job = this.factories.saveJob({ ...job, status: "queued", station: next!, brief: { ...job.brief!, ...(brief ? { requirements: brief.requirements.length } : {}), approvedAt: this.iso() } });
 				break;
@@ -465,9 +464,8 @@ export class FactoryRunner {
 				break;
 			}
 			case "reproduce:edit_brief": {
-				const text = (o.text ?? "").trim();
-				if (!text) throw new EngineError("INVALID", "Edit brief needs the brief as you want it.");
-				this.writeBrief(job, text);
+				if (!o.text?.trim()) throw new EngineError("INVALID", "Edit brief needs the brief as you want it.");
+				const text = this.writeBrief(job, o.text);
 				job = this.factories.saveJob({ ...job, status: "queued", station: station.id, brief: { ...job.brief!, requirements: parseBrief(text).requirements.length }, pending: `The brief changed. It's now:\n\n${text}\n\nWrite the test that reproduces the bug as it says.` });
 				break;
 			}
@@ -478,11 +476,11 @@ export class FactoryRunner {
 			case "ship:send_back":
 			case "trial:send_back":
 			case "returns_used:edit_brief": {
-				const note = (o.text ?? "").trim();
+				let note = (o.text ?? "").trim();
 				if (!note && o.answer === "send_back") throw new EngineError("INVALID", "Say what should change.");
 				if (o.answer === "edit_brief") {
 					if (!note) throw new EngineError("INVALID", "Edit brief needs the brief as you want it.");
-					this.writeBrief(job, note);
+					note = this.writeBrief(job, note);
 				}
 				const implement = this.fixer(job);
 				// Your send back isn't one of the automatic returns (SF10): it carries your words, and it goes on at once.
@@ -853,8 +851,11 @@ export class FactoryRunner {
 		return dir;
 	}
 
-	private writeBrief(job: Job, text: string): void {
-		writeFileSync(join(this.dir(job), "job.md"), `${text.trim()}\n`);
+	/** Saves the brief and returns it as saved. */
+	private writeBrief(job: Job, text: string): string {
+		const brief = straightCommands(text.trim(), this.factories.readFile(job, "job.md") ?? "");
+		writeFileSync(join(this.dir(job), "job.md"), `${brief}\n`);
+		return brief;
 	}
 
 	/** Runs the job from its station until a gate, the end, or a stop. */
@@ -1083,7 +1084,7 @@ export class FactoryRunner {
 		if (job.brief?.approvedAt) return "next";
 		const repo = this.repoOf(job);
 		job = this.begin(job, station);
-		const text = `${station.instructions}\n\nThe item:\n\n${this.itemText(job)}\n\nAnswer with job.md's text only: Piopio saves it and asks the person to approve it.`;
+		const text = `${station.instructions}\n\nThe item:\n\n${this.itemText(job)}\n\nYou're reading commit ${(await this.host.git(repo, ["rev-parse", "HEAD"])).trim()}.\n\nAnswer with job.md's text only: Piopio saves it and asks the person to approve it.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: repo, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
@@ -1171,6 +1172,7 @@ export class FactoryRunner {
 			job = this.spend(job.id, turn);
 		}
 		await this.commitLeftovers(job);
+		writeFileSync(join(this.dir(job), "implement.md"), `${turn.text.trim()}\n`);
 		const failed = last && last.exit !== 0 ? last : undefined;
 		const how = failed ? `${failed.command === project.check ? "the check" : "the test that reproduces it"} still fails (exit ${failed.exit})` : !commands.length ? "no project check set" : project.check ? "the check passes" : "the test that reproduces it passes";
 		this.end(job.id, { status: "done", summary: `${round} round${round === 1 ? "" : "s"} · ${how}` });
@@ -1367,8 +1369,12 @@ export class FactoryRunner {
 			.map((l) => l.split("\t"))
 			.filter((p) => p.length >= 3 && p[2])
 			.map(([a, r, path]) => ({ path: path!, added: Number(a) || 0, removed: Number(r) || 0 }));
-		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged, diff });
 		const failed = evidence.filter((e) => e.result === "failed");
+		const failure = (e: Evidence) => `${e.requirement} ${e.command}`;
+		// Back from a return with nothing committed and the same failures: another return would end the same way.
+		const before = job.evidence.filter((e) => e.result === "failed" && e.commit === head).map(failure);
+		const stuck = failed.length > 0 && job.steps.some((s) => s.station === station.id && s.status === "sent_back") && failed.every((e) => before.includes(failure(e)));
+		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged, diff });
 		const critical = new Set(brief.requirements.filter((r) => r.critical).map((r) => String(r.n)));
 		const unproved = evidence.filter((e) => critical.has(e.requirement) && e.result !== "passed").length;
 		const passing = evidence.filter((e) => isRequirement(e) && e.result === "passed").length;
@@ -1378,7 +1384,8 @@ export class FactoryRunner {
 			return "next";
 		}
 		this.end(job.id, { status: "sent_back", summary });
-		return this.sendBack(job, station, failed.map((e) => `- ${e.requirement === "project" ? "The project's check" : `Requirement ${e.requirement}`}: \`${e.command}\` exited ${e.exit}.\n${tail(this.factories.readFile(job, e.output) ?? "", 1_500)}`).join("\n\n"));
+		const what = failed.map((e) => `- ${e.requirement === "project" ? "The project's check" : `Requirement ${e.requirement}`}: \`${e.command}\` exited ${e.exit}.\n${tail(this.factories.readFile(job, e.output) ?? "", 1_500)}`).join("\n\n");
+		return stuck ? this.returnsUsed(job, station, `${station.name} failed again, and ${this.fixer(job).name} changed nothing`, what) : this.sendBack(job, station, what);
 	}
 
 	private async requirementEvidence(job: Job, r: Requirement, head: string, repo: string, basePath: string | undefined, signal: AbortSignal, notCovered: Set<string>): Promise<Evidence> {
@@ -1399,12 +1406,18 @@ export class FactoryRunner {
 		job = this.factories.job(job.id);
 		const limits = effectiveLimits(job, this.factories.get(job.factory));
 		if (job.returns >= limits.returns) {
-			return this.wait(job, { kind: "returns_used", station: station.id, title: `${station.name} failed after ${limits.returns} returns`, content: what, answers: ["edit_brief", "cancel", "requeue"] });
+			return this.returnsUsed(job, station, `${station.name} failed after ${limits.returns} returns`, what);
 		}
 		const implement = this.fixer(job);
 		const { reviewStands: _r, ...rest } = job;
 		this.factories.saveJob({ ...rest, returns: job.returns + 1, station: implement.id, pending: `${station.name} sent it back (return ${job.returns + 1} of ${limits.returns}). What failed:\n\n${what}\n\nFix it, then commit.` });
 		return "again";
+	}
+
+	/** You decide, with what failed and what Implement said of it: it may be the brief's check that's wrong, not the code. */
+	private returnsUsed(job: Job, station: Station, title: string, what: string): "wait" {
+		const said = this.factories.readFile(job, "implement.md")?.trim();
+		return this.wait(job, { kind: "returns_used", station: station.id, title, content: `${what}\n${said ?? ""}`, ...(said ? { said: tail(said, 3_000) } : {}), answers: ["edit_brief", "cancel", "requeue"] });
 	}
 
 	// ── Review ──

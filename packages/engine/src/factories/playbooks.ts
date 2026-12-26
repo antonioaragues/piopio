@@ -29,7 +29,10 @@ A few sentences: what will be different when this is done, in the user's words.
 Numbered requirements, one line each. Mark each **critical** or not, and end it with how it will be checked: "Check:"
 and the command in backticks (a test by its file and name, new or existing), or "Check:" and a screen to look at when
 no command can. A requirement that only has to stay true says **keeps working**. Prefer checks the engine can run: a
-test that fails today and passes after the change. For example:
+test that fails today and passes after the change. Each command runs with /bin/sh from the project's folder once the
+change is committed, so \`HEAD\` already has it: to compare with how things were, use the commit you're reading now, by
+its hash (given below). Mark anything that's true today and has to stay true as **keeps working**: a check that passes without the
+change proves nothing otherwise. For example:
 
 1. **critical** Receipts use the dark theme. Check: \`pnpm vitest run test/receipts.test.ts -t "dark"\`
 2. Exporting still works (**keeps working**). Check: \`pnpm vitest run test/export.test.ts\`

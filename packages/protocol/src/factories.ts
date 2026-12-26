@@ -184,6 +184,7 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	head: Type.Optional(Type.String()),
 	question: Type.Optional(Type.String()),
 	parts: Type.Optional(Type.Array(Type.String())),
+	said: Type.Optional(Type.String({ description: "What Implement answered last, when a check kept failing" })),
 	hash: Type.String(),
 	answers: Type.Array(Type.String()),
 	at: Type.String(),

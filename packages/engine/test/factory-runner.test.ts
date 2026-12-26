@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { parseBrief } from "../src/factories/brief.js";
+import { parseBrief, straightCommands } from "../src/factories/brief.js";
+import { decisionOf } from "../src/factories/decisions.js";
 import type { Station } from "../src/factories/model.js";
 import { parseTests } from "../src/factories/runner.js";
 import { NOBODY, unattendedAnswer } from "../src/factories/unattended.js";
@@ -74,7 +75,9 @@ test("a requirement whose test passes on the base proves nothing, and a critical
 });
 
 test("Check sends the job back with what failed; after two returns it waits for you (SF10)", async () => {
-	const s = setup({ implement: [() => {}, () => {}, () => {}, () => {}] });
+	let n = 0;
+	const wrong = (cwd: string) => writeFileSync(join(cwd, `wrong-${n++}.txt`), "\n");
+	const s = setup({ implement: [wrong, wrong, wrong, wrong] });
 	let job = await s.start();
 	job = await s.answer(job, "approve");
 	expect(job.returns).toBe(2);
@@ -96,6 +99,27 @@ test("Check sends the job back with what failed; after two returns it waits for 
 	job = await s.answer(job, "requeue");
 	expect(job.status).toBe("cancelled");
 	expect(job.evidence.length).toBeGreaterThan(0);
+});
+
+test("a return that changes nothing isn't tried twice: you see what Implement said, and your edit's typed quotes still run (SF10)", async () => {
+	const brief = BRIEF.replace("test -f feature.txt", "git diff --quiet HEAD~1 -- 'feature.txt' && false");
+	const s = setup({ brief, says: ["Done.", "The check can't pass: it's wrong, not the code."] });
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	expect(job).toMatchObject({ status: "waiting_you", returns: 1, gate: { kind: "returns_used", title: "Check failed again, and Implement changed nothing", said: "The check can't pass: it's wrong, not the code." } });
+	const shown = decisionOf(s.factories, job, job.gate!);
+	expect(JSON.stringify(shown.content)).toContain("The check can't pass");
+	// macOS makes the quotes curly while you type.
+	job = await s.answer(job, "edit_brief", { text: BRIEF.replace("test -f feature.txt", "test -f ‘feature.txt’").replace("A feature file", "“A” feature file") });
+	expect(job).toMatchObject({ status: "waiting_you", gate: { kind: "ship" } });
+	const saved = s.factories.readFile(job, "job.md")!;
+	expect(saved).toContain("`test -f 'feature.txt'`");
+	expect(saved).toContain("“A” feature file");
+});
+
+test("commands keep the typographic quotes the brief already had", () => {
+	expect(straightCommands("`grep ’ a` and `echo “b”`", "`grep ’ a`")).toBe("`grep ’ a` and `echo \"b\"`");
+	expect(straightCommands("`npm test — -t x`")).toBe("`npm test -- -t x`");
 });
 
 test("a failure that passes when run again keeps both attempts", async () => {

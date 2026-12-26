@@ -306,6 +306,8 @@ export type Gate = {
 	question?: string;
 	/** `split`: the jobs found in the item, one line each. */
 	parts?: string[];
+	/** `returns_used`: what Implement answered last, since it may be the brief's check that's wrong. */
+	said?: string;
 	/** A hash of what the gate shows, so an answer is for exactly that. */
 	hash: string;
 	answers: string[];

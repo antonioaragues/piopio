@@ -110,7 +110,7 @@ back to Implement (§12). Everything marked FA-1 or later is still proposed.
 | SF7 | **The brief: requirements before code.** The Specify station writes `job.md`: what changes; **Done when**, as numbered requirements, each marked *critical* or not, each with how it will be checked (a test, a command, a page of the preview, a screen in the Simulator); and **Won't do**. Later it names the scenarios that apply by their ID only (SF11). Nothing in the worktree changes before you **Approve** it; **Edit** changes what Implement gets; **Decline** ends the job. | FA-0a |
 | SF8 | **Implement to the check.** Implement works in the job's worktree in goal rounds (05 `piopio-goal`) until the project's check and the brief's tests pass, or its rounds (8) or its budget run out; then it stops and keeps the diff. It runs on the project's Build role or a coding agent on your plan (31), plans first, after the project's Setup script (52 PJ1) when there is one. Bug fixer has two Implement stations: **Reproduce** (a test that fails on the base, which is evidence of its own) and **Fix**. Later an L item may run as Try with several (51). | FA-0a; Reproduce FA-0b |
 | SF9 | **Evidence for every requirement.** **The engine runs the checks and records them, never a model:** for each requirement of the brief and for the project's own checks, the command, the commit, its exit code, the tests by name where the runner reports them, and the output: `{ requirement, how, commit, result, output }`. Policy: the build, where the project has one, and the existing tests must pass; every critical requirement needs passing evidence; no test that passed on the base may fail (regressions); the review must have no blocking finding. A non-critical requirement may fall below its bar only by the factory's own threshold, shown per requirement, never as an average. A critical requirement with no evidence, a missing check or an interrupted run leaves the job **unverified**, never passed. A test that isn't deterministic, or gives different results on the same commit, runs again, and every attempt is kept, so a pass on the second try still shows the first failure. Evidence belongs to its commit: any later change makes a check's result stale, and the review's too when the job's own diff changed (SF13). Later: performance against the base under the same conditions. Until scenarios arrive (FA-2) the agent that writes the code also writes its tests, so three rules hold from the start, all in code: **a new test must fail on the base** before it counts as evidence (a test that passes without the change proves nothing), unless the brief marks the requirement as *keeps working*; **a change to a test that already existed** is listed first on the Ship card, with its diff; and **a skipped test isn't a passed one**. What can't run in the sandbox is listed as **not covered here** (SF30), and a critical requirement that depends on it stays unverified until CI or you cover it. | FA-0a |
-| SF10 | **Two returns, shared.** Check, Review and Ship's CI (SF12) share **two** automatic returns to Implement, each carrying what failed (observed against expected, or the finding, or the failing job's log). After the second, the job waits for you with **Inspect**, **Edit brief**, **Cancel job** and **Re-queue**. | FA-0a |
+| SF10 | **Two returns, shared.** Check, Review and Ship's CI (SF12) share **two** automatic returns to Implement, each carrying what failed (observed against expected, or the finding, or the failing job's log). After the second, the job waits for you with **Inspect**, **Edit brief**, **Cancel job** and **Re-queue**. A return that commits nothing and fails the same checks isn't followed by another: the job waits for you then, with what Implement said, since the brief's check may be what's wrong (2026-12-26). | FA-0a |
 | SF11 | **Scenarios the builder never sees.** A scenario is a story of use with how to check it (a command, a walk through the preview, 22, the Simulator), with an ID, marked critical or not, kept in the factory's data (`factories/<id>/scenarios/`), never in the repository. Check runs those the brief names plus every critical one, **once**, and again only when marked non-deterministic or when results disagree. What goes back to Implement is observed against expected, never the scenario's text. Sandboxed commands already can't read Piopio's data folder; the read tools (`read`, `grep`, `find`) must refuse it too, without asking, and no worktree may sit where that folder can be reached. Coding agents run outside the sandbox (47), so a line whose Implement runs on one keeps its scenarios where it can't reach (a server, a container), and Setup says so. A scenario Specify proposes joins the set only after your Save. | FA-2 |
 
 ### Publishing
@@ -140,10 +140,10 @@ code hosts other than GitHub.
 
 | ID | Decision | When |
 |---|---|---|
-| SF15 | **Gates and presets.** The first versions are **Supervised**: Specify and Ship ask, and their gates can't be lowered; the rest go on their own. **Hands-off** (only Ship asks) comes later. **Lights out** (nothing asks, the factory merges) comes last, off until you turn it on for one factory, after it has **10 merged jobs with no revert** (an open question how many), and checked for **every job**: the project is trusted (47 G3); the default branch requires checks, read from branch protection *and* rulesets, which need an admin's token (when GitHub answers 403, Lights out isn't available and says why); every critical requirement has passing evidence; the review found nothing to send back or tell you; the diff touches none of the always-ask paths (CI workflows, `AGENTS.md`, `REVIEW.md`, the playbook, migrations, key-like files, new dependencies, and yours); the day's budget isn't spent. A job that misses one falls back to Hands-off with the reason. It runs on a server, or on this Mac with **Keep this Mac awake** (52 PH3). Nothing is ever pushed to the default branch. | Supervised FA-0a; Hands-off FA-4; Lights out FA-5 |
+| SF15 | **Gates and presets.** The first versions are **Supervised**: Specify and Ship ask, and their gates can't be lowered; the rest go on their own. **Hands-off** (only Ship asks) comes later. **Lights out** (nothing asks, the factory merges) comes last, off until you turn it on for one factory, after it has **10 merged jobs with no revert** (an open question how many), and checked for **every job**: the project is trusted (47 G3); the default branch requires checks, read from branch protection *and* rulesets, which need an admin's token (when GitHub answers 403, Lights out isn't available and says why); every critical requirement has passing evidence; the review found nothing to send back or tell you; the diff touches none of the always-ask paths (CI workflows, `AGENTS.md`, `REVIEW.md`, the playbook, migrations, key-like files, new dependencies, and yours); the day's budget isn't spent. A job that misses one falls back to Hands-off with the reason. It runs on a server, or on this Mac with **Keep this Mac awake** (52 PH3). Nothing is ever pushed to the default branch. | Supervised FA-0a; Hands-off FA-4; Lights out FA-5b |
 | SF16 | **Stop the line.** A factory is *draft*, *active* or *stopped*. **Stop the line** blocks new work *and every write to the remote* at once, CI fixes included; steps in flight pause at their next safe boundary, and the card shows the reason, the paused jobs and anything already sent. **Resume** checks limits and trust again first. **Cancel job** stops one job and keeps its evidence. Later the line also stops by itself when three jobs in a row fail at the same station for the same reason, when main's head is red (from GitHub's check runs on it, not a local run), when the day's budget is spent, or when a plan hits its limit (52 B). It says why once, not once per job. | FA-0a; automatic stops FA-1 |
 | SF17 | **Limits that hold before spending.** Jobs at once (1 in FA-0a, then 2), a budget per job ($3) and per local day ($15), editable before activation, with the next reset shown. Every **model request** on API credits is capped (16k output by default, per station) and **reserved** before it's sent: its input plus the capped output at the model's price, against the job's, the day's and Piopio's monthly budget (34 OV3, which holds factories like automations at 100%). When it ends, the reservation is settled at the real cost. Reservations are written down and reconciled after a restart. A model whose price is known to be $0 (local, free) runs without one; a model on credits with **no known price** doesn't run, and the card names it. A request on a plan reserves no dollars; its ceiling is SF28's. A job that spent its budget waits; a spent day stops the line. Jobs waiting for you or for CI release their place. Every request is a ledger row of kind `factory` (34). | One job at a time FA-0a; parallel jobs and reservations kept on disk FA-0b |
-| SF18 | **Where it runs.** On this Mac, saying "runs while this Mac is awake" as automations do, with Keep this Mac awake (52 PH3) as an option; later in your cloud, on a Piopio Server (33) or Build machines in Cloudflare (30 K7), moved with Move to your cloud (55), with coding agents only on a server. Gates reach you on Home's Waiting on you, notifications and the phone (57, SF29). | This Mac FA-0a; cloud FA-5 |
+| SF18 | **Where it runs.** On this Mac, saying "runs while this Mac is awake" as automations do, with Keep this Mac awake (52 PH3) as an option; later in your cloud, on a Piopio Server (33) or Build machines in Cloudflare (30 K7), moved with Move to your cloud (55), with coding agents only on a server. Gates reach you on Home's Waiting on you, notifications and the phone (57, SF29). | This Mac FA-0a; cloud FA-5a |
 | SF27 | **A limit on what waits for you.** Waiting jobs release their place (SF17), so without another limit a line turns a long queue into a long list of briefs. When **three** jobs of a factory wait for you (briefs, Ship cards, questions), it starts no new ones: "Waiting for you: 3 decisions before the next job". Finishing what's begun goes before starting more: a job past its brief runs before a new one. Editable per factory. | FA-0a |
 | SF28 | **A ceiling that isn't dollars.** On a plan (Claude Code, Codex) the dollar limits stop nothing, 52 B's plan limits aren't built, and Antigravity's usage can't be read at all. So every job also has **90 minutes of work** and **150 model turns** across its stations, returns included, whatever pays for it; time waiting for you or for CI doesn't count. Each station shows its share. At the ceiling the job waits with its diff kept, as with a spent budget. A coding agent's turns are counted as Piopio receives them, and the time limit holds where they can't be. | FA-0a |
 
@@ -334,9 +334,7 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
   passes the filter becomes a job; the runner starts jobs in queue order, dependencies first, while fewer than
   `atOnce` are working.
 - **A job's steps** are recorded before the next one starts, so a sleeping Mac or a restart resumes a job at its
-  station without paying again. FA-0 runs the line itself, written to the shape of a 36 run; in FA-1 each station
-  becomes a 36 step (agent steps, ask steps for gates, `if` steps for returns) and the FA-0 runner is removed, not
-  kept beside it.
+  station without paying again. The line has a runner of its own (`runner.ts`); it isn't moved onto 36 (§10).
 - **Stations** are child Build sessions (26 §7.1) in the job's worktree, Read only except Implement; Check runs in its
   own session, where code runs the commands and keeps the results (SF9); Ship is code, not a model.
 - **The validator** (FA-1) runs when a playbook is saved or a factory is activated, and again when a job is made from a
@@ -386,7 +384,7 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
 - **Every tracker's text is outside text**, and each tracker has its own rule for who's one of yours (SF33); when it
   can't tell, the item is outside. A tracker is written to only when you turned writing back on, only by code, and
   never to assign, close, relabel or edit an item (SF34).
-- **Lights out** (FA-5) is checked per job and ends itself on an escape.
+- **Lights out** (FA-5b) is checked per job and ends itself on an escape.
 
 ## 8. What this doesn't do
 
@@ -403,7 +401,7 @@ FA-0b. Factories come before the phone (2026-12-18), so FA-0a builds §5.5's `de
 it later.
 Linear's and Atlassian's connectors (12 C3), tried with real accounts, before FA-1's trackers; 52 SM2 is built with
 them, from the same adapters. 05's GitLab before FA-6.
-36 W3–W4 before FA-1's move onto steps. 49 RL-1 before FA-4's bar. 33 PS0 before FA-5 on a server. 52 PH3 for Lights
+49 RL-1 before FA-4's bar. 33 PS0 before FA-5 on a server. 52 PH3 for Lights
 out on a Mac.
 
 ## 10. Phases
@@ -412,12 +410,18 @@ out on a Mac.
 |---|---|---|
 | **FA-0a · One job at a time** | Issue to PR with its instructions, runtimes and limits editable (SF2); the queue (SF4); the snapshot, briefs, evidence the engine records, shared returns (SF7–SF10); a push and a draft pull request, recorded before and after (SF12, SF14); Supervised and Stop (SF15, SF16); the job's and the day's budget, the time and turn ceiling, three waiting at most (SF17, SF27, SF28); what isn't covered (SF30); gates as decisions (SF29); worktrees that end (SF22); the Factories row, Line and Setup | **The comparison** below |
 | **FA-0b · Open to issues, and merging** | GitHub issues, every page, with outsiders and the code filter (SF4–SF6); Bug fixer; drafts, preview, activation and the confined trial (SF19–SF21); CI's returns, Merge on the verified commit, Update and merge (SF12–SF14); two jobs at once with reservations (SF17); All factories, Intake and History | Five real items go from the queue or an issue to merged without leaving Piopio, and §11's tests pass |
-| **FA-1 · Your own lines** | Adding, removing and reordering stations from the kinds; the move onto 36 and the FA-0 runner removed; Linear, Jira and automation results with Triage, through tracker adapters, who's one of yours per tracker, linking and writing back (SF31–SF35); jobs that touch the same files; automatic stops; Dependency keeper, Test writer and Docs keeper | A line you composed (Research · Specify · Design · Implement · Check · Review · Ship) passes the validator and ships a job; a line with Check before Implement is refused with the rule it breaks; one item from Linear and one from Jira go to merged, each pull request showing on its issue, and with writing back on each item moves In Progress → In Review → Done once, across a quit |
+| **FA-1 · Your own lines** | Adding, removing and reordering stations from the kinds; Linear, Jira and automation results with Triage, through tracker adapters, who's one of yours per tracker, linking and writing back (SF31–SF35); jobs that touch the same files; automatic stops; Dependency keeper, Test writer and Docs keeper | A line you composed (Research · Specify · Design · Implement · Check · Review · Ship) passes the validator and ships a job; a line with Check before Implement is refused with the rule it breaks; one item from Linear and one from Jira go to merged, each pull request showing on its issue, and with writing back on each item moves In Progress → In Review → Done once, across a quit |
 | **FA-2 · Scenarios** | SF11 | In a seeded trial, an Implement that special-cases a test is caught by a scenario it never saw, and no transcript contains scenario text |
 | **FA-3 · Initiatives** | SF26; Spec to software | "Sign-up and sign-in" splits into five jobs, runs the independent ones together, and closes only after the integration job proves both on the merged product |
 | **FA-4 · Your bar, learning, numbers** | 49's brief at the Ship gate; Hands-off; SF25; History's figures | A week of a line shows your minutes per job beside reverts and failed jobs; three corrections of the same thing propose a regression test |
-| **FA-5 · Lights out and the cloud** | SF15's Lights out; a factory on a Piopio Server, which also takes Linear's and Jira's events instead of looking every 5 minutes (SF32) | A Dependency keeper merges ten updates with no gate, and falls back to Hands-off the day one touches a workflow |
+| **FA-5a · On your server** (next, after FA-0b) | §17: the workshop, the line on a Piopio Server, Move and Bring Back (SF18, SF37–SF42) | §17.3's |
+| **FA-5b · Lights out** (after FA-4) | SF15's Lights out; Linear's and Jira's events on a server instead of looking every 5 minutes (SF32) | A Dependency keeper merges ten updates with no gate, and falls back to Hands-off the day one touches a workflow |
 | **FA-6 · Other code hosts** | GitLab (with GitLab issues), then Bitbucket, as code host adapters (SF36) | A GitLab project's factory goes from an issue to a merged merge request, with the same §11 tests as on GitHub |
+
+**The order (the user, 2026-12-26):** FA-0b's five real items, FA-5a, FA-1 (your own lines first, then Linear and Jira),
+FA-2, FA-3, FA-4, FA-5b, FA-6. FA-5 is split in two, since a server needs none of what Lights out does. **The line isn't
+moved onto 36's steps:** 36 isn't built or confirmed, and it would rewrite a runner that works for nothing you'd see.
+SF37–SF42 are confirmed with it; the decisions of FA-1 to FA-4, FA-5b and FA-6 are confirmed as each phase starts.
 
 **The comparison (FA-0a).** Ten small, real changes to Piopio, in pairs of similar size: five through the factory and
 five as ordinary Build conversations. Recorded for each: your minutes, merged or not, what you sent back, cost, time,
@@ -466,7 +470,7 @@ requests on this repository run just the Linux TypeScript job.
 
 And: a cancelled job keeps its evidence and loses its worktree; nothing pushes to the default branch (a bare repository
 with a hook that fails on it); the ledger rows add up to the job's cost. From FA-1: a line that puts Check before
-Implement doesn't validate. From FA-2: the read tools refuse the scenarios folder. From FA-5: Lights out refuses a diff
+Implement doesn't validate. From FA-2: the read tools refuse the scenarios folder. From FA-5b: Lights out refuses a diff
 under `.github/workflows`, a job with a critical requirement unproved, and a repository whose protection it can't read.
 
 ## 12. Open questions
@@ -736,6 +740,12 @@ FA-0b doesn't wait for it.
     runs Check again, and Review too unless only the base or the issue changed and the job's own diff came out the same.
     The trial's conversations stay confined for good; work that comes back to Implement starts another.
   - **Try with Piopio's sandboxed Build instead** has no use yet: a station can't be bound to a coding agent at all.
+- **What the first real job showed** (2026-12-22, looked into 2026-12-26: 5 rounds of Implement for a change that was
+  right the first time). A check in the brief compared with `HEAD`, which had the change once it was committed, so no
+  code could pass it. Implement said so at the first return, and nobody saw it. And the brief's edit came with
+  macOS's curly quotes, which broke the command. Now Specify is told when and where its commands run, and the commit it's
+  reading; a return that changes nothing waits for you with what Implement said (`said`, on Home; not yet on the job's
+  page); and quotes and dashes typed into a brief's commands are saved as a shell reads them (`straightCommands`).
 
 ### FA-5, as it's built (from 2026-12-24)
 
@@ -800,7 +810,7 @@ and are on Home when you open the Mac; the phone comes with 57.
 what it last showed; the factory never starts on the Mac by itself, since both could take the same issue. When the
 server is gone for good, **Start Again on This Mac** says that first and asks.
 
-### 17.2 Decisions (proposed)
+### 17.2 Decisions (confirmed by the user 2026-12-26)
 
 | # | Decision |
 |---|---|
@@ -826,8 +836,8 @@ project's files does none of the three.
 
 ### 17.4 Open
 
-- **A rented server set up before this:** back it up, rent another, restore and delete the old one (all exist, 33 §14 and
-  §18), or give the machine a way to make its containers again.
+- **A rented server set up before this:** decided 2026-12-26: back it up, rent another, restore, and delete the old one
+  once you confirm (all exist, 33 §14 and §18).
 - **Tools a project needs** (Go, Java, a system library): the workshop's system is read-only. Which come in the image,
   and how a project adds its own.
 - **Tests that need Docker** don't run there.

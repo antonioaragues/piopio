@@ -81,6 +81,16 @@ export function parseBrief(raw: string): Brief {
 	};
 }
 
+/**
+ * A brief you edited, with the quotes and dashes in its commands as a shell reads them: macOS turns ' and -- into ’ and
+ * — while you type, and the command then fails. What the brief's commands already had before (`was`) stays.
+ */
+export function straightCommands(text: string, was = ""): string {
+	const had = (was.match(/`[^`\n]+`/g) ?? []).join("");
+	const plain: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "—": "--" };
+	return text.replace(/`[^`\n]+`/g, (command) => command.replace(/[‘’“”—]/g, (c) => (had.includes(c) ? c : plain[c]!)));
+}
+
 /** A list's lines without their marks. */
 export const listed = (text: string) =>
 	text
