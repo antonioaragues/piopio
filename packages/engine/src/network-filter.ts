@@ -138,7 +138,11 @@ export class NetworkFilter {
 		return [...new Set(this.refused.filter((r) => r.at >= at).map((r) => r.host))];
 	}
 
+	/** Told when it closes. */
+	onClose?: () => void;
+
 	close(): void {
+		this.onClose?.();
 		for (const s of this.sockets) s.destroy();
 		this.server?.close();
 		this.local?.close();

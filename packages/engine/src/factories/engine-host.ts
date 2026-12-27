@@ -9,13 +9,14 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ContainerRef, ModelRef } from "@piopio/protocol";
 import { isCodingAgent } from "../coding-agents.js";
-import { git, validBranch } from "../git.js";
+import { git, inWorkshop, validBranch } from "../git.js";
+import { workshopCheck } from "../workshop/build.js";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Engine } from "../server.js";
 import { setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
 import { awakeTimer } from "../wake.js";
-import { runCommand } from "./command.js";
+import { runCommand, runWorkshopCommand } from "./command.js";
 import type { Job } from "./model.js";
 import type { CommandRun, RunnerHost, Turn } from "./runner.js";
 import { stationMode } from "./unattended.js";
@@ -32,6 +33,13 @@ export function modelOf(runtime: string): ModelRef {
 	if (at <= 0) throw new EngineError("INVALID", `“${runtime}” isn't a model: say provider/model.`);
 	return { provider: runtime.slice(0, at), id: runtime.slice(at + 1) };
 }
+
+/** A project's check: yours, or the one its files suggest, looked at where they are. */
+export const projectCheck = async (engine: Engine, repo: string): Promise<string | undefined> =>
+	inWorkshop(repo) ? engine.projects.checkFor(repo, (path) => workshopCheck(engine.workshop!, path)) : engine.projects.checkFor(repo);
+
+/** Whether a job's folder is still there, on this machine or in the workshop. */
+export const folderThere = async (path: string): Promise<boolean> => (inWorkshop(path) ? git(path, ["rev-parse", "--git-dir"]).then(() => true, () => false) : existsSync(path));
 
 /** git config that runs no hook. */
 const NO_HOOKS = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" };
@@ -86,11 +94,16 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 	/** How the project's commands run: as they always do, or as a trial's, with none of your sign-ins (SF21). */
 	const worktrees = async (repo: string, trial?: boolean) => (trial ? engine.factoryTrials.host(repo) : engine.sessions.worktreeHost());
 	const build = (id: string): ContainerRef => ({ kind: "build", id });
+	/** A server's commands run in its workshop or not at all (SF41): beside the engine they'd have the keys at hand. */
+	const confined = (repo: string) => {
+		if (engine.hosting && (!inWorkshop(repo) || engine.factoriesNotHere())) throw new EngineError("INVALID", engine.factoriesNotHere() ?? "On a server, a factory works only on projects of its workshop.");
+	};
 	/** The conversations that worked in the job's worktree, in order: the first one made it (Reproduce, in Bug fixer). */
 	const implementsOf = (job: Job) => [...new Set(job.steps.filter((s) => s.conversation && job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement").map((s) => s.conversation!))];
 	return {
 		async startStation(o) {
 			const project = engine.projects.get(o.job.config.factory.project);
+			confined(project.path);
 			const bind = o.job.config.factory.bind.find((b) => b.station === o.station.id);
 			const model = bind?.runtime ? modelOf(bind.runtime) : undefined;
 			// Coding agents run outside Piopio's sandbox (47), so an unattended station can't be held to it.
@@ -117,14 +130,27 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		project(id) {
 			try {
 				const p = engine.projects.get(id);
-				const check = engine.projects.checkFor(p.path);
-				return { path: p.path, ...(check ? { check } : {}), branch: p.branch ?? "main" };
+				return { path: p.path, branch: p.branch ?? "main" };
 			} catch {
 				return undefined;
 			}
 		},
+		checkOf: (repo) => projectCheck(engine, repo),
+		async tip(repo, branch) {
+			const there = engine.workshop?.projectAt(repo);
+			if (!there) return (await git(repo, ["rev-parse", branch])).trim();
+			// Without GitHub, from what it knows: Ship says when the base moved (SF13).
+			await engine.workshop!.fetch(there).catch((error: unknown) => log(`Factories: ${(error as Error).message}`));
+			const tip = (await git(repo, ["rev-parse", "--verify", `refs/remotes/origin/${branch}`])).trim();
+			// The folder Triage and Specify read. Nobody works in it; if something's in the way, it stays as it was.
+			await git(repo, ["merge", "--ff-only", "--quiet", tip], { env: NO_HOOKS }).catch(() => "");
+			return tip;
+		},
 		async run(command, cwd, repo, o): Promise<CommandRun> {
+			confined(repo);
 			const host = await worktrees(repo, o.trial);
+			const network = host.network?.(repo);
+			if (network) return runWorkshopCommand(engine.workshop!, network, command, cwd, o);
 			const line = host.commandLine(command, cwd, repo);
 			return runCommand(host.shell, line, cwd, o);
 		},
@@ -132,17 +158,19 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		// them in the project). What they check, Check does.
 		git: (cwd, args) => git(cwd, args, { timeoutMs: 120_000, env: NO_HOOKS }),
 		async baseWorktree(repo, commit, signal, trial) {
+			confined(repo);
 			const host = await worktrees(repo, trial);
 			const id = randomUUID().slice(0, 8);
 			const project = engine.projects.list().find((p) => p.path === repo);
-			const path = join(engine.options.paths.home, "worktrees", project?.id ?? "other", `factory-base-${id}`);
+			const there = engine.workshop?.projectAt(repo);
+			const path = there ? engine.workshop!.worktree(there, `factory-base-${id}`) : join(engine.options.paths.home, "worktrees", project?.id ?? "other", `factory-base-${id}`);
 			const branch = `factory-base/${id}`;
-			mkdirSync(join(path, ".."), { recursive: true });
+			if (!there) mkdirSync(join(path, ".."), { recursive: true });
 			const setup = await setUpWorktree({ repo, branch, base: commit, path }, host, { signal });
 			if (!setup.ok && setup.skipped !== "none") log(`Factory base worktree: Setup ${setup.timedOut ? "timed out" : `exited ${setup.exit}`}`);
 			return { path, remove: async () => void (await tearDownWorktree({ repo, branch, path, force: true }, host)) };
 		},
-		push: (cwd, branch) => engine.github.pushBranch(cwd, branch, { noHooks: true }),
+		push: (cwd, branch, commit) => (inWorkshop(cwd) ? engine.github.push(cwd, commit, branch) : engine.github.pushBranch(cwd, branch, { noHooks: true })),
 		remoteHead: (cwd, branch) => engine.github.remoteHead(cwd, branch),
 		async openDraft(cwd, o) {
 			const pr = await engine.github.openPullRequest(cwd, { ...o, draft: true });
@@ -177,6 +205,11 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		},
 		async fetchBase(cwd, branch) {
 			validBranch(branch);
+			const there = engine.workshop?.projectAt(cwd);
+			if (there) {
+				await engine.workshop!.fetch(there);
+				return (await git(cwd, ["rev-parse", "--verify", `refs/remotes/origin/${branch}`])).trim();
+			}
 			await engine.github.git(cwd, ["fetch", "--quiet", "--", "origin", `refs/heads/${branch}`]);
 			return (await git(cwd, ["rev-parse", "FETCH_HEAD"])).trim();
 		},
@@ -197,7 +230,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		async endWorktree(job) {
 			const conversations = implementsOf(job);
 			const conversation = conversations[0];
-			if (!conversation || !job.worktree || !existsSync(job.worktree)) return;
+			if (!conversation || !job.worktree || !(await folderThere(job.worktree))) return;
 			// What wasn't committed is kept as a patch in the job's folder before the worktree goes (SF22), new files
 			// included: they're staged first (the worktree is about to go, so its index doesn't matter).
 			// A trial's inside its confinement: the repository's config can name programs that `add` runs (filters).

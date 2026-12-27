@@ -1,6 +1,6 @@
 /**
  * The engine's side of the workshop (docs/spec/56 SF37, SF40): it asks for commands, and it's their only way to the
- * internet. The proxy here tells projects apart by the token in the proxy's address, and hands each to its own filter.
+ * internet. The proxy here tells commands apart by the token in the proxy's address, and hands each to its own filter.
  */
 import { once } from "node:events";
 import { Readable } from "node:stream";
@@ -19,6 +19,8 @@ export type WorkshopRunOptions = {
 	cwd?: string;
 	env?: Record<string, string>;
 	input?: string | Buffer | Readable;
+	/** What it may reach. Without one, nothing. */
+	network?: NetworkFilter;
 	signal?: AbortSignal;
 	/** Asks it to end (SIGTERM to all it started); a workshop from before this only knows `signal`. */
 	terminate?: AbortSignal;
@@ -30,7 +32,7 @@ const IDENTITY = ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "
 const NEEDS_TOKEN = { "proxy-authenticate": 'Basic realm="piopio"' };
 
 export class Workshop {
-	private readonly projects = new Map<string, { token: string; filter: NetworkFilter }>();
+	private readonly filters = new Map<string, NetworkFilter>();
 	private proxy?: Server;
 
 	constructor(private readonly o: { exec?: string; proxy?: string } = {}) {}
@@ -46,7 +48,8 @@ export class Workshop {
 		server.on("connect", (req: IncomingMessage, socket: Socket, head: Buffer) => {
 			socket.on("error", () => {});
 			const filter = this.filterOf(req);
-			if (!filter) return void socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="piopio"\r\n\r\n');
+			// git asks first without the token, and only comes back if told that this connection ends.
+			if (!filter) return void socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="piopio"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
 			if (isHere(`http://${req.url ?? ""}`)) return void socket.end("HTTP/1.1 403 Forbidden\r\nX-Piopio: network filter\r\n\r\n");
 			void filter.tunnel(req, socket, head);
 		});
@@ -66,14 +69,18 @@ export class Workshop {
 		this.proxy?.close();
 	}
 
-	/** What `project`'s commands may reach. Without one they reach nothing. */
-	allow(project: string, filter: NetworkFilter): void {
-		this.projects.set(project, { token: this.projects.get(project)?.token ?? randomBytes(24).toString("hex"), filter });
+	/** The word that gets a command through `filter`: each has its own, until it closes. */
+	private tokenOf(filter: NetworkFilter): string {
+		for (const [token, f] of this.filters) if (f === filter) return token;
+		const token = randomBytes(24).toString("hex");
+		this.filters.set(token, filter);
+		filter.onClose = () => void this.filters.delete(token);
+		return token;
 	}
 
 	private filterOf(req: IncomingMessage): NetworkFilter | undefined {
 		const given = Buffer.from((req.headers["proxy-authorization"] ?? "").replace(/^Basic /i, ""), "base64").toString().split(":")[1];
-		return given ? [...this.projects.values()].find((p) => p.token === given)?.filter : undefined;
+		return given ? this.filters.get(given) : undefined;
 	}
 
 	/** The protocol the workshop speaks; it throws when there's no workshop. */
@@ -91,7 +98,7 @@ export class Workshop {
 	run(project: string, command: string, o: WorkshopRunOptions = {}): Promise<WorkshopRun> {
 		// Who commits, where git has no identity: the server's own (serve.ts), as its commands had it beside the engine.
 		const env = { ...Object.fromEntries(IDENTITY.flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))), ...o.env };
-		return this.ask({ project, command, ...(o.cwd ? { cwd: o.cwd } : {}), env, token: this.projects.get(project)?.token ?? "" }, o);
+		return this.ask({ project, command, ...(o.cwd ? { cwd: o.cwd } : {}), env, token: o.network ? this.tokenOf(o.network) : "" }, o);
 	}
 
 	/** Ends everything the project has running, detached or not. */
@@ -178,7 +185,6 @@ export async function workshopProblems(w: Workshop, secret: { path: string; text
 	if (protocol === undefined) return ["This server has nowhere apart to run commands: it was set up before factories could run on one."];
 	if (protocol !== WORKSHOP_PROTOCOL) return ["This server needs an update to run factories."];
 	const project = "piopio-check";
-	w.allow(project, filter);
 	const problems: string[] = [];
 	const q = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 	const script = [
@@ -190,7 +196,7 @@ export async function workshopProblems(w: Workshop, secret: { path: string; text
 		`node -e 'const n=require("net");const s=n.connect("${EXEC_SOCKET}");s.on("connect",()=>{console.log("exec=open");s.end()}).on("error",()=>{})'`,
 		`node -e 'const h=require("http");const p=new URL(process.env.HTTP_PROXY);const a="Basic "+Buffer.from(p.username+":"+p.password).toString("base64");for(const [n,u,k] of [["token","http://example.com/",0],["denied","http://denied.invalid/",1],["metadata","http://169.254.169.254/",1],["here","http://localhost/",1]])h.get({host:p.hostname,port:p.port,path:u,headers:k?{"proxy-authorization":a}:{}},r=>{console.log(n+"="+r.statusCode);r.resume()}).on("error",()=>console.log(n+"=none"))'`,
 	].join("\n");
-	const r = await w.run(project, script, { timeoutMs: 20_000 }).catch((e: unknown) => (e as Error).message);
+	const r = await w.run(project, script, { timeoutMs: 20_000, network: filter }).catch((e: unknown) => (e as Error).message);
 	if (typeof r === "string") return [`A command couldn't run there: ${r}`];
 	const said = new Map(r.out.toString().split("\n").map((l) => l.split(/[=:](.*)/s).slice(0, 2).map((s) => s.trim()) as [string, string]));
 	const need = (ok: boolean, problem: string) => void (ok || problems.push(problem));

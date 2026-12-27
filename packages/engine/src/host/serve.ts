@@ -84,7 +84,7 @@ const engine = new Engine({
 });
 const inWorkshop = new WorkshopProjects(workshop?.workshop ?? new Workshop(), { mirrors: join(home, "workshop-mirrors"), git: (cwd, args, timeoutMs) => engine.github.git(cwd, args, timeoutMs) });
 // Also when it doesn't answer and there are projects in it: what they ask fails there, and never runs here instead.
-if (workshop?.usable || engine.projects.list().some((p) => inWorkshop.projectAt(p.path))) engine.useWorkshop(inWorkshop);
+if (workshop?.usable || engine.projects.list().some((p) => inWorkshop.projectAt(p.path))) engine.useWorkshop(inWorkshop, workshop?.problems ?? ["This server's workshop doesn't answer."]);
 await engine.listen();
 // Its own browser (33 PS3): Chromium answers the browser_* tools the Mac app answers on a Mac.
 const chromium = findChromium();

@@ -906,7 +906,6 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
        repository that is comes from that copy too: the project's commands can change what its own `origin` says.
      - Files that look like secrets travel with the conversation, read and written there.
      - Deleted with work not committed, a worktree stays where it is: there's no Trash there.
-     - Two conversations of one project share its way out: a site is asked about in the one whose command ran last.
    - *Written 2026-12-27:* its checkpoints (their repository is in the project's own folder there, so its
      commands could change it, and reach nothing else), Changes, and Push, Pull and Fetch by the engine's copy.
    - *Written 2026-12-27:* commands that keep running (they end with the engine's connection, and the
@@ -922,7 +921,20 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
      - **Back Up and Restore take the workshop's files** (`host/workshop-files.ts`): each project packs its own folder and
        unpacks it there, as its own user; what a restore replaces is set aside there.
      - The workshop's protocol is 2 (it has ripgrep). One that speaks 1 isn't used for sessions, nor for factories.
-4. The line on the server: SF39 to SF41, with a factory made there by a test.
+4. The line on the server: SF39 to SF41, with a factory made there by a test. *Written 2026-12-27, not reachable by
+   people until step 5 (`factories/engine-host.ts`, `test/workshop-factory.test.ts`):*
+   - Stations, the checks, the worktrees for new tests on the base, Setup and Archive all run in the workshop. If it goes
+     away in the middle of a command, that's never evidence: the station fails and says so.
+   - **The base is origin's**, fetched each time: nobody pulls `main` on a server. The folder Triage and Specify read
+     moves up with it. When GitHub can't be read, the last known one is used, and Ship says if it moved (SF13).
+   - **Ship names the commit** that was checked, and that one or none is published (SF39).
+   - **No workshop, or a hole in it: no factory** (SF41). `factories.*` answers with why, and nothing is started.
+     A project from before the workshop, beside the keys, can't have one.
+   - **Each conversation has its own way out** (SF40), with a token of its own, no longer one per project: a trial's
+     network stays filtered beside a job of the same project.
+   - A trial runs there too: the workshop has none of the sign-ins, so what confines it is its network and its tools.
+   - Checked on the real containers: a job from its issue to its merge, and one whose repository tries to read the keys,
+     another project's files, the machine's own addresses and to push. It managed none.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
 
 **Done when** a factory moved from the Mac takes an issue with the Mac closed, waits at its brief, and after your yes on

@@ -6,7 +6,7 @@ import type { Factory as FactoryView, FactoryJob, FactoryPlaybook, Params, Resul
 import { effectiveLimits, FINISHED, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { sameConfig } from "../factories/service.js";
 import { trialPlan } from "../factories/trial.js";
-import { existsSync } from "node:fs";
+import { folderThere } from "../factories/engine-host.js";
 import { git } from "../git.js";
 import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
@@ -139,7 +139,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.diff": async (params, _call) => {
 			const p = params as Params<"factories.diff">;
 			const job = f().job(p.job);
-			if (!job.worktree || !job.base || !existsSync(job.worktree)) throw new EngineError("INVALID", "The job's worktree is gone: its diff is on its pull request.");
+			if (!job.worktree || !job.base || !(await folderThere(job.worktree))) throw new EngineError("INVALID", "The job's worktree is gone: its diff is on its pull request.");
 			const diff = await git(job.worktree, ["diff", `${job.base.commit}...HEAD`, ...(p.path ? ["--", p.path] : [])], { timeoutMs: 30_000 });
 			return { diff: diff.slice(0, 2_000_000) } satisfies Result<"factories.diff">;
 		},
@@ -162,7 +162,7 @@ function whileOn(engine: Engine, handlers: Handlers<"factories">): Handlers<"fac
 		method === "factories.list"
 			? handle
 			: async (...args: unknown[]) => {
-					if (!engine.factoriesOn()) throw new EngineError("INVALID", "Factories are off. Turn them on in Settings › General, under Experimental.");
+					if (!engine.factoriesOn()) throw new EngineError("INVALID", engine.factoriesNotHere() ?? "Factories are off. Turn them on in Settings › General, under Experimental.");
 					return (handle as (...a: unknown[]) => unknown)(...args);
 				},
 	]);

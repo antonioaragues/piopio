@@ -51,8 +51,7 @@ export function workshopLaunch(projects: WorkshopProjects, network: () => Networ
 	return (command, cwd, env, on) => {
 		const [term, kill] = [new AbortController(), new AbortController()];
 		const project = projects.projectAt(cwd)!;
-		projects.workshop.allow(project, network());
-		projects.workshop.run(project, `exec bash -c ${quote(command)}`, { cwd, env, onOutput: on.output, terminate: term.signal, signal: kill.signal }).then(
+		projects.workshop.run(project, `exec bash -c ${quote(command)}`, { cwd, env, network: network(), onOutput: on.output, terminate: term.signal, signal: kill.signal }).then(
 			(r) => on.end(r.exit),
 			(error: Error) => (on.output(Buffer.from(`\n${error.message}\n`)), on.end(null)),
 		);
@@ -73,9 +72,8 @@ export async function workshopCheck(projects: WorkshopProjects, cwd: string): Pr
 /** Runs it there, output and errors together, with the time a check has. */
 export async function runWorkshopCheck(projects: WorkshopProjects, network: NetworkFilter, command: string, cwd: string, signal?: AbortSignal): Promise<CheckRun> {
 	const project = projects.projectAt(cwd)!;
-	projects.workshop.allow(project, network);
 	let output = "";
-	const r = await projects.workshop.run(project, `exec bash -c ${quote(command)}`, { cwd, env: { FORCE_COLOR: "0", NO_COLOR: "1", CI: "1" }, timeoutMs: CHECK_TIMEOUT_MS, ...(signal ? { signal } : {}), onOutput: (d) => void (output.length < 400_000 && (output += d.toString())) });
+	const r = await projects.workshop.run(project, `exec bash -c ${quote(command)}`, { cwd, network, env: { FORCE_COLOR: "0", NO_COLOR: "1", CI: "1" }, timeoutMs: CHECK_TIMEOUT_MS, ...(signal ? { signal } : {}), onOutput: (d) => void (output.length < 400_000 && (output += d.toString())) });
 	return { code: r.exit, output, timedOut: r.timedOut };
 }
 
@@ -107,7 +105,7 @@ export function workshopToolsExtension(projects: WorkshopProjects, cwd: string, 
 				return false;
 			}
 		};
-		for (const tool of workshopTools(projects.workshop, project, cwd)) {
+		for (const tool of workshopTools(projects.workshop, project, cwd, o.network)) {
 			const bash = tool.name === "bash";
 			pi.registerTool({
 				...tool,
@@ -116,8 +114,6 @@ export function workshopToolsExtension(projects: WorkshopProjects, cwd: string, 
 				execute: (id, input, signal, onUpdate, ctx) => {
 					const path = (input as { path?: string }).path ?? "";
 					if (tool.name === "read" && path.startsWith("/") && !projects.projectAt(path) && own(path)) return mine.execute(id, input as never, signal, onUpdate as never, ctx) as never;
-					// The project's way out is this conversation's while its command runs, so a site is asked about here.
-					projects.workshop.allow(project, o.network);
 					if (!bash) return tool.execute(id, input, signal, onUpdate, ctx);
 					const { description, background, ...rest } = input as { command: string; description?: string; background?: boolean };
 					if (background) return startInBackground(o.processes(), rest.command, rest.command, cwd, { shell: "", ...(description ? { description } : {}) }) as never;

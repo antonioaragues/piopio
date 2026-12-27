@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { EngineError } from "../models.js";
 import type { Workshop, WorkshopRunOptions } from "./client.js";
+import { oneAtATime } from "../sessions/one-at-a-time.js";
 import { quote } from "./tools.js";
 
 /** git with the engine's sign-in, in a folder of the engine's. */
@@ -83,8 +84,11 @@ export class WorkshopProjects {
 
 	/** What's new at origin, in the project's `origin/*`, as `git fetch --prune` leaves it. */
 	async fetch(project: string): Promise<void> {
-		await this.o.git(this.mirror(project), ["fetch", "--quiet", "--prune", "--tags", "origin"], 600_000);
-		await this.handOver(project);
+		// Two jobs of a factory may ask at once, and git locks its refs.
+		await oneAtATime(`mirror:${this.mirror(project)}`, async () => {
+			await this.o.git(this.mirror(project), ["fetch", "--quiet", "--prune", "--tags", "origin"], 600_000);
+			await this.handOver(project);
+		});
 	}
 
 	/** The engine's own repository of the project at `path`: what it knows of origin, which nothing there can change. */
@@ -101,7 +105,8 @@ export class WorkshopProjects {
 		if (!project) throw new Error(`${cwd} isn't a project of the workshop.`);
 		const mirror = this.mirror(project);
 		const commit = (await this.must(cwd, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${source}^{commit}`])).toString().trim();
-		if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new EngineError("INVALID", "The workshop didn't say which commit to publish.");
+		// Asked for by its name, it's that one or none (SF13).
+		if (!/^[0-9a-f]{40,64}$/.test(commit) || (/^[0-9a-f]{40,64}$/.test(source) && commit !== source)) throw new EngineError("INVALID", "The workshop didn't say which commit to publish.");
 		const id = randomBytes(6).toString("hex");
 		const out = `refs/piopio/out/${id}`;
 		try {

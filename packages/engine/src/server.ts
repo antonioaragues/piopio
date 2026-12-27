@@ -831,7 +831,7 @@ export class Engine {
 		this.log(`Startup: listening at ${Math.round(performance.now())} ms (models ${Math.round(modelsMs)} ms)`);
 		// Factories (docs/spec/56): a job that was working when Piopio quit starts again at its station; the line goes on,
 		// and pull requests at Ship are read for their merge every two minutes.
-		if (!this.hosting) {
+		if (!this.factoriesNotHere()) {
 			this.factoryRunner.recover();
 			this.factoryRunner.kickAll();
 			if (this.factoriesOn()) void this.factoryIntake.scanAll();
@@ -941,14 +941,25 @@ export class Engine {
 
 	/** On a server: its projects are in the workshop from now on (docs/spec/56 SF38). */
 	workshop?: WorkshopProjects;
-	useWorkshop(projects: WorkshopProjects): void {
+	private workshopProblems: readonly string[] = [];
+	/** `problems`: what the check of its walls found (host/workshop.ts). Sessions still run there; factories don't. Before `listen()`. */
+	useWorkshop(projects: WorkshopProjects, problems: readonly string[] = []): void {
 		this.workshop = projects;
+		this.workshopProblems = problems;
 		this.sessions.workshop = projects;
 		gitThrough(projects);
 	}
 
-	/** Factories are an experiment you turn on in Settings › General (docs/spec/56 SF43). */
+	/** On a server, why no factory runs on it (docs/spec/56 SF41); nothing when it can, or on a Mac. */
+	factoriesNotHere(): string | undefined {
+		if (!this.hosting) return undefined;
+		if (!this.workshop) return "This server has nowhere apart to run commands, so factories can't run on it.";
+		return this.workshopProblems.length ? this.workshopProblems.join(" ") : undefined;
+	}
+
+	/** On a Mac, an experiment you turn on in Settings › General (docs/spec/56 SF43). On a server, those you moved there, where they can run. */
 	factoriesOn(): boolean {
+		if (this.hosting) return !this.factoriesNotHere();
 		return this.settings.get().experimental?.factories === true;
 	}
 

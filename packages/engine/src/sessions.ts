@@ -2571,7 +2571,8 @@ export class Sessions {
 						...((guard) => (guard ? { requestGuard: guard } : {}))(this.factoryGuard?.(entry)),
 						unattended: (request: PromptRequest) => {
 							const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
-							const confined = (trial || (this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto")) && !sandboxUnavailable();
+							// In the workshop everything is confined: there's nowhere else for it to run.
+							const confined = inWorkshop(entry.cwd!) || ((trial || (this.chat?.settings.get().build?.sandbox !== false && mode !== "full_auto")) && !sandboxUnavailable());
 							return unattendedAnswer(request, { kind: entry.factory!.kind, confined });
 						},
 					}
@@ -2631,6 +2632,14 @@ export class Sessions {
 		return runtime;
 	}
 
+	/** What a project's scripts and checks reach in the workshop: with nobody to ask, any public site or none. */
+	private readonly workshopNetworks = new Map<string, NetworkFilter>();
+	private workshopNetwork(repo: string): NetworkFilter {
+		let filter = this.workshopNetworks.get(repo);
+		if (!filter) this.workshopNetworks.set(repo, (filter = new NetworkFilter({ off: () => (this.policy.networkFor?.(repo) ?? "open") !== "open", rules: () => [], addRule: () => {}, ask: async () => "once" })));
+		return filter;
+	}
+
 	/**
 	 * What a project's Setup and Archive need (docs/spec/52 §A): its scripts and trust from projects.json, and the
 	 * command line they run with, confined as the project's commands are. `commandLine`: a Build session's own (its
@@ -2641,8 +2650,9 @@ export class Sessions {
 		const shell = process.env.SHELL || "/bin/zsh";
 		return {
 			scripts: (repo) => this.policy.scriptsFor?.(repo) ?? { trusted: false },
-			// In the workshop it's the command itself, and it runs only there, with nobody to ask about a site.
-			launch: (repo) => (inWorkshop(repo) && this.workshop ? workshopLaunch(this.workshop, () => new NetworkFilter({ off: () => (this.policy.networkFor?.(repo) ?? "open") !== "open", rules: () => [], addRule: () => {}, ask: async () => "once" })) : undefined),
+			// In the workshop it's the command itself, and it runs only there.
+			launch: (repo) => (inWorkshop(repo) && this.workshop ? workshopLaunch(this.workshop, () => this.workshopNetwork(repo)) : undefined),
+			network: (repo) => (inWorkshop(repo) ? this.workshopNetwork(repo) : undefined),
 			commandLine: commandLine
 				? (command, cwd) => commandLine(command, cwd)
 				: (command, cwd, repo) => inWorkshop(repo) ? command : projectCommandLine(command, cwd, { sandbox: this.chat?.settings.get().build?.sandbox !== false, mode: this.modeAt(repo, this.policy.modeFor(repo)), network: this.policy.networkFor?.(repo) ?? "open", shell }),

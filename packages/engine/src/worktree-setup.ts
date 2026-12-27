@@ -13,6 +13,7 @@ import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { type Launch, ProcessManager } from "@piopio/pi-extensions";
 import { addWorktree, inWorkshop, mergeWorktree, removeWorktree } from "./git.js";
+import type { NetworkFilter } from "./network-filter.js";
 import { gitKey, oneAtATime } from "./sessions/one-at-a-time.js";
 
 /** Folders copied from the main checkout as clones before Setup (PJ5), at the root and in the folders under it. */
@@ -55,6 +56,8 @@ export type WorktreeHost = {
 	shell: string;
 	/** Where it runs when that isn't this machine (a server's workshop). */
 	launch?(repo: string): Launch | undefined;
+	/** There, what its commands may reach (docs/spec/56 SF40). */
+	network?(repo: string): NetworkFilter | undefined;
 };
 
 /** Where a script runs: a session's background commands (shown as a terminal tab), or a manager of its own. */
