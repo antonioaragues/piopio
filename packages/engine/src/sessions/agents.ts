@@ -108,7 +108,7 @@ export type AgentPack = {
 	reminders: { id: string; prompt: string; at: number; tz?: string; deliverTo?: string; createdAt: string; by: string }[];
 	telegram?: { token: string };
 	/** Its Slack app's two keys. */
-	slack?: { bot: string; app: string };
+	slack?: { bot: string; app: string; cursor?: string };
 	/** Automations that can't go (they watch something here, or are off): kept to come back with it. */
 	parked: Automation[];
 	/** What it says about moving, in lines. */
@@ -557,7 +557,7 @@ export class Agents {
 		if (definition.channels?.telegram) ready("Telegram");
 		if (definition.channels?.slack) {
 			if (there.has("slack")) ready("Slack");
-			else limited(`Slack stays on this Mac for now, so it won't answer there while it's in the cloud. It's back when ${entry.title} is.`);
+			else limited("Slack stays on this Mac: your cloud needs an update for it. Click Update in Settings › Cloud first.");
 		}
 		if (definition.channels?.whatsapp) limited("WhatsApp stays on this Mac: the cloud can't reach it yet.");
 
@@ -647,7 +647,8 @@ export class Agents {
 		const token = bot?.startsWith("secret:") ? await this.host.secrets()?.get(bot.slice("secret:".length), `Telegram for ${entry.title}`) : undefined;
 		const keys = def.channels?.slack;
 		const [slackBot, slackApp] = keys ? await Promise.all([keys.bot, keys.app].map((ref) => this.host.secrets()?.get(ref.slice("secret:".length), `Slack for ${entry.title}`))) : [];
-		const slack = slackBot && slackApp ? { bot: slackBot, app: slackApp } : undefined;
+		const cursor = this.host.channels()?.slackCursor(id);
+		const slack = slackBot && slackApp ? { bot: slackBot, app: slackApp, ...(cursor ? { cursor } : {}) } : undefined;
 		return { definition: def, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}), ...(slack ? { slack } : {}), parked, lines, automations: mine.map((a) => a.id) };
 	}
 
@@ -663,7 +664,7 @@ export class Agents {
 	 * without schedules, which become automations here with its reminders (27's migration) and any `parked` ones; its
 	 * memory kept; its Telegram bot's token in this engine's secrets. The catalog entry must exist.
 	 */
-	async unpackAgent(id: string, pack: { definition: unknown; instructions: string; memory?: CloudMemory[]; reminders?: unknown[]; telegram?: { token: string }; slack?: { bot: string; app: string } }, message: string, parked: Automation[] = []): Promise<{ definition: AgentDefinition; lines: string[] }> {
+	async unpackAgent(id: string, pack: { definition: unknown; instructions: string; memory?: CloudMemory[]; reminders?: unknown[]; telegram?: { token: string }; slack?: { bot: string; app: string; cursor?: string } }, message: string, parked: Automation[] = []): Promise<{ definition: AgentDefinition; lines: string[] }> {
 		const entry = this.host.entry({ kind: "agent", id });
 		const arrived = pack.definition as AgentDefinition;
 		const lines: string[] = [];
@@ -684,6 +685,7 @@ export class Agents {
 			await secrets.set(bot, pack.slack.bot);
 			await secrets.set(app, pack.slack.app);
 			next.channels.slack = { ...next.channels.slack, bot: `secret:${bot}`, app: `secret:${app}` };
+			if (pack.slack.cursor) this.host.channels()?.slackFrom(id, pack.slack.cursor);
 		}
 		await this.services.files.save(entry.agentFolder!, { definition: next, instructions: pack.instructions }, message);
 		this.definitions.set(id, { definition: next, instructions: pack.instructions });
@@ -726,13 +728,16 @@ export class Agents {
 		const { memory, reminders, parked } = pack;
 		const token = pack.telegram?.token;
 
-		// Slack: a cloud that has it gets the keys; one that doesn't yet gets a definition that doesn't name it, and it waits here.
+		// Slack: a cloud that has it gets the keys. One from before it did, or without keys to send, gets a definition that doesn't name it, and it waits here.
 		const takesSlack = hello.capabilities.tools?.includes("slack") ?? false;
-		const slack = takesSlack ? undefined : withoutSlack(zoned.definition);
-		// One place listens at a time (63 §5.2).
+		const goes = takesSlack && Boolean(pack.slack);
+		const slack = goes ? undefined : withoutSlack(zoned.definition);
+		if (slack && takesSlack) lines.push("Slack stays on this Mac: its keys couldn't be read.");
+		// One place listens at a time (63 §5.2). What it read until then goes along.
 		await this.host.channels()?.hold(id);
+		const read = this.host.channels()?.slackCursor(id);
 		const deployed = await cloud
-			.call(id, "agents.deploy", { ref, definition: zoned.definition, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}), ...(takesSlack && pack.slack ? { slack: pack.slack } : {}) })
+			.call(id, "agents.deploy", { ref, definition: zoned.definition, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}), ...(goes && pack.slack ? { slack: { ...pack.slack, ...(read ? { cursor: read } : {}) } } : {}) })
 			.catch(async (error: unknown) => {
 				await this.host.channels()?.release(id);
 				throw error;

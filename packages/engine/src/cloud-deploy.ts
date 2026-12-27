@@ -26,6 +26,8 @@ export type WranglerConfig = {
 	browser?: { binding: string };
 	migrations?: ({ tag: string } & Record<string, unknown>)[];
 	observability?: { enabled: boolean };
+	/** What it runs by itself, and when: listening to Slack (docs/spec/63 §8.1). */
+	triggers?: { crons: string[] };
 };
 
 type Migrations = { old_tag?: string; new_tag: string; steps: Record<string, unknown>[] };
@@ -159,6 +161,9 @@ export async function deploy(options: DeployOptions): Promise<string> {
 		log(`Setting secret ${secret}`);
 		await api.call("PUT", `/workers/scripts/${name}/secrets`, { name: secret, text, type: "secret_text" });
 	}
+
+	// Only agents with Slack need them, so an account that can't have more (5 in all on the free plan) is up all the same.
+	if (config.triggers) await api.call("PUT", `/workers/scripts/${name}/schedules`, config.triggers.crons.map((cron) => ({ cron }))).catch((error: unknown) => log(`Its schedule couldn't be set, so agents there can't be reached on Slack: ${(error as Error).message}`));
 
 	phase("address");
 	await api.call("POST", `/workers/scripts/${name}/subdomain`, { enabled: true, previews_enabled: false });

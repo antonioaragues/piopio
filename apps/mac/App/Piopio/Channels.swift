@@ -124,7 +124,7 @@ struct AgentChannelsGroup: View {
         let c = info?.channel(.slack)
         let workspaces = info?.workspaces ?? []
         if info?.noSlack == true {
-            row(ChannelTile(.slack), "Slack", "Not in Cloudflare yet. It works on this Mac and on your own server.") { value("Not here") }
+            row(ChannelTile(.slack), "Slack", "Your cloud needs an update for this. Click Update in Settings › Cloud.") { value("Not yet") }
         } else if let c, c.connected {
             let there = c.paired && c.broken == nil
             row(ChannelTile(.slack, look(c)), "Slack", c.broken.map(Self.stopped) ?? (!c.paired ? "It doesn't know which account is yours yet" : c.place == nil ? "In your workspace" : "\(summary.title) in"), place: there ? c.place : nil, warns: c.broken != nil) {

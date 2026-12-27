@@ -15,9 +15,10 @@ import { Lifecycle } from "agents/lifecycle";
 import { WebSockets } from "agents/websockets";
 import { DurableObject } from "cloudflare:workers";
 import { Value } from "typebox/value";
-import { AppUnavailable, MAC_AWAY, OUTSIDE_PEER, type Envelope, placeExtension, type BridgeAnswer, approvalRules, browserCaller, durableBrowserExtension, remoteAppWords, remoteEventGuests, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
+import { AppUnavailable, MAC_AWAY, OUTSIDE_PEER, type Envelope, placeExtension, type BridgeAnswer, approvalRules, browserCaller, durableBrowserExtension, remoteAppWords, remoteEventGuests, remoteMcpExtension, webExtension, type RemoteConnector, AGENT_MEMORY_METHODS, AgentConversationView, alwaysLabel, applySelfChange, type SelfChange, buildInput, InputError, memoryMethods, modelOf, routeTo, channelInfo, type ChannelsHost, connectSlack, type Inbound, placeKey, preferChannel, validate, type AgentDefinition, type AgentViewHost, type ConversationWho, type MemoryRecord, type Reminder, type RunRecord } from "@piopio/runtime";
 import { AgentHost, defaultAgent, type StoredAgent } from "./agent.js";
 import { sameSecret, tokenTag } from "./auth.js";
+import { CloudSlack } from "./slack.js";
 import { CloudTelegram } from "./telegram.js";
 import type { Env } from "./env.js";
 import { createCloudModels, defaultModel } from "./models.js";
@@ -91,7 +92,7 @@ export class AgentDO extends DurableObject<Env> {
 			this.agentDef = (await this.ctx.storage.get<StoredAgent>(AGENT_KEY)) ?? defaultAgent(this.agentId, `${model.provider}:${model.id}`);
 			const hostExtensions: Extension[] = [];
 			const host: AgentHost = new AgentHost(pi, () => this.withApps(this.agentDef!), this.ctx.storage, context, {
-				channels: this.telegram.channels,
+				channels: this.channels,
 				// Approvals, undos and runs show in the conversation they belong to, as on the Mac; one that waits is said on
 				// the owner's channel too (docs/spec/63 CN10).
 				onApproval: (approval) => {
@@ -233,6 +234,57 @@ export class AgentDO extends DurableObject<Env> {
 			...(this.env.PIOPIO_TEST_TELEGRAM_API ? { api: this.env.PIOPIO_TEST_TELEGRAM_API } : {}),
 		});
 	})();
+
+	/** The agent's Slack app, which the Worker listens to in turns (docs/spec/63 §8.1). */
+	readonly slack: CloudSlack = (() => {
+		const self = this;
+		return new CloudSlack({
+			get agentId() {
+				return self.agentId;
+			},
+			env: this.env,
+			storage: this.ctx.storage,
+			name: () => self.agentDef!.definition.name,
+			receive: async (event) => (await self.agent()).core.channels.receive("slack", event),
+			stopped: async (why) => (await self.agent()).core.channels.stopped("slack", why),
+			waitUntil: (work) => self.ctx.waitUntil(work),
+		});
+	})();
+
+	/** Its channels from here: Telegram's webhook, and Slack's turns. */
+	private readonly channels: ChannelsHost = {
+		...this.telegram.channels,
+		adapters: [...this.telegram.channels.adapters, this.slack.adapter],
+		secrets: (channel) => (channel === "slack" ? this.slack.secrets() : this.telegram.channels.secrets(channel)),
+		keep: (channel, secrets, account, pairing) => (channel === "slack" ? (this.slack.keep(secrets, account, pairing) as never) : this.telegram.channels.keep(channel, secrets, account, pairing)),
+		connected: async (channel) => {
+			if (channel === "slack" && this.agentDef?.definition.channels?.slack) await this.slack.start();
+		},
+		drop: (channel) => (channel === "slack" ? this.slack.disconnect() : this.telegram.disconnect()),
+		pairing: async (channel) => (channel === "slack" ? (await this.slack.state())?.pairing : this.telegram.channels.pairing(channel)),
+		paired: (channel) => (channel === "slack" ? this.slack.paired() : this.telegram.channels.paired(channel)),
+	};
+
+	/** What a turn heard on Slack for this agent: saved once this returns. False when it isn't here, or has no Slack here. */
+	async slackReceive(event: Inbound): Promise<boolean> {
+		if ((await this.ctx.storage.get(RETIRED_KEY)) || !(await this.slack.state())) return false;
+		await (await this.agent()).core.channels.receive("slack", event);
+		return true;
+	}
+
+	/** A turn listens for it now, so this object doesn't have to. */
+	async slackHeard(): Promise<void> {
+		if ((await this.ctx.storage.get(RETIRED_KEY)) || !(await this.slack.state())) return;
+		await this.slack.heard();
+		await (await this.agent()).core.channels.works("slack");
+	}
+
+	/** Slack doesn't take its key any more. */
+	async slackStopped(why: string): Promise<void> {
+		if ((await this.ctx.storage.get(RETIRED_KEY)) || !(await this.slack.state())) return;
+		await this.env.REGISTRY.getByName(REGISTRY_NAME).slackBroken(this.agentId, true);
+		await (await this.agent()).core.channels.stopped("slack", why);
+	}
 
 	/**
 	 * The agent changed its own definition up here (its set-up, a Telegram pairing): saved with the next revision, as
@@ -526,7 +578,7 @@ export class AgentDO extends DurableObject<Env> {
 				kind: "cloud",
 				version: cloudVersion(this.env),
 				protocolVersion: PROTOCOL_VERSION,
-				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps", "mac-apps", ...(this.browser ? (["browser"] as const) : [])] },
+				capabilities: { runtimes: ["agent"], models: [`${model.provider}/${model.id}`], tools: ["web", "apps", "mac-apps", "slack", ...(this.browser ? (["browser"] as const) : [])] },
 			} satisfies Result<"engine.hello">;
 		}
 		if (!state.owner) throw new RpcError("AUTH", "Call engine.hello first.");
@@ -681,6 +733,14 @@ export class AgentDO extends DurableObject<Env> {
 				const a = this.agentDef!;
 				return { definition: a.definition, instructions: a.instructions, revision: a.revision ?? 0, changedBy: a.changedBy ?? "mac", ...(a.message ? { message: a.message } : {}) } satisfies Result<"agents.definition">;
 			}
+			case "channels.status":
+			case "channels.slackKeys":
+			case "channels.disconnect":
+			case "channels.approve":
+			case "channels.prefer":
+			case "channels.letIn":
+			case "channels.answerIn":
+				return this.channel(method as MethodName, params);
 			case "agents.retire":
 				return this.retire(params as Params<"agents.retire">);
 			case "agents.conversations": {
@@ -688,7 +748,11 @@ export class AgentDO extends DurableObject<Env> {
 				this.ownAgent(p.ref);
 				const people = await (await this.agent()).core.people();
 				return {
-					people: this.agentDef!.definition.contacts.map((c) => ({ contactId: c.id, name: c.name, role: c.role, conversationId: `person:${c.id}`, started: people[c.id] !== undefined })),
+					people: [
+						...this.agentDef!.definition.contacts.map((c) => ({ contactId: c.id, name: c.name, role: c.role, conversationId: `person:${c.id}`, started: people[c.id] !== undefined })),
+						// The channels it has answered in, to read what was said there.
+						...(this.agentDef!.definition.channels?.slack?.places ?? []).map((p) => ({ contactId: placeKey("slack", p.id), name: p.name, role: "place" as const, conversationId: `person:${placeKey("slack", p.id)}`, started: true })).filter((p) => people[p.contactId] !== undefined),
+					],
 				} satisfies Result<"agents.conversations">;
 			}
 			case "memory.list":
@@ -802,9 +866,59 @@ export class AgentDO extends DurableObject<Env> {
 		}
 		if (reminders) lines.push(`Reminders: ${reminders}.`);
 		if (p.telegram) lines.push(await host.core.channels.connect("telegram", { bot: p.telegram.token }, true));
+		if (p.slack) {
+			this.slack.startFrom(p.slack.cursor);
+			// Slack can't be asked now: it's moved all the same, and Setup says how to connect it again.
+			await host.core.channels.attach("slack", { bot: p.slack.bot, app: p.slack.app }, { moved: true }).catch((error: unknown) => host.core.channels.stopped("slack", (error as Error).message));
+		}
 		const deployedAt = new Date().toISOString();
 		await this.env.REGISTRY.getByName(REGISTRY_NAME).put({ id: this.agentId, name: definition.name, ...(definition.avatar ? { avatar: definition.avatar } : {}), ...(definition.description ? { description: definition.description } : {}), deployedAt });
 		return { deployedAt, lines, revision: stored.revision! };
+	}
+
+	/** Its channels, from Setup on the Mac (docs/spec/63 §4.4). */
+	private async channel(method: MethodName, params: unknown): Promise<unknown> {
+		const { agent } = params as { agent: string };
+		if (agent !== this.agentId) throw new RpcError("INVALID", `This object is agent ${this.agentId}, not ${agent}.`);
+		const channels = (await this.agent()).core.channels;
+		const def = () => this.agentDef!.definition;
+		try {
+			switch (method) {
+				case "channels.status":
+					// Signing in to Slack is the Mac's: it adds its own.
+					return { ...channelInfo(def(), await channels.status()), workspaces: [] } satisfies Result<"channels.status">;
+				case "channels.slackKeys": {
+					const p = params as Params<"channels.slackKeys">;
+					return (await connectSlack(channels, p.keys, p.owner)) satisfies Result<"channels.slackKeys">;
+				}
+				case "channels.disconnect":
+					await channels.disconnect((params as Params<"channels.disconnect">).channel);
+					return {};
+				case "channels.approve": {
+					const p = params as Params<"channels.approve">;
+					if (!def().channels?.[p.channel]) throw new Error("It isn't connected there.");
+					await channels.approveFrom(p.channel, p.on);
+					return {};
+				}
+				case "channels.prefer": {
+					const change = preferChannel(def(), (params as Params<"channels.prefer">).channel);
+					await this.changeItself((stored) => (change(stored.definition), stored), "Where it writes first");
+					return {};
+				}
+				case "channels.letIn": {
+					const p = params as Params<"channels.letIn">;
+					await channels.letIn(p.channel, p.person);
+					return {};
+				}
+				default: {
+					const p = params as Params<"channels.answerIn">;
+					await channels.answerIn(p.channel, p.place, p.on);
+					return {};
+				}
+			}
+		} catch (error) {
+			throw error instanceof RpcError ? error : new RpcError("INVALID", (error as Error).message);
+		}
 	}
 
 	/** Everything the Mac needs to run the agent again: read only, so a failed save on the Mac loses nothing here. */
@@ -825,8 +939,9 @@ export class AgentDO extends DurableObject<Env> {
 			} while (cursor);
 		}
 		const token = await this.telegram.token();
+		const slack = await this.slack.pack();
 		const conversations = await host.core.carryOut();
-		return { definition: this.agentDef!.definition, instructions: this.agentDef!.instructions, memory, reminders: await host.core.proactive.reminders(), ...(token ? { telegram: { token } } : {}), conversations };
+		return { definition: this.agentDef!.definition, instructions: this.agentDef!.instructions, memory, reminders: await host.core.proactive.reminders(), ...(token ? { telegram: { token } } : {}), ...(slack ? { slack } : {}), conversations };
 	}
 
 	/** The agent moved to the Mac: its bot's webhook stops, it leaves the registry, and its data here is deleted. */
@@ -834,6 +949,7 @@ export class AgentDO extends DurableObject<Env> {
 		this.ownAgent(p.ref);
 		if (!(await this.ctx.storage.get(RETIRED_KEY))) await this.agent();
 		await this.telegram.disconnect();
+		await this.slack.disconnect();
 		await this.env.REGISTRY.getByName(REGISTRY_NAME).remove(this.agentId);
 		this.hostReady = undefined;
 		this.host = undefined;
@@ -991,4 +1107,4 @@ const AGENT_KEY = "piopio:agent";
 /** Set when the agent moved back to the Mac (everything else was deleted). */
 const RETIRED_KEY = "piopio:retired";
 
-const SUPPORTED = new Set<string>([...AGENT_MEMORY_METHODS, "engine.hello", "engine.status", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "agents.runs", "agents.conversations", "agents.deploy", "agents.export", "agents.definition", "agents.retire", "agents.runNow", "agents.pause", "agents.decide", "agents.undo", "agents.status", "inbox.list", "inbox.read", "browser.liveStart", "browser.liveInput", "browser.liveStop"]);
+const SUPPORTED = new Set<string>([...AGENT_MEMORY_METHODS, "engine.hello", "engine.status", "sessions.subscribe", "sessions.unsubscribe", "sessions.submit", "sessions.abort", "agents.runs", "agents.conversations", "agents.deploy", "agents.export", "agents.definition", "agents.retire", "agents.runNow", "agents.pause", "agents.decide", "agents.undo", "agents.status", "inbox.list", "inbox.read", "browser.liveStart", "browser.liveInput", "browser.liveStop", "channels.status", "channels.slackKeys", "channels.disconnect", "channels.approve", "channels.prefer", "channels.letIn", "channels.answerIn"]);

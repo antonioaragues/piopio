@@ -6,11 +6,12 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare, Response as MfResponse, WebSocketPair } from "miniflare";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { enginePaths } from "../../engine/src/paths.js";
 import { Engine } from "../../engine/src/server.js";
 import { TestClient } from "../../engine/test/client.js";
+import { fakeSlack, SLACK_KEYS } from "../../runtime/test/fake-slack.js";
 
 const TOKEN = "engine-move-token";
 const config = JSON.parse(readFileSync(new URL("../wrangler.json", import.meta.url), "utf8")) as { name: string; compatibility_date: string; compatibility_flags: string[] };
@@ -20,6 +21,22 @@ let base: string;
 let engine: Engine;
 let client: TestClient;
 let home: string;
+/** One pretend Slack for the Mac and the Worker. */
+const slack = fakeSlack();
+let listening = 0;
+
+async function outbound(request: Request): Promise<unknown> {
+	if (request.headers.get("upgrade") === "websocket") {
+		const [client, server] = Object.values(new WebSocketPair()) as unknown as [never, { accept(): void; send(data: string): void; addEventListener(type: string, on: () => void): void }];
+		server.accept();
+		listening++;
+		server.addEventListener("close", () => void listening--);
+		setTimeout(() => server.send('{"type":"hello"}'), 5);
+		return new MfResponse(null, { status: 101, webSocket: client });
+	}
+	const reply = await slack.fetch(request.url, { method: "POST", headers: { "content-type": request.headers.get("content-type")!, authorization: request.headers.get("authorization")! }, body: await request.text() });
+	return new MfResponse((await reply.text()).replace("wss://slack.test", "ws://slack.fake"), { status: reply.status, headers: { "x-oauth-scopes": slack.scopes } });
+}
 
 beforeAll(async () => {
 	mf = new Miniflare(
@@ -30,13 +47,14 @@ beforeAll(async () => {
 			compatibilityDate: config.compatibility_date,
 			compatibilityFlags: config.compatibility_flags,
 			durableObjects: { AGENT: { className: "AgentDO", useSQLite: true }, REGISTRY: { className: "RegistryDO", useSQLite: true } },
-			bindings: { OWNER_TOKEN: TOKEN, PIOPIO_FAUX_MODEL: "1", PIOPIO_FAUX_TPS: "200" },
+			bindings: { OWNER_TOKEN: TOKEN, PIOPIO_FAUX_MODEL: "1", PIOPIO_FAUX_TPS: "200", PIOPIO_TEST_SLACK_API: "http://slack.fake/api" },
+			outboundService: outbound as never,
 		}),
 	);
 	base = (await mf.ready).href.replace(/\/$/, "");
 	home = mkdtempSync(join(tmpdir(), "piopio-k1-"));
 	const paths = enginePaths(home);
-	engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, log: () => {} });
+	engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, log: () => {}, slack: { fetch: slack.fetch, socket: slack.socket } });
 	await engine.listen();
 	client = await TestClient.connect(paths.socket);
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: ["secrets.set"] });
@@ -72,13 +90,15 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	await client.call("automations.add", { runsAs: ref.id, on: "folder", folder: join(home, "Inbox"), prompt: "Sort the new file" });
 	await engine.memory.builtin.retain(`${ref.id}/owner`, { content: "Ana lives in Bilbao", kind: "fact", createdBy: "agent" });
 
-	// On Slack here, which the cloud doesn't have yet (63 §5.6): the question says so, and it waits here.
-	const slack = { bot: "secret:SLACK_BOT_X", app: "secret:SLACK_APP_X", team: "T1", place: "Acme" };
+	// On Slack here: it goes along, with its keys (63 §8).
+	Object.assign(client.secrets, { SLACK_BOT_X: SLACK_KEYS.bot, SLACK_APP_X: SLACK_KEYS.app });
+	const entry = { bot: "secret:SLACK_BOT_X", app: "secret:SLACK_APP_X", team: "T1", place: "Acme" };
 	await engine.sessions.agents.changeAgent(ref.id, (d) => {
-		d.channels = { slack };
+		d.channels = { slack: entry };
 		Object.assign(d.contacts.find((c) => c.role === "owner")!, { channels: { slack: "T1/U1" }, preferred: "slack" });
 	}, "Slack");
-	expect((await client.call<{ checks: { text: string }[] }>("agents.moveReview", { ref, to: "cloud" })).checks.map((c) => c.text)).toContain("Slack stays on this Mac for now, so it won't answer there while it's in the cloud. It's back when Helper is.");
+	await until(() => slack.sockets.length, (n) => n === 1);
+	expect((await client.call<{ checks: { status: string; text: string }[] }>("agents.moveReview", { ref, to: "cloud" })).checks).toContainEqual({ status: "ready", text: "Slack" });
 
 	// Up: its time automation becomes a schedule there; the folder one stays here, off; memory goes along.
 	const up = await client.call<{ lines: string[] }>("agents.move", { ref, to: "cloud" });
@@ -94,9 +114,13 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const there = async () => ((await engine.sessions.cloud!.call(ref.id, "agents.definition", { ref })).definition as { timezone?: string }).timezone;
 	expect(await there()).toBe(zone);
-	expect(JSON.stringify((await engine.sessions.cloud!.call(ref.id, "agents.definition", { ref })).definition)).not.toContain("slack");
-	expect(await client.call("channels.status", { agent: ref.id })).toMatchObject({ noSlack: true, preferred: "inapp" });
-	await expect(client.call("channels.slackKeys", { agent: ref.id, keys: { bot: "xoxb-1", app: "xapp-1" } })).rejects.toThrow(/doesn't reach agents in Cloudflare yet/);
+	// Slack is listened to there, and no longer here; Setup asks the cloud.
+	expect(slack.sockets).toHaveLength(0);
+	await until(() => listening, (n) => n === 1);
+	const reached = await client.call("channels.status", { agent: ref.id });
+	expect(reached).toMatchObject({ preferred: "slack", channels: [{ id: "telegram" }, { id: "slack", connected: true, paired: true, place: "Acme", team: "T1" }] });
+	expect(reached).not.toHaveProperty("noSlack");
+	expect(JSON.stringify((await engine.sessions.cloud!.call(ref.id, "agents.definition", { ref })).definition)).not.toContain(SLACK_KEYS.app);
 
 	// Its conversation, through this engine: the snapshot and answers come from the cloud.
 	const people = await client.call<{ people: { contactId: string; name: string }[] }>("agents.conversations", { ref });
@@ -167,7 +191,9 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	const def = await client.call<{ folder: string; definition: { schedules?: unknown } }>("agents.get", { ref });
 	expect(def.definition).not.toHaveProperty("schedules");
 	expect(def.definition).not.toHaveProperty("timezone");
-	expect(def.definition).toMatchObject({ channels: { slack }, contacts: [{ channels: { slack: "T1/U1" }, preferred: "slack" }] });
+	expect(def.definition).toMatchObject({ channels: { slack: { team: "T1", place: "Acme" } }, contacts: [{ channels: { slack: "T1/U1" }, preferred: "slack" }] });
+	// Slack too: its keys here again, and nobody listens there.
+	await until(() => [slack.sockets.length, listening], ([here, there]) => here === 1 && there === 0);
 	// What was said up there, between a note that it went and one that it's back; no copy as text any more.
 	expect(existsSync(join(def.folder, "cloud-conversations"))).toBe(false);
 	const chat = (await client.call<{ items: { kind: string; text?: string; parts?: { text: string }[] }[] }>("sessions.open", { ref })).items;
@@ -183,6 +209,19 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 
 	// On the Mac again, it answers here.
 	await client.call("agents.pause", { ref, paused: false });
+
+	// One whose Slack keys can't be read goes without it, and has it again when it's back.
+	const other = (await client.call("agents.create", { name: "Coach", owner: "Ana", model: { provider: "faux", id: "faux-1" } })).ref;
+	const kept = { bot: "secret:SLACK_BOT_GONE", app: "secret:SLACK_APP_GONE", team: "T1", place: "Acme" };
+	await engine.sessions.agents.changeAgent(other.id, (d) => {
+		d.channels = { slack: kept };
+		Object.assign(d.contacts[0]!, { channels: { slack: "T1/U1" }, preferred: "slack" });
+	}, "Slack");
+	expect((await client.call("agents.move", { ref: other, to: "cloud" })).lines).toContain("Slack stays on this Mac: its keys couldn't be read.");
+	expect(await client.call("channels.status", { agent: other.id })).toMatchObject({ preferred: "inapp", channels: [{}, { id: "slack", connected: false }] });
+	await client.call("agents.move", { ref: other, to: "local" });
+	expect((await client.call("agents.get", { ref: other })).definition).toMatchObject({ channels: { slack: kept }, contacts: [{ channels: { slack: "T1/U1" }, preferred: "slack" }] });
+
 	await client.call("cloud.disconnect");
 	expect(await client.call("cloud.status")).toEqual({ connected: false, agents: [] });
 }, 90_000);

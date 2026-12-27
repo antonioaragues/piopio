@@ -51,6 +51,7 @@ test("first deploy: upload with DO migration, secrets, workers.dev, health check
 		"PUT /workers/scripts/piopio-cloud",
 		"PUT /workers/scripts/piopio-cloud/secrets",
 		"PUT /workers/scripts/piopio-cloud/secrets",
+		"PUT /workers/scripts/piopio-cloud/schedules",
 		"POST /workers/scripts/piopio-cloud/subdomain",
 		"GET /workers/subdomain",
 		"GET https://piopio-cloud.acme.workers.dev/v1/health",
@@ -74,6 +75,16 @@ test("first deploy: upload with DO migration, secrets, workers.dev, health check
 		observability: { enabled: true },
 	});
 	expect(calls[2]!.body).toEqual({ name: "OWNER_TOKEN", text: "o", type: "secret_text" });
+	// The turns that listen to Slack (docs/spec/63 §8.1).
+	expect(calls[4]!.body).toEqual([{ cron: "*/5 * * * *" }]);
+});
+
+test("an account that can't have more schedules gets its cloud all the same", async () => {
+	const { fetchImpl } = fakeCloudflare("v4");
+	const lines: string[] = [];
+	const full = (async (input: string | URL, init?: RequestInit) => (String(input).endsWith("/schedules") ? Response.json({ success: false, errors: [{ code: 10072, message: "too many schedules" }] }, { status: 400 }) : fetchImpl(input, init))) as typeof fetch;
+	await expect(deploy({ api: new CloudflareApi("tok", "acc", full), config, bundle, secrets: {}, vars: {}, fetchImpl: full, log: (l) => void lines.push(l) })).resolves.toContain("workers.dev");
+	expect(lines.join()).toContain("can't be reached on Slack");
 });
 
 test("a Worker from before the registry gets only the migrations it lacks (K1: v1 → v4)", async () => {

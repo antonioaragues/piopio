@@ -3016,7 +3016,7 @@ export const methods = {
 			reminders: Type.Optional(Type.Array(Type.Unknown())),
 			telegram: Type.Optional(Type.Object({ token: Type.String() })),
 			/** Its Slack app's two keys. */
-			slack: Type.Optional(Type.Object({ bot: Type.String(), app: Type.String() })),
+			slack: Type.Optional(Type.Object({ bot: Type.String(), app: Type.String(), /** How far it was read: what comes on the way isn't lost. */ cursor: Type.Optional(Type.String()) })),
 			/** The revision the Mac's copy is from: refused (CONFLICT) when the agent changed itself up there since. */
 			baseRevision: Type.Optional(Type.Integer()),
 		}),
@@ -3047,7 +3047,7 @@ export const methods = {
 			reminders: Type.Array(Type.Unknown()),
 			telegram: Type.Optional(Type.Object({ token: Type.String() })),
 			/** Its Slack app's two keys. */
-			slack: Type.Optional(Type.Object({ bot: Type.String(), app: Type.String() })),
+			slack: Type.Optional(Type.Object({ bot: Type.String(), app: Type.String(), cursor: Type.Optional(Type.String()) })),
 			/** Each person's conversation there; a Worker from before 2026-12-14 sends none (the Mac keeps it as text). */
 			conversations: Type.Optional(Type.Array(CarriedConversation)),
 		}),

@@ -1,12 +1,12 @@
 /**
  * What the Connect sheet and Setup ask about an agent's channels (docs/spec/63 §4.4, §5.1): the engine's side of
- * `channels.*`. Signing in to Slack and making apps happen on this Mac; an agent on your server gets its keys sent there,
+ * `channels.*`. Signing in to Slack and making apps happen on this Mac; an agent in your cloud gets its keys sent there,
  * and answers for its own channels.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentChannels as Info, ChannelKind, MethodName, Params, Result, SlackWorkspace } from "@piopio/protocol";
-import { type AgentChannels, type AgentDefinition, type ChannelSecrets, slackManifestLink } from "@piopio/runtime";
+import { type AgentChannels, type AgentDefinition, channelInfo, type ChannelSecrets, connectSlack, preferChannel, slackManifestLink } from "@piopio/runtime";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { EngineError } from "../models.js";
 import type { SlackSignIn, SlackTool } from "./slack-tool.js";
@@ -16,7 +16,7 @@ export type ChannelsServiceHost = {
 	/** An agent that runs here, with its channels. */
 	channels(agentId: string): Promise<AgentChannels>;
 	save(agentId: string, change: (def: AgentDefinition) => void, message: string): Promise<void>;
-	/** Where it runs: here, in a cloud that takes Slack (your server), or in one that doesn't yet (Cloudflare). */
+	/** Where it runs: here, in a cloud that takes Slack, or in one from before it did (it needs an update). */
 	place(agentId: string): Promise<"here" | "there" | "without">;
 	call<M extends MethodName>(agentId: string, method: M, params: Params<M>): Promise<Result<M>>;
 	slack: SlackTool;
@@ -28,10 +28,6 @@ export type ChannelsServiceHost = {
 	retryMs?: number;
 };
 
-const CHANNELS: readonly { id: ChannelKind; name: string }[] = [
-	{ id: "telegram", name: "Telegram" },
-	{ id: "slack", name: "Slack" },
-];
 /** Apps an administrator hasn't approved yet, by agent. */
 type Waiting = Record<string, { team: string; since: string }>;
 
@@ -67,15 +63,8 @@ export class ChannelsService {
 			if (there) return { ...there, ...mine };
 		}
 		const live = place === "here" ? await (await this.host.channels(agent)).status() : [];
-		const owner = def.contacts.find((c) => c.role === "owner");
 		return {
-			channels: CHANNELS.map(({ id, name }) => {
-				const entry = def.channels?.[id];
-				const now = live.find((c) => c.id === id);
-				const workspace = def.channels?.slack?.place;
-				return { id, name, connected: Boolean(entry), paired: Boolean(owner?.channels?.[id]), ...(id === "slack" && workspace ? { place: workspace } : {}), ...(id === "slack" && def.channels?.slack ? { team: def.channels.slack.team } : {}), approve: entry?.approve ?? false, ...(now?.broken ? { broken: now.broken } : {}), refused: now?.refused ?? [], ...(now?.places ? { places: now.places } : {}), ...(now?.refusedPlaces.length ? { refusedPlaces: now.refusedPlaces } : {}) };
-			}),
-			preferred: owner?.preferred === "telegram" || owner?.preferred === "slack" ? owner.preferred : "inapp",
+			...channelInfo(def, live),
 			...mine,
 			...(place === "without" ? { noSlack: true } : {}),
 		};
@@ -115,16 +104,9 @@ export class ChannelsService {
 	/** Its two keys, pasted by hand, or made on the Mac of an agent that runs here. Without them: a new code with the ones it has. */
 	async keys(agent: string, keys?: { bot: string; app: string }, owner?: string): Promise<Result<"channels.slackKeys">> {
 		if ((await this.takesSlack(agent)) === "there") return this.host.call(agent, "channels.slackKeys", { agent, ...(keys ? { keys } : {}), ...(owner ? { owner } : {}) });
-		const channels = await this.host.channels(agent);
-		const connected = async ({ account, pairing }: Awaited<ReturnType<AgentChannels["attach"]>>) => {
-			this.host.changed(agent);
-			return { workspace: account.place ?? "Slack", ...(owner ? {} : { code: pairing.code, until: new Date(pairing.until).toISOString() }) };
-		};
-		if (!keys) return connected(await said(channels.again("slack")));
-		const secrets = { bot: keys.bot.trim(), app: keys.app.trim() };
-		if (!secrets.bot.startsWith("xoxb-")) throw new EngineError("INVALID", "The bot key starts with xoxb-.");
-		if (!secrets.app.startsWith("xapp-")) throw new EngineError("INVALID", "The connection key starts with xapp-.");
-		return connected(await said(channels.attach("slack", secrets, owner ? { owner } : {})));
+		const connected = await said(connectSlack(await this.host.channels(agent), keys, owner));
+		this.host.changed(agent);
+		return connected;
 	}
 
 	async disconnect(agent: string, channel: ChannelKind): Promise<void> {
@@ -142,9 +124,8 @@ export class ChannelsService {
 
 	async prefer(agent: string, channel: Params<"channels.prefer">["channel"]): Promise<void> {
 		if (await this.elsewhere(agent, "channels.prefer", { agent, channel })) return;
-		const def = this.host.definition(agent);
-		if (channel !== "inapp" && !(def.channels?.[channel] && def.contacts.find((c) => c.role === "owner")?.channels?.[channel])) throw new EngineError("INVALID", "It can't write to you there yet: connect it first.");
-		await this.host.save(agent, (d) => void (d.contacts.find((c) => c.role === "owner")!.preferred = channel), "Where it writes first");
+		const change = await said((async () => preferChannel(this.host.definition(agent), channel))());
+		await this.host.save(agent, change, "Where it writes first");
 		this.host.changed(agent);
 	}
 
@@ -201,7 +182,7 @@ export class ChannelsService {
 
 	private async takesSlack(agent: string): Promise<"here" | "there"> {
 		const place = await this.host.place(agent);
-		if (place === "without") throw new EngineError("INVALID", "Slack doesn't reach agents in Cloudflare yet. It works for those on this Mac and on your own server.");
+		if (place === "without") throw new EngineError("INVALID", "Your cloud needs an update for Slack: click Update in Settings › Cloud.");
 		return place;
 	}
 

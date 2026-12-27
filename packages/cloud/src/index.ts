@@ -5,6 +5,7 @@
  */
 import { cloudVersion } from "./agent-do.js";
 import { ownerOnly } from "./auth.js";
+import { slackTurn } from "./slack.js";
 import { SECRET_HEADER } from "./telegram.js";
 import { outsideOwns } from "@piopio/runtime/outside-agents";
 import type { Env } from "./env.js";
@@ -130,5 +131,10 @@ export default {
 		// A chat moved here (K2) has an object of its own: chats' ids start with thr_, agents' never do.
 		if (agent.startsWith("thr_")) return env.CHAT.getByName(agent).fetch(request);
 		return env.AGENT.getByName(agent).fetch(request);
+	},
+
+	/** Every five minutes (wrangler.json `triggers`): the turn that listens to Slack for the agents here (docs/spec/63 §8.1). */
+	async scheduled(event: ScheduledController, env: Env): Promise<void> {
+		await slackTurn(env, event.scheduledTime);
 	},
 } satisfies ExportedHandler<Env>;

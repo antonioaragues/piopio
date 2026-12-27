@@ -22,5 +22,6 @@
     { "tag": "v3", "new_sqlite_classes": ["ChatDO"] },
     { "tag": "v4", "new_sqlite_classes": ["BoxDO"] }
   ],
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true }
 }

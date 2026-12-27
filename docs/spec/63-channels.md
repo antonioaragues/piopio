@@ -5,8 +5,8 @@ server (CN-1, §5.7), both on 2026-12-27 and tried on a real Slack, but for a re
 the user on 2026-12-24: it's for them **and their team**, a second channel asks before becoming the preferred one
 (CN8), and Discord comes third (§10). On 2026-12-26 they confirmed what CN-0 rests on: CN1, CN7, CN9, CN10, CN11 and
 CN12. On 2026-12-27 they confirmed what CN-1 rests on (§5.6), and CN15 for **Slack's channels (CN-2, §9.1): built,
-but not tried on a real Slack yet**. CN2 on Cloudflare is to confirm with its phase,
-and whether to build Teams waits for its spike.
+but not tried on a real Slack yet**. The same day they confirmed CN2 on Cloudflare: **Slack answers with the Mac off from
+a Cloudflare account (CN-3, §8.2): built, not tried there yet**. Whether to build Teams waits for its spike.
 
 **2026-12-26:** the user approved the journey in [the design](../design/channels/) and asked for connecting to be as
 simple as possible. §5.1, §6.2, §7.1 and CN6 were rewritten for that, from the platforms' own pages.
@@ -60,7 +60,7 @@ Read in the code on 2026-12-24, before CN-0, which fixed all of it but the secon
 
 ## 3. Decisions
 
-Confirmed: CN1, CN3–CN15, and CN2 for the Mac and the server. CN2 on Cloudflare (CN-3) is to confirm.
+Confirmed: all of them. CN2 on Cloudflare was confirmed on 2026-12-27, with CN-3.
 
 | ID | Decision |
 |---|---|
@@ -327,7 +327,7 @@ sign-in, and a Piopio Server.
 8. **After sleeping,** each message of the last 24 hours is answered once; older ones become one note in its chat
    (§5.2).
 
-**Limits:** it reads text, not files or voice notes (CN14). An agent moved to Cloudflare has no Slack there until CN-3,
+**Limits:** it reads text, not files or voice notes (CN14). An agent moved to Cloudflare had no Slack there until CN-3 (§8.2),
 and the move says so before it starts.
 
 ### 5.7 What CN-1 built (2026-12-27)
@@ -345,8 +345,8 @@ and the move says so before it starts.
 - **In the app:** the sheet (`Channels.swift`), Setup's rows, **Reach it on** in the details, the card when Slack stops
   working, "Slack, 10:42" over what you wrote there, and Slack as an automation's result. The agent shows the button to
   connect it with `offer_channel`.
-- **Moving:** the keys go with it to a server, and neither place listens during the move. To Cloudflare they stay on the
-  Mac and come back into use when it returns.
+- **Moving:** the keys go with it to a server, and neither place listens during the move. To Cloudflare too since CN-3
+  (§8.2).
 
 **What it doesn't do:**
 
@@ -481,10 +481,31 @@ waiting**, and a scheduled one may wait up to 15 minutes.
 was 5 to 12 ms for a turn of 100 seconds with some ten messages, and 4 ms for 330 seconds with none. At 288 turns a day
 that is well under 1% of what the paid plan includes.
 
-**Still to see, on a normal account, before CN-3:** that the schedule starts on time (on the temporary account it never
+**Still to see, on a normal account** (a trial Worker does a day of turns, next to building CN-3): that the schedule starts on time (on the temporary account it never
 did in 20 minutes), what happens when Cloudflare updates its machines mid-turn, and the **free plan**, which allows 10
 ms per turn: enough for quiet ones, and perhaps not for a turn with many messages or many agents. The catch-up of §5.2
 covers what a failed turn misses.
+
+### 8.2 On Cloudflare, as built (CN-3, 2026-12-27)
+
+`packages/cloud/src/slack.ts`, the registry, and `scheduled` in the Worker. **Tested** with the real Worker run on the
+Mac and a pretend Slack; **not yet on Cloudflare**.
+
+- **The registry has the list:** each agent with Slack, its two keys and how far it was read. A turn reads that and
+  opens the sockets, so an agent with nothing to do isn't woken. The list being empty, a turn ends at once.
+- **A turn goes when the next one is listening,** not by the clock: 30 seconds after the next is due it asks the registry,
+  and stays while there's none, up to 14 minutes. So one turn that Cloudflare doesn't start leaves no gap.
+- **Until the first turn, the agent listens by itself.** A turn may be five minutes away, so whoever was just connected
+  or moved doesn't go quiet. If none comes in 16 minutes, Setup says the cloud needs an update.
+- **How far it was read moves with it,** both ways, and to a server too: what's written during a move is answered.
+- **Moved back, or disconnected, in the middle of a turn:** the first message that turn gets is refused by the agent, not
+  confirmed, and the turn lets go. Slack sends it again to whoever listens now, so that one may take a while.
+- **Setup works as on the Mac:** the cloud answers `channels.*`, Telegram's too. Signing in to Slack stays on the Mac.
+- **A cloud from before this** doesn't say it has Slack: the agent moves without it and Setup asks for the update. The same
+  when its keys can't be read.
+- **The schedule** is set at each deploy. An account that can't have more (5 on the free plan) gets its cloud all the
+  same, without Slack.
+- **A mention in a channel** isn't looked for by the catch-up (§9.1), so one that falls in a failed turn is lost.
 
 ## 9. With a team
 
@@ -564,7 +585,7 @@ Each ends with a try on the real platform, not only with a fake one.
 | **CN-0 · The layer** *(built, §4.6; the try on a real Telegram is pending)* | §4 in `@piopio/runtime`; Telegram on it, on the Mac and in the cloud; debts by operation; decisions with Allow and Deny; `ask_owner` with buttons | Today's Telegram tests pass unchanged; an answer owed goes out after killing the engine mid-turn; a send is approved from Telegram |
 | **CN-1 · Slack on the Mac and the server** *(built, §5.7; tried on a real Slack, but for a real sleep)* | §5 with the socket, the sheet, letting teammates in, the catch-up after sleeping, the guide | From nothing to Rita's first answer in under two minutes, following only the sheet, and a second agent in one click; a teammate gets in with your yes and can't reach what's yours; three messages sent while the Mac slept get answered once each |
 | **CN-2 · Slack's channels** *(built, §9.1; the try on a real Slack is pending)* | §9: allowing a channel, a conversation and a memory per channel, answers in a thread | A teammate mentions Rita in an allowed channel and gets an answer; the owner asks there for something from their files and is sent to the DM; an outsider gets nothing |
-| **CN-3 · Slack on Cloudflare** | First, a day of turns on a normal account (§8.1). Then the listener, the move and back | Rita answers with the Mac off, and nobody touched Slack; no message is lost in a day of turns; an agent with nothing to do isn't woken |
+| **CN-3 · Slack on Cloudflare** *(built, §8.2; the day of turns and the try are pending)* | First, a day of turns on a normal account (§8.1). Then the listener, the move and back | Rita answers with the Mac off, and nobody touched Slack; no message is lost in a day of turns; an agent with nothing to do isn't woken |
 | **CN-4 · Teams, the spike** | A throwaway bot on a real tenant: sign-in, socket for a week, sleep, a button, the SDK's weight inside the engine | A written answer: build, wait, or HTTPS only |
 | **CN-5 · Teams** | §6, as the spike says | The same try as CN-1's, on a company account |
 | **CN-6 · Discord** | §7.1 | The same try |

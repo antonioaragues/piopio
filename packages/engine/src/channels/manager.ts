@@ -179,6 +179,17 @@ export class Channels {
 		if (this.held.delete(agentId)) await this.sync();
 	}
 
+	/** How far its Slack was read, which goes with it when it moves: what's written on the way isn't lost. */
+	slackCursor(agentId: string): string | undefined {
+		return this.readState("slack", agentId).cursor;
+	}
+
+	/** It arrived with its Slack read this far. */
+	slackFrom(agentId: string, cursor: string): void {
+		const { pairing: _old, ...state } = this.readState("slack", agentId);
+		this.writeState("slack", agentId, { ...state, cursor });
+	}
+
 	stop(): void {
 		this.stopped = true;
 		this.silence();

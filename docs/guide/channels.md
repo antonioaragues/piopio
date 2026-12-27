@@ -77,7 +77,7 @@ If you connected the agent before this existed, press **Update in Slack** there 
 
 An agent on your Mac answers while the Mac is awake. When it wakes up, it answers what you wrote in the last 24 hours, one message at a time. On Slack, older ones become one note in its chat, and replies you wrote inside a thread meanwhile aren’t picked up. Mentions in a channel can be lost too: mention it again. Telegram doesn’t keep older ones.
 
-To get answers with your Mac off, [move the agent](server.md) to a server of yours. In a Cloudflare account it answers on Telegram, but not on Slack yet.
+To get answers with your Mac off, [move the agent](server.md) to a server or a Cloudflare account of yours. Telegram and Slack go with it, and there’s nothing to change in either. If you set up your cloud before Slack worked on Cloudflare, go to **Settings** › **Cloud** and press **Update** first.
 
 ## When it stops working
 

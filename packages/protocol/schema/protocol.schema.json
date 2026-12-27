@@ -77942,6 +77942,9 @@
 						},
 						"app": {
 							"type": "string"
+						},
+						"cursor": {
+							"type": "string"
 						}
 					}
 				},
@@ -78260,6 +78263,9 @@
 							"type": "string"
 						},
 						"app": {
+							"type": "string"
+						},
+						"cursor": {
 							"type": "string"
 						}
 					}

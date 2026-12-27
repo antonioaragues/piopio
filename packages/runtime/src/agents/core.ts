@@ -549,7 +549,7 @@ export class AgentCore {
 		return this.options.definition();
 	}
 
-	/** Slack reaches it where it runs (not in Cloudflare yet, 63 CN-3). */
+	/** Slack reaches it where it runs (63 §8). */
 	private get takesSlack(): boolean {
 		return Boolean(this.options.channels?.adapters.some((a) => a.id === "slack"));
 	}

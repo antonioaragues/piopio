@@ -26,6 +26,7 @@ export * from "./channels/adapter.js";
 export * from "./channels/telegram.js";
 export * from "./channels/slack.js";
 export * from "./channels/layer.js";
+export * from "./channels/manage.js";
 export * from "./timeline/visuals.js";
 export * from "./agents/approval-text.js";
 export * from "./timeline/messages.js";

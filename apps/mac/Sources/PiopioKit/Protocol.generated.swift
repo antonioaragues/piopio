@@ -591,7 +591,8 @@ public struct AgentsDeployParams: Codable, Sendable, Hashable {
     public struct Slack: Codable, Sendable, Hashable {
         public var bot: String
         public var app: String
-        public init(bot: String, app: String) { self.bot = bot; self.app = app }
+        public var cursor: String?
+        public init(bot: String, app: String, cursor: String? = nil) { self.bot = bot; self.app = app; self.cursor = cursor }
     }
     public var ref: ContainerRef
     public var definition: JSONValue
@@ -632,7 +633,8 @@ public struct AgentsExportResult: Codable, Sendable, Hashable {
     public struct Slack: Codable, Sendable, Hashable {
         public var bot: String
         public var app: String
-        public init(bot: String, app: String) { self.bot = bot; self.app = app }
+        public var cursor: String?
+        public init(bot: String, app: String, cursor: String? = nil) { self.bot = bot; self.app = app; self.cursor = cursor }
     }
     public var definition: JSONValue
     public var instructions: String

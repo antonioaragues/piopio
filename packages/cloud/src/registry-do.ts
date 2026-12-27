@@ -11,6 +11,7 @@ import { outsideOwns } from "@piopio/runtime/outside-agents";
 import { cloudVersion } from "./agent-do.js";
 import { bearer, sameSecret } from "./auth.js";
 import type { Env } from "./env.js";
+import type { SlackListener } from "./slack.js";
 import { WorkerOutside } from "./outside/server.js";
 import { OutsideStore } from "./outside/store.js";
 
@@ -25,6 +26,9 @@ const APP = "app:";
 const APP_STATE = "appstate:";
 const APPS_VERSION = "apps:version";
 const WEBHOOK = "webhook:";
+const SLACK = "slack:";
+const SLACK_CURSOR = "slackcursor:";
+const SLACK_TURN = "slackturn";
 
 const PHONE = "phone:";
 const PHONE_CODE = "phonecode";
@@ -206,6 +210,58 @@ export class RegistryDO extends DurableObject<Env> {
 	async webhookAllowed(id: string, given: string): Promise<boolean> {
 		const secret = await this.ctx.storage.get<string>(`${WEBHOOK}${id}`);
 		return secret !== undefined && (await sameSecret(given, secret));
+	}
+
+	/**
+	 * Slack, for the turns that listen (slack.ts, docs/spec/63 §8.1): each agent that has it, with its keys, and how far
+	 * it was read. Here, so a turn finds them without waking an agent. Returns how far this app was read before.
+	 */
+	async slackListen(agent: SlackListener): Promise<string | undefined> {
+		const { cursor, ...listener } = agent;
+		const before = await this.ctx.storage.get<SlackListener>(`${SLACK}${agent.id}`);
+		// Another app has its own conversations: it's read from now on.
+		if (before && before.secrets.app !== agent.secrets.app) await this.ctx.storage.delete(`${SLACK_CURSOR}${agent.id}`);
+		if (cursor) await this.ctx.storage.put(`${SLACK_CURSOR}${agent.id}`, cursor);
+		await this.ctx.storage.put(`${SLACK}${agent.id}`, listener);
+		return this.slackCursor(agent.id);
+	}
+
+	async slackForget(id: string): Promise<void> {
+		await this.ctx.storage.delete([`${SLACK}${id}`, `${SLACK_CURSOR}${id}`]);
+	}
+
+	async slackListeners(): Promise<SlackListener[]> {
+		const [all, cursors] = await Promise.all([this.ctx.storage.list<SlackListener>({ prefix: SLACK }), this.ctx.storage.list<string>({ prefix: SLACK_CURSOR })]);
+		return [...all.values()].map((a) => ({ ...a, ...(cursors.has(`${SLACK_CURSOR}${a.id}`) ? { cursor: cursors.get(`${SLACK_CURSOR}${a.id}`)! } : {}) }));
+	}
+
+	async slackCursor(id: string): Promise<string | undefined> {
+		return this.ctx.storage.get<string>(`${SLACK_CURSOR}${id}`);
+	}
+
+	/** Two turns overlap: it only goes forward. One that stopped being listened for isn't kept. */
+	async slackRead(id: string, cursor: string): Promise<void> {
+		const before = await this.slackCursor(id);
+		if ((before !== undefined && Number(before) >= Number(cursor)) || !(await this.ctx.storage.get(`${SLACK}${id}`))) return;
+		await this.ctx.storage.put(`${SLACK_CURSOR}${id}`, cursor);
+	}
+
+	/** Whether Slack takes its key; either way, its own object doesn't listen any more. */
+	async slackBroken(id: string, broken: boolean): Promise<void> {
+		const agent = await this.ctx.storage.get<SlackListener>(`${SLACK}${id}`);
+		if (!agent) return;
+		const { broken: _was, alone: _alone, ...rest } = agent;
+		await this.ctx.storage.put(`${SLACK}${id}`, { ...rest, ...(broken ? { broken: true } : {}) } satisfies SlackListener);
+	}
+
+	/** The turn that's listening, which lets the one before go. An older one that's late doesn't take it back. */
+	async slackTurn(turn: string, due: number): Promise<void> {
+		const now = await this.ctx.storage.get<{ turn: string; due: number }>(SLACK_TURN);
+		if (!now || due >= now.due) await this.ctx.storage.put(SLACK_TURN, { turn, due });
+	}
+
+	async slackTurnNow(): Promise<string | undefined> {
+		return (await this.ctx.storage.get<{ turn: string }>(SLACK_TURN))?.turn;
 	}
 
 	/** The chats moved here (docs/spec/30 K2): a reinstalled Mac, or the phone (K3), finds them by this list. */
