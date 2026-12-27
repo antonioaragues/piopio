@@ -961,7 +961,7 @@ struct RecentFolder: Identifiable, Hashable, Sendable {
 // MARK: Agent
 
 /// New agent: icon and name as the title, what it should do in your words, and a template to start
-/// from. The name and the instructions are required.
+/// from. Only the name is required.
 private struct AgentStart: View {
     let engine: EngineController
     @Binding var item: SidebarItem
@@ -978,18 +978,19 @@ private struct AgentStart: View {
     private var draft: StartDrafts.Draft { drafts[.agent] }
     private var name: String { draft.name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var instructions: String { draft.text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    /// Nothing is required: with no instructions (and no template) it interviews you and sets itself up (docs/spec/19 S2).
-    private var canCreate: Bool { true }
+    /// Only its name, which it keeps, and which goes with it wherever you reach it: Slack's app takes the one it has when
+    /// it's made. With no instructions (and no template) it interviews you and sets itself up (docs/spec/19 S2).
+    private var canCreate: Bool { !name.isEmpty }
 
     /// A template or your own words settle what it's for: piopio stops changing jobs.
     private var settled: Bool { draft.template != nil || !instructions.isEmpty }
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            StartHeader(kind: .agent, description: "Say what it should do, or just create it: it asks you a few questions and sets itself up. It remembers what you teach it and reaches you only when something matters.") {
+            StartHeader(kind: .agent, description: "Give it a name and say what it should do, or leave that to it: it asks you a few questions and sets itself up. It remembers what you teach it and reaches you only when something matters.") {
                 HStack(spacing: 14) {
                     AvatarPicker(avatar: drafts.binding(.agent, \.avatar), size: CGSize(width: 44, height: 44))
-                    TitleField(placeholder: "New agent", text: drafts.binding(.agent, \.name), focused: $focus) { focus = .text }
+                    TitleField(placeholder: "Name your agent", text: drafts.binding(.agent, \.name), focused: $focus) { focus = .text }
                 }
             }
             PiopioPerch(model: piopio, size: 76, bubbleBeside: true)
@@ -1025,7 +1026,7 @@ private struct AgentStart: View {
                 }
             } action: {
                 MainAction(title: "Create ⌘↩", busy: creating, enabled: canCreate, action: create)
-                    .help(instructions.isEmpty && draft.template == nil ? "Create it: it asks you what it's for" : "Create the agent")
+                    .help(!canCreate ? "Give it a name first" : instructions.isEmpty && draft.template == nil ? "Create it: it asks you what it's for" : "Create the agent")
             }
         }
         VStack(alignment: .leading, spacing: 12) {
@@ -1074,14 +1075,16 @@ private struct AgentStart: View {
     }
 
     private func create() {
-        guard canCreate, !creating else { return }
+        guard !creating else { return }
+        // ⌘↩ from what it should do: the cursor goes to what's missing.
+        guard canCreate else { focus = .name; return }
         creating = true
         error = nil
         let schedule: Nullable<String> = draft.schedule.isEmpty ? .null : .value(draft.schedule)
         Task {
             defer { creating = false }
             do {
-                let ref = try await engine.createAgent(name: name.isEmpty ? "New agent" : name, template: draft.template, avatar: draft.avatar.trimmingCharacters(in: .whitespaces), instructions: instructions, schedule: schedule)
+                let ref = try await engine.createAgent(name: name, template: draft.template, avatar: draft.avatar.trimmingCharacters(in: .whitespaces), instructions: instructions, schedule: schedule)
                 // Made here, then sent up (it starts on this Mac either way, docs/spec/30 §3.3).
                 if inCloud && engine.cloudConnected {
                     do { _ = try await engine.moveAgent(ref, to: .cloud) } catch {

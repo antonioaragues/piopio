@@ -45,13 +45,13 @@ function plainDraft(title: string, lines: readonly Line[]): AgentDraft {
 	return { name: plainName(title), instructions: asks.length ? `Do what was asked in the conversation “${title.trim()}”:\n\n${asks.map((a) => `- ${a}`).join("\n")}` : "", schedule: scheduleFrom(asks.join("\n")) };
 }
 
-/** A name from the title without the "when" ("Every weekday at 7:30, check the weather…" is "Check the weather in"). */
+/** A name from the title, or none when it has no words (the start page asks for it), without the "when" ("Every weekday at 7:30, check the weather…" is "Check the weather in"). */
 function plainName(title: string): string {
 	let t = title.trim();
 	const comma = t.indexOf(",");
 	if (comma > 0 && comma < 40 && scheduleFrom(t.slice(0, comma))) t = t.slice(comma + 1).trim();
 	const words = t.replace(/[.,;:!?…]+$/u, "").split(/\s+/).filter(Boolean).slice(0, 4).join(" ").slice(0, 40);
-	return words ? words[0]!.toUpperCase() + words.slice(1) : "New agent";
+	return words ? words[0]!.toUpperCase() + words.slice(1) : "";
 }
 
 const DAYS: [RegExp, string][] = [

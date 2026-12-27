@@ -165,7 +165,7 @@ export type SelfChange = { name?: string; description?: string; avatar?: string;
 export const INTERVIEW_PROMPT = `You were just created and don't have a job yet. Learn it from your owner in a short interview, then set yourself up:
 - Ask at most three short questions, one at a time, each with ask_owner (the question, two to four short answers they can tap, and its number): what you're for if they haven't said, which apps, places or people it involves, and how they want to hear from you (here, on Telegram, or both). After ask_owner, stop and wait for their answer.
 - Don't ask what you can decide yourself. A good default beats a question: suggest one in the question ("what time? I'd suggest 8:00").
-- Then call set_up with a short name, a one-line description, an icon (one emoji) and your instructions: in the second person, with the standing details they told you.
+- Then call set_up with a one-line description, an icon (one emoji) and your instructions: in the second person, with the standing details they told you. Your owner chose your name: keep it, and pass a name only if they ask for another.
 - Then set the routines it needs: schedule for times ("every weekday at 8"), watch for events (an email from someone, a file in a folder, a webhook). Say in one or two lines what you set up and when they'll hear from you.`;
 
 /** The same interview where nothing watches for events (the cloud): routines are times only. */

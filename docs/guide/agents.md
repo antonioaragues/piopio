@@ -25,10 +25,11 @@ You can make one in **Automations**, in the sidebar, too. With none yet, pick on
 ## Create an agent
 
 1. Choose **New Agent** from the **New** menu in the sidebar.
-2. Say what it should do in your own words, or start from a template such as **Daily briefing** or **Research watcher**.
-3. Press **Create**.
+2. Give it a name. It’s the one you’ll see in Piopio, and in Slack if you connect it there.
+3. Say what it should do in your own words, or start from a template such as **Daily briefing** or **Research watcher**.
+4. Press **Create**.
 
-You can also leave the description empty. The agent asks you a few questions, works out its job and shows you a summary to approve.
+You can also leave out what it should do. The agent asks you a few questions, works out its job and shows you a summary to approve.
 
 > Follow these three competitors. Every Monday, tell me what they launched and whether their prices changed.
 

@@ -24,6 +24,8 @@ const lines = [
 test("without a model: the title as the name, the user's words as instructions, the schedule they said", async () => {
 	const d = await draftAgent("Umbrella check", lines);
 	expect(d).toEqual({ name: "Umbrella check", instructions: "Do what was asked in the conversation “Umbrella check”:\n\n- Every morning, check the weather in Valencia and tell me if I need an umbrella.", schedule: "0 8 * * *" });
+	// No words to name it with: it has none, and the start page asks for it.
+	expect((await draftAgent("…", [])).name).toBe("");
 });
 
 test("with a model: its name and instructions; its schedule only when it's a valid cron, else the user's words", async () => {
