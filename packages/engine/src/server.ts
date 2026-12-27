@@ -41,9 +41,10 @@ import { AppServices } from "./app-services.js";
 import { BrowserSites } from "./tools/browser-tools.js";
 import { UndoableTrash } from "./trash.js";
 import { ComputerUse } from "./tools/computer-tools.js";
-import { TelegramChannels } from "./channels/manager.js";
+import { Channels } from "./channels/manager.js";
 import { AgentWatchers } from "./watchers.js";
 import { Automations } from "./automations/service.js";
+import { FINISHED } from "./factories/model.js";
 import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
@@ -161,7 +162,7 @@ export class Engine {
 	readonly hooks: Hooks;
 	/** Outside agents (docs/spec/41): Piopio as an MCP server, off until you turn it on. */
 	readonly outside: Outside;
-	readonly telegram: TelegramChannels;
+	readonly channels: Channels;
 	readonly watchers: AgentWatchers;
 	readonly automations: Automations;
 	/** Factories (docs/spec/56): lines a project keeps running, from a queue to a draft pull request. */
@@ -329,6 +330,10 @@ export class Engine {
 			// Stop reaches the jobs in flight at once; a job that ends gives up its worktree (SF16, SF22).
 			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
 			ended: (job) => void factoryHost.endWorktree(job).catch((error: unknown) => this.log(`Factory job ${job.id}: ${(error as Error).message}`)),
+			// What its conversations reported goes with it. A failed job's stays: it may say why.
+			finished: (job) => {
+				if (job.status !== "failed") this.watchdog?.settled(this.sessions.list().filter((s) => s.factory?.job === job.id).map((s) => s.ref.id));
+			},
 		});
 		this.factoryTrials = trialHost(this);
 		this.sessions.trialHost = (repo) => this.factoryTrials.host(repo);
@@ -429,31 +434,34 @@ export class Engine {
 		this.app.onChange(() => void this.sessions.reconfigureAgents());
 		if (options.agentAskTimeoutMs) this.sessions.agentAskTimeoutMs = options.agentAskTimeoutMs;
 		if (options.agentLearn) this.sessions.agentLearn = options.agentLearn;
-		// Agents on Telegram from this Mac (docs/spec/19 S4): polling, so no webhook or cloud.
-		this.telegram = new TelegramChannels({
+		// Agents on Telegram from this Mac (docs/spec/63, 19 S4): polling, so no webhook or cloud.
+		this.channels = new Channels({
 			// A cloud agent's bot is read by the cloud, by webhook (docs/spec/30 K1).
 			agents: () => this.sessions.agents.agentList().filter((a) => !this.sessions.agents.isCloud(a.id)),
-			definition: (id) => this.sessions.agents.agentList().find((a) => a.id === id)?.definition,
+			channels: async (id) => (await this.sessions.agent({ kind: "agent", id })).core.channels,
 			save: (id, change, message) => this.sessions.agents.changeAgent(id, change, message),
-			submit: async (id, contactId, text) => {
-				const view = await (await this.sessions.agent({ kind: "agent", id })).view(contactId);
-				await view.submit(text, { whenBusy: "followUp" });
-			},
-			notice: async (id, text) => (await this.sessions.agent({ kind: "agent", id })).notice(text),
 			// A visual for Telegram: the Mac app draws it and answers with a picture (docs/spec/25 §8).
 			picture: async (visual) => {
 				const r = await this.app.tool({ name: "show_visual", args: { ...visual, look: true }, groups: ["visuals"], shortcuts: [] });
 				const image = r.images?.[0];
 				return image ? Buffer.from(image.data, "base64") : undefined;
 			},
+			// The decision Home shows: with the whole of it, or not at all (63 CN10).
+			decision: async (id, approval) => {
+				const d = await this.decisions.get(`agent:${id}:${approval.id}`);
+				const allow = d?.answers.find((a) => a.id === "allow");
+				if (!d || !allow || (approval.ask && !d.content.fields)) return undefined;
+				return { text: [d.title, d.content.body, d.content.where].filter(Boolean).join("\n\n"), verb: allow.label, hash: d.hash };
+			},
+			decide: async (id, approval, allow, hash) => (await this.decisions.answer({ decision: `agent:${id}:${approval.id}`, answer: allow ? "allow" : "deny", hash })).result,
 			secrets: this.secrets,
-			stateDir: join(options.paths.home, "channels", "telegram"),
+			stateDir: join(options.paths.home, "channels"),
 			log: this.log,
 			...(options.telegram?.fetch ? { fetch: options.telegram.fetch } : {}),
 			...(options.telegram?.pollSeconds !== undefined ? { pollSeconds: options.telegram.pollSeconds } : {}),
 			...(options.telegram?.retryMs !== undefined ? { retryMs: options.telegram.retryMs } : {}),
 		});
-		this.sessions.telegram = this.telegram;
+		this.sessions.channels = this.channels;
 		// Your cloud (docs/spec/30 K1): agents that keep going with the Mac off.
 		this.cloud = new CloudLink({
 			file: join(options.paths.home, "cloud.json"),
@@ -659,13 +667,16 @@ export class Engine {
 		// A deleted conversation's notes go with it; the ones it left behind before this go on start.
 		const known = new Set(this.sessions.list().map((s) => s.ref.id));
 		this.watchdog.prune((id) => known.has(id));
+		// And a finished job's, from before they went with it.
+		const over = new Set(this.factories.list().flatMap((f) => [...this.factories.jobs(f.id), ...this.factories.trials(f.id)]).filter((j) => FINISHED.has(j.status) && j.status !== "failed").map((j) => j.id));
+		this.watchdog.settled(this.sessions.list().filter((s) => s.factory && over.has(s.factory.job)).map((s) => s.ref.id));
 		this.sessions.onChange((change) => {
 			if (change.removed.length) this.watchdog.forget(change.removed.map((r) => r.id));
 			// A deleted agent's automations, its Telegram bot, state and token go with it: they ran, or polled, for nobody.
 			for (const ref of change.removed) {
 				if (ref.kind !== "agent") continue;
 				for (const a of this.automations?.list().filter((x) => x.runsAs === ref.id) ?? []) this.automations!.remove(a.id);
-				void this.telegram?.forget(ref.id).catch(() => undefined);
+				void this.channels?.forget(ref.id).catch(() => undefined);
 			}
 		});
 		// GitHub (docs/spec/05-build G4–G8): pull requests linked to conversations, polled for what happens on them.
@@ -808,7 +819,7 @@ export class Engine {
 			this.watchdog.slept(sleptMs);
 			// Offline conversations check the network now (docs/spec/58 PU10).
 			this.sessions.networkWait.woke();
-			void this.telegram?.woke().catch(() => undefined);
+			void this.channels?.woke().catch(() => undefined);
 			this.cloud?.woke();
 		});
 		this.wake.start();
@@ -948,7 +959,7 @@ export class Engine {
 		this.serverBridge?.close();
 		clearInterval(this.cloudTick);
 		this.cloud?.close();
-		this.telegram?.stop();
+		this.channels?.stop();
 		this.watchers?.stop();
 		await this.automations?.stop().catch(() => undefined);
 		this.apps?.stop();
@@ -1021,6 +1032,7 @@ export class Engine {
 					const res = (await conn.request("secrets.get", { name, purpose } satisfies Params<never> | object)) as { value: string | null };
 					return Value.Check(reverseMethods["secrets.get"].result, res) ? res.value : null;
 				}, writer);
+				void this.channels?.keysReadable().catch(() => undefined);
 				// The Mac app serves Apple app tools (§3.12); only a client that says so is asked.
 				if (p.services?.includes("app.tool")) {
 					unregisterTools = this.app.addToolServer(

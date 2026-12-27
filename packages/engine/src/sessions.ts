@@ -73,7 +73,7 @@ import { exportTranscript, type ExportFormat } from "./export.js";
 import { SearchIndex } from "./search.js";
 import { type Library, LibrarySearch, type LibraryOrigin, NOTE_PROMPT, noteRequest } from "./library.js";
 import type { HistoryBridge, HistoryHit } from "./tools/history.js";
-import type { TelegramChannels } from "./channels/manager.js";
+import type { Channels } from "./channels/manager.js";
 import type { AgentWatchers } from "./watchers.js";
 import { projectCommandLine } from "./project-commands.js";
 import { mergeAndTearDown, needsSetup, runSetup, setupNote, tearDownWorktree, type ProjectScripts, type WorktreeHost } from "./worktree-setup.js";
@@ -186,7 +186,7 @@ export class Sessions {
 		askTimeoutMs: () => this.agentAskTimeoutMs,
 		agentHost: () => this.agentHost,
 		automations: () => this.automations,
-		telegram: () => this.telegram,
+		channels: () => this.channels,
 		watchers: () => this.watchers,
 		secrets: () => this.secrets,
 		cloud: () => this.cloud,
@@ -388,8 +388,8 @@ export class Sessions {
 	onCallEnded?: (decision: string, outcome: Outcome, reason?: string) => void;
 	/** The Inbox changed (badges), with the approval an agent just asked for (notifications). */
 	onInbox?: (change: { count: number; approval?: { agent: ContainerRef; agentName: string; approvalId: string; title: string } }) => void;
-	/** Agents on Telegram from this Mac (channels/manager.ts), set by the engine. */
-	telegram?: TelegramChannels;
+	/** Agents on Telegram and other channels from here (channels/manager.ts), set by the engine. */
+	channels?: Channels;
 	/** The Watchdog (docs/spec/17 §4), set by the engine: it follows every open Build session and chat. */
 	watchdog?: Watchdog;
 	/** GitHub (docs/spec/05-build G4–G8), set by the engine. */
@@ -2467,10 +2467,9 @@ export class Sessions {
 						}
 						if (run && a) automations!.agentRunWaiting(id, run.id, approval.title);
 						this.onInbox?.({ count: this.agents.inboxCount(), approval: { agent: entry.ref, agentName: entry.title, approvalId: approval.id, title: approval.title } });
-						this.telegram?.approval(id, approval.title);
-					})();
+						await (opened ?? (await this.agent(entry.ref))).core.channels.approval(approval);
+					})().catch((error: unknown) => this.log(`Approvals: ${(error as Error).message}`));
 				},
-				onAnswer: (contactId, said, answer, visuals, pictures) => void this.telegram?.answered(id, contactId, said, answer, visuals, pictures),
 				// make_image (docs/spec/44 IG2): in the agent's folder (else ~/Piopio/Images), priced under the agent.
 				images: {
 					make: async (request, signal) => {
@@ -2480,12 +2479,9 @@ export class Sessions {
 						return makeImages(this.hub, chosen.ref, request, { cwd: folder, folder, scope: id, attachments: attachmentsDir(this.paths.home, id) }, signal);
 					},
 				},
-				onOutbound: (to, text, from) => {
-					// An automation whose result goes to Telegram sends there even when the chat is where they usually talk.
-					const run = automations?.runOf({ agent: id, agentRun: from });
-					this.telegram?.outbound(id, to, text, run?.automation?.result === "telegram");
-				},
-				...(this.telegram ? { connectTelegram: (token: string) => this.telegram!.connect(id, token) } : {}),
+				...(this.channels ? { channels: this.channels.for(id) } : {}),
+				// An automation whose result goes to Telegram sends there even when the chat is where they usually talk.
+				resultChannel: (from) => (automations?.runOf({ agent: id, agentRun: from })?.automation?.result === "telegram" ? "telegram" : undefined),
 				...(this.hookUrl ? { watchUrl: (watchId: string) => this.hookUrl!(id, watchId) } : {}),
 				onWatches: () => void this.watchers?.sync().catch(() => undefined),
 				updateSelf: (change) => this.agents.updateAgentSelf(id, change),
@@ -3485,7 +3481,7 @@ function copyPart(segment: Segment, name: string, agentsDir: string): Segment {
 	return part;
 }
 
-function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, sideFor: _sf, coordinator: _co, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory: _fa, interruptedQueue: _iq, picked: _pk, creditsOk: _ck, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
+function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, segments: _sg, handoff: _h, reviewFor: _rf, restoredFromSessionFile: _recovered, onDisk: _d, thinking: _t, sideBrief: _b, sideBy: _y, sideWoke: _w, sidePending: _p, sideOffers: _o, sideBriefs: _sb, sideFor: _sf, coordinator: _co, prSeen: _ps, prFailedSha: _pf, prFixes: _px, issue: _is, learnUndo: _lu, setupPending: _sp, factory, interruptedQueue: _iq, picked: _pk, creditsOk: _ck, taskWork: _tw, about: _ab, ...rest }: CatalogEntry): SessionSummary {
 	// Proposals go after a week (docs/spec/24 §3).
 	if (rest.sideProposals) {
 		const live = rest.sideProposals.filter((p) => Date.parse(p.expiresAt) > Date.now());
@@ -3501,7 +3497,8 @@ function summary({ remote: _remote, file: _f, sessionFile: _s, agentFile: _af, s
 	if (rest.parent?.state === "queued" && _b) rest.parent = { ...rest.parent, brief: _b };
 	// A coordinator's thread, the same (docs/spec/61 §5.9), without what Piopio adds for the thread itself.
 	if (rest.side?.state === "queued" && _b?.includes(THREAD_NOTE)) rest.side = { ...rest.side, brief: _b.split("\n\n").filter((part) => !part.startsWith(THREAD_NOTE)).join("\n\n") };
-	return rest;
+	// Which factory job and step it's of (docs/spec/56 §5.1); what the step may do stays here.
+	return factory ? { ...rest, factory: { factory: factory.factory, job: factory.job, station: factory.station } } : rest;
 }
 
 /** Moves a file into the Trash folder under a free name (same volume: a rename), and says where it went. */

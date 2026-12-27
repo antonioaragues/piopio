@@ -381,7 +381,7 @@ export class AgentConversationView {
 	}
 
 	/** A message was queued behind the turn running now: its text shows in the queue. */
-	protected queued(submissionId: string, text: string): void {
+	queued(submissionId: string, text: string): void {
 		this.queueTexts.set(submissionId, text);
 		this.mapper.refreshQueue();
 		this.emit(this.builder.flush());

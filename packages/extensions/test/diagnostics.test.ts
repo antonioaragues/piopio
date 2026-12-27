@@ -34,6 +34,11 @@ test("only problems in the files it changed, from tsc, Swift, Rust and Go output
 	expect(problemsIn("./main.go:7:2: undefined: foo", files, cwd)).toEqual(["./main.go:7:2: undefined: foo"]);
 });
 
+// An accent is two bytes in UTF-8: a write that ends between them must not turn it into a replacement character.
+test("a check's output keeps a split accent whole, so problem lines with accents read right", async () => {
+	expect(await runCheck("printf '\\303'; sleep 0.2; printf '\\251'", tmpdir(), "/bin/sh")).toMatchObject({ code: 0, output: "é" });
+});
+
 test("a check runs with a time limit", async () => {
 	const ok = await runCheck("echo fine", tmpdir(), "/bin/sh");
 	expect(ok).toEqual({ code: 0, output: "fine\n", timedOut: false });

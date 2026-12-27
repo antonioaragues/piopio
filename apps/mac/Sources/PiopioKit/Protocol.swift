@@ -54,8 +54,11 @@ extension TimelineItem: Identifiable {
 
 extension SessionSummary: Identifiable {
     public var id: String { ref.key }
-    /// Listed with the project's conversations: yours, all with Piopio; helpers' sessions are reached from their tasks.
-    public var listed: Bool { parent == nil && helper == nil }
+    /// Listed with the project's conversations: yours, all with Piopio. Helpers' sessions are reached from their tasks,
+    /// and a factory's from their job's page (docs/spec/56 §5.1).
+    public var listed: Bool { parent == nil && helper == nil && factory == nil }
+    /// The phone has no page for a factory's jobs yet, so it still lists their conversations.
+    public var listedOnPhone: Bool { listed || factory != nil }
     /// Whole hours a temporary chat has left, at least 1 while it's still here ("23h").
     public func hoursLeft(now: Date = Date()) -> Int? {
         guard let temporary, let end = ISO8601DateFormatter.withFractions.date(from: temporary.expiresAt) ?? ISO8601DateFormatter().date(from: temporary.expiresAt) else { return nil }

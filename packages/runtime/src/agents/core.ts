@@ -9,7 +9,8 @@ import type { Context } from "@earendil-works/chord/context";
 import { Type } from "typebox";
 import { configure, defineDoc, defineExtension, defineTask, defineTool, GenerationTask, hook, section, ToolTask, type ConversationId, type Extension, type Harness, type JsonObject } from "@earendil-works/pi-durable";
 import type { MemoryProvider, MemoryRecord } from "../memory/provider.js";
-import type { AgentDefinition, Contact } from "./definition.js";
+import type { AgentDefinition, ChannelId, Contact } from "./definition.js";
+import { AgentChannels, type ChannelsHost } from "../channels/layer.js";
 import { OUT_ENTRY, Proactivity, type AgentPlace, type AutomationsBridge, type ProactiveState, type Reminder, type RunRecord, type Watch } from "./proactive.js";
 import { defineSettledTask, type WatchKind } from "./settled.js";
 import { RECALL_ENTRY } from "./entries.js";
@@ -95,6 +96,10 @@ export type AgentCoreOptions = {
 	extensions: () => Extension[];
 	context: Context;
 	now?: () => Date;
+	/** Its channels besides Piopio (docs/spec/63): absent, it's only reached here. */
+	channels?: ChannelsHost;
+	/** The channel a message sent on its own goes to whatever the person prefers (an automation's result, 27 AU7). `from`: its run. */
+	resultChannel?: (from: string) => ChannelId | undefined;
 	/** Someone was sent a message, or a run started or settled (the app shows them). */
 	onOutbound?: (to: string, text: string, from: string) => void;
 	onRun?: (run: RunRecord) => void;
@@ -131,8 +136,8 @@ export type AgentCoreOptions = {
 	/** How long a conversation stays quiet before what was said is learned from (default 90 s; tests shorten it). */
 	learnQuietMs?: number;
 	/**
-	 * A person's turn ended with an answer: the host delivers it where the message came from (a channel) and shows the
-	 * activity. Called once per turn, also for one whose end a restart cut (it may then come late).
+	 * A person's turn ended with an answer: the host shows the activity (the answer goes back to a channel by itself,
+	 * channels/layer.ts). Called once per turn, also for one whose end a restart cut (it may then come late).
 	 */
 	onTurn?: (turn: TurnEnd) => void | Promise<void>;
 	/** Facts were learned, or a learning step failed (tests wait for it). */
@@ -243,6 +248,8 @@ export class AgentCore {
 	readonly extension: Extension;
 	readonly proactive: Proactivity;
 	readonly safety: Safety;
+	/** Telegram and the others (docs/spec/63). */
+	readonly channels: AgentChannels;
 	private readonly settledTask: ReturnType<typeof defineSettledTask>;
 	private readonly turnTask;
 	/** Tools that kept failing the same way this turn (context/failures.ts). */
@@ -310,7 +317,11 @@ export class AgentCore {
 			reverse: (undo) => this.reverse(undo),
 			...(options.words ? { words: options.words } : {}),
 			...(options.guests ? { guests: options.guests } : {}),
-			...(options.onApproval ? { onApproval: options.onApproval } : {}),
+			onApproval: (approval) => {
+				// Answered: its buttons elsewhere give way to how. Whether one that waits is announced there is the host's.
+				if (approval.status !== "pending") void this.channels.settled(approval).catch(() => undefined);
+				options.onApproval?.(approval);
+			},
 			...(options.onEnded ? { onEnded: options.onEnded } : {}),
 			...(options.onUndo ? { onUndo: options.onUndo } : {}),
 			...(options.extraSpend ? { extraSpend: options.extraSpend } : {}),
@@ -345,6 +356,7 @@ export class AgentCore {
 				}
 				// What it sent the owner on its own (from a run, or from someone else's conversation) is in the Inbox.
 				if (to === this.owner?.id && from !== `person:${to}`) void this.safety.inbox({ kind: "message", title: "Message for you", body: text, needsYou: true, conversation: `person:${to}` });
+				void this.channels.outbound(to, text, options.resultChannel?.(from)).catch(() => undefined);
 				options.onOutbound?.(to, text, from);
 			},
 			delegatedCost: (conversationId) => this.peers.delegatedCost(conversationId),
@@ -356,6 +368,23 @@ export class AgentCore {
 				options.onRun?.(run);
 			},
 		});
+		this.channels = new AgentChannels(
+			{
+				harness,
+				context,
+				place: options.place ?? (options.appTool ? "mac" : "cloud"),
+				tz: () => this.proactive.tz,
+				definition: () => this.def,
+				conversation: (contactId) => this.conversation(contactId),
+				intercept: (contactId, text, from) => this.intercept(contactId, text, from),
+				beforeTurn: (contactId, conversationId, text) => this.beforeTurn(contactId, conversationId, text),
+				turn: (conversationId, first, last) => this.turnOf(conversationId, first, last),
+				notice: (text) => this.proactive.notice(text),
+				approval: async (id) => (await this.safety.approvals()).find((a) => a.id === id),
+				decide: (id, approve) => this.safety.decide(id, { approve }),
+			},
+			options.channels,
+		);
 		this.peers = new Peers({
 			harness,
 			context,
@@ -453,10 +482,19 @@ export class AgentCore {
 	/**
 	 * What a person says while the agent can't work: `/pause` and `/resume` from the owner (AS4) are handled; while
 	 * paused or out of budget the message is kept with a note, and a contact gets a short answer (AS3). True when the
-	 * message was handled here and must not start a turn.
+	 * message was handled here and must not start a turn. `from`: the channel it came by; none in Piopio, the only place
+	 * that takes a channel's key (docs/spec/63 CN12) or `/approve` (CN10).
 	 */
-	async intercept(contactId: string, text: string): Promise<boolean> {
+	async intercept(contactId: string, text: string, from?: ChannelId): Promise<boolean> {
 		const contact = this.contact(contactId);
+		if (!from) {
+			// A channel's key never reaches the model or the transcript.
+			const said = (await this.channels.pasted(contactId, text)) ?? (await this.channels.command(contactId, text));
+			if (said) {
+				await this.proactive.notice(said);
+				return true;
+			}
+		}
 		const command = text.trim().toLowerCase();
 		if (contact?.role === "owner" && (command === "/pause" || command === "/resume")) {
 			await this.keep(contactId, text);
@@ -490,6 +528,7 @@ export class AgentCore {
 		await this.proactive.reconcile();
 		await this.proactive.resumeRuns();
 		await this.proactive.flush().catch(() => 0);
+		await this.channels.resume().catch(() => undefined);
 	}
 
 	/** A conversation with no person (a run, the scheduler), with the agent's model and tools. */
@@ -625,6 +664,8 @@ export class AgentCore {
 	async beforeTurn(contactId: string, conversationId: ConversationId, text: string): Promise<void> {
 		// Compacted since it was set up (a /compact, or its last run's): the tools to look back come with this turn (HL6).
 		if (!this.earlierOn.has(String(conversationId)) && (await isCompacted(this.options, conversationId).catch(() => false))) await this.configure(conversationId).catch(() => undefined);
+		// Whatever they say answers the question that waited for them on a channel.
+		await this.channels.wrote(contactId).catch(() => undefined);
 		const contact = this.contact(contactId);
 		if (!contact || !this.usesMemory) return;
 		await this.recallInto(conversationId, partitionsFor(contact).read, text, `person:${contactId}`);
@@ -708,9 +749,24 @@ export class AgentCore {
 		if (!contact) return;
 		const done = (await harness.snapshot(AgentStateDoc, context))?.turnsDone?.[input.conversationId] ?? -1;
 		if (done >= input.answer) return;
-		const conversation = await harness.conversation(Number(input.conversationId) as never, context);
-		if (!conversation) return;
-		const page = await conversation.entries({ minEntryId: input.first as never, maxEntryId: input.last as never, order: "ascending" }, 1000, undefined, context);
+		const turn = await this.turnOf(input.conversationId, input.first, input.last);
+		if (!turn) return;
+		const { said, answer, answerId, items } = turn;
+		await Promise.resolve(this.options.onTurn?.({ contactId: contact.id, conversationId: input.conversationId, said, answer, ...(answerId ? { answerId } : {}), items })).catch(() => undefined);
+		await this.afterTurn(contact.id, said, answer, { ref: `person:${contact.id}`, ...(answerId ? { itemId: answerId } : {}) }).catch(() => undefined);
+		await this.safety.checkBudget().catch(() => undefined);
+		await harness.commit(async (tx) => {
+			const doc = await tx.doc(AgentStateDoc);
+			doc.turnsDone = { ...(doc.turnsDone ?? {}), [input.conversationId]: input.answer };
+		}, context);
+	}
+
+	/** A turn by its first and last entries: what was said, its items as a chat shows them, and its answer. */
+	private async turnOf(conversationId: string, first: number, last: number): Promise<{ said: string; answer: string; answerId?: string; items: TimelineItem[] } | undefined> {
+		const { harness, context } = this.options;
+		const conversation = await harness.conversation(Number(conversationId) as never, context);
+		if (!conversation) return undefined;
+		const page = await conversation.entries({ minEntryId: first as never, maxEntryId: last as never, order: "ascending" }, 1000, undefined, context);
 		const entries = page.items as unknown as Entry[];
 		// What the person said: their messages in this run (one, or more when they wrote while it worked).
 		const said = entries
@@ -726,15 +782,9 @@ export class AgentCore {
 		const { messages, ids } = messagesFromEntries(entries);
 		builder.reset(messages, (i) => ids[i]!, false);
 		const items = [...builder.currentItems];
-		const last = [...items].reverse().find((i) => i.kind === "assistant" && i.parts.some((p) => p.type === "text" && p.text.trim()));
-		const answer = last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("") : "";
-		await Promise.resolve(this.options.onTurn?.({ contactId: contact.id, conversationId: input.conversationId, said, answer, ...(last ? { answerId: last.id } : {}), items })).catch(() => undefined);
-		await this.afterTurn(contact.id, said, answer, { ref: `person:${contact.id}`, ...(last ? { itemId: last.id } : {}) }).catch(() => undefined);
-		await this.safety.checkBudget().catch(() => undefined);
-		await harness.commit(async (tx) => {
-			const doc = await tx.doc(AgentStateDoc);
-			doc.turnsDone = { ...(doc.turnsDone ?? {}), [input.conversationId]: input.answer };
-		}, context);
+		const answered = [...items].reverse().find((i) => i.kind === "assistant" && i.parts.some((p) => p.type === "text" && p.text.trim()));
+		const answer = answered?.kind === "assistant" ? answered.parts.filter((p) => p.type === "text").map((p) => p.text).join("") : "";
+		return { said, answer, ...(answered ? { answerId: answered.id } : {}), items };
 	}
 
 	/** After a turn: the message and the answer go to the person's partition (ME2a). Never delays the reply. */
@@ -948,7 +998,7 @@ export class AgentCore {
 		return defineExtension({
 			name: "piopio-agent",
 			tools,
-			tasks: [this.proactive.scheduleTask, this.proactive.outboxTask, this.settledTask, this.turnTask],
+			tasks: [this.proactive.scheduleTask, this.proactive.outboxTask, this.settledTask, this.turnTask, this.channels.task],
 			// Approvals, the pause and the budget apply to every tool call (06 §9).
 			hooks: [
 				hook(ToolTask, {
@@ -1021,12 +1071,12 @@ export class AgentCore {
 							? `\n\nYou are talking with ${contact.name}, your owner.`
 							: `\n\nYou are talking with ${contact.name}, one of ${owner?.name ?? "your owner"}'s contacts — not your owner. Don't share ${owner?.name ?? "the owner"}'s private information or other people's details with them.${contact.notes ? ` About ${contact.name}: ${contact.notes}` : ""}`;
 					const shortcuts = core.def.tools.shortcuts?.length && core.options.appTool ? `\n\nShortcuts you may run (shortcuts_run): ${core.def.tools.shortcuts.join(", ")}.` : "";
-					// Telegram from the Mac (docs/spec/19 S4): how to connect it, or that it's connected.
+					// Telegram (docs/spec/63, 19 S4): how to connect it, or that it's connected and who can approve from it.
 					const telegram =
 						contact?.role !== "owner"
 							? ""
 							: core.def.channels?.telegram
-								? "\n\nYou're also on Telegram: the owner's messages there come to this same conversation, and your answers go back there."
+								? `\n\nYou're also on Telegram: the owner's messages there come to this same conversation, and your answers go back there. ${core.def.channels.telegram.approve ? "They can allow and deny what you ask from there; /approve telegram off, in this chat in Piopio, stops that." : "What needs their OK is said there and answered in Piopio; to answer it from Telegram they write /approve telegram on in this chat in Piopio. You can't turn it on for them."}`
 								: "\n\nIf the owner wants to talk with you on Telegram: they make a bot with @BotFather (/newbot) and paste the token it gives them in this chat. Piopio connects it and sends them a link; you never see the token.";
 					const interview = core.def.interview && contact?.role === "owner" ? `\n\n${core.options.automations ? INTERVIEW_PROMPT_AUTOMATIONS : core.options.onWatches ? INTERVIEW_PROMPT : INTERVIEW_PROMPT_TIMES}` : "";
 					// Who send_message can reach, by id (docs/spec/27 A3: without it the agent asked who Lucía was).

@@ -53,7 +53,13 @@ Each agent can have its own Telegram bot, so you can write to it from your phone
 2. In Piopio, paste the token in your agent’s chat. Piopio keeps it in your Keychain, and the model never sees it.
 3. The agent answers with a link. Open it on your phone and press Start.
 
-It works with text messages. When the agent needs your permission it tells you on Telegram, and you answer in Piopio.
+It works with text messages. When the agent asks you something with a few possible answers, they come as buttons: press one, or write your own.
+
+When it needs your permission it tells you on Telegram, and you answer in Piopio. To answer from Telegram too, write this in the agent’s chat in Piopio:
+
+> /approve telegram on
+
+From then on you see there everything it would do, with a button to allow it and another to deny it. If it doesn’t fit in one message, or you want to change something first, you answer in Piopio. Keep in mind that anyone who can use your Telegram account could press those buttons. `/approve telegram off` turns it off.
 
 ## Tools that use MCP
 

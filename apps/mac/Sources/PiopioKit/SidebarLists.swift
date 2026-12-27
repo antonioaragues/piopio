@@ -54,6 +54,31 @@ public enum Shortlist {
     }
 }
 
+/// A factory's row in its project, and the conversations of its jobs (docs/spec/56 §5.1).
+public enum FactoryRow {
+    /// Under the name: what it is, and what it's doing. What waits for you is the row's count.
+    public static func line(_ state: Factory.State, working: Int) -> String {
+        if state == .stopped { return "Factory · stopped" }
+        return working > 0 ? "Factory · \(working) working" : "Factory"
+    }
+
+    /// The project's factories, in an order that doesn't move with their work. Not the drafts: they do nothing yet.
+    public static func shown(_ factories: [Factory], project: String) -> [Factory] {
+        factories.filter { $0.project == project && $0.state != .draft }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+    }
+
+    /// A job's conversations at one of its stations, oldest first: Review has one for each time it read the change.
+    public static func conversations(_ sessions: [SessionSummary], job: String, station: String) -> [SessionSummary] {
+        sessions.filter { $0.factory?.job == job && $0.factory?.station == station }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// The job's name, from its conversation's title: "Implement · Dark mode" at Implement is "Dark mode".
+    public static func job(title: String, station: String) -> String {
+        let lead = "\(station) · "
+        return title.hasPrefix(lead) ? String(title.dropFirst(lead.count)) : title
+    }
+}
+
 /// A message as one plain line, for a row's preview: no Markdown marks, no line breaks.
 public enum PreviewLine {
     public static func plain(_ text: String) -> String {

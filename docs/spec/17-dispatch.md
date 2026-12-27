@@ -307,8 +307,12 @@ pi-durable's, and a failed run already reaches the Inbox.
 - **The rules:**
   - **W1 Silent:** a running turn with nothing new (no item, no tool output) for 10 minutes. The note says how long
     and what's running ("while running `npm test`"). It goes away when anything new arrives or the turn ends.
-  - **W2 Looping:** the same tool call with the same arguments 3 times in a turn, or the same failing command 3
-    times. The note stays after the turn, until you dismiss it or the next turn starts.
+  - **W2 Looping:** the same tool call with the same arguments 3 times in a row, or the same command failing 3 times
+    in a row. Pressing keys and scrolling (`browser_key`, `browser_scroll`, `computer_key`, `computer_scroll`) don't
+    count: repeating them is how they're used. The note goes when the turn ends.
+    *(Changed 2026-12-27. Before, any three in a turn counted, with other work in between too, and the note stayed until
+    you dismissed it: a conversation pressing Tab through a page it was testing stood on Home for four days after it
+    had finished.)* A note about a turn is also dropped when the engine starts, since the turn went with it.
   - **W3 Waiting on you:** an approval or question unanswered for 30 minutes gets one notification, "Still waiting
     for you after 30 minutes: …", and no note.
 - **W4 and W5 aren't separate rules.** A parked or faulted pi-durable task is the agents' Inbox `run_failed`. Over
@@ -324,16 +328,22 @@ pi-durable's, and a failed run already reaches the Inbox.
 - **Reported problems** (roadmap HL2, built 2026-12-13): a conversation can say its task or setup is broken with
   `report_problem` (a missing file, a failing credential, a tool that errors without saying why). It's a note with the
   rule `reported`, the run's own words. Unlike W1 and W2 it doesn't move on with the conversation: it stays until you
-  dismiss it, and the same text again only moves it up (at most 3 per conversation). A subagent's report comes to you,
+  dismiss it, and the same text again only moves it up (at most 3 per conversation). One from a factory job's
+  conversation goes when the job is shipped, declined or cancelled (since 2026-12-27); a failed job's stays, since it
+  may say why. A subagent's report comes to you,
   not to its parent, on the conversation you started, as "Its task “…”: …": it's about Piopio's setup, which only you
-  can fix. On Home it's its own row, "reported a problem", red, with **Dismiss** and **Open**. An agent's run reports
+  can fix. On Home it's its own row, red, with **Dismiss** and **Open**: "Implement reported a problem"
+  over the job's name and **Open Job** for a factory's, and the words under it when it's open. A Watchdog's note is one
+  row, the conversation over what was seen ("May be repeating itself: it ran `npm test` 3 times in a row"); the
+  arguments of a repeated call go only to a parent, which can act on them. An agent's run reports
   to its Inbox instead (06 §12, kind `problem`).
 - **Protocol:** `watchdog.list`, `watchdog.dismiss`, and the `watchdog.changed` notification. Notes are kept in
   `<home>/watchdog.json`.
 - **Thresholds** are engine options (`silentMs`, `waitingMs`, `tickMs`); tests use seconds.
 - **Tests:** `watchdog.test.ts` covers:
   - W1 with what's running, and the note going when the turn moves on;
-  - W2 staying after the turn until dismissed;
+  - W2 going when the turn ends, and what doesn't count as repeating;
+  - a factory job's reported problem going when the job is over;
   - W3 as one reminder with no note;
   - a stuck side conversation reported to its parent, not to you.
 

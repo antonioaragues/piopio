@@ -1030,6 +1030,8 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	learned: Type.Optional(Type.Record(Type.String(), Type.Object({ status: literals("pending", "later", "saved", "dismissed"), file: Type.Optional(Type.String()), aboutMe: Type.Optional(Type.Integer()), skills: Type.Optional(Type.Array(Type.String())) }))),
 	/** A conversation about an app (docs/spec/35 §15): the app's file. */
 	app: Type.Optional(Type.String()),
+	/** A factory job's station (docs/spec/56 §5.1): reached from its job's page, not from your lists. */
+	factory: Type.Optional(Type.Object({ factory: Type.String(), job: Type.String(), station: Type.String() })),
 	ref: ContainerRef,
 	title: Type.String(),
 	createdAt: Type.String(),

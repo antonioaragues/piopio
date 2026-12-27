@@ -3,7 +3,8 @@
  * stuck, and says so. It never stops or steers a conversation itself. Rules, no model:
  *
  * - **W1 Silent:** a running turn with nothing new (no item, no tool output) for `silentMs` (10 min).
- * - **W2 Looping:** the same tool call with the same arguments 3 times in a turn, or the same failing command 3 times.
+ * - **W2 Looping:** the same tool call with the same arguments 3 times in a row, or the same command failing 3 times in
+ *   a row. Keys and scrolling don't count. Its note goes when the turn ends.
  * - **W3 Waiting on you:** an approval or question unanswered for `waitingMs` (30 min): one reminder, not repeated.
  *
  * Where a note goes is the host's call (sessions.ts): a side conversation's or a subagent's to its parent,
@@ -12,7 +13,8 @@
  *
  * Besides its own rules it keeps what a conversation reported itself (`report_problem`, roadmap HL2): something wrong
  * with the task or its setup, from a run nobody was watching. Those notes are the run's word, not the Watchdog's
- * guess, so they don't move on with the conversation: they stay in Needs you until you dismiss them.
+ * guess, so they don't move on with the conversation: they stay in Needs you until you dismiss them, or until the
+ * factory job the conversation worked for is over.
  */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -51,8 +53,10 @@ type Watched = {
 	lastAt: number;
 	/** What's running now, for the silent note ("while running npm test"). */
 	tool?: string;
-	calls: Map<string, number>;
-	failing: Map<string, number>;
+	/** The last tool call and how many times it came in a row; anything else in between starts again. */
+	call?: { sig: string; n: number };
+	/** The last command that failed, the same way: its arguments may differ (a time limit). */
+	failing?: { command: string; n: number };
 	looped: Set<string>;
 	silent: boolean;
 	waitingSince?: number;
@@ -65,6 +69,8 @@ const minutes = (ms: number) => {
 	return m >= 1 ? `${m} minute${m === 1 ? "" : "s"}` : `${Math.round(ms / 1000)} seconds`;
 };
 const short = (text: string) => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
+/** Pressing Tab, or scrolling down a page, again and again is how they're used: never a loop. */
+const REPEATS = new Set(["browser_key", "browser_scroll", "computer_key", "computer_scroll"]);
 /** Reported notes kept per conversation: a run that reports in a loop doesn't fill Needs you. */
 const MAX_REPORTED = 3;
 
@@ -85,7 +91,8 @@ export class Watchdog {
 		this.silentMs = options.silentMs ?? 10 * 60_000;
 		this.waitingMs = options.waitingMs ?? 30 * 60_000;
 		this.now = options.now ?? Date.now;
-		this.notes = readJsonFile<WatchdogNote[]>(file, () => []);
+		// What a turn was doing went with the engine that ran it; only what a conversation reported itself is still so.
+		this.notes = readJsonFile<WatchdogNote[]>(file, () => []).filter((n) => n.rule === "reported");
 		this.timer = setInterval(() => this.tick(), options.tickMs ?? 60_000);
 		this.timer.unref?.();
 	}
@@ -117,6 +124,12 @@ export class Watchdog {
 		this.drop((n) => gone.has(n.ref.id));
 	}
 
+	/** The factory job these conversations worked for is over: what they said was wrong with it asks nothing of you now. */
+	settled(ids: readonly string[]): void {
+		const over = new Set(ids);
+		this.drop((n) => over.has(n.ref.id));
+	}
+
 	/** On start: notes left over from conversations deleted before forget existed (or while the engine was down). */
 	prune(exists: (id: string) => boolean): void {
 		this.drop((n) => !exists(n.ref.id));
@@ -142,7 +155,7 @@ export class Watchdog {
 	watch(ref: ContainerRef, runtime: Runtime): void {
 		if (this.seen.has(runtime)) return;
 		this.seen.add(runtime);
-		const w: Watched = { ref, running: runtime.snapshot().state.status === "running", lastAt: this.now(), calls: new Map(), failing: new Map(), looped: new Set(), silent: false, reminded: false };
+		const w: Watched = { ref, running: runtime.snapshot().state.status === "running", lastAt: this.now(), looped: new Set(), silent: false, reminded: false };
 		this.watched.set(ref.id, w);
 		runtime.onEvents((events) => {
 			for (const e of events) this.event(w, e);
@@ -155,8 +168,8 @@ export class Watchdog {
 			if (e.state.status === "running" && !w.running) {
 				// A new turn: what the last one did no longer counts, and its notes have moved on (not what it reported).
 				w.running = true;
-				w.calls.clear();
-				w.failing.clear();
+				w.call = undefined;
+				w.failing = undefined;
 				w.looped.clear();
 				w.silent = false;
 				this.drop((n) => n.ref.id === w.ref.id && n.rule !== "reported");
@@ -171,7 +184,8 @@ export class Watchdog {
 			if (e.state.status === "idle" || e.state.status === "error") {
 				w.running = false;
 				w.tool = undefined;
-				this.drop((n) => n.ref.id === w.ref.id && n.rule !== "looping" && n.rule !== "reported");
+				// The turn is over: whatever it was doing, it isn't any more.
+				this.drop((n) => n.ref.id === w.ref.id && n.rule !== "reported");
 			}
 			return;
 		}
@@ -185,22 +199,26 @@ export class Watchdog {
 			if (item.status === "running") w.tool = item.tool === "bash" ? `\`${short(String((item.args as { command?: string } | undefined)?.command ?? "bash"))}\`` : item.tool;
 			const sig = `${item.tool} ${JSON.stringify(item.args ?? {})}`;
 			if (e.type === "item.added") {
-				const n = (w.calls.get(sig) ?? 0) + 1;
-				w.calls.set(sig, n);
-				if (n >= 3 && !w.looped.has(sig)) {
+				const n = w.call?.sig === sig ? w.call.n + 1 : 1;
+				w.call = { sig, n };
+				const command = item.tool === "bash" ? String((item.args as { command?: string } | undefined)?.command ?? "") : undefined;
+				if (command === undefined || command !== w.failing?.command) w.failing = undefined;
+				if (n >= 3 && !w.looped.has(sig) && !REPEATS.has(item.tool)) {
 					w.looped.add(sig);
-					this.fire(w, "looping", `is repeating itself: it called ${item.tool} with the same arguments ${n} times in this turn (${short(JSON.stringify(item.args ?? {}))}).`);
+					// Its arguments are for a parent, which can act on them; you see what it did, not JSON.
+					if (command) this.fire(w, "looping", `may be repeating itself: it ran \`${short(command)}\` ${n} times in a row.`);
+					else this.fire(w, "looping", `may be repeating itself: it called ${item.tool} ${n} times in a row.`, `The same arguments each time: ${short(JSON.stringify(item.args ?? {}))}`);
 				}
 			}
 			if (item.status === "error" && item.tool === "bash") {
 				const command = String((item.args as { command?: string } | undefined)?.command ?? "");
-				const n = (w.failing.get(command) ?? 0) + 1;
-				w.failing.set(command, n);
+				const n = w.failing?.command === command ? w.failing.n + 1 : 1;
+				w.failing = { command, n };
 				const failSig = `failing ${command}`;
 				// The same call repeated has already said so: one cause, one note.
 				if (n >= 3 && !w.looped.has(failSig) && !w.looped.has(sig)) {
 					w.looped.add(failSig);
-					this.fire(w, "looping", `is repeating itself: the same command failed ${n} times in this turn (\`${short(command)}\`).`);
+					this.fire(w, "looping", `may be repeating itself: \`${short(command)}\` failed ${n} times in a row.`);
 				}
 			}
 			if (item.status !== "running") w.tool = undefined;
@@ -222,8 +240,9 @@ export class Watchdog {
 		}
 	}
 
-	private fire(w: Watched, rule: WatchdogRule, text: string): void {
-		if (this.host.deliver(w.ref, rule, text) === "elsewhere") return;
+	/** `detail` goes only to a parent. */
+	private fire(w: Watched, rule: WatchdogRule, text: string, detail?: string): void {
+		if (this.host.deliver(w.ref, rule, detail ? `${text} ${detail}` : text) === "elsewhere") return;
 		const title = this.host.title(w.ref);
 		this.notes = [...this.notes.filter((n) => !(n.ref.id === w.ref.id && n.rule === rule)), { id: `wd_${this.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ref: w.ref, title, rule, text: `It ${text}`, at: new Date(this.now()).toISOString() }];
 		this.save();

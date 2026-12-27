@@ -168,25 +168,8 @@ struct DecisionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScrollView {
-                Group {
-                    if let fields = decision.content.fields, canEdit {
-                        CallFieldsEditor(fields, edits: $edits) { save() }
-                    } else if let fields = decision.content.fields, decision.isReviewed {
-                        CallFieldsView(fields)
-                    } else {
-                        Self.plain(decision.content.body.isEmpty ? decision.line : decision.content.body, mono: decision.content.type == .evidence || decision.content.type == .command)
-                            .foregroundStyle(Color.dsFg)
-                            .lineSpacing(4)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-            }
-            .frame(maxHeight: decision.isReviewed ? 360 : inPanel ? 180 : 260)
-            .background(canEdit ? Color.dsWin : Color.dsWaitingWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(canEdit ? Color.dsLine : .clear, lineWidth: 1))
+            // A finished job is read by what wants your eyes; its text is what the phone and notifications have.
+            if !inPanel, decision.source.kind == .factory, decision.content.type == .evidence { ShipGlanceView(engine: engine, decision: decision) { well } } else { well }
             if let locked = decision.content.locked { Text(locked).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             if let writing {
                 TextField("", text: $note, prompt: Text(writing.id == "edit" || writing.id == "edit_brief" ? "The brief as you want it…" : "What should change…").foregroundStyle(Color.dsFg3), axis: .vertical)
@@ -231,6 +214,29 @@ struct DecisionCard: View {
         }
         // A factory's gate open on Home counts as your time on its job (56 §4).
         .factoryAttention(decision.source.kind == .factory ? decision.source.ref : nil, while: true)
+    }
+
+    /// Its content as it came: the fields of a call, or its text.
+    private var well: some View {
+        ScrollView {
+            Group {
+                if let fields = decision.content.fields, canEdit {
+                    CallFieldsEditor(fields, edits: $edits) { save() }
+                } else if let fields = decision.content.fields, decision.isReviewed {
+                    CallFieldsView(fields)
+                } else {
+                    Self.plain(decision.content.body.isEmpty ? decision.line : decision.content.body, mono: decision.content.type == .evidence || decision.content.type == .command)
+                        .foregroundStyle(Color.dsFg)
+                        .lineSpacing(4)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+        }
+        .frame(maxHeight: decision.isReviewed ? 360 : inPanel ? 180 : 260)
+        .background(canEdit ? Color.dsWin : Color.dsWaitingWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(canEdit ? Color.dsLine : .clear, lineWidth: 1))
     }
 
     @ViewBuilder private var answers: some View {

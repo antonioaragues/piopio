@@ -301,6 +301,30 @@ enum FactoryWords {
         return parts.joined(separator: " · ")
     }
 
+    /// Why a requirement's evidence counts or doesn't (SF9), in the Ship card's words.
+    static func evidence(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?) -> String {
+        let critical = r?.critical == true ? "critical · " : ""
+        let second = e.attempts > 1 && e.result == .passed ? " · passed on the second try" : ""
+        if e.requirement == "reproduction" {
+            return e.result == .passed ? "a new test fails on \(e.commit.prefix(7)), where only the test was added" : "no test was proved to show it\(e.why.map { ": \($0)" } ?? "")"
+        }
+        switch e.result {
+        case .passed:
+            if e.requirement == "project" {
+                if let excused = e.excused, !excused.isEmpty { return "no regressions · \(excused.count == 1 ? "its one failure is a test" : "its \(excused.count) failures are tests") not covered here\(second)" }
+                return "passes · no regressions\(second)"
+            }
+            if e.failedOnBase == true { return "\(critical)the new test failed on the base and passes here\(second)" }
+            return "\(critical)\(r?.keepsWorking == true ? "keeps working" : "passes here")\(second)"
+        case .failed: return "\(critical)failed: exit \(e.exit)\(e.attempts > 1 ? " twice" : "")"
+        case .unverified:
+            if e.command.isEmpty { return "\(critical)no command checks it · look yourself" }
+            if e.failedOnBase == false { return "\(critical)its test passes on the base too, so it proves nothing" }
+            return "\(critical)unverified"
+        case .notCovered: return "\(critical)can't run here · run it yourself"
+        }
+    }
+
     /// A gate's row on the Line: "Ready to ship", "Sent back twice"…
     static func gate(_ kind: FactoryGate.Kind) -> String {
         switch kind {
@@ -359,7 +383,7 @@ struct FactoryBrief {
             guard let match = line.firstMatch(of: /^\s*(\d+)[.)]\s+(.*)$/) else { continue }
             let body = String(match.2)
             let command = body.firstMatch(of: /[Cc]heck:\s*`([^`]+)`/).map { String($0.1) }
-            var plain = body.replacing(/\*\*critical\*\*\s*/, with: "").replacing(/\(\*\*(keeps working|reproduces)\*\*\)/, with: "")
+            var plain = body.replacing(/\*\*critical\*\*\s*/, with: "").replacing(/\(?\*\*(keeps working|reproduces)\*\*\)?\s*/, with: "")
             if let at = plain.range(of: "Check:", options: .caseInsensitive) { plain = String(plain[..<at.lowerBound]) }
             plain = plain.replacing("**", with: "").replacing(/\s+([.,;:])/, with: { "\($0.1)" }).replacing(/\s{2,}/, with: " ").trimmingCharacters(in: .whitespaces)
             requirements.append(Requirement(n: Int(match.1) ?? requirements.count + 1, text: plain, critical: body.localizedCaseInsensitiveContains("critical"), keepsWorking: body.localizedCaseInsensitiveContains("keeps working"), reproduces: body.localizedCaseInsensitiveContains("**reproduces**"), command: command))
@@ -422,6 +446,22 @@ struct CapabilityChip: View {
             .foregroundStyle(strong ? Color.dsInvFg : Color.dsFg2)
             .padding(.horizontal, 5).frame(height: 17)
             .background(strong ? Color.dsInv : Color.dsChip, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
+/// Passed, failed, or not proof: a requirement's evidence.
+struct EvidenceMark: View {
+    let result: FactoryEvidence.Result
+
+    var body: some View {
+        Group {
+            switch result {
+            case .passed: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsGreen)
+            case .failed: Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsRed)
+            case .unverified, .notCovered: Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn)
+            }
+        }
+        .frame(width: 14)
     }
 }
 
@@ -540,4 +580,34 @@ struct FactoryReading: Identifiable {
     var monospaced = false
     var markdown = false
     var id: String { title }
+}
+
+/// A factory conversation's title: the way back to its job and its factory (docs/spec/56 §5.1), then its step.
+struct FactoryTrail: View {
+    let factory: Factory
+    let at: SessionSummary.Factory
+    /// The conversation's: "Implement · Dark mode".
+    let title: String
+
+    private var station: String { factory.playbook.stations.first { $0.id == at.station }?.name ?? at.station.capitalized }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            crumb(FactoryWords.short(factory), .factory(factory.id)).fixedSize()
+            chevron
+            crumb(FactoryRow.job(title: title, station: station), .factoryJob(at.job)).help("Back to the job")
+            chevron
+            Text(station).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).fixedSize()
+        }
+        .lineLimit(1)
+    }
+
+    private func crumb(_ name: String, _ target: SidebarItem) -> some View {
+        Button { NotificationCenter.default.post(name: .selectItem, object: target.raw) } label: { Text(name) }
+            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.dsFg3).accessibilityHidden(true)
+    }
 }

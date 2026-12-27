@@ -19,15 +19,13 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AgentConversationView, AgentCore, type CallWords, CannotShow, DELETES, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type MemoryProvider, type RunRecord } from "@piopio/runtime";
-import { BOT_TOKEN } from "../channels/telegram.js";
+import { AgentConversationView, AgentCore, type CallWords, CannotShow, DELETES, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type ChannelsHost, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
 import { toUsage, type PiMessage } from "@piopio/runtime";
 import { createWebExtension, type WebOptions } from "../tools/web.js";
 import { durableBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
 import { durableComputerExtension, type AgentComputerCall } from "../tools/computer-tools.js";
-import { replacedVisuals } from "../tools/visuals.js";
 import type { Runtime, SubmitOptions } from "./runtime.js";
 import { outsideText } from "@piopio/pi-extensions";
 import { OUTSIDE } from "../automations/service.js";
@@ -59,16 +57,11 @@ export type AgentOpenOptions = {
 	onApproval?: (approval: Approval) => void;
 	/** A call the owner allowed ended (docs/spec/59 WC14). */
 	onEnded?: AgentCoreOptions["onEnded"];
-	/** A person's turn ended with this answer (channels send it back where the message came from). */
-	/** A turn ended: what was said, the answer, and the visuals it showed (docs/spec/25 §8). */
-	/** The answer, with the visuals it showed and the pictures it made (docs/spec/44 IG2), for Telegram. */
-	onAnswer?: (contactId: string, said: string, answer: string, visuals: { title: string; html: string }[], pictures?: { path: string; caption: string }[]) => void;
+	/** Telegram and the others (docs/spec/63): what the engine keeps for them. */
+	channels?: ChannelsHost;
+	resultChannel?: AgentCoreOptions["resultChannel"];
 	/** make_image (docs/spec/44 IG2): pictures in the agent's folder, priced under the agent. */
 	images?: ImagesBridge;
-	/** The agent sent a message on its own (channels deliver it). */
-	onOutbound?: (to: string, text: string, from: string) => void;
-	/** The owner pasted a Telegram bot token in the chat: connect it and say what happened (docs/spec/19 S4). */
-	connectTelegram?: (token: string) => Promise<string>;
 	/** The agent sets itself up (docs/spec/19 S2): saved to its definition and instructions; returns what they were. */
 	updateSelf?: AgentCoreOptions["updateSelf"];
 	/** Event routines (docs/spec/19 S3): a webhook watch's URL, and a notice that the agent's watches changed. */
@@ -237,29 +230,21 @@ export class AgentRuntime implements Runtime {
 				options.onRun?.(run);
 					if (runtime) routeTo.run(runtime, run);
 			},
-			onOutbound: (to, text, from) => {
-				options.onActivity?.();
-				options.onOutbound?.(to, text, from);
-			},
-			// A person's turn ended (the core's durable follow-up, runtime/src/agents/core.ts `turnEnded`): the answer goes
-			// back where the message came from, with the visuals it showed (docs/spec/25 §8).
-			onTurn: (turn) => {
-				// Only the last version of each: one a later call replaced isn't sent (docs/spec/25 §3.4).
-				const replaced = replacedVisuals(turn.items);
-				const visuals = turn.items.flatMap((i) => {
-					if (i.kind !== "tool" || i.tool !== "show_visual" || i.status === "error" || replaced.has(i.id)) return [];
-					const a = (i.args ?? {}) as { title?: unknown; html?: unknown };
-					return typeof a.html === "string" && a.html.trim() ? [{ title: typeof a.title === "string" && a.title.trim() ? a.title.trim() : "Visual", html: a.html }] : [];
-				});
-				// The pictures it made (docs/spec/44 IG2): sent after the answer, as visuals are.
-				const pictures = turn.items.flatMap((i) => {
-					if (i.kind !== "tool" || i.tool !== "make_image" || i.status !== "done" || i.details?.type !== "files") return [];
-					const caption = typeof (i.args as { prompt?: unknown })?.prompt === "string" ? ((i.args as { prompt: string }).prompt).slice(0, 200) : "";
-					return i.details.files.filter((f) => !f.missing).map((f) => ({ path: f.path, caption }));
-				});
-				options.onAnswer?.(turn.contactId, turn.said, turn.answer, visuals, pictures);
-				options.onActivity?.();
-			},
+			onOutbound: () => options.onActivity?.(),
+			onTurn: () => options.onActivity?.(),
+			...(options.channels
+				? {
+						channels: {
+							...options.channels,
+							ready: async () => void (await runtime?.ensureCredential()),
+							queued: (contactId: string, submission: string, text: string) => {
+								void runtime?.view(contactId).then((view) => view.queued(submission, text)).catch(() => undefined);
+								options.onActivity?.();
+							},
+						},
+					}
+				: {}),
+			...(options.resultChannel ? { resultChannel: options.resultChannel } : {}),
 			words: (tool, args) => connectorWords(hub, tool, args),
 			guests: async (tool, args) => (hub ? await connectorTools(hub, "agent").find((t) => t.name === tool)?.guests?.(args) : undefined) ?? true,
 			onApproval: (approval) => {
@@ -468,17 +453,9 @@ export class AgentRuntime implements Runtime {
 		this.options.onActivity?.();
 	}
 
-	answered(contactId: string, said: string, answer: string, visuals: { title: string; html: string }[] = []): void {
-		this.options.onAnswer?.(contactId, said, answer, visuals);
-	}
-
 	/** A note in the owner's conversation, from the app (not the agent, not seen by the model). */
 	notice(text: string): Promise<void> {
 		return this.core.proactive.notice(text);
-	}
-
-	connectTelegram(token: string): Promise<string> | undefined {
-		return this.options.connectTelegram?.(token);
 	}
 
 	submission(id: string) {
@@ -535,7 +512,7 @@ export class AgentRuntime implements Runtime {
 /**
  * One person's conversation with the agent, as a session the client subscribes to: the shared view
  * (`@piopio/runtime`'s `AgentConversationView`, which the cloud draws with too), plus what the Mac adds to sending a
- * message: its attachments, the files it keeps, a pasted Telegram token and the provider's credential.
+ * message: its attachments, the files it keeps and the provider's credential.
  */
 export class AgentView extends AgentConversationView implements Runtime {
 	private constructor(
@@ -552,17 +529,8 @@ export class AgentView extends AgentConversationView implements Runtime {
 
 	async submit(text: string, options: SubmitOptions) {
 		if (!this.contactId) throw new EngineError("INVALID", this.peer ? "A conversation between agents is read-only." : "A run's conversation is read-only.");
-		// A Telegram bot token pasted by the owner never reaches the model or the transcript (docs/spec/19 S4).
-		const token = BOT_TOKEN.exec(text)?.[1];
-		if (token && this.contactId === ownerOf(this.agent.definition())) {
-			const said = await this.agent.connectTelegram(token);
-			if (said) {
-				await this.agent.notice(said);
-				this.agent.activity();
-				return { disposition: "started" as const };
-			}
-		}
-		// /pause, /resume, and messages while paused or out of budget (06 §9 AS3–AS4) don't start a turn.
+		// A channel's key, /approve, /pause, /resume, and messages while paused or out of budget (63 CN12, 06 §9 AS3–AS4)
+		// don't start a turn.
 		if (await this.agent.core.intercept(this.contactId, text)) {
 			this.agent.activity();
 			return { disposition: "started" as const };

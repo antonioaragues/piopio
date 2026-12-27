@@ -219,7 +219,12 @@ struct FactoryJobPage: View {
                     Group {
                         switch where_ {
                         case .done: doneLine(job, station)
-                        case .current: current(job, station)
+                        case .current:
+                            VStack(alignment: .leading, spacing: 8) {
+                                current(job, station)
+                                // While it works, its card has the link.
+                                if job.status != .working { conversations(job, station) }
+                            }
                         case .ahead: aheadLine(station)
                         }
                     }
@@ -263,8 +268,28 @@ struct FactoryJobPage: View {
             Text(summary).font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
             Spacer()
             link(job, station)
+            conversations(job, station)
         }
         .frame(minHeight: 24)
+    }
+
+    /// The way to a station's conversations, which aren't in the sidebar (docs/spec/56 §5.1): the one it had, or a menu
+    /// when it had several. They come from the catalog, so one still at its first turn is here too.
+    @ViewBuilder private func conversations(_ job: FactoryJob, _ station: FactoryStation) -> some View {
+        let all = FactoryRow.conversations(engine.buildSessions, job: job.id, station: station.id)
+        if all.count > 1 {
+            Menu {
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, s in
+                    Button("\(i + 1) · \(FactoryWords.time(s.createdAt))") { item = .session(s.ref.id) }
+                }
+            } label: {
+                // A menu draws the link style as a grey button: plain, in the links' color.
+                Text("Conversations · \(all.count)").font(.system(size: 13)).foregroundStyle(Color(nsColor: .linkColor))
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        } else if let one = all.first {
+            Button("Conversation") { item = .session(one.ref.id) }.buttonStyle(.link).font(.system(size: 13)).fixedSize()
+        }
     }
 
     @ViewBuilder private func link(_ job: FactoryJob, _ station: FactoryStation) -> some View {
@@ -272,9 +297,7 @@ struct FactoryJobPage: View {
         case .specify:
             Button("job.md") { open("The brief", file: "job.md", job) }.buttonStyle(.link).font(.system(size: 13))
         case .implement, .research, .design, .triage:
-            if let conversation = steps(job, station).last(where: { $0.conversation != nil })?.conversation {
-                Button("Conversation") { item = .session(conversation) }.buttonStyle(.link).font(.system(size: 13))
-            }
+            EmptyView()
         case .check:
             if !job.evidence.isEmpty { Button("Evidence") { openEvidence(job) }.buttonStyle(.link).font(.system(size: 13)) }
         case .review:
@@ -304,9 +327,7 @@ struct FactoryJobPage: View {
                     StatusDot(status: .running)
                     Text("\(station.name) · working").font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    if let conversation = steps(job, station).last(where: { $0.conversation != nil })?.conversation {
-                        Button("Open the Conversation") { item = .session(conversation) }.buttonStyle(.link).font(.system(size: 13))
-                    }
+                    conversations(job, station)
                 }
                 Text(station.does).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 FactoryMeters(job: job)
@@ -671,10 +692,10 @@ struct FactoryJobPage: View {
         let r = brief?.requirement(e.requirement)
         let title = e.requirement == "project" ? "Project check" : e.requirement == "reproduction" ? "The bug, before the fix" : "\(e.requirement) · \(r?.text ?? e.how)"
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            evidenceMark(e.result).frame(width: 14)
+            EvidenceMark(result: e.result)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Inline.attributed(title)).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
-                Text(evidenceNote(e, r)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                Text(FactoryWords.evidence(e, r)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             Spacer(minLength: 12)
             Text(e.tests?.first?.name ?? e.command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 240, alignment: .trailing)
@@ -683,38 +704,6 @@ struct FactoryJobPage: View {
         .padding(.vertical, 8)
         .contentShape(Rectangle())
         .onTapGesture { if let job, !e.output.isEmpty { open("Evidence · \(String(Inline.attributed(title).characters))", file: e.output, job, monospaced: true) } }
-    }
-
-    @ViewBuilder private func evidenceMark(_ result: FactoryEvidence.Result) -> some View {
-        switch result {
-        case .passed: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsGreen)
-        case .failed: Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.dsRed)
-        case .unverified, .notCovered: Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.dsWarn)
-        }
-    }
-
-    /// Why a requirement's evidence counts or doesn't (SF9), in the Ship card's words.
-    private func evidenceNote(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?) -> String {
-        let critical = r?.critical == true ? "critical · " : ""
-        let second = e.attempts > 1 && e.result == .passed ? " · passed on the second try" : ""
-        if e.requirement == "reproduction" {
-            return e.result == .passed ? "a new test fails on \(e.commit.prefix(7)), where only the test was added" : "no test was proved to show it\(e.why.map { ": \($0)" } ?? "")"
-        }
-        switch e.result {
-        case .passed:
-            if e.requirement == "project" {
-                if let excused = e.excused, !excused.isEmpty { return "no regressions · \(excused.count == 1 ? "its one failure is a test" : "its \(excused.count) failures are tests") not covered here\(second)" }
-                return "passes · no regressions\(second)"
-            }
-            if e.failedOnBase == true { return "\(critical)the new test failed on the base and passes here\(second)" }
-            return "\(critical)\(r?.keepsWorking == true ? "keeps working" : "passes here")\(second)"
-        case .failed: return "\(critical)failed: exit \(e.exit)\(e.attempts > 1 ? " twice" : "")"
-        case .unverified:
-            if e.command.isEmpty { return "\(critical)no command checks it · look yourself" }
-            if e.failedOnBase == false { return "\(critical)its test passes on the base too, so it proves nothing" }
-            return "\(critical)unverified"
-        case .notCovered: return "\(critical)can't run here · run it yourself"
-        }
     }
 
     @ViewBuilder private var notCoveredRows: some View {
