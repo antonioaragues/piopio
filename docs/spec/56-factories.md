@@ -898,7 +898,7 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    - *Written 2026-12-27, not used yet:* a Build conversation there (`workshop/build.ts`, `BuildOpenOptions.workshop`): its
      tools are the workshop's, and its instructions, notes and, once you trust the project, skills are read through it.
      The project's own extensions, pi settings and MCP servers don't load on a server, trusted or not: they'd run beside
-     the keys. 
+     the keys.
    - *Written 2026-12-27, not used yet (`Engine.useWorkshop`):* a server's projects and conversations there. A session
      started from a repository or moved from the Mac has its clone and worktree in the workshop, and goes back to the Mac
      from it.
@@ -915,7 +915,10 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    - *Written 2026-12-27, not used yet:* commands that keep running (they end with the engine's connection, and the
      addresses they print are the workshop's, so there's no preview of them), the check after edits, Setup and Archive,
      and the project's files in the viewer.
-   - What still looks at the engine's own disk for a project, then `serve.ts` turning it on.
+   - *Written 2026-12-27, not used yet:* a helper's own copy of the files and its way back in (60 HW6, HW7). Claude Code
+     and Codex aren't offered on such a server, and refuse there: they'd run beside the keys. Learn saves what's about
+     you and your skills, not the project's rules, which the agent can write itself.
+   - `serve.ts` turning it on, and what happens to the sessions a server already has.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
 

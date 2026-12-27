@@ -341,6 +341,8 @@ export class Sessions {
 		agent === "claude" ? this.hub.claudeCode.installed() : this.hub.acpAgents.find((a) => a.spec.id === AGENT_PROVIDERS[agent])?.command()?.command;
 	/** The coding agents a task can go to. One that's signed out is offered: starting it says how to sign in. */
 	private externalAgents(): ExternalAgent[] {
+		// They run on this machine with its sign-ins, and a server's projects are in its workshop.
+		if (this.workshop) return [];
 		return EXTERNAL_AGENTS.filter((agent) => this.findExternal(agent));
 	}
 
@@ -1671,7 +1673,7 @@ export class Sessions {
 		// A thread's Merge takes all of what you reviewed, not only what it committed (docs/spec/61 §5.9).
 		if (action === "merge" && this.children.isThread(entry)) await commitRest(entry.cwd!, entry.title);
 		const landed = entry.taskWork && action === "merge" ? await this.children.land(entry) : undefined;
-		if (entry.taskWork) restoreGitLink(entry.cwd!, entry.taskWork);
+		if (entry.taskWork) await restoreGitLink(entry.cwd!, entry.taskWork);
 		const archive = action === "merge" && !entry.taskWork ? await mergeAndTearDown(params, host, run) : await tearDownWorktree({ ...params, force: true }, host, run);
 		if (!archive.ok && archive.skipped !== "untrusted") this.log(`Archive in ${entry.cwd}: ${archive.timedOut ? "stopped after 2 minutes" : `exited ${archive.exit}`}`);
 		this.open.delete(ref.id);
@@ -3305,6 +3307,7 @@ export class Sessions {
 	private async openCodingAgent(entry: CatalogEntry, model: ModelRef): Promise<Runtime> {
 		const chat = entry.ref.kind === "thread";
 		const spec = acpSpec(model.provider);
+		if (entry.cwd && inWorkshop(entry.cwd)) throw new EngineError("INVALID", "On your server, a project's conversations run on Piopio's own agent. Choose another model.");
 		const cwd = entry.cwd && existsSync(entry.cwd) ? entry.cwd : this.scratch(entry.ref.id);
 		if (entry.cwd !== cwd) entry.cwd = cwd;
 		if (!entry.agentFile) {

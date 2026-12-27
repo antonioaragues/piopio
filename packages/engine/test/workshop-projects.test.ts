@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { CheckpointStore } from "../src/checkpoints.js";
 import { listDir, readProjectFile, searchFiles, writeProjectFile } from "../src/files.js";
-import { git, gitThrough, status } from "../src/git.js";
+import { addWorktree, git, gitThrough, status } from "../src/git.js";
+import { commitTaskWork, gitDirOf, landTaskWork, workInProgress } from "../src/task-changes.js";
 import { Workshop } from "../src/workshop/client.js";
 import { WorkshopProjects } from "../src/workshop/projects.js";
 import { WorkshopService } from "../src/workshop/service.js";
@@ -196,4 +197,31 @@ test("its files in the viewer: listed, read and saved there, never through a lin
 	await expect(readProjectFile(cwd, "gone.md")).rejects.toThrow(/No file/);
 	await expect(readProjectFile(cwd, "src")).rejects.toThrow(/isn't a file/);
 	expect(readFileSync(join(origin, "notes.md"), "utf8")).toBe("one\n");
+});
+
+test("a helper's work there starts from your unfinished files and comes back in, as a commit or merged into them", async () => {
+	const { origin, commit, projects } = await made();
+	commit("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n");
+	const { path: cwd } = await projects.clone("shop", origin);
+	gitThrough(projects);
+	writeFileSync(join(cwd, "new.txt"), "mine\n");
+	const start = await workInProgress(cwd);
+	const path = projects.worktree("shop", "ses_task");
+	await addWorktree(cwd, path, "task/x", start);
+	const work = { start, gitDir: await gitDirOf(path) };
+	expect(readFileSync(join(path, "new.txt"), "utf8")).toBe("mine\n");
+	// Its link to the repository, changed by the agent, is put back.
+	writeFileSync(join(path, "c.txt"), "theirs\n");
+	writeFileSync(join(path, ".git"), "gitdir: /tmp/elsewhere\n");
+	const first = await commitTaskWork(path, work, "Build c");
+	expect(first.files).toEqual(["c.txt"]);
+	expect(await landTaskWork(cwd, work, first.tip, "Build c")).toEqual({ as: "commit", files: ["c.txt"] });
+	expect((await status(cwd)).files.map((f) => f.path)).toEqual(["new.txt"]);
+	// In a file you're changing too: merged, and left for you to commit.
+	writeFileSync(join(cwd, "a.txt"), "1\n2\n3\n4\n5\n6\n7\nmine\n");
+	writeFileSync(join(path, "a.txt"), "theirs\n2\n3\n4\n5\n6\n7\n8\n");
+	const second = await commitTaskWork(path, work, "Change a");
+	expect(await landTaskWork(cwd, work, second.tip, "Change a")).toEqual({ as: "uncommitted", files: ["a.txt"] });
+	expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("theirs\n2\n3\n4\n5\n6\n7\nmine\n");
+	expect(readdirSync(join(cwd, ".git")).filter((f) => f.includes("piopio"))).toEqual([]);
 });

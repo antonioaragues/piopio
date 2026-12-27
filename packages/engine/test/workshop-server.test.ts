@@ -122,6 +122,10 @@ test("a conversation started on a server from a repository: its project, its wor
 	expect(readFileSync(join(work, "projects/shop/worktrees/archived.txt"), "utf8").trim()).toBe(third);
 	expect(existsSync(third)).toBe(false);
 
+	// Claude Code and Codex would run beside the keys: not on a project of the workshop.
+	const coded = (await client.call("sessions.startFromRepo", { repo: "o/Shop", title: "Coded", model: { provider: "claude-code", id: "default" } })) as Started;
+	await expect(client.call("sessions.open", { ref: coded.ref })).rejects.toThrow(/Piopio's own agent/);
+
 	// Deleted: a clean worktree goes; one with work not committed stays, with no Trash to put it in.
 	await client.call("sessions.delete", { ref: two!.ref });
 	await client.call("sessions.delete", { ref: one!.ref });

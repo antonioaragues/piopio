@@ -7,11 +7,13 @@
  * (a repository's `core.hooksPath` can point at files in the worktree), and its git folder is the one noted when the
  * worktree was made, whatever its `.git` file says now.
  */
+import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { git as plainGit, status } from "./git.js";
+import { git as plainGit, status, workshopOf } from "./git.js";
 import { EngineError } from "./models.js";
+import { quote } from "./workshop/tools.js";
 
 /** For every call here, not only commits: `git add` runs a hook too (post-index-change). In the environment, so a read still runs confined. */
 const NO_HOOKS = { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null", GIT_CONFIG_KEY_1: "commit.gpgSign", GIT_CONFIG_VALUE_1: "false" };
@@ -37,6 +39,20 @@ const commitTree = async (cwd: string, tree: string, parent: string | undefined,
 
 /** Runs `work` with a copy of the folder's index that holds every file as it is now; its tree. Your index isn't touched. */
 async function withFilesAsTheyAre<T>(root: string, work: (tree: string, env: Record<string, string>) => Promise<T>): Promise<T> {
+	const there = workshopOf(root);
+	if (there) {
+		// Beside the index itself: git there can't reach a folder of the engine's.
+		const index = resolve(root, (await git(root, ["rev-parse", "--git-path", "index"])).trim());
+		const env = { GIT_INDEX_FILE: `${index}-piopio-${randomBytes(6).toString("hex")}` };
+		const run = (script: string) => there.workshop.run(there.projectAt(root)!, script, { cwd: root });
+		try {
+			await run(`[ ! -f ${quote(index)} ] || cp -- ${quote(index)} ${quote(env.GIT_INDEX_FILE)}`);
+			await git(root, ["add", "-A"], { env, ...SLOW });
+			return await work((await git(root, ["write-tree"], { env })).trim(), env);
+		} finally {
+			await run(`rm -f -- ${quote(env.GIT_INDEX_FILE)} ${quote(`${env.GIT_INDEX_FILE}.lock`)}`).catch(() => undefined);
+		}
+	}
 	const dir = mkdtempSync(join(tmpdir(), "piopio-index-"));
 	try {
 		const env = { GIT_INDEX_FILE: join(dir, "index") };
@@ -65,8 +81,14 @@ export async function gitDirOf(worktree: string): Promise<string> {
 const inWorktree = (path: string, work: TaskWork) => ({ env: { GIT_DIR: work.gitDir, GIT_WORK_TREE: path }, ...SLOW });
 
 /** Puts back the worktree's link to its git folder if the agent changed it, so git can also remove the worktree. */
-export function restoreGitLink(path: string, work: TaskWork): void {
+export async function restoreGitLink(path: string, work: TaskWork): Promise<void> {
 	const link = join(path, ".git");
+	const there = workshopOf(path);
+	if (there) {
+		const r = await there.workshop.run(there.projectAt(path)!, `cd -- ${quote(path)} 2>/dev/null || exit 0; rm -rf .git && cat > .git`, { input: `gitdir: ${work.gitDir}\n` });
+		if (r.exit !== 0) throw new EngineError("INVALID", `The task's worktree couldn't be read in the workshop: ${r.err.toString().trim()}`);
+		return;
+	}
 	if (!existsSync(path)) return;
 	if (lstatSync(link, { throwIfNoEntry: false })) rmSync(link, { recursive: true, force: true });
 	writeFileSync(link, `gitdir: ${work.gitDir}\n`);
@@ -74,7 +96,7 @@ export function restoreGitLink(path: string, work: TaskWork): void {
 
 /** Commits what the agent left in its worktree, on its branch, and says where it stands and which files it changed. */
 export async function commitTaskWork(path: string, work: TaskWork, message: string): Promise<{ tip: string; files: string[] }> {
-	restoreGitLink(path, work);
+	await restoreGitLink(path, work);
 	const o = inWorktree(path, work);
 	await git(path, ["add", "-A"], o);
 	if (await git(path, ["diff", "--cached", "--name-only", "-z"], o)) await git(path, [...(await identity(path)), "commit", "-q", "--no-verify", "-m", message], o);

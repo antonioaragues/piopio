@@ -4,6 +4,7 @@
  * which takes out exactly what a save wrote. A card's state is its catalog entry's (`learned`, `learnUndo`); everything
  * this needs from the conversations comes through `LearnHost`, which Sessions implements.
  */
+import { inWorkshop } from "../git.js";
 import { readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -30,6 +31,9 @@ export interface LearnHost {
 	reloadResources(): Promise<void>;
 }
 
+/** Where its rules go. A project of the workshop has none yet: its instructions are there, where only its own commands write. */
+const projectOf = (entry: CatalogEntry): string | undefined => (entry.ref.kind === "build" && entry.cwd && !inWorkshop(entry.cwd) ? entry.cwd : undefined);
+
 export class LearnCards {
 	constructor(private readonly host: LearnHost) {}
 
@@ -39,7 +43,7 @@ export class LearnCards {
 	 */
 	bridge(entry: CatalogEntry): LearnBridge | undefined {
 		if ((entry.ref.kind !== "build" && entry.ref.kind !== "thread") || entry.parent || entry.helper || entry.reviewFor) return undefined;
-		const project = entry.ref.kind === "build" ? entry.cwd : undefined;
+		const project = projectOf(entry);
 		return {
 			project: () => project,
 			file: () => (project ? instructionsFile(project) : undefined),
@@ -71,7 +75,7 @@ export class LearnCards {
 		const tool = (await this.host.runtime(ref)).snapshot().items.find((i) => i.kind === "tool" && i.callId === callId);
 		const details = tool?.kind === "tool" && tool.details?.type === "learn" ? tool.details : undefined;
 		const items = edited ?? details?.items ?? [];
-		const project = entry.ref.kind === "build" ? entry.cwd : undefined;
+		const project = projectOf(entry);
 		const rules = project ? items.filter((i) => i.to === "project" && i.text.trim()) : [];
 		const facts = items.filter((i) => i.to === "about_me" && i.text.trim()).map((i) => i.text.trim());
 		const undo: NonNullable<CatalogEntry["learnUndo"]>[string] = { lines: [], facts: [] };
