@@ -1,12 +1,19 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { Job } from "../src/factories/model.js";
-import type { Engine } from "../src/server.js";
-import type { TestClient } from "./client.js";
+import { FileSecretStore } from "../src/host/secret-store.js";
+import type { ServerState } from "../src/host/server-state.js";
+import { enginePaths } from "../src/paths.js";
+import { Engine } from "../src/server.js";
+import { Workshop } from "../src/workshop/client.js";
+import { WorkshopProjects } from "../src/workshop/projects.js";
+import { WorkshopService } from "../src/workshop/service.js";
+import { TestClient } from "./client.js";
 
 // A factory's job on a server whose projects are in its workshop (docs/spec/56 §17), from the issue to the merge:
 // GitHub is a stand-in and the models are scripted; git, the worktrees and the commands are real.
@@ -95,4 +102,28 @@ export async function factoryOn(client: TestClient): Promise<{ id: string; repo:
 	const { factory } = (await client.call("factories.create", { project: project!.id })) as { factory: { id: string } };
 	await client.call("factories.update", { id: factory.id, github: { label: "bug" } });
 	return { id: factory.id, repo: project!.path };
+}
+
+/** A server's engine and its workshop, both on this machine; `problems`: what the check of its walls found, or no workshop at all. */
+export async function serverWithWorkshop(closing: (() => unknown)[], problems?: string[], state?: ServerState) {
+	const home = realpathSync(mkdtempSync(join(tmpdir(), "pf-")));
+	const work = realpathSync(mkdtempSync(join(tmpdir(), "pw-")));
+	const at = { exec: join(work, "e.sock"), proxy: join(work, "p.sock") };
+	const workshop = new Workshop(at);
+	await workshop.start();
+	const service = new WorkshopService({ work, ...at, proxyPort: 0, sameUser: true });
+	await service.listen();
+	const origin = join(home, "origin");
+	const github = await githubAt(origin);
+	closing.push(() => workshop.close(), () => service.close(), () => github.close());
+	const paths = enginePaths(home);
+	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, log: () => {}, github: { api: github.api, token: "t0ken", gh: false }, host: { secrets: new FileSecretStore(home), ownerToken: () => state?.ownerToken() } });
+	const asked: string[] = [];
+	const projects = new WorkshopProjects(workshop, { work, mirrors: join(home, "mirrors"), git: async (cwd, args) => (asked.push(args.join(" ")), execFileSync("git", ["-c", `url.${origin}.insteadOf=https://github.com/o/Shop.git`, ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })) });
+	if (problems) engine.useWorkshop(projects, problems);
+	await engine.listen();
+	const client = await TestClient.connect(paths.socket);
+	closing.push(() => engine.stop(), () => client.close());
+	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	return { engine, client, home, github, origin, projects, asked };
 }

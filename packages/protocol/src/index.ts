@@ -1575,7 +1575,7 @@ export type CatalogChanged = Static<typeof CatalogChanged>;
  * of tools its conversations get there: `web`, `apps` (connected apps), `browser`, `files`, `mac-apps` (Calendar,
  * Notes… on the Mac), `computer`. Absent `tools`: an engine from before K4.
  */
-export const EngineCapabilities = named("EngineCapabilities", Type.Object({ runtimes: Type.Array(ContainerKind), models: Type.Array(Type.String()), tools: Type.Optional(Type.Array(literals("web", "apps", "browser", "files", "mac-apps", "computer", "slack"))) }));
+export const EngineCapabilities = named("EngineCapabilities", Type.Object({ runtimes: Type.Array(ContainerKind), models: Type.Array(Type.String()), tools: Type.Optional(Type.Array(literals("web", "apps", "browser", "files", "mac-apps", "computer", "slack"))), factories: Type.Optional(Type.Object({ ready: Type.Boolean(), why: Type.Optional(Type.String()) }, { description: "A server: whether factories can run there (docs/spec/56 SF41). Absent from one that needs an update for them." })) }));
 
 // ── Overview (docs/spec/34) ─────────────────────────────────────────────────
 
@@ -3278,6 +3278,9 @@ export const SLOW_METHODS = [
 	"cloud.private",
 	"server.private",
 	"sessions.adopt",
+	"factories.move",
+	"factories.move.review",
+	"factories.startHere",
 	"sessions.adoptBuild",
 	"sessions.startOnCloud",
 	"sessions.startFromRepo",

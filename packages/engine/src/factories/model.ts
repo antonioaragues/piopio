@@ -106,7 +106,26 @@ export type FactoryState = "draft" | "active" | "stopped";
 /** Supervised in FA-0a: Specify and Ship ask, and their gates can't be lowered (SF15). */
 export type Preset = "supervised" | "hands_off" | "lights_out";
 /** Where its jobs run (SF18): this Mac in FA-0a. */
-export type Place = "mac";
+export type Place = "mac" | "server";
+
+/**
+ * A factory changing side (SF42), kept in its record on the side that asked (the Mac) and, while it arrives or waits
+ * to leave, on the server too. `turn` is the one it'll have on the other side. While `moving` or `unanswered` it runs
+ * on neither; `waiting` it finishes its jobs and takes no new one; `failed` it stayed, with why.
+ */
+export type Move = {
+	to: Place;
+	state: "waiting" | "moving" | "unanswered" | "failed";
+	turn: number;
+	problem?: string;
+	at: string;
+	/** What you said when you asked: to cancel its jobs, to trust the project there, and models for stations whose own isn't there. */
+	cancel?: boolean;
+	trust?: boolean;
+	bind?: Binding[];
+	/** On a server: its arrival ended (`ready`), or can't (`refused`, with `problem`). */
+	arrived?: "ready" | "refused";
+};
 
 /** What the project's check showed on the base, before any change (SF30). */
 export type BaseCheck = {
@@ -136,6 +155,11 @@ export type Factory = {
 	stoppedAt?: string;
 	preset: Preset;
 	place: Place;
+	/** Grows with each change of side (SF42); a factory that never moved has none. */
+	turn?: number;
+	move?: Move;
+	/** On this Mac, while it's on your server: the stations' models it went with there, so its own come back with it. */
+	boundThere?: Binding[];
 	limits: Limits;
 	bind: Binding[];
 	/** Keep this Mac awake while a job works (52 PH3). */

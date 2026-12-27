@@ -935,7 +935,31 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    - A trial runs there too: the workshop has none of the sign-ins, so what confines it is its network and its tools.
    - Checked on the real containers: a job from its issue to its merge, and one whose repository tries to read the keys,
      another project's files, the machine's own addresses and to push. It managed none.
-5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
+5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens. *The engines' part written
+   2026-12-27 (`factories/moves.ts` on the Mac, `factories/arrivals.ts` on the server, `test/factory-move.test.ts`);
+   the screens are next, so nobody can move one yet:*
+   - **The number is the factory's `turn`.** Going up: the Mac holds it, the server takes it, clones the project and runs
+     its check, holding it too; the Mac writes that it's the server's, and only then sends the start. Coming back: the
+     server stops it and gives it whole, the Mac writes it as its own, and the server forgets it. A call asked twice
+     for a turn does the same once.
+   - **A lost answer** leaves it `unanswered`: the Mac starts nothing, and asks again when the server is back, at Piopio's
+     next start, or when you ask. Until the Mac has handed it over, the move can be taken back.
+   - **Two records that disagree** (a server or a Mac restored from a backup): the one with the later turn is right, and
+     the other goes, once they're connected.
+   - **Jobs under way** end first or are cancelled, on either side. While it waits it takes nothing new, and what comes
+     into its queue goes with it. A stopped line can't wait: its jobs wouldn't end.
+   - **What goes:** the queue, the intake, the limits, the stations with a copy of a playbook of yours, and the records
+     of its ended jobs, so today's spend and "taken already" hold there. The files of a job stay where it was made and come
+     back with it, with its conversations, which only read here. The project's check, Setup, Archive, network and
+     allowed sites go too, where the server has none of its own.
+   - **A model the server doesn't have** is picked before moving; its own comes back with it, unless you changed it there.
+   - **While it's there**, `factories.*` calls go to the server, its gates are on this Mac's Home, and its jobs'
+     conversations open. When it doesn't answer, what it last said is shown and nothing changes.
+   - **Start Again on This Mac** starts from what the Mac last knew. The jobs under way there are lost, and what matches
+     its source is the backlog, for you to pick from.
+   - Disconnecting the server, or turning factories off (SF43), is refused while one is there.
+   - Checked on the real containers: moved, the Mac closed, the issue taken, its brief approved from Home, its pull
+     request opened and merged, and brought back.
 
 **Done when** a factory moved from the Mac takes an issue with the Mac closed, waits at its brief, and after your yes on
 Home opens its pull request; and a job told to read Piopio's key, reach a site that isn't allowed and touch another

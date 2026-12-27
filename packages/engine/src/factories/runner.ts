@@ -200,7 +200,7 @@ export class FactoryRunner {
 
 	/** Lines whose base hasn't been checked yet: a quit, or turning factories off, came first. */
 	private checkBases(): void {
-		for (const f of this.factories.list()) if (!f.baseCheck && f.state !== "draft") void this.checkBase(f.id);
+		for (const f of this.factories.list()) if (!f.baseCheck && f.state !== "draft" && this.factories.runsHere(f.id)) void this.checkBase(f.id);
 	}
 
 	/**
@@ -283,7 +283,7 @@ export class FactoryRunner {
 		if (this.stopped || this.host.off?.()) return undefined;
 		const started: Promise<void>[] = [];
 		const trial = this.factories.trials(factoryId).find((j) => j.status === "queued" && !this.working.has(j.id));
-		if (trial && !this.host.hold?.() && this.factories.get(factoryId).state !== "stopped") started.push(this.runJob(trial.id));
+		if (trial && !this.host.hold?.() && this.factories.runsHere(factoryId) && this.factories.get(factoryId).state !== "stopped") started.push(this.runJob(trial.id));
 		for (;;) {
 			const atOnce = this.factories.get(factoryId).limits.atOnce;
 			if ([...this.working.values()].filter((w) => w.factory === factoryId).length >= atOnce) break;
@@ -316,13 +316,15 @@ export class FactoryRunner {
 			.catch((error: unknown) => {
 				// Its trial was stopped: that says nothing about the base.
 				if (trial?.aborted) return;
+				// The factory went away meanwhile (56 SF42).
+				if (!this.factories.store.find(factoryId)) return;
 				this.host.log(`Factory ${factoryId}: the check on the base: ${(error as Error).message}`);
 				this.factories.setBaseCheck(factoryId, { commit: "", at: this.iso(), command: this.factories.get(factoryId).baseCheck?.command ?? "", result: "unavailable", why: (error as Error).message, notCovered: [] });
 			})
 			.finally(() => {
 				this.checking.delete(factoryId);
 				this.factories.announce(factoryId);
-				void this.kick(factoryId);
+				if (this.factories.store.find(factoryId)) void this.kick(factoryId);
 			});
 		this.checking.set(factoryId, run);
 		this.factories.announce(factoryId);
@@ -382,6 +384,11 @@ export class FactoryRunner {
 			if (w.conversation) await this.host.stopStation(w.conversation).catch(() => undefined);
 		}
 		return this.factories.cancel(jobId, why);
+	}
+
+	/** Once none of its jobs runs here: they were cancelled. */
+	async settled(factoryId: string): Promise<void> {
+		await Promise.all([...this.running.entries()].filter(([id]) => this.factories.store.job(id)?.factory === factoryId).map(([, run]) => run.catch(() => undefined)));
 	}
 
 	/** Discards a draft (SF19): a trial of it that hasn't ended stops, and its worktree goes, before the draft does. */

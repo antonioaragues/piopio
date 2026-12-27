@@ -2,7 +2,7 @@
  * The engine's `factories.*` methods (docs/spec/56, protocol in packages/protocol/src/factories.ts), one handler each.
  * The rules are in factories/service.ts; this file only turns the engine's records into what the app reads.
  */
-import type { Factory as FactoryView, FactoryJob, FactoryPlaybook, Params, Result } from "@piopio/protocol";
+import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { sameConfig } from "../factories/service.js";
 import { trialPlan } from "../factories/trial.js";
@@ -11,13 +11,16 @@ import { git } from "../git.js";
 import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
+import { jobFiles, type Pack } from "../factories/arrivals.js";
+import { roomFor } from "../factories/move-host.js";
+import { serverOnly } from "./sessions.js";
 
 export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 	const f = () => engine.factories;
 	return whileOn(engine, {
 		"factories.list": async (params, _call) => {
 			const p = params as Params<"factories.list">;
-			return { factories: (engine.factoriesOn() ? f().list(p.project) : []).map((x) => factoryView(engine, x)), playbooks: f().playbooks.list().map((pb) => playbookView(pb, [])) } satisfies Result<"factories.list">;
+			return { factories: (engine.factoriesOn() ? f().list(p.project) : []).map((x) => shown(engine, x)), playbooks: f().playbooks.list().map((pb) => playbookView(pb, [])) } satisfies Result<"factories.list">;
 		},
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
@@ -128,7 +131,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.seen": async (params, _call) => {
 			const p = params as Params<"factories.seen">;
-			for (const [job, ms] of Object.entries(p.ms)) f().addYouMs(job, ms);
+			for (const [job, ms] of Object.entries(engine.factoryMoves.seen(p.ms))) f().addYouMs(job, ms);
 			return {} satisfies Result<"factories.seen">;
 		},
 		"factories.file": async (params, _call) => {
@@ -151,6 +154,54 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.requeue": async (params, _call) => {
 			const p = params as Params<"factories.requeue">;
 			return { item: await engine.factoryIntake.requeue(p.job, { ...(p.cancel ? { cancel: true } : {}) }) } satisfies Result<"factories.requeue">;
+		},
+		"factories.move.review": async (params, _call) => {
+			const p = params as Params<"factories.move.review">;
+			return { review: await engine.factoryMoves.review(p.id, p.to) } satisfies Result<"factories.move.review">;
+		},
+		"factories.move": async (params, _call) => {
+			const { id, to, ...o } = params as Params<"factories.move">;
+			return { factory: shown(engine, await engine.factoryMoves.move(id, to, o)) } satisfies Result<"factories.move">;
+		},
+		"factories.move.cancel": async (params, _call) => ({ factory: shown(engine, await engine.factoryMoves.cancel((params as Params<"factories.move.cancel">).id)) }) satisfies Result<"factories.move.cancel">,
+		"factories.startHere": async (params, _call) => ({ factory: shown(engine, await engine.factoryMoves.startHere((params as Params<"factories.startHere">).id)) }) satisfies Result<"factories.startHere">,
+		// On a server: what its Mac asks (factories/arrivals.ts).
+		"factories.room": async (params, _call) => {
+			serverOnly(engine);
+			return (await roomFor(engine, (params as Params<"factories.room">).repo)) satisfies Result<"factories.room">;
+		},
+		"factories.adopt": async (params, _call) => {
+			serverOnly(engine);
+			const { id, turn, pack, ...o } = params as Params<"factories.adopt">;
+			return engine.factoryArrivals.adopt(id, turn, { ...o, ...(pack ? { pack: pack as unknown as Pack } : {}) }) satisfies Result<"factories.adopt">;
+		},
+		"factories.start": async (params, _call) => {
+			serverOnly(engine);
+			const p = params as Params<"factories.start">;
+			engine.factoryArrivals.start(p.id, p.turn);
+			return {} satisfies Result<"factories.start">;
+		},
+		"factories.release": async (params, _call) => {
+			serverOnly(engine);
+			const p = params as Params<"factories.release">;
+			const { pack, ...said } = await engine.factoryArrivals.release(p.id, p.turn, p.cancel);
+			return { ...said, ...(pack ? { pack: pack as unknown as FactoryPack } : {}) } satisfies Result<"factories.release">;
+		},
+		"factories.files": async (params, _call) => {
+			serverOnly(engine);
+			return { files: jobFiles(f().store.jobDir(f().job((params as Params<"factories.files">).job))) } satisfies Result<"factories.files">;
+		},
+		"factories.conversation": async (params, _call) => {
+			serverOnly(engine);
+			const p = params as Params<"factories.conversation">;
+			const pack = engine.sessions.list().some((s) => s.ref.id === p.conversation && s.factory?.factory === p.id) ? engine.sessions.historyOf(p.conversation) : undefined;
+			return (pack ? { pack } : {}) satisfies Result<"factories.conversation">;
+		},
+		"factories.retire": async (params, _call) => {
+			serverOnly(engine);
+			const p = params as Params<"factories.retire">;
+			await engine.factoryArrivals.retire(p.id, p.turn);
+			return {} satisfies Result<"factories.retire">;
 		},
 	});
 }
@@ -221,7 +272,10 @@ export function lineView(jobs: readonly Job[], now = new Date()): Pick<FactoryVi
 	return { stationJobs: [...at.values()], ...(last ? { last } : {}), shippedThisWeek: jobs.filter((j) => j.status === "shipped" && j.endedAt && Date.parse(j.endedAt) >= week).length };
 }
 
-function factoryView(engine: Engine, factory: Factory): FactoryView {
+/** A factory as the app reads it, whichever side it's on. */
+const shown = (engine: Engine, factory: Factory): FactoryView => (!engine.hosting && factory.place === "server" ? engine.factoryMoves.view(factory) : factoryView(engine, factory));
+
+export function factoryView(engine: Engine, factory: Factory): FactoryView {
 	const jobs = engine.factories.jobs(factory.id);
 	const trial = trialView(engine, factory);
 	const spentTodayUsd = engine.factories.spentToday(factory.id);
@@ -232,9 +286,11 @@ function factoryView(engine: Engine, factory: Factory): FactoryView {
 	} catch {
 		// removed since: its id
 	}
-	const { bind, playbook: _p, ...rest } = factory;
+	const { bind, playbook: _p, move, boundThere: _t, ...rest } = factory;
+	const underWay = move?.state === "waiting" ? engine.factories.underWay(factory.id).length : 0;
 	return {
 		...rest,
+		...(move ? { move: { to: move.to, state: move.state, at: move.at, ...(underWay ? { jobs: underWay } : {}), ...(move.problem ? { problem: move.problem } : {}) } } : {}),
 		projectName,
 		playbook: playbookView(engine.factories.playbooks.get(factory.playbook), bind),
 		waiting: jobs.filter((j) => j.status === "waiting_you" || j.status === "waiting_accept").length,

@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { listSubagents, matchModel, type Subagent } from "./custom-subagents.js";
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
-import type { ApprovalAsk, ApprovalMode, ApprovalRule, ContainerRef, DecisionProgress, ModelRef, PromptResponse, Result, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
+import type { ApprovalAsk, ApprovalMode, ApprovalRule, ContainerRef, Decision, DecisionProgress, ModelRef, PromptResponse, Result, SessionSummary, TimelineItem, WorkOn } from "@piopio/protocol";
 import { EngineError, type ModelHub } from "./models.js";
 import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
@@ -318,6 +318,8 @@ export class Sessions {
 			const entry = this.entries.get(id);
 			return Boolean(entry?.remote) && !(this.onWorker && entry!.ref.kind === "thread");
 		},
+		isJobThere: (job) => this.factoriesThere?.hasJob(job) ?? false,
+		reminded: (decisions, days) => this.onAwayReminded?.(decisions, days),
 		call: (method, params) => this.server().call(method, params),
 		changed: () => this.onAwayDecisions?.(),
 		finished: (event) => this.onAwayFinished?.(event),
@@ -325,6 +327,9 @@ export class Sessions {
 	});
 	/** What waits on your server changed (engine hooks: its decisions and how an allowed call ended). */
 	onAwayDecisions?: () => void;
+	onAwayReminded?: (decisions: Decision[], days: number) => void;
+	/** Your factories on your server (docs/spec/56 SF42), set by the engine: they're followed on the same connection. */
+	factoriesThere?: { any(): boolean; isThere(factory: string): boolean; hasJob(job: string): boolean; heard(method: string, params: unknown): void; sync(): Promise<void> };
 	onAwayFinished?: (event: { id: string; progress: DecisionProgress }) => void;
 	/** The asking list changed (the engine reads its decisions again). */
 	onAsking?: () => void;
@@ -2723,7 +2728,32 @@ export class Sessions {
 
 	/** The chats and Build sessions on your server or in your cloud, by title, as this Mac last knew them. */
 	remoteTitles(): string[] {
-		return [...this.entries.values()].filter((e) => e.remote).map((e) => e.title);
+		return [...this.entries.values()].filter((e) => e.remote && !e.factory).map((e) => e.title);
+	}
+
+	/** On a server: a factory's conversation as it was, to read on its Mac: no work goes with it, that's in its pull request. */
+	historyOf(id: string): SessionPack | undefined {
+		const entry = this.entries.get(id);
+		return entry?.factory ? packSession(entry, { home: this.paths.home }) : undefined;
+	}
+
+	/** One of those, here: it only reads now, in the project's folder. */
+	keepHistory(pack: SessionPack, project: string): void {
+		const ref = packRef(pack);
+		const there = this.entries.get(ref.id);
+		if (ref.kind !== "build" || (there && !there.remote)) return;
+		void this.closeRemoteView(ref.id);
+		const entry = unpackSession(pack, { sessionsDir: this.piSessionDir(project), folder: project, home: this.paths.home });
+		entry.projectPath = project;
+		entry.approvalMode = "read_only";
+		this.entries.set(ref.id, entry);
+		this.save();
+		this.changed(entry);
+	}
+
+	/** Forgets the conversations of a factory that isn't on the server any more. */
+	dropRemote(factory: string): void {
+		this.applyRemote([], [...this.entries.values()].filter((e) => e.remote && e.factory?.factory === factory).map((e) => e.ref));
 	}
 
 	/** Refuses while any conversation is being carried to your cloud. */
@@ -2756,14 +2786,16 @@ export class Sessions {
 	 * after each (re)connection, its list. Runs while any chat is there.
 	 */
 	watchServer(): void {
-		if (this.stopWatching || !this.cloud || ![...this.entries.values()].some((e) => e.remote)) return;
+		const factories = this.factoriesThere?.any() ?? false;
+		if (this.stopWatching || !this.cloud || (!factories && ![...this.entries.values()].some((e) => e.remote))) return;
 		// A Worker's chats are followed on their own sockets while open (remoteView), and read after each call; its
 		// build machine's Build sessions on its socket, as a server's.
-		if (this.onWorker && ![...this.entries.values()].some((e) => e.remote && e.ref.kind === "build")) return;
+		if (this.onWorker && !factories && ![...this.entries.values()].some((e) => e.remote && e.ref.kind === "build")) return;
 		const cloud = this.cloud;
 		this.stopWatching = cloud.watchServer(
 			(method, params) => {
 				this.away.heard(method, params);
+				this.factoriesThere?.heard(method, params);
 				if (method !== "catalog.changed") return;
 				const change = params as { upserted?: SessionSummary[]; removed?: ContainerRef[] };
 				this.applyRemote(change.upserted ?? [], change.removed ?? []);
@@ -2771,6 +2803,7 @@ export class Sessions {
 			() => {
 				void this.syncRemote().catch((error: unknown) => this.log(`Server chats: couldn't read the list (${(error as Error).message})`));
 				void this.away.read();
+				void this.factoriesThere?.sync().catch((error: unknown) => this.log(`Factories on the server: ${(error as Error).message}`));
 			},
 		);
 	}
@@ -2803,7 +2836,12 @@ export class Sessions {
 	private applyRemote(upserted: SessionSummary[], removed: ContainerRef[]): void {
 		const changed: CatalogEntry[] = [];
 		for (const s of upserted) {
-			const entry = this.entries.get(s.ref.id);
+			let entry = this.entries.get(s.ref.id);
+			// A job's station of a factory of yours there: its conversation opens from its job, as one here does.
+			if (!entry && s.factory && this.factoriesThere?.isThere(s.factory.factory)) {
+				entry = { ref: s.ref, title: s.title, createdAt: s.createdAt, updatedAt: s.updatedAt, remote: { movedAt: new Date().toISOString() } } as CatalogEntry;
+				this.entries.set(s.ref.id, entry);
+			}
 			if (!entry?.remote) continue;
 			mirror(entry, s);
 			changed.push(entry);

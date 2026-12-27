@@ -326,7 +326,7 @@ async function capability(engine: Engine, ref: Params<"sessions.open">["ref"], n
 }
 
 /** A method only a Piopio Server answers (docs/spec/33): a Mac's engine refuses it. */
-function serverOnly(engine: Engine): void {
+export function serverOnly(engine: Engine): void {
 	if (!engine.hosting) throw new EngineError("INVALID", "Only your server answers this: this engine runs on your Mac.");
 }
 
@@ -334,7 +334,7 @@ function serverOnly(engine: Engine): void {
  * On a server: the project for a GitHub repository, cloned into its projects folder the first time a session needs it.
  * One at a time per repository: sessions arriving together share one clone (PAR10).
  */
-function serverProject(engine: Engine, repo: string): Promise<string> {
+export function serverProject(engine: Engine, repo: string): Promise<string> {
 	return oneAtATime(`repo:${repo.toLowerCase()}`, () => findOrClone(engine, repo));
 }
 

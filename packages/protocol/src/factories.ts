@@ -82,6 +82,57 @@ export const FactoryTrial = named("FactoryTrial", Type.Object({
 	at: Type.String(),
 }));
 
+export const FactoryPlace = named("FactoryPlace", literals("mac", "server"));
+export type FactoryPlace = Static<typeof FactoryPlace>;
+
+/**
+ * A factory changing side (SF42). `waiting`: for the jobs under way (`jobs`) to end, and it takes no new ones;
+ * `moving`; `unanswered`: the server's answer was lost, so this Mac starts nothing until it hears it; `failed`: it
+ * stayed where it was, with why.
+ */
+export const FactoryMove = named("FactoryMove", Type.Object({
+	to: FactoryPlace,
+	state: literals("waiting", "moving", "unanswered", "failed"),
+	jobs: Type.Optional(Type.Integer()),
+	problem: Type.Optional(Type.String()),
+	at: Type.String(),
+}));
+export type FactoryMove = Static<typeof FactoryMove>;
+
+/** A station that runs a model, for the move: the one it has here, and whether your server has it (SF42). */
+export const FactoryMoveModel = named("FactoryMoveModel", Type.Object({ station: Type.String(), name: Type.String(), model: Type.String(), there: Type.Boolean() }));
+
+/**
+ * Before a factory moves: what goes, what's missing on the other side (`needs`: each with where it's solved) and the
+ * jobs under way, which end first or are cancelled. Nothing moves.
+ */
+export const FactoryMoveReview = named("FactoryMoveReview", Type.Object({
+	to: FactoryPlace,
+	/** What goes, a line each: the queue, the intake, the limits, the stations, the history. */
+	goes: Type.Array(Type.String()),
+	needs: Type.Array(Type.Object({ what: literals("server", "update", "workshop", "origin", "github", "trust", "model", "project"), text: Type.String() })),
+	jobs: Type.Array(Type.Object({ id: Type.String(), title: Type.String(), status: FactoryJobStatus })),
+	models: Type.Array(FactoryMoveModel),
+	/** The models your server offers, for a station whose own isn't there. */
+	offered: Type.Array(Type.String()),
+}));
+export type FactoryMoveReview = Static<typeof FactoryMoveReview>;
+
+/**
+ * A factory between your Mac and your server: plain data the other side's engine checks as it reads it. `factory`,
+ * `queue`, `intake`, `jobs` (ended ones, without their files) and `playbook` (a copy of yours) are the engine's records.
+ */
+export const FactoryPack = named("FactoryPack", Type.Object({
+	factory: Type.Record(Type.String(), Type.Unknown()),
+	queue: Type.Array(Type.Unknown()),
+	intake: Type.Optional(Type.Unknown()),
+	jobs: Type.Array(Type.Unknown()),
+	playbook: Type.Optional(Type.Unknown()),
+	/** Conversations its jobs had there, to fetch one by one (`factories.conversation`). */
+	conversations: Type.Optional(Type.Array(Type.String())),
+}));
+export type FactoryPack = Static<typeof FactoryPack>;
+
 export const Factory = named("Factory", Type.Object({
 	id: Type.String(),
 	project: Type.String(),
@@ -92,7 +143,14 @@ export const Factory = named("Factory", Type.Object({
 	stoppedWhy: Type.Optional(Type.String()),
 	stoppedAt: Type.Optional(Type.String()),
 	preset: literals("supervised", "hands_off", "lights_out"),
-	place: literals("mac"),
+	/** Where it runs (SF42): this Mac, or your server. One side at a time. */
+	place: FactoryPlace,
+	/** Grows each time it changes side: of two engines that know it, the one with the higher number is right. */
+	turn: Type.Optional(Type.Integer()),
+	/** Changing side now, or asked to, or why it couldn't. */
+	move: Type.Optional(FactoryMove),
+	/** It runs on your server and this Mac can't read it: what's shown is as it was at `since`. Nothing starts here by itself. */
+	away: Type.Optional(Type.Object({ since: Type.String(), why: literals("unreachable", "gone"), text: Type.String() })),
 	limits: FactoryLimits,
 	keepAwake: Type.Optional(Type.Boolean()),
 	/** Open GitHub issues with this label as a source (SF4 a); `since`: when it was turned on. */
@@ -328,6 +386,8 @@ export const FactoryDraft = named("FactoryDraft", Type.Object({
 export type FactoryDraft = Static<typeof FactoryDraft>;
 
 const id = Type.Object({ id: Type.String() });
+/** A factory at one of its turns (SF42). */
+const turn = { id: Type.String(), turn: Type.Integer() };
 
 export const factoryMethods = {
 	/** Every factory (or one project's), and the playbooks a new one can use. */
@@ -456,6 +516,63 @@ export const factoryMethods = {
 	 * takes its current text; when GitHub can't be read, nothing changes. `cancel`: cancels the job first if it's going.
 	 */
 	"factories.requeue": { params: Type.Object({ job: Type.String(), cancel: Type.Optional(Type.Boolean()) }), result: Type.Object({ item: FactoryItem }) },
+	/** What moving it to the other side would take (SF42). Nothing moves. */
+	"factories.move.review": { params: Type.Object({ id: Type.String(), to: FactoryPlace }), result: Type.Object({ review: FactoryMoveReview }) },
+	/**
+	 * Moves it to your server, or brings it back (SF42). Answers at once with `move`; how it goes comes with
+	 * `factory.changed`. With jobs under way, `jobs` says whether to wait for them or cancel them; without it, it's
+	 * refused. `trust`: you trust the project there too. `bind`: another model for stations whose own isn't there.
+	 * Asked again after an answer was lost, it asks the server again.
+	 */
+	"factories.move": {
+		params: Type.Object({
+			id: Type.String(),
+			to: FactoryPlace,
+			jobs: Type.Optional(literals("wait", "cancel")),
+			trust: Type.Optional(Type.Boolean()),
+			bind: Type.Optional(Type.Array(Type.Object({ station: Type.String(), runtime: Type.String() }))),
+		}),
+		result: Type.Object({ factory: Factory }),
+	},
+	/** Takes back a move that waits or that nobody answered yet, or puts away one that failed: it goes on where it was. */
+	"factories.move.cancel": { params: id, result: Type.Object({ factory: Factory }) },
+	/**
+	 * Start Again on This Mac (SF42): for a factory whose server doesn't answer or no longer has it. It starts from what
+	 * this Mac last knew; the jobs under way there are lost, and what matches its source now waits for your pick.
+	 */
+	"factories.startHere": { params: id, result: Type.Object({ factory: Factory }) },
+	/** On a server: whether a factory of this repository could run there, and what's missing. */
+	"factories.room": {
+		params: Type.Object({ repo: Type.String() }),
+		result: Type.Object({ why: Type.Optional(Type.String()), gitHub: Type.Boolean(), trusted: Type.Boolean(), models: Type.Array(Type.String()) }),
+	},
+	/**
+	 * On a server: a factory that comes from a Mac. It clones the project and runs its check there, and starts nothing.
+	 * Asked again for the same turn (without `pack`), it says how that goes; `unknown`: send the pack.
+	 */
+	"factories.adopt": {
+		params: Type.Object({
+			...turn,
+			pack: Type.Optional(FactoryPack),
+			repo: Type.Optional(Type.String()),
+			trust: Type.Optional(Type.Boolean()),
+			project: Type.Optional(Type.Object({ check: Type.Optional(Type.String()), setup: Type.Optional(Type.String()), archive: Type.Optional(Type.String()), network: Type.Optional(literals("filtered", "off")), hosts: Type.Optional(Type.Array(Type.String())) })),
+		}),
+		result: Type.Object({ state: literals("unknown", "arriving", "ready", "refused"), why: Type.Optional(Type.String()) }),
+	},
+	/** On a server: its Mac handed it over, or keeps it there after all; it runs from now on. */
+	"factories.start": { params: Type.Object(turn), result: Type.Object({}) },
+	/** On a server: it stops here for its Mac to take it back. `waiting`: for its jobs under way, unless they're cancelled. */
+	"factories.release": {
+		params: Type.Object({ ...turn, cancel: Type.Optional(Type.Boolean()) }),
+		result: Type.Object({ state: literals("waiting", "ready"), jobs: Type.Optional(Type.Integer()), pack: Type.Optional(FactoryPack) }),
+	},
+	/** On a server: a job's files (its brief, its evidence), for the Mac it goes back to. */
+	"factories.files": { params: Type.Object({ job: Type.String() }), result: Type.Object({ files: Type.Array(Type.Object({ name: Type.String(), data: Type.String({ description: "base64" }) })) }) },
+	/** On a server: a conversation of one of its ended jobs, to read on the Mac. */
+	"factories.conversation": { params: Type.Object({ id: Type.String(), conversation: Type.String() }), result: Type.Object({ pack: Type.Optional(Type.Unknown()) }) },
+	/** On a server: forgets a factory that's on its Mac, with its jobs and their conversations. */
+	"factories.retire": { params: Type.Object(turn), result: Type.Object({}) },
 } satisfies Record<string, { params: TSchema; result: TSchema }>;
 
 export const factoryNotifications = {

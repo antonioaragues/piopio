@@ -1,19 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { runWorkshopCommand } from "../src/factories/command.js";
 import { git, gitThrough } from "../src/git.js";
-import { FileSecretStore } from "../src/host/secret-store.js";
 import { NetworkFilter } from "../src/network-filter.js";
-import { enginePaths } from "../src/paths.js";
-import { Engine } from "../src/server.js";
-import { Workshop } from "../src/workshop/client.js";
-import { WorkshopProjects } from "../src/workshop/projects.js";
-import { WorkshopService } from "../src/workshop/service.js";
-import { TestClient } from "./client.js";
-import { factoryOn, githubAt, scripted, until } from "./server-factory.js";
+import { factoryOn, scripted, serverWithWorkshop, until } from "./server-factory.js";
 
 // The line on a server (docs/spec/56 §17.3 step 4), both sides of it on this machine: what's kept apart there is shown
 // on the real containers, not here.
@@ -23,28 +14,7 @@ afterEach(async () => {
 	gitThrough(undefined);
 });
 
-async function server(problems?: string[]) {
-	const home = realpathSync(mkdtempSync(join(tmpdir(), "pf-")));
-	const work = realpathSync(mkdtempSync(join(tmpdir(), "pw-")));
-	const at = { exec: join(work, "e.sock"), proxy: join(work, "p.sock") };
-	const workshop = new Workshop(at);
-	await workshop.start();
-	const service = new WorkshopService({ work, ...at, proxyPort: 0, sameUser: true });
-	await service.listen();
-	const origin = join(home, "origin");
-	const github = await githubAt(origin);
-	closing.push(() => workshop.close(), () => service.close(), () => github.close());
-	const paths = enginePaths(home);
-	const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, log: () => {}, github: { api: github.api, token: "t0ken", gh: false }, host: { secrets: new FileSecretStore(home), ownerToken: () => undefined } });
-	const asked: string[] = [];
-	const projects = new WorkshopProjects(workshop, { work, mirrors: join(home, "mirrors"), git: async (cwd, args) => (asked.push(args.join(" ")), execFileSync("git", ["-c", `url.${origin}.insteadOf=https://github.com/o/Shop.git`, ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })) });
-	if (problems) engine.useWorkshop(projects, problems);
-	await engine.listen();
-	const client = await TestClient.connect(paths.socket);
-	closing.push(() => engine.stop(), () => client.close());
-	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
-	return { engine, client, github, origin, projects, asked };
-}
+const server = (problems?: string[]) => serverWithWorkshop(closing, problems);
 
 test("a job on a server: from GitHub's base as it is now, checked in the workshop, and what's published is the commit that was checked", async () => {
 	const s = await server([]);

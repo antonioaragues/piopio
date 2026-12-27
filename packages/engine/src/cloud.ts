@@ -852,7 +852,8 @@ export class CloudLink {
 			socket.notifications.add(listener);
 			const stopReconnect = socket.onReconnect(onUp);
 			stopSocket = () => (socket.notifications.delete(listener), stopReconnect());
-			void socket.hello().then(onUp, () => undefined);
+			// Not there yet (this Mac started offline, or before the app gave its keys): it goes on trying, as after a drop.
+			void socket.hello().then(onUp, () => socket.scheduleReconnect());
 		};
 		attach();
 		const stopReset = this.onReset(() => (stopSocket(), attach()));
@@ -1331,7 +1332,7 @@ export class AgentSocket {
 	}
 
 	/** While someone is watching, the socket comes back by itself, and they subscribe again. */
-	private scheduleReconnect(): void {
+	scheduleReconnect(): void {
 		if (this.closed || this.reconnectors.size === 0 || this.retry) return;
 		const delay = RECONNECT_MS[Math.min(this.attempt++, RECONNECT_MS.length - 1)]!;
 		this.retry = setTimeout(() => {

@@ -11,14 +11,16 @@
  *   job at once (`effectiveLimits`, `stop`).
  * - The line starts a job only while it's active, under its jobs at once, and while fewer than `waitingForYou` jobs
  *   wait for you (SF27); a job past its brief goes before a new one (`canStart`, `nextItem`).
- * - Supervised can't be lowered in FA-0a (SF15), and the factory runs on this Mac (SF18).
+ * - Supervised can't be lowered in FA-0a (SF15).
+ * - A factory runs on one side at a time (SF42): here only while `place` is this engine's and no move holds it
+ *   (`runsHere`). Nothing changes it here otherwise (`mine`); only the move itself writes it (`put`, moves.ts).
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type QueueItem } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type Place, type QueueItem } from "./model.js";
 import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -30,6 +32,8 @@ export type FactoriesHost = {
 	/** Your skills folder (`~/.pi/agent/skills`): copies of playbooks go there (SF2). */
 	skillsRoot: string;
 	project(id: string): FactoryProject | undefined;
+	/** Which side this engine is (SF42): a Mac unless it says so. */
+	place?: Place;
 	/** A factory, its queue or one of its jobs changed (the app reads it again). */
 	changed(factory: string): void;
 	/** Stop reached this factory: its jobs in flight pause at their next safe boundary (SF16). */
@@ -88,6 +92,38 @@ export class Factories {
 		return f;
 	}
 
+	/** Whether it runs in this engine: it's on this side, and no move holds it (SF42). */
+	runsHere(id: string): boolean {
+		return this.elsewhere(this.get(id)) === undefined;
+	}
+
+	private elsewhere(f: Factory): string | undefined {
+		if (f.move?.state === "moving" || f.move?.state === "unanswered") return `It's moving to your ${f.move.to === "mac" ? "Mac" : "server"}.`;
+		if (f.place === (this.host.place ?? "mac")) return undefined;
+		return `It's on your ${f.place === "mac" ? "Mac" : "server"}.`;
+	}
+
+	/** The factory, to change it: refused while it isn't this side's. */
+	private mine(id: string): Factory {
+		const f = this.get(id);
+		const why = this.elsewhere(f);
+		if (why) throw new EngineError("BUSY", `${f.name} can't change here now. ${why}`);
+		return f;
+	}
+
+	/** Jobs and trials that haven't ended: they end, or are cancelled, before it changes side (SF42). */
+	underWay(id: string): Job[] {
+		this.get(id);
+		return this.store.jobsOf(id).filter((j) => !FINISHED.has(j.status));
+	}
+
+	/** Writes its record as the move leaves it (moves.ts), and says it changed. */
+	put(factory: Factory): Factory {
+		this.store.put(factory);
+		this.host.changed(factory.id);
+		return factory;
+	}
+
 	/** The project, as a draft needs it: there, and a git repository. */
 	private gitProject(id: string): FactoryProject {
 		const p = this.host.project(id);
@@ -115,7 +151,7 @@ export class Factories {
 			playbook: playbook.ref,
 			state: "draft",
 			preset: "supervised",
-			place: "mac",
+			place: this.host.place ?? "mac",
 			limits: { ...DEFAULT_LIMITS },
 			bind: [],
 			createdAt: at,
@@ -131,7 +167,7 @@ export class Factories {
 	 * it; everything after it is new. The caller (`FactoryIntake.activate`) read it and checked what the line needs.
 	 */
 	activate(id: string, backlog: IntakeEntry[] = []): Factory {
-		const f = this.get(id);
+		const f = this.mine(id);
 		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
 		this.projectFor(f.project);
 		const at = this.now();
@@ -149,7 +185,7 @@ export class Factories {
 	 * A factory that's been on is stopped instead.
 	 */
 	discard(id: string): void {
-		const f = this.get(id);
+		const f = this.mine(id);
 		if (f.state !== "draft") throw new EngineError("INVALID", "Only a draft can be discarded: stop the line instead.");
 		this.store.remove(id);
 		this.host.changed(id);
@@ -157,7 +193,7 @@ export class Factories {
 
 	/** Changes for new jobs ("new jobs get your changes"); tighter limits reach every job (SF1). */
 	update(id: string, change: FactoryChange): Factory {
-		let f = this.get(id);
+		let f = this.mine(id);
 		const next: Factory = { ...f };
 		if (change.name !== undefined) {
 			if (!change.name.trim()) throw new EngineError("INVALID", "A factory needs a name.");
@@ -210,7 +246,7 @@ export class Factories {
 
 	/** Stop the line (SF16): no new job, no write to the remote; steps in flight pause at their next safe boundary. */
 	stop(id: string, why = "Stopped by you."): Factory {
-		const f = this.get(id);
+		const f = this.mine(id);
 		if (f.state === "stopped") return f;
 		if (f.state === "draft") throw new EngineError("INVALID", "It's a draft: nothing runs until you activate it.");
 		const next: Factory = { ...f, state: "stopped", stoppedWhy: why, stoppedAt: this.now(), updatedAt: this.now() };
@@ -222,7 +258,7 @@ export class Factories {
 
 	/** Resume checks trust again first (SF16). */
 	resume(id: string): Factory {
-		const f = this.get(id);
+		const f = this.mine(id);
 		if (f.state !== "stopped") return f;
 		this.projectFor(f.project);
 		const { stoppedWhy: _w, stoppedAt: _a, ...rest } = f;
@@ -253,7 +289,7 @@ export class Factories {
 	 * it's broken on the base; null takes the mark away. Every Ship card lists them, with the command to run yourself.
 	 */
 	markNotCovered(id: string, test: string, why: "sandbox" | "base" | null, note?: string): Factory {
-		const f = this.get(id);
+		const f = this.mine(id);
 		const name = test.trim();
 		if (!name) throw new EngineError("INVALID", "Name the test.");
 		if (!f.baseCheck) throw new EngineError("INVALID", "The check on the base hasn't run yet.");
@@ -274,7 +310,7 @@ export class Factories {
 
 	addItem(id: string, input: NewItem): QueueItem {
 		// Nothing waits in a draft, so turning it on never starts more than what you select then (SF19).
-		if (this.get(id).state === "draft") throw new EngineError("INVALID", "It's a draft: activate it first, then add to its queue.");
+		if (this.mine(id).state === "draft") throw new EngineError("INVALID", "It's a draft: activate it first, then add to its queue.");
 		const { title, body } = itemText(input);
 		const queue = this.store.queue(id);
 		if (queue.length >= MAX_ITEMS) throw new EngineError("INVALID", `The queue holds ${MAX_ITEMS} items.`);
@@ -300,6 +336,7 @@ export class Factories {
 	}
 
 	removeItem(id: string, item: string): void {
+		this.mine(id);
 		const queue = this.queue(id);
 		if (!queue.some((i) => i.id === item)) throw new EngineError("NOT_FOUND", "That item isn't in the queue any more.");
 		this.store.setQueue(id, queue.filter((i) => i.id !== item));
@@ -308,6 +345,7 @@ export class Factories {
 
 	/** Moves an item to `index` in the queue (the order jobs will start in). */
 	moveItem(id: string, item: string, index: number): void {
+		this.mine(id);
 		const queue = [...this.queue(id)];
 		const at = queue.findIndex((i) => i.id === item);
 		if (at < 0) throw new EngineError("NOT_FOUND", "That item isn't in the queue any more.");
@@ -351,12 +389,14 @@ export class Factories {
 
 	/** Why the line can't start another job now, or nothing (SF16, SF17, SF27, SF30). */
 	whyNotStart(id: string): string | undefined {
-		return this.held(id) ?? this.full(id);
+		return this.held(id) ?? this.leaving(id) ?? this.full(id);
 	}
 
 	/** Why the line is held, or nothing. The decisions waiting for you hold back only what hasn't begun (SF27). */
 	private held(id: string, begun = false): string | undefined {
 		const f = this.get(id);
+		const elsewhere = this.elsewhere(f);
+		if (elsewhere) return elsewhere;
 		if (f.state === "stopped") return f.stoppedWhy ?? "The line is stopped.";
 		if (f.state === "draft") return "It's a draft: nothing runs until you activate it.";
 		// The check on the base first: a base whose check gives no useful result doesn't start a factory (SF30).
@@ -366,6 +406,14 @@ export class Factories {
 		const waiting = jobs.filter((j) => j.status === "waiting_you").length;
 		if (!begun && waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;
 		return undefined;
+	}
+
+	/** Why it takes nothing new, or nothing: it moves once its jobs end (SF42). */
+	private leaving(id: string): string | undefined {
+		const { move } = this.get(id);
+		if (move?.state !== "waiting") return undefined;
+		const n = this.underWay(id).length;
+		return `Moving to your ${move.to === "mac" ? "Mac" : "server"} when ${n === 1 ? "1 job finishes" : `${n} jobs finish`}.`;
 	}
 
 	/** Why there's no place for another job now, or nothing (SF17). */
@@ -387,6 +435,7 @@ export class Factories {
 		if (begun) return { job: begun };
 		if (this.held(id)) return undefined;
 		if (queued[0]) return { job: queued[0] };
+		if (this.leaving(id)) return undefined;
 		const item = this.store.queue(id)[0];
 		return item ? { item } : undefined;
 	}
@@ -396,7 +445,7 @@ export class Factories {
 	 * (SF1), and takes the item out of the queue. Its status is `queued` until the runner starts its first station.
 	 */
 	take(id: string, itemId: string): Job {
-		const f = this.get(id);
+		const f = this.mine(id);
 		const queue = this.store.queue(id);
 		const item = queue.find((i) => i.id === itemId);
 		if (!item) throw new EngineError("NOT_FOUND", "That item isn't in the queue any more.");
@@ -410,7 +459,7 @@ export class Factories {
 	/** The factory's configuration and playbook as they are now: what a job keeps of them (SF1). */
 	snapshot(id: string): Job["config"] {
 		const f = this.get(id);
-		const { baseCheck: _b, ...factory } = f;
+		const { baseCheck: _b, move: _m, boundThere: _t, ...factory } = f;
 		return { factory: structuredClone(factory), playbook: structuredClone(this.playbooks.get(f.playbook)) };
 	}
 
@@ -419,7 +468,8 @@ export class Factories {
 	 * each may spend a job's allowance; only a draft has trials, and an active line has its jobs.
 	 */
 	takeTrial(id: string, input: Pick<NewItem, "title" | "body" | "issue">): Job {
-		const f = this.get(id);
+		const f = this.mine(id);
+		if (f.move) throw new EngineError("BUSY", "It's about to move: try the issue once it's there, or take the move back.");
 		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already: put the item in its queue.`);
 		this.projectFor(f.project);
 		if (this.trials(id).some((j) => !FINISHED.has(j.status))) throw new EngineError("INVALID", "It has a trial already: finish it, or discard it first.");
@@ -503,6 +553,7 @@ export class Factories {
 	 */
 	requeue(jobId: string, now?: Pick<QueueItem, "title" | "body" | "issue">): QueueItem {
 		const job = this.job(jobId);
+		this.mine(job.factory);
 		if (job.trial) throw new EngineError("INVALID", "That's a trial: start another from Setup.");
 		if (!FINISHED.has(job.status) && job.status !== "unverified") throw new EngineError("INVALID", "Cancel the job first, or wait until it ends.");
 		if (this.store.queue(job.factory).some((i) => i.requeueOf === job.id)) throw new EngineError("INVALID", "It's in the queue already.");
