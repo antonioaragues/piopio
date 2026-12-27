@@ -73,7 +73,7 @@ export class ChannelsService {
 				const entry = def.channels?.[id];
 				const now = live.find((c) => c.id === id);
 				const workspace = def.channels?.slack?.place;
-				return { id, name, connected: Boolean(entry), paired: Boolean(owner?.channels?.[id]), ...(id === "slack" && workspace ? { place: workspace } : {}), approve: entry?.approve ?? false, ...(now?.broken ? { broken: now.broken } : {}), refused: now?.refused ?? [] };
+				return { id, name, connected: Boolean(entry), paired: Boolean(owner?.channels?.[id]), ...(id === "slack" && workspace ? { place: workspace } : {}), ...(id === "slack" && def.channels?.slack ? { team: def.channels.slack.team } : {}), approve: entry?.approve ?? false, ...(now?.broken ? { broken: now.broken } : {}), refused: now?.refused ?? [], ...(now?.places ? { places: now.places } : {}), ...(now?.refusedPlaces.length ? { refusedPlaces: now.refusedPlaces } : {}) };
 			}),
 			preferred: owner?.preferred === "telegram" || owner?.preferred === "slack" ? owner.preferred : "inapp",
 			...mine,
@@ -151,6 +151,12 @@ export class ChannelsService {
 	async letIn(agent: string, channel: ChannelKind, person: string): Promise<void> {
 		if (await this.elsewhere(agent, "channels.letIn", { agent, channel, person })) return;
 		await (await this.host.channels(agent)).letIn(channel, person);
+		this.host.changed(agent);
+	}
+
+	async answerIn(agent: string, channel: ChannelKind, place: string, on: boolean): Promise<void> {
+		if (await this.elsewhere(agent, "channels.answerIn", { agent, channel, place, on })) return;
+		await (await this.host.channels(agent)).answerIn(channel, place, on);
 		this.host.changed(agent);
 	}
 

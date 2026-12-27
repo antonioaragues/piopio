@@ -13,7 +13,7 @@ import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import { AgentRuntime } from "../runtimes/agent.js";
 import { describeAgentChange } from "../agent-change.js";
-import { alwaysLabel, applySelfChange, carriedNotes, type SelfChange, type AgentMemoryMethod, CLOUD_MEMORY, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
+import { alwaysLabel, applySelfChange, placeKey, carriedNotes, type SelfChange, type AgentMemoryMethod, CLOUD_MEMORY, type Envelope, type PeerLog, newDefinition, modelOf, nextFire, validate, TEMPLATES, type AgentDefinition, type DefinitionError, type Watch } from "@piopio/runtime";
 import { exportTranscript } from "../export.js";
 import type { ConsultBridge } from "../consult.js";
 import { systemZone, type Automation } from "../automations/model.js";
@@ -278,7 +278,12 @@ export class Agents {
 			return { contactId: c.id, name: c.name, role: c.role, conversationId: `person:${c.id}`, started: p?.started ?? false, ...(p?.lastAt ? { lastAt: p.lastAt } : {}), ...(p?.preview ? { preview: p.preview } : {}) };
 		});
 		const agents = (await runtime.peers()).map((a) => ({ contactId: `agent:${a.id}`, name: a.name, role: "agent" as const, conversationId: `agent:${a.id}`, started: true, ...(a.lastAt ? { lastAt: a.lastAt } : {}), ...(a.preview ? { preview: a.preview } : {}) }));
-		return [...humans, ...agents];
+		// The channels it has answered in, to read what was said there.
+		const places = (def.channels?.slack?.places ?? []).flatMap((place) => {
+			const p = people.find((x) => x.contactId === placeKey("slack", place.id));
+			return p?.started ? [{ ...p, name: place.name, role: "place" as const, conversationId: `person:${p.contactId}` }] : [];
+		});
+		return [...humans, ...places, ...agents];
 	}
 
 	/** Runs, held messages and what fires next (the Runs tab). */
@@ -1055,6 +1060,7 @@ export class Agents {
 			{ id: "owner", label: def.contacts.find((c) => c.role === "owner")?.name ?? "Owner", bank: `${def.id}/owner` },
 			{ id: "shared", label: "Shared", bank: `${def.id}/shared` },
 			...def.contacts.filter((c) => c.role === "contact").map((c) => ({ id: `contacts/${c.id}`, label: c.name, bank: `${def.id}/contacts/${c.id}` })),
+			...(def.channels?.slack?.places ?? []).map((p) => ({ id: `places/slack_${p.id}`, label: p.name, bank: `${def.id}/places/slack_${p.id}` })),
 		];
 		// A cloud agent's memory is kept up there: its views ask the cloud (`cloudMemory`).
 		return { provider: this.isCloud(ref.id) ? CLOUD_MEMORY : (def.memory?.provider ?? "builtin"), partitions };

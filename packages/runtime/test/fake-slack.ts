@@ -14,6 +14,9 @@ export function fakeSlack() {
 		/** What each conversation has, by its id. */
 		history: {} as Record<string, Written[]>,
 		profiles: {} as Record<string, Record<string, string>>,
+		/** What its app may do, and the channels it's in. */
+		scopes: "chat:write,channels:read,groups:read",
+		channels: {} as Record<string, Record<string, unknown>>,
 		sockets: [] as FakeSocket[],
 		confirmed: [] as string[],
 		/** Every call fails with this. */
@@ -36,7 +39,7 @@ export function fakeSlack() {
 			const body = (headers["content-type"]!.startsWith("application/json") ? JSON.parse(String(init.body)) : Object.fromEntries(new URLSearchParams(String(init.body)))) as Record<string, any>;
 			const key = headers.authorization!.replace("Bearer ", "");
 			slack.calls.push({ method, key, body });
-			const answer = (reply: object) => new Response(JSON.stringify(reply));
+			const answer = (reply: object) => new Response(JSON.stringify(reply), { headers: { "x-oauth-scopes": slack.scopes } });
 			if (slack.dead) return answer({ ok: false, error: slack.dead });
 			const wants = method === "apps.connections.open" ? SLACK_KEYS.app : SLACK_KEYS.bot;
 			if (key !== wants) return answer({ ok: false, error: "invalid_auth" });
@@ -62,6 +65,8 @@ export function fakeSlack() {
 					return answer({ ok: true, channels: Object.keys(slack.history).map((id) => ({ id, user: id.replace("D", "U") })) });
 				case "conversations.history":
 					return answer({ ok: true, messages: (slack.history[body.channel] ?? []).filter((m) => Number(m.ts) > Number(body.oldest)).reverse() });
+				case "conversations.info":
+					return answer(slack.channels[body.channel] ? { ok: true, channel: slack.channels[body.channel] } : { ok: false, error: "missing_scope" });
 				case "conversations.open":
 					return answer({ ok: true, channel: { id: String(body.users).replace("U", "D") } });
 				case "users.profile.get":

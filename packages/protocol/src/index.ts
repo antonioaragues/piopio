@@ -2771,8 +2771,8 @@ export const methods = {
 	"agents.conversations": {
 		params: Type.Object({ ref: ContainerRef }),
 		result: Type.Object({
-			/** People, then other agents it has talked with (`agent:<id>`, read-only). */
-			people: Type.Array(Type.Object({ contactId: Type.String(), name: Type.String(), role: literals("owner", "contact", "agent"), conversationId: Type.String(), started: Type.Boolean(), lastAt: Type.Optional(Type.String()), preview: Type.Optional(Type.String()) })),
+			/** People, the channels it answers in (`person:place:…`, read-only), then other agents it has talked with (`agent:<id>`, read-only). */
+			people: Type.Array(Type.Object({ contactId: Type.String(), name: Type.String(), role: literals("owner", "contact", "place", "agent"), conversationId: Type.String(), started: Type.Boolean(), lastAt: Type.Optional(Type.String()), preview: Type.Optional(Type.String()) })),
 		}),
 	},
 	/** A trace (AA5): every message between agents it holds, as a tree (`parent`), with what answering cost. */

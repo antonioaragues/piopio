@@ -16,8 +16,10 @@ const DAY = 24 * 3600_000;
 /** A connection is replaced this often: one that died without saying so leaves nobody listening no longer than this. */
 const REFRESH_MS = 10 * 60_000;
 
+/** To see what a channel it's in is called, not what's written there. An app made before 2026-12-27 doesn't have them. */
+const PLACES = ["channels:read", "groups:read"];
 /** What the app may do: write, read what's written to it in private, and hear when it's mentioned. */
-const SCOPES = ["app_mentions:read", "chat:write", "files:write", "im:history", "im:read", "im:write", "reactions:write", "users.profile:read"];
+const SCOPES = ["app_mentions:read", ...PLACES, "chat:write", "files:write", "im:history", "im:read", "im:write", "reactions:write", "users.profile:read"];
 
 /** The app Slack makes for an agent (§5.1). */
 export function slackManifest(agent: { name: string; description?: string }): Record<string, unknown> {
@@ -43,7 +45,7 @@ export function slackManifest(agent: { name: string; description?: string }): Re
 /** Slack's page for making that app by hand, already filled in. */
 export const slackManifestLink = (agent: { name: string; description?: string }): string => `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest(agent)))}`;
 
-type Reply = { ok: boolean; error?: string } & Record<string, unknown>;
+type Reply = { ok: boolean; error?: string; scopes?: string } & Record<string, unknown>;
 type SlackMessage = { type?: string; subtype?: string; channel?: string; channel_type?: string; user?: string; bot_id?: string; text?: string; ts?: string; thread_ts?: string; team?: string; files?: unknown[] };
 type Socket = Pick<WebSocket, "send" | "close" | "addEventListener">;
 
@@ -107,9 +109,15 @@ function inbound(m: SlackMessage, team: string, mention: boolean): Extract<Inbou
 /** What the socket brought, for the layer. */
 export function slackInbound(envelope: { type?: string; payload?: unknown }): Inbound | undefined {
 	if (envelope.type === "events_api") {
-		const p = envelope.payload as { team_id?: string; event?: SlackMessage } | undefined;
+		const p = envelope.payload as { team_id?: string; event?: SlackMessage; is_ext_shared_channel?: boolean; authorizations?: { user_id?: string; is_bot?: boolean }[] } | undefined;
 		if (!p?.team_id || !p.event) return undefined;
-		if (p.event.type === "app_mention") return inbound(p.event, p.team_id, true);
+		if (p.event.type === "app_mention") {
+			// Its own name isn't part of what they ask.
+			const me = p.authorizations?.find((a) => a.is_bot)?.user_id;
+			const text = me ? (p.event.text ?? "").replace(new RegExp(`^\\s*<@${me}(\\|[^<>]*)?>[\\s,:]*`), "").replace(new RegExp(`<@${me}(\\|[^<>]*)?>`, "g"), "@you") : p.event.text;
+			const event = inbound({ ...p.event, ...(text === undefined ? {} : { text }) }, p.team_id, true);
+			return event && p.is_ext_shared_channel ? { ...event, shared: true } : event;
+		}
 		return p.event.type === "message" && p.event.channel_type === "im" ? inbound(p.event, p.team_id, false) : undefined;
 	}
 	if (envelope.type === "interactive") {
@@ -145,7 +153,7 @@ export function slackAdapter(options: { fetch?: typeof fetch; api?: string; sock
 		} catch (error) {
 			throw error instanceof ChannelError ? error : new ChannelError("Slack can't be reached", true);
 		}
-		if (reply.ok) return reply;
+		if (reply.ok) return { ...reply, scopes: response.headers.get("x-oauth-scopes") ?? "" };
 		const error = reply.error ?? "unknown error";
 		throw new ChannelError(WORDS[error] ?? error.replaceAll("_", " "), LATER.has(error), undefined, error in DEAD);
 	};
@@ -231,7 +239,7 @@ export function slackAdapter(options: { fetch?: typeof fetch; api?: string; sock
 			} catch (error) {
 				throw new Error(`Slack didn't accept the key that starts with xapp-: ${(error as Error).message}. It needs connections:write.`);
 			}
-			return { account: String(who.user ?? "The app"), place: String(who.team ?? "Slack"), team: String(who.team_id), ...(typeof who.user_id === "string" ? { id: who.user_id } : {}) };
+			return { account: String(who.user ?? "The app"), place: String(who.team ?? "Slack"), team: String(who.team_id), ...(typeof who.user_id === "string" ? { id: who.user_id } : {}), places: PLACES.every((s) => who.scopes!.split(/[,\s]+/).includes(s)) };
 		},
 		pairing: (_account: ChannelAccount, code) => ({ byHand: `Now send me ${code} in Slack, from your account, so I know it's you. It works once, for an hour.` }),
 		send,
@@ -249,6 +257,10 @@ export function slackAdapter(options: { fetch?: typeof fetch; api?: string; sock
 			const reply = (await call(secrets.bot, "conversations.open", { users: person.split("/")[1] })) as Reply & { channel?: { id?: string } };
 			if (!reply.channel?.id) throw new ChannelError("Slack didn't open the conversation", true);
 			return reply.channel.id;
+		},
+		place: async (secrets, to) => {
+			const { channel: c } = (await call(secrets.bot, "conversations.info", { channel: place(to).channel }, true)) as Reply & { channel?: { name?: string; is_private?: boolean; is_mpim?: boolean; is_ext_shared?: boolean; is_pending_ext_shared?: boolean } };
+			return c && { name: c.is_mpim ? "" : (c.name ?? ""), ...(c.is_private || c.is_mpim ? { private: true } : {}), ...(c.is_ext_shared || c.is_pending_ext_shared ? { shared: true } : {}) };
 		},
 		who: async (secrets, person) => {
 			const { profile } = (await call(secrets.bot, "users.profile.get", { user: person.split("/")[1] }, true)) as Reply & { profile?: { display_name?: string; real_name?: string; title?: string } };

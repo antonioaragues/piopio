@@ -9,7 +9,7 @@ export function echoModel(gate: { release?: () => void }) {
 		const last = context.messages.at(-1)!;
 		if (last.role === "toolResult") return fauxAssistantMessage([fauxText(`Done: ${textOf(last.content)}`)]);
 		const text = textOf([...context.messages].reverse().find((m) => m.role === "user")!.content).replace(/^\[Sent [^\]\n]*\](\n\n)?/, "");
-		const call = /^call: (\w+) \| (\{.*\})$/s.exec(text.trim());
+		const call = /^(?:[^\n]+ wrote in [^\n]+:\n)?call: (\w+) \| (\{.*\})$/s.exec(text.trim());
 		if (call) return fauxAssistantMessage([fauxToolCall(call[1]!, JSON.parse(call[2]!) as never)], { stopReason: "toolUse" });
 		if (text.startsWith("slow")) await new Promise<void>((r, stopped) => {
 			gate.release = r;

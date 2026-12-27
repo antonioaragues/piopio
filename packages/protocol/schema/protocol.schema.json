@@ -45564,6 +45564,9 @@
 							"place": {
 								"type": "string"
 							},
+							"team": {
+								"type": "string"
+							},
 							"approve": {
 								"type": "boolean"
 							},
@@ -45599,6 +45602,51 @@
 										}
 									},
 									"title": "RefusedPerson"
+								}
+							},
+							"places": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"id",
+										"name",
+										"since"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										},
+										"private": {
+											"type": "boolean"
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "AnswerPlace"
+								}
+							},
+							"refusedPlaces": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"title": "RefusedPlace"
 								}
 							}
 						},
@@ -45968,6 +46016,44 @@
 			}
 		},
 		"channels.letIn.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"channels.answerIn.params": {
+			"type": "object",
+			"required": [
+				"agent",
+				"channel",
+				"place",
+				"on"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				},
+				"channel": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "telegram"
+						},
+						{
+							"type": "string",
+							"const": "slack"
+						}
+					],
+					"title": "ChannelKind"
+				},
+				"place": {
+					"type": "string"
+				},
+				"on": {
+					"type": "boolean"
+				}
+			}
+		},
+		"channels.answerIn.result": {
 			"type": "object",
 			"properties": {}
 		},
@@ -70332,6 +70418,10 @@
 									{
 										"type": "string",
 										"const": "contact"
+									},
+									{
+										"type": "string",
+										"const": "place"
 									},
 									{
 										"type": "string",

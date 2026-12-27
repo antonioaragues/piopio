@@ -13,7 +13,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { defineDoc, defineTask, SubmissionSettled, type ConversationId, type Harness, type JsonObject } from "@earendil-works/pi-durable";
 import type { ApprovalAsk, TimelineItem } from "@piopio/protocol";
 import { approvalText } from "../agents/approval-text.js";
-import type { AgentDefinition, ChannelId, Contact } from "../agents/definition.js";
+import { type AgentDefinition, type ChannelId, type Contact, isPlace, type Place, placeKey, placeOf } from "../agents/definition.js";
 import type { Approval } from "../agents/safety.js";
 import { USER_ENTRY } from "../timeline/input.js";
 import { replacedVisuals, SHOW_VISUAL } from "../timeline/visuals.js";
@@ -118,6 +118,19 @@ type Newcomer = {
 	refused?: boolean;
 };
 
+/** A channel someone mentioned the agent in, and the owner is asked whether it answers there (CN15). */
+type NewPlace = {
+	channel: ChannelId;
+	place: Omit<Place, "since">;
+	/** Unset: it was allowed before, and the owner took it back. */
+	approvalId?: string;
+	waiting: { eventId: string; text: string; to: Address; person: string }[];
+	refused?: boolean;
+};
+
+/** Who wrote a message in a channel, kept with it. `contactId`: someone the agent talks with in private too. */
+export type Asked = { by: string; contactId?: string; event: string };
+
 const mended = (doc: ChannelState, channel: ChannelId): void => {
 	if (doc.broken?.[channel]) doc.broken = Object.fromEntries(Object.entries(doc.broken).filter(([k]) => k !== channel));
 };
@@ -127,6 +140,8 @@ const plainName = (name: string | undefined) => (name ?? "").replace(/[^\p{L}\p{
 
 /** The tool name an approval about someone new carries: no call waits on it. */
 export const LET_IN = "let_in";
+/** The same, about a channel. */
+export const ANSWER_IN = "answer_in";
 
 type ChannelState = {
 	/** Events handled, newest last (`telegram:123`). */
@@ -139,17 +154,18 @@ type ChannelState = {
 	answering?: string[];
 	cards?: Card[];
 	newcomers?: Newcomer[];
+	newPlaces?: NewPlace[];
 	/** Channels that stopped working, since when and why, until they're connected again. */
 	broken?: Partial<Record<ChannelId, { at: string; why: string }>>;
 };
 
 /** How a channel is, for Setup. */
-export type ChannelStatus = { id: ChannelId; name: string; broken?: { at: string; why: string }; refused: { person: string; name: string }[] };
+export type ChannelStatus = { id: ChannelId; name: string; broken?: { at: string; why: string }; refused: { person: string; name: string }[]; places?: Place[]; refusedPlaces: { id: string; name: string }[] };
 
 const ChannelDoc = defineDoc<ChannelState>({ kind: "piopio.channels", version: 1, scope: "session", initial: () => ({}), checkpointWhen: () => false });
 
-/** What a task sends, and where. */
-type SendInput = { channel: ChannelId; to: Address; contactId: string } & ({ what: "answer"; text: string; event: string } | { what: "text"; text: string } | { what: "card"; card: string } | { what: "close"; card: string });
+/** What a task sends, and where. `asked`: written in a channel, by whom. `from`: asked in that channel, and answered in private. */
+type SendInput = { channel: ChannelId; to: Address; contactId: string } & ({ what: "answer"; text: string; event: string; asked?: Asked; from?: string } | { what: "text"; text: string } | { what: "card"; card: string } | { what: "close"; card: string });
 type Range = { conversationId: string; first: number; answer: number };
 type SendState = { phase: "start" } | { phase: "settled" } | ({ phase: "send"; sent: number; tries: number; since?: number } & Partial<Range>);
 /** One message to send: made when its moment comes. */
@@ -180,6 +196,8 @@ export class AgentChannels {
 	/** The last message saved, until it's in line for its turn: the next one waits for it, so they're answered in order. */
 	private readonly entering = new Map<string, () => void>();
 	private entered: Promise<void> = Promise.resolve();
+	/** What people who write in channels are called, by their id. */
+	private readonly names = new Map<string, string>();
 
 	constructor(
 		private readonly agent: ChannelsAgent,
@@ -195,15 +213,22 @@ export class AgentChannels {
 					const input = task.input;
 					if (input.what !== "answer") return runtime.commit(() => ({ status: "running", checkpoint: { phase: "send", sent: 0, tries: 0 } }), context);
 					const conversation = await runtime.conversation(runtime.conversationId, context);
-					if (!conversation) return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+					// Taken back while it waited its turn: nothing is answered there any more.
+					const place = isPlace(input.contactId) ? placeOf(self.def, input.contactId) : undefined;
+					if (!conversation || (isPlace(input.contactId) && !place)) {
+						self.entering.get(input.event)?.();
+						return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
+					}
 					await self.host?.ready?.().catch(() => undefined);
 					await self.agent.beforeTurn(input.contactId, runtime.conversationId, input.text).catch(() => undefined);
 					// The chat in Piopio says which channel it came by.
-					const entry = { kind: USER_ENTRY, data: { text: input.text, via: self.adapter(input.channel)?.name ?? input.channel } };
+					const name = self.adapter(input.channel)?.name ?? input.channel;
+					const entry = { kind: USER_ENTRY, data: { text: input.text, via: input.asked?.by ?? (input.from ? `${name}, in ${input.from}` : name), ...(input.asked ? { asked: input.asked } : {}) } };
+					const content = place ? `${input.asked?.by ?? "Someone"} wrote in ${place.name}:\n${input.text}` : input.from ? `(Asked in ${input.from} on ${name}, where others read. You answer here, in private.)\n${input.text}` : input.text;
 					let submission: unknown;
 					// The admission and the sleep are one commit, as in settled.ts.
 					await runtime.commit(async (tx) => {
-						submission = await conversation.admit(tx, { type: "input", content: input.text, entry, whenBusy: "followUp", notify: { taskId: runtime.taskId, key: KEY } } as never);
+						submission = await conversation.admit(tx, { type: "input", content, entry, whenBusy: "followUp", notify: { taskId: runtime.taskId, key: KEY } } as never);
 						return { status: "sleeping", signals: [SubmissionSettled.key(KEY)], checkpoint: { phase: "settled" } };
 					}, context);
 					self.host?.queued?.(input.contactId, String(submission), input.text);
@@ -229,7 +254,7 @@ export class AgentChannels {
 					const done = () => runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 					const adapter = self.adapter(input.channel);
 					// Disconnected since: there's nowhere to send it.
-					if (!adapter || !self.def.channels?.[input.channel]) return done();
+					if (!adapter || !self.def.channels?.[input.channel] || (isPlace(input.contactId) && !placeOf(self.def, input.contactId))) return done();
 					const now = runtime.now();
 					const secrets = await self.host!.secrets(input.channel).catch(() => undefined);
 					if (!secrets) {
@@ -280,7 +305,7 @@ export class AgentChannels {
 		if (event.kind === "button") return this.press(adapter, event, id);
 		const contact = this.def.contacts.find((c) => c.channels?.[channel] === event.person);
 		if (event.kind === "late") return this.late(adapter, event, id, contact);
-		if (!event.private) return this.elsewhere(adapter, event, id);
+		if (!event.private) return this.mentioned(adapter, event, id, contact);
 		if (!contact) return this.stranger(adapter, event, id);
 		// The link opened again.
 		if (event.opened !== undefined) return this.saw(id);
@@ -320,7 +345,7 @@ export class AgentChannels {
 	}
 
 	/** Saves the event with the task that will answer it, then shows it's working. */
-	private async turn(adapter: ChannelAdapter, contact: Contact, to: Address, text: string, id: string, change: (doc: ChannelState) => void = () => {}): Promise<void> {
+	private async turn(adapter: ChannelAdapter, contact: Contact, to: Address, text: string, id: string, change: (doc: ChannelState) => void = () => {}, more: { asked?: Asked; from?: string } = {}): Promise<void> {
 		// The message before this one is in line for its turn first. A stop loses this wait, not the message.
 		await this.entered;
 		const conversation = await this.agent.conversation(contact.id);
@@ -336,7 +361,7 @@ export class AgentChannels {
 				const doc = await tx.doc(ChannelDoc);
 				doc.seen = keep(doc.seen, id, 500);
 				change(doc);
-				await tx.createTask(this.task, { what: "answer", channel: adapter.id, to, contactId: contact.id, text, event: id }, { ownership: { kind: "conversation" }, conversationId: conversation.id, background: true });
+				await tx.createTask(this.task, { what: "answer", channel: adapter.id, to, contactId: contact.id, text, event: id, ...more }, { ownership: { kind: "conversation" }, conversationId: conversation.id, background: true });
 			}, this.agent.context);
 		} catch (error) {
 			entered();
@@ -345,7 +370,196 @@ export class AgentChannels {
 		void this.host!.secrets(adapter.id).then((secrets) => (secrets ? adapter.working?.(secrets, to, id.slice(adapter.id.length + 1)) : undefined)).catch(() => undefined);
 	}
 
-	/** Somewhere others read: one fixed line a day (CN5). */
+	// ── In a channel (CN15) ──
+
+	/** Mentioned where others read: it answers in the channels the owner allowed, and asks about the others. */
+	private async mentioned(adapter: ChannelAdapter, event: Extract<Inbound, { kind: "message" }>, id: string, contact: Contact | undefined): Promise<void> {
+		const def = this.def;
+		const allowed = def.channels?.slack?.places;
+		// Its app can't see which channel it is, or nobody has shown yet that the agent is theirs.
+		if (adapter.id !== "slack" || !adapter.place || !allowed || !def.contacts.some((c) => c.role === "owner" && c.channels?.slack)) return event.shared ? this.saw(id) : this.elsewhere(adapter, event, id);
+		const where = adapter.home?.(event.to) ?? event.to;
+		if (event.shared) return this.shared(adapter, event.to, where, id);
+		const place = placeOf(def, placeKey(adapter.id, where));
+		if (!place) return this.newPlace(adapter, event, id, where, contact);
+		if (!event.text) {
+			await this.saw(id);
+			return this.tell(adapter, event.to, "What do you need? Write it in the message that mentions me: I don't see the others.");
+		}
+		// A key never reaches the model, and here everyone has read it.
+		if (adapter.secrets(event.text)) {
+			await this.saw(id);
+			return this.tell(adapter, event.to, "That looks like a key, and everyone here can read it. Turn it off where it came from: I haven't kept it.");
+		}
+		if (await this.agent.intercept(place.id, event.text, adapter.id)) return this.saw(id);
+		await this.turn(adapter, place, event.to, event.text, id, undefined, { asked: await this.askedBy(adapter, event.person, id) });
+	}
+
+	private async askedBy(adapter: ChannelAdapter, person: string, event: string): Promise<Asked> {
+		const contact = this.def.contacts.find((c) => c.channels?.[adapter.id] === person);
+		if (contact && contact.name !== "owner") return { by: contact.name, contactId: contact.id, event };
+		let name = this.names.get(person);
+		if (!name) {
+			const secrets = await this.host!.secrets(adapter.id);
+			const who = secrets && (await adapter.who?.(secrets, person).catch(() => undefined));
+			if (who) this.names.set(person, (name = plainName(who.name)));
+		}
+		return { by: name ?? "Someone", ...(contact ? { contactId: contact.id } : {}), event };
+	}
+
+	/** People from another company read it: no answer, and the owner is told once. */
+	private async shared(adapter: ChannelAdapter, to: Address, where: string, id: string, name?: string): Promise<void> {
+		const key = `shared:${adapter.id}:${where}`;
+		const told = (await this.state()).told?.[key];
+		await this.change((doc) => {
+			doc.seen = keep(doc.seen, id, 500);
+			doc.told = { ...doc.told, [key]: new Date().toISOString().slice(0, 10) };
+		});
+		if (told) return;
+		const known = name ?? (await this.lookUp(adapter, to).catch(() => undefined))?.name ?? "a channel";
+		await this.agent.notice(`Someone mentioned me in ${known} on ${adapter.name}, which is shared with another company. I don't answer in those.`);
+	}
+
+	/** What a channel is called, and who reads it. Throws when it may be known later. */
+	private async lookUp(adapter: ChannelAdapter, to: Address): Promise<{ name: string; private?: boolean; shared?: boolean }> {
+		const secrets = await this.host!.secrets(adapter.id);
+		try {
+			const found = secrets && (await adapter.place?.(secrets, to));
+			const name = found?.name.replace(/[^\p{L}\p{N}\p{M}_.-]+/gu, "").slice(0, 80);
+			return { ...found, name: name ? `#${name}` : "a group conversation" };
+		} catch (error) {
+			if (error instanceof ChannelError && error.later) throw error;
+			return { name: "a group conversation", private: true };
+		}
+	}
+
+	/** The first mention in a channel asks the owner; until they say yes it doesn't answer there. */
+	private async newPlace(adapter: ChannelAdapter, event: Extract<Inbound, { kind: "message" }>, id: string, where: string, contact: Contact | undefined): Promise<void> {
+		const mine = (p: NewPlace) => p.channel === adapter.id && p.place.id === where;
+		const known = (await this.state()).newPlaces?.find(mine);
+		const mode = this.def.policies?.unknownSenders ?? "ask_owner";
+		if (known?.refused || (mode !== "ask_owner" && contact?.role !== "owner")) return this.saw(id);
+		const wrote = { eventId: id, text: event.text, to: event.to, person: event.person };
+		const asked = known?.approvalId ? await this.agent.approval(known.approvalId) : undefined;
+		if (known && asked?.status === "pending") {
+			return this.change((doc) => {
+				doc.seen = keep(doc.seen, id, 500);
+				const p = doc.newPlaces?.find(mine);
+				if (p && event.text) p.waiting = keep(p.waiting, wrote, 20);
+			});
+		}
+		const found = await this.lookUp(adapter, event.to);
+		if (found.shared) return this.shared(adapter, event.to, where, id, found.name);
+		const { by } = await this.askedBy(adapter, event.person, id);
+		const name = this.def.name;
+		const workspace = this.def.channels?.slack?.place;
+		const things = await this.agent.shared().catch(() => undefined);
+		const reads = `Everyone in ${found.name}${found.private && found.name.startsWith("#") ? ", a private channel" : ""}, guests included. What they ask counts in ${name}'s budget.`;
+		const hears = `What's in ${name}'s shared memory${things === undefined ? "" : things === 0 ? ", empty now" : `, ${things} thing${things === 1 ? "" : "s"} now`}, and what it remembers from there.`;
+		const cant = "Your apps, your files or your other agents, even if you ask it there.";
+		const text = event.text || "(Only the mention)";
+		const place = { id: where, name: found.name, ...(found.private ? { private: true } : {}) };
+		const approval = await this.agent.request({
+			key: `${ANSWER_IN}:${adapter.id}:${where}`,
+			tool: ANSWER_IN,
+			args: { channel: adapter.id, place: where, name: found.name },
+			title: `Answer in ${found.name}?`,
+			ask: {
+				question: `Answer in **${found.name}**?`,
+				done: `**${name}** answers in **${found.name}** when someone mentions it`,
+				notDone: `**${name}** won't answer in **${found.name}**`,
+				verb: found.name.startsWith("#") && found.name.length <= 24 ? `Allow in ${found.name}` : "Allow There",
+				text: text.length > 600 ? `${text.slice(0, 599)}…` : text,
+				rows: [{ label: "Who reads it", value: reads }, { label: "Can hear", value: hears }, { label: "Can't use", value: cant }],
+				context: `Asked by ${contact?.role === "owner" ? "you" : by}${workspace ? `, in ${workspace}` : ""}`,
+				fields: [
+					{ id: "wrote", label: "Wrote", kind: "text", value: { text } },
+					{ id: "reads", label: "Who reads it", kind: "line", value: { text: reads } },
+					{ id: "hears", label: "Can hear", kind: "line", value: { text: hears } },
+					{ id: "cant", label: "Can't use", kind: "line", value: { text: cant } },
+				],
+				locked: "It's what they wrote.",
+			},
+		});
+		await this.change((doc) => {
+			doc.seen = keep(doc.seen, id, 500);
+			doc.newPlaces = keep((doc.newPlaces ?? []).filter((p) => !mine(p)), { channel: adapter.id, place, approvalId: approval.id, waiting: [...(known?.waiting ?? []), ...(event.text ? [wrote] : [])].slice(-20) }, 200);
+		});
+	}
+
+	/** The owner answered about a channel: what was asked there meanwhile gets its answer, or it stays quiet. */
+	private async settledIn({ channel, place }: NewPlace, yes: boolean): Promise<void> {
+		const mine = (p: NewPlace) => p.channel === channel && p.place.id === place.id;
+		if (!yes) {
+			return this.change((doc) => {
+				const p = doc.newPlaces?.find(mine);
+				if (p) (p.refused = true), (p.waiting = []);
+			});
+		}
+		const adapter = this.adapter(channel);
+		// Disconnected, or connected to another workspace, since.
+		if (!adapter || !this.def.channels?.slack?.places) return;
+		if (!this.def.channels.slack.places.some((p) => p.id === place.id)) {
+			await this.host!.save((def) => {
+				const places = def.channels?.slack?.places;
+				if (places && !places.some((p) => p.id === place.id)) places.push({ ...place, since: new Date().toISOString() });
+			}, `Answer in ${place.name}`);
+		}
+		const there = placeOf(this.def, placeKey(channel, place.id));
+		if (!there) return;
+		for (let next = (await this.state()).newPlaces?.find(mine)?.waiting[0]; next; next = (await this.state()).newPlaces?.find(mine)?.waiting[0]) {
+			const { eventId, text, to, person } = next;
+			const taken = (doc: ChannelState) => {
+				const p = doc.newPlaces?.find(mine);
+				if (p) p.waiting = p.waiting.filter((w) => w.eventId !== eventId);
+			};
+			if (adapter.secrets(text) || (await this.agent.intercept(there.id, text, channel))) await this.change(taken);
+			else await this.turn(adapter, there, to, text, eventId, taken, { asked: await this.askedBy(adapter, person, eventId) });
+		}
+		await this.change((doc) => void (doc.newPlaces = (doc.newPlaces ?? []).filter((p) => !mine(p))));
+	}
+
+	/** From Setup: it stops answering in a channel, or answers in one the owner had said no to. */
+	async answerIn(channel: ChannelId, id: string, on: boolean): Promise<void> {
+		return this.queue(async () => {
+			const mine = (p: NewPlace) => p.channel === channel && p.place.id === id;
+			if (on) {
+				const known = (await this.state()).newPlaces?.find((p) => mine(p) && p.refused);
+				if (known) await this.settledIn(known, true);
+				return;
+			}
+			const place = this.def.channels?.slack?.places?.find((p) => p.id === id);
+			if (!place) return;
+			await this.change((doc) => {
+				const { since: _since, ...rest } = place;
+				doc.newPlaces = keep((doc.newPlaces ?? []).filter((p) => !mine(p)), { channel, place: rest, waiting: [], refused: true }, 200);
+			});
+			await this.host!.save((def) => {
+				const slack = def.channels?.slack;
+				if (slack?.places) slack.places = slack.places.filter((p) => p.id !== id);
+			}, `Stop answering in ${place.name}`);
+		});
+	}
+
+	/**
+	 * What someone asked in a channel, answered in their own conversation and with their own rights there. Only their
+	 * words go, as the platform brought them. False when they don't talk with the agent in private.
+	 */
+	async inPrivate(placeId: string, { text, asked }: { text: string; asked: Asked }): Promise<boolean> {
+		const place = placeOf(this.def, placeId);
+		const contact = asked.contactId ? this.def.contacts.find((c) => c.id === asked.contactId) : undefined;
+		const where = place && contact && (await this.reach(contact.id, place.channel));
+		if (!where) return false;
+		const id = `${asked.event}-private`;
+		await this.queue(async () => {
+			// The call may run again after a stop.
+			if ((await this.state()).seen?.includes(id)) return;
+			await this.turn(where.adapter, contact, where.to, text, id, undefined, { from: place.name });
+		});
+		return true;
+	}
+
+	/** Somewhere others read, and it can't answer: one fixed line a day (CN5). */
 	private async elsewhere(adapter: ChannelAdapter, event: Extract<Inbound, { kind: "message" }>, id: string): Promise<void> {
 		const place = `${adapter.id}:${adapter.home?.(event.to) ?? event.to}`;
 		const today = new Date().toISOString().slice(0, 10);
@@ -557,6 +771,7 @@ export class AgentChannels {
 		const { moved, owner: person } = options;
 		const pairing: Pairing = { code: randomHex(6), until: Date.now() + HOUR };
 		const account = await adapter.check(secrets);
+		const broken = (await this.state()).broken?.[channel];
 		const entry = await this.host!.keep(channel, secrets, account, pairing);
 		// Another bot numbers its events its own way.
 		await this.change((doc) => {
@@ -565,9 +780,14 @@ export class AgentChannels {
 			if (adapter.open) doc.addresses = Object.fromEntries(Object.entries(doc.addresses ?? {}).filter(([k]) => !k.startsWith(`${channel}:`)));
 			mended(doc, channel);
 		});
-		const approve = moved && this.def.channels?.[channel]?.approve;
+		const before = this.def.channels?.[channel];
+		// Its app updated, for the same person in the same workspace: what they had chosen stays.
+		const same = Boolean(person && channel === "slack" && this.def.channels?.slack?.team === account.team && this.def.contacts.some((c) => c.role === "owner" && c.channels?.slack === person));
+		const greeted = same && !broken;
+		const approve = (moved || same) && before?.approve;
+		const places = channel === "slack" && account.places ? { places: this.def.channels?.slack?.team === account.team ? (this.def.channels?.slack?.places ?? []) : [] } : {};
 		await this.host!.save((def) => {
-			def.channels = { ...def.channels, [channel]: { ...entry, ...(approve ? { approve } : {}) } };
+			def.channels = { ...def.channels, [channel]: { ...entry, ...places, ...(approve ? { approve } : {}) } };
 			const owner = def.contacts.find((c) => c.role === "owner");
 			if (!owner || moved) return;
 			if (person) {
@@ -582,6 +802,8 @@ export class AgentChannels {
 		await this.host!.connected?.(channel);
 		if (person && adapter.open) {
 			await this.host!.paired(channel);
+			// It was talking with them there already.
+			if (greeted) return { account, pairing };
 			const to = await adapter.open(secrets, person);
 			const owner = this.def.contacts.find((c) => c.role === "owner")!;
 			await this.enqueue({ what: "text", text: this.hello(), contactId: owner.id, channel, to }, (doc) => {
@@ -632,7 +854,10 @@ export class AgentChannels {
 			.filter((a) => this.def.channels?.[a.id])
 			.map((a) => {
 				const broken = state.broken?.[a.id];
-				return { id: a.id, name: a.name, ...(broken ? { broken } : {}), refused: (state.newcomers ?? []).filter((n) => n.channel === a.id && n.refused).map((n) => ({ person: n.person, name: n.name })) };
+				return { id: a.id, name: a.name, ...(broken ? { broken } : {}), refused: (state.newcomers ?? []).filter((n) => n.channel === a.id && n.refused).map((n) => ({ person: n.person, name: n.name })),
+					...(a.id === "slack" && this.def.channels?.slack?.places ? { places: this.def.channels.slack.places } : {}),
+					refusedPlaces: (state.newPlaces ?? []).filter((p) => p.channel === a.id && p.refused).map(({ place }) => ({ id: place.id, name: place.name })),
+				};
 			});
 	}
 
@@ -686,7 +911,7 @@ export class AgentChannels {
 		const at = { channel: adapter.id, to, contactId: owner.id };
 		const shown = this.def.channels?.[adapter.id]?.approve ? await this.shown(approval) : undefined;
 		// Nothing of the agent's waits on letting someone in.
-		const why = approval.tool === LET_IN ? "Someone new wrote to me" : "I need your OK before I go on";
+		const why = approval.tool === LET_IN ? "Someone new wrote to me" : approval.tool === ANSWER_IN ? "Someone mentioned me in a channel" : "I need your OK before I go on";
 		const text = shown && `${why}.\n\n${shown.text}`;
 		if (!shown || !text || text.length > adapter.limits.text || adapter.limits.buttons < 2 || shown.verb.length > (adapter.limits.label ?? Infinity)) {
 			return this.enqueue({ what: "text", text: `${why}: ${approval.title}${/[?!.…]$/.test(approval.title) ? "" : "."} Open Piopio to answer.`, ...at });
@@ -706,6 +931,10 @@ export class AgentChannels {
 				void this.queue(() => this.welcomed(newcomer, approval.status === "approved")).catch((error: unknown) => this.host?.log?.(`Letting ${newcomer.name} in: ${(error as Error).message}`));
 			}
 		}
+		if (approval.tool === ANSWER_IN && (approval.status === "approved" || approval.status === "denied")) {
+			const place = (await this.state()).newPlaces?.find((p) => p.approvalId === approval.id && !p.refused);
+			if (place) void this.queue(() => this.settledIn(place, approval.status === "approved")).catch((error: unknown) => this.host?.log?.(`Answering in ${place.place.name}: ${(error as Error).message}`));
+		}
 		const cards = ((await this.state()).cards ?? []).filter((c) => c.approvalId === approval.id && c.closed === undefined);
 		if (!cards.length) return;
 		const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: this.agent.tz() }).format(approval.decidedAt ? new Date(approval.decidedAt) : new Date());
@@ -717,8 +946,9 @@ export class AgentChannels {
 
 	/** After a start: cards whose approval was answered while this was stopped. */
 	async resume(): Promise<void> {
-		for (const { approvalId, refused } of (await this.state()).newcomers ?? []) {
-			const approval = refused ? undefined : await this.agent.approval(approvalId);
+		const { newcomers = [], newPlaces = [] } = await this.state();
+		for (const { approvalId, refused } of [...newcomers, ...newPlaces]) {
+			const approval = refused || !approvalId ? undefined : await this.agent.approval(approvalId);
 			if (approval && approval.status !== "pending") await this.settled(approval);
 		}
 		for (const card of (await this.state()).cards ?? []) {
@@ -809,7 +1039,9 @@ export class AgentChannels {
 		if (input.what !== "answer") return [async () => ({ card: input.card })];
 		const turn = await this.agent.turn(at.conversationId!, at.first!, at.answer!);
 		if (!turn) return [];
-		const parts = text(turn.answer);
+		// Asked in a channel, answered here: it says to what.
+		const asked = input.from ? `You asked in ${input.from}: “${input.text.length > 300 ? `${input.text.slice(0, 299)}…` : input.text}”\n\n` : "";
+		const parts = text(turn.answer && `${asked}${turn.answer}`);
 		// A visual another took the place of isn't sent (25 §3.4).
 		const replaced = replacedVisuals(turn.items);
 		for (const item of turn.items) {
@@ -837,7 +1069,8 @@ export class AgentChannels {
 		const question = questionIn(turn.items);
 		if (question) {
 			parts.push(async () => {
-				if (adapter.limits.buttons < question.options.length || question.options.some((o) => o.length > (adapter.limits.label ?? Infinity))) return { kind: "text", markdown: `${question.text}\n\n${question.options.map((o, i) => `${i + 1}. ${o}`).join("\n")}` };
+				// Anyone may answer in a channel, in words: a button is one person's.
+				if (isPlace(input.contactId) || adapter.limits.buttons < question.options.length || question.options.some((o) => o.length > (adapter.limits.label ?? Infinity))) return { kind: "text", markdown: `${question.text}\n\n${question.options.map((o, i) => `${i + 1}. ${o}`).join("\n")}` };
 				const id = `q${at.answer}-${input.channel}`;
 				await this.change((doc) => {
 					if (doc.cards?.some((c) => c.id === id)) return;
@@ -886,7 +1119,7 @@ export class AgentChannels {
 	private lost(adapter: ChannelAdapter, input: SendInput, why: string): string {
 		const what = input.what === "answer" ? "My answer" : input.what === "card" ? "A request for your OK" : "A message of mine";
 		const who = this.contact(input.contactId);
-		return `${what}${who && who.role !== "owner" ? ` to ${who.name}` : ""} didn't reach ${adapter.name} (${why}). It's only here in Piopio.`;
+		return `${what}${who && who.role !== "owner" ? ` ${isPlace(who.id) ? "in" : "to"} ${who.name}` : ""} didn't reach ${adapter.name} (${why}). It's only here in Piopio.`;
 	}
 
 	private async offer(card: Card): Promise<void> {
@@ -947,7 +1180,7 @@ export class AgentChannels {
 	}
 
 	private contact(id: string): Contact | undefined {
-		return this.def.contacts.find((c) => c.id === id);
+		return this.def.contacts.find((c) => c.id === id) ?? placeOf(this.def, id);
 	}
 
 	private adapter(channel: string | undefined): ChannelAdapter | undefined {

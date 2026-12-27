@@ -12,8 +12,8 @@ export type ChannelSecrets = Readonly<Record<string, string>>;
 /** What an adapter needs to write to someone: the layer keeps it and doesn't read it. */
 export type Address = string;
 
-/** A key works: whose app it is, where (a workspace, and its id), and its public link. `id`: its own id there. */
-export type ChannelAccount = { account: string; place?: string; team?: string; link?: string; id?: string };
+/** A key works: whose app it is, where (a workspace, and its id), and its public link. `id`: its own id there. `places`: it can see what channels are called. */
+export type ChannelAccount = { account: string; place?: string; team?: string; link?: string; id?: string; places?: boolean };
 
 export type Inbound =
 	| {
@@ -29,6 +29,8 @@ export type Inbound =
 			name?: string;
 			/** Only the two of them read it. */
 			private: boolean;
+			/** People from another organization read it too. */
+			shared?: boolean;
 			/** They opened the chat with the agent rather than wrote: the pairing code of the link they came by, or "". */
 			opened?: string;
 			/** When it was written (ms), where the platform says. */
@@ -89,6 +91,8 @@ export interface ChannelAdapter {
 	home?(to: Address): Address;
 	/** Opens a private conversation with someone who hasn't written yet. */
 	open?(secrets: ChannelSecrets, person: string): Promise<Address>;
+	/** What a place others read is called, and whether people from outside do. */
+	place?(secrets: ChannelSecrets, to: Address): Promise<{ name: string; private?: boolean; shared?: boolean } | undefined>;
 	/** What they're called there: information, never permission (CN7). */
 	who?(secrets: ChannelSecrets, person: string): Promise<{ name: string; handle?: string; title?: string } | undefined>;
 }

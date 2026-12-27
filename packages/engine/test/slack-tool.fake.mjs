@@ -25,6 +25,7 @@ else if (args[0] === "login") {
 	const run = (hook, env) => execFileSync(hook.split(" ")[0], [...hook.split(" ").slice(1), "--added=1"], { env: { PATH: process.env.PATH, ...env } }).toString();
 	const manifest = JSON.parse(run(hooks["get-manifest"], {}));
 	if (mode === "full") fail(`This workspace has too many apps (app_limit) ${key("xoxb", "123", "leakedleakedleaked")}`);
+	if (mode === "expired") fail("Your user account authorization isn't valid (invalid_auth)");
 	if (mode === "admin") {
 		console.log("Your request to install the app is pending");
 		process.exit(0);

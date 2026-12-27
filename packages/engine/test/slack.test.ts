@@ -213,6 +213,64 @@ test("a teammate asks to talk, and is let in from Home; Setup's switches; discon
 	await until(() => s.slack.sockets.length, (n) => n === 0);
 }, 30_000);
 
+test("mentioned in a channel: allowed from Home, answered in its thread, with a memory of its own; Setup takes it back", async () => {
+	const s = await start();
+	const rita = await s.agent("Rita");
+	await s.client.call("channels.slackSignIn");
+	await s.client.call("channels.slackCode", { code: "good1" });
+	await s.client.call("channels.slackMake", { agent: rita.id, team: "T1" });
+	expect((await s.channel(rita.id)).places).toEqual([]);
+	s.slack.channels.C1 = { name: "pricing" };
+	await until(() => s.slack.sockets.length, (n) => n === 1);
+	const mention = (user: string, text: string) => {
+		const ts = (Date.now() / 1000).toFixed(6);
+		s.slack.push({ type: "events_api", envelope_id: ts, payload: { team_id: "T1", authorizations: [{ user_id: "UBOT", is_bot: true }], event: { type: "app_mention", channel: "C1", user, team: "T1", text: `<@UBOT> ${text}`, ts } } });
+		return `C1/${ts}`;
+	};
+	const first = mention("U7", "What does Brightly charge?");
+	const [decision] = await until(async () => (await s.client.call("decisions.list")).decisions, (d) => d.length === 1);
+	expect(decision).toMatchObject({ title: "Answer in #pricing?", kind: "approval" });
+	expect(decision.answers.map((a: { label: string }) => a.label)).toEqual(["Deny", "Allow in #pricing"]);
+	expect(decision.content.body).toContain("Everyone in #pricing");
+	await s.client.call("decisions.answer", { decision: decision.id, answer: "allow", hash: decision.hash });
+	await until(() => s.slack.sent, (m) => m.some((x) => x.to === first && x.text.includes("What does Brightly charge?")));
+	expect((await s.channel(rita.id)).places).toMatchObject([{ id: "C1", name: "#pricing" }]);
+	// Its conversation is listed as a channel's, to be read.
+	expect((await s.client.call("agents.conversations", { ref: rita })).people).toContainEqual(expect.objectContaining({ role: "place", name: "#pricing", conversationId: "person:place:slack_C1" }));
+
+	// Read in Piopio: what each person wrote, with who it was.
+	const items = (await s.client.call("sessions.open", { ref: { ...rita, conversationId: "person:place:slack_C1" } })).items as { kind: string; text?: string; via?: string }[];
+	expect(items.filter((i) => i.kind === "user").map((i) => [i.text, i.via])).toEqual([["What does Brightly charge?", "Someone"]]);
+	// The owner's chat has the question, and nothing of what's said there.
+	expect(((await s.client.call("sessions.open", { ref: rita })).items as { kind: string }[]).filter((i) => i.kind === "user")).toEqual([]);
+
+	await s.client.call("channels.answerIn", { agent: rita.id, channel: "slack", place: "C1", on: false });
+	expect(await s.channel(rita.id)).toMatchObject({ places: [], refusedPlaces: [{ id: "C1", name: "#pricing" }] });
+	const second = mention("U7", "And now?");
+	await new Promise((r) => setTimeout(r, 300));
+	expect(s.slack.sent.some((x) => x.to === second)).toBe(false);
+	await s.client.call("channels.answerIn", { agent: rita.id, channel: "slack", place: "C1", on: true });
+	expect((await s.channel(rita.id)).places).toMatchObject([{ id: "C1" }]);
+}, 30_000);
+
 test("what the tool prints is shown without its secrets", () => {
 	expect(clean(`\u001b[1mrun /slackauthticket ABC.def with ${["xoxe.xoxp", "1", "abc"].join("-")} and ${["xapp", "1", "A", "2", "b"].join("-")}\u001b[0m`)).toBe("run /slackauthticket … with … and …");
+});
+
+test("when its Slack sign-in ends, updating it asks to sign in again and keeps the app it made", async () => {
+	const s = await start();
+	const rita = await s.agent("Rita");
+	await s.client.call("channels.slackSignIn");
+	await s.client.call("channels.slackCode", { code: "good1" });
+	await s.client.call("channels.slackMake", { agent: rita.id, team: "T1" });
+	s.mode("expired");
+	await expect(s.client.call("channels.slackMake", { agent: rita.id, team: "T1" })).rejects.toThrow("Sign in again");
+	expect(await s.status(rita.id)).toMatchObject({ workspaces: [] });
+	expect(await s.channel(rita.id)).toMatchObject({ connected: true, paired: true });
+	s.mode("");
+	await s.client.call("channels.slackSignIn");
+	await s.client.call("channels.slackCode", { code: "good1" });
+	await s.client.call("channels.slackMake", { agent: rita.id, team: "T1" });
+	const made = readFileSync(join(s.home, "slack-tool", "config", "made.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+	expect(made.map((m) => m.again)).toEqual([false, true]);
 });

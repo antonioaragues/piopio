@@ -36,6 +36,10 @@ export function contactFor(contacts: readonly Contact[], to: string): Contact | 
 	return first.length === 1 ? first[0] : undefined;
 }
 
+/** A channel of a platform's where the agent answers whoever mentions it (docs/spec/63 CN15). `name`: with its #, as it was when the owner said yes. */
+export const Place = Type.Object({ id: Type.String({ pattern: "^[A-Za-z0-9_-]+$" }), name: Type.String({ minLength: 1 }), private: Type.Optional(Type.Boolean()), since: Type.String() });
+export type Place = Static<typeof Place>;
+
 export const Schedule = Type.Object({
 	id: Type.String({ pattern: "^[a-z0-9_-]+$" }),
 	cron: Type.String(),
@@ -109,7 +113,17 @@ export const AgentDefinition = Type.Object({
 			/** `approve`: the owner may allow and deny from there (docs/spec/63 CN10); off unless they turned it on. */
 			telegram: Type.Optional(Type.Object({ bot: SecretRef, approve: Type.Optional(Type.Boolean()) })),
 			/** Its own app in the owner's workspace (63 §5): two keys, and the workspace's id. `place`: the workspace's name. */
-			slack: Type.Optional(Type.Object({ bot: SecretRef, app: SecretRef, team: Type.String(), place: Type.Optional(Type.String()), approve: Type.Optional(Type.Boolean()) })),
+			slack: Type.Optional(
+				Type.Object({
+					bot: SecretRef,
+					app: SecretRef,
+					team: Type.String(),
+					place: Type.Optional(Type.String()),
+					approve: Type.Optional(Type.Boolean()),
+					/** The channels the owner let it answer in when it's mentioned (63 CN15). Unset: its app can't see their names yet, so it answers in none. */
+					places: Type.Optional(Type.Array(Place)),
+				}),
+			),
 			whatsapp: Type.Optional(Type.Object({ phoneNumberId: Type.String(), token: SecretRef })),
 		}),
 	),
@@ -143,6 +157,19 @@ export type AgentDefinition = Static<typeof AgentDefinition>;
 /** The channels an agent can be reached on besides Piopio (docs/spec/63). */
 export type ChannelId = "telegram" | "slack";
 export const CHANNEL_NAMES: Record<ChannelId, string> = { telegram: "Telegram", slack: "Slack" };
+/** Whose conversation a channel's is: an id no person can have. */
+export const placeKey = (channel: ChannelId, id: string): string => `place:${channel}_${id}`;
+export const isPlace = (contactId: string): boolean => contactId.startsWith("place:");
+
+/**
+ * A channel the agent answers in, as someone it talks with: a contact, never the owner, so whoever writes there has a
+ * contact's rights, the owner too (63 CN15). Undefined once the owner took it back.
+ */
+export function placeOf(def: Pick<AgentDefinition, "channels">, contactId: string): (Contact & { channel: ChannelId }) | undefined {
+	const place = isPlace(contactId) ? def.channels?.slack?.places?.find((p) => placeKey("slack", p.id) === contactId) : undefined;
+	return place && { id: contactId, name: place.name, role: "contact", channel: "slack" };
+}
+
 /** The channels an agent has. */
 export const reachedOn = (def: Pick<AgentDefinition, "channels">): ChannelId[] => (Object.keys(CHANNEL_NAMES) as ChannelId[]).filter((id) => def.channels?.[id]);
 

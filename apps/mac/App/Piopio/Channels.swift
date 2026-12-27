@@ -71,6 +71,8 @@ struct AgentChannelsGroup: View {
     /// Telegram is connected by pasting its key in the chat.
     let openChat: () -> Void
     @State private var connecting = false
+    @State private var managing = false
+    @State private var updating = false
     @State private var disconnecting: ChannelStatus?
     @State private var problem: String?
 
@@ -86,6 +88,11 @@ struct AgentChannelsGroup: View {
         }
         .task(id: summary.updatedAt) { await engine.loadChannels(agent) }
         .sheet(isPresented: $connecting) { ConnectSlackSheet(engine: engine, summary: summary) }
+        .sheet(isPresented: $managing) { ChannelPlacesSheet(engine: engine, summary: summary) }
+        .onAppear {
+            // PIOPIO_DEMO_PLACES=1 (captures): the channels it answers in.
+            if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_PLACES"] != nil { managing = true }
+        }
         .confirmationDialog("Disconnect \(disconnecting?.name ?? "")?", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
                 if let c = disconnecting { change("channels.disconnect", ChannelsDisconnectParams(agent: agent, channel: c.id)) }
@@ -127,6 +134,7 @@ struct AgentChannelsGroup: View {
                 quiet("Disconnect…") { disconnecting = c }
             }
             if c.paired, c.broken == nil {
+                places(c)
                 sub("Approve from Slack", "Allow or deny there what \(summary.title) asks you. Anyone who gets into your Slack account could too.") {
                     Toggle("Approve from Slack", isOn: Binding(get: { c.approve }, set: { change("channels.approve", ChannelsApproveParams(agent: agent, channel: .slack, on: $0)) }))
                         .toggleStyle(.switch).labelsHidden().controlSize(.small)
@@ -144,6 +152,56 @@ struct AgentChannelsGroup: View {
             sub(w.as.isEmpty ? "Signed in to \(w.workspace)" : "Signed in as \(w.as)\(workspaces.count > 1 ? " in \(w.workspace)" : "")",
                 "So your next agent connects in one click. It can make apps in your name.") {
                 quiet("Sign Out") { change("channels.slackSignOut", ChannelsSlackSignOutParams(team: w.team)) }
+            }
+        }
+    }
+
+    /// The channels it answers in when it's mentioned (63 §9.1, docs/design/channels/Places.html, B): one line, and the rest in its sheet.
+    @ViewBuilder private func places(_ c: ChannelStatus) -> some View {
+        let title = "Channels it answers in"
+        if let places = c.places {
+            let how = "Mention \(summary.title) in one and Piopio asks you first."
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13))
+                    Text("\(Text(verbatim: Self.names(places)).fontWeight(.medium).foregroundStyle(Color.dsFg))\(Text(verbatim: places.isEmpty ? how : ". \(how)"))")
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if places.isEmpty, c.refusedPlaces?.isEmpty ?? true { value("None yet") } else {
+                    Button("Manage…") { managing = true }.buttonStyle(PillStyle(kind: .outline, compact: true))
+                }
+            }
+            .padding(.leading, 54).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 48)
+        } else if let waiting = info?.waiting {
+            sub(title, "Waiting for an administrator of \(waiting) to say yes to the new permission") { value("Waiting") }
+        } else {
+            sub(title, "Slack has to give \(summary.title) one more permission: to see the names of the channels it's in. It still can't read them.") {
+                Button(updating ? "Updating…" : "Update in Slack") { update(c) }.buttonStyle(PillStyle(kind: .outline, compact: true)).disabled(updating)
+            }
+        }
+    }
+
+    /// "#pricing, #design-team and 2 more"
+    static func names(_ places: [AnswerPlace]) -> String {
+        let names = places.map(\.name)
+        return names.count <= 4 ? names.joined(separator: ", ") : names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) more"
+    }
+
+    /// Its app, made again with the permission it lacks. Without the sign-in that made it, the sheet that connects it.
+    private func update(_ c: ChannelStatus) {
+        guard let team = c.team, info?.workspaces.contains(where: { $0.team == team }) == true else { connecting = true; return }
+        updating = true
+        Task {
+            defer { updating = false }
+            do {
+                let made = try await engine.channelCall("channels.slackMake", ChannelsSlackMakeParams(agent: agent, team: team), as: ChannelsSlackMakeResult.self)
+                await engine.loadChannels(agent)
+                if made.state == .connected, info?.channel(.slack)?.places == nil { problem = "Slack updated \(summary.title)'s app, but didn't give it the new permission. Disconnect it and connect it again." }
+            } catch {
+                await engine.loadChannels(agent)
+                // Its sign-in had ended: the sheet asks for a new one, and connects it with the same app.
+                if info?.workspaces.contains(where: { $0.team == team }) == false { connecting = true } else { problem = words(error) }
             }
         }
     }
@@ -239,6 +297,104 @@ struct AgentChannelsGroup: View {
         return VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 13))
             Text("\(Text(verbatim: subtitle))\(there)").font(.system(size: 12)).foregroundStyle(warns ? Color.dsRed : Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The channels it answers in, and the ones you said no to: read what was said there, stop it, or let it answer.
+struct ChannelPlacesSheet: View {
+    let engine: EngineController
+    let summary: SessionSummary
+    @Environment(\.dismiss) private var dismiss
+    @State private var people: [AgentPerson] = []
+    @State private var stopping: AnswerPlace?
+    @State private var error: String?
+
+    private var slack: ChannelStatus? { engine.channels[summary.ref.id]?.channel(.slack) }
+
+    var body: some View {
+        let places = slack?.places ?? [], refused = slack?.refusedPlaces ?? []
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                ChannelTile(.slack, .on)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Channels \(summary.title) answers in").font(.system(size: 16, weight: .semibold))
+                    Text("\(slack?.place.map { "\($0). " } ?? "")Mention \(summary.title) in one and Piopio asks you first.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
+            ScrollView {
+                SetupGroup("", card: true) {
+                    if places.isEmpty, refused.isEmpty { Text("None yet").font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                    ForEach(places, id: \.id) { p in
+                        let there = people.first { $0.contactId == "place:slack_\(p.id)" }
+                        line(p.name, since(p, there)) {
+                            if let there { Button("Read It") { read(there) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).accessibilityLabel("Read what was said in \(p.name)") }
+                            Button("Stop…") { stopping = p }.buttonStyle(PillStyle(compact: true)).padding(.horizontal, -4).accessibilityLabel("Stop answering in \(p.name)")
+                        }
+                    }
+                    ForEach(refused, id: \.id) { p in
+                        line(p.name, "Doesn't answer there", grey: true) {
+                            Button("Answer There") { answer(p.id, true) }.buttonStyle(PillStyle(compact: true)).padding(.horizontal, -4).accessibilityLabel("Answer in \(p.name)")
+                        }
+                    }
+                }
+                .padding(.horizontal, 22).padding(.vertical, 1)
+            }
+            .frame(maxHeight: 360).fixedSize(horizontal: false, vertical: true)
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).padding(.horizontal, 22).padding(.top, 8) }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 22).padding(.vertical, 14)
+        }
+        .frame(width: 540)
+        .background(Color.dsWin)
+        .task(id: places.map(\.id)) { people = await engine.agentPeople(summary.ref) }
+        .confirmationDialog("Stop answering in \(stopping?.name ?? "")?", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }), titleVisibility: .visible) {
+            Button("Stop") { if let p = stopping { answer(p.id, false) }; stopping = nil }
+            Button("Cancel", role: .cancel) { stopping = nil }
+        } message: {
+            Text("\(summary.title) goes quiet there. What it remembers from it stays, for when you let it answer again.")
+        }
+    }
+
+    private func line<Control: View>(_ name: String, _ detail: String, grey: Bool = false, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 13)).foregroundStyle(grey ? Color.dsFg2 : Color.dsFg)
+                Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            }
+            Spacer(minLength: 8)
+            control()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
+    }
+
+    /// "Private channel. Since 27 Dec. Last there today at 12:20"
+    private func since(_ p: AnswerPlace, _ there: AgentPerson?) -> String {
+        let day = Self.date(p.since).map { "Since \($0.formatted(.dateTime.day().month(.abbreviated)))" }
+        let last = there?.lastAt.flatMap(Self.date).map { at in
+            "Last there \(Calendar.current.isDateInToday(at) ? "today at \(at.formatted(date: .omitted, time: .shortened))" : at.formatted(.dateTime.day().month(.abbreviated)))"
+        }
+        return [p.private == true ? "Private channel" : nil, day, last].compactMap { $0 }.joined(separator: ". ")
+    }
+
+    private static func date(_ iso: String) -> Date? { (try? Date(iso, strategy: .iso8601.time(includingFractionalSeconds: true))) ?? (try? Date(iso, strategy: .iso8601)) }
+
+    private func read(_ there: AgentPerson) {
+        dismiss()
+        NotificationCenter.default.post(name: .openAgentRun, object: there.conversationId)
+    }
+
+    private func answer(_ place: String, _ on: Bool) {
+        Task {
+            do {
+                try await engine.spaceCall("channels.answerIn", ChannelsAnswerInParams(agent: summary.ref.id, channel: .slack, place: place, on: on))
+                error = nil
+            } catch { self.error = words(error) }
+            await engine.loadChannels(summary.ref.id)
         }
     }
 }
@@ -610,7 +766,18 @@ struct ConnectSlackSheet: View {
 
     private func makeIt() async throws {
         guard let workspace else { return }
-        let made = try await engine.channelCall("channels.slackMake", ChannelsSlackMakeParams(agent: agent, team: workspace.team), as: ChannelsSlackMakeResult.self)
+        let made: ChannelsSlackMakeResult
+        do {
+            made = try await engine.channelCall("channels.slackMake", ChannelsSlackMakeParams(agent: agent, team: workspace.team), as: ChannelsSlackMakeResult.self)
+        } catch {
+            await engine.loadChannels(agent)
+            // Its sign-in had ended: a new line to paste.
+            if info?.workspaces.contains(where: { $0.team == workspace.team }) == false {
+                turn(to: .paste)
+                line = try? await engine.channelCall("channels.slackSignIn", Empty(), as: ChannelsSlackSignInResult.self).line
+            }
+            throw error
+        }
         await engine.loadChannels(agent)
         if made.state == .waiting { page = .waiting } else { finished() }
     }

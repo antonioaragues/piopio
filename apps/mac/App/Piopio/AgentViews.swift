@@ -114,7 +114,7 @@ struct AgentPage: View {
     @Binding var selection: String?
     @AppStorage("agentTab") private var tab: Tab = .chat
     @Environment(\.sidebarControl) private var sidebar
-    /// Whose conversation shows: the owner's (nil), a contact's (`person:<id>`), another agent's (`agent:<id>`), or a
+    /// Whose conversation shows: the owner's (nil), a contact's (`person:<id>`), a channel's (`person:place:…`), another agent's (`agent:<id>`), or a
     /// run's (`run:<id>`, from its line in the chat).
     @State private var conversation: String?
     @State private var people: [AgentPerson] = []
@@ -202,6 +202,8 @@ struct AgentPage: View {
             openSearchTarget()
             // PIOPIO_DEMO_SETUP_SECTION=<section>: captures open Setup there.
             if let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_SETUP_SECTION"] { setupSection = demo; tab = .setup }
+            // PIOPIO_DEMO_CONVERSATION=<conversation id> (captures): that conversation of its.
+            if DebugAutomation.enabled, let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_CONVERSATION"] { conversation = demo; tab = .chat }
             // PIOPIO_DEMO_SLACK=<page>[:<steps done>] (captures): the sheet that connects Slack, there; "shared": its shared memory.
             if DebugAutomation.enabled, let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_SLACK"] { if demo == "shared" { showingShared = true } else { connectingSlack = true } }
         }
@@ -226,6 +228,8 @@ struct AgentPage: View {
             guard let id = note.object as? String else { return }
             conversation = id
             tab = .chat
+            // A channel it was just let into isn't in the list yet.
+            if !people.contains(where: { $0.conversationId == id }), id.hasPrefix("person:") { Task { await load() } }
         }
         .task { await engine.loadCloud() }
         .sheet(isPresented: $confirmingMove) {
@@ -334,7 +338,7 @@ struct AgentPage: View {
 
     @ViewBuilder private var chat: some View {
         let person = people.first { $0.conversationId == conversation }
-        if let conversation, conversation.hasPrefix("run:") || person?.role == .agent {
+        if let conversation, conversation.hasPrefix("run:") || conversation.hasPrefix("person:place:") || person?.role == .agent {
             AgentRunTranscript(engine: engine, ref: ContainerRef(kind: .agent, id: summary.ref.id, conversationId: conversation))
         } else if let conversation, let person, person.role != .owner {
             AgentChat(engine: engine, ref: ContainerRef(kind: .agent, id: summary.ref.id, conversationId: conversation), simulated: person.name)
@@ -382,7 +386,7 @@ struct AgentPage: View {
     private func backBar(_ conversation: String) -> some View {
         let person = people.first { $0.conversationId == conversation }
         let what = conversation.hasPrefix("run:") ? (runs?.runs.first { "run:\($0.id)" == conversation }.map { "Run · \(HomeView.at($0.firedAt))" } ?? "A run")
-            : person.map { $0.role == .agent ? "With \($0.name) (agent)" : "With \($0.name)" } ?? ""
+            : person.map { $0.role == .agent ? "With \($0.name) (agent)" : $0.role == .place ? "In \($0.name)" : "With \($0.name)" } ?? ""
         return HStack(spacing: 8) {
             Button { self.conversation = nil } label: { Label("Your chat", systemImage: "chevron.left").font(.system(size: 12)) }
                 .buttonStyle(.plain).foregroundStyle(Color.dsFg2)
@@ -495,7 +499,7 @@ struct AgentPage: View {
     private var shownNoun: String {
         guard let conversation else { return "Chat" }
         if conversation.hasPrefix("run:") { return "This Run" }
-        return people.first { $0.conversationId == conversation }.map { "Conversation with \($0.name)" } ?? "Conversation"
+        return people.first { $0.conversationId == conversation }.map { $0.role == .place ? "Conversation in \($0.name)" : "Conversation with \($0.name)" } ?? "Conversation"
     }
 
     /// One of its automations now; in your cloud, one of its schedules there. What goes wrong is said, not swallowed.
